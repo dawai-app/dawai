@@ -1,327 +1,364 @@
-# DRAFT: check against the core's design before using
+# DRAFT: the build plan for arranging and editing
 
-How epic #3, arranging and editing, could be built. Written by its architect on 22 December 2026, then stopped when the owner paused the epic until the core's design is in.
+Epic #3. Written by its architect. Checked against main at `f0f89ee`, open pull request #114, and tickets #58–61, #69–71, #76, #89–94, #97–108 and #111–113, on 23 December 2026. It replaces the draft of 22 December.
+
+The screens, and what someone should see when each piece is finished, are in `arranging-screens.md` on branch `aaw/designer-1-bfc5`.
 
 **Unfinished**
-- The chief architect has answered the 27 core needs, but by message only. Check them against the song format, tools and node kit once those are in main.
-- The designer's answers arrived as work stopped. They're recorded in section 3, but **the build plan and tickets haven't been changed to match.** Section 3 lists the differences and two disagreements to settle.
-- The epic lead hasn't reviewed the build plan or the tickets.
-- Nothing here has been built, tried or measured.
+- The questions for the chief architect in section 6 aren't answered.
+- The epic lead hasn't agreed these tickets.
+- Nothing has been built. One thing was tried, in a throwaway copy: how fast today's drawing is (section 2).
 
-## 1. What we need from the core
+## 1. The old tickets
 
-"!" marks the ones that are costly to add later. "Pick" is what the epic architect proposed.
+| Draft | Now | Why |
+|---|---|---|
+| 1 Timeline frame | Change → 1, 7 | `app/views` has the ruler, rows and playhead. It lacks zoom, scroll and bars of different lengths |
+| 2 Slots | Change → 8 | Every lane and tab is already drawn. What's missing is a file of its own for each, and the shared timeline. Master has no row in Song |
+| 3 Clear and put clips | Drop | Core #61. What it leaves out goes to #61 (section 5) |
+| 4 Clips on the tracks | Change → 6, 7 | Already drawn, but too slow at full size, and it can't show a clip that starts partway into its loop |
+| 5 Curves | Split → 5 | Core #61 replaces a stretch. Thinning out points is in nobody's ticket |
+| 6 Move, copy, delete clips | Keep → 9 | Nothing in main does it |
+| 7 Trim, split, rename | Keep → 10 | |
+| 8 Copy between Song and Clips | Keep → 11 | Core #61 and #102 copy. The buttons and words are left |
+| 9 Tracks | Change → 12 | Adds duplicating, by the rule agreed with mixing |
+| 10 Sections | Keep → 13 | |
+| 11 Signatures | Merge → 14, 15 | One top bar button for tempo, signature and key (#113) |
+| 12 Note editor, showing | Change → 16 | Notes, repeats and drum rows are drawn. Scrolling, key names, "Other notes" and the clip's own start aren't |
+| 13 Change notes | Keep → 17 | |
+| 14 Velocity, paste, hearing | Split → 19, 20 | Playing one note has no core ticket, so it mustn't hold up the rest |
+| 15 Step grid | Keep → 18 | |
+| 16 Note tools, frame | Split → 2, 4 | The tools need only the song. The `shape` step needs `edit` |
+| 17 Swing and so on | Change → 3 | Two notes can't share a start and pitch, so "no note is lost" was wrong |
+| 18 Tool buttons | Keep → 21 | |
+| 19 Loop start and length | Merge → 19 | The format has a loop length and no loop start |
+| 20 Automation, showing | Change → 22 | A lane is drawn, with one curve, no holds and no scale |
+| 21 Draw automation | Keep → 23 | |
+| 22 Clip automation, who's winning | Change → 24 | A player can win too. Core #108 decides who, and the shared knob has the held state |
+| 23 Record moves | Split → 25, 26 | It's half in `stage` and half in the window |
+| 24 Fills | Change → 27 | Drawn already. Cutting a fill is new |
+| 25 Tempo | Merge → 14, 15 | |
+| – | New → 28 | Showing an agent's waiting change in the editor. No draft had it |
 
-**The chief architect said yes to all 27 as picked,** with these details:
-- **4:** 960 ticks to a quarter note. Node settings in beats always mean quarter notes, whatever the signature.
-- **10:** a jump is a hold point just before the new value, so two points never share a place.
-- **16:** each edit lands and is saved by itself but carries a group, and undo treats the group as one.
-- **18:** switches and choices change on the exact sample. A number that steps finishes within one block, under a millisecond, so it doesn't click.
-- **19:** note tools get their own crate, `note-tools`, one file each, listed the way nodes are. It depends on `song`; `song` doesn't know it.
-- **23:** when playing starts partway through a held note, the note starts afresh for what's left of it.
-- **25:** the shared examples are in `crates/time/examples.json`.
-- **Size:** those are the numbers they'll test.
+## 2. How it's built
 
-**The song**
-1. Fixed ids on tracks, clips, notes, sections, signature and tempo changes, curves and their points. Notes need them so two people can edit different notes in one clip, and undo stays exact.
-2. ! A clip on the timeline is a start, a length and its own content: notes, loop start and length, and how far into the loop it begins. Without that last one, trimming the left edge or splitting restarts the pattern (the clickable design has this fault). Notes outside the visible part are kept. If it's longer than its loop, it repeats. A grid clip is the same content without a start.
-3. Clips on one track's timeline never overlap. Pick: a validity rule, with one "put this clip here" operation in the project that trims or splits what's there. Dragging, "Put in the song", agents and "Keep what I'm hearing" all use it.
-4. ! Positions are in quarter-note ticks, whatever the signature. In text, what is a "beat" in 7/8? Pick: the signature's bottom number, for positions and lengths alike, and the reply says so. A grid clip has no place in the song, so it carries its own signature, for display only.
-5. Signature changes. Pick: stored at a position in beats, and each always starts a new bar, so the bar before may be short. Then inserting 7/8 earlier never makes a later change invalid and never moves notes. This affects #17.
-6. Tempo changes: position, bpm, and either jump or glide to the next. Clips stay at their beats.
-7. Sections: name and start, lasting until the next. Song end. Pick: worked out from the last clip or section, not stored. The mixing architect wants this as one function in the song part, used by export, `hear` and the app; they add the tail.
-8. Track: name, colour, order. Deleting one takes its clips, curves and connections from other tracks in one step, and undo brings all of it back.
-9. The design's top bar shows a key ("F minor"), so the song has to hold one.
+- **`app/views` stays.** Song, the open track and the editor are changed in place. Nothing starts over.
+- **Bars of different lengths.** `beatsInBar` is used in all of `app/views`, and even `drawGrid` assumes it. The chief designer makes the grid, ruler and position take a list of bar starts (#113). We supply that list, from one small TypeScript copy of `crates/time`, held to the same examples.
+- **One timeline object** says which beats are visible and turns a beat into a pixel. Every lane uses it.
+- **One way to drag:** a draft over the song, Escape drops it, letting go is one edit.
+- **Note tools** are one file each in `crates/note-tools`. The song is changed by ordinary changes, so undo needs nothing special.
+- **Recording** is a small part of `stage`, on top of the core's hand on a knob (#108).
 
-**Automation**
+**Tried: drawing speed.** A made-up song of 30 tracks, 990 clips and 49,500 notes (99,000 drawn, with repeats), whole song on screen, in the sandbox's browser, which has no graphics chip.
 
-10. One kind of curve: a target setting, and points with position, value in the real unit, and straight or hold to the next. A sudden jump must be storable. It belongs to the arrangement (song positions) or to a clip (clip positions; it loops and is copied with it).
-11. ! A clip's curves may only move settings on its own track, not shared macros. Otherwise two playing clips can set the same thing, and "the playing clip's automation wins" has no answer.
-12. A straight line in what scale? Hz and dB differ. Pick: each unit in the kit states its scale, and the engine, knobs and lanes all use that.
-13. Who wins: hand, ramp, playing clip's curve, arrangement's curve, then the stored value. How long does a hand win? Pick: until someone gives that setting back to its automation, or presses "Back to the song". Undoing the knob move also gives it back. This is performance state, not saved. The window needs to see it.
-14. An agent's edit to a setting that automation is moving. Pick: it changes the stored value, doesn't take over, and the reply says automation is hiding it.
-15. Recording. Pick: it writes only while the knob is held, into whichever curve is moving that setting. If none is: the launched clip's, for a setting on that clip's track; otherwise the arrangement's.
-16. ! A group of edits that can stay open, so one recording pass (record on to off) undoes as one step but is heard on the next loop and survives a crash.
-17. "Replace this span of a curve" as one operation, and one function turning many timed values into few points. Drawing, recording, and the live epic's kept moves and ramps share both.
-18. ! Hold points take effect on the exact sample, not at the next 32-sample block. Then stutter fills need nothing new in the song.
+| | Our own code, each frame |
+|---|---|
+| As in main | 20–33 ms |
+| Notes gathered into one shape for each loudness | 26 ms |
+| One kept picture for each clip | 12 ms |
+| One track open, 4 bars showing, as in main | 1.4 ms |
 
-**Edit**
-
-19. Note tools (swing, humanise, transpose, octave, reverse, snap) in Rust, beside the project, one file each with a description like a node's. `edit` runs them by name, `find` lists them, the app makes its buttons from them. What's stored is the resulting note changes.
-20. Many changes to notes, clips or points in one edit, all or nothing. One copy action for clips, from grid or song to grid or song.
-21. A person's note edit in a playing clip is heard at once. Deleting a sounding note ends it.
-22. Playing one note through a track's instrument without changing the song, for clicking piano keys and dragging notes.
-23. Notes held over an edge. Pick: a note ends at its clip's or loop's end. Starting partway through a held note (jump, trim, split) plays the rest of it.
-
-**To the window**
-
-24. The whole song, then small numbered changes, each saying who made it and echoing the window's own change id.
-25. Playhead: audio clock time and song position as heard, so after any delay compensation. The window also needs bar lines and tempo. Pick: the window does that maths itself, with one file of worked examples that both the Rust and TypeScript tests run.
-26. Per track: what's sounding (timeline, launched clip and its loop position, or stopped). Changes waiting to land: track, position, who.
-27. Live values of moving settings, only for those the window asks for, droppable like meters. A clock stamp on knob moves, so recording puts them where they were heard.
-
-**Size to plan for:** 30 tracks, 300 bars, 1,000 timeline clips, 50,000 notes, 20,000 curve points. One edit mustn't cost more because the song is big.
-
-**Not asked for by name:** one core action, "give back these settings", that frees a setting held by a hand or a ramp. Item 13 implies it, and the live epic needs it too.
-
-## 2. Agreed with the other architects
-
-**Instruments (architect-3)**
-- A stutter fill is ordinary stepped automation of two settings on the stutter node: `hold` (on or off) and `slice` (a number of beats, 0.03125 to 2). Nothing new in the song.
-- The lane's four rows write 1, 0.5, 0.25 and 0.125. Triplets are 1/3 and 1/6. Any other value is drawn on the nearest row with its real value written on it.
-- Changing `slice` while `hold` stays on keeps the same caught sound. A fresh catch happens only when `hold` goes off and on again. Touching fills are one catch, and touching fills on the same row are one longer fill. **The designer disagrees: see section 3.**
-- Repeats follow musical time from the fill's start. Jumping into a fill catches from where you land.
-- Drawing over a fill replaces the part it covers.
-- The first fill on a track with no stutter adds one last in the patch, in the same undo step. Deleting the fills leaves it. With several, the first is used, with a menu.
-- The step grid's row names come from the patch's Notes boxes: pitch, name and choke group. Any rows means a step grid, none means a piano roll. They have asked the chief architect for this; I haven't seen an answer.
-- The patch editor's tab: opens at a target, knows when it's hidden, owns keys, scrolling and zooming while focused, and receives dropped files.
-- "Turn into a sample" is a button in the notes toolbar. It gets the track, the clip being looked at, and the selected range in beats if there is one.
-
-**Mixing (architect-4)**
-- Level, pan, mute, each feed's amount and the limiter's settings are to be ordinary node settings, so our lane automates them with nothing extra. Mute can be set but not added to. Solo and the loudness target aren't automatable.
-- On the Song timeline they need only header controls: level, mute, solo and a meter, readable at our smallest row height.
-- Master has a row with a header and lanes, but no clips.
-
-**Live playing (architect-6)**
-- Copying clips both ways is ours, as one copy action.
-- "Keep what I'm hearing" uses our "Clear and put clips" and "Curves: replace a span, thin out points", with no screen. It writes ordinary clips and ordinary automation.
-- A kept hand move on a setting the clip's own curve also moves goes into the kept clip's curve. If the move is longer than the loop, Keep first writes the clip out at full length. That's their work.
-- A finished ramp holds a setting just as long as a hand does.
-- "Back to the song" is theirs and gives back every held setting. One shared control gives back a single setting. Whichever ticket starts first builds it. It doesn't know what is holding the value.
-- Their landing flags (L8b) and launched-clip drawing (L6) are drawn over our tracks, through the slots.
-
-## 3. What the designer answered
-
-**Two disagreements to settle first**
-- **Touching fills.** The designer wants each fill to grab the sound again at its own start, so touching fills must not merge. The agreement with architect-3 says touching fills are one catch, and with two plain curves there's nothing to mark the join.
-- **Undoing a recording.** The designer wants one undo for each knob move. The epic lead's brief and core need 16 say one for each pass.
-
-**Settled by the designer**
-1. **Macros** get no rows of their own. They're in every track's lane menu, under "Shared by the whole song", one line per macro. Any knob's menu has "Show its automation".
-2. **Tempo and signature** marks sit in one extra ruler row, shown only when the song has a change after bar 1. Clicking "122 bpm" or "4/4" in the top bar edits the one at the playhead, or adds one from there on. A tempo change arrives at once or glides from the one before over a number of bars, drawn as a slope. Signatures only change on bar lines. A bar left short is shown short.
-3. **Lanes:** the name is a menu, and "Add lane" adds more. Closing one only hides it. Several can be open in Song, one at a time in the dock.
-4. **Song or clip:** one lane shows both lines. A "Song / Clip" switch says which you edit; the other is faint. It says "Clip's line plays here" where that wins. In Clips there's only the clip's line.
-5. **A hand over automation:** the line goes faint, a level line shows your value, and "Back to automation" appears by the lane and under the knob. It lasts until pressed.
-6. **Grid:** one menu: follow the zoom (default), bar, 1/2 to 1/32, off, plus Triplets. The step grid uses it too (1/16 when following the zoom). Holding Cmd while dragging ignores it.
-7. **Tracks:** "Add track" under the last one; a menu on each header (rename, duplicate, move, add after, delete); drag the name to reorder. Delete doesn't ask: it says what went, with Undo.
-8. **Velocity:** a strip under the notes. In the step grid it shows the selected row.
-9. **7/8:** bars and beats only.
-10. **Notes off the step grid** are shown at their true place. Clicking a box clears every hit nearest to it.
-
-**Also settled**
-- One landing rule for drag, paste, duplicate, "Put in the song" and Keep: the new clip wins, and what's under it is trimmed, split or removed, as one undo.
-- Recording: on release the old line carries on. Nothing is written while paused.
-- Song fills and song automation carry on while a clip is launched on the track.
-- Drawing notes where there's no clip makes a one-bar clip.
-- A clip has a loop length you can type. Shorter hides notes, never deletes them.
-- The other assumptions stand: a dragged clip is drawn on top until release; trimming hides notes; splitting keeps the pattern going; swing sets an amount; note tools act on the selection, or on everything.
-
-**Where the tickets don't match yet**
-- "A glide over a number of bars from the one before" isn't quite core need 6, which glides from one change to the next. Check that the song format can hold it.
-- 9 needs "duplicate track". 11 and 25 need the ruler row and the top bar. 13 needs "drawing makes a clip". 20 and 22 need the lane menu and the Song / Clip switch.
-- The single-setting control is called "Back to automation" here and "Back to 35%" by the live epic.
-
-**Asked by the designer, not answered yet**
-- a. "Duplicate these bars" and "Delete these bars" across all tracks, moving everything later. This plan leaves that out (section 7).
-- b. If a person changes notes that an agent's waiting change also touches, that change doesn't land and both are told. A person's release of a drag always counts, even if the note was removed meanwhile. Ticket 6 currently says the drag ends.
-- c. Waiting changes say which notes they'd add, change and remove, so the editor can draw them. That's a new core need.
-- d. A fill can be drawn on a track with no Stutter. Already agreed with architect-3: the first fill adds one.
-
-## 4. How it's built
-
-**Three pieces in Rust, beside the song, with no screen.** The app, agents through `edit`, and "Keep what I'm hearing" all use the same ones.
-- **Clear and put clips:** trims, splits or removes what's in the way.
-- **Note tools:** one file each. No eighth tool. Only the resulting note changes are stored, so undo needs nothing special.
-- **Curves:** replace a span, and turn many values into few points.
-
-**Four pieces in the app**
-- **The timeline:** zoom, scroll, bar lines and playhead, kept in one place. Everything on it asks this one object where a beat is.
-- **One shared GPU drawing surface.** Chromium allows only about 16 per page (from memory, not checked), so a lane can't have its own. Each lane hands shapes to the shared one, other epics' lanes included.
-- **One note editor** with two kinds of row: piano keys, or named drum rows. It's the same in an opened track and in the dock below Clips and Sound.
-- **One curve editor.** Automation and tempo use it. The fills lane is another way to draw two ordinary curves.
-
-All dragging works one way: a draft is drawn over the song, Escape drops it, and letting go sends one edit. The app keeps no song data of its own.
+60 frames a second allows 16 ms for everything, so main is too slow for a full song. It wasn't measured on the Mac. The earlier research drew 36,000 shapes in 0.1 ms with WebGL2.
 
 **What could be hard**
-- **Drawing speed.** [The research](../evidence/app-measurements.md) drew 2,000 clips at 120 frames a second, without React, real edits or 50,000 notes. Ticket 4 proves it at full size, early.
-- **Odd signatures.** Bars differ in length, and a bar before a change can be short. Nothing may assume four beats. One function gives the bar lines, and every test song includes 7/8 and a change partway.
-- **Tempo changes under clips.** Clips are stored in beats, so they don't move. The timeline is spaced by beats, not seconds. The risk is the playhead during a gliding tempo: the app and engine must do the same sum.
-- **Editing a clip while it plays.** Deleting a sounding note must end it, and a new note just ahead must sound on this pass. Mostly the core's work, tested from the editor.
-- **An agent's waiting edit.** The song has it at once, the sound later, so the editor can show notes you don't hear yet. The live epic's flags explain that. (D)
-- **Recording.** Each value has to land where the person heard it, not when it arrived.
+- **Drawing speed,** above. Ticket 6 comes first and needs nothing from the core.
+- **A line cut partway.** Replacing part of a curve has to add a point at each edge, or the line outside it changes. The value there depends on the unit's scale, which `song` has to be told.
+- **Notes that land on each other.** The one moved wins. Snap and Reverse keep the longer, and say how many went.
+- **Recording.** Each value has to land where it was heard, and what's kept if the program stops partway has to be said.
+- **Editing while an agent's change waits.** The song has it, the sound doesn't, and the editor shows both.
 
-## 5. Draft tickets, in build order
-
-"(D)" marks tickets the designer's answers affect.
+## 3. Tickets, in build order
 
 **True for every one**
-- One action is one undo step. Undo returns exactly what was there.
-- Whatever the app does, an agent can do through `edit`.
-- It works by keyboard, and what's drawn is also in the hidden list for screen readers and tests.
-- It works in 7/8 and across a signature change.
-- Editing never interrupts the sound.
-- App tickets need a designer's yes. Rust beside the song probably needs the chief architect's.
-- At most one browser test each: the research suggests 40 for the whole app to start with. Everything else is tested as plain logic.
+- One action is one undo, and undo brings back exactly what was there.
+- What the app does, an agent can do through `edit`.
+- It works by keyboard, with the keys in `app/look/keys.ts`.
+- It's right in 7/8 and across a signature change.
+- The screen check passes in every state. At most one new browser test. A screenshot is in the pull request.
+- App tickets need a designer's yes. `song`, `stage` and `link` need the chief architect's.
 
-### First: what others wait for
+**1. The window's bars, beats and seconds.** Sonnet.
+- Done: TypeScript turns ticks, bars and beats, and seconds into each other, and gives every bar's start and the next line. The gallery has a song that goes from 4/4 to 7/8 and back, with a glide.
+- See it: that song in the gallery, bar numbers and position right.
+- Must stay true: the same answers as `crates/time`. A bar before a change can be short. Reading it on every frame reserves nothing.
+- Approach: its own small folder in `app/`, since `look/` knows nothing of songs. Give #113 the list it asks for.
+- Checks: every example in `crates/time/examples.json`, in `./check quick`.
+- Needs: nothing for the maths. #113 for the picture.
 
-**1. The timeline frame.** Opus.
-- Done: Song shows a ruler with bars, one empty row per track, zoom, scroll, "Whole song" and a moving playhead. Clicking the ruler jumps.
-- See it: open a song that changes from 4/4 to 7/8 and zoom in.
-- Approach: one timeline object plus the shared drawing surface.
-- Checks: beat to pixel and back for random signatures and zooms; a screenshot.
-- Needs core: musical time (#17), the app window, the song and playhead sent to the window.
+**2. Note tools: the frame, with transpose and octaves.** Opus.
+- Done: a tool is one file with a name, help and settings, found by itself. It takes some notes and gives the changes. Transpose, Octave up and Octave down are there.
+- See it: add a test tool as one file, and it's listed.
+- Must stay true: a note pushed out of range refuses the whole thing, with how many. Notes keep their ids. What happens when two land on one place is settled once, for every tool.
+- Approach: describe settings the way nodes do.
+- Checks: worked examples; random clips, where the result is always valid and undo is exact.
+- Needs: #58, #59.
 
-**2. Slots for other epics.** Opus.
-- Done: another epic can add, as one file each, a track header control, a lane, a drawing over a track, a dock tab and a notes toolbar button. A track opens in place. The dock shows below Clips and Sound. Master gets a header and lanes, but no clips.
+**3. Swing, humanise, reverse and snap.** Sonnet.
+- Done: all four. Swing takes an amount and 1/8 or 1/16. Humanise takes timing and velocity, and a seed.
+- See it: swing at 60 % twice is the same as once.
+- Must stay true: 50 % swing is straight. The same seed gives the same notes. If two notes land on one place the longer stays, and it says how many went.
+- Checks: worked examples in 4/4, 7/8 and triplets; random clips.
+- Needs: 2.
+
+**4. Agents can use the note tools.** Sonnet.
+- Done: the `shape` step works as tools.md shows, with `bars`, and `find` lists every tool with its help.
+- See it: an agent swings a clip over real MCP.
+- Must stay true: a new tool needs no change here.
+- Checks: each tool's help example runs. An unknown tool is refused, with the ones there are.
+- Needs: 2, #102 (`edit`, which leaves this step out), and `find`: no core ticket yet.
+
+**5. Few points from many values.** Sonnet.
+- Done: a list of timed values becomes few points, within a stated distance of every value.
+- See it: a 4-bar sweep of about 500 values becomes a handful of points, drawn over each other.
+- Must stay true: usable from `stage` with no window, because "Keep what I'm hearing" uses it. Distance is measured in the unit's own scale. A sudden jump stays a jump. A switch or a choice gives only `hold` points.
+- Checks: random curves, with jumps and holds.
+- Needs: #58, #69 (units and scales), and question 2.
+
+**6. A full-size song draws smoothly.** Opus.
+- Done: with 30 tracks, 300 bars, 1,000 clips and 50,000 notes, our code takes under 4 ms a frame while playing, and under 8 ms while zooming or scrolling.
+- See it: the full-size song in the gallery, on the Mac, with frames counted by the Tester.
+- Must stay true: the pictures in plan/look haven't changed.
+- Approach: first keep what stands still apart from what moves. If zooming is still too slow, draw clip bodies and notes with WebGL2 on one surface behind the lanes. Not one surface each: browsers allow only a few. Agree with the chief designer to do #76 here, since it's the same code.
+- Checks: a script makes the song. A check measures our own time per frame, counting processor time.
+- Needs: nothing. It uses a made-up song. The chief designer's yes, since it changes `look/`.
+
+**7. Zoom, scroll and follow in Song.** Opus.
+- Done: designer-1's "The timeline": zoom, scroll, following, 8 empty bars after the end, "Whole song", the Grid menu, and jumping from the ruler. A clip that starts partway into its loop is drawn right, with a mark at each repeat.
+- See it: open a song that goes to 7/8 at bar 9, zoom in, press 0.
+- Must stay true: names and ruler stay put. One object answers where a beat is.
+- Approach: `range()` in `SongView` becomes that object. `Placed` in model.ts gains how far into its loop a clip starts.
+- Checks: beat to pixel and back, for random zooms and signatures.
+- Needs: 1, 6, #113. A jump that waits for the next bar comes from the live epic (its L2). Until then it jumps at once.
+
+**8. A file of its own for each lane, tab and tool button.** Opus.
+- Done: Song, the open track and the editor are split up. Another epic adds a lane, a drawing over a track, a tab or a notes tool button as one file. A tab can be opened at something, uses its own keys while focused, and takes dropped files. Clicks select, and an open track keeps its level, Mute and Solo.
 - See it: a small example of each, in tests only.
-- Must stay true: a slot owns no song data. One that fails doesn't take the others down.
-- Approach: lanes and drawings get the visible beats, beat to pixel, grid lines and row height. Tabs and buttons get what section 2 lists.
-- Checks: the five examples; one made to fail.
-- Needs: 1.
+- Must stay true: none of them owns song data. One that fails shows that it failed, and the rest carry on. Nothing looks different otherwise.
+- Approach: files found by name, as `app/panels/<id>.tsx` will be. A lane gets the timeline object, the track and the grid.
+- Checks: the examples, one of them made to fail; the pictures.
+- Needs: 7.
 
-**3. Clear and put clips.** Opus.
-- Done: "clear bars A to B on these tracks" and "put these clips here" trim, split or remove what's there.
-- See it: through `edit`, put a clip in the middle of a looping one. Both sides keep their pattern.
-- Must stay true: usable from outside our screens, because "Keep what I'm hearing" calls it. Clips never overlap. Hidden notes are kept.
-- Checks: thousands of random clears and puts, where every note outside the span plays as before (except one held over a cut, which follows the core's rule) and undo is exact.
-- Needs core: the song format with a loop offset, edit, undo.
+**9. Select, move, copy and delete clips.** Opus. Builds the shared drag and selection.
+- Done: designer-1's piece 3, with selecting bars.
+- See it: drag a clip into the middle of a longer one. Both parts keep their pattern, and one undo restores it.
+- Must stay true: many clips moved together never trim each other. If someone removes what's being dragged, the drag ends and says who.
+- Checks: one browser drag; Escape changes nothing; the rest as plain logic.
+- Needs: 8, #61 with the additions in section 5, #106.
 
-**4. Clips on the tracks.** Opus.
-- Done: clips show their name, notes and repeats.
-- See it: scroll and zoom the full-size song on the Mac.
-- Must stay true: smooth on a full-size song.
-- Checks: a script makes that song; drawing work per frame is measured in the check; the Tester measures frames on the Mac. If it isn't smooth, stop and tell the architect before building on it.
-- Needs: 1.
+**10. Trim, split and rename clips.** Sonnet.
+- Done: designer-1's piece 4, and renaming.
+- See it: shorten a clip from both ends, pull back, and every note returns.
+- Must stay true: a split changes nothing you hear, except that a held note starts again at the cut.
+- Checks: random splits, compared by the notes that play.
+- Needs: 9.
 
-**5. Curves: replace a span, thin out points.** Opus.
-- Done: both work as plain functions and through `edit`.
-- Must stay true: usable from outside our screens. Nothing outside the span changes. The thinned curve stays within a stated distance of the original.
-- Checks: random curves, including sudden jumps and holds.
-- Needs core: the curve format and each unit's scale.
+**11. Copy between Song and Clips.** Sonnet.
+- Done: "Put in the song", "Copy to Clips", their notices with Undo and Change, and double-click on an empty slot.
+- See it: copy, change the copy, and the original is the same.
+- Must stay true: it's the same copy `edit` makes, with the clip's automation. Nothing launches.
+- Checks: both ways, and a full column making a new row.
+- Needs: 9, #61, #111 (notices).
 
-### Arranging
+**12. Add, rename, duplicate, reorder and delete tracks.** Sonnet.
+- Done: designer-1's piece 12.
+- See it: delete Kick, and the notice names the tracks that lost their trigger. Undo, and they duck again.
+- Must stay true:
+  - A duplicate keeps its own sends, its own trigger and what macros move in it. What other tracks send to the original, or trigger from it, stays with the original only.
+  - Deleting says which tracks now go nowhere and are silent. The sends that led to it go too: mixing is settling that with the chief architect.
+- Checks: duplicate and delete in random songs; undo is exact.
+- Needs: 8, #61 (copy, with section 5), #106, question 5.
 
-**6. Select, move, duplicate and delete clips.** Opus. Builds the shared drag.
-- Done: drag one or many clips, also to another track. A clip's automation for settings the new track lacks is dropped, and the app says so.
-- Checks: a browser drag; Escape changes nothing; someone else deleting the clip mid-drag ends the drag cleanly.
-- Needs: 3, 4.
+**13. Sections.** Sonnet.
+- Done: designer-1's piece 13.
+- See it: move a section, and no clip moves.
+- Must stay true: a section can start off a bar line after a signature change, and is drawn where it is.
+- Checks: one of each action, as plain logic.
+- Needs: 7, #106, question 5.
 
-**7. Trim, split and rename clips.** Sonnet.
-- Done: pull either edge, split at a point, type a name.
-- See it: trim, then pull back. The notes return.
-- Checks: splitting changes nothing you hear, apart from a held note's restart.
-- Needs: 6.
+**14. The tempo, signature and key panel.** Sonnet.
+- Done: the top bar button's panel shows and changes what's true at the playhead, adds a change from here on, and removes one. Tempo says "Stay" or "Glide to it". Key is a note and a mode.
+- See it: put 7/8 at bar 9. The lines change, no note moves, and the notice counts clips that no longer start on a line.
+- Must stay true: the first tempo and signature can be changed but not removed. An odd key an agent wrote is shown as it is.
+- Checks: random changes, comparing every note before and after.
+- Needs: 1, #106, #113 (the button and its empty panel), questions 4 and 5.
 
-**8. Copy clips between Song and Clips.** Sonnet.
-- Done: "Copy to Clips" and "Put in the song" use one copy action, with the clip's automation.
-- See it: copy, change the copy, and the original is untouched.
-- Must stay true: the action works from grid or song to grid or song.
-- Needs: 2, 3. The Clips button also needs the live epic's grid.
+**15. Tempo and signature changes in the ruler.** Sonnet.
+- Done: a row under the bar numbers, only when there's a change after bar 1. Click one for its panel, drag it to move it. A glide is a slope.
+- See it: glide from 100 to 140 while playing. The top bar counts up, and the playhead stays with the sound.
+- Must stay true: clips, sections and later changes stay where they are in beats.
+- Checks: the playhead against the program's own position, across a glide.
+- Needs: 7, 9 (the drag), 14.
 
-**9. Add, rename, reorder and delete tracks.** Sonnet. (D)
-- Done: all four, in the app and through `edit`.
-- See it: delete a track that triggers another's compressor, then undo. Everything is back.
-- Needs: 2. Needs core: deleting a track as one step.
+**16. The note editor: seeing notes.** Opus.
+- Done: designer-1's piece 5: 12 px rows that scroll, key names, repeats with a line between, the clip's own start and signature, and "Other notes".
+- See it: open Bass in Song. Each note is exactly under its place in the lane above.
+- Must stay true: 2,000 notes scroll smoothly. The same editor in Song, Clips and Sound.
+- Approach: change `Notes` in editor.tsx, which draws rows and repeats already but adds up from the clip's position and steps in sixteenths.
+- Checks: screenshots, in 4/4 and 7/8.
+- Needs: 8.
 
-**10. Sections.** Sonnet. (D)
-- Done: add, name, move and delete them in the ruler.
-- Must stay true: moving a section doesn't move the music.
-- Needs: 1.
+**17. The note editor: changing notes.** Opus.
+- Done: designer-1's piece 6.
+- See it: while a clip loops, add a note just ahead of the playhead and hear it on this pass. Delete one that's sounding, and it stops.
+- Must stay true: the note you put down replaces one with the same start and pitch. Two people changing different notes in one clip both succeed.
+- Checks: those two, on rendered sound, through the program with no window.
+- Needs: 9, 16, #97 (edits while playing), #106, question 3.
 
-**11. Time signature changes.** Sonnet. (D)
-- Done: add, change and delete them in the ruler.
-- See it: put 7/8 at bar 9. The bar lines change and no note moves.
-- Checks: random changes, comparing the notes before and after.
-- Needs: 1.
+**18. The step grid.** Sonnet.
+- Done: designer-1's piece 7.
+- See it: paint in 7/8 and in triplets, swing it, and hits sit off their boxes but can still be cleared.
+- Must stay true: rows come from the track's Notes boxes, in order.
+- Checks: which box a hit is nearest to, for random notes and grids.
+- Needs: 17.
 
-### Notes
+**19. Velocity, loop length, and copying notes.** Sonnet.
+- Done: designer-1's velocity strip and piece 10, and cut, copy and paste of notes between clips.
+- See it: set "Loop 2 bars" on a 4-bar clip, then 4 again, and every note is back.
+- Must stay true: a shorter loop hides notes and never removes them.
+- Checks: paste into a clip in another signature.
+- Needs: 17, #113 (the taller editor).
 
-**12. The note editor, showing.** Opus.
-- Done: a clip's notes in an opened track, in line with the timeline, and in the dock. Repeats show too.
-- Checks: screenshots of both; clips in 7/8.
-- Needs: 2, 4.
+**20. Hear a note when you press a key or drag one.** Sonnet.
+- Done: pressing a key at the left, or dragging a note to a new pitch, plays it through the track's instrument.
+- See it: nothing appears in the log, and nothing is saved.
+- Must stay true: it never waits for a bar, and stops when you let go.
+- Checks: the note is in the sound, and the song is unchanged.
+- Needs: 17. Core: playing one note without changing the song. No core ticket yet.
 
-**13. Add, move, lengthen, select and delete notes.** Opus.
-- Done: all of these, by mouse and keyboard, on a grid you can change.
-- See it: edit a clip while it plays.
-- Must stay true: a new note ahead of the playhead sounds on this pass. Deleting a sounding note ends it.
-- Checks: those two, on rendered sound; two people editing different notes in one clip both succeed.
-- Needs: 6 (the drag), 12. Needs core: immediate note edits.
+**21. Tool buttons and their panels.** Sonnet.
+- Done: designer-1's piece 9. Buttons and panels come from the tools' own descriptions.
+- See it: with notes selected, only those change. Escape in a panel puts everything back.
+- Must stay true: each let-go is one edit, all in one group, always worked out from the notes as they were when the panel opened.
+- Checks: a new tool file shows up as a button with no other change.
+- Needs: 2, 3, 17.
 
-**14. Velocity, copy and paste, and hearing notes.** Sonnet. (D)
-- Done: a velocity strip, notes copied between clips, and a note heard when you click a key or drag.
-- Needs: 13. Needs core: playing one note without changing the song.
+**22. Automation: seeing it.** Opus.
+- Done: designer-1's piece 17: the lane menu, several lanes, macros and Master under "Shared by the whole song", and the setting's value now.
+- See it: pick Filter: Cutoff. The line matches what the knob does.
+- Must stay true: a line drawn straight is what's heard, in the unit's scale. Hold points are drawn as steps.
+- Approach: `Track.automation` in model.ts holds one curve of 0 to 1. It becomes a list of curves with real values and each setting's scale.
+- Checks: random curves, the drawn height against the value the engine gives.
+- Needs: 8, #92, #108, #106 with live values (section 5).
 
-**15. The step grid.** Sonnet. (D)
-- Done: a track whose instrument names its rows gets a grid. Click to add or remove. Notes off the grid stay where they are.
-- See it: a drum clip in 7/8, and one with swing.
-- Needs: 13. Needs core: row names on the patch.
+**23. Automation: drawing it.** Opus.
+- Done: designer-1's piece 18, with freehand.
+- See it: draw a filter opening, and hear it.
+- Must stay true: changing one stretch never changes the line outside it.
+- Checks: the rendered value against the drawn curve.
+- Needs: 5, 9, 22, #61.
 
-**16. Note tools: the frame, with transpose and octaves.** Opus.
-- Done: one file per tool, listed by `find`, run by `edit`.
-- See it: add a test tool as one file, and it appears in both.
-- Must stay true: a note pushed out of range is refused with a reason, never dropped.
-- Needs core: edit, find. It doesn't need the app, so it can start early.
+**24. A clip's automation, and who's winning.** Sonnet.
+- Done: designer-1's piece 19.
+- See it: turn the knob: "Held by You". "Back to automation" gives it back.
+- Must stay true: the order is core.md's: hand, ramp, player, clip, arrangement, stored value. The lane only shows it and never works it out.
+- Checks: a screenshot of each. The order itself is tested in #108.
+- Needs: 23, #108, #111.
 
-**17. Swing, humanise, reverse and snap.** Sonnet.
-- Done: all four, as in 16.
-- Must stay true: swing sets an amount, so twice is the same as once. Humanise with the same seed gives the same notes.
-- Checks: worked examples, plus random clips where no note is lost or leaves the clip.
-- Needs: 16.
+**25. Record moves: the recording.** Opus.
+- Done: while recording is on, a held knob's values become points in the curve core.md names. From on to off is one group.
+- See it: with no window, turn a knob over a 4-bar loop. It's heard on the next time round, and one undo removes the pass.
+- Must stay true: values land where they were heard. On release, an old curve carries on. A setting with no curve keeps its old value up to the move, and stays where it was left after it. Paused, nothing is recorded.
+- Approach: in `stage`, on top of #108. Write an edit when the knob is let go, and each time the loop goes round. So if the program stops, at most the turn since then is lost.
+- Checks: scripted turns, across a loop, a tempo change and a launched clip; stopping the program partway.
+- Needs: 5, #61, #97, #98 (values on the running clock), #108. The chief architect's yes.
 
-**18. Tool buttons.** Sonnet.
-- Done: made from the tools' own descriptions. They act on selected notes, or all if none are selected. Octaves are refused, with a reason, on drum rows.
-- Needs: 13, 16.
+**26. Record moves: in the window.** Sonnet.
+- Done: designer-1's piece 20. The line grows behind the playhead, and the notice says what was recorded.
+- See it: record a sweep, play it again, undo it in one step.
+- Must stay true: nothing else on screen moves. Red is only for recording.
+- Checks: one browser test.
+- Needs: 22, 25, #111.
 
-**19. Loop start and length of a clip.** Sonnet. (D)
-- Done: change both in the note editor, for grid and timeline clips.
-- Needs: 13.
+**27. Stutter fills.** Sonnet.
+- Done: designer-1's piece 21. The first fill on a track adds a Stutter last in its sound, in the same undo.
+- See it: 1/16 into 1/32 is one sound that speeds up. Leave a gap, and it grabs again.
+- Must stay true: a fill is ordinary automation of `hold` and `slice`. Touching fills are one catch. Cutting one ends the first a tick early, so the second starts exactly on its beat.
+- Checks: starts on the exact sample across a tempo change; a click at a cut.
+- Needs: 23, #70 (the real stutter), #61 (put a node in).
 
-### Automation
+**28. An agent's change, seen where you're editing.** Opus.
+- Done: designer-1's "When an agent is changing it", in the note editor, the lanes and on the timeline.
+- See it: Moss has a change waiting on the bass. What's new and what's going have dashed edges, with who, when and Cancel.
+- Must stay true: your selection and place stay. What's shown matches what will land.
+- Checks: random waiting changes: what's drawn once they land is the song.
+- Needs: 17, 23, #94, #106 with what waiting changes contain (section 5).
 
-**20. The automation lane, showing.** Opus. (D)
-- Done: pick a setting and see its curve and its value now, for tracks, shared macros and Master.
-- Must stay true: a line drawn straight is heard straight, in that unit's scale.
-- Needs: 2, 5. Needs core: automation in the engine, live values.
+## 4. What can start, and what runs side by side
 
-**21. Draw and edit automation.** Opus.
-- Done: add, move, delete and draw points, hold or straight.
-- See it: draw a filter opening and hear it.
-- Checks: the rendered value matches the drawn curve.
-- Needs: 6, 20.
+| When | Tickets |
+|---|---|
+| **Now** | 1 and 6, side by side. Neither needs the core |
+| After #58 and #59 | 2, then 3 |
+| After #113 | 7, then 8. Both change the same files as 6, so one after the other |
+| After #58, #69 and question 2 | 5 |
+| After #61, #106 and 8 | 9 and 16, then 10–13 and 17. 14 needs only 1, #106 and #113 |
+| After #102 and `find` | 4 |
+| After #92, #106 and #108 | 22, then 23, 24, 27. 25 needs #97 and #98 too |
 
-**22. Clip automation, and who's winning.** Opus. (D)
-- Done: edit a clip's own curves. The lane shows when the clip, a ramp or a hand is winning. One control gives the setting back.
-- Must stay true: hand, ramp, clip, arrangement, in that order.
-- Checks: every pair.
-- Needs: 21. Needs core: held settings. The control is shared with the live epic's ramp ticket (L11): whichever starts first builds it.
+- **Everything that changes a real song in the window waits for #106,** which waits for #93, #98 and #108. Until then only 1–3 and 5–8 can be finished, and part of 16.
+- 9 and 17 hold up the most. Do them first in their lines.
 
-**23. Record moves.** Opus. (D)
-- Done: turn it on, move a knob, and the move is automation. It writes only while the knob is held.
-- See it: loop 4 bars, record a sweep, hear it next time round, undo it in one step.
-- Must stay true: the step that turns many values into few points is the one in 5, usable from outside our screens.
-- Checks: a scripted move lands where it was heard; a crash partway keeps what was recorded.
-- Needs: 5, 22. Needs core: open undo groups, clock stamps.
+## 5. What to ask the core lead to add
 
-**24. Stutter fills lane.** Sonnet. (D)
-- Done: draw, change and delete fills as blocks, by the rules in section 2.
-- Must stay true: a fill is ordinary automation.
-- Checks: fills start on the exact sample of the beat, also with a tempo change.
-- Needs: 21, and the stutter node from the instruments epic.
+**To #61 (larger actions):**
+> - Clear a stretch of the timeline on one or more tracks, with nothing in its place. Clips inside it go, and ones across its edges are trimmed or split.
+> - Put, move or copy several clips at once, on one or several tracks, as one change. The ones being moved are lifted out first, so they never trim each other.
+> - A clip cut at its start keeps its pattern: `from` goes on by as much as was cut.
+> - Copy a track with everything in it. Cables into its nodes are copied, such as its trigger and what macros move. So are its own sends. Cables that other tracks send to it, or take from it, aren't.
+> - Moving or adding a note or a point where there already is one replaces it.
+> - Replacing a stretch of a curve leaves the value outside that stretch as it was, so a line that crosses an edge gets a point there. The value at that point follows the unit's scale.
 
-**25. Tempo changes.** Sonnet. (D)
-- Done: add, change and delete them, sudden or gliding.
-- See it: a glide from 100 to 140 while playing. No clip moves, and the playhead stays with the sound.
-- Needs: 21.
+**To #106 (the window):**
+> - A clip on the timeline says how far into its loop it starts.
+> - The window gets the value now of moving settings, only for those it asks for. They can be dropped, like meters.
+> - A change that's waiting comes with everything it adds, changes and removes, so the editor can draw it.
+> - The position is where the song is heard, after delay is evened out.
+> - For each track: whether it follows the timeline, plays a launched clip and where that is in its loop, or is stopped.
 
-## 6. Who can work at once
+**Who builds the steps in `edit`:** #102 says the core builds `curve`, `copy` and `move`, and leaves note tools to us. So `shape` is ticket 4. **`find` has no ticket yet,** and #102 doesn't mention it.
 
-- **Once the song format and edit exist:** 3, 5 and 16, side by side. They need no app.
-- **Once the window shows a song:** 1, then 2 and 4 together.
-- **After that, three lines:** arranging (6–11), notes (12–19), automation (20–25). Tickets 6 and 13 hold up the most, so they go first in their lines.
+## 6. Questions for the chief architect
 
-## 7. Not included
+Only what the plan doesn't answer.
 
-- Inserting or removing bars so later music moves along, moving a section with its music, and marking strong beats in 7/8. product.md doesn't ask for them. The designer has since asked for the first.
-- Flags, ramps and the clip grid (live), the patch editor and "Turn into a sample" (instruments), and mixer controls (mixing). They plug into ticket 2.
+1. **What happens when playback reaches the end of the song?** It ends with its last timeline clip. Pick: it plays on in silence until someone stops it, so launched clips and later edits carry on.
+2. **Where does "few points from many values" live?** Pick: `song`, beside "replace a stretch". `stage` uses it for Record moves and Keep. It needs each setting's scale, and so does cutting a line at an edge. Can the list `song` is handed say the scale?
+3. **Does removing, shortening or moving a note that's sounding end it at once?** Pick: yes, with the box's ordinary release. You agreed to this by message on 22 December, but it isn't in core.md or #97.
+4. **What may `song.key` hold?** Pick: a note and one of seven modes, such as "F minor" or "D dorian", because players work with it. Anything else is refused.
+5. **Can an agent do these through `edit`?** Pick for each:
+   - Duplicate a track: `copy` takes a track too.
+   - Clear bars: a step `{"clear": ["bass", "drums"], "bars": "17-24"}`.
+   - Move a section, or a tempo or signature change, and set a track's colour and place in the order: `set` takes every field by its name in the song format, such as `section@33.at`.
+6. **Playing one note through a track without changing the song.** You agreed to it on 22 December. Which ticket? Pick: a small one on `stage`, after #108. The instruments epic probably wants it too.
+7. **Writing the jump down.** You said a jump in a curve is a `hold` point just before the new value. song-format.md doesn't say so. Pick: one line there, saying "one tick before".
+
+## 7. The 27 answers against the plan
+
+**In the plan as answered:** 1, 3, 4, 5, 6, 8, 9, 11, 12, 14, 15, 16, 18, 19, 23. The song's size is there for tracks and notes, but not for clips (1,000) or curve points (20,000).
+
+| | What's different or missing |
+|---|---|
+| 2 | A clip has a loop length but no loop start. Nothing needs one |
+| 7 | The song ends at its last timeline clip. The answer was the last clip or section. Fine for us. Mixing was told the old one |
+| 10 | How to store a jump isn't written down (question 7) |
+| 13 | There's one more: a player, between a ramp and the clip's curve |
+| 17 | Replacing a stretch is there. Turning many values into few points isn't (question 2) |
+| 20 | Several clips at once isn't in #61. The rest is |
+| 21 | A person's edit lands at once. Ending a deleted note isn't there (question 3) |
+| 22 | Missing (question 6) |
+| 24 | In #106, except what waiting changes contain |
+| 25 | The shared examples are there. "As heard" isn't |
+| 26 | Core.md keeps it. #106 doesn't say the window gets it |
+| 27 | Live values for the window are missing |
+
+## 8. Agreed with others
+
+- **Instruments:** fills are stepped automation of `hold` and `slice`. Changing `slice` keeps the caught sound. "Turn into a sample" is a button beside the note tools, given the track, the clip and any selected stretch in beats. The patch editor's tab can be opened at something, uses its own keys while focused, and takes dropped files.
+- **Mixing:** the duplicate rule in ticket 12. Level, pan, mute and sends are ordinary settings, so our lane automates them. They're asking the chief architect about sends left behind when a track is deleted. Whether Master gets a row in Song is between designer-1 and designer-3; the plan here has none.
+- **Live playing:** Keep uses #61 and ticket 5. Their next-8-bars strip and flags use ticket 1's bars. Their flags and launched-clip drawing go in ticket 8's place for drawing over a track.
+- **Chief designer:** #113 (bar lists, taller editor, one button), #111 (held knobs, notices) and #76 (Clips drawing, to be done with ticket 6 if they agree) aren't ours to build, except as said.
+
+## 9. Left out
+
+- Duplicating or deleting bars so later music moves, moving a section with its music, and strong beats in 7/8. product.md doesn't ask for them.
+- Looping a stretch while editing. That waits for the owner.
