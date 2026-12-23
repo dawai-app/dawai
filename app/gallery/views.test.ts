@@ -1,7 +1,7 @@
 // The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
 import { openGallery } from "./open.ts";
@@ -163,6 +163,30 @@ test("tempo, signature and key are one button, also when only the tempo shows", 
   await button.focus();
   await page.keyboard.press("Enter");
   await page.getByRole("dialog", { name: "Tempo, signature and key" }).getByText("F minor").waitFor();
+  assert.deepEqual(await problems(page), []);
+});
+
+/** Really on the screen. The browser can leave out a panel that it still calls visible. */
+const seen = (panel: Locator) => panel.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
+
+test("an open name panel stays open and in sight while people come, go and start working", async () => {
+  const { page } = await open("view=Clips&state=full"), names = page.getByRole("group", { name: "Who’s here" });
+  const working = (name: string) => page.evaluate((name) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ people: s.people.map((p) => (p.name === name ? { ...p, is: "working" } : p)) })), name);
+  await names.getByRole("button", { name: "Fern" }).click();
+  const fern = page.getByRole("dialog", { name: "Fern" });
+  await working("Juniper"); // who then belongs before Fern
+  await page.setViewportSize({ width: 1080, height: 900 }); // and there's no room for Fern's name
+  await names.getByRole("button", { name: /here$|more$/ }).waitFor();
+  assert.ok(await seen(fern));
+  await page.keyboard.press("Escape");
+  await fern.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.closest(".people")); // the keyboard keeps a place, though the name has gone
+  await names.getByRole("button", { name: /here$|more$/ }).click();
+  await page.getByRole("dialog", { name: "Also here" }).getByRole("button", { name: "Otter" }).click();
+  await working("Otter");
+  await page.setViewportSize({ width: 1440, height: 900 }); // now Otter would fit
+  await page.waitForTimeout(100);
+  assert.ok(await seen(page.getByRole("dialog", { name: "Otter" })));
   assert.deepEqual(await problems(page), []);
 });
 
