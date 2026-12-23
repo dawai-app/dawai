@@ -96,18 +96,19 @@ impl<const V: usize> Node<V> for State<V> {
             // loop right up to their end, and would stop at once otherwise.
             let round = audio.loops.filter(|(from, to)| from < to && *to <= end);
             for i in 0..BLOCK {
+                let speed = speeds[i].0[v];
                 let [left, right] = match round {
-                    // The last two samples lead into the loop's start, and not on to what follows it.
+                    // The first time through, what comes before the loop still counts, up to where its end comes near.
                     Some((from, to))
-                        if now.looped || (to as f64 - 2.0..to as f64).contains(&now.at) =>
+                        if now.looped || Reader::near(now.at, to) && now.at < to as f64 =>
                     {
-                        audio.read_round(now.at, (from, to))
+                        self.reader.read_round(audio, now.at, speed, (from, to))
                     }
-                    _ => audio.read(now.at),
+                    _ => self.reader.read(audio, now.at, speed),
                 };
                 io.sound[i].left.0[v] = left * levels[i].0[v];
                 io.sound[i].right.0[v] = right * levels[i].0[v];
-                let next = now.at + speeds[i].0[v] as f64;
+                let next = now.at + speed as f64;
                 now.at = match round {
                     // Only when it gets there: a note may also begin after the loop.
                     Some((from, to)) if now.at < to as f64 && next >= to as f64 => {
@@ -205,9 +206,9 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     let all = Try::node("sampler").recording(made(100, Some((0, 100)), tone));
     let higher = all.note(58.3, 1.0).play(1.0).sound;
     let speed = 2f64.powf(1.3 / 12.0) / 100.0;
-    for (i, x) in higher.iter().enumerate() {
+    for (i, x) in higher.iter().enumerate().skip(12) {
         let wants = (i as f64 * speed * TAU as f64).sin() as f32;
-        // A step where it goes round would show from the start. Later on, a hair of pitch adds up.
+        // It begins out of silence, which takes 12 samples to settle. A step where it goes round would show from then on. Later on, a hair of pitch adds up.
         let near = if i < 1000 { 1e-3 } else { 0.02 };
         assert!((x - wants).abs() < near, "at {i} it's {x}, not {wants}");
     }

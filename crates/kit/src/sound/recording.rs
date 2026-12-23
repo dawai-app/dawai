@@ -89,6 +89,11 @@ impl Reader {
         })
     }
 
+    /// Whether what's read at `at` also takes samples from `end` on.
+    pub fn near(at: f64, end: usize) -> bool {
+        at >= end as f64 - HALF as f64
+    }
+
     /// Takes the samples it needs one by one, each from the place that `place` gives for it.
     fn gather(
         &self,
