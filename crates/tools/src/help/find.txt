@@ -1,0 +1,7 @@
+Look up nodes, this song's samples, and help
+also: search list available
+
+An exact name gives all there is about it. Other words give the best ten for each search, in a line each. Then ask again by name.
+
+find {"for": ["filter", "something for vibrato"]}
+find {"kind": "help"}

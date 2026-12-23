@@ -1,0 +1,13 @@
+Let a control move a setting by itself, or stop it
+also: modulate modulation wobble sweep disconnect lfo envelope down sound cable
+
+{"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
+
+Connecting the same two again only changes how far:
+
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+5 st"}
+
+{"disconnect": "bass/slow", "from": "bass/filter.cutoff"}
+
+A node can also be connected to another on its track. Then its sound goes there, and there's no `by`.
