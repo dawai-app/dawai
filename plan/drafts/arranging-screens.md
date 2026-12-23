@@ -2,7 +2,7 @@
 
 **DRAFT.** Checked on 23 December 2026 against main at `fb25d92`: look.md, core.md, song-format.md, tools.md, app/look and app/views. By designer-1, for epic #3.
 
-- **Drawn so far:** the timeline and its clips, and the note editor. The last section says how to open it, and what's still to draw. The rest is untried.
+- **Drawn:** all four parts, as mock-ups you can try. The last section says how to open them, and what isn't in them.
 - **Waiting for a yes:** architect-2 on the parts marked (A). The chief designer has answered the [list at the end](#for-the-chief-designer).
 
 ## What changed because of main
