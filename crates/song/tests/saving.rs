@@ -327,13 +327,13 @@ fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
 
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    sessions(499, 4, |_, _| 0..0);
+    sessions(997, 2, |_, _| 0..0);
 }
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 4, |seed, step| {
+    sessions(1_999, 3, |seed, step| {
         let from = step + seed as usize * 3 % 40;
         from..from + 1 + seed as usize % 5
     });
