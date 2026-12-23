@@ -228,12 +228,15 @@ fn ringing(rate: u32) -> Vec<[f32; 2]> {
 }
 
 impl Chops {
-    /// Cut in 8, each half a beat, played in a row.
     fn new(rate: u32) -> Chops {
+        Chops::of(rate, ringing(rate))
+    }
+
+    /// Two seconds, cut in 8, each half a beat.
+    fn of(rate: u32, sound: Vec<[f32; 2]>) -> Chops {
         let mut desk = Desk::default();
         desk.no_limiter();
         let track = desk.track("Chops");
-        let sound = ringing(rate);
         let sample = desk.make(
             Kind::Sample,
             &[
@@ -300,6 +303,22 @@ impl Chops {
         assert!(loudest > 0.4, "{loudest}");
         off.fold(0.0, f32::max) / loudest
     }
+
+    /// How much quieter and how much louder than the recording a row of slices gets for 3 ms, near any of the cuts, in dB.
+    fn strays(&mut self) -> [f32; 2] {
+        let row = self.in_a_row();
+        let power = |sound: &[[f32; 2]]| sound.iter().flatten().map(|x| x * x).sum::<f32>();
+        let mut most = [0f32; 2];
+        for cut in (1..8).map(|i| i * BEAT / 2) {
+            for from in cut - 300..cut + 300 {
+                let stretch = from..from + 144;
+                let [is, was] = [&row, &self.whole].map(|sound| power(&sound[stretch.clone()]));
+                let db = 10.0 * (is / was).log10();
+                most = [most[0].max(-db), most[1].max(db)];
+            }
+        }
+        most
+    }
 }
 
 #[test]
@@ -335,4 +354,31 @@ fn a_slice_that_ends_loud_does_not_click() {
         assert!(most < 0.036, "slice {i} jumps by {most}");
         assert!(heard[BEAT / 2 + 60..].iter().all(|x| *x == [0.0; 2]));
     }
+}
+
+/// One voice takes over from itself, and still brings the next slice in while the one before goes.
+#[test]
+fn slices_in_a_row_in_mono_are_hardly_quieter_at_a_cut() {
+    let mut chops = Chops::new(48_000);
+    chops.desk.set(chops.kit, "set.until", "The end");
+    chops.desk.set(chops.kit, "set.play", "Mono");
+    let [quieter, louder] = chops.strays();
+    println!("mono: {quieter:.2} dB quieter and {louder:.2} dB louder for 3 ms");
+    assert!(quieter < 0.5 && louder < 0.5, "{quieter} and {louder}");
+}
+
+/// What the fade costs: with a quicker attack the next slice is all there while the one before is still going.
+#[test]
+fn slices_with_the_quickest_attack_are_too_loud_for_a_moment_at_a_cut() {
+    let mut chops = Chops::new(48_000);
+    chops.desk.set(chops.kit, "set.until", "The end");
+    chops.desk.set(chops.kit, "set.attack", 0.1);
+    let [quieter, louder] = chops.strays();
+    println!("attack of 0.1 ms: {quieter:.2} dB quieter and {louder:.2} dB louder for 3 ms");
+    // Two of the same sound at once would be 6 dB, all the time.
+    assert!(louder < 4.0 && quieter < 0.5, "{quieter} and {louder}");
+    chops = Chops::new(48_000);
+    chops.desk.set(chops.kit, "set.until", "The end");
+    let [quieter, louder] = chops.strays();
+    assert!(louder < 0.05 && quieter < 0.05, "with the usual one: {quieter} and {louder}");
 }
