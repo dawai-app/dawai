@@ -14,7 +14,7 @@ class Check(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=self.work, env=self.env, check=True)
         shutil.copy(REAL / "check", self.work / "check")
         self.step("full/fine", "#!/bin/sh\nexit 0\n")
-        (self.work / "checks/limits.json").write_text(json.dumps({k: {"seconds": 1, "reason": "test"} for k in ("quick", "full", "deep")}))
+        (self.work / "checks/limits.json").write_text(json.dumps({k: {"seconds": 1, "reason": "test"} for k in ("quick", "full", "deep", "build")}))
 
     def step(self, name, text):
         path = self.work / "checks" / name
@@ -78,6 +78,73 @@ class Check(unittest.TestCase):
         code, said = self.check()
         self.assertEqual(code, 1)
         self.assertIn("over its limit", said)
+
+    # What's built before the steps. Its limit is 1 s here too.
+
+    def with_a_build(self, text="#!/bin/sh\necho built >> built\n"):
+        (self.work / "Cargo.lock").write_text("one")
+        self.step("build/full/fine", text)
+        self.step("full/fine", "#!/bin/sh\necho ran >> built\n")
+
+    def happened(self):
+        file = self.work / "built"
+        return file.read_text().split() if file.exists() else []
+
+    def test_a_first_build_comes_first_and_has_its_own_limit(self):
+        # Each is within its limit of 1 s, and together they aren't.
+        busy = "#!/usr/bin/env python3\nimport time\nwhile time.process_time() < 0.6: pass\nopen('built', 'a').write('{}\\n')\n"
+        self.with_a_build(busy.format("built"))
+        self.step("full/fine", busy.format("ran"))
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.happened(), ["built", "ran"])
+        self.assertRegex(said, r"counts +0\.\d s  checks/build/full/fine, a first build\n")
+        self.assertRegex(said, r"first builds took .* s, counting 0\.\d s of 1 s")
+        # The second time it's no first build, so it counts with the rest, and it's too much.
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        self.assertRegex(said, r"counts +0\.\d s  checks/build/full/fine\n")
+        self.assertIn("full took over its limit", said)
+
+    def test_a_build_is_a_first_one_again_when_what_it_comes_from_changes(self):
+        self.with_a_build()
+        first = "checks/build/full/fine, a first build"
+        self.assertIn(first, self.check()[1])
+        (self.work / "code.rs").write_text("our own code")
+        self.assertNotIn(first, self.check()[1])
+        for file, text in (("Cargo.lock", "two"), ("Cargo.toml", "one"), ("crates/a/Cargo.toml", "one"), ("checks/build/full/fine", "#!/bin/sh\n# otherwise\n")):
+            path = self.work / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            self.assertIn(first, self.check()[1], file)
+        self.assertNotIn(first, self.check()[1])
+
+    def test_a_failed_build_stops_everything(self):
+        self.with_a_build("#!/bin/sh\nseq 100 160\necho no good\nexit 1\n")
+        for _ in range(2):  # and it's still a first build the next time
+            code, said = self.check()
+            self.assertEqual(code, 1)
+            self.assertIn("no good", said)
+            self.assertIn("a first build", said)
+            self.assertIn("FAILED: checks/build/full/fine, so nothing was checked.", said)
+        self.assertEqual(self.happened(), [])
+        self.assertIn("100\n", (self.work / "target/failed/build/full/fine.txt").read_text())
+
+    def test_a_slow_first_build_fails_it(self):
+        for slow in ("#!/usr/bin/env python3\nimport time\nwhile time.process_time() < 1.3: pass\n", "#!/bin/sh\nsleep 30\n"):
+            self.with_a_build(slow)
+            code, said = self.check()
+            self.assertEqual(code, 1)
+            self.assertIn("a first build took over its limit of 1 s", said)
+        self.assertEqual(self.happened(), [])
+
+    def test_only_what_the_steps_need_is_built(self):
+        self.with_a_build()
+        self.step("build/deep/rare", "#!/bin/sh\necho rare >> built\n")
+        self.step("deep/rare", "#!/bin/sh\nexit 0\n")
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.happened(), ["built", "ran"])
 
 
 unittest.main()
