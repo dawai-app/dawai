@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "gallery": "vite --config look/gallery/vite.config.ts",
-    "pictures": "node look/gallery/pictures.ts",
+    "gallery": "vite --config gallery/vite.config.ts",
+    "pictures": "node gallery/pictures.ts",
     "types": "tsc",
     "test": "node --test 'look/*.test.ts'",
-    "screens": "node --test 'look/gallery/*.test.ts'"
+    "screens": "node --test 'gallery/*.test.ts'"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.1",

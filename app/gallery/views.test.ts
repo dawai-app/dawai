@@ -1,0 +1,144 @@
+// Song, Clips and Sound in every state: readable, reached by keyboard, and their keys.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { openGallery } from "./open.ts";
+
+let gallery: Awaited<ReturnType<typeof openGallery>>;
+before(async () => { gallery = await openGallery(); });
+after(() => gallery.close());
+
+async function open(ask: string) {
+  const page = await gallery.browser.newPage({ viewport: { width: 1440, height: 900 } }), faults: string[] = [];
+  page.setDefaultTimeout(3000);
+  page.on("pageerror", (e) => faults.push(e.message));
+  page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
+  await page.goto(`${gallery.url}?still&${ask}`);
+  await page.getByRole("tab", { name: /^Song/ }).waitFor();
+  return { page, faults };
+}
+
+const states = ["usual", "clips", "trouble", "full", "empty"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
+// Three at a time: they don't depend on each other.
+test("every view, in every state", { concurrency: 3 }, async (t) => {
+  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
+    const { page, faults } = await open(ask);
+    assert.deepEqual(await problems(page), []);
+    assert.deepEqual(faults, []);
+    await page.close();
+  })));
+});
+
+const shows = (page: Page) => page.getByRole("tab", { selected: true }).first().textContent();
+
+test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected track", async () => {
+  const { page, faults } = await open("view=Clips");
+  await page.keyboard.press("3");
+  assert.match((await shows(page))!, /^Sound/);
+  await page.keyboard.press("1");
+  assert.match((await shows(page))!, /^Song/);
+  await page.keyboard.press("2");
+  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), was = await play.textContent();
+  await page.keyboard.press("Space");
+  assert.notEqual(await play.textContent(), was);
+  const mute = page.getByRole("button", { name: "Mute Bass" }), solo = page.getByRole("button", { name: "Solo Bass" });
+  await page.keyboard.press("m");
+  assert.equal(await mute.getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("s");
+  assert.equal(await solo.getAttribute("aria-pressed"), "true");
+  await page.getByText("Only Bass is heard").waitFor();
+  await page.getByRole("button", { name: "Clear solo" }).click();
+  assert.equal(await solo.getAttribute("aria-pressed"), "false");
+  assert.deepEqual(faults, []);
+});
+
+test("a clip: Enter launches it, and it says when", async () => {
+  const { page } = await open("view=Clips");
+  await page.getByRole("button", { name: /^Rolling/ }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByText("Next bar").first().waitFor();
+});
+
+test("only edits can be undone", async () => {
+  const { page } = await open("view=Song");
+  const rows = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  assert.equal(await rows.filter({ hasText: "launched row 1" }).getByRole("button").count(), 0);
+  await page.getByRole("button", { name: /^Undo: made the bass/ }).click();
+  await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();
+});
+
+const focused = (page: Page) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return { id: e.id, name: e.getAttribute("aria-label") ?? e.textContent ?? "", ring: getComputedStyle(e).outlineStyle }; });
+
+test("a waiting change on the strip shows its own row, whichever panel is open", async () => {
+  const { page } = await open("view=Song");
+  await page.getByRole("tab", { name: "Master" }).click();
+  await page.getByRole("button", { name: /Hats: open the filter/ }).click();
+  assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
+  const full = (await open("view=Song&state=full")).page;
+  await full.getByRole("button", { name: "5 more" }).click();
+  assert.match((await focused(full)).id, /^change-c\d/);
+  assert.ok(!(await full.getByRole("group", { name: "The next 8 bars" }).textContent())!.includes((await full.locator(":focus .what").textContent())!), "one that isn't on the strip");
+});
+
+test("keys held down act once, and caps lock doesn't matter", async () => {
+  const { page } = await open("view=Clips");
+  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), mute = page.getByRole("button", { name: "Mute Bass" });
+  for (const _ of [1, 2, 3, 4]) await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  assert.equal(await play.textContent(), "Play");
+  for (const _ of [1, 2, 3, 4]) await page.keyboard.down("M");
+  await page.keyboard.up("M");
+  assert.equal(await mute.getAttribute("aria-pressed"), "true");
+});
+
+test("cables stay on their knobs when the macros or the window scroll", async () => {
+  const { page } = await open("view=Sound");
+  await page.setViewportSize({ width: 900, height: 620 });
+  // How far each control cable's start is from the nearest knob's middle, the worst of them.
+  const off = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
+    const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
+    done(starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN);
+  }))));
+  assert.ok(Number.isFinite(await off()), "there are cables to measure");
+  assert.ok((await off()) < 1);
+  await page.locator(".macros").evaluate((e) => e.scrollTo(0, 40));
+  assert.equal(await page.locator(".macros").evaluate((e) => e.scrollTop), 40);
+  assert.ok((await off()) < 1, "after the macros scroll");
+  await page.evaluate(() => scrollTo(100, 0));
+  assert.equal(await page.evaluate(() => scrollX), 100);
+  assert.ok((await off()) < 1, "after the window scrolls");
+});
+
+test("a very full Clips: arrows never land on a clip that's covered", async () => {
+  const { page } = await open("view=Clips&state=full");
+  await page.getByRole("button", { name: /^Four floor/ }).first().focus();
+  const covered = () => page.evaluate(() => {
+    const e = document.activeElement!, r = e.getBoundingClientRect();
+    return [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3]].some(([x, y]) => !e.contains(document.elementFromPoint(x!, y!)));
+  });
+  for (const key of [...Array(7).fill("ArrowDown"), ...Array(12).fill("ArrowRight"), ...Array(7).fill("ArrowUp"), ...Array(12).fill("ArrowLeft")]) {
+    await page.keyboard.press(key);
+    assert.equal(await covered(), false, `${key} to ${(await focused(page)).name}`);
+  }
+});
+
+test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
+  const { page } = await open("view=Song");
+  const ruler = page.getByRole("slider", { name: "Place in the song" }), at = page.getByRole("timer", { name: "Position" });
+  const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };
+  await ruler.focus();
+  await reads("ArrowRight", "22.1");
+  await reads("Shift+ArrowRight", "22.2");
+  await reads("ArrowLeft", "21.1");
+  await reads("PageUp", "33.1");
+  await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuetext") === "Bar 33, Break");
+  await reads("PageDown", "17.1");
+  await reads("End", "64.1");
+  await reads("Home", "1.1");
+  const box = (await ruler.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("33."));
+  assert.match((await at.textContent())!, /^33\./);
+});

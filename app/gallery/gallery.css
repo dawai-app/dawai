@@ -1,4 +1,4 @@
-body { overflow: auto; }
+#root:has(.page) { overflow: auto; }
 .page { padding: 28px 32px 60px; max-width: 1320px; margin: 0 auto; }
 .page h1 { font-size: 26px; font-stretch: 115%; }
 .page > p { max-width: 640px; margin-top: 6px; color: var(--dim); }

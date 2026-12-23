@@ -1,6 +1,6 @@
 # How dawai looks
 
-The code is in [app/look](../app/look/index.ts). To see every control moving, run `npm run gallery` in `app/`. To change anything here, ask the chief designer.
+The code is in [app/look](../app/look/index.ts). To see every control and view moving, run `npm run gallery` in `app/`. To change anything here, ask the chief designer.
 
 ## Four rules
 
@@ -29,9 +29,26 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
-A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show.
+A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show. It runs on all three views when they're ordinary, launched from Clips, very full, empty, and with things missing, loading or failed.
 
-## Pictures
+## The three views
+
+Made with those controls in [app/views](../app/views/window.tsx), with made-up songs until the core is there. What's where is [the owner's design](design/index.html).
+
+- **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
+- **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
+- **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
+- **Sound:** cables from the selected track's macros are bright, the others faint. Selected is a pale bar beside the track.
+- **Drums** are edited as steps, everything else as notes.
+- **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
+- **When it's very full:** long names end in "…", waiting changes that don't fit are counted, such as "5 more", and lists scroll.
+
+![Song](look/song.png)
+![A track open in Song](look/track-open.png)
+![Clips](look/clips.png)
+![Sound](look/sound.png)
+
+## The controls
 
 ![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
 ![Knobs, levels, amounts and readings](look/knobs-and-levels.png)
