@@ -359,18 +359,38 @@ fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
     println!("{} crashes", crashes.into_inner());
 }
 
+fn crashes_anywhere(every: usize, usual: u64) {
+    sessions(every, usual, |_, _| 0..0);
+}
+
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    sessions(997, 2, |_, _| 0..0);
+    crashes_anywhere(4_999, 1);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_crash_anywhere_leaves_the_song_whole_in_full() {
+    crashes_anywhere(997, 2);
 }
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
-#[test]
-fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 3, |seed, step| {
+fn the_disk_fails(every: usize, usual: u64) {
+    sessions(every, usual, |seed, step| {
         let from = step + seed as usize * 3 % 40;
         from..from + 1 + seed as usize % 5
     });
+}
+
+#[test]
+fn a_disk_that_fails_loses_nothing() {
+    the_disk_fails(9_999, 1);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_disk_that_fails_loses_nothing_in_full() {
+    the_disk_fails(1_999, 3);
 }
 
 /// A song with so many changes, closed.
