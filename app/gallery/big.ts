@@ -1,5 +1,6 @@
 // Songs as large as they may get, to see that they draw smoothly: ?view=Song&state=big and ?view=Clips&state=long.
 import type { Clip, Song, Track } from "../views/model.ts";
+import type { Timeline } from "../views/timeline.ts";
 
 const BARS = 300, TRACKS = 30;
 
@@ -26,7 +27,7 @@ export function big(): Pick<Song, "bars" | "sections" | "tracks" | "macros" | "c
   const roll = dice(7);
   const tracks = Array.from({ length: TRACKS }, (_, i) => {
     const many = i < 10 ? 34 : 33, edge = (k: number) => Math.round((k * BARS) / many) * 4;
-    const placed = Array.from({ length: many }, (_, k) => ({ clip: clip(`Part ${k + 1}`, 16, 50, roll, i % 4 ? undefined : 4), from: edge(k), beats: edge(k + 1) - edge(k) }));
+    const placed = Array.from({ length: many }, (_, k) => ({ clip: clip(`Part ${k + 1}`, 16, 50, roll, i % 4 ? undefined : 4), from: edge(k), beats: edge(k + 1) - edge(k), into: k % 3 ? 0 : 5.5 })); // some start partway into their loop
     return track(i, placed.slice(0, 8).map((p) => p.clip), placed);
   });
   const sections = Array.from({ length: 15 }, (_, i) => ({ name: `Part ${i + 1}`, bar: i * 20, bars: 20 }));
@@ -39,18 +40,12 @@ export function long(): Track[] {
   return Array.from({ length: TRACKS }, (_, i) => track(i, Array.from({ length: 8 }, (_, k) => clip(`Take ${k + 1}`, 256, 2000, roll, i % 4 ? undefined : 4)), [], { launched: 0 }));
 }
 
-/** Which beats Song shows: `zoom` goes in and out, `scroll` goes along at one size, and `part` stays between two beats. */
-export function showing(move: string | null): (() => [number, number]) | undefined {
+/** Moves Song's view, once a frame: `zoom` goes in and out, `scroll` goes along at one size, and `part` stays between two beats. */
+export function mover(move: string | null): ((line: Timeline) => void) | undefined {
   const all = BARS * 4;
-  let step = 0, last = -1;
-  const next = () => { // once a frame, however many ask
-    const now = document.timeline.currentTime as number;
-    if (now !== last) step++;
-    last = now;
-    return step;
-  };
-  if (move === "zoom") return () => { const wide = all * (0.55 + 0.45 * Math.cos(next() / 20)), from = (all - wide) * 0.4; return [from, from + wide]; };
-  if (move === "scroll") return () => { const from = all * 0.25 * (1 + Math.sin(next() / 40)); return [from, from + all / 2]; };
-  if (move === "part") return () => [130.3, 371.9];
+  let step = 0;
+  if (move === "zoom") return (line) => { const wide = all * (0.55 + 0.45 * Math.cos(++step / 20)), from = (all - wide) * 0.4; line.show(from, from + wide); };
+  if (move === "scroll") return (line) => { const from = all * 0.25 * (1 + Math.sin(++step / 40)); line.show(from, from + all / 2); };
+  if (move === "part") return (line) => line.show(130.3, 371.9);
   return undefined;
 }

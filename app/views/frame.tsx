@@ -107,14 +107,14 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
         const beat = now.beat(), bar = barAt(song, beat) - 1 + through(song, beat), wide = w / AHEAD;
         c.font = `${letters.normal} 12px ${letters.font}`;
         for (let b = Math.floor(bar); b <= bar + AHEAD; b++) {
-          const x = (b - bar) * wide, section = song.sections.find((s) => s.bar === b % song.bars);
+          const x = (b - bar) * wide, section = song.sections.find((s) => s.bar === b);
           c.fillStyle = colours.ink;
           c.globalAlpha = section ? 0.5 : 0.14;
           c.fillRect(x, 0, 1, h);
           c.globalAlpha = 1;
           if (x < 3) continue;
           c.fillStyle = colours.dim;
-          c.fillText(String((b % song.bars) + 1), x + 6, 13);
+          c.fillText(String(b + 1), x + 6, 13);
           if (section) {
             c.fillStyle = colours.ink;
             c.fillText(section.name, x + 28, 13);

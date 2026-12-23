@@ -4,12 +4,16 @@
 import { afterSteps, attempt, reportOnce } from "./clock.ts";
 import { drawNotes, type Area, type Note } from "./draw.tsx";
 
-/** A clip's notes on a timeline: from beat `from` until `until`, again every `every` beats. `pitches`: lowest and highest to fit. */
-export interface Run { notes: Note[]; from: number; until: number; every: number; pitches: [number, number] }
+/** A clip's notes on a timeline: from beat `from` until `until`, again every `every` beats. `into`: how many beats of it
+ *  went by before `from`, when it starts partway. `pitches`: lowest and highest to fit. */
+export interface Run { notes: Note[]; from: number; until: number; every: number; into?: number; pitches: [number, number] }
+
+/** Where the first time through starts, which can be before the run does. Its edges cut what comes too early. */
+const start = (r: Run) => r.from - (r.into ?? 0);
 
 /** What to draw. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it
  *  changes: that's how it's known. */
-export interface Notes { runs: readonly Run[]; area: Area; view: [number, number]; edge: number; note: string; lit?: { run: number; note: string } }
+export interface Notes { runs: readonly Run[]; area: Area; view: readonly [number, number]; edge: number; note: string; lit?: { run: number; note: string } }
 
 const FEW = 4000; // in one frame: up to here drawNotes is quick enough, and the GPU is never started
 const EACH = 8, ACROSS = 1024; // numbers for each note, and how many notes are in a row of the texture they're kept in
@@ -61,7 +65,7 @@ let gpu: Gpu | undefined, tryAt = 0, losses = 0;
 /** Changes when the GPU is taken away: what was drawn just then may have no notes in it. */
 export const gpuLost = () => losses;
 
-function start(): Gpu | undefined {
+function startGpu(): Gpu | undefined {
   const canvas = new OffscreenCanvas(1, 1), gl = canvas.getContext("webgl2", { antialias: false, depth: false });
   if (!gl) return undefined; // none now, but there may be later
   const program = gl.createProgram();
@@ -95,7 +99,7 @@ function count(runs: readonly Run[]) {
   let n = counts.get(runs);
   if (n === undefined) {
     n = 0;
-    for (const r of runs) for (let loop = r.from; loop < r.until; loop += r.every) n += r.notes.length;
+    for (const r of runs) for (let loop = start(r); loop < r.until; loop += r.every) n += r.notes.length;
     counts.set(runs, n);
   }
   return n;
@@ -107,9 +111,10 @@ function send({ gl, kept }: Gpu, runs: readonly Run[]) {
   if (mine) return mine;
   const all = new Float32Array(Math.ceil(count(runs) / ACROSS) * ACROSS * EACH);
   let n = 0;
-  runs.forEach(({ notes, from, until, every, pitches: [low, high] }, run) => {
+  runs.forEach((r, run) => {
+    const { notes, from, until, every, pitches: [low, high] } = r;
     const rows = high - low + 1;
-    for (let loop = from; loop < until; loop += every) {
+    for (let loop = start(r); loop < until; loop += every) {
       for (const k of notes) {
         all[n++] = loop + k.at;
         all[n++] = k.long;
@@ -151,7 +156,7 @@ function drawAll() {
   const few = todo.reduce((sum, j) => sum + j.many, 0) <= FEW;
   if (!few && !gpu && performance.now() >= tryAt) {
     tryAt = performance.now() + 10_000;
-    gpu = start();
+    gpu = startGpu();
   }
   while (todo.length) {
     let n = 0, tall = 0;
@@ -215,7 +220,7 @@ function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], e
     c.beginPath();
     c.roundRect(l, area.y - 9, right - l, area.h + 18, 3); // as the clip itself: a plain rectangle's edges get rounded to whole dots
     c.clip();
-    for (let loop = r.from; loop < Math.min(r.until, to); loop += r.every) {
+    for (let loop = start(r); loop < Math.min(r.until, to); loop += r.every) {
       if (loop + r.every > from) drawNotes(c, r.notes, area, [from - loop, to - loop], r.pitches, { fill: "", text: "", note: i === lit?.run ? lit.note : note });
     }
     c.restore();
