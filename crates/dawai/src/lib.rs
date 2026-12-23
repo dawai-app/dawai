@@ -8,6 +8,7 @@
 /// This is all it takes for every node to be in the program. The rest finds them through the kit's list.
 use nodes as _;
 
+mod first_song;
 pub mod folder;
 pub mod launch;
 mod open_song;
@@ -17,6 +18,7 @@ pub mod ports;
 mod render;
 mod test_song;
 
+pub use first_song::{FIRST, first_song};
 pub use open_song::{Health, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
 pub use render::{Render, Rendered};
