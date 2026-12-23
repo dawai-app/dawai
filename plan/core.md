@@ -160,6 +160,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - On the Mac there's a muted mode: the real sound callback runs, and silence comes out. What's measured is the sound before the mute.
 - **When the sound device or its rate changes, or it stops because the Mac slept,** dawai makes the plan again and goes on from the same place in the song. It looks ten times a second. A device that has played counts as stopped after a second. One that hasn't begun yet gets five, because Bluetooth headphones are slow, and longer each time it fails. With no device, it waits for one.
 - **dawai never changes the Mac's own sound settings:** not the volume, the device, or the device's rate or format. It asks for 128 samples at a time, for itself only, and takes whatever number comes.
+- **What goes to the device is never louder than the song's own level,** and never over what a device can play, whatever a node gives. It's held there before it's turned down, so a quiet setting stays quiet.
 - It counts dropouts, the longest callback against what's allowed, nodes switched off, and memory reserved on the audio thread, and these can be read while it plays.
 - A random valid edit, and a random one that must be refused, can be made from the descriptions alone.
 - Two songs can be compared exactly. "Has everything landed?" and "what's sounding now?" can be asked.

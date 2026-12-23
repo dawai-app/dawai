@@ -4,6 +4,7 @@ use engine::*;
 use kit::describe::find;
 use mac::*;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 use time::*;
 
 /// So that what's reserved in a callback is counted.
@@ -13,7 +14,7 @@ static MEMORY: kit::CountMemory = kit::CountMemory;
 /// How many beats into the song each sample ends on the left, in 1024ths. A steady level on the right.
 mod place {
     use kit::*;
-    choices!(Fault: No, Stops, Reserves);
+    choices!(Fault: No, Stops, Reserves, TooLoud = "Too loud", NotANumber = "Not a number");
     node! {
         id: "test_where", name: "Where", about: "Says where the song is.", takes: [], gives: Sound,
         settings: { fault: Choice(Fault) = Fault::No, "How it goes wrong."; }
@@ -26,23 +27,40 @@ mod place {
         }
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
             match set.fault.end() {
-                Fault::No => {}
+                Fault::No | Fault::TooLoud | Fault::NotANumber => {}
                 Fault::Stops => panic!("it's meant to"),
                 Fault::Reserves => drop(std::hint::black_box(Box::new(1))),
             }
             for i in 0..BLOCK {
                 io.sound[i].left = io.song.turn_at(i, Wide::all(1_024.0));
                 io.sound[i].right = Wide::all(-0.25);
+                if set.fault.end() == Fault::NotANumber {
+                    io.sound[i] = Stereo::both(Wide::all(f32::NAN));
+                }
+                if set.fault.end() == Fault::TooLoud {
+                    io.sound[i] =
+                        Stereo::both(Wide::all(if i % 2 == 0 { 1_000.0 } else { -1_000.0 }));
+                }
             }
         }
     }
 }
 
+/// It takes a second to get this loud.
+pub const fn aloud(db: f32) -> Out {
+    Out::Aloud {
+        db,
+        rises: Duration::from_secs(1),
+    }
+}
 /// As loud as the song is.
-pub const ALOUD: Out = Out::Aloud { db: 0.0 };
+pub const ALOUD: Out = aloud(0.0);
 pub const RIGHT: f32 = -0.25;
 pub const STOPS: f32 = 1.0;
 pub const RESERVES: f32 = 2.0;
+/// It gives 1,000 and -1,000 in turn: 60 dB too loud, and not enough for the engine to stop it.
+pub const TOO_LOUD: f32 = 3.0;
+pub const NOT_A_NUMBER: f32 = 4.0;
 
 /// At 120 beats a minute.
 pub fn song(fault: f32) -> Plan {

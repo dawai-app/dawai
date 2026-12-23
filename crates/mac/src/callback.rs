@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 
 /// How many samples are worked out at a time. The device may ask for any number.
 const PIECE: usize = 512;
-/// How long it takes to get as loud as it was asked to be, each time a device is opened.
-const RISES: f32 = 1.0;
-/// How long it takes to fall silent when it's stopped, so that nothing clicks.
-const FALLS: f32 = 0.05;
+/// The least it takes to get as loud as it was asked to be, so that nothing clicks.
+const RISES: Duration = Duration::from_millis(5);
+/// How long it takes to fall silent when it's stopped.
+const FALLS: Duration = Duration::from_millis(50);
 
 /// What the device is given.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,17 +18,26 @@ pub enum Out {
     /// Silence. The song plays and is measured all the same.
     Muted,
     /// The song, for everyone in the room to hear. 0 dB is the level it was made at, and below that is quieter. It's
-    /// never made louder.
-    Aloud { db: f32 },
+    /// never made louder, and whatever is over what a device can play is held there first.
+    ///
+    /// It takes `rises` to get there, each time a device is opened, and at least 5 ms.
+    Aloud { db: f32, rises: Duration },
 }
 
 impl Out {
     /// What the song is multiplied by.
     fn level(self) -> f32 {
         match self {
-            Out::Aloud { db } if db <= 0.0 => 10_f32.powf(db / 20.0),
-            Out::Aloud { db } if db > 0.0 => 1.0,
+            Out::Aloud { db, .. } if db <= 0.0 => 10_f32.powf(db / 20.0),
+            Out::Aloud { db, .. } if db > 0.0 => 1.0,
             _ => 0.0, // muted, or not a number
+        }
+    }
+
+    fn rises(self) -> Duration {
+        match self {
+            Out::Aloud { rises, .. } => rises.max(RISES),
+            Out::Muted => RISES,
         }
     }
 }
@@ -65,13 +74,13 @@ impl Callback {
         counts: Arc<Counts>,
         hush: Arc<Hush>,
     ) -> Self {
-        let whole = out.level() / rate as f32;
+        let each = |long: Duration| out.level() / (long.as_secs_f32() * rate as f32);
         Callback {
             player,
             out,
             level: 0.0,
-            rises: whole / RISES,
-            falls: whole / FALLS,
+            rises: each(out.rises()),
+            falls: each(FALLS),
             hush,
             rate,
             counts,
@@ -112,7 +121,7 @@ impl Callback {
                         true => (self.level - self.falls).max(0.0),
                         false => (self.level + self.rises).min(most),
                     };
-                    let [left, right] = sides.map(|x| x * self.level);
+                    let [left, right] = sides.map(|x| held(x) * self.level);
                     match to {
                         [one] => *one = (left + right) / 2.0,
                         [l, r, ..] => (*l, *r) = (left, right),
@@ -142,6 +151,38 @@ impl Callback {
     }
 }
 
+/// No louder than a device can play, whatever a node does. The engine lets through anything up to 120 dB, and a level
+/// alone would only turn that down to something that's still far too loud.
+fn held(x: f32) -> f32 {
+    if x.is_finite() {
+        x.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 fn loudest(sound: &[f32], so_far: f32) -> f32 {
     sound.iter().fold(so_far, |most, x| most.max(x.abs()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::held;
+
+    /// The engine stops what isn't a number or is endless, so no song can bring one here. This is for when it doesn't.
+    #[test]
+    fn what_isnt_a_number_or_is_endless_is_silent_and_nothing_is_over_full_scale() {
+        assert_eq!(held(f32::NAN), 0.0);
+        for (gives, heard) in [
+            (f32::INFINITY, 0.0),
+            (f32::NEG_INFINITY, 0.0),
+            (f32::MAX, 1.0),
+            (1.001, 1.0),
+            (-1_000.0, -1.0),
+            (0.999, 0.999),
+            (-0.25, -0.25),
+        ] {
+            assert_eq!(held(gives), heard);
+        }
+    }
 }

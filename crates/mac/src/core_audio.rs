@@ -5,11 +5,9 @@ use crate::counts::Counts;
 use crate::keeper::{Device, Devices};
 use coreaudio::Error;
 use coreaudio::audio_unit::audio_format::LinearPcmFlags;
-use coreaudio::audio_unit::macos_helpers::{
-    audio_unit_from_device_id_uninitialized, get_default_device_id,
-};
+use coreaudio::audio_unit::macos_helpers::get_default_device_id;
 use coreaudio::audio_unit::render_callback::{Args, data::Interleaved};
-use coreaudio::audio_unit::{AudioUnit, Element, SampleFormat, Scope, StreamFormat};
+use coreaudio::audio_unit::{AudioUnit, Element, IOType, SampleFormat, Scope, StreamFormat};
 use objc2_core_audio::*;
 use std::ffi::c_void;
 use std::ptr::{NonNull, null};
@@ -17,6 +15,8 @@ use std::sync::Arc;
 
 /// How many samples the device is asked to ask for at a time. That's a wish: it may ask for any number.
 const SAMPLES: u32 = 128;
+/// Apple's kAudioOutputUnitProperty_CurrentDevice: which device a unit plays on. It's this program's own choice.
+const CURRENT_DEVICE: u32 = 2000;
 
 pub struct CoreAudio(());
 
@@ -80,7 +80,15 @@ fn rate(id: AudioDeviceID) -> Option<f64> {
 }
 
 fn open(device: Device, mut callback: Callback) -> Result<Playing, Error> {
-    let mut unit = audio_unit_from_device_id_uninitialized(device.id, false)?;
+    // This kind stays on the device it's given. The crate's own helper makes one that follows the Mac to another device
+    // by itself, so a song played aloud would go on there without fading in.
+    let mut unit = AudioUnit::new_uninitialized(IOType::HalOutput)?;
+    unit.set_property(
+        CURRENT_DEVICE,
+        Scope::Global,
+        Element::Output,
+        Some(&device.id),
+    )?;
     // What the device has. What we give is set on our side of the unit, which turns one into the other.
     let has = unit.stream_format(Scope::Output, Element::Output)?;
     let give = StreamFormat {
@@ -124,7 +132,7 @@ struct Overloads {
 impl Overloads {
     fn count(device: AudioDeviceID, counts: Arc<Counts>) -> Overloads {
         // This share of the counts is never given back: the Mac may still be calling as the listener is taken away.
-        // It costs about a hundred bytes for each song that's played.
+        // That's about a hundred bytes for each song, however often a device is opened for it.
         let counts = Arc::into_raw(counts) as *mut c_void;
         let address = whole(kAudioDeviceProcessorOverload);
         // SAFETY: the address lives until it returns, and the counts for ever.

@@ -87,7 +87,7 @@ fn aloud_gives_exactly_the_song_however_much_is_asked_for() {
 #[test]
 fn it_begins_silent_and_takes_a_second_to_get_as_loud_as_asked() {
     for (db, level) in [(-24.0, 0.0631), (-12.0, 0.2512), (0.0, 1.0)] {
-        let heard = hear(Out::Aloud { db });
+        let heard = hear(aloud(db));
         // The right side is steady, so it shows the level alone.
         let at = |i: usize| heard[i][1] / RIGHT;
         assert!(at(0) < 0.0001);
@@ -101,12 +101,50 @@ fn it_begins_silent_and_takes_a_second_to_get_as_loud_as_asked() {
 }
 
 #[test]
+fn a_song_that_starts_at_once_still_doesnt_click() {
+    for rises in [Duration::ZERO, Duration::from_millis(5)] {
+        let heard = hear(Out::Aloud { db: 0.0, rises });
+        // 5 ms is 240 samples. It may round up to one more.
+        assert!((heard[119][1] / RIGHT - 0.5).abs() < 0.005);
+        assert!(heard[241..].iter().all(|x| x[1] == RIGHT));
+        assert!(heard[0][1].abs() < 0.0011);
+    }
+}
+
+#[test]
 fn nothing_makes_it_louder_than_the_song() {
     for db in [0.1, 24.0, f32::INFINITY] {
-        assert!(hear(Out::Aloud { db }) == hear(ALOUD));
+        assert!(hear(aloud(db)) == hear(ALOUD));
     }
     for db in [f32::NAN, f32::NEG_INFINITY] {
-        assert!(hear(Out::Aloud { db }).iter().all(|x| *x == [0.0; 2]));
+        assert!(hear(aloud(db)).iter().all(|x| *x == [0.0; 2]));
+    }
+}
+
+#[test]
+fn a_node_thats_far_too_loud_cant_get_past_the_level() {
+    for (db, most) in [(-24.0, 0.063_096), (-12.0, 0.251_19), (0.0, 1.0)] {
+        for channels in [1, 2, 3] {
+            let it = play(aloud(db), 48_000, TOO_LOUD);
+            let sound = it.device.ask(50_000, channels);
+            assert!(sound.iter().all(|x| x.abs() <= most));
+            let numbers = it.counts.numbers();
+            assert!(numbers.out <= most);
+            // It still shows that something is wrong.
+            assert_eq!(numbers.song, 1_000.0);
+        }
+    }
+    let muted = play(Out::Muted, 48_000, TOO_LOUD);
+    assert!(muted.device.ask(50_000, 2).iter().all(|x| *x == 0.0));
+}
+
+#[test]
+fn a_node_that_gives_no_numbers_is_silent_at_every_level() {
+    for out in [Out::Muted, aloud(-24.0), aloud(-12.0), ALOUD] {
+        let mut it = play(out, 48_000, NOT_A_NUMBER);
+        assert!(it.device.ask(50_000, 2).iter().all(|x| *x == 0.0));
+        it.keeper.look();
+        assert_eq!(it.keeper.failed()[0].why, Why::NotSound);
     }
 }
 
