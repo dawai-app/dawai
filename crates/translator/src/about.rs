@@ -97,6 +97,10 @@ fn about(def: &'static Def) -> About {
 
 fn setting(s: &'static Setting) -> AboutSetting {
     let start = s.written(s.start);
+    let starts_at = match start.as_str() {
+        "off" => "Starts off".into(),
+        start => format!("Starts at {start}"),
+    };
     let (range, start) = match s.unit {
         Unit::Sample => ("a sample in the song".into(), "Starts with none".into()),
         Unit::Text => ("words".into(), "Starts empty".into()),
@@ -107,7 +111,7 @@ fn setting(s: &'static Setting) -> AboutSetting {
         Unit::Choice => (either(s.choices), format!("Starts at {start}")),
         _ => {
             let range = format!("{} to {}", s.written(s.lowest), s.written(s.highest));
-            (range, format!("Starts at {start}"))
+            (range, starts_at)
         }
     };
     AboutSetting {
@@ -169,7 +173,7 @@ mod tests {
             (
                 &const { number(Unit::Level, -60.0, 6.0, -60.0) },
                 "off to 6 dB",
-                "Starts at off",
+                "Starts off",
             ),
             (
                 &const { number(Unit::Db, -24.0, 24.0, 0.0) },

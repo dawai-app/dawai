@@ -1,5 +1,5 @@
 {
-  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that.\n\nThis is an early version, and `look` is the only tool there is. You can read the song, but not change it yet, or start or stop the music.",
+  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that.\n\nThis is an early version. You can read the song with `look`, and look up the parts sounds are made of with `find`. You can't change the song yet, or start or stop the music.",
   "tools": [
     {
       "name": "look",
@@ -17,7 +17,7 @@
     },
     {
       "name": "find",
-      "description": "Look up nodes, the parts that make, shape or move sound. A node's name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
+      "description": "Look up nodes, the parts that make or shape sound. A node's name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,

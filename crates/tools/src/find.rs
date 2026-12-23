@@ -13,20 +13,17 @@ pub fn find(fields: &Map<String, Value>) -> Result<String, Refusal> {
     let names = fields["for"].as_array().into_iter().flatten();
     let names: Vec<&str> = names.filter_map(Value::as_str).collect();
     let all = Found::every_node();
-    // The one that notes play in, by the name it has.
-    let holds = all
-        .iter()
-        .find(|node| node.holds_nodes)
-        .map_or("", |node| node.name);
+    // The one that notes play in, by the name and the id it has.
+    let holds = all.iter().find(|node| node.holds_nodes);
+    let holds = holds.map_or((String::new(), ""), |node| (node.name.to_string(), node.id));
     let found = stage::find(&names);
-    let nodes = found
-        .nodes
-        .iter()
-        .map(|node| (node.id, in_full(node, holds)));
-    let mut parts: Vec<(&str, String)> = nodes.collect();
+    let mut parts: Vec<(&str, String)> = vec![];
+    // First, so that it's never cut away.
     if names.is_empty() || !found.not_found.is_empty() {
         parts.push(("[]", list(&found.not_found, &all)));
     }
+    let nodes = found.nodes.iter();
+    parts.extend(nodes.map(|node| (node.id, in_full(node, &holds))));
     Ok(cut(parts))
 }
 
@@ -52,7 +49,8 @@ fn cut(parts: Vec<(&str, String)>) -> String {
     text.trim_end().into()
 }
 
-fn in_full(node: &About, holds: &str) -> String {
+/// `holds` is the name and the id of the node that others go in.
+fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
     let sort = match node.sort {
         Sort::Source => "a source",
         Sort::Effect => "an effect",
@@ -64,8 +62,18 @@ fn in_full(node: &About, holds: &str) -> String {
         Added::WithItsTrack => text += "Every track has one already.\n",
         Added::WithASend => text += "It comes with a send.\n",
     }
+    if node.sort == Sort::Control {
+        // Until `connect` is there (#102).
+        text += "You can't add one yet.\n";
+    }
     if node.takes_notes && !node.holds_nodes {
-        let _ = writeln!(text, "It plays notes, so it goes in a {holds}.");
+        let _ = writeln!(text, "It plays notes, so it goes in a {holds} ({id}).");
+    }
+    if node.sort == Sort::Source && !node.takes_notes && !node.holds_nodes {
+        let _ = writeln!(
+            text,
+            "It sounds all the time. Inside a {holds}, it sounds with each note."
+        );
     }
     if node.runs_once && node.sort == Sort::Effect && node.added == Added::ByAnyone {
         let _ = writeln!(text, "It can't go in a {holds}.");
@@ -101,7 +109,12 @@ fn list(not_found: &[String], all: &[About]) -> String {
     let mut text = String::new();
     if !not_found.is_empty() {
         let short = |name: &String| format!("{:?}", name.chars().take(NAME).collect::<String>());
-        let names: Vec<_> = not_found.iter().take(NAMES).map(short).collect();
+        let mut names: Vec<_> = not_found.iter().take(NAMES).map(short).collect();
+        match not_found.len() - names.len() {
+            0 => {}
+            1 => names.push("1 other".into()),
+            more => names.push(format!("{more} others")),
+        }
         let _ = writeln!(
             text,
             "There's no node called {}. Nodes are all that find knows so far.",
@@ -143,7 +156,7 @@ mod tests {
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
-It plays notes, so it goes in a Notes box.
+It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note.
   level: off to 6 dB. Starts at -6 dB. How loud it is.";
         assert_eq!(said(&["filter", "saw"]), format!("{filter}\n\n{saw}"));
@@ -212,6 +225,44 @@ It plays notes, so it goes in a Notes box.
                 .any(|id| id == node.id);
             assert!(is_in != named, "{}", node.id);
         }
+    }
+
+    /// No node in main sounds without notes yet.
+    #[test]
+    fn a_source_without_notes_and_a_control_say_so() {
+        let mut node = Found::every_node()
+            .into_iter()
+            .find(|node| node.id == "saw")
+            .unwrap();
+        let holds = ("Notes box".to_string(), "notes");
+        node.takes_notes = false;
+        let text = in_full(&node, &holds);
+        let says = "\nIt sounds all the time. Inside a Notes box, it sounds with each note.\n";
+        assert!(
+            text.contains(says) && !text.contains("It plays notes"),
+            "{text}"
+        );
+        node.sort = Sort::Control;
+        let text = in_full(&node, &holds);
+        assert!(
+            text.contains("\nYou can't add one yet.\n") && !text.contains("all the time"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn what_wasnt_found_is_never_cut_away() {
+        let all = Found::every_node();
+        let mut names: Vec<_> = all.iter().map(|node| node.id).collect();
+        let wrong: Vec<_> = (0..13).map(|n| format!("no{n}")).collect();
+        names.extend(wrong.iter().map(String::as_str));
+        let text = said(&names);
+        assert!(
+            text.starts_with("There's no node called \"no0\" or \"no1\""),
+            "{text}"
+        );
+        assert!(text.contains("\"no9\" or 3 others. Nodes are"), "{text}");
+        assert!(!text.contains("[]"), "{text}");
     }
 
     #[test]
