@@ -23,7 +23,7 @@ Instruments lead: a plain oscillator: a sine, a triangle, or a square whose widt
 **Must stay true**
 - One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
-- Starting values are chosen with care: once it's in main, neither they nor its ids can change. List every id, unit, range and starting value in the pull request, as #264 did.
+- Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.
 - `./check full` stays within its limit.
 
 **Rough approach:** start from saw.rs, and use #123's waves, which take the push ahead. `test_with: { wave: Square }`, because `width` does nothing on the others and the shared tests want every setting to matter. `Try::node("tone")` then starts as a square: set it back in the tests that want a sine.
@@ -32,12 +32,12 @@ Instruments lead: a plain oscillator: a sine, a triangle, or a square whose widt
 
 **If the kit is missing something,** don't work around it. Tell the instruments lead, who takes it to the core.
 
-**Something to listen to:** each wave, and a square with its width going slowly from 10 to 50 %. Then an FM bell made by hand from two tones, if `hear` can connect them. If it can't, a small throwaway program that isn't committed is fine.
+**Something to listen to:** each wave, and a square with its width going slowly from 10 to 50 %. Then an FM bell made by hand from two tones. `hear` plays one node with settings that stand still, and starts as a square here because of `test_with`, so say `wave=sine` for a sine. For the moving width and the bell, write a small throwaway program that isn't committed.
 
 **Known, and not to solve here:** a tone pushed hard on a very high note gets wrong pitches, as all FM does. Two sines, the second an octave up: at 2,093 Hz the strongest is -70 dB when pushed ±25 %, -33 at ±50 % and -4 at ±100 %. Two octaves lower than that it's clean.
 
 **Needs:** #123, the waves.
 
-Checked against main at cfbbcbd. plan/node-files.md wins where they differ.
+Checked against main at 647d6ab. plan/node-files.md wins where they differ.
 
 Part of #2.

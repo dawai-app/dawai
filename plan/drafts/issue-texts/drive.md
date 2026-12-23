@@ -24,7 +24,7 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 **Must stay true**
 - One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
-- Starting values are chosen with care: once it's in main, neither they nor its ids can change. List every id, unit, range and starting value in the pull request, as #264 did.
+- Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.
 - `./check full` stays within its limit.
 
 **Rough approach:** push, bend, `Filter`'s lows for `tone`, mix, level. A filter can pass the top by a little even when it's wide open, so fade it out of the way over the last bit of `tone`'s range. The clipping is a sample or two late. The shared rule allows up to three, so `delays` isn't needed. If yours is later than that, declare it.
@@ -33,10 +33,10 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 
 **If the kit is missing something,** don't work around it. Tell the instruments lead, who takes it to the core.
 
-**Something to listen to:** a bass note and a chord, dry and with each shape at 12 and 24 dB.
+**Something to listen to:** the short tune `hear` plays through every effect, dry (`mix=0 level=0`) and with each shape at 12 and 24 dB. It writes over its file each time, so copy each one away.
 
-**Needs:** the clipping ticket.
+**Needs:** #399, the clipping.
 
-Checked against main at cfbbcbd. plan/node-files.md wins where they differ.
+Checked against main at 647d6ab. plan/node-files.md wins where they differ.
 
 Part of #2.

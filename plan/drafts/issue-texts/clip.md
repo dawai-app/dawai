@@ -30,6 +30,6 @@ The middle column is the least to accept. **Averaging also dulls the highs:** by
 
 **Needs:** nothing. It can be built beside #123, but both add a line to `sound.rs`. Drive waits for this.
 
-Checked against main at cfbbcbd. plan/node-files.md wins where they differ.
+Checked against main at 647d6ab. plan/node-files.md wins where they differ.
 
 Part of #2.
