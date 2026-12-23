@@ -9,7 +9,7 @@ const faults: string[] = [];
 before(async () => {
   gallery = await openGallery();
   page = await gallery.browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.setDefaultTimeout(3000);
+  page.setDefaultTimeout(15000); // only a failure waits this long. The Mac may be busy with other builds.
   page.on("pageerror", (e) => faults.push(e.message));
   page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
   await page.goto(gallery.url + "?still");

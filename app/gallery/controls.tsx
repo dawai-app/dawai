@@ -108,7 +108,7 @@ function Lists() {
       <List label="What’s happened">
         <PastLine who={you}>launched row 1 at bar 18</PastLine>
         <Row who={moss} what="made the bass answer the kick" when="bars 17–32" actions={[act("Undo", "made the bass answer the kick")]} details="Bass, clip “Answer”: 12 notes removed, 16 added." />
-        <Row who={pico} what="wrote “Offbeat” for Hats" when="undone by You" past actions={[act("Redo", "wrote Offbeat for Hats")]} />
+        <Row who={pico} what="wrote “Offbeat” for Hats" when="undone by you" past actions={[act("Redo", "wrote Offbeat for Hats")]} />
         <Row who={you} what="turned the bass cutoff down" when="bar 9" actions={[act("Undo", "turned the bass cutoff down")]}
           refusal={refused ? { text: "Not undone. Pico changed the bass cutoff after this.", actions: [act("Show the change", "Pico’s bass cutoff")], onClose: () => setRefused(false) } : undefined} />
       </List>
