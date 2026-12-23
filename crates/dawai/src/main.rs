@@ -77,11 +77,9 @@ fn run() -> Result<(), String> {
     // The folder first: if dawai is started twice, "already using this folder" says more than "that port is taken".
     let folder = folder::open(&asked.data)?;
     // Without agents there's still music. Without a window nobody could see why there isn't.
-    ports::allowed(asked.agents_port)?;
     let agents_at = ports::open(asked.agents_port);
-    let window = ports::open(asked.window_port).map_err(|why| {
-        format!("{why}. Stop that one, or give another port, or 0 for any free one.")
-    })?;
+    let window = ports::open(asked.window_port)
+        .map_err(|why| format!("{why}, or give another port, or 0 for any free one."))?;
 
     // The song is made here, and whoever keeps it is only ever handed one. An opened one joins here (#60).
     let song = match asked.test_song {
@@ -96,17 +94,22 @@ fn run() -> Result<(), String> {
     let owner = Owner::start(move || OpenSong::new(song, moves))?;
 
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
-    match agents_at {
-        Ok(listener) => {
-            ready["agents_port"] = ports::number(&listener)?.into();
-            // The key for agents is only in the folder. It's never said, because that can end up in a log.
-            for line in agents::open(&folder, listener, owner.clone())? {
+    let let_in = agents_at.and_then(|listener| {
+        let port = ports::number(&listener)?;
+        let said = agents::open(&folder, listener, owner.clone());
+        Ok((port, said.map_err(|why| format!("{why}. Put that right"))?))
+    });
+    match let_in {
+        Ok((port, said)) => {
+            ready["agents_port"] = port.into();
+            // Never the key: that's only in the folder, because what's said can end up in a log.
+            for line in said {
                 say(std::io::stderr(), &format!("dawai: {line}"));
             }
         }
         Err(why) => {
             ready["agents_port"] = Value::Null;
-            ready["no_agents"] = format!("{why}. Stop that one, then open dawai again.").into();
+            ready["no_agents"] = format!("{why}, then open dawai again.").into();
         }
     }
     let ready = ready.to_string();

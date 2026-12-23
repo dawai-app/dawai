@@ -12,7 +12,8 @@ pub const KEY: &str = "agents-key";
 /// Every agent that ever connected, by its id and names.
 pub const AGENTS: &str = "agents.json";
 
-/// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai.
+/// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai. An error is the reason
+/// why there are no agents now.
 pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<String>, String> {
     let couldnt = |what: &str, e: io::Error| format!("it couldn't {what}: {e}");
     let mut said = vec![];
@@ -21,10 +22,12 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
     let saved = kept
         .read()
         .map_err(|e| couldnt("read the key for agents", e))?;
-    let key = match saved.as_deref().map(Key::saved) {
-        Some(Some(key)) => key,
-        was => {
-            if was.is_some() {
+    let is_there = saved.is_some();
+    let text = saved.and_then(|saved| String::from_utf8(saved).ok());
+    let key = match text.as_deref().and_then(Key::saved) {
+        Some(key) => key,
+        None => {
+            if is_there {
                 said.push(
                     "the key for agents was damaged, so there's a new one. Connect them again."
                         .into(),
@@ -42,11 +45,16 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         .read()
         .map_err(|e| couldnt("read which agents there are", e))?;
     // It's looked at before it's handed over, because `kept` goes with it.
-    let is_right = Agents::new(read.as_deref(), |_| Ok(()));
-    let read = match is_right {
-        Ok(_) => read,
+    let right = read.map(|read| {
+        let text = String::from_utf8(read).map_err(|_| "it isn't text")?;
+        Agents::new(Some(&text), |_| Ok(()))?;
+        Ok(text)
+    });
+    let read = match right.transpose() {
+        Ok(read) => read,
         // Their ids are in the songs they worked on too, so there they come back as who they were.
         Err(why) => {
+            let why: String = why;
             kept.set_aside()
                 .map_err(|e| couldnt("set the damaged list of agents aside", e))?;
             said.push(format!(
