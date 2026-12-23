@@ -78,6 +78,21 @@ fn attack_and_release_take_the_time_they_say() {
 }
 
 #[test]
+fn it_moves_at_every_sample() {
+    // Half a millisecond into a rise of 1 ms, in the middle of a block.
+    let heard = Try::node("follow").trigger(1.0).set("attack", 1.0);
+    assert_near(heard.play(0.01).control[23], 0.393);
+}
+
+#[test]
+fn a_new_note_starts_it_from_0() {
+    // The shared rule for a used voice plays it without a trigger, so it can't see this.
+    let follow = Try::node("follow").trigger(1.0).note(57.0, 1.0);
+    let new = follow.play(1.0).control;
+    assert_eq!(follow.reused(0.5).play(1.0).control, new);
+}
+
+#[test]
 fn a_quiet_sound_gets_there_however_slowly_it_rises() {
     let follow = Try::node("follow").trigger(0.001).set("attack", 500.0);
     let last = *follow.play(8.0).control.last().unwrap();
