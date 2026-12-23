@@ -756,6 +756,24 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
     assert!(!says.contains("plays no notes"), "{says}");
 }
 
+#[test]
+fn a_node_can_be_added_by_the_name_it_shows() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "Notes box", "to": "bass", "inside": [{"is": "Saw"}]},
+        {"add": "node", "is": "Free LFO", "to": "bass"}
+    ]));
+    for (name, is) in [
+        ("Notes box", "notes"),
+        ("Saw", "saw"),
+        ("Free LFO", "free_lfo"),
+    ] {
+        let node = desk.id(Kind::Node, name);
+        assert_eq!(desk.records().value(node, "is"), Some(is.into()));
+    }
+}
+
 /// Or an agent would read about a node, and be refused when it adds it.
 #[test]
 fn find_lists_what_edit_can_add() {

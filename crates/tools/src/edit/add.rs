@@ -78,22 +78,18 @@ fn can_add(records: &Records) -> String {
     )
 }
 
-/// What to call one that got no name: `Filter`, `LFO` or `Notes box`.
+/// What to call one that got no name: `Filter`, `Free LFO` or `Notes box`.
 fn usual_name(info: &NodeInfo) -> String {
     if info.holds_nodes {
         return "Notes box".into();
     }
     // Without a vowel it's letters that stand for words.
-    if !info.id.contains(['a', 'e', 'i', 'o', 'u']) {
-        return info.id.to_uppercase();
-    }
-    let mut letters = info.id.chars();
-    let first = letters.next().map(|first| first.to_ascii_uppercase());
-    first
-        .into_iter()
-        .chain(letters)
-        .collect::<String>()
-        .replace('_', " ")
+    let word = |word: &str| match word.contains(['a', 'e', 'i', 'o', 'u']) {
+        true => word.to_string(),
+        false => word.to_uppercase(),
+    };
+    let words: Vec<String> = info.id.split('_').map(word).collect();
+    capital(&words.join(" "))
 }
 
 /// The node that `is` means, if an agent can add it.
@@ -103,7 +99,10 @@ fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a N
     };
     let nodes = records.nodes();
     let word = plain(is).replace(' ', "_");
-    let Some(info) = nodes.get(&word) else {
+    // Or by what a new one is called, as `find` takes it: a Notes box is `notes`.
+    let mut all = nodes.all().iter();
+    let named = |info: &&NodeInfo| plain(&usual_name(info)) == plain(is);
+    let Some(info) = nodes.get(&word).or_else(|| all.find(named)) else {
         return Err(Refusal::new(
             format!("There's no node called \"{is}\""),
             can_add(records),
