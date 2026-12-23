@@ -81,3 +81,10 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 
 ## For later tickets
 - epic-lead-1, for #365 and #346: don't tie `Turn` (place.rs) to tempo changes for good. A jump and another stretch to go round will use it too. `Turn.then` can already hold any other `Course`; only `Way::turn` takes a `tempo` switch.
+
+## Agreed with builder-35 (#331, #99), 2026-12-23
+- dawai's song thread makes every `Player` and keeps its `Remote`. `mac` only plays the player it's handed, and keeps it when only the device changes. A new rate or a jump is a new player.
+- Theirs: `mac`, and in dawai `Moves`, `play/pause/jump/start`, main.rs, and a wake-up about every 10 ms with one method that does `stage.play_to` and passes what landed to `has_landed`.
+- Mine: `engine`, the body of `has_landed`, what `Heard` keeps of a plan, `tidy` in the wake-up, and later the 30 ms ahead in that method.
+- They give me the count of samples asked of the current player with `fill`, the thrown-away `late()` ones included, its rate, and the stage's sample at its start. What's heard is song sample `count - late()`. A plan for `At(s)` has to arrive before the count reaches `s`, so the stage has to run 30 ms plus `late()` ahead of what's heard.
+- Proposed to chief-architect-1 and epic-lead-1: the second pull request in two, 2a (plans handed over with `When::Now`) and 2b (30 ms ahead, one-second slide).
