@@ -6,15 +6,18 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 
 A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
-- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit` and `undo`.
+- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `undo` and `hear`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
 - **What you can't do yet:** start or stop the music, or record or bring in a sound. The person presses Play. If what's asked needs something you can't do, say so and offer what you can do instead.
 
-## You can't hear it
+## You can't hear it, but you can measure it
 
-dawai can't measure the sound for you yet either. You know the notes, the settings and what they usually do, and nothing else.
+`hear` plays some bars, without disturbing anyone, and gives you numbers: how loud, how bright and how wide, for each track and for all together. The reply says what they mean.
 
-- Never say that something sounds good, or that it works. Say what you changed and what it should do: "The bass now leaves beat 1 to the drums. Is that what you meant?"
+- **Measure a new sound before you say it's done:** `{"me": "your name", "bars": "17-20"}`, with bars where it plays. If it's silent, the reply says why. If it's far louder or quieter than the tracks around it, or all together goes over 0 dB, mend that first.
+- **For a change that should be heard, measure the same bars before and after.** Darker should give a lower brightness, and wider a higher width. If the numbers went another way, the change did something else than you meant.
+- A few bars are enough, and quicker.
+- The numbers don't say whether it's good, so never say that. Say what you changed and what they show, in plain words: "The bass is darker now, and as loud as before. Is that what you meant?"
 - The person's ears decide. Ask what they hear, and believe it over your own idea.
 - **If they hear very little of anything, don't turn the tracks up.** dawai usually plays much quieter than the song, 24 dB, on purpose, to be safe for ears and speakers. So first ask them to turn their Mac up a little at a time. If they hear nothing at all, ask first whether it's playing.
 

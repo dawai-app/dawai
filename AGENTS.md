@@ -4,8 +4,15 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Checks.** Going over a time limit is a failure.
 - **The builder** runs `./check quick` until it passes, uses the change once for real, and then opens the pull request.
-- **The reviewer** runs `./check full`, once, before merging.
+- **The reviewer** runs `./check full` before merging, by the steps below.
 - **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
+
+**Enough is enough.** dawai is half built, so most faults can be mended after a merge.
+- **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those on main when there's room at night, and what they find becomes a ticket.
+- **Planted faults:** five at most, and only where a fault would go unnoticed or be hard to undo. None for screens, words or simple modules.
+- **A review** is one round, for what's really broken. The rest becomes a ticket, or the reviewer mends it. They build no model or trial of their own unless reading leaves a real doubt.
+- **Small finished changes go in together,** on one branch with one full check. If it fails, the one that broke it comes out.
+- **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 
@@ -13,7 +20,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 1. Bring the branch up to date with main.
 2. Run `./check full` on it. If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
 3. Check it has the yes it needs.
-4. `git fetch`, and look whether main moved during the check. If it did, start again from 1: GitHub won't refuse the merge for that.
+4. `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
 
 The pull request's title and description become the commit message, so keep them true to what's merging.
@@ -24,7 +31,7 @@ The pull request's title and description become the commit message, so keep them
 - **A designer:** the app's screens. The chief designer for anything shared, and any AGENTS.md about the app's look.
 - **The Tester:** Mac sound and the window.
 
-**CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no tests, review or yes, and doesn't count as main moving.
+**CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no tests, review or yes.
 
 **Tickets** are GitHub issues in this repository, and [the board](https://github.com/orgs/dawai-app/projects/1) shows them all.
 - Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves. Add a ticket with no epic by hand: `gh project item-add 1 --owner dawai-app --url <the ticket>`.

@@ -4,7 +4,7 @@
 //!
 //! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
 use crate::agents::{Asker, Came};
-use crate::{Agents, Ask, Call, Refusal, TOOLS, Tool, words};
+use crate::{Agents, Ask, Call, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -179,7 +179,7 @@ impl Desk {
         let me = me.as_ref().and_then(Value::as_str);
         let is = TOOLS.iter().find(|(name, _)| *name == tool);
         let run = match is.expect("it's there").1 {
-            Tool::WithSong(run) => run,
+            with_song @ (Tool::WithSong(_) | Tool::TakesLong(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known or the song has stopped, that's for another
                 // tool to say.
@@ -207,7 +207,7 @@ impl Desk {
             (self.agents.known(me, &people, now)?, String::new(), false)
         };
         let here = self.agents.here(now);
-        let said = self.on_the_song(move |dawai| {
+        let answer = self.on_the_song(move |dawai| {
             // Asked again, because others may have come, or got another name, since.
             let people = dawai.people();
             let in_song = |who: &Who| people.iter().find(|one| one.who == *who);
@@ -218,16 +218,21 @@ impl Desk {
             }
             let name = &named(asker.clone());
             let here: Vec<String> = here.into_iter().map(named).collect();
-            run(&mut Call {
+            let call = &mut Call {
                 by: who,
                 name,
                 is_new,
                 fields: &fields,
                 here: &here,
                 dawai,
-            })
+            };
+            match run {
+                Tool::WithSong(run) => run(call).map(|said| Box::new(|| Ok(said)) as Later),
+                Tool::TakesLong(run) => run(call),
+                Tool::ForAnyone(run) => run(&fields).map(|said| Box::new(|| Ok(said)) as Later),
+            }
         })??;
-        Ok(begins + &said)
+        Ok(begins + &answer()?)
     }
 
     /// Does something on the thread that has the song, and waits for it.

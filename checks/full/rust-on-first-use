@@ -147,12 +147,16 @@ class FirstUse(unittest.TestCase):
         while not (self.home / ".cargo/bin/rustfmt").exists():
             time.sleep(0.05)
         # The whole of it, as when a sandbox stops: the installer is in another process group than the stand-in.
-        for process in Path("/proc").glob("[0-9]*"):
-            try:
-                if f"HOME={self.home}".encode() in (process / "environ").read_bytes().split(b"\0"):
-                    os.kill(int(process.name), signal.SIGKILL)
-            except OSError:
-                pass
+        left = True
+        while left:  # one that began while this was looking is found the next time
+            left = False
+            for process in Path("/proc").glob("[0-9]*"):
+                try:
+                    if f"HOME={self.home}".encode() in (process / "environ").read_bytes().split(b"\0"):
+                        os.kill(int(process.name), signal.SIGKILL)
+                        left = True
+                except OSError:
+                    pass
         p.communicate(timeout=20)
         code, said, errors = self.run_it("cargo", "x")
         self.assertEqual((code, said), (0, "real cargo: x\n"), errors)

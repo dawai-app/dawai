@@ -48,9 +48,9 @@ fn cables_only_go_where_they_fit() {
         ),
         (
             "test_tone",
-            "level",
-            by("pan", 9.0),
-            "a sound can't move pan",
+            "compressor",
+            by("ratio", 2.0),
+            "a sound can't move ratio",
         ),
     ] {
         let said = refused(|w| {
