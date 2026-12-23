@@ -21,6 +21,11 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
         })?,
     };
     let ask = heard::ask(call, None)?;
+    // Where the edit itself would have landed, if it hasn't yet.
+    let waiting = call.dawai.stage().waiting().into_iter();
+    let would_land = waiting
+        .filter(|one| one.number == number)
+        .find_map(|one| one.lands);
     let asked = match call.dawai.undo(number, ask) {
         Ok(asked) => asked,
         Err(Refused::Song(refusal)) => {
@@ -34,6 +39,15 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
     let made = call.dawai.stage().song().change(asked.number);
     if let Some(change) = made {
         lines.push(plain_spaces(&title_of(change)));
+        // If the undo lands later than the edit, it's heard in between.
+        let undone = asked.waiting.as_ref().map(|waiting| waiting.lands);
+        let in_time = would_land.is_some_and(|edit| match undone {
+            None => true,
+            Some(undo) => undo.is_some_and(|undo| undo.sample <= edit.sample),
+        });
+        if heard::WHILE_PLAYING && in_time {
+            lines.push(format!("#{number} was still waiting, so it's never heard."));
+        }
         lines.extend(change.lines.iter().map(|line| plain_spaces(line)));
     }
     Ok(lines.join("\n"))

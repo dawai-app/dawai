@@ -8,10 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(test)]
 mod tests;
 
-/// Whether what lands is heard while the song plays. It isn't until a new plan can be taken over (#97): until then a
-/// change is heard the next time Play is pressed. When that's in, this becomes `true`, and `when` goes into tools.json
-/// for `edit` and `undo`: a field that isn't there is refused before a tool sees it.
-pub const WHILE_PLAYING: bool = false;
+/// Whether what lands is heard while the song plays. If that's ever taken away again, this becomes `false`, and the words
+/// in tools.json change with it: a test says which.
+pub const WHILE_PLAYING: bool = true;
 
 const LONGEST_TITLE: usize = 200;
 

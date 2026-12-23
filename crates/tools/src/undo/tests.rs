@@ -3,7 +3,7 @@ use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{By, Id, Kind, Step};
-use stage::{Ask, Asked, Stage};
+use stage::{Ask, Asked, Stage, When};
 
 /// A paused song. Robin made it, `me` is an agent that has looked, and Fern is another.
 struct Pretend {
@@ -371,4 +371,24 @@ fn only_what_a_refusal_names_counts_as_seen() {
     let names_later = said.contains(&format!("\n  #{later} "));
     assert_eq!(unseen(&song, "vel").is_none(), names_later, "{said}");
     assert_eq!(unseen(&song, "pitch"), None);
+}
+
+#[test]
+fn an_edit_that_was_still_waiting_is_never_heard() {
+    let mut song = Pretend::new();
+    song.song.made.stage.play();
+    let darker = |song: &mut Pretend| {
+        let step = Step::set(song.song.filter, "set.cutoff", 400.0);
+        let ask = Ask::agent(by("me")).at(When::AtBar(3));
+        let asked = song.song.made.stage.edit(vec![step], ask);
+        asked.unwrap().unwrap().number
+    };
+    let number = darker(&mut song);
+    let says = format!("\n#{number} was still waiting, so it's never heard.\n");
+    let said = song.undoes(json!({}));
+    assert!(said.contains(&says), "{said}");
+    // Undone later than it lands, it's heard until then.
+    darker(&mut song);
+    let said = song.undoes(json!({"when": "bar 5"}));
+    assert!(!said.contains("never heard"), "{said}");
 }
