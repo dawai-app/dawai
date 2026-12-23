@@ -95,6 +95,7 @@ impl Reader {
     }
 
     /// Takes the samples it needs one by one, each from the place that `place` gives for it.
+    #[inline(never)] // it's seldom needed, and the rest is quicker without it
     fn gather(
         &self,
         audio: &Audio,
@@ -102,6 +103,9 @@ impl Reader {
         speed: f32,
         place: impl Fn(isize) -> isize,
     ) -> [f32; 2] {
+        if !at.is_finite() {
+            return [0.0; 2];
+        }
         let first = (at.floor() as isize).saturating_sub(HALF as isize - 1);
         let near = from_fn(|k| {
             let i = usize::try_from(place(first.saturating_add(k as isize)));
@@ -116,35 +120,59 @@ impl Reader {
         let place = (at - at.floor()) as f32 * PLACES as f32;
         let whole = (place as usize).min(PLACES - 1);
         let part = place - whole as f32;
-        let row = cut(speed) * (PLACES + 1) + whole;
-        let [here, next] = &self.table[row..row + 2] else {
-            return [0.0; 2]; // never: the table has them all
+        let (step, further) = cut(speed);
+        let rows = |step: usize| {
+            let row = step * (PLACES + 1) + whole;
+            [&self.table[row], &self.table[row + 1]].map(|shares| shares.as_chunks::<4>().0)
         };
-        // Four at a time on each side, which a processor can do at once.
+        let [here, next] = rows(step);
+        // Four sums for each side, because a processor can add to four at once.
         let mut sums = [[0.0; 4]; 2];
-        for four in (0..POINTS).step_by(4) {
+        let mut add = |four: usize, shares: [f32; 4]| {
+            let near = &near.as_chunks::<4>().0[four];
             for i in 0..4 {
-                let share = here[four + i] + (next[four + i] - here[four + i]) * part;
-                sums[0][i] += near[four + i][0] * share;
-                sums[1][i] += near[four + i][1] * share;
+                sums[0][i] += near[i][0] * shares[i];
+                sums[1][i] += near[i][1] * shares[i];
+            }
+        };
+        let mix = |a: [f32; 4], b: [f32; 4], part: f32| -> [f32; 4] {
+            from_fn(|i| a[i] + (b[i] - a[i]) * part)
+        };
+        if further == 0.0 {
+            for four in 0..POINTS / 4 {
+                add(four, mix(here[four], next[four], part));
+            }
+        } else {
+            // Some of the next step of the cut too, so that nothing ticks when the speed slides from one to another.
+            let [lower, lower_next] = rows(step + 1);
+            for four in 0..POINTS / 4 {
+                let shares = mix(here[four], next[four], part);
+                add(
+                    four,
+                    mix(shares, mix(lower[four], lower_next[four], part), further),
+                );
             }
         }
         sums.map(|[a, b, c, d]| (a + b) + (c + d))
     }
 }
 
-/// Which step of the cut this speed needs. 0 cuts nothing. It's the number of steps up from 1, rounded up, without the
-/// slow way of working out a logarithm. A hair over a step still counts as that step.
-fn cut(speed: f32) -> usize {
-    let mut octaves = 0;
-    let mut speed = speed * 0.9999;
-    while speed > 2.0 && octaves < OCTAVES {
-        speed *= 0.5;
+/// Which step of the cut this speed needs, and how far it is towards the next one, from 0 up to 1. Up to a speed of 1
+/// nothing is cut. It's close to the logarithm, without the slow way of working that out.
+fn cut(speed: f32) -> (usize, f32) {
+    /// 2 to the powers of 0, a quarter, a half, three quarters and 1.
+    const EACH: [f32; STEPS + 1] = [1.0, 1.189_207_1, 1.414_213_5, 1.681_792_9, 2.0];
+    let (mut speed, mut octaves) = (speed.max(1.0), 0);
+    while speed >= 2.0 {
         octaves += 1;
+        if octaves == OCTAVES {
+            return (OCTAVES * STEPS, 0.0);
+        }
+        speed *= 0.5;
     }
-    // 1, and 2 to the powers of a quarter, a half and three quarters.
-    let steps = [1.0, 1.189_207_1, 1.414_213_5, 1.681_792_9].map(|step| (speed > step) as usize);
-    (octaves * STEPS + steps.iter().sum::<usize>()).min(OCTAVES * STEPS)
+    let step = (1..STEPS).filter(|step| speed >= EACH[*step]).count();
+    let further = (speed - EACH[step]) / (EACH[step + 1] - EACH[step]);
+    (octaves * STEPS + step, further)
 }
 
 /// The curve that goes through every sample and holds nothing above the cut, faded out over its points. (A Kaiser window

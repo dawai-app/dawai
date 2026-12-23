@@ -196,7 +196,7 @@ fn what_is_too_high_to_play_is_taken_out() {
         let sound = read(&recorded(500.0, 48_000.0), speed, 3_500);
         let [tone, _] = tone_and_rest(&sound, 500.0 * speed / 48_000.0);
         assert!(
-            tone.abs() < 0.2,
+            tone.abs() < 0.3,
             "at a speed of {speed} it's {tone:.2} dB louder"
         );
     }
@@ -287,5 +287,32 @@ fn a_line_takes_any_distance() {
         assert_eq!(at(f32::NAN), 198.0); // as near as it can be
         assert_eq!(at(-5.0), 198.0);
         assert_eq!(at(f32::INFINITY), 199.0 - longest.max(1) as f32);
+    }
+}
+
+#[test]
+fn nothing_ticks_when_the_speed_slides() {
+    // What's cut changes with the speed, and it may never change at once: that was heard as a tick 18 dB under a high tone.
+    let noise = |i: u32| kit::engine::mix(5, i) as f32 / u32::MAX as f32 * 2.0 - 1.0;
+    let audio = Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: (0..200).map(|i| [noise(i); 2]).collect(),
+    };
+    let reader = Reader::new();
+    let mut speed = 0.9;
+    while speed < 20.0 {
+        let faster = speed * 1.0001;
+        for i in 0..20 {
+            let at = 60.0 + i as f64 * 3.37;
+            let [a, b] = [speed, faster].map(|speed| reader.read(&audio, at, speed)[0]);
+            assert!(
+                (a - b).abs() < 1e-3,
+                "from a speed of {speed} to {faster} it goes from {a} to {b}"
+            );
+        }
+        speed = faster;
     }
 }
