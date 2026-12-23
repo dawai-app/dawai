@@ -99,8 +99,22 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 - **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
 - **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
-- **There so far:** add a track, send a track to another, add a node, and take one out and join its ends. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, and swap a track's instrument. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
 - A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
+
+**Swapping a node** changes what it `is`, and nothing else: it keeps its id, its name, its place and its history. The old one fades out and the new one starts from silence.
+
+- **A setting stays** if the new node has one of the same name, in the same unit, that may be that value. Otherwise it's cleared. A value is never squeezed into range. For this `song` is told each setting's unit, as one plain word that it only compares.
+- **Its curves, players, list entries and the cables that move it stay** by the same rule. A curve with one point that doesn't fit goes whole. Sound goes into the new one's sound input, and a trigger into its trigger, if it has one.
+- **Whatever didn't fit is told,** each thing.
+- **Only like for like:** a source for a source, an effect for an effect, a control for a control. A box can't take the place of what isn't one, or the other way round. A track's own nodes and a `feed` can't be swapped. In a Notes box, only one that may be in a box can come.
+- A source that plays notes, put where there's no Notes box, gets one round it. What it was connected to is then connected to the box.
+
+**Swapping a track's instrument** takes away every source on the track, with what's in it, and puts one new source there. It goes into whatever got sound from the old ones, so the track's effects stay, and a sound that went two ways still does.
+
+- **An effect that only some of the sources went through goes with them,** unless sound from another track comes through it too. It was part of that sound. With one source, all effects stay.
+- A control on the track that moved only things that went goes too.
+- The clips stay. The answer names each source, effect and control that went, and which other tracks lost a trigger.
 
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
 

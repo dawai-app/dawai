@@ -5,7 +5,9 @@ use crate::lookup::{
 };
 use crate::records::{Draft, Fits};
 use crate::value::Field;
-use crate::{AddNode, AddSend, AddTrack, Fact, Place, Refusal, Song, Step, Value};
+use crate::{
+    AddNode, AddSend, AddTrack, Fact, Place, Refusal, Song, Step, Swap, SwapInstrument, Value,
+};
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
 };
@@ -119,8 +121,43 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
     let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
     let node = one_of(Kind::Node, dice);
     let is = dice.pick(records.nodes().all()).map(|node| node.id);
+    let what = dice.whole(1, 8);
+    // One that isn't a track's own, and another that could be in its place. By chance alone that would hardly ever come.
+    let nodes = records.of(Kind::Node);
+    let nodes = nodes.filter(|(_, node)| node.get("own").is_none());
+    let old = dice.pick(nodes).map(|(id, _)| id);
+    let all = records.nodes().all().iter();
+    let like = |info: &&NodeInfo| {
+        let of = |info: &NodeInfo| (info.gives_sound, info.takes_sound(), info.holds_nodes);
+        let old = old.and_then(|id| crate::lookup::node(records, id));
+        match what {
+            7 => old.is_some_and(|old| of(old) == of(info)),
+            _ => info.gives_sound && !info.takes_sound(),
+        }
+    };
+    let new = dice.pick(all.filter(like)).map(|info| info.id);
     let mut draft = song.draft();
-    let done = match (dice.whole(1, 6), node, is) {
+    let done = match (what, node, is) {
+        (7, ..) => {
+            let swap = Swap {
+                node: old?,
+                is: new?.into(),
+                name: Some("New".into()).filter(|_| dice.one_in(2)),
+                box_name: "Box".into(),
+                set: vec![],
+            };
+            draft.swap(swap).map(drop)
+        }
+        (8, ..) => {
+            let swap = SwapInstrument {
+                track,
+                is: new?.into(),
+                name: "New".into(),
+                box_name: "Box".into(),
+                set: vec![],
+            };
+            draft.swap_instrument(swap).map(drop)
+        }
         (1, ..) => {
             let after = Some(track).filter(|_| dice.one_in(2));
             let add = AddTrack {
@@ -568,10 +605,10 @@ mod tests {
             gives_sound: true,
             ..NodeInfo::default()
         };
-        let mut all: Vec<_> = ["in", "mute", "level", "out", "dirt"]
+        let mut all: Vec<_> = ["in", "mute", "level", "out", "dirt", "fuzz"]
             .map(|id| node(id, vec!["sound"]))
             .into();
-        all.push(node("hum", vec![]));
+        all.extend(["hum", "buzz"].map(|id| node(id, vec![])));
         all.push(NodeInfo {
             only_sends_on: true,
             ..node("feed", vec!["sound"])
@@ -625,7 +662,12 @@ mod tests {
                     });
                     ids.find(|id| id.kind() == kind)
                 };
+                let changes_is =
+                    |step: &Step| matches!(step, Step::Set { field, .. } if field == "is");
+                let removes = |step: &Step| matches!(step, Step::Remove(_));
                 let what = match (steps.last(), made(Kind::Track), made(Kind::Node)) {
+                    _ if steps.iter().any(changes_is) => "swap a node",
+                    (_, None, Some(_)) if steps.iter().any(removes) => "swap an instrument",
                     (Some(Step::Remove(_)), ..) => "take one out",
                     (_, Some(_), _) => "add a track",
                     (_, _, Some(node)) => {
@@ -650,7 +692,14 @@ mod tests {
                 }
             }
         }
-        for what in ["add a track", "send a track", "add a node", "take one out"] {
+        for what in [
+            "add a track",
+            "send a track",
+            "add a node",
+            "take one out",
+            "swap a node",
+            "swap an instrument",
+        ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");
         }
