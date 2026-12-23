@@ -204,7 +204,8 @@ fn a_first_song_that_cant_be_opened_is_never_written_over() {
 
 /// Killed while edits come in as fast as they're answered.
 #[test]
-fn after_a_crash_at_most_the_last_second_is_lost() {
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn after_a_crash_at_most_the_last_second_is_lost_in_full() {
     let place = Place::new();
     let mut next = 1u64;
     for long in [1_200, 1_350, 1_500] {
