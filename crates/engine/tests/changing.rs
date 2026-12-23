@@ -200,9 +200,11 @@ fn a_knob_that_a_fast_cable_moves_too_does_not_jump() {
 fn a_new_tempo_goes_on_from_the_tick_it_has_got_to() {
     let plan = |bpm| {
         let mut w = Write::default();
-        let ping = w.node("test_ping", &[]);
+        let notes = w.notes_box(&[]);
+        let ping = w.inside(notes, "test_ping", &[]);
+        w.chain(&[ping, notes]);
         w.plays(once((0..40).map(|i| note(i * 100, 50, 60, 100))));
-        w.plan(tempo(bpm), ping)
+        w.plan(tempo(bpm), notes)
     };
     // 480 ticks at 120, and from there on at 60, where a tick is 50 samples.
     let asks = [change(11_000, plan(60.0), When::At(12_000))];
