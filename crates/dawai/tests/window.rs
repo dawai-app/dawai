@@ -108,12 +108,8 @@ fn every_node_is_told() {
         serde_json::from_slice(&link::node_list(&translator::nodes())).expect("it's JSON");
     let nodes = nodes["nodes"].as_array().unwrap();
     assert_eq!(nodes.len(), kit::describe::nodes().len());
-    let example = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../link/messages/dawai-nodes.json"
-    );
-    let example = fs::read_to_string(example).expect("it's there");
-    let example: Value = serde_json::from_str(&example).expect("it's JSON");
+    let example = include_str!("../../link/messages/dawai-nodes.json");
+    let example: Value = serde_json::from_str(example).expect("it's JSON");
     let named = |all: &Value, id: &Value| {
         let mut all = all.as_array().unwrap().iter();
         all.find(|one| one["id"] == *id)

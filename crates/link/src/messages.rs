@@ -233,7 +233,7 @@ impl Answer {
 
     pub fn refused(ask: u64, why: &Refused, new: &MadeUp) -> Answer {
         let refusal = match why {
-            Refused::Song(refusal) => refusal_in_full(ask, refusal, new),
+            Refused::Song(refusal) => whole_refusal(ask, refusal, new),
             Refused::Stage { wrong, fix } => plain(ask, wrong, Some(fix)),
         };
         Answer::no(ask, refusal)
@@ -268,7 +268,7 @@ fn sentence(words: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
-fn refusal_in_full(ask: u64, refusal: &Refusal, new: &MadeUp) -> Json {
+fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp) -> Json {
     // Something new was never there, so the window only knows its own name for it.
     let called = |id: Id| {
         let made_up = new.iter().find(|(_, new)| **new == id);

@@ -135,7 +135,7 @@ fn without_the_agents_port_it_starts_and_says_why_they_cant_connect() {
         let taken = held.local_addr().expect("its number").port();
         let mut dawai = Dawai::start(&place, "data", (taken, 0));
         let says = format!(
-            "port {taken} is taken by another program. Stop that one, then open dawai again."
+            "port {taken} is taken by another program. Stop that one, then quit dawai and open it again."
         );
         // For whoever started it, and for a window that's opened later.
         let running = fs::read_to_string(place.at("data/running.json")).expect("it's there");
