@@ -9,8 +9,12 @@ const SLIDE_MS: f32 = 5.0;
 
 /// One setting, as the node gets it: a `Level` is what to multiply by, and everything else is in its own unit.
 ///
-/// When what sets it steps, it keeps the difference and takes that down to nothing over 5 ms. So the step still begins
-/// where it should, and whatever follows it isn't late. Switches, choices, `Count` and `Pitch` change at once.
+/// - **A step that nobody saw coming,** such as a knob or an edit, is a [`step`](Self::step). The difference is kept, and
+///   taken down to nothing over 5 ms. So it begins where it should, and whatever follows it isn't late.
+/// - **A step that can be seen coming,** such as a point in a curve, is [`coming`](Self::coming) in the blocks before it.
+///   It's there by the block the step falls in, so a drum that starts right on it is whole.
+///
+/// Switches, choices, `Count` and `Pitch` change at once.
 #[derive(Clone, Debug)]
 pub struct Slide<const V: usize> {
     setting: &'static Setting,
@@ -20,22 +24,30 @@ pub struct Slide<const V: usize> {
     from: Wide<V>,
     to: Wide<V>,
     /// How far that is from what it's set to, because of steps.
-    was_left: Wide<V>,
     left: Wide<V>,
+    /// How far it has gone towards a step that's coming.
+    was_coming: Wide<V>,
+    coming: Wide<V>,
     /// How far `left` goes in one sample.
     each: Wide<V>,
 }
 
 impl<const V: usize> Slide<V> {
+    /// How many samples a step takes.
+    pub fn long(rate: SampleRate) -> usize {
+        rate.samples(SLIDE_MS)
+    }
+
     pub fn new(setting: &'static Setting, rate: SampleRate) -> Self {
         let start = setting.gets(Wide::all(setting.start));
         Slide {
             setting,
-            long: rate.samples(SLIDE_MS) as f32,
+            long: Self::long(rate) as f32,
             from: start,
             to: start,
-            was_left: Wide::ZERO,
             left: Wide::ZERO,
+            was_coming: Wide::ZERO,
+            coming: Wide::ZERO,
             each: Wide::ZERO,
         }
     }
@@ -44,14 +56,14 @@ impl<const V: usize> Slide<V> {
     pub fn begin(&mut self, which: Which<V>, x: Wide<V>) {
         self.to = which.pick(self.setting.gets(x), self.to);
         self.left.clear(which);
+        self.coming.clear(which);
         self.each.clear(which);
     }
 
     /// What sets it goes from one value to another at once, at this sample of the block that comes next. Both with
     /// everything that moves it in. A second one during a slide goes on from where that has got to.
     pub fn step(&mut self, sample: usize, from: Wide<V>, to: Wide<V>) {
-        let unit = self.setting.unit;
-        if unit.moves() == Moves::Never || unit == Unit::Count {
+        if !self.setting.slides() {
             return;
         }
         let jump = self.setting.gets(from) - self.setting.gets(to);
@@ -64,23 +76,37 @@ impl<const V: usize> Slide<V> {
         self.left = moved.pick(left - each * sample, self.left);
     }
 
+    /// A step is on its way, between these two values. At the end of the next block it's this part of the way there, from
+    /// 0 to 1.
+    pub fn coming(&mut self, part: f32, from: Wide<V>, to: Wide<V>) {
+        if self.setting.slides() {
+            self.coming = (self.setting.gets(to) - self.setting.gets(from)) * part;
+        }
+    }
+
+    /// The step that was coming is in the next block, which has its value from the first sample.
+    pub fn arrived(&mut self) {
+        (self.was_coming, self.coming) = (Wide::ZERO, Wide::ZERO);
+    }
+
     /// The next block. `to` is where it would be at the end of it if nothing slid.
     pub fn next(&mut self, to: Wide<V>) {
         self.from = self.to;
-        self.was_left = self.left;
         self.left = towards_0(self.left, self.each * BLOCK as f32);
-        self.to = self.add(self.setting.gets(to), self.left);
+        self.to = self.add(self.setting.gets(to), self.left + self.coming);
     }
 
     /// The same for a `fast` setting, given where it would be at every sample. It turns them into what the node gets.
     pub fn next_every(&mut self, every: &mut [Wide<V>; BLOCK]) {
+        let was = self.left + self.was_coming;
         self.next(every[BLOCK - 1]);
-        let each = (self.left - self.was_left) * (1.0 / BLOCK as f32);
+        let each = (self.left + self.coming - was) * (1.0 / BLOCK as f32);
         for (i, x) in every.iter_mut().enumerate() {
-            let left = self.was_left + each * (i + 1) as f32;
+            let left = was + each * (i + 1) as f32;
             *x = self.add(self.setting.gets(*x), left);
         }
         every[BLOCK - 1] = self.to;
+        self.was_coming = self.coming;
     }
 
     pub fn from(&self) -> Wide<V> {
@@ -103,6 +129,11 @@ impl<const V: usize> Slide<V> {
 }
 
 impl Setting {
+    /// Whether a step in it slides. What's only ever whole, or can only be set, changes at once.
+    pub fn slides(&self) -> bool {
+        self.unit.moves() != Moves::Never && self.unit != Unit::Count
+    }
+
     /// The number a node gets for a value: a `Level` as what to multiply by, and anything else as it is.
     pub fn gets<const V: usize>(&self, x: Wide<V>) -> Wide<V> {
         if self.unit == Unit::Level {

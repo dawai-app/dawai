@@ -5,8 +5,9 @@ use crate::place::{Course, Place, Start};
 use crate::plan::{CableId, EntryValue};
 use crate::ready::{Comes, Ready, Round};
 use crate::remote::{Ask, Failed, Line, Remote, Why, connect};
+use crate::settings::blocks_ahead;
 use kit::engine::{Cell, Given, Row, mix};
-use kit::{BLOCK, Clock, Io, Sound, Stereo, Wide};
+use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Wide};
 use std::array::from_fn;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -16,8 +17,8 @@ pub struct Player {
     course: Course,
     /// How many samples have been played.
     played: i64,
-    /// Where each lateness is in this block.
-    places: Vec<Place>,
+    /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
+    places: Vec<Box<[Place]>>,
     /// How much of the last block has been handed over.
     handed: usize,
     given: Vec<Given<'static, 1>>,
@@ -33,10 +34,17 @@ impl Player {
         let (line, remote) = connect(cables, ready.nodes.len());
         let course = Course::new(start, &ready.time, ready.rate as f64)?;
         let [settings, cells, rows] = ready.most;
+        // As they are before the first block, which moves them all up by one.
+        let ahead = blocks_ahead(SampleRate(ready.rate as f32)) as i64;
+        let places = ready.latenesses.iter().map(|late| {
+            let blocks = (-1..ahead - 1).map(|i| i * BLOCK as i64 - *late as i64);
+            blocks.map(|at| course.block(at, &ready.time)).collect()
+        });
+        let places = places.collect();
         let player = Player {
             course,
             played: 0,
-            places: Vec::with_capacity(ready.latenesses.len()),
+            places,
             handed: BLOCK,
             given: Vec::with_capacity(settings),
             cells: Vec::with_capacity(cells),
@@ -87,15 +95,18 @@ impl Player {
         for (_, gate) in gates.iter_mut() {
             gate.next();
         }
-        self.places.clear();
-        for late in latenesses.iter() {
-            let place = self.course.block(self.played - *late as i64, time);
-            self.places.push(place);
+        for (late, places) in latenesses.iter().zip(&mut self.places) {
+            // Only the last is new. The others move up.
+            places.rotate_left(1);
+            let last = places.len() - 1;
+            let ahead = self.played - *late as i64 + (last * BLOCK) as i64;
+            places[last] = self.course.block(ahead, time);
         }
         for (at, node) in nodes.iter_mut().enumerate() {
             // Whatever it needs has run already, so that's all before it.
             let (before, rest) = outs.split_at_mut(at);
-            let place = &self.places[node.place];
+            let places = &self.places[node.place];
+            let place = &places[0];
             let mut io = io(place, node.seed);
             add_up(&mut io.sound, &node.sounds, before, gates);
             node.round.keep(&io.sound);
@@ -110,7 +121,7 @@ impl Player {
                 io.trigger = Some(&trigger);
             }
             for setting in &mut node.settings {
-                setting.next(place, time, *rate as f64, before);
+                setting.next(places, time, *rate as f64, before);
             }
 
             let mut given = empty(std::mem::take(&mut self.given));

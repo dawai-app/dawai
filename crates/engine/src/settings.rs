@@ -1,8 +1,8 @@
 //! What each setting is in a block: what sets it, and everything that's added to that.
 use crate::out::Out;
 use crate::place::Place;
-use crate::plan::{Curve, Set, Then};
-use kit::describe::{Moves, Setting};
+use crate::plan::{Curve, Point, Set, Then};
+use kit::describe::Setting;
 use kit::engine::{Given, Slide};
 use kit::{BLOCK, SampleRate, Which, Wide};
 use std::array::from_fn;
@@ -19,6 +19,11 @@ pub(crate) struct Mover {
     pub fast: bool,
 }
 
+/// How many blocks have to be known: the next one, and those that a slide to a step in the last of them goes through.
+pub(crate) fn blocks_ahead(rate: SampleRate) -> usize {
+    Slide::<1>::long(rate).div_ceil(BLOCK) + 1
+}
+
 /// One setting of one node.
 pub(crate) struct Moving {
     of: &'static Setting,
@@ -31,6 +36,11 @@ pub(crate) struct Moving {
     /// The sample a switch or a choice changes on.
     step: usize,
     every: Option<Box<[Wide<1>; BLOCK]>>,
+    /// From what to what a curve steps in the next block and in each after it, as far as a slide is long.
+    steps: Box<[Option<(f32, f32)>]>,
+    /// How many samples a slide takes, and how many there have been since the last step or the start.
+    long: usize,
+    since: usize,
 }
 
 impl Moving {
@@ -48,14 +58,20 @@ impl Moving {
             slide,
             step: 0,
             every: fast.then(|| Box::new([Wide::ZERO; BLOCK])),
+            steps: vec![None; blocks_ahead(rate)].into(),
+            long: Slide::<1>::long(rate),
+            since: 0,
         }
     }
 
-    /// Works it out for the next block.
-    pub fn next(&mut self, place: &Place, time: &TimeMap, rate: f64, outs: &[Out]) {
+    /// Works it out for the next block. `places` has that block, and then those after it, as far as a slide is long.
+    pub fn next(&mut self, places: &[Place], time: &TimeMap, rate: f64, outs: &[Out]) {
         if self.movers.is_empty() && !matches!(self.set, Set::Curve(_)) {
             return; // it never moves
         }
+        let Some(place) = places.first() else {
+            return;
+        };
         let slow = self.movers.iter().filter(|m| !m.fast);
         let by = slow.map(|m| m.amount * outs[m.from].end(m.wait)).sum();
         if let Some(start) = place.starts {
@@ -66,8 +82,16 @@ impl Moving {
             self.was.1 = by;
             self.slide.begin(Which::ALL, self.moved(self.was.0, by));
         }
+        if self.of.slides() {
+            self.look_ahead(places, by);
+        } else {
+            self.change(place, time, rate);
+        }
         let was = self.was;
-        let set = self.set_at_end(place, time, rate, by);
+        let set = match (&self.set, place.stretches().last()) {
+            (Set::Curve(curve), Some(s)) => value(self.of, curve, s.ticks.1, s.last),
+            _ => was.0,
+        };
         self.was = (set, by);
         let Some(every) = &mut self.every else {
             self.slide.next(self.moved(set, by));
@@ -86,44 +110,42 @@ impl Moving {
         self.of.moved(set, Wide([by]))
     }
 
-    /// What sets it, at the block's last sample. On the way there it finds the steps: a number slides from each, and a
-    /// switch or a choice changes on the last one's sample.
-    fn set_at_end(&mut self, place: &Place, time: &TimeMap, rate: f64, by: f32) -> f32 {
+    /// Goes towards the next step in the curve, so as to be there by the block it falls in.
+    fn look_ahead(&mut self, places: &[Place], by: f32) {
         let Set::Curve(curve) = &self.set else {
-            return self.was.0;
+            return;
         };
-        if self.of.unit.moves() != Moves::Never {
-            let mut before = self.was.0;
-            for s in place.stretches() {
-                let (start, end) = s.ticks;
-                let mut step = |sample, from: f32, to: f32| {
-                    if from != to {
-                        let [from, to] = [from, to].map(|x| self.of.moved(x, Wide([by])));
-                        self.slide.step(sample, from, to);
-                    }
-                };
-                if s.after_jump {
-                    step(
-                        s.first,
-                        before,
-                        value(self.of, curve, start, start.0 as f64),
-                    );
-                }
-                // It began with the value of a point right at the start, so that one isn't a step.
-                let begun = place.starts.map_or(start, |at| Ticks(at.0 + 1));
-                let first = curve.points.partition_point(|p| p.at < start.max(begun));
-                let reached = curve.points[first..].iter().take_while(|p| p.at < end);
-                for (i, p) in (first..).zip(reached) {
-                    // A line arrives at the next point, so only what held until now steps.
-                    let held = i.checked_sub(1).map(|i| curve.points[i]);
-                    if let Some(held) = held.filter(|held| held.then == Then::Hold) {
-                        step(s.sample_of(p.at, time, rate), held.value, p.value);
-                    }
-                }
-                before = value(self.of, curve, end, s.last);
+        if places[0].starts.is_some() {
+            self.since = 0;
+            for (step, place) in self.steps.iter_mut().zip(places) {
+                *step = step_in(self.of, curve, place);
             }
-            return before;
+        } else if let (Some(last), Some(place)) = (self.steps.last_mut(), places.last()) {
+            // The rest were found in the blocks before.
+            *last = step_in(self.of, curve, place);
         }
+        self.slide.coming(0.0, Wide::ZERO, Wide::ZERO);
+        if let Some(Some((_, to))) = self.steps.first() {
+            self.slide.arrived();
+            (self.was.0, self.since) = (*to, 0);
+        }
+        let coming = self.steps.iter().enumerate().skip(1);
+        if let Some((blocks, (from, to))) = coming.filter_map(|(i, s)| Some((i, (*s)?))).next() {
+            // It takes 5 ms, or what there is since the step before.
+            let long = self.long.min(self.since + blocks * BLOCK) as f32;
+            let left = ((blocks - 1) * BLOCK) as f32;
+            let [from, to] = [from, to].map(|x| self.moved(x, by));
+            self.slide.coming((1.0 - left / long).max(0.0), from, to);
+        }
+        self.since += BLOCK;
+        self.steps.rotate_left(1);
+    }
+
+    /// For a switch or a choice: where in the block it changes.
+    fn change(&mut self, place: &Place, time: &TimeMap, rate: f64) {
+        let Set::Curve(curve) = &self.set else {
+            return;
+        };
         let mut now = self.was.0;
         self.step = 0;
         let mut change = |to, step| {
@@ -132,16 +154,14 @@ impl Moving {
             }
         };
         for s in place.stretches() {
-            let (start, end) = s.ticks;
-            if s.after_jump {
+            if s.jumped_from.is_some() {
+                let start = s.ticks.0;
                 change(value(self.of, curve, start, start.0 as f64), s.first);
             }
-            let first = curve.points.partition_point(|p| p.at < start);
-            for p in curve.points[first..].iter().take_while(|p| p.at < end) {
+            for (_, p) in points_in(curve, s.ticks) {
                 change(p.value, s.sample_of(p.at, time, rate));
             }
         }
-        now
     }
 
     pub fn given(&self) -> Given<'_, 1> {
@@ -155,6 +175,41 @@ impl Moving {
             ..Given::moving(self.slide.from(), self.slide.to())
         }
     }
+}
+
+/// The curve's points from one tick to before another, and which they are.
+fn points_in(curve: &Curve, (start, end): (Ticks, Ticks)) -> impl Iterator<Item = (usize, &Point)> {
+    let first = curve.points.partition_point(|p| p.at < start);
+    let these = curve.points.iter().enumerate().skip(first);
+    these.take_while(move |(_, p)| p.at < end)
+}
+
+/// From what to what a curve steps in a block, if it does. If it steps more than once, it's all of them together.
+fn step_in(of: &Setting, curve: &Curve, place: &Place) -> Option<(f32, f32)> {
+    let mut all: Option<(f32, f32)> = None;
+    let mut add = |from: f32, to: f32| {
+        if from != to {
+            all = Some((all.map_or(from, |all| all.0), to));
+        }
+    };
+    for s in place.stretches() {
+        let (mut start, end) = s.ticks;
+        if let Some(went_back_from) = s.jumped_from {
+            let from = value(of, curve, went_back_from, went_back_from.0 as f64);
+            add(from, value(of, curve, start, start.0 as f64));
+        } else if let Some(starts) = place.starts {
+            // It began with the value of a point right at the start, so that one isn't a step.
+            start = start.max(Ticks(starts.0 + 1));
+        }
+        for (i, p) in points_in(curve, (start, end)) {
+            // A line arrives at the next point, so only what held until now steps.
+            let held = i.checked_sub(1).map(|i| curve.points[i]);
+            if let Some(held) = held.filter(|held| held.then == Then::Hold) {
+                add(held.value, p.value);
+            }
+        }
+    }
+    all
 }
 
 /// From one block's end to the next. What doesn't move stays exact.
