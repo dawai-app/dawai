@@ -27,8 +27,6 @@ B=[
 ('a new key is always said','views/connect.tsx','{at.isNew && <p>','{<p>','connect'),
 ('the old address stays in the way','views/connect.tsx','copies={command(at.address, at.isNew)}','copies={command(at.address)}','connect'),
 ('once is said to be enough','views/connect.tsx','{!at.isNew && " Once is enough."}',' Once is enough.','connect'),
-('a press in the panel counts','views/connect.tsx','was.current = open && button!.contains(e.target as Node);','was.current = open;','connect'),
-('a pointer that closed it opens it again','views/connect.tsx','const close = open || was.current;','const close = open;','connect'),
 ('a press let go elsewhere counts','views/connect.tsx',' onKeyDownCapture={() => { was.current = false; }}','','connect'),
 ('every change is said to be heard later','link/live.tsx','    owed.current = false;\n    const by','    const by','pretend'),
 ('a refusal is said under the hand','link/dawai.ts','else if (p.letGo) {','else if (false) {','pretend'),

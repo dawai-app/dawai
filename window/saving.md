@@ -17,7 +17,10 @@ The words are chief-designer-1's, from #326. To try them: `npm run gallery` in `
 
 Pictures at 1080 and 1440 px: https://github.com/dawai-app/dawai/tree/shots/303/saving
 
-**The last commit, 09e0c4a, hasn't been run yet,** only its types checked. It has two late changes from the review (each Cmd S leads to a save of its own, and the window says nothing about saving until this dawai has) and main brought in.
+**The last commit, 2079bc0, hasn't been run yet,** only its types checked. Since the last run it has main brought in twice, now with connecting an agent (#438), and these changes:
+- Each Cmd S leads to a save of its own, and the window says nothing about saving until this dawai has (both from the review).
+- The Connect button lost code it didn't need, and its test presses as slowly as a person too (part of #457).
+- The text under "Not saved" is marked for the look check as text that's only there to be read.
 
 **What was run** before that
 - On fca26b5: the window with a stand-in for dawai (35 browser tests). All pass.
@@ -32,3 +35,4 @@ Pictures at 1080 and 1440 px: https://github.com/dawai-app/dawai/tree/shots/303/
 **For your yes:** chief-designer-1 (all that's seen, and `plan/look.md`).
 
 Built with [aaw](https://github.com/colinhallett/aaw)
+
