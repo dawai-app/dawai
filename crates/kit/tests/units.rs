@@ -258,9 +258,18 @@ fn an_amount_that_cannot_be_read_is_not_guessed() {
         (&ATTACK, "+20 ms"),
         (&LEVEL, "off"),
         (&KEY, "+7"),
+        // In Hz, or in semitones?
+        (&CUTOFF, "100"),
+        (&CUTOFF, "+100"),
+        // Longer, or half as long?
+        (&ATTACK, "+0.5"),
+        (&CYCLE, "+2"),
+        (&RATIO, "x+2"),
         (&HOLD, "on"),
     ] {
         assert_eq!(setting.read_amount(words), None, "{words}");
     }
     assert_eq!(ATTACK.read_amount("X\u{a0}1.5"), Some(1.5));
+    assert_eq!(ATTACK.read_amount("2"), Some(2.0));
+    assert_eq!(TUNE.read_amount("+7"), Some(7.0));
 }

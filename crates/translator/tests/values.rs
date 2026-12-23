@@ -360,6 +360,8 @@ fn a_value_out_of_range_is_refused_in_its_own_unit() {
         refused("notes", "play", "duet"),
         "It can be one of: Poly, Mono, Legato"
     );
+    let lowest = refused("notes", "lowest", "H2");
+    assert_eq!(lowest, "It can be from C-1 to G9");
     assert_eq!(refused("mute", "mute", "maybe"), "It can be on or off");
     let cutoff = about(nodes.get("filter").unwrap(), "cutoff");
     let by = cutoff.read_amount("+200 st").unwrap_err();
