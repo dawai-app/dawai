@@ -32,9 +32,9 @@ function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text"
   return <Knob start={first} {...p} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
 }
 
-function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; muted?: boolean; clip?: boolean; loud: () => number }) {
+function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; muted?: boolean; clip?: boolean; loud?: () => number }) {
   const [value, set] = useState(first), [seen, setSeen] = useState(false);
-  return <Level {...p} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={() => loud() * value} onTurn={set}
+  return <Level {...p} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={loud && (() => loud() * value)} onTurn={set}
     clipped={clip && !seen} onSeen={() => setSeen(true)} />;
 }
 
@@ -265,6 +265,9 @@ export function Controls() {
       <Item says="Colour is the sound, the pale handle is the level"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
         {[0, 1, 3, 4].map((t, i) => <div key={t} style={trackVars(t)}><Fader name={`Track ${t + 1} level`} first={0.8 - i * 0.12} loud={hit(1 + (i % 2), 1.2)} clip={i === 0} live={i === 3 ? 0.62 : undefined} /></div>)}
         <div style={trackVars(5)}><Fader name="Lead level" muted loud={hit(1, 1)} /></div></div></Item>
+      <Item says="Nobody knows how loud it is, so there’s no meter. The second is muted"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
+        <span style={trackVars(3)}><Fader name="Pad level" /></span><span style={trackVars(3)}><Fader name="Choir level" muted /></span><div style={{ width: 180, ...trackVars(3) }}><Fader name="Strings level" along="right" /></div>
+      </div></Item>
       <Item says="On its side"><div style={{ width: 180, ...trackVars(3) }}><Fader name="Bass level" along="right" loud={hit(1, 1.2)} /></div></Item>
       <Item says="Pan"><Signed name="Pan Bass" first={0.38} ends={["L", "R"]} words={(v) => { const n = Math.round(Math.abs(v - 0.5) * 100); return n ? `${n} ${v < 0.5 ? "left" : "right"}` : "middle"; }} /></Item>
       <Item says="How far a macro moves something"><Signed name="Energy moves Cutoff by" first={0.68} words={(v) => signed((v - 0.5) * 48, "semitones")} /></Item>
