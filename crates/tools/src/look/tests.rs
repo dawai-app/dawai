@@ -435,7 +435,8 @@ fn a_new_sound_cable_is_seen_with_its_track() {
     assert!(!unseen(&desk, filter) && !unseen(&desk, sound));
     // What moves a setting is in the node's own text.
     let made = &mut desk.song.made;
-    let moves = made.moved(desk.song.energy, filter, "resonance", -5.0);
+    let air = made.node(Id::SONG, "macro", "Air");
+    let moves = made.moved(air, filter, "cutoff", -5.0);
     assert!(unseen(&desk, moves));
     desk.look(&["bass/filter"]);
     assert!(!unseen(&desk, filter) && !unseen(&desk, moves));
