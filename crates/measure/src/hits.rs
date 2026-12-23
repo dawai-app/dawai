@@ -37,8 +37,8 @@ pub struct Hit {
 ///
 /// What to expect:
 /// - **Drums** are found within about a millisecond. A quiet one right after a loud one that still
-///   rings can be missed: 5 of 64 in a full mix at 170 bpm, all of them quiet hats after a clap or a
-///   kick. Asking for less to find them would bring hits that aren't there.
+///   rings can be missed: 5 of 64 in a full mix at 170 bpm, all of them the quieter hats.
+///   Asking for less to find them would bring hits that aren't there.
 /// - **Low notes** start slowly, and can be up to 25 ms off. Under a kick, five of ten bass notes were
 ///   7 to 16 ms late and two 12 ms early.
 /// - **An echo** is a hit like any other when it's clear enough: nothing here knows it's an echo.
