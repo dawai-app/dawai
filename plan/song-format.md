@@ -154,7 +154,7 @@ A song is a folder, `Name.dawai`:
 - A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
 - A sample's file goes only when neither the song nor its history uses it.
-- A new setting on an old node has to start at a value that keeps old songs sounding the same. This starts with the first dawai given to the owner that can save a song. Until then nodes may still change, as [node-files.md](node-files.md) says.
+- A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
 **A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
