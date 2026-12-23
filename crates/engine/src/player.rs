@@ -1,29 +1,40 @@
 //! Plays what's ready, a block at a time. Nothing in here reserves or frees memory, or waits.
-use crate::gate::Gate;
+use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
-use crate::place::{Course, Place, Start};
-use crate::plan::CableId;
+use crate::place::{Both, Course, Place, Start, Way};
 use crate::ready::{Does, Ready};
-use crate::remote::{Ask, Failed, Line, Remote, Why, connect};
+use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
+use crate::score::Scores;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
 use crate::wiring::Comes;
 use kit::engine::mix;
 use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Which};
+use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::Ordering;
+use time::TimeMap;
 
-/// Plays a plan from one place.
+mod changes;
+
+/// Plays a plan from one place, and others after it.
 pub struct Player {
     ready: Ready,
-    course: Course,
+    /// Which plan that is.
+    number: u64,
+    /// The one before, until the last node has got to where this one took over.
+    before: Option<Before>,
+    /// Those that are still to come, in order.
+    waiting: VecDeque<Box<Swap>>,
+    way: Way,
     /// How many samples have been played.
     played: i64,
     /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
     places: Vec<Box<[Place]>>,
-    /// How much of the last block has been handed over.
+    /// The last block, and how much of it has been handed over.
+    sound: Sound<1>,
     handed: usize,
     /// How many samples have been played when the song stops.
     stops: i64,
@@ -33,23 +44,35 @@ pub struct Player {
     line: Line,
 }
 
+/// A plan that another one has taken over from.
+struct Before {
+    /// It holds the plan that was there before, and of the new one what isn't needed yet.
+    swap: Box<Swap>,
+    /// How many samples had been played.
+    at: i64,
+}
+
 impl Player {
     /// Reserves what it needs, so make it away from the audio thread. The [`Remote`] is for speaking to it from there.
-    pub fn new(ready: Ready, start: Start) -> Result<(Player, Remote), String> {
-        let cables = ready.gates.iter().map(|(id, _)| *id).collect();
-        let (line, remote) = connect(cables, ready.count, start);
+    pub fn new(mut ready: Ready, start: Start) -> Result<(Player, Remote), String> {
         let course = Course::new(start, &ready.time, ready.rate as f64)?;
+        let (line, remote) = connect(&mut ready, start);
         // As they are before the first block, which moves them all up by one.
         let ahead = blocks_ahead(SampleRate(ready.rate as f32)) as i64;
         let places = ready.latenesses.iter().map(|late| {
             let blocks = (-1..ahead - 1).map(|i| i * BLOCK as i64 - *late as i64);
-            blocks.map(|at| course.block(at, &ready.time)).collect()
+            let place = |at| course.block(at, &ready.time).all_new();
+            blocks.map(place).collect()
         });
         let places = places.collect();
         let player = Player {
-            course,
+            number: 0,
+            before: None,
+            waiting: VecDeque::with_capacity(WAITING),
+            way: Way::new(course),
             played: 0,
             places,
+            sound: [Stereo::SILENCE; BLOCK],
             handed: BLOCK,
             stops: i64::MAX,
             spare: Spare::new(ready.most),
@@ -74,85 +97,123 @@ impl Player {
             }
             let much = sound.len().min(BLOCK - self.handed);
             let (now, later) = sound.split_at_mut(much);
-            if let Out::Sound { now: heard, .. } = &self.ready.outs[self.ready.heard] {
-                for (to, from) in now.iter_mut().zip(&heard[self.handed..]) {
-                    *to = sides(*from);
-                }
+            for (to, from) in now.iter_mut().zip(&self.sound[self.handed..]) {
+                *to = sides(*from);
             }
             self.handed += much;
             sound = later;
         }
         let waiting = BLOCK - self.handed + self.ready.late;
-        let next = self
-            .course
-            .tick(self.played - waiting as i64, &self.ready.time);
+        let time = times(&self.ready, &self.before);
+        let next = self.way.tick(self.played - waiting as i64, time);
         self.line.at.store(next.0, Ordering::Relaxed);
     }
 
-    fn block(&mut self) {
-        let Ready {
-            time,
-            rate,
-            nodes,
-            outs,
-            latenesses,
-            gates,
-            chokes,
-            ..
-        } = &mut self.ready;
+    /// Takes in everything that has been asked for.
+    fn hear(&mut self) {
+        let first = self.played == 0;
         while let Ok(ask) = self.line.asks.pop() {
             match ask {
-                Ask::Shut(cable, shut) => gates[cable].1.shut(shut),
+                Ask::Shut(cable, shut) => {
+                    let waiting = self.waiting.iter_mut().map(|swap| &mut swap.ready);
+                    for ready in waiting.chain([&mut self.ready]) {
+                        if let Ok(i) = ready.gates.binary_search_by_key(&cable, |(id, _)| *id) {
+                            ready.gates[i].1.shut(shut);
+                        }
+                    }
+                }
                 Ask::Stop => {
                     // What settings already slide to is still played.
                     let ahead = self.places.first().map_or(1, |places| places.len());
                     let last = (ahead - 1) * BLOCK;
                     self.stops = self.stops.min(self.played + last as i64);
                 }
+                Ask::Turn(knob) => self.turn(&knob),
+                // The other end never has more on their way than there's room for.
+                Ask::Change(swap) => self.waiting.push_back(swap),
             }
         }
-        for (_, gate) in gates.iter_mut() {
-            if self.played == 0 {
-                gate.begin();
-            }
-            gate.next();
+        if first {
+            // Nothing has been heard yet, so nothing fades.
+            self.ready
+                .gates
+                .iter_mut()
+                .for_each(|(_, gate)| gate.begin());
         }
-        for (late, places) in latenesses.iter().zip(&mut self.places) {
-            // Only the last is new. The others move up.
-            let last = places.len() - 1;
-            let before = places[last];
-            places.rotate_left(1);
-            let ahead = self.played - *late as i64 + (last * BLOCK) as i64;
-            places[last] = if ahead >= self.stops {
-                before.standing()
-            } else {
-                self.course.block(ahead, time)
-            };
+    }
+
+    fn block(&mut self) {
+        self.hear();
+        match self.next_plan() {
+            Some(swap) => self.take_over(swap),
+            None => self.go_on(),
         }
-        let (first, rate) = (Which([self.played == 0]), SampleRate(*rate as f32));
+        self.set_by_plan();
+        let Ready {
+            time,
+            rate,
+            nodes,
+            scores,
+            played,
+            outs,
+            gates,
+            fades,
+            chokes,
+            heard,
+            ..
+        } = &mut self.ready;
+        let before = self.before.as_ref().map(|before| &before.swap);
+        let time = Both {
+            was: before.map_or(&*time, |swap| &swap.ready.time),
+            now: &*time,
+        };
+        gates.iter_mut().for_each(|(_, gate)| gate.next());
+        fades.iter_mut().for_each(|fade| fade.gate.next());
+        let gates = Gates {
+            cables: gates,
+            fades,
+        };
+        let rate = SampleRate(*rate as f32);
         for chokes in chokes.iter_mut() {
             chokes.next(&self.places[chokes.place], time, rate, outs);
         }
         for node in nodes.iter_mut() {
             // Whatever it needs has run already, so that's all before it.
-            let (before, rest) = outs.split_at_mut(node.out);
+            let (given, rest) = outs.split_at_mut(node.out);
             let (out, leaving) = rest.split_at_mut(1);
             let out = &mut out[0];
             let places = &self.places[node.place];
+            let first = Which([std::mem::take(&mut node.first)]);
+            let scores = Scores {
+                was: before.zip(node.was).map(|(swap, was)| {
+                    let ready = &swap.ready;
+                    &ready.scores[ready.nodes[was].track]
+                }),
+                before: before.and_then(|swap| {
+                    let track = played.get(node.track).copied().flatten()?;
+                    Some(&swap.ready.scores[track])
+                }),
+                now: &scores[node.track],
+                afresh: before.is_some_and(|swap| swap.afresh.contains(&node.track)),
+            };
             let mut io = io(&places[0], node.seed, rate);
             if let Some(newest) = &mut node.newest {
-                newest.next(&places[0], time, rate.0 as f64);
+                newest.next(scores, &places[0], time, rate.0 as f64);
                 newest.tell(&mut io, node.seed);
             }
-            add_up(&mut io.sound, &node.sounds, before, gates);
+            add_up(&mut io.sound, &node.sounds, given, gates);
             node.round.keep(&io.sound, first);
             if !node.on {
                 node.round.go(&mut io);
                 out.take(&io, first);
+                // A box that's off has nothing left to ring.
+                if node.leaves && !node.told && matches!(node.does, Does::Holds(_)) {
+                    node.told = self.line.over.push(node.serial).is_ok();
+                }
                 continue;
             }
             for setting in &mut node.settings {
-                setting.next(places, time, rate.0 as f64, before);
+                setting.next(places, time, rate.0 as f64, given);
             }
             let runner = match &mut node.does {
                 Does::Runs(runner) => runner,
@@ -162,27 +223,37 @@ impl Player {
                         time,
                         rate,
                         gates,
-                        before,
+                        before: given,
+                        scores,
                         chokes,
                     };
                     let (sound, eight) = (&mut io.sound, &mut self.eight);
+                    let settings = &node.settings;
                     // There's room for every node to say it once.
-                    notes.block(&node.settings, &around, sound, leaving, eight, |failed| {
+                    let failed = |failed| {
                         let _ = self.line.failed.push(failed);
-                    });
+                    };
+                    notes.block(settings, &around, sound, leaving, eight, failed);
                     out.take(&io, first);
+                    // Before the moment it can still begin a note.
+                    let over = node.leaves && before.is_none() && notes.is_silent();
+                    if over && !node.told {
+                        node.told = self.line.over.push(node.serial).is_ok();
+                    }
                     continue;
                 }
+                // None that plays is like this.
+                Does::GoesOn(_) => continue,
             };
             let mut trigger = [Stereo::SILENCE; BLOCK];
             if !node.triggers.is_empty() {
-                add_up(&mut trigger, &node.triggers, before, gates);
+                add_up(&mut trigger, &node.triggers, given, gates);
                 io.trigger = Some(&trigger);
             }
-            let given = node.settings.iter().map(|setting| setting.given());
+            let set = node.settings.iter().map(|setting| setting.given());
             // A mistake that stops a node's code reserves memory while it does, once. That beats stopping the music.
-            let played = self.spare.with(given, &node.list, |given, rows| {
-                catch_unwind(AssertUnwindSafe(|| runner.play(given, rows, &mut io)))
+            let played = self.spare.with(set, &node.list, |set, rows| {
+                catch_unwind(AssertUnwindSafe(|| runner.play(set, rows, &mut io)))
             });
             let why = match played {
                 Err(_) => Some(Why::Stopped),
@@ -197,28 +268,46 @@ impl Player {
             }
             out.take(&io, first);
         }
+        self.sound = [Stereo::SILENCE; BLOCK];
+        add_up(&mut self.sound, heard, outs, gates);
+        for fade in fades.iter_mut().filter(|fade| !fade.told) {
+            fade.told = fade.gate.is_there() && self.line.over.push(fade.serial).is_ok();
+        }
         self.played += BLOCK as i64;
+        self.let_go();
     }
 }
 
-pub(crate) fn add_up(
-    sound: &mut Sound<1>,
-    from: &[Comes],
-    outs: &[Out],
-    gates: &[(CableId, Gate)],
-) {
-    for &Comes { from, wait, gate } in from {
-        match gate.map(|gate| &gates[gate].1) {
-            Some(gate) if gate.is_shut() => {}
-            Some(gate) if !gate.is_open() => {
-                let mut fading = [Stereo::SILENCE; BLOCK];
-                outs[from].add_to(&mut fading, wait);
-                gate.fade(&mut fading);
-                for (sample, fading) in sound.iter_mut().zip(fading) {
-                    *sample = *sample + fading;
-                }
-            }
-            _ => outs[from].add_to(sound, wait),
+/// The tempo maps of the plan before, if it still counts somewhere, and of the one that plays.
+fn times<'a>(ready: &'a Ready, before: &'a Option<Before>) -> Both<&'a TimeMap> {
+    let was = before.as_ref().map(|before| &before.swap.ready.time);
+    Both {
+        was: was.unwrap_or(&ready.time),
+        now: &ready.time,
+    }
+}
+
+pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: Gates) {
+    for comes in from {
+        let fade = comes.fade.map(|fade| &gates.fades[fade]);
+        let gate = comes.gate.map(|gate| &gates.cables[gate].1);
+        let ways = [gate, fade.map(|fade| &fade.gate)];
+        let ways = ways.iter().flatten();
+        if ways.clone().any(|gate| gate.is_shut()) {
+            continue;
+        }
+        let tail = fade.and_then(|fade| fade.tail);
+        if tail.is_none() && ways.clone().all(|gate| gate.is_open()) {
+            outs[comes.from].add_to(sound, comes.wait);
+            continue;
+        }
+        let mut fading = [tail.unwrap_or(Stereo::SILENCE); BLOCK];
+        if tail.is_none() {
+            outs[comes.from].add_to(&mut fading, comes.wait);
+        }
+        ways.for_each(|gate| gate.fade(&mut fading));
+        for (sample, fading) in sound.iter_mut().zip(fading) {
+            *sample = *sample + fading;
         }
     }
 }
