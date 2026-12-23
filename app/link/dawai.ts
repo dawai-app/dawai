@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -18,11 +18,13 @@ const REAL: Clock = { now: () => performance.now(), later: (run, after) => { con
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
  *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
 export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "other";
+/** Where agents connect, and the part of it that nobody should see. */
+export interface Address { address: string; key: string; isNew?: boolean }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
-export type Outcome = { is: "done" } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
-/** `redone`: the change that brought it back. To undo it again is to undo that one. */
-export interface Happened { change: Edit; undone?: { by: number; who: string }; redone?: number }
+export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+/** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
+export interface Happened { change: Edit; together?: string; undone?: { by: number; who: string }; redone?: number }
 
 /** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
 export interface Known {
@@ -49,6 +51,8 @@ const KEPT = 200; // of what happened
 
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
 interface Pending { key: number; ask?: number; steps?: Step[]; mine?: "undo" | "redo"; group?: string; letGo?: Promise<void>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+
+const addressIn = ({ address, key, new_key }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }) } : undefined);
 
 export class Dawai {
   readonly #connect: Connect;
@@ -198,13 +202,13 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}) {
+  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}, address?: Address) {
     this.#answered = ask;
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       if (Object.keys(ids).length) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done" });
+      this.#finish(p, { is: "done", ...(address && { address }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];
@@ -299,10 +303,10 @@ export class Dawai {
         return this.#tell({ nodes: m.nodes });
       case "whole": return this.#whole(m);
       case "change": {
-        const { change, answer } = m;
+        const { change, answer, together } = m;
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         if (answer) this.#settle(answer.ask, undefined, answer.ids);
-        this.#tell({ last: change, happened: listed(this.#known.happened, change) });
+        this.#tell({ last: change, happened: listed(this.#known.happened, change, together) });
         return this.#send();
       }
       case "people": return this.#tell({ people: m.people });
@@ -312,7 +316,7 @@ export class Dawai {
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.drop(this.#keyOf(m.ask)); // it was already as asked
-        this.#settle(m.ask, undefined, m.ids);
+        this.#settle(m.ask, undefined, m.ids, addressIn(m));
         this.#tell({});
         return this.#send();
       case "refused": this.#settle(m.ask, m); this.#tell({}); return this.#send();
@@ -372,7 +376,7 @@ export class Dawai {
 
   #whole(m: Whole) {
     this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })));
-    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined);
+    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined, a.is === "answer" ? addressIn(a) : undefined);
     this.#calm();
     this.#broken = false;
     this.#retry = RETRY;
@@ -432,9 +436,10 @@ export class Dawai {
 const made = (steps: readonly Step[] = []) => steps.flatMap((s) => ("make" in s ? [s.make.id] : []));
 
 /** One line for each change, and one for a whole group. An undo isn't a line of its own: it marks what it undid. */
-function listed(all: readonly Happened[], change: Edit): Happened[] {
+function listed(all: readonly Happened[], change: Edit, together?: string): Happened[] {
   const undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
-  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { change: h.change, redone: change.edit } : here(h) ? { change: h.change, undone: { by: change.edit, who: change.who } } : h));
+  const line = (h: Happened): Happened => ({ change: h.change, ...(h.together && { together: h.together }) });
+  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { ...line(h), redone: change.edit } : here(h) ? { ...line(h), undone: { by: change.edit, who: change.who } } : h));
   const { group } = change;
-  return [{ change }, ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
+  return [line({ change, together }), ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
 }

@@ -50,7 +50,11 @@ fn main() {
         black_box(few_points(&cutoff, black_box(&values), 0.01));
     }
     let each = start.elapsed() / 100;
-    println!("{} values became {} points in {each:?}", values.len(), points.len());
+    println!(
+        "{} values became {} points in {each:?}",
+        values.len(),
+        points.len()
+    );
 
     let mut svg = String::from(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1040 440'><rect width='1040' height='440' fill='#111'/>",

@@ -86,11 +86,19 @@ fn check(setting: &Setting, values: &[Timed], within: f64) -> Vec<Timed> {
         .collect();
     let off = furthest(setting, &stored, &points);
     let shown = || format!("{setting:?}\n{values:?}\nbecame {points:?}");
-    assert!(off <= within + 1e-9, "{off} away, not {within}: {}", shown());
+    assert!(
+        off <= within + 1e-9,
+        "{off} away, not {within}: {}",
+        shown()
+    );
     let ends = |list: &[Timed]| [&list[0], &list[list.len() - 1]].map(|v| (v.at, v.value.clone()));
     assert_eq!(ends(&points), ends(&stored), "{}", shown());
     assert!(points.windows(2).all(|p| p[0].at < p[1].at), "{}", shown());
-    let numbers = |list: &[Timed]| list.iter().filter_map(|v| v.value.number()).collect::<Vec<_>>();
+    let numbers = |list: &[Timed]| {
+        list.iter()
+            .filter_map(|v| v.value.number())
+            .collect::<Vec<_>>()
+    };
     let given = numbers(&stored);
     for x in numbers(&points) {
         let inside = given.iter().any(|y| *y <= x) && given.iter().any(|y| *y >= x);
@@ -103,7 +111,13 @@ fn check(setting: &Setting, values: &[Timed], within: f64) -> Vec<Timed> {
 /// Four bars, a value every 32 ticks or so.
 fn sweep(setting: &Setting, shape: impl Fn(f64) -> f64) -> Vec<Timed> {
     let long = 16 * time::TICKS_PER_QUARTER;
-    let one = |i: i64| timed(long * i / 500, setting.at_share(shape(i as f64 / 500.0)), true);
+    let one = |i: i64| {
+        timed(
+            long * i / 500,
+            setting.at_share(shape(i as f64 / 500.0)),
+            true,
+        )
+    };
     (0..=500).map(one).collect()
 }
 
@@ -161,7 +175,10 @@ fn a_knob_that_rests_is_one_point_until_it_moves() {
         timed(50, 60.1, false),
     ];
     let points = check(&percent(), &rests, 0.005);
-    assert_eq!(points, [rests[0].clone(), rests[3].clone(), rests[5].clone()]);
+    assert_eq!(
+        points,
+        [rests[0].clone(), rests[3].clone(), rests[5].clone()]
+    );
     // A slow drift in steps never gets away.
     let drifts: Vec<_> = (0..100)
         .map(|i| timed(i * 10, i as f64 * 0.1, false))
@@ -189,7 +206,11 @@ fn what_is_not_a_number_is_exact_and_only_holds() {
     let at: Vec<_> = points.iter().map(|p| p.at.0).collect();
     assert_eq!(at, [0, 2, 4]);
     let choice = setting(Hold::Choice(&["Low", "High"]), Scale::Never);
-    let picks = [timed(0, "Low", true), timed(5, "High", true), timed(9, "High", false)];
+    let picks = [
+        timed(0, "Low", true),
+        timed(5, "High", true),
+        timed(9, "High", false),
+    ];
     assert!(check(&choice, &picks, 0.5).iter().all(|p| !p.line));
 }
 
@@ -198,8 +219,15 @@ fn few_values_and_two_at_one_time() {
     assert_eq!(few_points(&percent(), &[], 0.01), []);
     let one = [timed(5, 30.0, true)];
     assert_eq!(few_points(&percent(), &one, 0.01), one);
-    let twice = [timed(5, 30.0, true), timed(9, 40.0, true), timed(9, 70.0, false)];
-    assert_eq!(few_points(&percent(), &twice, 0.01), [one[0].clone(), twice[2].clone()]);
+    let twice = [
+        timed(5, 30.0, true),
+        timed(9, 40.0, true),
+        timed(9, 70.0, false),
+    ];
+    assert_eq!(
+        few_points(&percent(), &twice, 0.01),
+        [one[0].clone(), twice[2].clone()]
+    );
     // Rounded as they're stored, and with nothing to spare.
     let long = [timed(0, 1.0 / 3.0, true), timed(9, 200.0 / 3.0, true)];
     let stored = [timed(0, 0.333333, true), timed(9, 66.6667, true)];
@@ -263,5 +291,8 @@ fn partway_follows_the_scale() {
     assert_eq!(half(&times, 1.0.into(), 100.0.into()), 10.0.into());
     let steps = setting(Hold::Whole { low: 0, high: 127 }, Scale::Never);
     assert_eq!(half(&steps, 60i64.into(), 72i64.into()), 60i64.into());
-    assert_eq!(steps.between(&60i64.into(), &72i64.into(), 1.0), 72i64.into());
+    assert_eq!(
+        steps.between(&60i64.into(), &72i64.into(), 1.0),
+        72i64.into()
+    );
 }

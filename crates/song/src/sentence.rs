@@ -11,6 +11,7 @@ mod names;
 use items::{Did, Item, Items, Small};
 pub(crate) use names::Side::{self, After, Before};
 pub(crate) use names::Sides;
+pub(crate) use names::short;
 use names::{capital, cut_at, in_words};
 
 const LONGEST: usize = 200;
@@ -65,6 +66,11 @@ pub(crate) fn full_name(
         (Kind::Point | Kind::Entry, _) => None,
         _ => Some(sides.subject(side, id)),
     }
+}
+
+/// What a person calls a setting: `turned_down` as `Turned down`.
+pub fn name_of_setting(id: &str) -> String {
+    capital(&in_words(id))
 }
 
 pub(crate) fn cut(text: &str) -> String {
@@ -183,6 +189,18 @@ impl Items<'_> {
             _ => format!("the {} of {}", field_words(field.name), subject()),
         };
         if let (true, Some(is)) = (sides.is_switch(After, id, field), &is) {
+            // The two that people do all the time, as they'd say them.
+            if let Some(track) = sides.muted_by(After, id).filter(|_| field.setting) {
+                let did = if is == "on" { "muted" } else { "unmuted" };
+                return format!("{did} {}", sides.name(After, track));
+            }
+            if id.kind() == Kind::Node && !field.setting {
+                let on = sides.track(After, id);
+                let on = on.map_or(String::new(), |track| {
+                    format!(" on {}", sides.name(After, track))
+                });
+                return format!("switched {is} {}{on}", sides.name(After, id));
+            }
             return format!("turned {what} {is}");
         }
         match (was, is) {

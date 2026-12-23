@@ -1,3 +1,14 @@
 [package]
 name = "tools"
 edition.workspace = true
+
+[dependencies]
+# Reads the head of an HTTP request.
+httparse = "1.10"
+serde_json = "1"
+song = { path = "../song" }
+stage = { path = "../stage" }
+time = { path = "../time" }
+
+[dev-dependencies]
+nodes = { path = "../nodes" }

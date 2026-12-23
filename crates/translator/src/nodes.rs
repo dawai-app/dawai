@@ -8,17 +8,22 @@ pub(crate) const VOICES_LEAVE: &str = "out";
 pub(crate) const SOUND: &str = "sound";
 pub(crate) const TRIGGER: &str = "trigger";
 
+/// The one node that's for the whole song and never on a track.
+pub const MACRO: &str = "macro";
+
+/// What every track has.
+pub(crate) const TRACK: TrackNodes = TrackNodes {
+    arrives: "in",
+    mute: "mute",
+    level: "level",
+    leaves: "out",
+};
+
 /// Every node in the program, as the song needs to know them, and which of them every track and a new song's final mix
 /// have. Panics if those aren't there: whoever builds a program or a test says `use nodes as _;` once.
 pub fn nodes() -> Arc<Nodes> {
     let all = describe::nodes().into_iter().map(info).collect();
-    let track = TrackNodes {
-        arrives: "in",
-        mute: "mute",
-        level: "level",
-        leaves: "out",
-    };
-    let nodes = Nodes::new(all).with_track(track);
+    let nodes = Nodes::new(all).with_track(TRACK);
     Arc::new(nodes.with_final_mix("limiter", "Limiter"))
 }
 
@@ -40,6 +45,7 @@ fn info(def: &'static Def) -> NodeInfo {
         holds_nodes: def.holds_nodes,
         only_sends_on: def.only_sends,
         runs_once: def.runs == Runs::Once,
+        plays_notes: def.takes(Input::Notes),
         gives_sound: def.gives == Gives::Sound,
         inputs,
         settings: def.settings.iter().map(setting).collect(),
@@ -85,8 +91,9 @@ fn setting(s: &'static describe::Setting) -> Setting {
         start,
         fast: s.fast,
         amount: amount(s),
-        written: Written::new(|x| s.written(x as f32)),
-        amount_written: Written::new(|x| s.amount_written(x as f32).unwrap_or_default()),
+        written: Written::new(|x| s.written(x as f32)).and_read(|text| s.read(text)),
+        amount_written: Written::new(|x| s.amount_written(x as f32).unwrap_or_default())
+            .and_read(|text| s.read_amount(text)),
     }
 }
 

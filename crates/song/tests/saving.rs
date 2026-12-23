@@ -331,10 +331,10 @@ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> us
     count
 }
 
-fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
+fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usize>) {
     let every = asked("SAVING_EVERY", every as u64) as usize;
-    let first = asked("SAVING_SEED", 1);
-    let end = first + asked("SAVING_SESSIONS", usual);
+    let first = asked("SAVING_SEED", usual.start);
+    let end = first + asked("SAVING_SESSIONS", usual.end - usual.start);
     let (next, crashes) = (AtomicU64::new(first), AtomicU64::new(0));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     let work = || {
@@ -361,15 +361,18 @@ fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
 
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    sessions(997, 2, |_, _| 0..0);
+    sessions(997, 1..3, |_, _| 0..0);
 }
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
+///
+/// It begins at song 8 because songs 3 and 6 are large and take long. `SAVING_SEED=6` still runs that one.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 3, |seed, step| {
-        let from = step + seed as usize * 3 % 40;
-        from..from + 1 + seed as usize % 5
+    sessions(1_999, 8..11, |seed, step| {
+        // 12, 15 and 18 steps in, so that it fails before the song is over. Song 10 only gets that far in its second round.
+        let from = step + (seed as usize + 36) * 3 % 40;
+        from..from + 1 + (seed as usize + 36) % 5
     });
 }
 
