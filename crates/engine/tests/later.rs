@@ -14,6 +14,9 @@ const START: Start = Start {
 /// right before that.
 const LATE: usize = 144;
 
+/// At 120 beats a minute, in samples.
+const TICK: usize = 25;
+
 /// A sound that comes late and moves a setting of the node by next to nothing. So all it does is make the node late.
 fn delays(w: &mut Write, to: NodeId, setting: &'static str, amount: f32) {
     let tone = w.node("test_tone", &[]);
@@ -107,6 +110,17 @@ fn a_node_outside_a_box_hears_each_note_once_when_it_gets_later_or_earlier() {
     assert_eq!(begins(&heard).len(), 1);
     assert!(heard[2_560..19_968].iter().all(|x| x[1] == 1.0));
     assert_eq!(heard[20_100][1], 0.0);
+    // One that ends right after that ends as much later.
+    let short = note(100, 304, 60, 100);
+    let heard = play_on(
+        outside(&[short], false),
+        START,
+        &asks(&[short])[..1],
+        12_000,
+    );
+    let ends = 10_100 + LATE;
+    assert!(heard[2_560..ends - kit::BLOCK].iter().all(|x| x[1] == 1.0));
+    assert_eq!(heard[ends + kit::BLOCK][1], 0.0);
     // One right before it gets later, and one in what it leaves out when it gets earlier. That one begins at once.
     let notes = [held, note(398, 700, 62, 100), note(558, 700, 64, 100)];
     let heard = play_on(outside(&notes, false), START, &asks(&notes), 21_000);
@@ -117,11 +131,11 @@ fn a_node_outside_a_box_hears_each_note_once_when_it_gets_later_or_earlier() {
 
 #[test]
 fn a_step_that_was_seen_coming_comes_on_time_when_its_node_gets_later_or_earlier() {
-    // The step is on sample 10_275, a few blocks after the moment. The same cable moves the setting all along, so nothing
+    // The step is up to 14 blocks after the moment, which is on tick 401. The same cable moves the setting all along, so nothing
     // about the setting itself changes. Only what comes before the cable gets later.
-    let build = |late: bool| {
+    let build = |late: bool, on: i64| {
         let mut w = Write::default();
-        let step = curve(&[(0, 300.0), (411, 900.0)], Then::Hold);
+        let step = curve(&[(0, 300.0), (on, 900.0)], Then::Hold);
         let probe = w.node("test_hz", &[("x", step)]);
         let quiet = w.node("test_hz", &[("x", Set::Still(500.0))]);
         let follow = w.node("test_follow", &[]);
@@ -134,14 +148,20 @@ fn a_step_that_was_seen_coming_comes_on_time_when_its_node_gets_later_or_earlier
         }
         w.plan(tempo(120.0), probe)
     };
-    for late in [true, false] {
-        let whole = play_on(build(late), START, &[], 12_000);
-        let asks = [change(9_000, build(late), When::At(10_016))];
-        let heard = play_on(build(!late), START, &asks, 12_000);
-        for i in 10_048..12_000 {
+    for (late, on) in (402..420).flat_map(|on| [(true, on), (false, on)]) {
+        let whole = play_on(build(late, on), START, &[], 12_000);
+        let asks = [change(9_000, build(late, on), When::At(10_016))];
+        let heard = play_on(build(!late, on), START, &asks, 12_000);
+        // One that's too near to be seen in time is a slide of 5 ms from where it's seen.
+        let there = on as usize * TICK + if late { LATE } else { 0 };
+        let from = if there < 10_016 + 300 {
+            there + 300
+        } else {
+            10_048
+        };
+        for i in from..12_000 {
             near(heard[i][0], whole[i][0], 0.5);
         }
-        let there = 10_275 + if late { LATE } else { 0 } + kit::BLOCK;
-        assert_eq!(heard[there][0], 900.0);
+        assert_eq!(heard[there + 300][0], 900.0);
     }
 }
