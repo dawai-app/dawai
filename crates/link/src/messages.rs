@@ -191,6 +191,11 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
     next
 }
 
+/// On the connection for what can be dropped.
+pub fn place_now(now: &Playback) -> Vec<u8> {
+    text(&json!({"is": "place", "turn": now.turn, "place": place(now.at, now.running)}))
+}
+
 /// In quarter notes.
 fn place(at: Ticks, running: Ticks) -> Json {
     json!({"at": at.quarters(), "running": running.quarters()})
@@ -574,6 +579,16 @@ mod tests {
             unheard: true,
             is_heard: true,
         };
+        let later = Playback {
+            at: Ticks::from_quarters(83.104),
+            running: Ticks::from_quarters(123.604),
+            ..place
+        };
+        // The example's places aren't on a whole tick.
+        assert_eq!(
+            shape(&json(place_now(&later))),
+            shape(&example("dawai-place"))
+        );
         let undo = MadeUp::new();
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),
@@ -751,7 +766,7 @@ mod tests {
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
         let source = include_str!("messages.rs");
-        let elsewhere = ["dawai-nodes", "dawai-place", "dawai-saving"];
+        let elsewhere = ["dawai-nodes", "dawai-saving"];
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");
