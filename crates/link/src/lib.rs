@@ -52,6 +52,9 @@ pub trait Dawai {
     fn pause(&mut self) -> Result<(), String>;
     fn jump(&mut self, to: Ticks) -> Result<(), String>;
     fn playback(&self) -> Playback;
+    /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
+    /// between, so only one may ask.
+    fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// Comes back once everything that's done is really on disk, or says why it isn't. It never waits long.

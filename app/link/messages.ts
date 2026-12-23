@@ -156,6 +156,9 @@ export type FromWindow = WindowHello | Ask;
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
 
 export interface HelloAgain { is: "hello"; version: number; secret: string; window: string }
-/** Where the song is heard now, while it plays. It counts only if its `turn` is the one in the last `playback`. */
-export interface PlaceNow { is: "place"; turn: number; place: Place }
+/** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
+ *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
+ *  right, where 1 is the most a sound device can play. A track that isn't there is silent. After a pause it only comes while
+ *  something is heard, and once each time that falls silent. */
+export interface PlaceNow { is: "place"; turn: number; place: Place; levels: Record<string, [number, number]> }
 export type Droppable = PlaceNow;
