@@ -179,6 +179,9 @@ fn silence_has_no_loudness_and_no_peak() {
         peak: None,
         over: 0,
         silent: true,
+        balance: [None; 6],
+        brightness: None,
+        width: None,
         not_a_number: false,
     };
     assert_eq!(measured(48_000, &vec![[0.0; 2]; 96_000]), nothing);
@@ -257,5 +260,194 @@ fn a_rate_it_cant_measure_is_refused() {
             "{rate}: {got:?}"
         );
         assert!((got.peak.unwrap() + 20.0).abs() < 0.2, "{rate}: {got:?}");
+    }
+}
+
+/// Tones added together, each as (Hz, dB), the same on both sides.
+fn tones(rate: u32, seconds: f64, parts: &[(f64, f64)]) -> Sound {
+    let mut sound = vec![[0.0; 2]; (seconds * rate as f64) as usize];
+    for &(hz, db) in parts {
+        for (sum, sample) in sound.iter_mut().zip(tone(rate, hz, &[(db, seconds)])) {
+            *sum = [sum[0] + sample[0], sum[1] + sample[1]];
+        }
+    }
+    sound
+}
+
+/// Hiss with about the same energy at every frequency, different on each side.
+fn noise(rate: u32, seconds: f64) -> Sound {
+    let mut state = 0x2545_f491_u32;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        (state as f64 / u32::MAX as f64 - 0.5) as f32
+    };
+    (0..(seconds * rate as f64) as usize)
+        .map(|_| [next(), next()])
+        .collect()
+}
+
+const MIDDLE_OF_EACH_BAND: [f64; 6] = [40.0, 120.0, 350.0, 1_000.0, 3_500.0, 10_000.0];
+
+/// How much of the whole the bands add up to: 1 is all of it.
+fn share_in_the_bands(numbers: &Numbers) -> f64 {
+    numbers
+        .balance
+        .iter()
+        .flatten()
+        .map(|db| 10f64.powf(db / 10.0))
+        .sum()
+}
+
+#[test]
+fn a_tone_in_the_middle_of_a_band_is_all_in_it() {
+    for rate in [44_100, 48_000, 96_000] {
+        for (band, hz) in MIDDLE_OF_EACH_BAND.into_iter().enumerate() {
+            let got = measured(rate, &tones(rate, 2.0, &[(hz, -12.0)]));
+            for (i, db) in got.balance.into_iter().enumerate() {
+                let db = db.unwrap();
+                assert!(
+                    if i == band { db > -0.05 } else { db < -25.0 },
+                    "{hz} Hz at {rate}, band {i}: {db}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn two_equal_tones_are_half_each() {
+    let got = measured(
+        48_000,
+        &tones(48_000, 3.0, &[(120.0, -12.0), (3_500.0, -12.0)]),
+    );
+    for band in [1, 4] {
+        assert!((got.balance[band].unwrap() + 3.01).abs() < 0.05, "{got:?}");
+    }
+    assert!((got.brightness.unwrap() - 1_810.0).abs() < 5.0, "{got:?}");
+}
+
+#[test]
+fn every_part_of_a_sound_counts_the_same() {
+    // One tone and then another: the first and last moments must count like the rest.
+    for seconds in [0.5, 3.0] {
+        let mut sound = tones(48_000, seconds, &[(120.0, -12.0)]);
+        sound.extend(tones(48_000, seconds, &[(3_500.0, -12.0)]));
+        let got = measured(48_000, &sound);
+        for band in [1, 4] {
+            assert!((got.balance[band].unwrap() + 3.01).abs() < 0.1, "{got:?}");
+        }
+    }
+    // The same click has the same balance wherever it is.
+    let click = |at: usize| {
+        let mut sound = vec![[0.0; 2]; 20_000];
+        sound[at] = [0.5; 2];
+        measured(48_000, &sound)
+    };
+    let middle = click(10_000);
+    for at in [0, 1, 2_047, 2_048, 19_999] {
+        let got = click(at);
+        for (got, wanted) in got.balance.into_iter().zip(middle.balance) {
+            assert!((got.unwrap() - wanted.unwrap()).abs() < 1e-6, "{at}");
+        }
+    }
+}
+
+#[test]
+fn the_brightness_of_one_tone_is_that_tone() {
+    for rate in [44_100, 48_000] {
+        for hz in MIDDLE_OF_EACH_BAND {
+            let got = measured(rate, &tones(rate, 2.0, &[(hz, -12.0)]));
+            let brightness = got.brightness.unwrap();
+            assert!((brightness / hz - 1.0).abs() < 0.01, "{hz}: {brightness}");
+        }
+    }
+}
+
+#[test]
+fn the_bands_add_up_to_all_but_whats_below_20_hz() {
+    let got = measured(48_000, &noise(48_000, 2.0));
+    assert!((share_in_the_bands(&got) - 1.0).abs() < 0.002, "{got:?}");
+    // An equally loud rumble at 8 Hz holds half the energy, and no band has it.
+    let got = measured(
+        48_000,
+        &tones(48_000, 3.0, &[(8.0, -12.0), (1_000.0, -12.0)]),
+    );
+    assert!((share_in_the_bands(&got) - 0.5).abs() < 0.01, "{got:?}");
+    assert!((got.brightness.unwrap() - 1_000.0).abs() < 5.0, "{got:?}");
+}
+
+#[test]
+fn turning_a_sound_up_changes_no_balance_brightness_or_width() {
+    let sound = busy(48_000, 1.5);
+    let louder: Sound = sound
+        .iter()
+        .map(|s| s.map(|v| v * times(12.0) as f32))
+        .collect();
+    let [quiet, loud] = [sound, louder].map(|s| measured(48_000, &s));
+    for (quiet, loud) in quiet.balance.into_iter().zip(loud.balance) {
+        assert!((quiet.unwrap() - loud.unwrap()).abs() < 0.001);
+    }
+    assert!((quiet.brightness.unwrap() - loud.brightness.unwrap()).abs() < 0.01);
+    assert!((quiet.width.unwrap() - loud.width.unwrap()).abs() < 0.001);
+}
+
+#[test]
+fn width_is_the_share_that_differs_between_the_sides() {
+    let both = tone(48_000, 997.0, &[(-6.0, 1.0)]);
+    let width = |side: fn([f32; 2]) -> [f32; 2]| {
+        let sound: Sound = both.iter().map(|&s| side(s)).collect();
+        measured(48_000, &sound).width.unwrap()
+    };
+    assert_eq!(width(|s| s), 0.0);
+    assert!((width(|s| [s[0], 0.0]) - 50.0).abs() < 1e-9);
+    assert!((width(|s| [0.0, s[1]]) - 50.0).abs() < 1e-9);
+    assert!((width(|s| [s[0], -s[1]]) - 100.0).abs() < 1e-9);
+    // Two sides with nothing to do with each other.
+    let apart = measured(48_000, &noise(48_000, 2.0)).width.unwrap();
+    assert!((apart - 50.0).abs() < 1.0, "{apart}");
+}
+
+#[test]
+fn a_sound_shorter_than_a_window_is_measured() {
+    // 20 ms, where a window is 170 ms.
+    let got = measured(48_000, &tones(48_000, 0.02, &[(1_000.0, -12.0)]));
+    assert!(got.balance[3].unwrap() > -0.1, "{got:?}");
+    assert!((got.brightness.unwrap() - 1_000.0).abs() < 30.0, "{got:?}");
+    assert_eq!(got.width, Some(0.0));
+    // One sample is still a sound.
+    let got = measured(48_000, &[[0.5, 0.0]]);
+    assert!(got.brightness.is_some() && (got.width.unwrap() - 50.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_band_above_half_the_sample_rate_has_nothing() {
+    let got = measured(8_000, &noise(8_000, 1.0));
+    assert_eq!(got.balance[5], None);
+    assert!(got.balance[4].is_some());
+}
+
+/// The table in the pull request: `cargo test -p measure what_four_sounds -- --nocapture`
+#[test]
+fn what_four_sounds_give() {
+    let low = tones(48_000, 4.0, &[(55.0, -12.0)]);
+    let high = tones(48_000, 4.0, &[(8_000.0, -12.0)]);
+    let hiss = noise(48_000, 4.0);
+    let both = tones(48_000, 4.0, &[(55.0, -12.0), (8_000.0, -12.0)]);
+    println!("sound | 20–60 | 60–250 | 250–500 | 500–2k | 2k–6k | 6k+ | brightness | width");
+    for (name, sound) in [
+        ("55 Hz tone", low),
+        ("8 kHz tone", high),
+        ("noise", hiss),
+        ("both tones", both),
+    ] {
+        let got = measured(48_000, &sound);
+        let bands = got
+            .balance
+            .map(|db| format!("{:.1}", db.unwrap()))
+            .join(" | ");
+        let (brightness, width) = (got.brightness.unwrap(), got.width.unwrap());
+        println!("{name} | {bands} | {brightness:.0} Hz | {width:.1} %");
     }
 }

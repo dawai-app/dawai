@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """checks/full/nodes-keep-old-songs, tried on a scratch repository with two small nodes, built for real."""
-import os, shutil, subprocess, unittest
+import os, shutil, subprocess, sys, unittest
 from pathlib import Path
 
 REAL = Path.cwd()
 CHECK = "checks/full/nodes-keep-old-songs"
 NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
-# In a fixed place, so that what's built from outside is only built once.
-WORK = REAL / "target/the-nodes-rule"
+# The tests mostly wait for one small build after another, so they run in groups side by side, each in a folder of its
+# own. Those are in fixed places, so that what's built from outside is only built once in each.
+GROUP = os.environ.get("NODES_RULE_GROUP")
+WORK = REAL / "target/the-nodes-rule" / (GROUP or "0")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CARGO_TARGET_DIR"}
 # So the same files make the same commit, and main is only built again when a test changes it.
 ENV |= {"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
@@ -274,4 +276,52 @@ class Nodes(unittest.TestCase):
         self.fails("git fetch origin", "so nothing was compared")
 
 
-unittest.main()
+def side_by_side(groups):
+    """Each group of tests in a copy of this file. Fails when any of them does, or when a test goes missing."""
+    running = []
+    for n, tests in enumerate(groups):
+        mine = [f"Nodes.{name}" for name in tests]
+        if not mine:
+            continue
+        p = subprocess.Popen([sys.executable, __file__, *mine], env={**os.environ, "NODES_RULE_GROUP": str(n)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        running.append((p, len(mine)))
+    wrong = False
+    for p, count in running:
+        said, _ = p.communicate()
+        print(said, end="")
+        wrong |= p.returncode != 0 or f"Ran {count} test" not in said
+    return wrong
+
+
+def comes_from():
+    """What a folder's outside packages are built from: the versions, how they're built, and which Rust."""
+    files = [REAL / "Cargo.toml", REAL / "Cargo.lock", *sorted(REAL.glob("crates/*/Cargo.toml"))]
+    rust = subprocess.run(["rustc", "-vV"], capture_output=True, text=True, check=True).stdout
+    return "\n".join([rust, *(f"{file.relative_to(REAL)}\n{file.read_text()}" for file in files)])
+
+
+def ready(group):
+    """Where a group's folder says what it was built from. It's written only once a build has passed."""
+    return WORK.parent / f"{group}.built-from"
+
+
+def build(count):
+    """Gets every folder that isn't ready built, by running a test there that builds both sides."""
+    now = comes_from()
+    todo = [n for n in range(count) if not ready(n).is_file() or ready(n).read_text() != now]
+    for n in todo:
+        ready(n).unlink(missing_ok=True)
+    if side_by_side([["test_what_may_change"] if n in todo else [] for n in range(count)]):
+        return True
+    for n in todo:
+        ready(n).write_text(now)
+    return False
+
+
+count = max(1, min(3, int(os.environ.get("CHECK_JOBS", 3))))
+if sys.argv[1:] == ["--build"]:  # for checks/build
+    sys.exit(build(count))
+if GROUP or len(sys.argv) > 1:
+    unittest.main()
+every = unittest.TestLoader().getTestCaseNames(Nodes)
+sys.exit(side_by_side([every[n::count] for n in range(count)]))
