@@ -65,8 +65,24 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
-| 0, ready, not started | | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
+| 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-final, not started | | The final build for the hand-over, from main | | As in main by then | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Three things change at once, so a difference between the two tries can't be put down to one of them |
+
+### Try 0, as it went
+
+From what the coordinator read in the transcript. Not yet played again here.
+
+| The person | The agent's calls | What it told the person |
+|---|---|---|
+| make the bass darker | `tools`, a first `look`, a `look` at the bass, its parts, its first clip and the macros, then one edit: `bass/Filter.cutoff` to 90 Hz. None refused | "I made the bass darker by lowering its filter cutoff from 140 Hz to 90 Hz. That should take off some of the bright edge at the front of each note and leave more of the low end. It applies everywhere the bass plays, and the notes are the same. Press Play to hear it. Is that dark enough, or too much? With less edge, the bass may also seem a bit quieter. If it does, tell me and I can bring its level up a little." |
+| undo that | `undo` with `"change": 201`. Not refused | "That's undone. The bass filter is back at 140 Hz, just as it was before, and nothing else changed. You'll hear it the next time you press Play." |
+| what's in this song, and how is the bass made? | `look`, then a `look` at the song, the bass and the first clip of six other tracks | **Nothing.** It made its copy, and only wrote "Waiting for the person's next message." |
+| the same again, after "I didn't get an answer." | | Asked again on purpose, as a second try at the question |
+
+**Where it left the order of things:**
+- After the first answer it didn't run `copy`, and didn't wait with its sandbox kept. The coordinator didn't remind it, because only the person's words may reach it, and sent "undo that" straight away. So the edit and the undo are both in copy-1.
+- After the last question it ran `copy` and forgot the answer.
+- Both slips are around `copy`, which is our housekeeping and which no real agent has. **For the next tries, `copy` should be asked for only at the very end.** To be agreed with epic-lead-6.
 
 ## Does the try count?
 
