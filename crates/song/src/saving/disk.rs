@@ -73,7 +73,7 @@ impl Folder {
         let Some(in_use) = &self.in_use else {
             return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
-                "dawai may not write in this folder. Once it may, open the song again",
+                "dawai isn't allowed to write in the song's folder",
             ));
         };
         let there = fs::symlink_metadata(self.path.join(IN_USE));
@@ -82,9 +82,10 @@ impl Folder {
             return Ok(());
         }
         let path = self.path.display();
-        Err(io::Error::other(format!(
-            "its folder isn't at {path} any more. Put it back there"
-        )))
+        Err(io::Error::new(
+            ErrorKind::NotFound,
+            format!("the song's folder isn't at {path} any more"),
+        ))
     }
 }
 

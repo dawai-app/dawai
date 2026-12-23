@@ -152,7 +152,7 @@ pub struct Health {
     pub is_saved: bool,
     /// Whether it's being saved, and if that fails, why.
     pub saving: Saving,
-    /// What was wrong with the song when it was opened.
+    /// What was wrong with the song when it was opened, and what's wrong with its disk now although everything is saved.
     pub notes: Vec<String>,
     /// Nodes that are switched off since it last started playing, because they went wrong.
     pub off: Vec<Off>,
@@ -631,7 +631,10 @@ impl OpenSong {
         Health {
             is_saved: self.is_saved(),
             saving: self.saving(),
-            notes: self.notes.clone(),
+            notes: {
+                let warning = self.saver.as_ref().and_then(|s| s.state().warning);
+                self.notes.iter().cloned().chain(warning).collect()
+            },
             off: off.unwrap_or_default(),
             device: speakers.and_then(Speakers::state),
             dropouts: numbers.map(|n| n.dropouts.saturating_sub(n.early_dropouts)),

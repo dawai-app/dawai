@@ -69,7 +69,7 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
             None => {
                 let songs = folders::ours(songs)?;
                 // It's there and can't be opened, so there's the same way out as for the last one.
-                let is_there = songs.join(format!("{FIRST}.{ENDS}")).exists();
+                let is_there = named(&songs, FIRST).exists();
                 first(&songs, FIRST).map_err(|why| match is_there {
                     true => Couldnt::Last(why),
                     false => Couldnt::Open(why),
@@ -121,10 +121,15 @@ fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
     kept.write(&format!("{}\n", json!({ "song": name })))
 }
 
+/// Where our first song is in the person's folder of songs, or another by that name and a number.
+fn named(songs: &Path, name: &str) -> PathBuf {
+    songs.join(format!("{name}.{ENDS}"))
+}
+
 /// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.
 /// How we made it isn't in its history, so they can't undo a part of it.
 fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), String> {
-    let there = songs.join(format!("{name}.{ENDS}"));
+    let there = named(songs, name);
     let nodes = translator::nodes();
     let opened = if there.symlink_metadata().is_ok() {
         saving::open(&there, nodes)?
@@ -137,14 +142,19 @@ fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), String> {
 }
 
 /// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
-/// there's another beside it, such as "First song 2".
+/// there's another beside it, such as "First song 2". But nothing is wrong with one that's only open already.
 fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), String> {
-    let mut found = first(songs, FIRST);
-    for n in 2..=MOST_FIRST {
-        if found.is_ok() {
-            break;
+    let others = (2..=MOST_FIRST).map(|n| format!("{FIRST} {n}"));
+    let mut why = None;
+    for name in std::iter::once(FIRST.to_string()).chain(others) {
+        let there = named(songs, &name);
+        // Only then is the song the trouble. Otherwise it's the folder, and another name is no help.
+        let is_there = there.symlink_metadata().is_ok();
+        match first(songs, &name) {
+            Ok(found) => return Ok(found),
+            Err(this) if !is_there || saving::is_in_use(&there) => return Err(this),
+            Err(this) => why = why.or(Some(this)),
         }
-        found = first(songs, &format!("{FIRST} {n}"));
     }
-    found
+    Err(why.unwrap_or_default())
 }

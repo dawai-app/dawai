@@ -23,6 +23,7 @@
 //! ```
 use crate::aside::{Aside, Counts, LOT, Numbers};
 use crate::folders::{self, NotTaken};
+use crate::sentence::capital;
 use crate::{Change, Nodes, Song};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -55,6 +56,8 @@ const VERSION: u64 = 1;
 /// often at most, and when it's closed.
 const SONG_EVERY: Duration = Duration::from_secs(60);
 
+const MISTAKE: &str = "Saving has stopped, because of a mistake in dawai.";
+
 /// How long until something that failed is tried again.
 const AGAIN: Duration = Duration::from_secs(1);
 
@@ -75,7 +78,10 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
 /// The same with a song that's already made, such as one to start from. How it was made isn't kept: its history is empty,
 /// so nobody can undo a part of it.
 pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
-    let couldnt = |e: io::Error| format!("the song {} couldn't be made: {e}", folder.display());
+    let couldnt = |e: io::Error| {
+        let (why, _) = in_words(&e);
+        format!("the song {} couldn't be made: {why}", folder.display())
+    };
     let real = folders::ours(folder)?;
     let there = || format!("there's already something at {}", folder.display());
     if real.symlink_metadata().is_ok() {
@@ -181,6 +187,13 @@ pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     })
 }
 
+/// Whether the song in this folder is open now, here or in another dawai.
+pub fn is_in_use(folder: &Path) -> bool {
+    let file = folder.join(IN_USE);
+    // It's made if it isn't there, and nobody asked for that.
+    file.is_file() && matches!(folders::take(&file), Err(NotTaken::InUse))
+}
+
 /// A song that has been read, and its files put right.
 struct Begun<D> {
     song: Song,
@@ -208,9 +221,11 @@ fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, String> {
 pub struct State {
     /// The last change that's on disk.
     pub saved: u64,
-    /// What stops the rest from being saved, for as long as something does. It's tried again every second, and nothing is
-    /// lost while the song stays open.
+    /// What stops the rest from being saved and what to do about it, for a person, for as long as something does. It's
+    /// tried again every second, and nothing is lost while the song stays open.
     pub trouble: Option<String>,
+    /// Something else that can't be written, although everything that was done is saved. Mostly the disk is nearly full.
+    pub warning: Option<String>,
 }
 
 /// Saves one song, on a thread of its own. When this goes, what it was given is saved first.
@@ -242,6 +257,8 @@ struct Work {
     state: State,
     /// What was handed over can't be put on disk for now.
     stuck: bool,
+    /// Why, without what to do about it: there's nothing to be done once the song is closed.
+    why: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -300,9 +317,7 @@ impl Saver {
     pub fn state(&self) -> State {
         let mut state = self.shared.work().state.clone();
         if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
-            let why =
-                "Saving has stopped, because of a mistake in dawai. Nothing more is being saved.";
-            state.trouble = Some(why.into());
+            state.trouble = Some(format!("{MISTAKE} Nothing more is being saved."));
         }
         state
     }
@@ -327,14 +342,12 @@ impl Saver {
     pub fn close(mut self, song: &Song) -> Result<(), String> {
         self.save(song);
         let state = self.finish(Some(song.given()));
-        match state.trouble {
-            None => Ok(()),
-            Some(trouble) if state.saved < self.handed => Err(format!(
-                "What was done after change {} isn't saved. {trouble}",
-                state.saved
-            )),
-            Some(trouble) => Err(trouble),
+        // If only something else couldn't be written, nothing is lost.
+        if state.saved >= self.handed {
+            return Ok(());
         }
+        let why = self.shared.work().why.take();
+        Err(why.unwrap_or_else(|| MISTAKE.into()))
     }
 
     fn finish(&mut self, given: Option<Numbers>) -> State {
@@ -343,8 +356,7 @@ impl Saver {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            self.shared
-                .failed(&io::Error::other("a mistake in dawai stopped it"));
+            self.shared.work().why = Some(MISTAKE.into());
         }
         self.shared.counts.go_without();
         self.shared.work().state.clone()
@@ -365,13 +377,54 @@ impl Shared {
     }
 
     fn failed(&self, why: &io::Error) {
-        let trouble = format!(
-            "The song can't be saved: {why}. It stays open, and what was saved before is still there."
-        );
+        let (what, to_do) = in_words(why);
+        // dawai is always written small.
+        let what = match what.starts_with("dawai") {
+            true => format!("{what}."),
+            false => format!("{}.", capital(&what)),
+        };
         let mut work = self.work();
-        (work.state.trouble, work.stuck) = (Some(trouble), true);
+        work.state.trouble = Some(format!("{what} {to_do}"));
+        (work.why, work.stuck) = (Some(what), true);
         drop(work);
         self.done.notify_all();
+    }
+}
+
+fn is_full(e: &io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded)
+}
+
+/// What's wrong with the disk, for a person, and what they can do about it.
+fn in_words(e: &io::Error) -> (String, &'static str) {
+    // The words are our own if the system gave no number.
+    let is_ours = e.raw_os_error().is_none();
+    match e.kind() {
+        _ if is_full(e) => (
+            "the disk is full".into(),
+            "Make room, and dawai saves again by itself.",
+        ),
+        ErrorKind::PermissionDenied if is_ours => (
+            e.to_string(),
+            "Allow it, then quit dawai and open it again.",
+        ),
+        ErrorKind::PermissionDenied => (
+            "dawai isn't allowed to write in the song's folder".into(),
+            "Allow it, and dawai saves again by itself.",
+        ),
+        ErrorKind::ReadOnlyFilesystem => (
+            "nothing can be written on the disk the song is on".into(),
+            "Once that's possible, dawai saves again by itself.",
+        ),
+        ErrorKind::NotFound if is_ours => (
+            e.to_string(),
+            "Put it back there, and dawai saves again by itself.",
+        ),
+        _ if is_ours => (e.to_string(), "dawai goes on trying by itself."),
+        _ => (
+            format!("something is wrong with the disk: {e}"),
+            "dawai goes on trying by itself.",
+        ),
     }
 }
 
@@ -381,13 +434,15 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
     // When the oldest change that isn't in the song's own file was done.
     let mut behind = writer.song_is_behind().then(Instant::now);
     let mut song: io::Result<()> = Ok(());
+    // What was done last can't be written. If it's only something else that can't, new changes don't wait for that.
+    let mut stuck = shared.work().stuck;
     let mut again: Option<Instant> = shared.work().state.trouble.is_some().then(Instant::now);
     loop {
         let closing = {
             let mut work = shared.work();
             loop {
                 let now = Instant::now();
-                let new = again.is_none() && (work.numbers || !work.changes.is_empty());
+                let new = (again.is_none() && work.numbers) || (!stuck && !work.changes.is_empty());
                 let next = again.or(behind.map(|since| since + SONG_EVERY));
                 if work.closing.is_some() || new || next.is_some_and(|next| next <= now) {
                     break;
@@ -408,42 +463,43 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             None => Ok(()),
         };
-        let result = (|| {
-            writer.add(&changes)?;
-            changes.clear();
-            // Changes are tried even if this failed: they matter more.
-            numbers
-        })();
+        // Changes are tried even if the numbers failed: they matter more.
+        let added = writer.add(&changes).map(|()| changes.clear());
+        stuck = added.is_err();
         if writer.song_is_behind() {
             let since = *behind.get_or_insert_with(Instant::now);
-            if result.is_ok() && (closing.is_some() || since.elapsed() >= SONG_EVERY) {
+            if added.is_ok() && (closing.is_some() || since.elapsed() >= SONG_EVERY) {
                 song = writer.write_song();
                 // If it failed, it isn't tried before another minute: it's large, and what's been done is safe.
                 behind = song.is_err().then(Instant::now);
             }
         }
-        let result = result.and_then(|()| match closing.and_then(|closing| closing.given) {
-            Some(given) => writer.set_aside(given),
-            None => Ok(()),
+        let numbers = numbers.and_then(|()| match closing.and_then(|closing| closing.given) {
+            Some(given) if added.is_ok() => writer.set_aside(given),
+            _ => Ok(()),
         });
         shared.work().state.saved = writer.saved();
-        match result {
+        // On a full disk there can still be room for a change. Anything else that stops this stops the next change too.
+        let (added, numbers) = match (added, numbers) {
+            (Ok(()), Err(e)) if !is_full(&e) => (Err(e), Ok(())),
+            both => both,
+        };
+        again = (added.is_err() || numbers.is_err()).then(|| Instant::now() + AGAIN);
+        // First, so nobody who hears of trouble waits for this disk any more.
+        match again {
+            None => shared.counts.works_again(),
+            Some(_) => shared.counts.go_without(),
+        }
+        match added {
+            Err(e) => shared.failed(&e),
             Ok(()) => {
-                again = None;
-                shared.counts.works_again();
+                let numbers = numbers.as_ref().err().map(|e| (NUMBERS, e));
+                let other = song.as_ref().err().map(|e| (SONG, e)).or(numbers);
                 let mut work = shared.work();
-                work.stuck = false;
-                work.state.trouble = song.as_ref().err().map(|e| {
-                    format!(
-                        "The disk may be nearly full: {SONG} can't be written ({e}). Everything that was done is still saved, in {HISTORY}."
-                    )
+                (work.stuck, work.why, work.state.trouble) = (false, None, None);
+                work.state.warning = other.map(|(name, e)| {
+                    format!("The disk may be nearly full: {name} can't be written ({e}). Everything that was done is still saved.")
                 });
-            }
-            Err(e) => {
-                again = Some(Instant::now() + AGAIN);
-                // First, so nobody who hears of it waits for this disk any more.
-                shared.counts.go_without();
-                shared.failed(&e);
             }
         }
         shared.done.notify_all();
@@ -468,6 +524,98 @@ mod tests {
                 true => Err(io::Error::other("the disk said no")),
                 false => Ok(()),
             }
+        }
+    }
+
+    /// It has room for what's added to the history, and for no whole file.
+    struct NearlyFull(Arc<AtomicBool>);
+
+    impl Disk for NearlyFull {
+        fn read(&mut self, _: &str) -> io::Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+        fn write(&mut self, _: &str, _: &[u8]) -> io::Result<()> {
+            match self.0.load(Ordering::SeqCst) {
+                true => Err(ErrorKind::StorageFull.into()),
+                false => Ok(()),
+            }
+        }
+        fn add(&mut self, _: &str, _: u64, _: &[u8]) -> io::Result<()> {
+            Ok(())
+        }
+        fn sync(&mut self, _: &str) -> io::Result<()> {
+            Ok(())
+        }
+        fn rename(&mut self, _: &str, _: &str) -> io::Result<()> {
+            Ok(())
+        }
+        fn remove(&mut self, _: &str) -> io::Result<()> {
+            Ok(())
+        }
+        fn sync_names(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A new song on this disk, which works for as long as that takes.
+    fn on(disk: impl Disk + 'static) -> (Song, Saver) {
+        let mut song = Song::new(Arc::new(Nodes::new(vec![])));
+        let numbers = song.given().plus(LOT);
+        let writer = Writer::make(disk, song.records().clone(), 0, numbers).unwrap();
+        let saver = Saver::start(writer, Ok(numbers), &mut song).unwrap();
+        (song, saver)
+    }
+
+    fn rename(song: &mut Song, name: &str) -> u64 {
+        let by = By::new(&Who::new("p1"), 0, 1);
+        let step = Step::set(Id::SONG, "name", name);
+        song.edit(vec![step], by).unwrap().unwrap()
+    }
+
+    /// Everything that was done is in the history, so nothing is lost, and nobody is told that it is.
+    #[test]
+    fn what_only_fits_in_the_history_is_saved() {
+        let full = Arc::new(AtomicBool::new(false));
+        let (mut song, mut saver) = on(NearlyFull(full.clone()));
+        full.store(true, Ordering::SeqCst);
+        // So many ids that more have to be set aside, which there's no room for.
+        while saver.state().warning.is_none() {
+            assert_eq!(saver.state().trouble, None);
+            song.new_id(crate::Kind::Note);
+        }
+        for name in ["One", "Two"] {
+            let last = rename(&mut song, name);
+            saver.save(&song);
+            let state = saver.wait();
+            assert_eq!((state.saved, state.trouble), (last, None));
+            assert!(state.warning.unwrap().contains(NUMBERS));
+        }
+        // Closing it writes the song's own file, and there's no room for that either.
+        rename(&mut song, "Three");
+        assert_eq!(saver.close(&song), Ok(()));
+    }
+
+    #[test]
+    fn a_person_hears_what_to_do_about_it() {
+        let full = "The disk is full. Make room, and dawai saves again by itself.";
+        for (number, said) in [
+            (28, full),
+            (
+                13,
+                "dawai isn't allowed to write in the song's folder. Allow it, and dawai saves again by itself.",
+            ),
+            (
+                30,
+                "Nothing can be written on the disk the song is on. Once that's possible, dawai saves again by itself.",
+            ),
+        ] {
+            let shared = Shared::default();
+            shared.failed(&io::Error::from_raw_os_error(number));
+            let work = shared.work();
+            assert_eq!(work.state.trouble.as_deref(), Some(said));
+            // Once the song is closed there's nothing left to do about it.
+            let why = work.why.as_deref().unwrap();
+            assert!(said.starts_with(why) && !why.contains("again"), "{why}");
         }
     }
 
@@ -499,15 +647,9 @@ mod tests {
     #[test]
     fn numbers_are_waited_for_again_after_trouble() {
         let fails = Arc::new(AtomicBool::new(false));
-        let mut song = Song::new(Arc::new(Nodes::new(vec![])));
-        let numbers = song.given().plus(LOT);
-        let disk = Fails(fails.clone());
-        let writer = Writer::make(disk, song.records().clone(), 0, numbers).unwrap();
-        let mut saver = Saver::start(writer, Ok(numbers), &mut song).unwrap();
+        let (mut song, mut saver) = on(Fails(fails.clone()));
         fails.store(true, Ordering::SeqCst);
-        let step = Step::set(Id::SONG, "name", "One");
-        let by = By::new(&Who::new("p1"), 0, 1);
-        song.edit(vec![step], by).unwrap();
+        rename(&mut song, "One");
         saver.save(&song);
         assert!(saver.wait().trouble.is_some());
         assert!(!saver.shared.counts.waits());

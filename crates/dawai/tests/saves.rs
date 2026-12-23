@@ -270,6 +270,54 @@ fn two_programs_cant_have_the_same_song_open() {
     assert_eq!(opens(&place, &SONG), "Still here");
 }
 
+/// There's still room for each change, and none for the song's own file. So nothing is lost, and nobody hears that it is.
+#[test]
+fn on_a_nearly_full_disk_whats_done_is_saved() {
+    let place = Place::new();
+    let asked = Asked::This(place.at("Song.dawai"));
+    let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
+    let mut song = OpenSong::opened(opened, Moves::Steps);
+    // Folders with the names of the new files, so that those can't be written, whoever runs the test.
+    let in_the_way = ["song.jsonl.new", "numbers.json.new"];
+    let in_the_way = in_the_way.map(|name| place.at("Song.dawai").join(name));
+    in_the_way
+        .iter()
+        .for_each(|it| fs::create_dir(it).expect("a folder"));
+    rename(&mut song, "Kept");
+    assert_eq!(song.save(), Ok(()));
+    assert_eq!(song.saving(), Saving::Yes);
+    rename(&mut song, "Kept too");
+    assert_eq!(song.close(), Ok(()));
+    assert_eq!(song.saving(), Saving::Yes);
+    in_the_way
+        .iter()
+        .for_each(|it| fs::remove_dir(it).expect("it's ours"));
+    assert_eq!(opens(&place, &SONG), "Kept too");
+}
+
+/// Then another name is no help, and the reason is about the first.
+#[test]
+fn our_first_song_is_only_made_again_if_its_the_one_thats_broken() {
+    let place = Place::new();
+    // A file, where the folder of songs should be.
+    fs::write(place.at("songs"), "").expect("a file");
+    let first = Asked::First(place.at("songs"));
+    match songs::open(&first, &own(&place)) {
+        Err(Couldnt::Open(why)) => assert!(why.contains(&format!("{FIRST}.dawai")), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    // One that's open already is fine, so there's no second one either.
+    fs::remove_file(place.at("songs")).expect("it's ours");
+    let open = songs::open(&first, &own(&place)).expect("it's made");
+    match songs::open(&first, &own(&place)) {
+        Err(Couldnt::Open(why)) => assert!(why.contains("already open"), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    let all = fs::read_dir(place.at("songs")).expect("a folder");
+    assert_eq!(all.count(), 1);
+    drop(open);
+}
+
 /// Something that takes a while when dawai is asked to stop costs none of what was done, before it or by it.
 #[test]
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]

@@ -89,7 +89,7 @@ impl Work {
 
     /// The same, with a song that was already made before anyone saved it, such as First song. Its history starts after
     /// that.
-    fn on_a_made_song(seed: u64) -> Work {
+    fn on_a_made_song(seed: u64, most: i64) -> Work {
         let mut work = Work::new(seed);
         let [unused, removed] = [(); 2].map(|()| work.song.new_id(Kind::Section));
         let steps = [make(removed, "name=Gone at=0q"), Step::Remove(removed)];
@@ -98,7 +98,6 @@ impl Work {
             work.states.push((done.unwrap(), work.song.clone()));
         }
         // Edits, groups, undos and cues.
-        let most = if seed % 8 < 6 { 20 } else { 200 }; // a long one takes a minute at every byte
         for _ in 0..work.dice.whole(1, most) {
             work.work();
         }
@@ -340,7 +339,8 @@ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> us
     // Every second one, with either set of nodes.
     let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
     let mut work = match made {
-        true => Work::on_a_made_song(seed),
+        // Longer ones take too long for the quick level.
+        true => Work::on_a_made_song(seed, if every == 1 { 200 } else { 20 }),
         false => Work::new(seed),
     };
     let nodes = work.song.records().nodes().clone();

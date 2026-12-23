@@ -81,7 +81,7 @@ fn a_song_is_saved_and_opened_again() {
     saver.save(&song);
     let saved = State {
         saved: first,
-        trouble: None,
+        ..State::default()
     };
     assert_eq!(saver.wait(), saved);
     // It's in the history at once, and in the song's own file when it's closed.
@@ -253,14 +253,17 @@ fn a_folder_that_cant_be_written_to_still_opens() {
     }
     let mut opened = open(&folder, all_nodes()).unwrap();
     let trouble = opened.saver.state().trouble.expect("it says so");
-    assert!(trouble.contains("can't be saved"), "{trouble}");
+    assert!(trouble.contains("isn't allowed"), "{trouble}");
     // Nobody has to wait for that.
     for _ in 0..200_000 {
         opened.song.new_id(Kind::Note);
     }
     rename(&mut opened.song, "One");
     let why = opened.saver.close(&opened.song).unwrap_err();
-    assert!(why.contains("isn't saved"), "{why}");
+    assert!(
+        why.contains("isn't allowed") && !why.contains("open it again"),
+        "{why}"
+    );
     allow(&folder, 0o600, 0o700);
     assert_eq!(open(&folder, all_nodes()).unwrap().song.since(0).count(), 0);
 }
@@ -280,7 +283,10 @@ fn trouble_is_told_and_goes_away_by_itself() {
     rename(&mut song, "One");
     saver.save(&song);
     let trouble = saver.wait().trouble.expect("it says so");
-    assert!(trouble.contains("can't be saved"), "{trouble}");
+    assert!(
+        trouble.contains("isn't at") && trouble.contains("Put it back"),
+        "{trouble}"
+    );
     let last = rename(&mut song, "Two");
     saver.save(&song);
     fs::rename(&elsewhere, &folder).unwrap();
@@ -288,7 +294,7 @@ fn trouble_is_told_and_goes_away_by_itself() {
         state
             == State {
                 saved: last,
-                trouble: None,
+                ..State::default()
             }
     });
     drop(saver);
