@@ -74,7 +74,7 @@ impl Newest {
             ..
         } = self;
         match event {
-            Event::Back(at) => *ends = (*ends).min(now + at as i64),
+            Event::Back(at) | Event::Afresh(at) => *ends = (*ends).min(now + at as i64),
             Event::Turns(turned) => {
                 // What was let go already stays so.
                 let sounds = note.as_ref().filter(|_| *ends > now + turned.sample as i64);

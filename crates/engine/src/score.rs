@@ -32,6 +32,9 @@ pub(crate) struct Score {
 pub(crate) enum Event {
     /// The song goes back at this sample, or has stopped. Every note is let go.
     Back(usize),
+    /// The track begins afresh at this sample, as with a launch. Every note is let go, and what's left of it rings out
+    /// whether later plans have it or not.
+    Afresh(usize),
     /// Another plan takes over. Every note that sounds asks it when it ends now, with [`Turned::ends`].
     Turns(Turned),
     Begins(Begins),
@@ -41,7 +44,7 @@ impl Event {
     /// The sample of the block it happens on.
     pub fn sample(&self) -> usize {
         match self {
-            Event::Back(sample) => *sample,
+            Event::Back(sample) | Event::Afresh(sample) => *sample,
             Event::Turns(turned) => turned.sample,
             Event::Begins(begins) => begins.sample,
         }
@@ -89,7 +92,7 @@ impl Scores<'_> {
             }
             if let Some(turns) = turns.take_if(|_| s.new) {
                 if self.afresh {
-                    take(Event::Back(s.first));
+                    take(Event::Afresh(s.first));
                     afresh = true;
                 } else if i > 0 || place.starts.is_none() {
                     take(Event::Turns(Turned {

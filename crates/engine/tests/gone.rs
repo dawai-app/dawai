@@ -123,6 +123,25 @@ fn a_note_that_is_only_behind_us_goes_on_ringing_as_it_did() {
     }
 }
 
+#[test]
+fn what_a_launch_let_go_rings_out_whatever_plan_comes() {
+    let set = [("release", still(4_000.0))];
+    let old = || ones(&set, once([note(0, 300, 60, 100)]));
+    let new = || once([note(400, 10, 64, 100)]);
+    // Another clip is launched on sample 5,000, and its track's notes don't have the old one any more.
+    let launch = |next: Option<Plan>| {
+        let begins = |remote: &mut Remote| {
+            (remote.change(ones(&set, new()), When::At(5_000), &[0])).unwrap();
+        };
+        let mut asks: Vec<Ask> = vec![(4_000, Box::new(begins))];
+        asks.extend(next.map(|next| change(5_500, next, When::At(6_000))));
+        play_on(old(), START, &asks, 10_000)
+    };
+    let left = launch(None);
+    assert!(left[8_000][0] > 0.1, "nothing rang");
+    assert!(launch(Some(ones(&set, and(new(), 500)))) == left);
+}
+
 /// A box that says on the right how many voices sound.
 fn counts(play: f32, notes: &[Note]) -> Plan {
     let mut w = Write::default();

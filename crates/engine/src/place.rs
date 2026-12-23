@@ -11,7 +11,8 @@ mod tests;
 pub struct Start {
     pub at: Ticks,
     /// Play from the first to the second again and again. Starting before it plays up to it first. Starting after it
-    /// plays on, and never goes round.
+    /// plays on, and never goes round. A plan with another tempo that takes over after the last tick before the second, and
+    /// before the song has gone back, makes it go back on that very sample.
     pub round: Option<(Ticks, Ticks)>,
 }
 

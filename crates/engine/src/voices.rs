@@ -50,6 +50,8 @@ pub(crate) struct Voice {
     pub rings: bool,
     /// The song jumped or stopped, so it's let go whatever it does.
     pub cut: bool,
+    /// Its track has begun afresh since, so it rings out whatever plan comes.
+    apart: bool,
     /// Only while another plan takes over: the note it plays isn't there any more.
     gone: bool,
     /// How loud it was at the end of its last block.
@@ -120,6 +122,7 @@ impl Voice {
         loud: Line::still(0.0),
         rings: false,
         cut: false,
+        apart: false,
         gone: false,
         now: 0.0,
         seed: 0,
@@ -183,7 +186,7 @@ impl Voices {
     }
 
     /// Another plan takes over at this sample of the block, and says when each note ends that still sounds then. One that's
-    /// let go already stays so. One that isn't there any more fades, also if only its tail is left.
+    /// let go already stays so. One that isn't there any more fades, also if only its tail is left, unless its track has begun afresh since.
     pub fn end_by(&mut self, sample: usize, ends: impl Fn(&Written) -> Ends) {
         let (now, at) = (self.now, self.now + sample as i64);
         let ends = |note: &Written| match ends(note) {
@@ -193,7 +196,7 @@ impl Voices {
         // Which note a voice plays is told by those that are still held, so first the voices.
         for voice in self.all.iter_mut().filter(|v| v.on) {
             let ends = ends(&self.legato.plays(voice, at));
-            voice.gone = ends.is_none();
+            voice.gone = ends.is_none() && !voice.apart;
             if voice.ends > at {
                 voice.ends = ends.unwrap_or(at);
             }
@@ -216,11 +219,13 @@ impl Voices {
     /// lasts.
     pub fn take(&mut self, event: Event, rules: &Rules, (beat, each): (f64, f64)) {
         match event {
-            Event::Back(at) => {
+            Event::Back(at) | Event::Afresh(at) => {
+                let afresh = matches!(event, Event::Afresh(_));
                 let at = self.now + at as i64;
                 for voice in self.all.iter_mut() {
                     voice.ends = voice.ends.min(at);
                     (voice.cut, voice.rings) = (true, false);
+                    voice.apart |= afresh;
                 }
                 self.legato.let_go(at);
                 self.last = None;
