@@ -18,7 +18,40 @@ pub struct Plan {
 #[derive(Default)]
 pub struct Track {
     pub nodes: Vec<Node>,
+    /// The notes of every node here that takes notes, and of every box. In order, and none starts before the last one
+    /// has ended.
+    pub plays: Vec<Pattern>,
 }
+
+/// Notes that go round in one stretch of the song.
+#[derive(Clone, Debug)]
+pub struct Pattern {
+    /// Where in the song it begins, and where it ends if it does. Notes still held there are let go.
+    pub from: Ticks,
+    pub to: Option<Ticks>,
+    /// How long it is before the notes come again. A note still held then is let go.
+    pub round: Ticks,
+    /// How far into that it begins.
+    pub into: Ticks,
+    /// In order of `at`. They're shared, so that a new plan needn't copy those that stay the same.
+    pub notes: Arc<[Note]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// The same note has the same id in every plan. Its luck comes from it.
+    pub id: NoteId,
+    /// Counted from the start of the round. One that's past its end is never played.
+    pub at: Ticks,
+    pub long: Ticks,
+    /// From 0 to 127. 60 is C4.
+    pub key: u8,
+    /// How hard it's played, from 1 to 127.
+    pub velocity: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NoteId(pub u64);
 
 /// The same node has the same id in every plan. Its random numbers come from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -37,6 +70,9 @@ pub struct Node {
     pub set: Vec<(&'static str, Set)>,
     /// The entries of its list, if it has one.
     pub list: Vec<Entry>,
+    /// For a Notes box: the nodes it runs once for each note. Their cables are in the plan with all the others. Sound
+    /// that goes from one of them into the box itself is where a voice leaves.
+    pub holds: Vec<Node>,
 }
 
 impl Node {
@@ -48,6 +84,7 @@ impl Node {
             on: true,
             set: vec![],
             list: vec![],
+            holds: vec![],
         }
     }
 }

@@ -6,10 +6,10 @@ use rtrb::{Consumer, Producer, RingBuffer};
 const ASKS: usize = 1024;
 
 /// What a player is asked while it plays.
-pub(crate) struct Ask {
-    /// Which of the cables that can be shut.
-    pub cable: usize,
-    pub shut: bool,
+pub(crate) enum Ask {
+    /// Which of the cables that can be shut, and whether to.
+    Shut(usize, bool),
+    Stop,
 }
 
 /// A node that was switched off because it went wrong. Sound passes round it from then on.
@@ -65,7 +65,17 @@ impl Remote {
                 cable.0
             ));
         };
-        let asked = self.asks.push(Ask { cable, shut });
+        self.ask(Ask::Shut(cable, shut))
+    }
+
+    /// Stops the song a few milliseconds from now, and it stands still there. Every note is let go, and the player goes on
+    /// giving what still rings.
+    pub fn stop(&mut self) -> Result<(), String> {
+        self.ask(Ask::Stop)
+    }
+
+    fn ask(&mut self, ask: Ask) -> Result<(), String> {
+        let asked = self.asks.push(ask);
         asked.map_err(|_| "the player hasn't kept up with what it was asked".into())
     }
 
