@@ -33,13 +33,6 @@
 .arrange .inside .stacked .lane.notes { height: auto; flex: 1; }
 .loop-field .field { display: flex; align-items: center; gap: 6px; }
 .loop-field .field .box { width: 84px; }
-.agent-row .line { padding: 0 8px; border: 0; background: var(--raised); display: flex; align-items: center; gap: 10px; flex-direction: row; border-radius: var(--size-radius); }
-.agent-row .line .top { display: contents; }
-.agent-row .line .top > :first-child { flex: none; }
-.agent-row .line .what { flex: 1; order: 1; }
-.agent-row .line .when { order: 2; }
-.agent-row .line .top .button { order: 3; margin: 0; }
-.agent-row .line { min-height: 28px; }
 .popover p.dim { margin: 8px 0; max-width: 210px; }
 .editor.mine { height: 344px; }
 .view > .editor:not(.mine) { display: none; }
@@ -56,7 +49,6 @@
 .lane-head .line-up .button { padding: 0 8px; }
 .lane-name { display: block; max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
 .lane-head .choices button { min-height: 24px; }
-.popover.actions { max-height: 420px; overflow: auto; }
 .lane-row > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
 .note-row > .notice, .editor.mine > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
 .arrange .note-row .with-tools.apart { padding-top: 12px; } /* a different kind of thing from the tools */
@@ -77,11 +69,8 @@
 .song-track.drop-after { box-shadow: inset 0 -2px 0 var(--ink); }
 .arrange .timeline > .none { position: absolute; inset: 0; display: grid; align-items: center; margin: 0; padding: 0 8px; pointer-events: none; }
 /* tempo, signature and key */
-.facts { display: none; }
-.times-words { display: flex; gap: 12px; }
-@media (max-width: 1320px) { .times-words span:not(:first-child) { display: none; } }
-.times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; white-space: normal; }
-.times-panel .menu select { background-color: var(--lifted); }
+.facts-panel { display: none; }
+.times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .times-panel section { display: grid; gap: 8px; justify-items: start; }
 .times-panel .heading { width: 100%; margin: 0; padding: 0; }
 .times-panel .heading h2 { display: flex; justify-content: space-between; width: 100%; }

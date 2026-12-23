@@ -3,15 +3,13 @@ import { chromium } from "playwright";
 import { problems } from "../../look/check-screen.ts";
 
 const to = process.argv[2] ?? "/tmp", browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-page.setDefaultTimeout(5000);
+page.setDefaultTimeout(5000); page.setDefaultNavigationTimeout(30000);
 page.on("pageerror", (e) => console.log("ERROR", e.stack?.slice(0, 400)));
 const open = async (ask: string) => { await page.goto(`http://localhost:5313/?still&state=picked&${ask}`); await page.waitForTimeout(500); };
 const lane = page.locator(".lane.notes.edit"), shot = (name: string) => page.screenshot({ path: `${to}/note-${name}.png` });
 const count = async () => (await lane.getAttribute("aria-label"))!.split(".")[0], says = () => lane.locator(".spoken").textContent();
 const press = async (...keys: string[]) => { for (const k of keys) await page.keyboard.press(k); await page.waitForTimeout(40); };
 
-// With a tool's panel open in Song, the check says "Can't tell" about its heading. That's the check: axe fails on a panel
-// inside something that scrolls, once the check has hidden the rest. The same heading passes in the tempo panel.
 for (const ask of ["open=bass&notes", "open=kick", "open=bass&agent=waiting", "open=kick&agent=waiting", "open=hats&agent=waiting", "open=chords&agent=waiting", "open=lead&agent=waiting", "open=dust&agent=waiting", "open=bass&agent=landed", "open=kick&panel=Swing", "open=bass&panel=Transpose", "view=Clips&open=bass&panel=Swing", "view=Clips&open=bass", "view=Clips&open=kick"]) {
   await open(ask);
   const p = await problems(page);
@@ -66,6 +64,24 @@ await page.getByRole("button", { name: "Reverse" }).click();
 console.log("reversed:", await count(), "|", await told());
 await page.getByRole("button", { name: /^Grid/ }).click(); await page.getByRole("menuitemcheckbox", { name: "Off", exact: true }).click();
 console.log("grid off, Snap is", (await snap.isDisabled()) ? "switched off" : "ON");
+// Escape in a panel or a menu puts the notes back and closes only that.
+await open("open=bass");
+const places = () => page.evaluate(() => document.querySelectorAll(".song-track.open").length);
+const notes = async () => { await page.mouse.move(5, 890); await page.waitForTimeout(80); return (await lane.screenshot()).toString("base64"); }, straight = await notes();
+await page.getByRole("button", { name: "Swing", exact: true }).click();
+await page.waitForFunction(() => document.activeElement?.closest(":popover-open"));
+await press("End");
+const at70 = await page.locator(".popover:popover-open").innerText(), moved = (await notes()) !== straight;
+await press("Escape");
+await lane.evaluate((e) => (document.activeElement as HTMLElement | null)?.blur() ?? e);
+console.log("Swing at", at70.match(/\d+ %/)?.[0], moved ? "moved the notes" : "MOVED NOTHING", "| Escape", (await notes()) === straight ? "put them back" : "LEFT THEM", "| tracks open", await places());
+await shot("escaped");
+await page.getByRole("button", { name: "Swing", exact: true }).click(); await press("Escape");
+console.log("Escape with nothing changed: tracks open", await places());
+await page.getByRole("button", { name: "Add lane" }).or(page.getByText("Add lane")).first().click(); await press("Escape");
+console.log("Escape in the lane menu: tracks open", await places());
+await lane.focus(); await press("Escape", "Escape");
+console.log("Escape in the notes: tracks open", await places());
 // A short clip on the same track.
 await page.goto("http://localhost:5313/?still&state=usual&open=bass&agent=waiting"); await page.waitForTimeout(400);
 const t = (await page.locator('[data-lane="bass"]').boundingBox())!, end = Number(await page.locator(".ruler-strip").getAttribute("aria-valuemax"));

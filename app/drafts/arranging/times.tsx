@@ -1,8 +1,8 @@
 // Mock-up: tempo, signature and key. One button in the top bar opens one panel for all three.
-// The chief designer builds the button. Until then it's put in place of the words the top bar has now.
+// The button and its panel are the top bar's own. This fills the panel, in place of the short list it has now.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Button, Choices, Field, Heading, Menu, Notice, Popover, useFrame } from "../../look/index.ts";
+import { Button, Choices, Field, Heading, Menu, Notice } from "../../look/index.ts";
 import { barAt, clips, barsUntil, key, setTimes, signatures, tempoAt, tempos, times, useTimes, type Bar, type Times as All } from "./song.ts";
 
 const NOTES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"], MODES = ["major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "locrian"], BOTTOMS = ["1", "2", "4", "8", "16", "32"];
@@ -20,23 +20,20 @@ export function changeTimes(next: Partial<All>) {
 
 export function Times({ beat, playing, bars, about, onAbout }: { beat: () => number; playing: boolean; bars: Bar[]; about?: number; onAbout: (at?: number) => void }) {
   useTimes();
-  const [host] = useState(() => { const s = document.createElement("span"); s.className = "times"; return s; }), [place, setPlace] = useState(beat()), [said, say] = useState<{ text: string; was: All }>(), [, look] = useState(0), shown = useRef("");
-  useEffect(() => { document.querySelector(".facts")!.after(host); if (new URLSearchParams(location.search).has("times")) setTimeout(() => host.querySelector("button")!.click(), 50); }, [host]);
-  // What the button says is true now, so it counts up through a glide.
-  const now = () => `${Math.round(tempoAt(beat()))} ${JSON.stringify(last(signatures, beat()))}`;
-  useFrame(() => { if (now() !== shown.current) { shown.current = now(); look((n) => n + 1); } });
+  const [host, setHost] = useState<HTMLElement>(), [place, setPlace] = useState(beat()), [said, say] = useState<{ text: string; was: All }>();
+  useEffect(() => {
+    setHost(document.querySelector<HTMLElement>(".facts-panel")!.parentElement!);
+    if (new URLSearchParams(location.search).has("times")) setTimeout(() => document.querySelector<HTMLElement>(".button:has(> .facts)")!.click(), 50);
+  }, []);
   // The panel stays on the place it was opened for, though the song plays on.
-  useEffect(() => { const p = host.querySelector(".popover")!, open = (e: Event) => { if ((e as ToggleEvent).newState === "open") setPlace((was) => (opening.current ?? beat() ?? was)); else onAbout(undefined); opening.current = undefined; }; p.addEventListener("beforetoggle", open); return () => p.removeEventListener("beforetoggle", open); }, [host, beat, onAbout]);
+  useEffect(() => { if (!host) return; const p = host, open = (e: Event) => { if ((e as ToggleEvent).newState === "open") setPlace((was) => (opening.current ?? beat() ?? was)); else onAbout(undefined); opening.current = undefined; }; p.addEventListener("beforetoggle", open); return () => p.removeEventListener("beforetoggle", open); }, [host, beat, onAbout]);
   const opening = useRef<number>(undefined);
-  useEffect(() => { if (about !== undefined) { opening.current = about; host.querySelector<HTMLElement>(".popover")!.showPopover(); } }, [about, host]);
+  useEffect(() => { if (about !== undefined && host) { opening.current = about; host.showPopover(); } }, [about, host]);
 
-  const s = last(signatures, beat());
   tell = say;
   return (
     <>
-      {createPortal(<Popover button={<span className="times-words"><span>{Math.round(tempoAt(beat()))} bpm</span><span>{s.top}/{s.bottom}</span><span>{key ? `${key.note} ${key.mode}` : "No key"}</span></span>} label="Tempo, signature and key">
-        <Panel key={place} place={place} setPlace={setPlace} playing={playing} bars={bars} change={changeTimes} />
-      </Popover>, host)}
+      {host && createPortal(<Panel key={place} place={place} setPlace={setPlace} playing={playing} bars={bars} change={changeTimes} />, host)}
       {said && <div className="times-said"><Notice actions={[{ name: "Undo", onPress: () => { setTimes(said.was); say(undefined); } }]}>{said.text}</Notice></div>}
     </>
   );

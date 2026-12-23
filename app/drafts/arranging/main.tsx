@@ -15,7 +15,7 @@ import { ClipsView } from "../../views/views.tsx";
 import { GridMenu, type Grid } from "./grid.tsx";
 import { Automation, Fills } from "./lanes.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
-import { barAt, barsUntil, clips, sections, signatures, tempoAt, tempos, tracks, useTimes, type Bar } from "./song.ts";
+import { barAt, barsUntil, clips, key, sections, signatures, tempoAt, tempos, tracks, useTimes, type Bar } from "./song.ts";
 import { Timeline } from "./timeline.tsx";
 import { Times } from "./times.tsx";
 
@@ -37,15 +37,18 @@ function Page() {
   const act = useMemo(() => new Proxy({}, { get: (_, name) => (name === "play" ? () => { const b = beat(); place.current = { beat: b, since: performance.now() }; play((p) => !p); } : name === "cancel" ? (id: string) => id === "jump" && setJump(undefined) : () => {}) }) as Act, [beat]);
   const now: Now = { playing, beat, clipAt: () => 0, meter: () => () => 0 };
   const agents = state === "empty" ? [] : [{ id: "c1", who: moss, text: "Lead: bring back “Bell line”", track: "lead", bar: 3 }];
+  // What's true at the playhead, so the button counts up through a glide.
+  const truth = () => { const s = signatures.findLast((x) => x.at <= beat() + 1e-6) ?? signatures[0]!; return { tempo: Math.round(tempoAt(beat())), metre: `${s.top}/${s.bottom}` }; }, [, look] = useState(""), heard = truth();
+  useFrame(() => look(JSON.stringify(truth())));
   const time = useMemo(() => new TimeMap(signatures.map((s) => ({ ...s, at: s.at * TICKS_PER_QUARTER })), tempos.map((t) => ({ at: t.at * TICKS_PER_QUARTER, bpm: t.bpm, glides: t.then === "line" }))), [changed]); // eslint-disable-line
   const song: Song = {
-    name: "Sevens", bars: 200, time, tempo: Math.round(tempoAt(18)), metre: `${signatures[0]!.top}/${signatures[0]!.bottom}`, key: "", sections: sections.map((s) => ({ name: s.name, bar: barAt(all, s.at).number - 1, bars: 8 })),
+    name: "Sevens", bars: 200, time, tempo: heard.tempo, metre: heard.metre, key: key ? `${key.note} ${key.mode}` : "No key", sections: sections.map((s) => ({ name: s.name, bar: barAt(all, s.at).number - 1, bars: 8 })),
     tracks: [{ id: "lead", name: "Lead", colour: 5, clips: [], placed: [], level: 0.7, levelText: "", nodes: [], controls: [], fills: [] }],
     macros: [["Energy", 0.35], ["Dirt", 0.2], ["Space", 0.3]].map(([name, value]) => ({ id: name as string, name: name as string, value: value as number, text: `${Math.round((value as number) * 100)} %`, moves: [], movesMacros: [] })),
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
-    <><Frame top={<TopBar song={song} now={now} view="Song" act={act} onView={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
+    <><Frame top={<TopBar song={song} now={now} view="Song" act={act} onView={() => {}} changing={false} onChanging={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
       {ask.get("view") === "Clips" ? <Below all={all} beat={beat} song={song} now={now} act={act} /> : <Timeline beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} onMark={setAbout} />}
     </Frame><Times beat={beat} playing={playing} bars={all} about={about} onAbout={setAbout} /></>
   );
@@ -63,7 +66,7 @@ function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; 
   const lane = { track, clip: first.clip, bars: own, range: (): [number, number] => [0, first.clip.long], beat: () => beat() % first.clip.long, grid, song: { bars: all, range: near, beat } };
   return (
     <>
-      <ClipsView song={shown} now={now} act={act} selected={id} onSelect={() => {}} tab="Notes" onTab={() => {}} openSlot={0} onSlot={() => {}} />
+      <ClipsView song={shown} now={now} act={act} selected={id} onSelect={() => {}} tab="Notes" onTab={() => {}} openSlot={0} onSlot={() => {}} onBox={() => {}} tall={{ onTall: () => {} }} />
       {tab === "Automation" || tab === "Fills" ? <section className="editor mine below" aria-label={`${track.name} editor`} style={trackVars(track.colour)}><div className="bar">{extra}<span>{tab === "Fills" ? "In the song" : first.clip.name}</span><span className="gap" /><GridMenu grid={grid} set={setGrid} beat={50} /></div>{tab === "Fills" ? <Fills {...lane} {...lane.song} /> : <Automation {...lane} />}</section> : <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined} extra={extra} />}
     </>
   );

@@ -194,12 +194,12 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
       <Button small disabled={none} onPress={reverse}>Reverse</Button>
       {!drums && <Button small disabled={none} onPress={() => shift(12)}>Octave up</Button>}
       {!drums && <Button small disabled={none} onPress={() => shift(-12)}>Octave down</Button>}
-      <Button small disabled={none || grid.by === "off"} onPress={snapped}>Snap to grid</Button>
+      <Button small disabled={none || grid.by === "off"} title={grid.by === "off" ? "The grid is off" : undefined} onPress={snapped}>Snap to grid</Button>
       <Button small>Turn into a sample</Button>
     </>
   );
   const loopField = <span className="loop-field"><Field label="Loop" unit={loop / bar.long === 1 ? "bar" : "bars"} value={String(+(loop / bar.long).toFixed(2))} onChange={(v) => { const n = Number(v); if (n > 0 && n <= 64) setLoop(n * bar.long); }} /></span>;
-  const strip = agent && <div className="agent-row"><List label="An agent’s change here"><Row who={agent.who} what={agent.what} when={agent.when} actions={[{ name: agent.act, label: `${agent.act}: ${agent.what}`, onPress: () => onAgent?.(agent.act) }]} /></List></div>;
+  const strip = agent && <div className="agent-row"><List label="An agent’s change here"><Row flat who={agent.who} what={agent.what} when={agent.when} actions={[{ name: agent.act, label: `${agent.act}: ${agent.what}`, onPress: () => onAgent?.(agent.act) }]} /></List></div>;
   const p = place.current, there = p && hit(p.at, p.pitch), where = p ? `${drums ? drums[drums.length - 1 - p.pitch] : key(p.pitch)}, beat ${+(p.at - bar.at + 1).toFixed(2)}${there ? `, velocity ${Math.round(there.loud * 127)}` : ", empty"}` : "";
   const roll = (
     <div ref={lane} className={"lane notes edit" + (inSong ? " lined-up" : "")} style={{ "--pad": pad + "px", "--tall": drums ? drums.length * 44 + STRIP + "px" : "252px" } as React.CSSProperties} role="application" tabIndex={0} aria-label={`${clip.name}, ${notes.length} notes. Arrows move the place, Enter adds`} onPointerDown={press} onKeyDown={keys}

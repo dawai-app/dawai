@@ -8,9 +8,9 @@ async function part(ask: string, wide = 1440) {
   const page = await browser.newPage({ viewport: { width: wide, height: 900 } });
   page.on("pageerror", (e) => console.log("ERROR", e.stack?.slice(0, 400)));
   await page.goto(`http://localhost:5313/?still&state=picked&${ask}`);
-  await page.locator(".times-words, .blank").first().waitFor();
+  await page.locator(".facts, .blank").first().waitFor();
   await page.waitForTimeout(400);
-  const words = () => page.locator(".times-words").innerText().then((t) => t.replace(/\s+/g, " ")), shot = (name: string) => page.screenshot({ path: `${to}/times-${name}.png` }), press = async (name: string) => { await page.getByRole("button", { name, exact: true }).click(); await page.waitForTimeout(60); };
+  const words = () => page.locator(".facts").innerText().then((t) => t.replace(/\s+/g, " ")), shot = (name: string) => page.screenshot({ path: `${to}/times-${name}.png` }), press = async (name: string) => { await page.getByRole("button", { name, exact: true }).click(); await page.waitForTimeout(60); };
   const notice = async () => ((await page.locator(".notice").count()) ? page.locator(".notice").innerText().then((t) => t.replace(/\s+/g, " ")) : "no notice");
   return { page, words, shot, press, notice };
 }

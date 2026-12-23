@@ -4,3 +4,8 @@ edition.workspace = true
 
 [dependencies]
 kit = { path = "../kit" }
+
+# Its tests play every node, so `cargo test` runs them too.
+[[example]]
+name = "hear"
+test = true

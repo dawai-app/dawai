@@ -148,7 +148,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
   const addTrack = (at = tracks.length) => { past.current.push({ clips, tracks }); const id = "new" + past.current.length; setTracks([...tracks.slice(0, at), { id, name: `Track ${tracks.length + 1}`, colour: nextColour() }, ...tracks.slice(at)]); rename(id); };
 
   const keys = (e: React.KeyboardEvent) => {
-    if ((e.target as HTMLElement).matches("input")) return;
+    if ((e.target as HTMLElement).matches("input") || inPanel(e)) return;
     const cmd = e.metaKey || e.ctrlKey, side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], down = { ArrowUp: -1, ArrowDown: 1 }[e.key], s = step(), v = view.current;
     const one = (b: number) => stepLong(s, bars, b);
     const select = (p: { track: number; at: number }) => { place.current = p; const c = clips.find((x) => x.track === tracks[p.track]!.id && p.at >= x.at && p.at < x.at + x.long); pick(c ? [c.id] : []); look((n) => n + 1); if (p.at < v.from || p.at >= v.to) show(p.at - (v.to - v.from) / 4, v.to - v.from); };
@@ -264,7 +264,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
                 {clips.map((c) => c.id === renaming && c.track === t.id && <div key={c.id} className="rename-clip" style={{ left: Math.max(0, (c.at - view.current.from) * px()) + 4 }}><Rename label="Clip name" name={c.name} onDone={(name) => { if (name) change(clips.map((x) => (x === c ? { ...c, name } : x))); rename(undefined); }} /></div>)}
               </div>
             </div>
-            {open === t.id && <div className="inside" onKeyDown={(e) => e.key === "Escape" && setOpen(undefined)}>{(() => {
+            {open === t.id && <div className="inside" onKeyDown={(e) => e.key === "Escape" && !inPanel(e) && setOpen(undefined)}>{(() => {
               const v = view.current, seen = clips.filter((c) => c.track === t.id && c.at < v.to && c.at + c.long > v.from), c = seen.find((x) => picked.includes(x.id)) ?? seen.find((x) => beat() >= x.at && beat() < x.at + x.long) ?? seen[0];
               if (!c) return <div className="pair-row"><h3>{t.rows ? "Steps" : "Notes"}</h3><div className="lane"><p className="none inside">No clip here. Click to make one.</p></div></div>;
               const notes = withIds(c.notes, t.rows ? 0 : 36);
@@ -288,6 +288,8 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
   );
 }
 
+/** With a panel or a menu open, keys are for that, not for what's behind it. Just opened, it may not have the focus yet. */
+const inPanel = (e: React.KeyboardEvent) => !!(e.target as HTMLElement).closest("[popover]") || !!document.querySelector(":popover-open");
 const font = (c: CanvasRenderingContext2D, strong = false) => { c.font = `${strong ? letters.strong : letters.normal} 12px ${letters.font}`; };
 const fit = (c: CanvasRenderingContext2D, text: string, wide: number) => { if (c.measureText(text).width <= wide) return text; let n = text.length; while (n > 1 && c.measureText(text.slice(0, n) + "…").width > wide) n--; return text.slice(0, n).trimEnd() + "…"; };
 

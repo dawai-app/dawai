@@ -103,7 +103,7 @@ The same one in an open track and below Clips and Sound.
 - **At once:** Octave up, Octave down, Reverse, Snap to grid.
 - **With a small panel:** Swing (50 to 70 %, in whole numbers, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
 - Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
-- **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off.
+- **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off, and says why on hover: "The grid is off".
 - **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
 - **When two notes land on one place** the longer stays, and it says so: "Snapped 16 notes. 2 landed on others and were removed." [Undo]. With one: "1 landed on another and was removed." Reverse starts "Reversed 16 notes." If none went, it says nothing.
 - A step grid has no Transpose or Octave. If a note would go out of range: "Two notes would be too high. Nothing was changed."

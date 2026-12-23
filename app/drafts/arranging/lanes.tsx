@@ -161,7 +161,7 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
         {clip && !setting.shared && (curve.clip || curve.song.length > 0) && <Choices label={`Which ${name} line to edit`} options={["Song", "Clip"] as const} value={edits} onChoose={(v) => { setEdits(v); pick([]); if (v === "Clip" && !curve.clip) setCurve({ ...curve, clip: [] }); }} />}
       </div>
       <div className="stacked">
-      {first && state === "waiting" && <div className="agent-row"><List label="An agent’s change here"><Row who={moss} what="Filter: Cutoff rises to 8.0 kHz, bars 6 to 8" when="in 1 bar" actions={[{ name: "Cancel", label: "Cancel: Filter: Cutoff rises", onPress: () => {} }]} /></List></div>}
+      {first && state === "waiting" && <div className="agent-row"><List label="An agent’s change here"><Row flat who={moss} what="Filter: Cutoff rises to 8.0 kHz, bars 6 to 8" when="in 1 bar" actions={[{ name: "Cancel", label: "Cancel: Filter: Cutoff rises", onPress: () => {} }]} /></List></div>}
       <div className="over">
       {mover && <div className="mover"><span>{mover}: {setting.text(held ?? (state === "ramp" ? 0.4 : 0.7))}</span>{held !== undefined && <Button small onPress={() => hold(undefined)}>Back to automation</Button>}</div>}
       {typing !== undefined && one && <div className="type-value" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); type(undefined); lane.current?.focus(); } }}><Field label="Value" value={typing} onChange={type} onEnter={() => { const v = typed(typing, setting.text); if (v !== undefined) save(points.map((p) => (picked.includes(p.id) ? { ...p, v } : p))); type(undefined); lane.current?.focus(); }} /></div>}
