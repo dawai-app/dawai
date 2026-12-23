@@ -102,7 +102,7 @@ export class Shown {
     const slots = grid.map((r) => { const c = inRow.get(r.id); return c && this.#clip(c); });
     while (slots.length && !slots.at(-1)) slots.pop();
     const level = this.#settings(own("level")).find((s) => s.id === "level"), mute = own("mute");
-    const sound = this.#sound(t, nodes, was), drums = this.#rows(nodes, was?.rows);
+    const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }),
       clips: kept(was?.clips, slots),
@@ -128,15 +128,14 @@ export class Shown {
     return p;
   }
 
-  /** From the first Notes box that has rows. */
-  #rows(nodes: Of<"node">[], was?: DrumRow[]): DrumRow[] | undefined {
+  /** Those of every Notes box, in the order Sound has the boxes. A note that's named more than once goes by its first name. */
+  #rows(nodes: Node[], was?: DrumRow[]): DrumRow[] | undefined {
+    const all = new Map<number, DrumRow>();
     for (const n of nodes) {
-      const lines = this.#held.naming(n.id, "entry").filter((e) => e.list === "rows").sort((a, b) => a.order! - b.order! || (a.id < b.id ? -1 : 1));
-      if (!lines.length) continue;
-      const all = lines.map(({ set = {} }) => ({ name: String(set.name ?? ""), note: Number(set.note ?? 0) }));
-      return was && JSON.stringify(was) === JSON.stringify(all) ? was : all;
+      const lines = this.#held.naming(n.id as Ref, "entry").filter((e) => e.list === "rows").sort((a, b) => a.order! - b.order! || (a.id < b.id ? -1 : 1));
+      for (const { set = {} } of lines) { const note = Number(set.note ?? 0); if (!all.has(note)) all.set(note, { name: String(set.name ?? ""), note }); }
     }
-    return undefined;
+    return all.size ? same(was, [...all.values()]) : undefined;
   }
 
   /** The boxes sound goes through, in the order it does, and the controls that move them. What's inside a Notes box comes right
@@ -186,10 +185,13 @@ export class Shown {
   #along(nodes: Of<"node">[], into: Map<Ref, Of<"cable">[]>, from: Map<Ref, Of<"cable">[]>) {
     const byId = new Map(nodes.map((n) => [n.id as Ref, n])), left = new Map(nodes.map((n) => [n.id as Ref, (into.get(n.id) ?? []).filter((w) => byId.has(w.from)).length]));
     const out: Of<"node">[] = [], number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
-    const ready = nodes.filter((n) => !left.get(n.id)).sort((a, b) => number(a.id) - number(b.id));
+    const inTurn = (some: Of<"node">[]) => some.sort((a, b) => number(a.id) - number(b.id)), ready = inTurn(nodes.filter((n) => !left.get(n.id)));
     for (let n = ready.shift(); n; n = ready.shift()) {
       out.push(n);
-      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) ready.push(byId.get(w.to)!); }
+      // What comes after it stands right after it, before anything that only plays beside it.
+      const next: Of<"node">[] = [];
+      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) next.push(byId.get(w.to)!); }
+      ready.unshift(...inTurn(next));
     }
     return out;
   }
