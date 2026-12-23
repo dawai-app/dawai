@@ -292,6 +292,8 @@ export function Controls() {
       <Item says="Sample missing"><Box name="Sampler" state="Sample missing" /></Item>
       <Item says="Loading"><Box name="Grains" progress={0.4} /></Item>
       <Item says="Moss’s change is waiting"><Box name="Filter" waiting={{ who: moss, text: "bar 25" }} /></Item>
+      <Item says="On its way: a new box, and one that goes"><span className="buttons" style={{ gap: 14 }}><Box name="Echo" coming={{ who: moss, text: "bar 25" }} /><Box name="Room" going={{ who: moss, text: "Goes at bar 25" }} /></span></Item>
+      <Item says="More controls than fit"><Box name="Filter" track={3} more={4} onOpen={nothing}><Dial name="Cutoff" size="small" first={0.34} /><Dial name="Reso" size="small" first={0.45} /></Box></Item>
       <Item says="Picking: can, cannot"><span className="buttons" style={{ gap: 14 }}><Box name="Filter" pick="can" /><Box name="Clipper" pick="cannot" /></span></Item>
       <Item says="In a patch"><Box name="Filter" track={3}><Dial name="Cutoff" size="small" first={0.34} live={0.5} words={hz} /><Dial name="Reso" size="small" first={0.45} /></Box></Item>
       <Item says="Sound, silent, control, trigger, being drawn, refused"><svg width="300" height="96" role="img" aria-label="Six kinds of cable">

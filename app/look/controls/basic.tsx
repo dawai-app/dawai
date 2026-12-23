@@ -249,18 +249,25 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
 /** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with
  *  what's wrong, that's said under it and it stays open: a click elsewhere then leaves the old name. */
 export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => string | void }) {
-  const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false);
-  const leave = (to?: string) => {
+  const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false), box = useRef<HTMLSpanElement>(null), [from] = useState(() => document.activeElement);
+  const leave = (to?: string, byKey?: boolean) => {
     if (left.current) return;
     left.current = true;
     const wrong = onDone(to?.trim() || undefined);
     left.current = !wrong;
     setProblem(wrong || undefined);
+    if (wrong || !byKey) return;
+    const around = box.current?.parentElement; // the keyboard goes back to where it was, or to the name that stands here again
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const back = from?.isConnected && from !== document.body ? from : around?.querySelector("button, [role=slider]");
+      if (back instanceof HTMLElement) back.focus();
+    });
   };
   return (
-    <span className="renaming">
+    <span className="renaming" ref={box}>
       <input className="rename" autoFocus aria-label={label} aria-invalid={problem ? true : undefined} value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={() => leave(problem ? undefined : text)}
-        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(text); if (e.key === "Escape") leave(); }} />
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(text, true); if (e.key === "Escape") leave(undefined, true); }} />
       {problem && <span className="problem" role="alert">{problem}</span>}
     </span>
   );

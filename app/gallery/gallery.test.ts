@@ -110,6 +110,20 @@ test("a name that's taken: says so under it, and stays open", async () => {
   await page.getByRole("button", { name: "Low", exact: true }).waitFor();
 });
 
+test("lines with controls: the name chooses the line or can be changed, and each control says whose it is", async () => {
+  await page.getByRole("list", { name: "Recordings" }).getByRole("button", { name: "Hat", exact: true }).click();
+  assert.equal(await page.getByRole("list", { name: "Recordings" }).locator("[aria-current]").filter({ hasText: "Hat" }).count(), 1);
+  const rows = page.getByRole("list", { name: "Rows" });
+  await rows.getByRole("button", { name: "Kick", exact: true }).click();
+  await rows.getByRole("textbox", { name: "Row name" }).fill("Boom");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.equal(await rows.getByRole("button", { name: "Boom", exact: true }).evaluate((e) => e === document.activeElement), true, "the keyboard is on the name again");
+  assert.equal(await rows.getByRole("textbox", { name: "Boom: note" }).inputValue(), "C1");
+  await rows.getByRole("button", { name: "Remove Boom" }).click();
+  assert.equal(await rows.getByRole("button", { name: /^Remove/ }).count(), 2);
+});
+
 test("a list: keeps its place when a button changes, and remembers where it was clicked", async () => {
   const name = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
   await page.getByRole("button", { name: "Start: Drifting grains" }).focus();

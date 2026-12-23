@@ -7,7 +7,7 @@ const pictures = {
   "colour-and-buttons": ["Colour", "Buttons, choices and fields"],
   "knobs-and-levels": ["Knobs", "Levels, amounts and readings"],
   "clips-and-nodes": ["Clips", "Samples and settings"],
-  "lists-and-messages": ["Who", "Empty, loading and failed"],
+  "lists-and-messages": ["Lines with controls", "Empty, loading and failed"],
 };
 
 const gallery = await openGallery();
@@ -27,4 +27,9 @@ for (const [name, ask] of Object.entries({ song: "view=Song", clips: "view=Clips
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${folder}${name}.png` });
 }
+// A patch, with room for all of it.
+await page.goto(`${gallery.url}?still&patch`);
+await page.addStyleTag({ content: ".patch-page { width: 1400px !important; height: 620px !important; margin-block: 20px !important }" });
+await page.waitForTimeout(400);
+await page.locator(".board").screenshot({ path: `${folder}patch.png` });
 await gallery.close();

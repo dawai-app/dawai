@@ -83,13 +83,14 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 ![Clips, played live](look/clips.png)
 ![Sound](look/sound.png)
 ![The sound has stopped](look/sound-stopped.png)
+![A patch, with changes on their way and a box that failed](look/patch.png)
 
 ## The controls
 
 ![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
 ![Knobs, levels, amounts and readings](look/knobs-and-levels.png)
 ![Clips, nodes, cables and samples](look/clips-and-nodes.png)
-![Who, lists, messages, empty and failed](look/lists-and-messages.png)
+![Lines with controls, who, lists, messages, empty and failed](look/lists-and-messages.png)
 
 ## What else was tried
 

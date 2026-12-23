@@ -389,6 +389,25 @@ test("a macro: its menu starts filling in a ramp, and a held one can be given ba
   assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
 });
 
+test("a macro can be renamed from its menu or by Cmd R, and keeps the keyboard", async () => {
+  const { page } = await gallery.open("view=Song");
+  const macro = (name: string) => page.getByRole("slider", { name, exact: true }).first();
+  await macro("Energy").focus();
+  await page.keyboard.press("Meta+r");
+  const field = page.getByRole("textbox", { name: /name/i });
+  await field.fill("Heat");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.equal(await macro("Heat").evaluate((e) => e === document.activeElement), true);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
+  await field.fill("Cold");
+  await page.keyboard.press("Escape");
+  await settled(page);
+  assert.equal(await macro("Heat").evaluate((e) => e === document.activeElement), true, "Escape leaves the name, and the keyboard is back");
+  await page.close();
+});
+
 test("a list in use stays still while an agent changes it", async () => {
   const { page } = await open("view=Song"), list = page.getByRole("list", { name: "About to land" }), rows = () => list.getByRole("listitem").allInnerTexts();
   const change = () => page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new" + s.coming.length, text: "Kick: half time", bar: 1 }, ...s.coming.slice(1)] })));
