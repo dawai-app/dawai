@@ -18,6 +18,13 @@ fn answers(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
+/// Tries another address of this same computer, which a port opened for everyone would answer on. A Mac doesn't have this
+/// address unless it's set up, so there it always says no.
+fn others_can_reach(port: u16) -> bool {
+    let other = SocketAddr::from(([127, 0, 0, 2], port));
+    TcpStream::connect_timeout(&other, Duration::from_secs(1)).is_ok()
+}
+
 /// Everything in it. Links aren't followed.
 fn all(place: &Place) -> Vec<PathBuf> {
     let mut all = vec![];
@@ -60,6 +67,7 @@ fn two_run_side_by_side_and_one_stops_and_starts_again() {
             return false;
         };
         assert_eq!((again.agents, again.window), (one.agents, one.window));
+        assert!(!others_can_reach(again.agents) && !others_can_reach(again.window));
         assert!(two.is_running());
         again.stops("TERM");
         two.stops("TERM");
@@ -80,12 +88,7 @@ fn it_stops_however_the_system_asks() {
 fn only_this_computer_can_reach_it() {
     let place = Place::new();
     let dawai = Dawai::start(&place, "data", (0, 0));
-    for port in [dawai.agents, dawai.window] {
-        // Another address of this same computer, which a port opened for everyone would answer on. A Mac doesn't have
-        // this address unless it's set up, so there this can't fail.
-        let other = SocketAddr::from(([127, 0, 0, 2], port));
-        assert!(TcpStream::connect_timeout(&other, Duration::from_secs(1)).is_err());
-    }
+    assert!(!others_can_reach(dawai.agents) && !others_can_reach(dawai.window));
 }
 
 #[test]
@@ -162,7 +165,12 @@ fn where_the_other_apps_folder_leads_is_refused_too() {
         }
         symlink("disk", place.at(".dawai")).expect("a link");
         let before = all(&place);
-        for path in ["disk", "disk/in/side"] {
+        let mut paths = vec!["disk", "disk/in/side"];
+        // On a Mac's disk, capitals make no difference.
+        if place.at("DISK").exists() {
+            paths.extend(["DISK", "DISK/in/side"]);
+        }
+        for path in paths {
             let why = refused(&place, &both(&place.at(path), (0, 0)));
             assert!(why.contains("belongs to another app"), "{path}: {why}");
             assert_eq!(all(&place), before);
