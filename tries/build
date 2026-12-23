@@ -41,7 +41,7 @@ if not replay["as_copy"](text) or re.search(replay["NEVER"], text):
     sys.exit("Not packed: it isn't a log, or there's something like an address or a key in it.")
 for line in text.rstrip("\n").split("\n"):
     was = json.loads(line)
-    if set(was) != {"tool", "fields", "code", "said", "line"} or was["tool"] not in ("look", "find", "edit", "undo"):
+    if set(was) != {"tool", "fields", "code", "said", "line"} or was["tool"] not in ("look", "find", "hear", "edit", "undo"):
         sys.exit("Not packed: there's a call in it that isn't one of dawai's.")
     print(json.dumps(was, ensure_ascii=False))
 END
