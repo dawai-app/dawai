@@ -3,7 +3,7 @@
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves};
-use serde_json::{Value as Json, json};
+use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
 use stage::{Refused, Waiting};
