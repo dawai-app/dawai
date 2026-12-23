@@ -551,9 +551,7 @@ fn a_pipe_in_the_way_of_saving_is_taken_away() {
     let place = Place::new();
     let folder = place.song();
     let Opened {
-        mut song,
-        mut saver,
-        ..
+        mut song, saver, ..
     } = make(&folder, all_nodes()).unwrap();
     make_pipe(&folder.join("song.jsonl.new"));
     rename(&mut song, "One");
