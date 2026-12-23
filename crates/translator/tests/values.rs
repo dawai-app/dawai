@@ -1,0 +1,299 @@
+//! What settings, choices and recordings become, and what the song is told about every node.
+use common::*;
+use engine::{EntryValue, Set};
+use kit::Audio;
+use song::{Hold, Kind, NodeInfo, Setting};
+use std::sync::Arc;
+
+mod common;
+
+/// The same words in another order, which no real node has yet, and a range whose ends are just outside it once they.re rounded to six digits.
+macro_rules! odd {
+    ($name:ident, $id:literal, $($word:ident),*) => {
+        mod $name {
+            use kit::*;
+            choices!(Way: Up, Down);
+            choices!(Other: $($word),*);
+            node! {
+                id: $id, name: "Odd", about: "Only for tests.", takes: [], gives: Sound,
+                settings: {
+                    way:   Choice(Way) = Way::Up, "One way.";
+                    other: Choice(Other) = Other::Up, "Another.";
+                    fine:  Percent(0.1234561..98.76546) = 50.0, "Odd ends.";
+                }
+            }
+            pub struct State<const V: usize>;
+            impl<const V: usize> Node<V> for State<V> {
+                type Settings<'a> = Settings<'a, V>;
+                fn new(_: SampleRate) -> Self {
+                    State
+                }
+                fn run(&mut self, _: &Settings<V>, _: &mut Io<V>) {}
+            }
+        }
+    };
+}
+odd!(odd_one, "test_odd_one", Down, Up);
+odd!(odd_two, "test_odd_two", Up, Down);
+
+#[test]
+fn switches_and_choices_are_numbers_and_so_they_are_on_a_curve() {
+    let mut desk = Desk::default();
+    let bass = desk.track("Bass");
+    let filter = desk.node(bass, "filter", &[("kind", "High".into())]);
+    let stutter = desk.node(bass, "stutter", &[("hold", true.into())]);
+    let kind = kit::describe::find("filter").unwrap().setting("kind");
+    let kinds = kind.unwrap().choices;
+    let which = |name: &str| kinds.iter().position(|kind| *kind == name).unwrap() as f32;
+    let plan = desk.plan();
+    assert_eq!(still(&plan, filter, "kind"), which("High"));
+    assert_eq!(still(&plan, stutter, "hold"), 1.0);
+    assert!(node(&plan, filter).on);
+
+    let fill = [(1.0, true, "hold"), (1.5, false, "hold")];
+    desk.curve(None, stutter, "hold", &fill);
+    let kinds = [(0.0, "Low", "hold"), (2.0, "High", "hold")];
+    desk.curve(None, filter, "kind", &kinds);
+    desk.set(filter, "on", false);
+    let plan = desk.plan();
+    let values = |id, setting| {
+        let points = &curve(&plan, id, setting).points;
+        points.iter().map(|p| p.value).collect::<Vec<_>>()
+    };
+    assert_eq!(values(stutter, "hold"), [1.0, 0.0]);
+    assert_eq!(values(filter, "kind"), [which("Low"), which("High")]);
+    assert!(!node(&plan, filter).on);
+}
+
+#[test]
+fn a_curve_that_goes_to_another_setting_or_node_has_that_ones_numbers() {
+    let mut desk = Desk::default();
+    let track = desk.track("Track");
+    let odd = desk.node(track, "test_odd_one", &[]);
+    let points = [(0.0, "Up", "hold"), (1.0, "Down", "hold")];
+    let line = desk.curve(None, odd, "way", &points);
+    let values = |desk: &mut Desk, setting| {
+        let points = curve(&desk.plan(), odd, setting).points.clone();
+        points.iter().map(|p| p.value).collect::<Vec<_>>()
+    };
+    assert_eq!(values(&mut desk, "way"), [0.0, 1.0]);
+    desk.set(line, "setting", "other");
+    assert_eq!(values(&mut desk, "other"), [1.0, 0.0]);
+    desk.set(odd, "is", "test_odd_two");
+    assert_eq!(values(&mut desk, "other"), [0.0, 1.0]);
+}
+
+/// Every frame says where it is.
+fn counting(long: usize) -> Vec<[f32; 2]> {
+    (0..long).map(|i| [i as f32, -(i as f32)]).collect()
+}
+
+/// A sampler that plays one thing.
+struct Break {
+    desk: Desk,
+    sampler: song::Id,
+    line: song::Id,
+    sample: song::Id,
+}
+
+impl Break {
+    fn new() -> Break {
+        let mut desk = Desk::default();
+        let drums = desk.track("Drums");
+        let more = [
+            ("root", 57.0.into()),
+            ("beats", 4.0.into()),
+            ("loop_from", 10i64.into()),
+            ("loop_to", 90i64.into()),
+        ];
+        let sample = desk.sample("break.wav", counting(100), &more);
+        let sampler = desk.node(drums, "sampler", &[]);
+        let plays = [("sample", sample.into())];
+        let line = desk.entry(sampler, "samples", Some(1.0), &plays);
+        Break {
+            desk,
+            sampler,
+            line,
+            sample,
+        }
+    }
+
+    fn sound(&mut self) -> Option<Arc<Audio>> {
+        let plan = self.desk.plan();
+        let values = &node(&plan, self.sampler).list[0].values;
+        let numbers = values.iter().filter_map(|value| match value {
+            EntryValue::Number(x) => Some(*x),
+            _ => None,
+        });
+        // What the song doesn't say is where it starts.
+        assert_eq!(numbers.collect::<Vec<_>>(), [0.0, 127.0, 1.0, 0.0]);
+        let EntryValue::Sample(audio) = &values[0] else {
+            panic!("a recording comes first");
+        };
+        audio.clone()
+    }
+}
+
+#[test]
+fn a_recording_is_played_as_the_song_says() {
+    let mut b = Break::new();
+    let whole = b.sound().unwrap();
+    assert_eq!((whole.rate, whole.root), (48_000.0, 57.0));
+    assert_eq!((whole.beats, whole.loops), (Some(4.0), Some((10, 90))));
+    assert_eq!(whole.sound[..], counting(100)[..]);
+    assert!(Arc::ptr_eq(&whole, &b.sound().unwrap()), "it's kept");
+    // With another root it's another recording, but its sound isn't copied.
+    b.desk.set(b.sample, "root", 60.0);
+    let moved = b.sound().unwrap();
+    assert_eq!(moved.root, 60.0);
+    assert!(Arc::ptr_eq(&moved.sound, &whole.sound));
+    b.desk.set(b.sample, "beats", 8.0);
+    assert_eq!(b.sound().unwrap().beats, Some(8.0));
+    b.desk.set(b.sample, "loop_to", 80i64);
+    assert_eq!(b.sound().unwrap().loops, Some((10, 80)));
+    // Another file under the same name, just as long.
+    let other = vec![[0.5; 2]; 100];
+    b.desk.recordings.add("break.wav", RATE, other.clone());
+    assert_eq!(b.sound().unwrap().sound[..], other[..]);
+    // A longer one plays as far as the song says, and one that ends before the loop begins has none.
+    b.desk.recordings.add("break.wav", RATE, counting(120));
+    assert_eq!(b.sound().unwrap().sound.len(), 100);
+    b.desk.recordings.add("break.wav", RATE, counting(5));
+    let short = b.sound().unwrap();
+    assert_eq!((short.sound.len(), short.loops), (5, None));
+}
+
+#[test]
+fn a_slice_lasts_until_the_next_one() {
+    let mut b = Break::new();
+    // Not in the order they come in.
+    let cuts = b.desk.song.cut(b.sample, &[75, 25, 0]);
+    b.desk.edit(cuts);
+    let records = b.desk.song.records();
+    let slices: Vec<_> = records.naming_of(b.sample, Kind::Entry).collect();
+    let [first, middle, last] = [0, 25, 75].map(|at| {
+        let here = |id: &&song::Id| records.value(**id, "set.at") == Some(at.into());
+        *slices.iter().find(here).unwrap()
+    });
+    for (slice, part, long) in [
+        (first, 0..25, 1.0),
+        (middle, 25..75, 2.0),
+        (last, 75..100, 1.0),
+    ] {
+        b.desk.set(b.line, "set.sample", slice);
+        let sound = b.sound().unwrap();
+        assert_eq!(
+            (sound.root, sound.beats, sound.loops),
+            (57.0, Some(long), None)
+        );
+        assert_eq!(sound.sound[..], counting(100)[part]);
+        assert!(Arc::ptr_eq(&sound, &b.sound().unwrap()), "it's kept");
+    }
+    // Moving the next one makes this one longer.
+    b.desk.set(b.line, "set.sample", middle);
+    b.desk.set(last, "set.at", 80i64);
+    assert_eq!(b.sound().unwrap().sound.len(), 55);
+    // A file that's shorter than the song says plays as far as it goes.
+    b.desk.recordings.add("break.wav", RATE, counting(40));
+    assert_eq!(b.sound().unwrap().sound.len(), 15);
+}
+
+#[test]
+fn a_recording_that_is_not_loaded_is_empty_until_it_is() {
+    let mut b = Break::new();
+    b.desk.recordings.remove("break.wav");
+    assert!(b.sound().is_none());
+    b.desk.recordings.add("break.wav", RATE, counting(100));
+    assert!(b.sound().is_some());
+
+    let grains = b.desk.track("Pad");
+    let plays = [("sample", b.sample.into())];
+    let grains = b.desk.node(grains, "grains", &plays);
+    let plan = b.desk.plan();
+    let Some(Set::Sample(Some(audio))) = setting(&plan, grains, "sample") else {
+        panic!("it's loaded");
+    };
+    assert_eq!(audio.sound.len(), 100);
+    b.desk.recordings.remove("break.wav");
+    let plan = b.desk.plan();
+    let empty = setting(&plan, grains, "sample");
+    assert!(matches!(empty, Some(Set::Sample(None))));
+}
+
+fn about<'a>(of: &'a NodeInfo, setting: &str) -> &'a Setting {
+    of.settings.iter().find(|s| s.id == setting).unwrap()
+}
+
+#[test]
+fn the_song_is_told_about_every_node() {
+    let nodes = translator::nodes();
+    for def in kit::describe::nodes() {
+        let info = nodes.get(def.id).unwrap();
+        assert_eq!(info.settings.len(), def.settings.len(), "{}", def.id);
+        assert_eq!(info.lists.len(), usize::from(def.list.is_some()));
+    }
+    let get = |id| nodes.get(id).unwrap();
+    assert_eq!(get("compressor").inputs, ["sound", "trigger"]);
+    assert_eq!(get("notes").inputs, ["out"]);
+    assert!(get("notes").holds_nodes && !get("filter").holds_nodes);
+    assert!(get("macro").runs_once && !get("filter").runs_once);
+    assert!(get("feed").only_sends_on && !get("filter").only_sends_on);
+    assert!(get("filter").gives_sound && !get("lfo").gives_sound);
+
+    let cutoff = about(get("filter"), "cutoff");
+    assert_eq!(cutoff.start, Some(1000.0.into()));
+    assert!(cutoff.fast && !about(get("filter"), "resonance").fast);
+    assert_eq!(cutoff.written.write(400.0), "400 Hz");
+    assert_eq!(cutoff.amount_written.write(7.0), "+7 st");
+    assert_eq!(about(get("sampler"), "tune").written.write(-3.0), "-3 st");
+    assert_eq!(about(get("grains"), "sample").start, None);
+    assert_eq!(about(get("mute"), "mute").amount, None);
+}
+
+#[test]
+fn a_cable_can_move_a_setting_from_one_end_to_the_other() {
+    let nodes = translator::nodes();
+    let ends = |id: &str, name: &str| match about(nodes.get(id).unwrap(), name).amount {
+        Some(Hold::Number { low, high }) => (low, high),
+        _ => panic!("{name} can be moved"),
+    };
+    // 119.589 semitones from 20 Hz to 20 kHz.
+    let (low, high) = ends("filter", "cutoff");
+    assert!(high >= 12.0 * 1000f64.log2() && high <= 119.59, "{high}");
+    assert_eq!(low, -high);
+    assert_eq!(ends("filter", "resonance"), (-100.0, 100.0));
+    assert_eq!(ends("level", "pan"), (-200.0, 200.0));
+    // By times: from 0.0625 beats to 64.
+    let (low, high) = ends("lfo", "cycle");
+    assert!(
+        high == 1024.0 && low <= 1.0 / 1024.0 && low > 0.000_976,
+        "{low}"
+    );
+}
+
+#[test]
+fn the_ends_of_every_range_can_be_kept_in_a_song_and_played() {
+    let mut desk = Desk::default();
+    let bass = desk.track("Bass");
+    for def in kit::describe::nodes() {
+        if ["in", "out", "notes"].contains(&def.id) {
+            continue;
+        }
+        let [low, high] = [desk.node(bass, def.id, &[]), desk.node(bass, def.id, &[])];
+        for s in def.settings {
+            let holds = about(desk.song.records().nodes().get(def.id).unwrap(), s.id);
+            if let Hold::Number { low: a, high: b } = holds.holds {
+                for (node, end) in [(low, a), (high, b)] {
+                    // It may already start there.
+                    let step = song::Step::set(node, format!("set.{}", s.id), end);
+                    if let Some(change) = desk.song.edit(vec![step], by()).unwrap() {
+                        let facts = &desk.song.change(change).unwrap().facts;
+                        desk.translator.changed(desk.song.records(), facts);
+                    }
+                }
+            }
+        }
+    }
+    let plan = desk.plan();
+    engine::Ready::new(plan, RATE).map(drop).unwrap();
+}
