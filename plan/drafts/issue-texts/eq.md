@@ -83,7 +83,8 @@ fn shelf<const V: usize>(rate: SampleRate, hz: Wide<V>, db: Wide<V>, side: f32) 
 - `NODE=eq cargo test -p nodes --lib -- eq:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
 - No planted faults, and no more tests than these: the shared rules do the rest.
 - What it costs, standing still and with `low_mid_at` turned: `cargo run --release -p nodes --example hear -- eq low_cut=80 low_mid=-6 high=6` prints the first. For the second, let every band be worked out at every sample once, and don't commit that.
-- **Something to listen to:** that command writes a WAV. Make one with no settings given but the four at 0, and one as above. Say how to make them again.
+- **Something to listen to:** that command writes a WAV. Say how to make it again, and that nobody has listened yet.
+
 **As loud as what came in:** a new one is, exactly. The first test holds it.
 
 **If something here turns out wrong,** trust what you measure, say so in the pull request, and tell architect-3 if it changes a setting. If the kit is missing something, don't work around it: tell the instruments lead.

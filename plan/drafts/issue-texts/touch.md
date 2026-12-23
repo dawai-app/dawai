@@ -34,6 +34,7 @@ It needs no `State` of its own and no `clear`: see multiply.rs. Glides are alrea
 - `NODE=touch cargo test -p nodes --lib -- touch:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
 - No planted faults, and no more tests than these: the shared rules do the rest.
 - **Once in dawai itself, through an agent's tools:** in a Notes box with a saw and a filter, a Touch moves the filter's `cutoff` by +60 st with Pitch, and then by +24 st with Velocity. Say what the replies were, and whether the help was enough. No recording.
+
 **Not here:** a random number for each note. Random (#499) gives one, with `when` at Note.
 
 **If something here turns out wrong,** trust what you measure, say so in the pull request, and tell architect-3 if it changes a setting. If the kit is missing something, don't work around it: tell the instruments lead.
