@@ -240,7 +240,7 @@ fn a_slice_is_made_again_only_when_its_end_moves() {
     // Another node plays the first one all the time, so both are in every plan.
     let holder = b.desk.track("Pad");
     let grains = b.desk.node(holder, "grains", &[("sample", first.into())]);
-    let mut both = |b: &mut Break| {
+    let both = |b: &mut Break| {
         let sound = b.slice(middle);
         let plan = b.desk.plan();
         let Some(Set::Sample(Some(other))) = setting(&plan, grains, "sample") else {
