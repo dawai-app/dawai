@@ -162,20 +162,28 @@ fn a_recording_is_read_smoothly_and_is_silent_outside_itself() {
 }
 
 #[test]
-fn peaks_between_samples_are_found() {
+fn peaks_between_samples_are_found_on_either_side() {
     // A tone at a quarter of the rate, whose samples all fall 3 dB below its top.
-    let mut peaks = Peaks::<1>::new();
-    let mut found = [Wide::ZERO; BLOCK];
-    for b in 0..4 {
-        let turn = |i: usize| ((b * BLOCK + i) as f32 / 4.0 + 0.125) * kit::TAU;
-        found = peaks.next(&std::array::from_fn(|i| {
-            Stereo::both(Wide([turn(i).sin()]))
-        }));
-    }
-    // Its tops are in every other gap.
-    for gaps in found.chunks(2) {
-        let most = gaps[0].max(gaps[1]).0[0];
-        assert!((most - 1.0).abs() < 0.02, "it found {most}");
+    let tone = |i: usize| Wide([((i as f32 / 4.0 + 0.125) * kit::TAU).sin()]);
+    for left_is_loud in [true, false] {
+        let mut peaks = Peaks::<1>::new();
+        let mut found = [Wide::ZERO; BLOCK];
+        for b in 0..4 {
+            found = peaks.next(&std::array::from_fn(|i| {
+                let (loud, quiet) = (tone(b * BLOCK + i), Wide::ZERO);
+                let [left, right] = if left_is_loud {
+                    [loud, quiet]
+                } else {
+                    [quiet, loud]
+                };
+                Stereo { left, right }
+            }));
+        }
+        // Its tops are in every other gap.
+        for gaps in found.chunks(2) {
+            let most = gaps[0].max(gaps[1]).0[0];
+            assert!((most - 1.0).abs() < 0.02, "it found {most}");
+        }
     }
 }
 
