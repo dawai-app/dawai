@@ -32,7 +32,6 @@ impl Reading<'_> {
         }
         let own = |part| self.song.own_node(holder, part);
         let arrives = self.arrives(holder);
-        let mut named = HashSet::new();
         let mut chains = vec![];
         // There are no loops, so there's always one that nothing left goes into.
         while let Some((start, _)) = left
@@ -61,10 +60,7 @@ impl Reading<'_> {
                 if own(Part::Level) == Some(id) {
                     return Some("level".into());
                 }
-                Some(match named.insert(id) {
-                    true => self.node_in_flow(id),
-                    false => shown_name(self.song, id),
-                })
+                Some(self.node_in_flow(id))
             });
             chains.push(shown.collect::<Vec<String>>().join(" → "));
         }

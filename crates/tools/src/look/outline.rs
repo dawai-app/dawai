@@ -404,15 +404,24 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
             if !moves.is_empty() {
                 lines.push(format!("{} moves {}", reading.short(*id), listed(&moves)));
             }
+            let triggers = reading.triggers(*id);
+            if !triggers.is_empty() {
+                let triggers = listed(&triggers);
+                lines.push(format!("{} triggers {triggers}", reading.short(*id)));
+            }
         }
         nodes.retain(is_box);
         nodes.sort_by_key(|id| Reverse(*id));
         holders.extend(&nodes);
         boxes.extend(nodes);
     }
-    let from_track = reading.moves(track);
-    if !from_track.is_empty() {
-        lines.push(format!("Its sound goes into {}", listed(&from_track)));
+    let moves = reading.moves(track);
+    if !moves.is_empty() {
+        lines.push(format!("Its sound moves {}", listed(&moves)));
+    }
+    let triggers = reading.triggers(track);
+    if !triggers.is_empty() {
+        lines.push(format!("Its sound triggers {}", listed(&triggers)));
     }
     for send in reading.sends(track) {
         let level = info(song, send.node).and_then(|info| info.settings.first());

@@ -575,3 +575,27 @@ fn the_words_say_what_can_be_asked_about_when_a_change_lands() {
         }
     }
 }
+
+#[test]
+fn a_trigger_reads_as_one_and_not_as_a_setting() {
+    let mut desk = desk();
+    let (bass, voice) = (desk.song.bass, desk.song.voice);
+    let made = &mut desk.song.made;
+    let kick = made.node(bass, "notes", "Kick");
+    let compressor = made.node(bass, "compressor", "Compressor");
+    made.joined(voice, compressor, "sound");
+    made.joined(kick, compressor, "trigger");
+    let outline = no_ids(&desk.look(&[]));
+    assert!(
+        outline.contains("\n  Kick triggers Bass/Compressor\n"),
+        "{outline}"
+    );
+    assert!(!outline.contains("Compressor.trigger"), "{outline}");
+    let kick = desk.look(&["bass/kick"]);
+    assert!(kick.contains(". It triggers Bass/Compressor"), "{kick}");
+    let compressor = desk.look(&["bass/compressor"]);
+    assert!(
+        compressor.contains("It's triggered by Bass/Kick"),
+        "{compressor}"
+    );
+}
