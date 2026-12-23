@@ -49,7 +49,7 @@ function Steps({ act, agents, trouble }: { act: Act; agents: boolean; trouble?: 
   }, [trouble]);
   const at = got && got !== "asking" && "address" in got ? got : undefined, hidden = at && dotted(at);
   return (
-    <div className="steps" tabIndex={-1}>
+    <div className="steps" tabIndex={-1} data-read>
       <Heading>{agents ? "Connect another agent" : WORDS}</Heading>
       {got && got !== "asking" && "wrong" in got && !trouble ? <p>{got.wrong}</p> : trouble || !got ? <p>This needs the part of dawai that plays, and it isn’t answering. The steps will be here once it’s back.</p> : at && hidden && (<>
         {at.isNew && <p>The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.</p>}

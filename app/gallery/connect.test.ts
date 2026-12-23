@@ -11,6 +11,8 @@ const open = (more = "&agents=0") => gallery.open(`view=Song&pretend${more}`);
 const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
 const button = (page: Page) => page.locator(".topbar").getByRole("button", { name: "Connect an agent" });
 const steps = (page: Page, another = false) => page.getByRole("dialog", { name: another ? "Connect another agent" : "Connect an agent" });
+/** Out of the page, and not only out of sight: only then does the window know that they're closed. */
+const gone = (page: Page) => page.locator(".steps").waitFor({ state: "detached" });
 const framed = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
 const comes = (page: Page) => pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Moss", person: false }]; p.say({ is: "people", people: p.people }); });
 const KEY = "k3y-nobody-sees", ADDRESS = `http://127.0.0.1:7373/mcp/${KEY}`, DOTS = ADDRESS.replace(KEY, "••••••••");
@@ -31,7 +33,7 @@ test("both buttons open the steps. What's shown has dots, and what's copied is t
     assert.equal((await page.content()).includes(KEY), false, "the key is nowhere on the page");
     assert.deepEqual(await problems(page), []);
     await page.keyboard.press("Escape");
-    await panel.waitFor({ state: "detached" });
+    await gone(page);
   }
   assert.deepEqual(faults, []);
 });
@@ -48,17 +50,20 @@ test("the button closes what it opened, and by keyboard it's reached, opened and
   await steps(page).getByRole("listitem").first().waitFor();
   await steps(page).locator(":focus").waitFor();
   assert.equal(await framed(page), "none", "it's only text");
-  await page.keyboard.press("Tab");
-  await steps(page).getByRole("button", { name: "Copy", exact: true }).first().locator(":scope:focus").waitFor();
-  assert.equal(await framed(page), "solid");
+  // What's copied can be scrolled by keyboard, so it comes first.
+  for (const next of ["The command for Claude Code", "Copy"]) {
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => { const e = document.activeElement as HTMLElement; return e.getAttribute("aria-label") ?? e.innerText; }), next);
+    assert.equal(await framed(page), "solid", next);
+  }
   await page.keyboard.press("Escape");
-  await steps(page).waitFor({ state: "detached" });
+  await gone(page);
   assert.equal(await button(page).evaluate((e) => e === document.activeElement), true);
   await page.keyboard.press("Enter");
   await steps(page).getByRole("listitem").first().waitFor();
   await button(page).focus();
   await page.keyboard.press("Enter");
-  await steps(page).waitFor({ state: "detached" });
+  await gone(page);
 });
 
 test("a press on Copy, or one on the button that's let go elsewhere, doesn't count when the button is pressed next", async () => {
@@ -69,7 +74,7 @@ test("a press on Copy, or one on the button that's let go elsewhere, doesn't cou
   for (const does of [copy, leave]) {
     await steps(page).getByRole("listitem").first().waitFor();
     await does();
-    await steps(page).waitFor({ state: "detached" });
+    await gone(page);
     await page.keyboard.press("Enter");
   }
   await steps(page).getByRole("listitem").first().waitFor();
@@ -82,12 +87,12 @@ test("a screen reader presses the button without a key or a pointer: it opens an
     await steps(page).getByRole("listitem").first().waitFor();
     await page.keyboard.press("Tab"); // a key in the panel says nothing about the button
     await page.keyboard.press("Escape");
-    await steps(page).waitFor({ state: "detached" });
+    await gone(page);
   }
   await press();
   await steps(page).getByRole("listitem").first().waitFor();
   await press();
-  await steps(page).waitFor({ state: "detached" });
+  await gone(page);
 });
 
 test("an agent comes while the steps are open: they stay, and all the rest is as for another one", async () => {
@@ -104,7 +109,7 @@ test("an agent comes while the steps are open: they stay, and all the rest is as
   await page.keyboard.press("Escape");
   await page.locator(".people").getByRole("button", { name: "Moss" }).click();
   await page.getByText("Moss has used dawai since you opened it. dawai can’t say yet what it’s doing.").waitFor();
-  assert.equal(await page.locator(".people .mark.working").count(), 1, "only you");
+  assert.equal(await page.locator(".people button .mark.working").count(), 1, "only you");
 });
 
 test("those who were here already aren't said to come, not after a break either", async () => {
