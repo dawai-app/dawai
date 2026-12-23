@@ -420,6 +420,8 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
     made.stage.play_to(2 * 48_000 + 100);
     let undo = Ask::agent(by("me")).at(When::AtBar(33));
     made.stage.undo(edit, undo).unwrap();
+    // As the program does when it has nothing else to do.
+    while made.stage.work_on_the_list() {}
     let text = desk.look(&["waiting"]);
     let is_held = |line: &str| {
         line.starts_with(&format!("#{edit} ")) && line.ends_with("waiting for b.wav to load")
