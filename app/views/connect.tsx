@@ -1,5 +1,5 @@
 // Connecting an agent: the button after the names, and the steps it opens.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Button, CopyBox, Heading, PanelUnder } from "../look/index.ts";
 import type { Act, Trouble } from "./model.ts";
 
@@ -9,7 +9,8 @@ const WORDS = "Connect an agent", LEAST = 76; // pixels: what the names keep, wh
  *  It stays the same button, so what's open under it stays open. */
 export function Connect({ act, agents, trouble, open, onOpen }: { act: Act; agents: boolean; trouble?: Trouble; open: boolean; onOpen: (open: boolean) => void }) {
   const at = useRef<HTMLSpanElement>(null), [room, setRoom] = useState(true), [button, setButton] = useState<HTMLButtonElement | null>(null);
-  const was = useRef(false), before = () => { was.current = open; }; // pressing anywhere closes the panel first, so by then the button wouldn't know that it was open
+  const was = useRef(false), before = (e: PointerEvent) => { was.current = open && button!.contains(e.target as Node); }; // a pointer closes the panel as it goes down, so by the press the button wouldn't know that it was open
+  const press = () => { const close = open || was.current; was.current = false; onOpen(!close); };
   useLayoutEffect(() => {
     const e = at.current!, names = e.previousElementSibling as HTMLElement, words = e.querySelector<HTMLElement>(".words")!;
     setButton(e.querySelector("button"));
@@ -22,8 +23,8 @@ export function Connect({ act, agents, trouble, open, onOpen }: { act: Act; agen
   }, []);
   const short = agents || !room;
   return (
-    <span ref={at} className="connect" onPointerDownCapture={before} onKeyDownCapture={before}>
-      <Button label={short ? WORDS : undefined} title={short ? WORDS : undefined} onPress={() => onOpen(!was.current)}>{short ? "+" : WORDS}</Button>
+    <span ref={at} className="connect" onPointerDownCapture={before} onKeyDownCapture={() => { was.current = false; }}>
+      <Button label={short ? WORDS : undefined} title={short ? WORDS : undefined} onPress={press}>{short ? "+" : WORDS}</Button>
       <span className="button words" aria-hidden>{WORDS}</span>
       {open && button && <PanelUnder under={button} label={agents ? "Connect another agent" : WORDS} onClose={() => onOpen(false)}><Steps act={act} agents={agents} trouble={trouble} /></PanelUnder>}
     </span>
