@@ -64,6 +64,11 @@ export function Knob(p: KnobProps) {
   );
 }
 
+/** A setting that isn't turned, such as which recording plays: its name and what's in it, where a knob would be. `size`: as the knobs beside it. */
+export function Holds({ name, text, size = "normal" }: { name: string; text: string; size?: KnobProps["size"] }) {
+  return <div className={`knob holds ${size}`}><span className="name">{name}</span><span className="reads">{text}</span></div>;
+}
+
 /** `back`: puts the keyboard back, when it isn't a dial. */
 export function Type({ setting, close, back }: { setting: Setting; close: () => void; back?: () => void }) {
   const [text, setText] = useState(setting.text);
