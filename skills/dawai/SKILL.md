@@ -18,8 +18,8 @@ dawai can't measure the sound for you yet either. You know the notes, the settin
 
 ## Start by looking
 
-- `look` gives you a name. Pass it as `me` in every call. If you've been here before, ask for the name you had.
-- Read the tempo, the key and the signature. Then look at the tracks you'll change, and the ones that play with them, in full: `{"me": "Juniper", "at": ["bass", "tune/Verse"]}`.
+- `look` gives you a name. Pass it as `me` in every call. Where an example here says `"your name"`, put that name. If you've been here before, ask for the name you had.
+- Read the tempo, the key and the signature. Then look at the tracks you'll change, and the ones that play with them, in full: `{"me": "your name", "at": ["bass", "tune/Verse"]}`.
 - Look again before each new job. The person has probably changed something since.
 
 ## Follow what's asked
@@ -48,21 +48,21 @@ These are calls to `edit`. One edit is one idea. All its steps happen, or none d
 Rewrite two bars of a clip:
 
 ```json
-{"me": "Juniper", "say": "make the bass leave beat 1 free",
+{"me": "your name", "say": "make the bass leave beat 1 free",
  "steps": [{"notes": "bass/Verse", "bars": "1-2", "are": "1|1.5 F1 .5 v110\n1|2.5 F1 .5 v90\n1|4 Ab1 .5\n2|1.5 F1 .5 v110\n2|3 C2 .5\n2|4.5 Eb2 .5 v80"}]}
 ```
 
 Add a clip that goes round for 16 bars:
 
 ```json
-{"me": "Juniper", "say": "an answer to the tune, from bar 17",
+{"me": "your name", "say": "an answer to the tune, from bar 17",
  "steps": [{"add": "clip", "to": "tune", "name": "Answer", "at": "17|1", "loop": "2 bars", "for": "16 bars", "notes": "1|3 C5 .5\n1|3.5 Eb5 .5\n1|4 F5 1\n2|3 C5 1.5 v80"}]}
 ```
 
 Turn a few things at once, on the next line of every four bars:
 
 ```json
-{"me": "Juniper", "say": "darker and further back", "when": "4 bars",
+{"me": "your name", "say": "darker and further back", "when": "4 bars",
  "steps": [{"set": {"tune/filter.cutoff": "900 Hz", "tune.level": "-9 dB"}}]}
 ```
 
@@ -81,7 +81,7 @@ Sounds are built from nodes, the way a modular synth is. `find` with no names li
 Add the track, something that makes sound, and its notes in one edit. A new track that nothing sounds on is refused.
 
 ```json
-{"me": "Juniper", "say": "a soft pad under the chorus",
+{"me": "your name", "say": "a soft pad under the chorus",
  "steps": [{"add": "track", "name": "Pad"},
            {"add": "node", "is": "notes", "name": "Voice", "to": "pad", "set": {"attack": "400 ms", "release": "900 ms"},
             "inside": [{"is": "saw", "name": "Low", "set": {"tune": "-0.08 st", "level": "-18 dB"}},
@@ -109,7 +109,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 A sound that never changes gets tiring. A control moves a setting, and does nothing until you connect it:
 
 ```json
-{"me": "Juniper", "say": "the pad slowly opens and closes",
+{"me": "your name", "say": "the pad slowly opens and closes",
  "steps": [{"add": "node", "is": "lfo", "name": "Slow", "to": "pad", "set": {"cycle": "32 beats"}},
            {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}
 ```
