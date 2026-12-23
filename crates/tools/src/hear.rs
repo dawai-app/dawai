@@ -8,7 +8,7 @@
 //! thread of its own.
 use crate::about::{few, in_order, info, inside, shown_name};
 use crate::names::Names;
-use crate::{Later, Call, Dawai, Refusal};
+use crate::{Call, Dawai, Later, Refusal};
 use asked::written;
 use measure::Numbers;
 use song::{Hold, Id, Kind, Records, Song, Value};
