@@ -21,8 +21,9 @@ B=[
 ('the steps never come back','views/connect.tsx','  }, [trouble]);','  }, []);','connect'),
 ('the steps run off a low window','views/views.css','max-height: calc(100vh - 90px); ','','connect'),
 ('the panel still says nobody came','views/frame.tsx','act.connect && !agents && <ConnectAgent','act.connect && <ConnectAgent','connect'),
+('text has a frame','views/views.css','.popover .says:focus-visible, .steps:focus-visible { outline: none; }','','connect'),
 ]
-P=["at all: dawai","both buttons","both buttons","both buttons","closes what it opened","comes while","a low window","comes while","here already","comes while","can't be reached","a low window","comes while"]
+P=["at all: dawai","both buttons","both buttons","both buttons","closes what it opened","comes while","a low window","comes while","here already","comes while","can't be reached","a low window","comes while","closes what|only text"]
 def copy(root,f,x,y,t=None):
     app=root+'/app'; os.makedirs(app)
     subprocess.run(f'cd {A} && cp -r $(ls -A | grep -v -e node_modules -e dist) {app}/ && ln -s {A}/node_modules {app}/node_modules && mkdir -p {root}/crates/kit {root}/crates/time && cp -r ../crates/link {root}/crates/ && cp ../crates/kit/units.json {root}/crates/kit/ && cp ../crates/time/examples.json {root}/crates/time/ && cp -r ../plan {root}/',shell=True,check=True)

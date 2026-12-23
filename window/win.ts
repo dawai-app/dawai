@@ -33,9 +33,10 @@ const seen = async (p: any) => { await p.locator(".notice").first().waitFor(); }
 await shot("failing", `${s}=failing`, seen);
 await shot("failing-panel", `${s}=failing`, async (p) => { await seen(p); await p.keyboard.press("Meta+s"); await p.getByRole("dialog", { name: "Not saved" }).waitFor(); });
 await shot("saved", `${s}=saves`, async (p) => { await p.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" }); await p.keyboard.press("Meta+s"); await seen(p); });
+await shot("not-yet", `${s}=saves`, async (p) => { await p.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" }); await p.evaluate(() => { (window as any).pretend.refusal = { wrong: "The disk is slow, so the last changes aren't on it yet. dawai is still saving them" }; }); await p.keyboard.press("Meta+s"); await seen(p); });
 await shot("last", `${s}=last`, wait("The last song"));
 await shot("nostart", `${s}=nostart`, wait("start dawai again"));
-await shot("restarted", `${s}=failing`, async (p) => { await seen(p); await p.evaluate(() => { const x = (window as any).pretend; x.restart([...x.song.values()]); }); await p.getByText("dawai stopped and started again").waitFor(); });
+await shot("restarted", `${s}=failing`, async (p) => { await seen(p); await p.evaluate(() => { const x = (window as any).pretend; x.saving = { saving: "yes" }; x.restart([...x.song.values()]); }); await p.getByText("dawai stopped and started again").waitFor(); });
 const s0 = "view=Song&agents=0&pretend=saves", steps = async (p: any) => { await p.locator(".topbar").getByRole("button", { name: "Connect an agent" }).click(); await p.locator(".steps li").first().waitFor(); };
 await shot("no-agent", s0);
 await shot("connect", s0, steps);
