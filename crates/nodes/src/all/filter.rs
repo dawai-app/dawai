@@ -111,7 +111,8 @@ fn a_sound_that_moves_resonance_never_makes_it_run_away() {
             0.0
         }
     };
-    let filter = Try::node("filter").wave(noise).set("resonance", 50.0);
+    let filter = Try::node("filter").alone().wave(noise);
+    let filter = filter.set("resonance", 50.0);
     let filter = filter.moves("resonance", 50.0, |t| {
         (t * 2000.0 * TAU as f64).sin() as f32
     });
