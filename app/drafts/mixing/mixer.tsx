@@ -23,12 +23,12 @@ const first: Track[] = names.map((name, i) => ({
 const dB = (v: number) => (v < 0.01 ? "Off" : signed(v * 40 - 34));
 const side = (v: number) => (Math.abs(v - 0.5) < 0.005 ? "Centre" : `${Math.round(Math.abs(v - 0.5) * 200)} % ${v < 0.5 ? "left" : "right"}`);
 
-/** The way from one track to another along what they send, if there is one. */
-function way(all: Track[], from: string, to: string, been: string[] = []): string[] | undefined {
+/** The way from one track to another along what they send, if there is one. For loops, listening counts too. */
+function way(all: Track[], from: string, to: string, listening = false, been: string[] = []): string[] | undefined {
   if (from === to) return [from];
   if (been.includes(from)) return undefined;
-  for (const s of all.find((t) => t.name === from)?.sends ?? []) {
-    const rest = way(all, s.to, to, [...been, from]);
+  for (const next of [...(all.find((t) => t.name === from)?.sends ?? []).map((s) => s.to), ...(listening ? all.filter((t) => t.listens === from).map((t) => t.name) : [])]) {
+    const rest = way(all, next, to, listening, [...been, from]);
     if (rest) return [from, ...rest];
   }
   return undefined;
@@ -46,8 +46,9 @@ function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<
     ...(t.master ? [] : [{ name: "Master", onPress: () => change({ master: true }) }]),
     { name: "New track", onPress: () => add("New track") },
     ...all.filter((o) => o !== t && !places.includes(o.name)).map((o, i) => {
-      const loop = way(all, o.name, t.name);
-      return { name: loop ? `${o.name}: already goes to ${loop.slice(1).join(", then ")}` : o.name, heading: i ? undefined : "Tracks", disabled: !!loop, onPress: () => add(o.name) };
+      const loop = way(all, o.name, t.name, true), sent = loop && o.sends.some((s) => s.to === loop[1]);
+      const why = loop && (sent || loop.length > 2 ? `already goes to ${loop.slice(1).join(", then ")}` : `${t.name} already listens to it`);
+      return { name: loop ? `${o.name}: ${why}` : o.name, heading: i ? undefined : "Tracks", disabled: !!loop, onPress: () => add(o.name) };
     }),
   ];
   return (
