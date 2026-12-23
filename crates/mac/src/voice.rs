@@ -112,9 +112,9 @@ pub struct Hands {
 }
 
 impl Hands {
-    /// From the next callback on this one plays, and the one before fades out in 5 ms. If another is still fading then, it waits for that first. `rate` is what it was made for. On a
-    /// device with another rate it waits in silence, until one is handed over that fits. Unless it's `aloud`, it plays and
-    /// is measured, and nobody hears it.
+    /// From the next callback on this one plays, and the one before fades out in 5 ms. If another is still fading then, it
+    /// waits for that first. `rate` is what it was made for. On a device with another rate it waits in silence, until one is
+    /// handed over that fits. Unless it's `aloud`, it plays and is measured, and nobody hears it.
     pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
         self.tidy();
         let handed = Box::new(Handed::new(player, rate, aloud));
