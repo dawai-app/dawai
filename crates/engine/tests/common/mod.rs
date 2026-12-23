@@ -148,6 +148,68 @@ mod place {
     }
 }
 
+/// The same click, beside sound that comes in.
+mod hits {
+    use kit::*;
+    node! {
+        id: "test_hits", name: "Hits", about: "Clicks on top of a sound.", takes: [sound], gives: Sound,
+        settings: { hit: Switch = false, "Each change is a click."; }
+    }
+    pub struct State<const V: usize>(Option<bool>);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(None)
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                let now = set.hit.at(i);
+                if self.0.is_some_and(|was| was != now) {
+                    io.sound[i].left += 1.0;
+                }
+                self.0 = Some(now);
+            }
+        }
+    }
+}
+
+/// Counts samples from 1 on the left, and three times as fast below 0 on the right.
+mod sides {
+    use kit::*;
+    node! { id: "test_sides", name: "Sides", about: "Left and right differ.", takes: [], gives: Sound, settings: {} }
+    pub struct State<const V: usize>(f32);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(0.0)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                self.0 += 1.0;
+                io.sound[i] = Stereo {
+                    left: Wide::all(self.0),
+                    right: Wide::all(-3.0 * self.0),
+                };
+            }
+        }
+    }
+}
+
+mod beats {
+    use kit::*;
+    node! { id: "test_beats_in_a_block", name: "Beats", about: "How long a block is.", takes: [], gives: Sound, settings: {} }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            io.sound = [Stereo::both(Wide::all(io.beats)); BLOCK];
+        }
+    }
+}
+
 mod random {
     use kit::*;
     node! {
@@ -391,9 +453,13 @@ impl Write {
 
 /// Renders a plan. It fails if that reserves or frees anything once it's playing.
 pub fn hear(plan: Plan, start: Start, samples: usize) -> Vec<[f32; 2]> {
+    hear_at(RATE, plan, start, samples)
+}
+
+pub fn hear_at(rate: u32, plan: Plan, start: Start, samples: usize) -> Vec<[f32; 2]> {
     let mut sound = Vec::with_capacity(samples);
     let mut uses = None;
-    render(Ready::new(plan, RATE).unwrap(), start, samples, |piece| {
+    render(Ready::new(plan, rate).unwrap(), start, samples, |piece| {
         // From the first piece on, so that what's reserved to begin with isn't counted.
         let now = kit::CountMemory::uses();
         assert_eq!(*uses.get_or_insert(now), now, "it reserves or frees memory");

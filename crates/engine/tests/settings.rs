@@ -144,6 +144,53 @@ fn a_sound_moves_a_fast_setting_at_every_sample() {
 }
 
 #[test]
+fn a_curve_under_a_sound_slides_and_does_not_go_in_stairs() {
+    let mut w = Write::default();
+    let sine = w.node("test_tone", &[]);
+    let up = curve(&[(0, 100.0), (1_920, 6_400.0)], Then::Line);
+    let probe = w.node("test_hz_fast", &[("x", up)]);
+    w.cable(sine, probe, Goes::Setting("x", 1e-4)); // too little to notice
+    for (i, x) in set(w, probe, 48_000).into_iter().enumerate().skip(32) {
+        let want = 100.0 * 64f64.powf(i as f64 / 48_000.0) as f32;
+        near(x, want, want * 5e-4);
+    }
+}
+
+#[test]
+fn a_sound_moves_a_setting_by_the_middle_of_its_two_sides() {
+    for late in ["in", "test_late"] {
+        let mut w = Write::default();
+        let sides = w.node("test_sides", &[]); // n on the left and -3n on the right
+        let late = w.node(late, &[]);
+        let probe = w.node("test_hz_fast", &[]);
+        w.chain(&[late, probe]);
+        w.cable(sides, probe, Goes::Setting("x", 0.01));
+        for (i, x) in set(w, probe, 1_000).into_iter().enumerate() {
+            let want = 800.0 * 2f32.powf(-0.01 * (i + 1) as f32 / 12.0);
+            near(x, want, want * 1e-4);
+        }
+    }
+}
+
+#[test]
+fn a_control_that_waits_was_there_before_the_song_began() {
+    // It's an octave up all the time. Were it nothing before the start, the first few ms would be lower.
+    for follow in ["test_follow", "test_follow_fast"] {
+        let mut w = Write::default();
+        let twelve = w.node("test_semitones", &[("x", Set::Still(12.0))]);
+        let follow = w.node(follow, &[]);
+        let late = w.node("test_later", &[]);
+        let probe = w.node("test_hz_fast", &[("x", Set::Still(100.0))]);
+        w.chain(&[twelve, follow]);
+        w.chain(&[late, probe]);
+        w.cable(follow, probe, Goes::Setting("x", 1.0));
+        for x in set(w, probe, 2_000) {
+            near(x, 200.0, 0.01);
+        }
+    }
+}
+
+#[test]
 fn a_fast_control_moves_any_other_setting_once_a_block() {
     let mut w = Write::default();
     let sine = w.node("test_tone", &[]);

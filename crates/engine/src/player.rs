@@ -131,7 +131,7 @@ impl Player {
             let played = catch_unwind(AssertUnwindSafe(|| {
                 node.runner.play(&given, &rows, &mut io)
             }));
-            if played.is_err() || !is_sound(&io) {
+            if played.is_err() || !is_sound(&io, &rest[0]) {
                 node.on = false;
                 node.round.fade_from(rest[0].last());
                 node.round.go(&mut io);
@@ -162,12 +162,13 @@ impl Round {
 
     /// Fades out from the last sample the node gave.
     fn fade_from(&mut self, last: [f32; 2]) {
-        let first = match &self.through {
-            Some((kept, late)) => kept.ago(*late, 0),
+        // What would have gone round it at that same moment.
+        let round = match &self.through {
+            Some((kept, late)) => kept.ago(*late + 1, 0),
             None => [0.0; 2],
         };
         // If it was already far too loud, that isn't worth fading from.
-        self.fading.from = from_fn(|side| (last[side] - first[side]).clamp(-1.0, 1.0));
+        self.fading.from = from_fn(|side| (last[side] - round[side]).clamp(-1.0, 1.0));
         self.fading.left = self.fading.long;
     }
 
@@ -190,15 +191,18 @@ impl Round {
     }
 }
 
-/// Every number is one, and none is over 120 dB: nothing means to be that loud, and added up it would soon be endless.
-fn is_sound(io: &Io<1>) -> bool {
+/// Every number it gives is one, and none is over 120 dB: nothing means to be that loud, and added up it would soon be
+/// endless.
+fn is_sound(io: &Io<1>, out: &Out) -> bool {
     let fine = |x: f32| x.abs() <= 1e6; // no for what isn't a number, too
-    let sound = io
-        .sound
-        .iter()
-        .fold(true, |all, x| all & fine(x.left.0[0]) & fine(x.right.0[0]));
-    let controls = io.controls.iter().fold(true, |all, x| all & fine(x.0[0]));
-    sound & controls & fine(io.control.0[0])
+    match out {
+        // Every sample is looked at whatever the first ones say, because that's quicker.
+        Out::Sound { .. } => {
+            (io.sound.iter()).fold(true, |all, x| all & fine(x.left.0[0]) & fine(x.right.0[0]))
+        }
+        Out::Control(_) => fine(io.control.0[0]),
+        Out::FastControl { .. } => io.controls.iter().fold(true, |all, x| all & fine(x.0[0])),
+    }
 }
 
 fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: &[(CableId, Gate)]) {

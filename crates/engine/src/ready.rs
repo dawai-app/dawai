@@ -241,7 +241,7 @@ fn check(
         Goes::Trigger => into(Input::Trigger),
         Goes::Setting(id, amount) => {
             let setting = setting(takes, id)?;
-            if setting.amount(amount).is_none() {
+            if !setting.amount(amount).is_some_and(f32::is_finite) {
                 return Err(format!("{}: {id} can't be moved by {amount}", name(takes)));
             }
             if sound && !setting.fast {
@@ -316,7 +316,7 @@ fn round(is: &Def, rate: SampleRate) -> Round {
     let goes_through = is.gives == Gives::Sound && is.takes(Input::Sound);
     let late = rate.samples(is.delays);
     Round {
-        through: goes_through.then(|| (Kept::new(late, [0.0; 2]), late)),
+        through: goes_through.then(|| (Kept::new(late + 1, [0.0; 2]), late)),
         fading: Fading {
             long: rate.samples(FADE_MS),
             ..Fading::default()

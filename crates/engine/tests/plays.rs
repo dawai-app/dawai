@@ -73,6 +73,95 @@ fn a_loop_from_the_very_start_plays_every_beat_every_time() {
     assert_eq!(clicks(&sound), wanted);
 }
 
+/// The switch is on at the loop's end and off at its start, so going back is itself a change.
+#[test]
+fn a_switch_goes_back_on_the_exact_sample_of_the_jump() {
+    for (late, bpm, from) in [
+        ("in", 97.31, 960),
+        ("test_late", 133.7, 0),
+        ("test_later", 174.03, 960_007),
+    ] {
+        let long = 2_001;
+        let mut w = Write::default();
+        let quiet = w.node("test_random", &[]);
+        w.find(quiet).on = false;
+        let late = w.node(late, &[]);
+        let set = curve(&[(from - 9_000, 0.0), (from + 700, 1.0)], Then::Hold);
+        let hits = w.node("test_hits", &[("hit", set)]);
+        w.chain(&[quiet, late, hits]);
+        let heard = clicks(&w.hear(tempo(bpm), hits, round(from, long), 400_000));
+        let at = |tick: i64| tick as f64 / 960.0 * 60.0 / bpm * RATE as f64;
+        let wanted = (0..).flat_map(|times| [at(times * long), at(times * long + 700)]);
+        assert!(heard.len() > 12);
+        for (heard, wanted) in heard.into_iter().zip(wanted.skip(1)) {
+            let out = heard as f64 - wanted;
+            assert!(out.abs() <= 1.5, "it was {out} samples out");
+        }
+    }
+}
+
+#[test]
+fn sound_and_settings_are_on_time_at_every_rate() {
+    for rate in [8_000, 44_100, 96_000, 192_000] {
+        let hits: Vec<_> = (1..20).map(|i| i * 487).collect();
+        let mut w = Write::default();
+        let click = w.node("test_click", &[("hit", changes(hits.clone()))]);
+        let [a, b] = ["test_late", "test_later"].map(|is| w.node(is, &[]));
+        // Its setting goes up by one every beat, and so does the place it's told of.
+        let up = curve(&[(0, 0.0), (48 * 960, 48.0)], Then::Line);
+        let probe = w.node("test_semitones", &[("x", up)]);
+        let place = w.node("test_place", &[("cycle", Set::Still(48.0))]);
+        let mix = w.node("in", &[]);
+        w.chain(&[click, a, b, probe, mix]);
+        w.chain(&[b, place, mix]);
+        let beat = 60.0 / 97.31 * rate as f64;
+        let wanted: Vec<_> = hits
+            .iter()
+            .map(|t| (*t as f64 / 960.0 * beat).round() as usize)
+            .collect();
+        let sound = hear_at(
+            rate,
+            w.plan(tempo(97.31), mix),
+            Start::at(Ticks(0)),
+            wanted[18] + 9,
+        );
+        for (i, [left, right]) in sound.into_iter().enumerate().skip(32) {
+            assert_eq!(
+                right == 2.0,
+                wanted.contains(&i),
+                "at {i} of {rate} a second"
+            );
+            // Within a block: a setting is a straight line from one to the next, and the place counts from 1.
+            let beats = i as f64 / beat;
+            near(left, (beats + beats / 48.0) as f32, 3.0 / beat as f32);
+        }
+    }
+}
+
+#[test]
+fn a_node_is_told_how_many_beats_a_block_lasts() {
+    let mut w = Write::default();
+    let beats = w.node("test_beats_in_a_block", &[]);
+    for x in w.hear(tempo(150.0), beats, Start::at(Ticks(960)), 4_800) {
+        near(x[0], 32.0 / 48_000.0 * 2.5, 1e-8);
+    }
+}
+
+#[test]
+fn left_and_right_stay_apart_through_nodes_that_are_late_or_off() {
+    let mut w = Write::default();
+    let sides = w.node("test_sides", &[]);
+    let [late, off] = ["test_later", "test_late"].map(|is| w.node(is, &[]));
+    w.find(off).on = false;
+    let mix = w.node("in", &[]);
+    w.chain(&[sides, late, off, mix]);
+    w.cable(sides, mix, Goes::Sound);
+    let heard = w.hear(tempo(120.0), mix, Start::at(Ticks(0)), 3_000);
+    for (i, x) in heard.iter().enumerate() {
+        assert_eq!(*x, [2.0 * (i + 1) as f32, -6.0 * (i + 1) as f32]);
+    }
+}
+
 #[test]
 fn starting_partway_sounds_like_having_played_up_to_there() {
     let hear = |start, samples| {
@@ -139,6 +228,10 @@ fn the_same_plan_gives_the_same_sound() {
     assert!(once == hear(true), "another track changed it");
     let differ = once.windows(2).filter(|w| w[0] != w[1]).count();
     assert!(differ > 47_000, "it isn't random");
+    let mut blocks: Vec<_> = once.chunks(32).map(|b| b[0][0].to_bits()).collect();
+    blocks.sort_unstable();
+    blocks.dedup();
+    assert!(blocks.len() > 1_490, "it repeats from block to block");
 }
 
 #[test]
