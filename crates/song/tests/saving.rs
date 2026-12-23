@@ -723,17 +723,51 @@ fn a_whole_number_is_taken_where_only_a_number_fits() {
     }
 }
 
+/// The largest id in the song and its history.
+fn largest_id(song: &Song) -> u64 {
+    let ids = song.records().iter().map(|(id, _)| id);
+    let facts = song.since(0).flat_map(|c| &c.facts);
+    let ids = ids.chain(facts.map(Fact::id)).map(Id::number);
+    ids.max().unwrap()
+}
+
 #[test]
 fn lost_numbers_go_on_far_from_the_largest() {
     let (work, mut disk) = closed(6);
-    let ids = work.song.records().iter().map(|(id, _)| id);
-    let facts = work.song.since(0).flat_map(|c| &c.facts);
-    let ids = ids.chain(facts.map(Fact::id)).map(Id::number);
-    let largest = ids.max().unwrap();
+    let largest = largest_id(&work.song);
     disk.remove("numbers.json");
     let (mut song, ..) = open(disk).unwrap();
     assert_eq!(song.new_number(), work.newest() + 1_000_001);
     assert_eq!(song.new_id(Kind::Note).number(), largest + 1_000_001);
+}
+
+/// An older one was put back, such as from a backup. What the song and its history have used isn't given out again.
+#[test]
+fn numbers_that_are_behind_go_on_from_the_largest() {
+    let (work, mut disk) = closed(6);
+    let largest = largest_id(&work.song);
+    let old = "{\"dawai\":\"numbers\",\"version\":1,\"changes\":1,\"ids\":1}\n";
+    *disk.file("numbers.json") = old.into();
+    let (mut song, _, notes) = open(disk).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(song.new_number(), work.newest() + 1);
+    assert_eq!(song.new_id(Kind::Note).number(), largest + 1);
+}
+
+/// Nothing says any more that there was something with this id. It still can't be made again: someone may remember it.
+#[test]
+fn an_id_from_a_lost_history_isnt_used_again() {
+    let mut song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let hand = song.new_id(Kind::Node);
+    let made = || vec![make(hand, "in=main is=hand name=H on=yes")];
+    song.edit(made(), by("person")).unwrap();
+    song.edit(vec![Step::Remove(hand)], by("person")).unwrap();
+    let mut disk = steps.close(&song).unwrap();
+    disk.remove(HISTORY);
+    let (mut opened, ..) = open(disk).unwrap();
+    let refusal = opened.edit(made(), by("person")).unwrap_err();
+    assert!(refusal.wrong.contains("used before"), "{refusal}");
 }
 
 /// Once it's closed, the numbers go on where they were.
