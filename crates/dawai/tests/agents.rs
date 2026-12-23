@@ -109,13 +109,33 @@ fn the_window_hears_of_an_agent_that_joins() {
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
 }
 
-/// A window that has heard everything that comes first.
-fn window(place: &Place, port: u16) -> Window {
+/// The window has a button for it from the day an agent can change the song, and not before.
+#[test]
+fn a_window_offers_to_connect_agents_once_they_can_edit() {
+    let place = Place::new();
+    let dawai = Dawai::start(&place, "data", (0, 0));
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (_, body) = post(dawai.agents, &key(&place), "", &list);
+    let list: Value = serde_json::from_str(&body).expect("JSON");
+    let tools = list["result"]["tools"].as_array().expect("the tools");
+    assert!(tools.iter().any(|tool| tool["name"] == "look"));
+    let can_edit = tools.iter().any(|tool| tool["name"] == "edit");
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, _) = window.greet(&secret(&place), None);
+    let takes = hello["takes"].as_array().expect("a list");
+    assert_eq!(takes.contains(&json!("address")), can_edit);
+}
+
+fn secret(place: &Place) -> String {
     let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
     let running: Value = serde_json::from_str(&running).expect("one line");
-    let secret = running["window_secret"].as_str().expect("a secret");
+    running["window_secret"].as_str().expect("a secret").into()
+}
+
+/// A window that has heard everything that comes first.
+fn window(place: &Place, port: u16) -> Window {
     let mut window = Window::at(port, None).expect("it's let in");
-    window.greet(secret, None);
+    window.greet(&secret(place), None);
     window
 }
 

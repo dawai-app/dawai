@@ -24,6 +24,7 @@ pub struct Program {
     playback: Playback,
     pub people: Vec<Someone>,
     pub address: Result<Address, String>,
+    pub agents_can_edit: bool,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -82,6 +83,9 @@ impl Dawai for Program {
     fn people(&self) -> &[Someone] {
         &self.people
     }
+    fn agents_can_edit(&self) -> bool {
+        self.agents_can_edit
+    }
     fn address(&self) -> Result<&Address, &str> {
         self.address.as_ref().map_err(String::as_str)
     }
@@ -116,6 +120,7 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 address: Err("no agents can connect here".into()),
+                agents_can_edit: true,
             };
             let mut is_right = true;
             for work in asked {

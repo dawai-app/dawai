@@ -54,6 +54,8 @@ pub trait Dawai {
     fn playback(&self) -> Playback;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.
+    fn agents_can_edit(&self) -> bool;
     /// Where agents connect, or why they can't.
     fn address(&self) -> Result<&Address, &str>;
 }

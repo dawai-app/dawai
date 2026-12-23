@@ -637,6 +637,10 @@ impl link::Dawai for OpenSong {
         &self.people
     }
 
+    fn agents_can_edit(&self) -> bool {
+        tools::has("edit")
+    }
+
     fn address(&self) -> Result<&link::Address, &str> {
         self.agents.as_ref().map_err(String::as_str)
     }
