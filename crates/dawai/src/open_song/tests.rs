@@ -273,6 +273,24 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     nothing_was_missed(&mut open, "cancelling");
 }
 
+/// No song that's valid is known to do this, so here it's only said that the player refused one.
+#[test]
+fn only_what_the_player_refused_waits_for_the_next_play() {
+    let unheard = |open: &OpenSong| link::Dawai::playback(open).unheard;
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    open.play().unwrap();
+    open.sounds_different(0);
+    assert!(open.is_unheard() && !unheard(&open));
+    open.heard.as_mut().unwrap().refused = Some("too much".into());
+    assert!(unheard(&open));
+    assert_eq!(open.how_are_you().refused.as_deref(), Some("too much"));
+    open.pause().unwrap();
+    assert!(!unheard(&open));
+    open.play().unwrap();
+    assert!(!unheard(&open));
+    assert_eq!(open.how_are_you().refused, None);
+}
+
 /// As when a knob is dragged: far more edits than the player can take.
 #[test]
 fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
