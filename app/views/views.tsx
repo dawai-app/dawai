@@ -64,7 +64,7 @@ function Corner({ line, snap }: { line: Timeline; snap: Snap }) {
     if (used.current && document.activeElement === document.body) corner.current!.querySelector("button")!.focus({ preventScroll: true });
   }, [zoomed]);
   return (
-    <div className="corner-tools" ref={corner} onFocus={() => { used.current = true; }} onBlur={(e) => { if (e.relatedTarget) used.current = false; }}>
+    <div className="corner-tools" ref={corner} onFocus={() => { used.current = true; }} onBlur={(e) => { const was = e.target; setTimeout(() => { if (was.isConnected) used.current = false; }); }}>
       {zoomed && <Button small onPress={() => line.whole()}>Whole song</Button>}
       <GridMenu {...snap} line={line} />
     </div>

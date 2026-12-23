@@ -242,8 +242,15 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "11.1");
   const box = (await ruler.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
-  await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("33."));
-  assert.match((await at.textContent())!, /^33\./);
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("37.")); // of 72: the song's 64, and 8 empty ones
+  assert.equal(await at.textContent(), "37.1");
+  await page.mouse.click(box.x + box.width - 5, box.y + 10);
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "72.1"); // an empty one. Then 8 more come
+  await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuemax") === "80");
+  await ruler.focus();
+  await reads("PageUp", "72.1");
+  await reads("ArrowRight", "73.1");
+  await reads("End", "64.1");
 });
 
 test("the ruler and the position in a song that goes to 7/8 and back", async () => {
@@ -265,6 +272,47 @@ test("the ruler and the position in a song that goes to 7/8 and back", async () 
     assert.equal((await page.getByRole("slider", { name: "Place in the song" }).getAttribute("aria-valuetext"))!.split(",")[0], `Bar ${to.split(".")[0]}`, to);
   }
   await reads("End", "64.1");
+});
+
+test("Song: zoom where the pointer is, scroll, and it's all still there after a visit to Clips", async () => {
+  const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Whole song" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
+  const ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!, name = page.getByRole("button", { name: "Bass", exact: true }), side = (await name.boundingBox())!;
+  /** The bar that's drawn a good way along the ruler. */
+  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 10); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
+  assert.equal(await whole.count(), 0);
+  const was = await bar();
+  await page.keyboard.down("Meta");
+  await page.mouse.wheel(0, -400);
+  await page.keyboard.up("Meta");
+  await whole.waitFor();
+  assert.equal(await bar(), was, "what's under the pointer stays there");
+  await page.mouse.wheel(600, 0);
+  await settled(page);
+  const further = await bar();
+  assert.ok(further > was, `${further} after ${was}`);
+  assert.deepEqual([await ruler.boundingBox(), await name.boundingBox()], [box, side], "the ruler and the names stay put");
+  assert.deepEqual(await problems(page), []);
+
+  await page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }).click();
+  await page.keyboard.press("0"); // the menu's, so nothing
+  await page.getByRole("menuitemcheckbox", { name: "1/8" }).click();
+  await grid("1/8").waitFor();
+  await page.keyboard.press("2");
+  await page.locator(".editor").getByRole("button", { name: "Grid: 1/8", exact: true }).waitFor();
+  await page.keyboard.press("1");
+  await whole.waitFor();
+  assert.equal(await bar(), further);
+
+  await name.click();
+  await page.locator(".song-track.open").waitFor();
+  await whole.focus();
+  await page.keyboard.press("0");
+  await whole.waitFor({ state: "detached" });
+  assert.equal(await grid("1/8").evaluate((e) => e === document.activeElement), true, "the keyboard keeps a place");
+  assert.equal(await page.locator(".song-track.open").count(), 1, "the track stays open");
+  await page.keyboard.press("+");
+  await whole.waitFor();
+  assert.deepEqual(faults, []);
 });
 
 const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);

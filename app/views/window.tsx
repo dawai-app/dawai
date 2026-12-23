@@ -126,7 +126,7 @@ export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...li
 
 /** Zooms or follows if that's what the key is for, and says so. Not when what has the keyboard took it, or a menu is open. */
 function zoomKey(e: KeyboardEvent, key: string, line: Timeline) {
-  const does = { "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() }[key];
+  const does = ({ "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() } as Record<string, () => void>)[key];
   if (!does || e.defaultPrevented || document.querySelector(":popover-open")) return false;
   does();
   return true;

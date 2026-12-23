@@ -1,17 +1,19 @@
 // The three views with made-up songs, in every state: ?view=Clips&state=full&open=bass&tab=Sound&still
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFrame } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { startOf } from "../views/bars.ts";
 import type { Act, Clip, Node, Now, Said, Song, Tab, Track, View } from "../views/model.ts";
-import { sounding } from "../views/model.ts";
+import { placedAt, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
+import { Timeline } from "../views/timeline.ts";
 import { Window } from "../views/window.tsx";
-import { big, long, showing } from "./big.ts";
+import { big, long, mover } from "./big.ts";
 import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
 
 const TROUBLE = ["lost", "starting", "stopped"] as const;
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
-const moving = showing(ask.get("move"));
+const move = mover(ask.get("move"));
 const clip = (name: string, beats: number, notes: Clip["notes"], more: Partial<Clip> = {}): Clip => ({ name, beats, notes, ...more });
 const s = (name: string, value: number, text: string, live?: number) => ({ name, value, text, live });
 const n = (name: string, ...settings: Node["settings"]): Node => ({ id: name.toLowerCase(), name, settings });
@@ -90,22 +92,28 @@ const change = (list: Track[], by: Record<string, Partial<Track>>) => list.map((
 function make(): Song {
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
-  if (state === "trouble") return { ...base, tracks: change(usual, {
-    kick: { clipped: true, soloed: true, launched: 0 }, hats: { muted: true, launched: 1 }, chords: { hushed: true, launched: 0 }, lead: { hushed: true }, bass: { hushed: true },
-    perc: { hushed: true, nodes: [{ id: "sampler", name: "Sampler", settings: [], state: "Sample missing" }, usual[2]!.nodes[1]!], clips: [clip("Backbeat", 4, [], { problem: "Sample missing" }), ...usual[2]!.clips.slice(1)] },
-    dust: { hushed: true, nodes: [{ id: "grains", name: "Grains", settings: [], progress: 0.4 }, ...usual[6]!.nodes.slice(1)], clips: [clip("Rain on tin", 16, [], { loading: true }), ...usual[6]!.clips.slice(1)] },
-    voice: { hushed: true, nodes: [usual[7]!.nodes[0]!, { id: "stutter", name: "Stutter", settings: [], state: "Failed, switched off" }, { ...usual[7]!.nodes[2]!, state: "Off" }] },
-  }) };
-  if (state === "live") return { ...base, tracks: change(usual, launched), // hands and ramps on the macros
+  if (state === "trouble") {
+    const tracks = change(usual, {
+      kick: { clipped: true, soloed: true, launched: 0 }, hats: { muted: true, launched: 1 }, chords: { hushed: true, launched: 0 }, lead: { hushed: true }, bass: { hushed: true },
+      perc: { hushed: true, nodes: [{ id: "sampler", name: "Sampler", settings: [], state: "Sample missing" }, usual[2]!.nodes[1]!], clips: [clip("Backbeat", 4, [], { problem: "Sample missing" }), ...usual[2]!.clips.slice(1)] },
+      dust: { hushed: true, nodes: [{ id: "grains", name: "Grains", settings: [], progress: 0.4 }, ...usual[6]!.nodes.slice(1)], clips: [clip("Rain on tin", 16, [], { loading: true }), ...usual[6]!.clips.slice(1)] },
+      voice: { hushed: true, nodes: [usual[7]!.nodes[0]!, { id: "stutter", name: "Stutter", settings: [], state: "Failed, switched off" }, { ...usual[7]!.nodes[2]!, state: "Off" }] },
+    });
+    // The timeline has the same clips as the grid, so what's missing there is missing here.
+    return { ...base, tracks: tracks.map((t) => ({ ...t, placed: t.placed.map((p) => ({ ...p, clip: t.clips.find((c) => c?.name === p.clip.name)! })) })) };
+  }
+  if (state === "live") return { ...base, tracks: change(usual, { ...launched, chords: { placed: [...usual[4]!.placed.slice(0, 4), { clip: usual[4]!.clips[1]!, from: 224, beats: 32, waiting: true }] } }), // hands and ramps on the macros
     macros: base.macros.map((m) => ({ ...m, ...({ energy: { value: 0.7, held: "35 %" }, dirt: { held: "automation" }, space: { ramp: { to: 0.9, text: "to 90 %, 6 bars left" } } } as Record<string, object>)[m.id] })),
     coming: [{ id: "r1", who: you, text: "Space to 90 %", bar: 0, long: 6 }, { id: "c1", who: moss, text: "Bass: swap to “Rolling”", track: "bass", bar: 2 }, { id: "c2", who: pico, text: "Bass: open the filter", track: "bass", bar: 2 }, { id: "r2", who: moss, text: "Hats: Cutoff to 6 kHz", track: "hats", bar: 6, long: 8 }] };
   if (state === "sevens") {
-    // Bars 9 to 16 are in 7/8. Everything keeps its bars, and the clips there lose the end of each loop.
-    const sevens = { ...base, metre: "7/8", time: new TimeMap([{ at: 0, top: 4, bottom: 4 }, { at: 32 * TICKS_PER_QUARTER, top: 7, bottom: 8 }, { at: 60 * TICKS_PER_QUARTER, top: 4, bottom: 4 }], tempos) };
+    // Bars 9 to 16 are in 7/8, and from 17 the tempo glides up for four bars. Everything keeps its bars, and the clips in 7/8
+    // lose the end of each loop. Voice comes in partway into its loop.
+    const sevens = { ...base, metre: "7/8", time: new TimeMap([{ at: 0, top: 4, bottom: 4 }, { at: 32 * TICKS_PER_QUARTER, top: 7, bottom: 8 }, { at: 60 * TICKS_PER_QUARTER, top: 4, bottom: 4 }],
+      [...tempos, { at: 60 * TICKS_PER_QUARTER, bpm: 122, glides: true }, { at: 76 * TICKS_PER_QUARTER, bpm: 140, glides: false }]) };
     const short = (c: Clip): Clip => ({ ...c, beats: (c.beats * 7) / 8, notes: c.notes.filter((k) => k.at < (c.beats * 7) / 8), bar: { length: 3.5, beat: 0.5 } });
     return { ...sevens, tracks: usual.map((t) => ({ ...t, placed: t.placed.flatMap((p) => {
       const first = p.from / 4 + 1, end = first + p.beats / 4, cuts = [first, 9, 17, end].filter((b, i, all) => b >= first && b <= end && all.indexOf(b) === i);
-      return cuts.slice(1).map((to, i) => { const from = startOf(sevens, cuts[i]!); return { clip: cuts[i]! >= 9 && cuts[i]! < 17 ? short(p.clip) : p.clip, from, beats: startOf(sevens, to) - from }; });
+      return cuts.slice(1).map((to, i) => { const from = startOf(sevens, cuts[i]!); return { clip: cuts[i]! >= 9 && cuts[i]! < 17 ? short(p.clip) : p.clip, from, beats: startOf(sevens, to) - from, into: t.id === "voice" && cuts[i]! > 16 ? 5 : 0 }; });
     }) })) };
   }
   if (state === "full") {
@@ -139,12 +147,26 @@ const SAID: Record<string, Said> = {
 export function Views() {
   const [song, set] = useState(() => moved(make())), [playing, play] = useState(true), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
+  // With &move, Song is zoomed and scrolled from here.
+  const [line] = useState(() => {
+    if (!move) return undefined;
+    const made = new Timeline(song);
+    made.following = false;
+    move(made);
+    return made;
+  });
+  useFrame(() => line && move?.(line));
   // Where it was when it last started, stopped or was sent somewhere.
   const place = useRef({ beat: state === "sevens" ? 43.2 : still ? 81.3 : 80, since: performance.now(), moving: !still });
-  const end = useRef(startOf(song, song.bars + 1));
-  const beat = useCallback(() => { const p = place.current; return (p.beat + (p.moving ? ((performance.now() - p.since) / 1000) * (122 / 60) : 0)) % end.current; }, []);
+  // It goes by the song's own tempo, and on past its end.
+  const time = useRef(song.time);
+  time.current = song.time;
+  const beat = useCallback(() => {
+    const p = place.current;
+    return p.moving ? time.current.ticksAtSeconds(time.current.seconds(p.beat * TICKS_PER_QUARTER) + (performance.now() - p.since) / 1000) / TICKS_PER_QUARTER : p.beat;
+  }, []);
   const now = useMemo<Now>(() => {
-    const clipAt: Now["clipAt"] = (t, c) => { const p = t.launched === undefined ? t.placed.find((x) => beat() >= x.from && beat() < x.from + x.beats) : undefined; return ((beat() - (p?.from ?? 0)) % c.beats) / c.beats; };
+    const clipAt: Now["clipAt"] = (t, c) => { const p = t.launched === undefined ? placedAt(t, beat()) : undefined; return ((beat() - (p?.from ?? 0) + (p?.into ?? 0)) % c.beats) / c.beats; };
     return {
       playing, beat, clipAt,
       meter: (id) => () => {
@@ -190,5 +212,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, showing: moving, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  return <Window trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, line, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
 }

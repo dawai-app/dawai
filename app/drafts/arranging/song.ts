@@ -86,4 +86,3 @@ export function put(list: Clip[], down: Clip[]): Clip[] {
   return [...rest, ...down];
 }
 
-export const GRIDS = [["1/2", 2], ["1/4", 1], ["1/8", 0.5], ["1/16", 0.25], ["1/32", 0.125]] as const;

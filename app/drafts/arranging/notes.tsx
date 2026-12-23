@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Button, Choices, Drawing, Field, Heading, Knob, List, Notice, Popover, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type Note, type Person,
 } from "../../look/index.ts";
-import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
+import { GridMenu, stepOf, type Grid } from "../../views/grid.tsx";
+import { Stretch, useWide } from "../../views/timeline.ts";
+import { snapTo, stepLong } from "./grid.tsx";
 import type { Bar, Clip, Track } from "./song.ts";
 import { drawBars } from "./timeline.tsx";
 
@@ -31,7 +33,9 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
   const size = () => ({ w: lane.current?.clientWidth ?? 800, h: (lane.current?.clientHeight ?? 210) - STRIP }), px = () => { const [a, b] = range(); return (size().w - pad) / (b - a); };
   const rowH = () => (drums ? clamp(size().h / drums.length, 30, 48) : ROW), high = () => { const rows = size().h / ROW; if (top.current === undefined) top.current = clamp(Math.round(middle + rows / 2), rows, 127); return top.current; };
   const yOf = (p: number) => (drums ? (drums.length - 1 - p) * rowH() : (high() - p) * ROW), pitchAt = (y: number) => (drums ? clamp(drums.length - 1 - Math.floor(y / rowH()), 0, drums.length - 1) : clamp(high() - Math.floor(y / ROW), 0, 127));
-  const step = () => { const s = drums && grid.by === "auto" ? (grid.triplets ? 0.5 / 3 : 0.25) : stepOf(grid, px()); return s; }, snap = (b: number, free = false, down = false) => snapTo(b, free ? 0 : step(), bars, down);
+  const [line] = useState(() => new Stretch(() => [], range()));
+  useWide(lane, line);
+  const step = () => { const s = drums && grid.by === "zoom" ? (grid.triplets ? 0.5 / 3 : 0.25) : stepOf(grid, px()); return s; }, snap = (b: number, free = false, down = false) => snapTo(b, free ? 0 : step(), bars, down);
   const inLoop = (b: number) => (((b - origin) % loop) + loop) % loop, turn = (b: number) => origin + Math.floor((b - origin) / loop + 1e-9) * loop; // which repeat, and where in it
   const change = (next: N[]) => { past.current.push(notes); setNotes(next); }, undo = () => { const was = past.current.pop(); if (was) setNotes(was); };
   const chosen = notes.filter((n) => picked.includes(n.id)), some = chosen.length ? chosen : notes, live = () => draft.current ?? notes;
@@ -219,7 +223,7 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
     return () => el?.removeEventListener("toggle", shut, true);
   }, []);
   const escape = (e: React.KeyboardEvent) => { if (e.key === "Escape" && before.current) { setNotes(before.current); before.current = undefined; setSwing(0.5); } };
-  const toolbar = <div className="tools" ref={box} onKeyDown={escape}>{tools}{!inSong && <><span className="gap" /><GridMenu grid={grid} set={setGrid} beat={px()} /></>}</div>;
+  const toolbar = <div className="tools" ref={box} onKeyDown={escape}>{tools}{!inSong && <><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={line} /></>}</div>;
   const note = said && <Notice actions={canUndo ? [{ name: "Undo", onPress: () => { undo(); say(undefined); undoable(false); } }] : [{ name: "Close", onPress: () => say(undefined) }]}>{said}</Notice>;
   if (inSong) return <div className="pair-row note-row"><div><h3>{drums ? "Steps" : "Notes"}</h3><div className="with-tools">{loopField}</div>{toolbar}<div className="with-tools apart"><Button small>Copy to Clips</Button></div></div><div className="stacked">{strip}{roll}</div>{note}</div>;
   return (
