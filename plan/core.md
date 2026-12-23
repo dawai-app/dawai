@@ -151,7 +151,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. One that's shut before playing starts is silent from the first sample. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
-- A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.
+- A note that's sounding ends when an edit removes it, moves it, or shortens it to before now. One that's shortened gets its box's ordinary release, and one that's removed or moved fades in 5 ms.
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out. Once stopped, the song stands still and the engine goes on running, so whatever still rings is heard.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
