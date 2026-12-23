@@ -4,6 +4,7 @@
 //! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::{Off, RATE};
+use ends::Ends;
 use engine::{Note, Ready, Start};
 use song::{Id, Kind, Part, Records};
 use sound_files::NewWav;
@@ -13,8 +14,7 @@ use std::thread;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
-/// How long the whole song goes on after the last clip on the timeline, for what still rings.
-const TAIL: i64 = 2 * RATE as i64;
+mod ends;
 
 /// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
 /// echoes and held notes from before are in them.
@@ -30,7 +30,7 @@ pub struct Render {
 /// What's played, and what's listened to beside the final mix.
 #[derive(Clone, Debug, PartialEq)]
 pub enum What {
-    /// All of the timeline from its start, and 2 seconds more.
+    /// All of the timeline from its start, and on until what rings has died away: 2 to 30 seconds after the last clip.
     Song,
     /// From one place on the timeline to before another, exactly as it is in the middle of the song.
     Bars {
@@ -47,13 +47,15 @@ pub enum What {
 pub struct Rendering {
     engine: engine::Render,
     notes: Vec<Vec<Note>>,
-    samples: usize,
+    ends: Ends,
     done: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendered {
     pub samples: usize,
+    /// The song never went quiet after its last clip, so it was faded out after 30 seconds.
+    pub still_sounding: bool,
     pub off: Vec<Off>,
 }
 
@@ -63,10 +65,10 @@ impl Render {
         let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(RATE.into());
-        let (begins, from, samples, tracks, only) = match self.what {
+        let (begins, from, ends, tracks, only) = match self.what {
             What::Song => {
-                let samples = sample(end(&self.song)) + TAIL;
-                (Ticks(0), Ticks(0), samples, vec![], &[][..])
+                let clips = sample(end(&self.song)) as usize;
+                (Ticks(0), Ticks(0), Ends::once_quiet(clips), vec![], &[][..])
             }
             What::Bars {
                 from,
@@ -77,11 +79,11 @@ impl Render {
                 if from < Ticks(0) || to <= from {
                     return Err("there's nothing between those two places".into());
                 }
-                let samples = sample(to) - sample(from);
+                let ends = Ends::At((sample(to) - sample(from)) as usize);
                 let places = tracks.iter().map(|&track| place(&self.song, track));
                 let places: Vec<_> = places.collect::<Result<_, _>>()?;
                 let only = if only_these { &tracks[..] } else { &[] };
-                (run_in(from, &time), from, samples, places, only)
+                (run_in(from, &time), from, ends, places, only)
             }
         };
         let to = match self.what {
@@ -100,7 +102,7 @@ impl Render {
         Ok(Rendering {
             engine,
             notes,
-            samples: samples as usize,
+            ends,
             done: 0,
         })
     }
@@ -132,21 +134,23 @@ impl Render {
 
 impl Rendering {
     /// The next piece: the final mix, and then each track that was asked for, in that order. They're all from the same
-    /// moment and equally long. Nothing once it's over. It's never faded: whoever measures a piece cut out of a song does
-    /// that.
+    /// moment and equally long. Nothing once it's over. It fades nothing, except the last
+    /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.
     #[allow(clippy::should_implement_trait)] // what it gives is lent
     pub fn next(&mut self) -> Option<&[Vec<[f32; 2]>]> {
-        if self.done == self.samples {
+        let left = self.ends.at() - self.done;
+        if left == 0 {
             return None;
         }
-        let pieces = self.engine.next(self.samples - self.done);
+        let pieces = self.engine.next(left);
+        self.ends.hears(self.done, pieces);
         self.done += pieces.first().map_or(0, Vec::len);
         Some(pieces)
     }
 
-    /// How many samples it has given, and how many there are.
+    /// How many samples it has given, and how many there are. That can become more while the whole song rings out.
     pub fn how_far(&self) -> (usize, usize) {
-        (self.done, self.samples)
+        (self.done, self.ends.at())
     }
 
     /// The notes that each of those tracks plays in there. One that's held from before begins right at the start.
@@ -160,6 +164,7 @@ impl Rendering {
         Rendered {
             off: off.map(Off::from).collect(),
             samples: self.done,
+            still_sounding: self.ends.is_cut(),
         }
     }
 }

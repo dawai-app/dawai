@@ -579,17 +579,24 @@ fn every_test_song_is_its_own_and_can_be_heard() {
     }
 }
 
+/// Its last notes ring for a moment after the clip.
 #[test]
-fn it_ends_two_seconds_after_the_last_clip() {
-    let long = (8.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
+fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
+    let ends_right = |open: &mut OpenSong, beats: f64| {
+        let clip = (beats * 60.0 / FAST * f64::from(RATE)).round() as usize;
+        let sound = rendered(open);
+        let is_heard = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > 0.001);
+        let last = 1 + sound.iter().rposition(is_heard).unwrap();
+        assert_eq!(sound.len(), last.max(clip) + 2 * RATE as usize);
+        assert!(last < clip + 480, "it rings for {} samples", last - clip);
+    };
     let mut open = open_short(1);
-    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    ends_right(&mut open, 8.0);
     // The other one goes on for four beats more.
     let clip = open.stage().song().records().of(Kind::Clip).last();
     let later = Step::set(clip.unwrap().0, "at", Ticks(4 * 960));
     open.edit(vec![later], person()).unwrap();
-    let long = (12.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
-    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    ends_right(&mut open, 12.0);
 }
 
 #[test]

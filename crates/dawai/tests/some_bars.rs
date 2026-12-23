@@ -1,6 +1,6 @@
 //! Some bars of a song, and some of its tracks, rendered as they are in the middle of the song.
 use dawai::{Moves, OpenSong, RATE, Render, Renders, What, test_song};
-use song::{By, Id, Kind, Part, Step, Who};
+use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::Ask;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -63,7 +63,18 @@ fn is_silent(sound: &[[f32; 2]]) -> bool {
 
 #[test]
 fn bars_from_the_middle_are_cut_out_of_the_whole_song() {
-    let open = open();
+    let mut open = open();
+    // Two bars long, so it goes on through the start of what's heard.
+    let clip = open.stage().song().records().of(Kind::Clip).last();
+    let later = Step::set(clip.unwrap().0, "at", Ticks(2 * BAR));
+    // And its notes ring on for longer than they last, so what came before is heard too.
+    let records = open.stage().song().records();
+    let is_box = |id: &Id| records.value(*id, "is") == Some("notes".into());
+    let boxes = records.of(Kind::Node).map(|(id, _)| id).filter(is_box);
+    let ring = boxes.map(|id| Step::set(id, "set.release", 1_000.0));
+    let steps: Vec<Step> = ring.chain([later]).collect();
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(steps, Ask::person(by)).unwrap();
     let heard = all(open.to_hear(bars(4, 4, &[], false)));
     let whole = whole(&open);
     let (from, to) = (sample(&open, 4), sample(&open, 5));
@@ -134,6 +145,43 @@ fn each_track_says_which_notes_it_plays_there() {
     assert!(!notes.is_empty());
     let bar = BAR..2 * BAR;
     assert!(notes.iter().all(|note| bar.contains(&note.at.0)));
+}
+
+/// Noise that's in no Notes box, so no note ever ends it. There's no clip either, which makes this quick.
+#[test]
+fn a_song_that_never_goes_quiet_is_stopped_and_says_so() {
+    let mut open = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
+    let went = open.to_render().run(|_| {}).unwrap();
+    assert_eq!(went.samples, 2 * RATE as usize);
+    assert!(!went.still_sounding);
+    let mute = open.stage().song().records().own_node(Id::MAIN, Part::Mute);
+    let (noise, cable) =
+        open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
+    let node: [(&str, Value); 4] = [
+        ("in", Id::MAIN.into()),
+        ("is", "noise".into()),
+        ("name", "Wind".into()),
+        ("on", true.into()),
+    ];
+    let ends: [(&str, Value); 3] = [
+        ("from", noise.into()),
+        ("to", mute.unwrap().into()),
+        ("into", "sound".into()),
+    ];
+    let steps = vec![Step::make(noise, node), Step::make(cable, ends)];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(steps, Ask::person(by)).unwrap();
+    let mut sound = vec![];
+    let went = open.to_render().run(|piece| sound.extend_from_slice(piece));
+    let went = went.unwrap();
+    assert!(went.still_sounding);
+    assert_eq!(went.samples, 30 * RATE as usize);
+    assert_eq!(sound.last(), Some(&[0.0; 2]));
+    assert!(
+        sound[sound.len() - 4_800..]
+            .iter()
+            .any(|x| x[0].abs() > 0.01)
+    );
 }
 
 #[test]

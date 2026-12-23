@@ -89,8 +89,8 @@ impl Render {
 
     /// The next samples, at most so many: what goes to the speakers first, and then what each place gave, in the order they
     /// were asked for. They're all from the same moment and equally long, and never more than 512. None if none are asked
-    /// for. It reserves no memory.
-    pub fn next(&mut self, most: usize) -> &[Vec<[f32; 2]>] {
+    /// for. It reserves no memory. They can be changed where they are, such as to fade them.
+    pub fn next(&mut self, most: usize) -> &mut [Vec<[f32; 2]>] {
         let much = most.min(PIECE);
         self.pieces.iter_mut().for_each(Vec::clear);
         let mut left = much;
@@ -107,7 +107,7 @@ impl Render {
             self.handed += now;
             left -= now;
         }
-        &self.pieces
+        &mut self.pieces
     }
 
     fn block(&mut self) {
