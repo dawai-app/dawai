@@ -81,7 +81,8 @@ pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
 /// `#12 Robin: a darker bass. Bass Cutoff: 900 Hz → 400 Hz`
 fn one_change(reading: &Reading, change: &Change) -> String {
     let who = (reading.room.name_of)(&change.by.who);
-    let text = format!("#{} {who}: {}", change.number, title_of(change));
+    let title = title_of(reading.room.stage.song(), change);
+    let text = format!("#{} {who}: {title}", change.number);
     let mut text = shortened(&text, ONE_TITLE);
     // With one line, dawai's own title says the same.
     if change.by.title.is_some() || change.lines.len() > 1 {
@@ -284,9 +285,10 @@ fn waits(reading: &Reading, one: &Waiting) -> String {
         ),
     };
     let who = (room.name_of)(&one.who);
-    let change = room.stage.song().change(one.number);
+    let song = room.stage.song();
+    let change = song.change(one.number);
     // A cue is waiting too, and isn't a change.
-    let title = change.map_or_else(|| one.title.clone(), title_of);
+    let title = change.map_or_else(|| one.title.clone(), |change| title_of(song, change));
     let title = shortened(&format!("#{} {who}: {title}", one.number), ONE_TITLE);
     format!("{title}, {}", shortened(&when, ONE_TITLE))
 }

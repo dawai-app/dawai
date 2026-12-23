@@ -64,7 +64,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a ramp ends or a player fails. The reply says which, or that nobody changed anything |
 
-The first version has `at`, `bars` and `wait`, which ends when someone else changes something. `players`, `waiting`, `log` and `try` come with what they're about, and are refused until then.
+The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends when someone else changes something. `players`, `log` and `try` come with what they're about, and are refused until then.
 
 **Without `at` it gives an outline,** in this order:
 

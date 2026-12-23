@@ -5,7 +5,7 @@ use link::{Heard, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tools::Bell;
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
@@ -120,6 +120,7 @@ impl Owner {
 
 fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell: &Bell) {
     let mut more = true;
+    let mut told_where = Instant::now();
     while let Some(work) = next(asked, more, song.moves_by_itself()) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
@@ -138,6 +139,12 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
             windows.look(song);
             let newest = song.stage().song().since(0).next_back();
             bell.rings(newest.map_or(0, |change| change.number));
+        }
+        // A clock that's moved by hand only moves when it's asked to, so then every time counts.
+        let is_time = !song.moves_by_itself() || told_where.elapsed() >= Windows::EVERY;
+        if is_time && windows.want_places() && song.stage().is_playing() {
+            windows.tell_place(song);
+            told_where = Instant::now();
         }
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
