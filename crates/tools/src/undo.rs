@@ -36,6 +36,8 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
         lines.push(plain_spaces(&title_of(change)));
         lines.extend(change.lines.iter().map(|line| plain_spaces(line)));
     }
+    let silent = heard::silent_clips(call.dawai, asked.number);
+    lines.extend(silent.map(|line| plain_spaces(&line)));
     Ok(lines.join("\n"))
 }
 
