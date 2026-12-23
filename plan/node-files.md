@@ -236,7 +236,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 **The Notes box's settings:** `voices` (1 to 64), `play` (poly, mono, legato), `glide`, `lowest` and `highest` note, `until` (`let go`, or `the end` for drums), `velocity` (how much it changes the loudness), and an envelope for the loudness of each voice: `attack`, `decay`, `sustain`, `release`. Its list is `rows`: `name`, `note`, `choke`.
 
 - With `until` at `the end`, a note plays until its nodes say they've finished. If none ever does, it ends when it's let go.
-- A new note in a choke group ends the others in it. A voice that's taken for a new note fades in 5 ms.
+- A new note in a choke group ends the others in it, in every Notes box on the track. So a closed hat can have its own box and still cut off an open one. A voice that's taken for a new note fades in 5 ms.
 
 ## A hand-made panel
 
