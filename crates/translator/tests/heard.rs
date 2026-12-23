@@ -187,3 +187,25 @@ fn a_send_adds_to_what_is_heard() {
     let heard = t.desk.hear(0.0, 4 * BEAT);
     near(at(&heard, 3.0), LEVEL * (1.0 + 10f32.powf(-6.0 / 20.0)));
 }
+
+#[test]
+fn playing_from_the_middle_of_a_held_note_plays_the_rest_of_its_recording() {
+    let mut desk = Desk::default();
+    desk.no_limiter();
+    let (track, _) = tone(&mut desk, "Long", 1.0, 16.0);
+    // It gets louder all through, so how loud it is says how far into it this is.
+    let rises = (0..480_000).map(|i| [i as f32 / 480_000.0; 2]);
+    desk.recordings.add("Long", RATE, rises.collect());
+    let whole = desk.hear(0.0, 18 * BEAT);
+    near(at(&whole, 9.0), 0.4);
+    for from in [2.0, 9.0, 13.3] {
+        let part = desk.hear(from, 2 * BEAT);
+        // After a few ms in which the note begins.
+        for beat in [0.1, 1.0, 1.9] {
+            near(at(&part, beat), at(&whole, from + beat));
+        }
+    }
+    // It isn't played in a clip that only begins after the note has ended.
+    desk.clip(track, 17.0, 4.0, 4.0, 0.0);
+    assert_eq!(at(&desk.hear(17.5, BEAT), 0.5), 0.0);
+}

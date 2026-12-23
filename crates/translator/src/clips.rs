@@ -1,6 +1,6 @@
 //! What each track plays, and where in the song its clips are.
 use crate::values::at;
-use engine::{Note, NoteId, Pattern};
+use engine::{Note, Pattern};
 use song::{Id, Kind, Records, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -97,7 +97,6 @@ pub(crate) fn notes(records: &Records, clip: Id) -> Option<Arc<[Note]>> {
         if start < end {
             let whole = |field| u8::try_from(record.get(field).and_then(Value::whole)?).ok();
             notes.push(Note {
-                id: NoteId(id.number()),
                 at: start,
                 long: at(record, "len")?,
                 key: whole("pitch")?,
