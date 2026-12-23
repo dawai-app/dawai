@@ -21,7 +21,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, time |
 | `link` | The window's connection | stage, song, time |
-| `mac` | The Mac's sound device | engine |
+| `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
 
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
@@ -146,7 +146,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.
-- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
+- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out. Once stopped, the song stands still and the engine goes on running, so whatever still rings is heard.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
 - **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
@@ -156,8 +156,14 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Built so it can be tested
 
 - The program runs with no window and no sound device, on a clock a test can step as fast as it likes.
-- The data folder and ports are given at launch. Port 0 means any free one. It refuses `~/.dawai`, 8787 and 4173.
+- The data folder and ports are given at launch, and none has a built-in value: `dawai --data <folder> --agents-port 0 --window-port 0`. Port 0 means any free one. It refuses `~/.dawai`, `dawai-safe-copies`, 8787 and 4173, and any port that's taken.
+- **There are two ports,** one for agents and one for the window, each with a secret of its own. The `dawai` crate opens both and hands them on. Secrets never go on the command line, where any program can read them.
+- **One dawai uses a folder at a time.** It holds the system's lock on `running.json` in that folder, which the system lets go of even after a crash. When it's ready, it puts one line in that file and on standard output: `{"ready":true,"agents_port":40123,"window_port":40124}`. The file is how a window that's opened again finds the dawai that's still playing. It's only true while the lock is held, and only this user can read it.
+- **It stops when the system asks it to,** not when whoever started it goes away, so closing the terminal it was started from doesn't stop it. Once they're gone nobody reads what it prints, and that never ends it.
 - On the Mac there's a muted mode: the real sound callback runs, and silence comes out. What's measured is the sound before the mute.
+- **When the sound device or its rate changes, or it stops because the Mac slept,** dawai makes the plan again and goes on from the same place in the song. It looks ten times a second. A device that has played counts as stopped after a second. One that hasn't begun yet gets five, because Bluetooth headphones are slow, and longer each time it fails. With no device, it waits for one.
+- **dawai never changes the Mac's own sound settings:** not the volume, the device, or the device's rate or format. It asks for 128 samples at a time, for itself only, and takes whatever number comes.
+- **What goes to the device is never louder than the song's own level,** and never over what a device can play, whatever a node gives. It's held there before it's turned down, so a quiet setting stays quiet.
 - It counts dropouts, the longest callback against what's allowed, nodes switched off, and memory reserved on the audio thread, and these can be read while it plays.
 - A random valid edit, and a random one that must be refused, can be made from the descriptions alone.
 - Two songs can be compared exactly. "Has everything landed?" and "what's sounding now?" can be asked.
@@ -167,6 +173,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Not proven yet
 
+- Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
 - Landing with real sound: the test had no engine.
 - Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
