@@ -1,6 +1,7 @@
 //! A window, as far as a test needs one: it says things and hears what comes back.
 #![allow(dead_code)] // each test file uses some of it
 use serde_json::{Value, json};
+use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::time::Duration;
 use tungstenite::client::{IntoClientRequest, client_with_config};
@@ -11,8 +12,32 @@ use tungstenite::{Message, WebSocket};
 const LONG: Duration = Duration::from_secs(20);
 
 pub struct Window {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<Patient>,
     asks: u64,
+}
+
+/// Goes on reading after an interruption, as a browser does.
+struct Patient(TcpStream);
+
+impl Read for Patient {
+    fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
+        loop {
+            match self.0.read(to) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                read => return read,
+            }
+        }
+    }
+}
+
+impl Write for Patient {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
 }
 
 impl Window {
@@ -33,7 +58,7 @@ impl Window {
         let config = WebSocketConfig::default()
             .max_message_size(None)
             .max_frame_size(None);
-        let connected = client_with_config(request, stream, Some(config));
+        let connected = client_with_config(request, Patient(stream), Some(config));
         let (socket, _) = connected.map_err(|e| e.to_string())?;
         Ok(Window { socket, asks: 0 })
     }
@@ -113,6 +138,6 @@ impl Window {
     }
 
     pub fn stream(&mut self) -> &mut TcpStream {
-        self.socket.get_mut()
+        &mut self.socket.get_mut().0
     }
 }
