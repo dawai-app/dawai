@@ -1,7 +1,7 @@
 // Song, Clips and Sound: three ways to draw one song. None of them keeps anything about it.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, Stop, colours, drawGrid, drawNotes, drawPlayhead, drawWho, failed, letters, trackPaint, trackVars, useArrows, type MenuItem, type Person, type Point,
+  Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, Stop, colours, drawGrid, drawNotes, drawPlayhead, drawWho, failed, fontsLoaded, letters, trackPaint, trackVars, useArrows, type MenuItem, type Person, type Point, type Run,
 } from "../look/index.ts";
 import { barAt, barsIn, beatFrom, page, startOf } from "./bars.ts";
 import { Automation, Editor, Fills, Notes, NoteTools, Patch } from "./editor.tsx";
@@ -15,8 +15,8 @@ const NoTracks = ({ act }: { act: Act }) => (
 
 /* ---- Song ---- */
 
-export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps & { open?: string; onOpen: (track?: string) => void }) {
-  const end = startOf(song, song.bars + 1), range = (): [number, number] => (open ? page(song, now.beat(), 4) : [0, end]);
+export function SongView({ song, now, act, onSelect, open, onOpen, showing }: ViewProps & { open?: string; onOpen: (track?: string) => void; showing?: () => [number, number] }) {
+  const end = startOf(song, song.bars + 1), range = (): [number, number] => (showing ? showing() : open ? page(song, now.beat(), 4) : [0, end]);
   if (!song.tracks.length) return <NoTracks act={act} />;
   return (
     <div className="song scrolls">
@@ -91,7 +91,7 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
           <Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
         </div>
         <div className="timeline">
-          <Drawing label={`${t.name} on the timeline: ${t.placed.map((p) => p.clip.name).join(", ") || "empty"}`} draw={(c, w, h) => drawLane(c, w, h, song, t, range(), now)} />
+          <Lane {...{ song, now, range }} track={t} />
         </div>
       </div>
       {open && <div className="inside">
@@ -104,36 +104,58 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
   );
 }
 
-const fit = (c: CanvasRenderingContext2D, text: string, wide: number) => {
-  if (c.measureText(text).width <= wide) return text;
-  let n = text.length;
-  while (n > 1 && c.measureText(text.slice(0, n) + "…").width > wide) n--;
-  return text.slice(0, n).trimEnd() + "…";
-};
+/** A track's clips on the timeline. They're kept until they change, or another one sounds. What moves is drawn on top. */
+function Lane({ song, now, track: t, range }: { song: Song; now: Now; track: Track; range: () => [number, number] }) {
+  const { placed, colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted;
+  const runs = useMemo(() => placed.map((p): Run => ({ notes: p.clip.notes, from: p.from, until: p.from + p.beats, every: p.clip.beats, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows]);
+  const label = useMemo(() => placed.map((p) => p.clip.name).join(", ") || "empty", [placed]);
+  const lit = () => { const at = now.beat(); return faded || t.hushed ? -1 : placed.findIndex((p) => at >= p.from && at < p.from + p.beats); };
+  return (
+    <Drawing label={`${t.name} on the timeline: ${label}`} when={() => [placed, rows, colour, faded, song.time, lit(), ...range()]}
+        notes={(w, h) => ({ runs: faded ? [] : runs, area: { x: 0, y: h > 44 ? 22 : 18, w, h: h - (h > 44 ? 29 : 23) }, view: range(), edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
+        draw={(c, w, h, put) => {
+          const view = range(), on = lit();
+          drawGrid(c, { x: 0, y: 0, w, h }, view, barsIn(song, view));
+          c.globalAlpha = faded ? 0.4 : 1; // the timeline isn't what's playing here
+          c.font = `${letters.strong} 12px ${letters.font}`;
+          const beat = w / (view[1] - view[0]), shown: [name: string, l: number, wide: number, colour: string][] = [];
+          placed.forEach((p, i) => {
+            const l = Math.max(0, (p.from - view[0]) * beat) + 1, r = Math.min(w, (p.from + p.beats - view[0]) * beat) - 1, look = paint[i === on ? "lit" : "rest"];
+            if (r <= l) return;
+            c.save();
+            c.beginPath();
+            c.roundRect(l, 2, r - l, h - 4, 3);
+            c.clip();
+            c.fillStyle = look.fill;
+            c.fillRect(l, 0, r - l, h);
+            c.restore();
+            if (r - l > 28) shown.push([p.clip.name, l, r - l, look.text]);
+          });
+          put(c);
+          for (const [name, l, wide, ink] of shown) {
+            c.fillStyle = ink;
+            c.fillText(fit(c, name, wide - 12), l + 7, 15);
+          }
+        }}
+        over={(c, w, h) => drawOver(c, w, h, song, t, range(), now)} />
+  );
+}
 
-function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song, t: Track, [from, to]: [number, number], now: Now) {
+/** `text`, or as much of it as fits, with "…". How wide each length of it is gets measured once. */
+function fit(c: CanvasRenderingContext2D, text: string, wide: number) {
+  if (fontsLoaded() !== measured.fonts || measured.widths.size > 5000) measured = { fonts: fontsLoaded(), widths: new Map() };
+  let widths = measured.widths.get(text);
+  if (!widths) measured.widths.set(text, (widths = Array.from({ length: text.length + 1 }, (_, n) => c.measureText(n < text.length ? text.slice(0, n) + "…" : text).width)));
+  if (widths[text.length]! <= wide) return text;
+  let n = text.length - 1;
+  while (n > 1 && widths[n]! > wide) n--;
+  return text.slice(0, n).trimEnd() + "…";
+}
+let measured = { fonts: 0, widths: new Map<string, number[]>() };
+
+/** What moves over a track's clips: what's playing instead of them, changes on their way, and the playhead. */
+function drawOver(c: CanvasRenderingContext2D, w: number, h: number, song: Song, t: Track, [from, to]: [number, number], now: Now) {
   const beat = w / (to - from), x = (b: number) => (b - from) * beat, at = now.beat(), paint = trackPaint(t.colour), away = t.launched !== undefined;
-  drawGrid(c, { x: 0, y: 0, w, h }, [from, to], barsIn(song, [from, to]));
-  for (const p of t.placed) {
-    const l = Math.max(0, x(p.from)) + 1, r = Math.min(w, x(p.from + p.beats)) - 1;
-    if (r <= l) continue;
-    const lit = !away && !t.muted && !t.hushed && at >= p.from && at < p.from + p.beats, look = paint[lit ? "lit" : "rest"];
-    c.save();
-    c.beginPath();
-    c.roundRect(l, 2, r - l, h - 4, 3);
-    c.clip();
-    c.globalAlpha = away || t.muted ? 0.4 : 1; // the timeline isn't what's playing here
-    c.fillStyle = look.fill;
-    c.fillRect(l, 0, r - l, h);
-    const area = { x: 0, y: h > 44 ? 22 : 18, w, h: h - (h > 44 ? 29 : 23) }, span = pitches(t, p.clip.notes);
-    if (!away && !t.muted) for (let loop = p.from; loop < Math.min(p.from + p.beats, to); loop += p.clip.beats) {
-      if (loop + p.clip.beats > from) drawNotes(c, p.clip.notes, area, [from - loop, to - loop], span, look);
-    }
-    c.fillStyle = look.text;
-    c.font = `${letters.strong} 12px ${letters.font}`;
-    if (r - l > 28) c.fillText(fit(c, p.clip.name, r - l - 12), l + 7, 15);
-    c.restore();
-  }
   const landing = new Map<number, Person[]>();
   for (const change of song.coming) {
     if (change.track !== t.id) continue;

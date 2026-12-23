@@ -4,7 +4,9 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Checks.** `./check quick` while you build, and `./check full` before you open a pull request. Going over a time limit is a failure.
 
-**Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main. Before merging:
+**Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
+
+**Before merging,** ask the coordinator for the merging turn, once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
 1. Bring the branch up to date with main.
 2. Run `./check full` on it. If that fails, it doesn't merge.
 3. Check it has the yes it needs.
