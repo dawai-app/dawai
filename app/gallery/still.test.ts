@@ -27,7 +27,7 @@ const inOneSecond = (page: Page) => page.evaluate(async () => {
   return Object.fromEntries(seen);
 });
 
-test("a paused window where nothing changes draws nothing for a second", async (t) => {
+test("a paused window where nothing changes draws nothing for a second", { concurrency: true }, async (t) => {
   await Promise.all(["view=Song", "view=Clips&state=live", "view=Sound", "view=Song&state=full&open=t0"].map((ask) => t.test(ask, async () => {
     const { page } = await gallery.own(ask);
     await page.keyboard.press("Space");
@@ -42,16 +42,27 @@ async function stuck(page: Page) {
   await frames(page);
   return page.evaluate(async () => {
     const all = [...document.querySelectorAll("canvas")], look = () => all.map((e) => e.toDataURL()), was = look();
+    /** The browser itself can round a colour one step up or down when it draws the same again. */
+    const differ = async (...two: string[]) => {
+      const [a, b] = await Promise.all(two.map(async (url) => {
+        const picture = await createImageBitmap(await (await fetch(url)).blob()), c = new OffscreenCanvas(picture.width, picture.height).getContext("2d")!;
+        c.drawImage(picture, 0, 0);
+        return c.getImageData(0, 0, picture.width, picture.height).data;
+      }));
+      return a!.length !== b!.length || a!.some((v, i) => Math.abs(v - b![i]!) > 1);
+    };
     all.forEach((e) => e.dispatchEvent(new Event("contextrestored"))); // as after the graphics chip was away: nothing kept counts
     for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
-    return look().flatMap((now, i) => (now === was[i] ? [] : [all[i]!.getAttribute("aria-label") ?? all[i]!.parentElement!.className]));
+    const wrong: string[] = [];
+    for (const [i, now] of look().entries()) if (now !== was[i] && await differ(now, was[i]!)) wrong.push(all[i]!.getAttribute("aria-label") ?? all[i]!.parentElement!.className);
+    return wrong;
   });
 }
 const agent = (page: Page, change: "land" | "wait" | "move") => page.evaluate((change) => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) =>
   change === "wait" ? { coming: [...s.coming, { id: "new", who: s.people[1]!, text: "Kick: swap", track: s.tracks[0]!.id, bar: 3 }] }
     : { coming: [], tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: change === "land" ? t.placed.slice(1) : t.placed.map((p) => ({ ...p, from: p.from + 4 })) })) }), change);
 
-test("no picture is out of date after a change while paused, whatever changed", async (t) => {
+test("no picture is out of date after a change while paused, whatever changed", { concurrency: 3 }, async (t) => {
   await Promise.all(["view=Song&examples&open=bass", "view=Song&examples&state=live&open=bass", "view=Clips&state=live&tab=notes", "view=Clips&tab=automation", "view=Sound&tab=fills", "view=Song&state=sevens&examples"].map((ask) => t.test(ask, async () => {
     const { page, faults } = await gallery.open(ask), song = ask.includes("Song"), ruler = page.locator(".ruler-strip");
     await page.keyboard.press("Space");
