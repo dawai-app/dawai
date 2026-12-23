@@ -1020,6 +1020,63 @@ fn an_edit_is_heard_if_its_undo_has_to_wait_for_room() {
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
+/// The clip is where the undo puts it, so nothing seems to be in the way yet. But older changes take it away and bring it
+/// back later, and another clip is there in between.
+#[test]
+fn an_edit_is_heard_if_older_ones_are_still_to_take_the_room() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let (clip, other) = (t.line(), t.another_clip(33));
+    let to = |clip, bar: i64| Step::set(clip, "at", time((bar - 1) * BAR));
+    t.agents(vec![to(clip, 17)], person());
+    // The level is only so that nobody finds these silent, and they wait for their bars.
+    let and = |step, level: f64| vec![step, Step::set(t.level, "set.level", level)];
+    let steps = [
+        (and(to(clip, 25), -1.0), 2),
+        (and(to(other, 17), -2.0), 3),
+        (
+            vec![
+                to(other, 33),
+                to(clip, 17),
+                Step::set(t.level, "set.level", 0.0),
+            ],
+            9,
+        ),
+        (and(to(clip, 41), -3.0), 7),
+    ];
+    let [away, takes, swap, edit] =
+        steps.map(|(steps, bar)| t.agents(steps, agent(When::AtBar(bar))));
+    let undo = t.stage.undo(edit, agent(When::AtBar(5))).unwrap().number;
+    let all = [away, takes, swap, edit, undo].map(|number| (number, false, false));
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(6 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()), "it's heard");
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// The second move is a line too many until its undo lands: nobody hears it. That's chosen on purpose. To know it, the
+/// whole list would have to be worked out again and again, and this is rare.
+#[test]
+fn a_clip_moved_and_undone_twice_is_listed_until_the_second_undo_lands() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let clip = t.line();
+    let mut twice = [33, 41].map(|bar: i64| {
+        let steps = vec![Step::set(clip, "at", time((bar - 1) * BAR))];
+        let edit = t.agents(steps, agent(When::AtBar(5)));
+        let undo = t.stage.undo(edit, agent(When::AtBar(4))).unwrap().number;
+        [(edit, true, true), (undo, false, true)]
+    });
+    let [first, second] = twice;
+    twice[1][0] = (second[0].0, false, false);
+    twice[1][1] = (second[1].0, false, false);
+    assert_eq!(hears(&t), twice.concat());
+    t.stage.play_to(3 * SAMPLES + 100);
+    let left = [first[0], second[0]];
+    assert_eq!(hears(&t), left);
+}
+
 /// Part of the group has landed, and another clip has taken the place it left, until bar 9.
 #[test]
 fn the_rest_of_a_group_is_heard_if_its_undo_has_to_wait_for_room() {

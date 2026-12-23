@@ -431,10 +431,35 @@ impl Landing {
         after
     }
 
-    /// Whether a rule could refuse this undo now, with those of `with` that are pending: it would change more than
-    /// numbers and names. Then something else may hold it back. If it can't be tried yet, that's for
-    /// [`Landing::comes_after`] to say.
+    /// Whether an older one that isn't in `but` is still to change something a rule could refuse this one for.
+    fn is_still_changed_before(&self, number: u64, but: &BTreeSet<u64>) -> bool {
+        let (mut spots, mut ids, mut whole) = (HashSet::new(), HashSet::new(), HashSet::new());
+        for fact in self.still_to_do(number).filter(|fact| !always_fits(fact)) {
+            ids.insert(fact.id());
+            match fact {
+                Fact::Set { id, field, .. } => drop(spots.insert((*id, *field))),
+                fact => drop(whole.insert(fact.id())),
+            }
+        }
+        if ids.is_empty() {
+            return false;
+        }
+        let is_the_same = |fact: &Fact| match fact {
+            Fact::Set { id, field, .. } => whole.contains(id) || spots.contains(&(*id, *field)),
+            fact => ids.contains(&fact.id()),
+        };
+        let older = self.pending.range(..number).map(|(older, _)| *older);
+        let mut others = older.filter(|older| !but.contains(older));
+        others.any(|older| self.still_to_do(older).any(is_the_same))
+    }
+
+    /// Whether a rule could refuse this undo, now or by the time it's due, together with those of `with` that are
+    /// pending: it would change more than numbers and names, or an older one is still to change the same things. Then
+    /// something else may hold it back. If it can't be tried yet, that's for [`Landing::comes_after`] to say.
     pub fn could_be_refused(&self, number: u64, with: &BTreeSet<u64>) -> bool {
+        if self.is_still_changed_before(number, with) {
+            return true;
+        }
         let pending = with.iter().copied();
         let set = pending.filter(|n| self.pending.contains_key(n));
         let set = set.chain([number]).collect();
