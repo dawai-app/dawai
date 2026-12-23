@@ -1,6 +1,6 @@
 use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides, full_name};
+use crate::sentence::{Before, Sides, full_name, short};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -496,6 +496,13 @@ impl Records {
         self.edit_if(steps, rules::check)
     }
 
+    /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
+    /// edit that isn't whole yet: its later steps can be about what the first ones make.
+    pub fn with(mut self, steps: Vec<Step>) -> Result<Records, Refusal> {
+        self.edit_if(steps, |_, _| Ok(()))?;
+        Ok(self)
+    }
+
     pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
         let work = |draft: &mut Draft| {
             let mut made = HashSet::new();
@@ -567,11 +574,13 @@ impl Records {
         let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
         let track = on.filter(|id| id.kind() == Kind::Track);
         let track = track.and_then(|track| get(track)?.get("name")?.text());
+        // Nobody has looked at how long they are.
+        let (name, track) = (short(name), track.map(short));
         match (id.kind(), track) {
             (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
             (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
             (Kind::Node, None) if on.is_none() => None,
-            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            (Kind::Node | Kind::Track, None) => Some(name),
             _ => None,
         }
     }
