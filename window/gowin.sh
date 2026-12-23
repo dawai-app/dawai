@@ -6,4 +6,6 @@ w) t gallery/window.test.ts;;
 b) t gallery/pretend.test.ts;;
 s) t gallery/states.test.ts;;
 g) t gallery/gallery.test.ts gallery/notes.test.ts;;
+c) t gallery/connect.test.ts;;
+v) t gallery/views.test.ts;;
 esac
