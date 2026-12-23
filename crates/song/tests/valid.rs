@@ -738,6 +738,32 @@ fn an_undo_that_wouldnt_fit_says_whose_change_is_in_the_way() {
     let causes: Vec<_> = refusal.causes.iter().map(|c| (c.id, c.change)).collect();
     assert_eq!(causes, [("a60".parse().ok(), Some(bobs))], "{refusal}");
 
+    // Anna took a cable away, and Bob turned another back to where it had gone. She turned that one
+    // again since. Her undo puts back both, and only Bob's end makes it a loop.
+    does(
+        &mut song,
+        &[
+            "n70 in=t30 is=wobbler name=A on=yes",
+            "n71 in=t30 is=wobbler name=B on=yes",
+            "n72 in=t30 is=wobbler name=C on=yes",
+            "w73 from=n70 to=n71 into=sound",
+            "w74 from=n71 to=n72 into=sound",
+        ],
+    );
+    let gone = song.edit_group(
+        "wires",
+        vec![Step::Remove("w73".parse().unwrap())],
+        by("anna"),
+    );
+    let gone = gone.unwrap().unwrap();
+    let bobs = someone(&mut song, &["w74 to=n70"]);
+    let turned = [set("w74", "from", "n70"), set("w74", "to", "n72")].to_vec();
+    song.edit_group("wires", turned, by("anna")).unwrap();
+    let refusal = song.undo(gone, by("anna")).unwrap_err();
+    assert_eq!(refusal.why, Why::Loop);
+    let causes: Vec<_> = refusal.causes.iter().map(|c| (c.id, c.change)).collect();
+    assert_eq!(causes, [("w74".parse().ok(), Some(bobs))], "{refusal}");
+
     // And for what's no longer a slice: Bob made it a line of a list.
     does(&mut song, &["n64 set.reel=i61", "-i66"]);
     let first = does(&mut song, &["n64 set.reel=a60"]);

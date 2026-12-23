@@ -70,6 +70,7 @@ fn basic() -> Vec<NodeInfo> {
                 ),
                 Setting {
                     fast: true,
+                    amount_written: Written::new(|x| format!("{x:+} %")),
                     ..setting("depth", number(0.0, 100.0), 20.0, steps)
                 },
                 setting("shape", Hold::Choice(&["round", "square"]), "round", None),

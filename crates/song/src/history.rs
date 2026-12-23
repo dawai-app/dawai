@@ -89,7 +89,7 @@ impl History {
             .iter()
             .map(|field| (Some(*field), trace.field(*field)));
         let mut newest: Option<(Option<Field>, u64)> = None;
-        let mut made = 0;
+        let (mut made, mut by_itself) = (0, false);
         for (field, place) in [(None, Some(trace.there))].into_iter().chain(set) {
             let (mut place, mut put_back) = (place.unwrap_or_default(), false);
             while let Some(link) = self.link(place) {
@@ -113,14 +113,18 @@ impl History {
                 }
                 // A field that nobody has set is as it was made. Bringing the whole thing back doesn't
                 // count as putting back its fields.
-                Some(_) if put_back && place.change.max(made) < oldest => return None,
+                Some(_) if put_back && place.change.max(made) < oldest => {
+                    by_itself = true;
+                    continue;
+                }
                 Some(_) => {}
             }
             if place.change > newest.map_or(0, |(_, change)| change) {
                 newest = Some((field, place.change));
             }
         }
-        newest
+        // If the undo puts a field back, what's older isn't to blame. What came after it still is.
+        newest.filter(|(_, change)| !by_itself || *change > oldest)
     }
 
     pub fn last_changed(&self, id: Id, field: Field) -> u64 {
