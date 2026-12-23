@@ -1481,11 +1481,11 @@ fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_move
     desk.does(kick());
     desk.does(json!([
         {"add": "macro", "name": "Bite"},
-        {"connect": "bite", "to": "drums/body.decay", "by": "x2"},
+        {"connect": "bite", "to": "drums/body.tail", "by": "x2"},
         {"connect": "bite", "to": "bass/filter.cutoff", "by": "+12 st"}
     ]));
     let says = desk.does(json!([{"swap": "drums", "is": "noise"}]));
-    let lost = ". Bite no longer moves Drums/Body.decay";
+    let lost = ". Bite no longer moves Drums/Body.tail";
     assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
     let line = "Bass/Compressor has no trigger now, so it follows its own sound";
     assert!(says.lines().any(|one| one == line), "{says}");
