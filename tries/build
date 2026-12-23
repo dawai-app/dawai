@@ -2,10 +2,11 @@
 # Makes dawai.tar.gz, the one file a fresh agent gets: the program, `start` and `dawai-tools`.
 #   build <commit>             compiles that commit. It needs one of the Mac's places for heavy builds
 #   build <commit> <program>   packs a program somebody built from that commit for Linux, and compiles nothing
+# With MADE=<log>, an earlier agent's calls go in too, for a try with its song: `start test-made`. They're checked first.
 # The commit has to be in main, unless ANY_COMMIT=1 is set, for a rehearsal.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-[ $# = 1 ] || [ $# = 2 ] || { sed -n '2,5p' "$0"; exit 2; }
+[ $# = 1 ] || [ $# = 2 ] || { sed -n '2,6p' "$0"; exit 2; }
 [ $# = 1 ] || program="$(realpath "$2")"
 cd "$here/.."
 git fetch -q origin
@@ -28,9 +29,28 @@ as_built="$(size "$new/files/dawai")"
 strip "$new/files/dawai" 2>/dev/null || echo "It couldn't be stripped, so it's packed as it is." >&2
 cp "$here/start" "$here/dawai-tools" "$new/files/"
 chmod 755 "$new/files/"*
+names=(dawai dawai-tools start)
+if [ -n "${MADE:-}" ]; then
+  python3 -I - "$here/replay" "$MADE" > "$new/files/made" <<'END'
+import json, re, sys
+source = open(sys.argv[1]).read().rsplit("\n\nif len(sys.argv)", 1)[0]
+replay = {"__name__": "replay"}
+exec(compile(source, "replay", "exec"), replay)
+text = replay["read"](sys.argv[2])
+if not replay["as_copy"](text) or re.search(replay["NEVER"], text):
+    sys.exit("Not packed: it isn't a log, or there's something like an address or a key in it.")
+for line in text.rstrip("\n").split("\n"):
+    was = json.loads(line)
+    if set(was) != {"tool", "fields", "code", "said", "line"} or was["tool"] not in ("look", "find", "edit", "undo"):
+        sys.exit("Not packed: there's a call in it that isn't one of dawai's.")
+    print(json.dumps(was, ensure_ascii=False))
+END
+  chmod 644 "$new/files/made"
+  names+=(made)
+fi
 to="${OUT:-$PWD/target/tries/$from}"
 mkdir -p "$to"
-tar -czf "$to/dawai.tar.gz" --owner=0 --group=0 -C "$new/files" dawai dawai-tools start
+tar -czf "$to/dawai.tar.gz" --owner=0 --group=0 -C "$new/files" "${names[@]}"
 echo "dawai $from, for $(uname -m): $as_built bytes as built, $(size "$new/files/dawai") stripped, $(size "$to/dawai.tar.gz") packed"
 (cd "$to" && sha256sum dawai.tar.gz)
 echo "$to/dawai.tar.gz"

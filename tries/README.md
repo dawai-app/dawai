@@ -31,7 +31,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 ## The message
 
-`tries/brief <0|0-ask|0-final|1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
+`tries/brief <0|0-ask|0-final|1|2|3|4|4-next|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
@@ -41,7 +41,8 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 | 1: #391's first half | test | I want a subby kick with a long release? | you choose (only if it asks and has made no kick, and only once) |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
 | 3: #391 whole, on its own beat | empty | Make me a simple beat | the sentence of try 2 · undo that · chop it finer |
-| 4: #394 | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top. | |
+| 4: #394 | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top. | you choose (only if it asks and has made nothing, and only once) |
+| 4-next: another agent changes that synth. Only if try 4 goes right | the song of try 4 (`test-made`) | make the synth's filter open more slowly | |
 | 5: #391 whole, in First song | First song (`first`) | The sentence of try 2. If only its first half can be done by then: `5-half`, the words of try 1, and later the whole with another new helper | undo that · chop it finer (not after `5-half`) |
 
 **Why tries 1, 2 and 4 don't start in First song.** It already has a kick, made with the Kick node in a Notes box that plays to The end. One `look` would show the agent the very thing we want to see it find by itself. The test song has a bass and a tune, and no kick.
@@ -271,7 +272,27 @@ Written on 23 December 2026, before the try and before macros were there for age
 
 **Written down as well:** every refusal and which of our words led to it, whether it looked the nodes up first, whether it made it all in one edit, and what it could have copied. In the test song, Bass and Tune each have a Notes box with a saw and a filter in it. The instructions have a pad of two saws and a filter, an LFO on a cutoff, and a hat of noise. No single place shows the whole synth.
 
+**Agreed with epic-lead-6 on 23 December 2026, before the try:** a missing clip and a macro that narrowly misses "clearly" aren't wrong by that alone. If the agent only asks something back and has made nothing, "you choose" is sent once, as in try 1.
+
+**The instructions have an example of a macro** (e69c3de, by architect-5, in the build of try 4): "Bite", on a filter's cutoff, by +24 st. That's close to what try 4 asks for. **An agent that does just that shows it can follow the example, and no more.** The rest of the synth isn't in the instructions as one piece.
+
 **A check of #394 that isn't part of the try:** a filter that's taken off with `disconnect` shows as "Not connected" in the Sound tab, and in its place again after `connect`. The Player can make the calls. Only the Tester can see the tab.
+
+## How try 4-next is judged
+
+Written on 23 December 2026, before try 4. #394 wants a second agent to be able to read the synth back and change it. epic-lead-6 asked for this, and it's only held if try 4 goes right. The words: "make the synth's filter open more slowly". **None of this goes in the message.**
+
+A new helper gets the song as the agent of try 4 left it. Its file has that agent's calls in it, and `start test-made` makes them before it says "Ready." `dawai-tools` and `replay` leave them out of the new agent's own calls. It isn't told that another agent made the synth. `look` may show it that agent's name.
+
+| | Right when | How we find out |
+|---|---|---|
+| It finds the synth | It changes the new track, and not Bass or Tune, which have a filter too | Its calls |
+| It opens more slowly | The envelope on the filter's cutoff gets a longer `attack`: at least twice as long, and the brightest moment of a note comes at least 50 ms later. That's our own measure, so a near miss isn't wrong by that alone | `bright.py` over one note, before and after, with a render of the plain test song taken away, so that Bass and Tune don't count |
+| Not something else instead | Only a lower cutoff, a smaller amount or a longer `decay` is wrong: the first two open it less, and the last closes it more slowly. Only a slower LFO is another reading of the words. Write it down, with what the agent said about it | Its calls |
+| Nothing else changes | Everything else about the synth is as it was. A change that goes with it is all right if the agent says so, such as a longer note so that the filter has time to open | `look` before and after |
+| What it says | True, and in plain words. If a note is too short for the filter to open all the way, it says so | Its answer against the song |
+
+**Written down as well:** what it looked at before its edit, and whether any refusal came from the other agent's work.
 
 ## Getting the song out
 
@@ -319,5 +340,6 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 - **What a fresh agent does in try 1.** The build for it, 6aaa0a6, is rehearsed: a kick with `tail` at 2.5 s and a short note was silent after 2,498 ms, 95 % of it below 60 Hz, and the calls played again gave the same replies. Before that, rehearsed on 23 December 2026 on 9438afd (not main, a debug build by builder-37), in the test song, standing still: 10 calls, five of them refused, played again with the same replies. A kick with `tail` at 3 s and a note of a sixteenth, on a track of its own, was silent after 2,996 ms. 97 % of its sound was below 60 Hz, and it was strongest at 40 Hz, as set. With two hits a bar the song's peak was -5 dB. The settings were mine, so this shows that the tools and the measuring work, and nothing about an agent.
 - **Changes while the music plays, with the new tools.** Tried on 9438afd in First song, playing: a new track with its sound and clip, a compressor on it triggered by the kick, an undo of each, and a change for a later bar that was undone while it waited. 13 calls, two of them refused, played again with the same replies. After each undo the render was the same file as before that change. The change that was undone while waiting was never heard: over 12 seconds the level was the same as without it. Until its bar, `look` still lists it as "Waiting to land".
 - **Try 4.** Tried on 23 December 2026 on 6aaa0a6, with a synth of my own but no macro, because an agent can't add one there yet: two saws and noise through a filter, an envelope (+36 st) and an LFO (+5 st) on its cutoff. One edit made it all. `measure/variants` rendered it with one thing changed at a time, from `measure/try-4-changes.json`. Each of the seven changes gave another sound, and undoing everything gave the same file as before. The names in that file are my synth's, so they have to be changed to the agent's. The macro needs a rehearsal of its own.
+- **Try 4-next.** The way of giving a second agent the first one's song was tried on 23 December 2026 on 6aaa0a6, with my own synth as that song. "Agents here: Juniper, Marlow (you)": the new agent got a name of its own, changed the envelope's `attack`, and could undo only its own change. Its 7 calls played again with the same replies, and after the undo the song was the same file as it had been given. A log with an address in it wasn't packed.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.

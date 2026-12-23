@@ -11,6 +11,7 @@ HERE = PROGRAM.with_name(".state")
 LOG, KEY, SAYS, DONE = HERE / "log", HERE / "data/agents-key", HERE / "says", HERE / "copied"
 PART = 8000  # characters
 PLAYS = HERE / "plays"  # there if the song plays. Then each call moves it on by the same amount, so that a replay gets the same bars
+MADE = PROGRAM.with_name("made")  # what an earlier agent did, for a song that ends in "-made"
 BEGINS, STEP = 960_000, 96_000  # samples: 20 seconds, and 2
 
 
@@ -18,7 +19,7 @@ class NoAnswer(Exception): pass
 
 
 def start(song="test"):
-    songs = {"test": ["--test-song", "1"], "new": [], "first": ["--first-song"], "first-playing": ["--first-song"]}
+    songs = {"test": ["--test-song", "1"], "new": [], "first": ["--first-song"], "first-playing": ["--first-song"], "test-made": ["--test-song", "1"]}
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
     (HERE / "data").mkdir(parents=True)
@@ -33,11 +34,23 @@ def start(song="test"):
             if why := json.loads(SAYS.read_text().splitlines()[0]).get("no_agents"):
                 raise NoAnswer(f"dawai has no place for agents: {why}")
             connect()
+            if song.endswith("-made"):
+                made()
             if song.endswith("-playing"):
                 goes_on(BEGINS, {"do": "play"})
                 PLAYS.touch()
             return "Ready.", 0
     raise NoAnswer("dawai didn't start. " + (HERE / "wrong").read_text()[:500])
+
+
+def made():
+    """Makes an earlier agent's calls, so that its song is there. They aren't the new agent's, so they don't stay in the log."""
+    for line in MADE.read_text().splitlines():
+        was = json.loads(line)
+        said, code = call(was["tool"], json.dumps(was["fields"]))
+        if (code, short(lasting(said))) != (was["code"], was["said"]):
+            raise NoAnswer("The song from before didn't come out the same.")
+    LOG.unlink()
 
 
 def ask(what):
