@@ -1,7 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, VERSION};
+use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -176,9 +176,12 @@ pub fn playback(now: &Playback) -> Json {
     })
 }
 
-/// Nothing saves the song yet (#60).
-pub fn saving() -> Json {
-    json!({"saving": "never"})
+pub fn saving(now: &Saving) -> Json {
+    match now {
+        Saving::Never => json!({"saving": "never"}),
+        Saving::Yes => json!({"saving": "yes"}),
+        Saving::Failing(why) => json!({"saving": "failing", "why": why}),
+    }
 }
 
 pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
@@ -643,6 +646,15 @@ mod tests {
                 }),
             ),
             (
+                "dawai-saving",
+                now(Now {
+                    saving: saving(&Saving::Failing(
+                        "The disk is full. Make room, and dawai saves again by itself.".into(),
+                    )),
+                    ..Now::default()
+                }),
+            ),
+            (
                 "dawai-playback",
                 now(Now {
                     playback: playback(&place),
@@ -784,7 +796,7 @@ mod tests {
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
         let source = include_str!("messages.rs");
-        let elsewhere = ["dawai-nodes", "dawai-saving"];
+        let elsewhere = ["dawai-nodes"];
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");

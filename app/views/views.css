@@ -14,11 +14,12 @@
 .facts-panel dt { color: var(--dim); }
 .facts-panel dd { margin: 0; }
 .topbar .not-saved { color: var(--ink); }
+.topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
 .connect { position: relative; flex: none; display: flex; }
 .connect .words { position: absolute; visibility: hidden; white-space: nowrap; }
 .steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.steps:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
+.popover .says:focus-visible, .steps:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
 .steps li > * { margin: 0 0 8px; }
@@ -178,7 +179,7 @@
 .source canvas { height: 24px; }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; gap: 14px; }
-.out { position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
+.out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .sound-row > .row-nodes { flex: 1; min-width: max-content; }
 /* From the macros, across the window, behind every box. */
 .sound .cables { position: fixed; }
