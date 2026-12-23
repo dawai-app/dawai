@@ -19,13 +19,24 @@
 //! # Ok::<(), measure::UnusableRate>(())
 //! ```
 
+mod spectrum;
+mod tone;
+
 use ebur128::{EbuR128, Mode};
 use std::fmt;
+pub use tone::BANDS;
+use tone::Tone;
 
 /// A sound that never gets above this is silent: −60 dB.
 const SILENT: f32 = 0.001;
 
 /// What was measured about one stereo sound. 0 dB is full scale, the loudest a sound file can hold.
+///
+/// Turning a sound up or down changes none of balance, brightness and width. They're measured over
+/// the whole sound, with its energy added up over time, so its loud moments count for more.
+/// Balance and brightness look at it through windows of about 170 ms. A sound shorter than one
+/// window is measured too, as if in silence, but the shorter it is the more its frequencies blur:
+/// a very short low note spreads into the bands around it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Numbers {
     /// How loud it is to the ear over its whole length, in LUFS: the standard, ITU-R BS.1770.
@@ -41,6 +52,20 @@ pub struct Numbers {
     pub over: u64,
     /// It never gets above −60 dB, by the same peak as above.
     pub silent: bool,
+    /// How much of the sound is in each of the six [`BANDS`], from low to high: 20–60, 60–250,
+    /// 250–500, 500–2,000, 2,000–6,000 and above 6,000 Hz. Each is in dB against the whole sound,
+    /// so 0 is all of it and −3 is half. The six add up to the whole, except for what's below 20 Hz.
+    /// None when it's silent, or there's nothing at all in that band, such as above half the sample
+    /// rate.
+    pub balance: [Option<f64>; 6],
+    /// The middle of its energy, in Hz: the average of its frequencies, each counted by how much
+    /// energy it has, leaving out what's below 20 Hz. A single tone's is its own frequency, and two
+    /// equally strong tones' is half way between. None when it's silent.
+    pub brightness: Option<f64>,
+    /// The share of its energy that differs between left and right, in percent. 0 is mono, the same
+    /// on both sides. 50 is one side only, or two sides with nothing to do with each other. 100 is
+    /// left and right exactly opposite. None when it's silent.
+    pub width: Option<f64>,
     /// Some value was infinite or not a number. Each was measured as 0, so the rest still counts.
     pub not_a_number: bool,
 }
@@ -48,6 +73,7 @@ pub struct Numbers {
 /// Measures one stereo sound, handed over in pieces. Their lengths never change the answer.
 pub struct Meter {
     standard: EbuR128,
+    tone: Tone,
     over: u64,
     not_a_number: bool,
 }
@@ -63,6 +89,7 @@ impl Meter {
             .expect("it takes two sides at any rate allowed above");
         Ok(Meter {
             standard,
+            tone: Tone::new(rate),
             over: 0,
             not_a_number: false,
         })
@@ -79,6 +106,7 @@ impl Meter {
                 self.over += clean.iter().any(|v| v.abs() > 1.0) as u64;
             }
             self.measure(clean);
+            self.tone.add(clean);
         }
     }
 
@@ -93,11 +121,15 @@ impl Meter {
         let peak = side(0).and_then(|left| Ok(left.max(side(1)?)));
         let peak = peak.expect("the meter was made to measure the peak of two sides");
         let silent = peak as f32 <= SILENT;
+        let tone = (!silent).then(|| self.tone.finish());
         Numbers {
             loudness: (!silent && loudness.is_finite()).then_some(loudness),
             peak: (peak > 0.0).then(|| 20.0 * peak.log10()),
             over: self.over,
             silent,
+            balance: tone.as_ref().map_or([None; 6], |tone| tone.balance),
+            brightness: tone.as_ref().and_then(|tone| tone.brightness),
+            width: tone.as_ref().and_then(|tone| tone.width),
             not_a_number: self.not_a_number,
         }
     }

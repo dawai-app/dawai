@@ -1,0 +1,73 @@
+//! How much of a stretch of sound is at each frequency.
+
+use rustfft::{Fft, FftPlanner, num_complex::Complex};
+use std::{f64::consts::TAU, sync::Arc};
+
+/// Looks at one window of stereo sound at a time.
+pub(crate) struct Spectrum {
+    fft: Arc<dyn Fft<f64>>,
+    /// The fade in and out over each window, so that its ends don't count as sound of their own.
+    fade: Vec<f64>,
+    values: Vec<Complex<f64>>,
+    scratch: Vec<Complex<f64>>,
+    energy: Vec<f64>,
+}
+
+impl Spectrum {
+    /// `length` is samples in a window. It's even.
+    pub(crate) fn new(length: usize) -> Spectrum {
+        let fft = FftPlanner::new().plan_fft_forward(length);
+        let fade = (0..length)
+            .map(|i| 0.5 - 0.5 * (TAU * i as f64 / length as f64).cos())
+            .collect();
+        Spectrum {
+            values: vec![Complex::default(); length],
+            scratch: vec![Complex::default(); fft.get_inplace_scratch_len()],
+            energy: vec![0.0; length / 2 + 1],
+            fft,
+            fade,
+        }
+    }
+
+    /// The energy at each frequency in one window, the two sides added up: item `i` is at `i` times
+    /// the sample rate over the window's length. The scale means nothing: only compare them.
+    pub(crate) fn of(&mut self, window: &[[f32; 2]]) -> &[f64] {
+        assert_eq!(window.len(), self.fade.len());
+        self.energy.fill(0.0);
+        // One side at a time: both at once would be quicker, but then swapping them would change
+        // the last digits.
+        for side in 0..2 {
+            for ((value, sample), fade) in self.values.iter_mut().zip(window).zip(&self.fade) {
+                *value = Complex::new(sample[side] as f64 * fade, 0.0);
+            }
+            self.fft
+                .process_with_scratch(&mut self.values, &mut self.scratch);
+            // Half of them, since the rest mirror these.
+            for (energy, value) in self.energy.iter_mut().zip(&self.values) {
+                *energy += value.norm_sqr();
+            }
+        }
+        // All but the first and last stand for their mirror image too.
+        let last = self.energy.len() - 1;
+        self.energy[1..last].iter_mut().for_each(|e| *e *= 2.0);
+        &self.energy
+    }
+}
+
+/// Below this, in Hz, nothing is heard as a sound.
+pub(crate) const LOWEST: f64 = 20.0;
+
+/// The middle of the energy, in Hz: the average frequency, each counted by its energy, from
+/// [`LOWEST`] up. `energy` is what [`Spectrum::of`] gave, for one window or several added up, and
+/// `apart` is the Hz from each item to the next. None when there's nothing from there up.
+pub(crate) fn brightness(energy: &[f64], apart: f64) -> Option<f64> {
+    let (mut heard, mut middle) = (0.0, 0.0);
+    for (i, &energy) in energy.iter().enumerate() {
+        let hz = i as f64 * apart;
+        if hz >= LOWEST {
+            heard += energy;
+            middle += energy * hz;
+        }
+    }
+    (heard > 0.0).then(|| middle / heard)
+}
