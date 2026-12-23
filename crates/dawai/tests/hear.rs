@@ -340,14 +340,20 @@ fn a_note_without_a_recording_says_so() {
     let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
     assert!(line(&said, "Kit").starts_with("Kit: silent, and it isn't clear why."));
     assert!(said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n"));
-    // Its box is asked first, and then whether that box and the recordings have any notes in common.
+    // Its box is asked first: there's a recording for this one, and the box doesn't play it.
+    let steps = json!({"steps": [{"set": {"kit/hits.lowest": "D3"}}]});
+    desk.with_call(steps, edit).unwrap();
+    let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
+    let outside = "Kit: silent. Kit/Hits only plays D3 to G9, not C2";
+    assert_eq!(line(&said, "Kit"), outside);
+    // And if that box and the recordings have no notes in common, it says both.
     let steps = json!({"steps": [{"set": {"kit/hits.lowest": "C4", "kit/hits.highest": "C5"}}]});
     desk.with_call(steps, edit).unwrap();
     let said = desk.hears(json!({"what": ["kit"], "note": "E2 1"}));
     let outside = "Kit: silent. Kit/Hits only plays C4 to C5, not E2";
     assert_eq!(line(&said, "Kit"), outside);
     let said = desk.hears(json!({"what": ["kit"], "note": "C4 1"}));
-    let apart = "Kit: silent. Kit/Pads only has recordings for C2 and D3 to E3, which its Notes box doesn't play";
+    let apart = "Kit: silent. Kit/Pads only has recordings for C2 and D3 to E3, and Kit/Hits only plays C4 to C5";
     assert_eq!(line(&said, "Kit"), apart);
 }
 

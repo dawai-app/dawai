@@ -10,6 +10,8 @@ pub struct Recordings {
     all: Vec<(i64, i64)>,
     /// The same, before the boxes around it keep any note from it.
     without_boxes: Vec<(i64, i64)>,
+    /// The Notes box it's in and what that plays, if there's one sampler.
+    in_box: Option<(String, (i64, i64))>,
     /// How the song's key spells a note.
     spelled: NoteNames,
 }
@@ -41,7 +43,7 @@ impl Recordings {
                     let recording = list.values.iter().find(|value| is_recording(value))?;
                     Some((list.id, recording.id))
                 })?;
-                samplers.push(node);
+                samplers.push((node, holder, (low, high)));
                 for line in entries(records, node, list) {
                     let is_there = records.value(line, &format!("set.{recording}"));
                     if is_there.as_ref().and_then(Value::id).is_none() {
@@ -64,14 +66,21 @@ impl Recordings {
         }
         let name = match samplers[..] {
             [] => return None,
-            [one] => names.name(one),
+            [(one, ..)] => names.name(one),
             _ => names.name(track),
+        };
+        let in_box = match samplers[..] {
+            [(_, holder, (low, high))] if holder != track && low <= high => {
+                Some((names.name(holder), (low, high)))
+            }
+            _ => None,
         };
         let spelled = names.notes;
         Some(Recordings {
             name,
             all,
             without_boxes,
+            in_box,
             spelled,
         })
     }
@@ -105,8 +114,12 @@ impl Recordings {
         }
         if self.all.is_empty() {
             let some = ranges(&self.without_boxes);
+            let plays = match &self.in_box {
+                Some((notes, range)) => format!("and {notes} only plays {}", ranges(&[*range])),
+                None => "which none of its Notes boxes plays".into(),
+            };
             return Some(format!(
-                "silent. {name} only has recordings for {some}, which its Notes box doesn't play"
+                "silent. {name} only has recordings for {some}, {plays}"
             ));
         }
         let some = ranges(&self.all);
