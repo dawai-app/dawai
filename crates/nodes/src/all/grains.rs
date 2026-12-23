@@ -146,3 +146,21 @@ fn plays_at_the_pitch_of_the_note() {
         assert_near(grains.note(key, 4.0).play(0.4).hz(0.0, 0.4) / hz, 1.0);
     }
 }
+
+#[test]
+fn what_is_too_high_to_play_is_taken_out() {
+    // An octave up, 15,000 Hz would be 30,000, and would come back as a wrong note.
+    let high = Audio {
+        rate: 48_000.0,
+        root: 57.0,
+        beats: None,
+        loops: None,
+        sound: (0..48_000)
+            .map(|i| [(i as f32 * 0.3125 * TAU).sin(); 2])
+            .collect(),
+    };
+    let grains = Try::node("grains").recording(high).set("level", 0.0);
+    let loud = |key| grains.note(key, 4.0).play(1.0).loud(0.0, 1.0);
+    assert!(loud(57.0) > 0.4, "{}", loud(57.0));
+    assert!(loud(69.0) < 0.05, "{}", loud(69.0));
+}
