@@ -16,6 +16,7 @@ export * from "./controls/basic.tsx";
 export * from "./controls/dials.tsx";
 export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";
+export * from "./controls/people.tsx";
 export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./keys.ts";

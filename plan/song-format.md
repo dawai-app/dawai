@@ -34,7 +34,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | **row** | r | name, order. A row of the Clips grid |
 | **clip** | c | in (track), name, loop (how long before it repeats), from (how far into the loop it starts), and one place: **row**, or **at** and **for** on the timeline. A grid clip can also have top and bottom, a signature for display only |
 | **note** | x | in (clip), at, pitch (0–127), len, vel (1–127) |
-| **node** | n | in (song, track or a Notes box), is (which node), name, on, x, y, and its settings under `set` |
+| **node** | n | in (song, track or a Notes box), is (which node), own (only on a track's own four), name, on, x, y, and its settings under `set` |
 | **entry** | i | in (node or sample), list, order, and its values under `set`. One line of a setting that's a list, such as a drum row or a sampler's sample. A sample has one list, `slices`. A slice has no `order`: its `at` decides |
 | **cable** | w | from (node or track), tap, to (node or track), into (an input or a setting), amount |
 | **curve** | v | in (a clip, or nothing for the arrangement), node, setting |
@@ -52,7 +52,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 ## Tracks and patches
 
-- **Every track has four nodes of its own,** made with it and only removed with it: `in` (sound arriving from other tracks), `mute`, `level` (with pan) and `out`. Instruments and effects go between `in` and `mute`. Something that has to come last, such as the final limiter, goes between `level` and `out`. `main` can't be removed. A new song names it "Master", and gives it a limiter after its level, with a push of 0 and a ceiling of -1 dB. That makes everything 3 ms later, live playing too. Anyone can take the limiter out.
+- **Every track has four nodes of its own,** made with it and only removed with it: `in` (sound arriving from other tracks), `mute`, `level` (with pan) and `out`. Instruments and effects go between `in` and `mute`. Something that has to come last, such as the final limiter, goes between `level` and `out`. They have `own` set, because a track can have a second `level` or `mute`. That never changes, and they can't go to another track, be switched off or be made into another node. There's only ever one `in` and one `out`. `main` can't be removed. A new song names it "Master", and gives it a limiter after its level, with a push of 0 and a ceiling of -1 dB. That makes everything 3 ms later, live playing too. Anyone can take the limiter out.
 - **Sound cables have no amount.** Loudness is always a node, so it can always be automated. A control's cable has a fixed amount: to change how far it moves things while playing, move the control's own `depth`. That changes everything it's connected to. To change just one, give that one a control of its own: two LFOs with the same settings stay together, because both follow the beat. If `cycle` was changed while playing, they line up again the next time playback starts or jumps. A send is a small `feed` node with a level, cabled to another track.
 - **A cable from a track says where it leaves:** `raw` (before mute), `before` (after mute, before level) or `after` (at `out`). A trigger uses `raw` unless told otherwise, so a muted kick still ducks the bass. Everything else uses `after`.
 - A new track is cabled to `main`. One that goes nowhere is allowed: it's silent, and can still be a trigger.
@@ -74,17 +74,21 @@ The same rules check edits, undo, opened files and the copy that's sounding:
 - A clip has no two notes with the same start and pitch. A curve has no two points at one time. So a note or a point can be named by where it is.
 - One curve for each setting in each clip, and one in the arrangement. A clip's curves only move settings on its own track.
 - No loops, through sound, triggers and controls together. The message gives the path: `Energy > Dirt > Energy`. A box giving its notes to what's inside doesn't count.
+- **In a loop, a Notes box counts as one thing.** Whatever comes from outside to the box, its settings or anything inside arrives at the box, and whatever leaves from inside leaves from the box. So a control inside can't move its own box's settings, or go out through a macro and back in. Cables between two nodes inside are followed as usual.
+- **Sound goes into a sound input, a trigger, a track or a box's `out`, and a control doesn't.** A control moves a setting. A sound or a track can only move a setting marked `fast`. Only what's directly in a box can go into its `out`.
+- A key's mode is major, minor, dorian, phrygian, lydian, mixolydian or locrian. Its note keeps its spelling, so `Bb` stays `Bb`.
+- A sample's loop ends after it starts, and by the end of the sample.
 - A cable from inside a Notes box can move something outside: it follows the newest note. Sound leaves only through the box. Nodes marked "once" can't go inside.
 - A sample can't be removed while something uses it. The message says what.
 
-Some things are allowed but reported, such as notes beyond the end of a clip's loop.
+Some things are allowed but reported: notes beyond the end of a clip's loop, points beyond it on a clip's curve, and a track that goes nowhere.
 
 ## One kind of change
 
 A change is a list of small facts: this field was X and is now Y, this record was made, this one was removed. It's all or nothing. Each has:
 
 - a number that's never reused, and who made it, by a permanent id. If a player made it, which player, and "who" is whoever started that player
-- the date, the bar, one line saying what it did, and the agent's own title if it gave one
+- the date, the bar, its words, which are a title and a line for each thing changed, and the agent's own title if it gave one
 - the group it belongs to and its place in it, if any, and the change it undoes, if it's an undo
 
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
