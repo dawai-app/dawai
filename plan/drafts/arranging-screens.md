@@ -2,8 +2,8 @@
 
 **DRAFT.** Checked on 23 December 2026 against main at `fb25d92`: look.md, core.md, song-format.md, tools.md, app/look and app/views. By designer-1, for epic #3.
 
-- **Not drawn yet:** the last section lists the mock-ups still to make. Until then sizes and behaviour are untried.
-- **Waiting for a yes:** the chief designer on the [list at the end](#for-the-chief-designer), and architect-2 on the parts marked (A).
+- **Drawn so far:** the timeline and its clips. The last section says how to open it, and what's still to draw. The rest is untried.
+- **Waiting for a yes:** architect-2 on the parts marked (A). The chief designer has answered the [list at the end](#for-the-chief-designer).
 
 ## What changed because of main
 
@@ -43,9 +43,9 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 - Click selects. Double-click or Enter opens the track at that clip. Double-click on an empty lane makes a one-bar clip.
 - **Move:** drag, also to another track, or Option+arrows. If the clip's automation doesn't fit the new track, it's left out, and the notice says so: "Moved to Lead. Its Filter: Cutoff automation didn't fit and was left out." [Undo]
-- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. Pulled past its loop, the clip repeats, with a notch at each repeat.
+- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. Pulled past its loop, the clip repeats, with a notch at each repeat. When repeats are under 20 px apart, the notches go.
 - **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut.
-- **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, what would go is dimmed.
+- **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, the clip is drawn over them in its resting colour, because it isn't sounding there yet.
 - **Selecting bars:** drag along an empty lane, or click a section's name for its bars on every track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
 - **Clip menu:** Open, Rename, Duplicate, Split, Copy, Copy to Clips, Add player, Delete.
 - **Narrow clips,** under 28 px, show no name. It shows when you point at them.
@@ -58,21 +58,21 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 ## Tempo, signature and key
 
-All three are buttons in the top bar. Each opens a small panel for what's true at the playhead.
+One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all three, for what's true at the playhead. When the window is narrow it shows only the tempo.
 
 - **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and has "Until the next change: Stay / Glide to it".
 - **Signature:** top 1 to 32, bottom 1, 2, 4, 8, 16 or 32. "Notes stay where they are. Only the bar lines move."
 - Both have "Change it from bar 21 on" and "Remove this change", except for the one at the start.
-- **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open its panel, drag it to move it. With no changes the row isn't there.
+- **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
 - A change may leave the bar before it short.
 - While the tempo glides, the top bar shows the tempo now.
-- **Key:** one of 12 notes, and major or minor. An agent may have written something else, such as "D dorian": that's shown as it is (A). "Agents and players go by this. Your notes don't change."
+- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus. The core still has to settle the list (A). "Agents and players go by this. Your notes don't change."
 
 ## Tracks
 
 - **"Add a track"** sits under the last track in Song, and Cmd+T works everywhere. Its name is ready to type, and Sounds opens beside it. Until it has a sound, it says "No sound yet. Add one from Sounds."
-- **Track menu,** from a small button that shows when you point at or focus the header, a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete.
+- **Track menu,** from a small button that shows when you point at or focus the header (its room is always kept), a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete.
 - **Reorder:** drag the name. A line shows where it will go. Option+Up/Down does the same.
 - **Delete** doesn't ask. The notice says what it did, only the parts that are true, with Undo: "Deleted Kick and its 6 clips. Bass and Chords lost their trigger." "Hats now goes nowhere, so it's silent."
 - **Duplicate** copies the clips, sound, sends and trigger. What other tracks send to it, or trigger from it, stays with the original.
@@ -202,21 +202,18 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 
 ## For the chief designer
 
-1. One click selects a clip, double-click or Enter opens the track, a click selects a fill, and only the ruler jumps. The track's name still opens it.
-2. The panel below Clips and Sound 24 px taller, for the velocity strip.
-3. An open track's header the same height as a closed one, so level, Mute and Solo stay. In main they go when it opens.
-4. "Whole song" whenever it's zoomed in, with the Grid menu beside it. "Add a track" under the last track, and a track menu button.
-5. `drawGrid`, the ruler and the position take one number for beats in a bar. They need a list of bar lines.
-6. A row for an agent's change inside an editor. I'll try `Row` first.
-7. The held state and give-back button under a knob, shared with live playing.
-8. Tempo, signature and key as buttons in the top bar.
-9. A clip on the timeline that's waiting to land: a dashed edge.
+Answered on 23 December 2026.
+
+- **Yes, for our builders in app/views:** the clicks in Song, an open track's header keeping its height, "Whole song" with the Grid menu beside it, "Add a track", the track menu button, and a dashed edge on a timeline clip that's waiting to land.
+- **Yes, and the chief designer builds it:** the panel below Clips and Sound at 344 px, bar lines of any length in `drawGrid`, the ruler and the position, the held state and give-back button ([#111](https://github.com/dawai-app/dawai/issues/111)), and one top bar button for tempo, signature and key. We fill its panel.
+- **To show:** `Row` at the top of an editor, for an agent's change.
+- **Shared with instruments:** how a line and its points look, and their keys. Not the control itself.
 
 ## Still to draw
 
 In `app/drafts/arranging/`, with the real controls:
 
-1. **The timeline:** zoomed in, a 7/8 change, a glide, a waiting jump, clips selected, dragged onto others, trimmed, and waiting.
+1. **The timeline: drawn.** In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
 2. **The note editor:** piano roll and step grid, selected notes, velocity, loop length, tool panels, and an agent's waiting and landed changes.
 3. **Automation, recording and fills:** the lane menu, both lines, a held setting, recording, joined and cut fills.
 4. **Tracks and the top bar:** the track menu, adding and deleting, and the tempo, signature and key panels.

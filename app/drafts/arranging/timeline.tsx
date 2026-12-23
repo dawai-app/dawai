@@ -1,0 +1,326 @@
+// Mock-up: the timeline and its clips. Click, drag, trim, split, zoom and scroll all work. It makes no sound.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Actions, ActionsAt, Blank, Button, Drawing, Launch, Level, Mute, Notice, Rename, Solo, colours, drawNotes, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type MenuItem,
+} from "../../look/index.ts";
+import { GRIDS, barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, type Bar, type Clip, type Track } from "./song.ts";
+
+const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
+const EMPTY_BARS = 8, EDGE = 7;
+const near = (n: number) => Math.round(n * 960) / 960;
+
+interface Draft { kind: "move" | "copy" | "start" | "end"; was: Clip[]; now: Clip[] }
+interface Said { text: string; undo?: boolean }
+
+export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
+  beat: () => number; playing: boolean; seek: (beat: number) => void; waitingJump?: Bar; onSeek: (bar?: Bar) => void;
+}) {
+  const first = useMemo(() => (state === "full" ? full() : state === "empty" ? { tracks: [], clips: [] } : { tracks: few, clips: usual }), []);
+  const [tracks, setTracks] = useState<Track[]>(first.tracks), [clips, setClips] = useState<Clip[]>(first.clips);
+  const [picked, pick] = useState<string[]>(state === "drag" || state === "picked" ? ["c12"] : []), [renaming, rename] = useState<string>();
+  const [grid, setGrid] = useState<number | "auto" | "bar" | "off">("auto"), [triplets, setTriplets] = useState(false);
+  const [said, say] = useState<Said>(), [menu, setMenu] = useState<{ at: { x: number; y: number }; clip?: string; track?: string }>();
+  const past = useRef<{ clips: Clip[]; tracks: Track[] }[]>([]);
+  const bars = useMemo(() => { const all = barsUntil(endOf(clips) + 200), last = all.findIndex((b) => b.at >= endOf(clips)); return all.slice(0, last + EMPTY_BARS); }, [clips]);
+  const whole = bars.at(-1)!.at + bars.at(-1)!.long;
+
+  // What's in view, in beats. Read while drawing, so scrolling never goes through React.
+  const view = useRef({ from: 0, to: whole }), follow = useRef(true), [zoomed, setZoomed] = useState(false), draft = useRef<Draft>(undefined), [, look] = useState(0);
+  const strip = useRef<HTMLDivElement>(null), place = useRef<{ track: number; at: number }>(undefined);
+  const show = useCallback((from: number, long: number) => {
+    const wide = Math.max(1, Math.min(whole, long)), start = Math.max(0, Math.min(whole - wide, from));
+    view.current = { from: start, to: start + wide };
+    setZoomed(wide < whole - 0.01);
+    look((n) => n + 1);
+  }, [whole]);
+  const zoom = useCallback((by: number, round = beat()) => { const v = view.current, long = (v.to - v.from) * by; show(round - ((round - v.from) / (v.to - v.from)) * long, long); }, [beat, show]);
+  useEffect(() => { if (state === "usual" || state === "waiting" || state === "empty" || state === "full") { if (state === "full") show(0, 300); else show(0, whole); } else show(8, 40); }, []); // eslint-disable-line
+
+  const px = () => (strip.current?.clientWidth ?? 800) / (view.current.to - view.current.from);
+  const step = () => {
+    if (typeof grid === "number") return (grid * (triplets ? 2 : 3)) / 3;
+    const fits = GRIDS.findLast(([, n]) => n * px() >= 12);
+    return grid === "off" ? 0 : grid === "bar" ? "bar" as const : fits ? (fits[1] * (triplets ? 2 : 3)) / 3 : "bar" as const;
+  };
+  const snap = (b: number, free = false): number => {
+    const s = free ? 0 : step(), bar = barAt(bars, Math.max(0, b));
+    if (s === 0) return Math.max(0, near(b));
+    if (s === "bar") return b - bar.at < bar.long / 2 ? bar.at : bar.at + bar.long;
+    return Math.max(0, near(Math.min(bar.at + bar.long, bar.at + Math.round((b - bar.at) / s) * s)));
+  };
+  const gridName = (() => { const s = step(), name = s === "bar" ? "1 bar" : s === 0 ? "off" : GRIDS.find(([, n]) => n === (grid === "auto" || typeof grid === "number" ? near(s * (triplets ? 1.5 : 1)) : 0))?.[0] ?? "off"; return name + (triplets && name.includes("/") ? " T" : ""); })();
+
+  const change = (next: Clip[], text?: string) => { past.current.push({ clips, tracks }); setClips(next); say(text ? { text, undo: true } : undefined); };
+  const undo = () => { const was = past.current.pop(); if (was) { setClips(was.clips); setTracks(was.tracks); } say(undefined); };
+  const chosen = clips.filter((c) => picked.includes(c.id));
+
+  // The picture of a clip halfway through being put down on others.
+  useEffect(() => { if (state !== "drag") return; const c = usual.find((x) => x.id === "c12")!; draft.current = { kind: "move", was: [c], now: [{ ...c, track: "bass", at: 12, long: 12 }] }; }, []);
+
+  const moved = (list: Clip[], by: number, down: number) => {
+    const shift = Math.max(by, -Math.min(...list.map((c) => c.at)));
+    const at = list.map((c) => tracks.findIndex((t) => t.id === c.track)), rows = Math.max(-Math.min(...at), Math.min(tracks.length - 1 - Math.max(...at), down));
+    return list.map((c, i) => ({ ...c, at: near(c.at + shift), track: tracks[at[i]! + rows]!.id }));
+  };
+  const drop = (d: Draft) => {
+    if (d.kind === "copy") { const made = d.now.map((c, i) => ({ ...c, id: c.id + "d" + past.current.length + i })); change(put(clips, made)); pick(made.map((c) => c.id)); }
+    else if (JSON.stringify(d.now) !== JSON.stringify(d.was)) change(put(clips, d.now));
+  };
+
+  const press = (e: React.PointerEvent<HTMLDivElement>, t: Track) => {
+    if (e.button !== 0 || renaming) return;
+    const box = e.currentTarget.getBoundingClientRect(), beatOf = (x: number) => view.current.from + (x - box.left) / px(), at = beatOf(e.clientX);
+    const hit = clips.find((c) => c.track === t.id && at >= c.at && at < c.at + c.long);
+    place.current = undefined;
+    if (!hit) { if (!e.shiftKey) pick([]); return; }
+    const list = picked.includes(hit.id) ? (e.shiftKey ? picked.filter((id) => id !== hit.id) : picked) : e.shiftKey ? [...picked, hit.id] : [hit.id];
+    pick(list);
+    if (hit.waiting) return say({ text: "Moss adds this clip at bar 19. Move it and it’s in at once." });
+    const fromStart = (at - hit.at) * px(), fromEnd = (hit.at + hit.long - at) * px(), kind = fromStart < EDGE ? "start" : fromEnd < EDGE ? "end" : "move";
+    const was = kind === "move" ? clips.filter((c) => list.includes(c.id)) : [hit], home = tracks.indexOf(t);
+    const lane = e.currentTarget, begun = e.clientX, up = e.clientY;
+    let going = false;
+    lane.setPointerCapture(e.pointerId);
+    const go = (m: PointerEvent) => {
+      if (!going && Math.hypot(m.clientX - begun, m.clientY - up) < 4) return;
+      going = true;
+      const now = beatOf(m.clientX), free = m.metaKey;
+      if (kind === "start") { const s = Math.min(snap(now, free), hit.at + hit.long - 0.125); draft.current = { kind, was, now: [trim(hit, s, hit.at + hit.long)] }; }
+      else if (kind === "end") { const s = Math.max(snap(now, free), hit.at + 0.125); draft.current = { kind, was, now: [trim(hit, hit.at, s)] }; }
+      else {
+        const over = document.elementsFromPoint(m.clientX, m.clientY).map((x) => (x as HTMLElement).dataset?.lane).find(Boolean);
+        draft.current = { kind: m.altKey ? "copy" : "move", was, now: moved(was, snap(hit.at + now - at, free) - hit.at, over ? tracks.findIndex((x) => x.id === over) - home : 0) };
+      }
+      look((n) => n + 1);
+    };
+    const stop = (keep: boolean) => {
+      lane.removeEventListener("pointermove", go);
+      lane.removeEventListener("pointerup", done);
+      removeEventListener("keydown", escape, true);
+      const d = draft.current;
+      draft.current = undefined;
+      if (d && keep) drop(d);
+      look((n) => n + 1);
+    };
+    const done = () => stop(true), escape = (k: KeyboardEvent) => { if (k.key === "Escape") { k.stopPropagation(); stop(false); } };
+    lane.addEventListener("pointermove", go);
+    lane.addEventListener("pointerup", done);
+    addEventListener("keydown", escape, true);
+  };
+
+  const duplicate = (list = chosen) => {
+    if (!list.length) return;
+    const start = Math.min(...list.map((c) => c.at)), long = Math.max(...list.map((c) => c.at + c.long)) - start, made = list.map((c, i) => ({ ...c, id: c.id + "d" + past.current.length + i, at: c.at + long }));
+    change(put(clips, made));
+    pick(made.map((c) => c.id));
+  };
+  const cut = (list = chosen) => { const at = place.current?.at ?? snap(beat()); change(clips.flatMap((c) => (list.includes(c) ? split(c, at) : [c]))); };
+  const remove = (list = chosen) => { if (list.length) { change(clips.filter((c) => !list.includes(c)), `Deleted ${list.length > 1 ? `${list.length} clips` : `“${list[0]!.name}”`}.`); pick([]); } };
+  const later = (what: string) => say({ text: `${what} is in another mock-up.` });
+  const clipMenu = (c: Clip): MenuItem[] => { const l = picked.includes(c.id) ? chosen : [c]; return [
+    { name: "Open", keys: "Enter", onPress: () => later("An open track") }, { name: "Rename", keys: "Cmd R", onPress: () => rename(c.id) }, { name: "Duplicate", keys: "Cmd D", onPress: () => duplicate(l) }, { name: "Split", keys: "Cmd E", onPress: () => cut(l) },
+    { name: "Copy", keys: "Cmd C", onPress: () => {} }, { name: "Copy to Clips", onPress: () => say({ text: `Copied “${c.name}” to row 4 in Clips.`, undo: true }) }, { name: "Add player…", onPress: () => later("Adding a player") }, { name: "Delete", keys: "Delete", onPress: () => remove(l) },
+  ]; };
+  const trackMenu = (t: Track): MenuItem[] => {
+    const i = tracks.indexOf(t), swap = (to: number) => { past.current.push({ clips, tracks }); const next = [...tracks]; next.splice(i, 1); next.splice(to, 0, t); setTracks(next); };
+    return [
+      { name: "Open", keys: "Enter", onPress: () => later("An open track") }, { name: "Rename", keys: "Cmd R", onPress: () => rename(t.id) },
+      { name: "Duplicate", keys: "Cmd D", onPress: () => { past.current.push({ clips, tracks }); const id = t.id + "2" + past.current.length; setTracks([...tracks.slice(0, i + 1), { ...t, id, name: t.name + " 2" }, ...tracks.slice(i + 1)]); setClips([...clips, ...clips.filter((c) => c.track === t.id).map((c) => ({ ...c, id: c.id + id, track: id }))]); } },
+      { name: "Add a track after", keys: "Cmd T", onPress: () => addTrack(i + 1) }, { name: "Move up", keys: "Option Up", disabled: i === 0, onPress: () => swap(i - 1) }, { name: "Move down", keys: "Option Down", disabled: i === tracks.length - 1, onPress: () => swap(i + 1) },
+      { name: "Delete", keys: "Delete", onPress: () => { const n = clips.filter((c) => c.track === t.id).length; past.current.push({ clips, tracks }); setTracks(tracks.filter((x) => x !== t)); setClips(clips.filter((c) => c.track !== t.id)); say({ text: `Deleted ${t.name} and its ${n} clips.${t.id === "kick" ? " Bass and Chords lost their trigger." : ""}`, undo: true }); } },
+    ];
+  };
+  const addTrack = (at = tracks.length) => { past.current.push({ clips, tracks }); const id = "new" + past.current.length; setTracks([...tracks.slice(0, at), { id, name: `Track ${tracks.length + 1}`, colour: tracks.length }, ...tracks.slice(at)]); rename(id); };
+
+  const keys = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).matches("input")) return;
+    const cmd = e.metaKey || e.ctrlKey, side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], down = { ArrowUp: -1, ArrowDown: 1 }[e.key], s = step(), v = view.current;
+    const one = (b: number) => (s === "bar" ? barAt(bars, b).long : s || 0.25);
+    const select = (p: { track: number; at: number }) => { place.current = p; const c = clips.find((x) => x.track === tracks[p.track]!.id && p.at >= x.at && p.at < x.at + x.long); pick(c ? [c.id] : []); look((n) => n + 1); if (p.at < v.from || p.at >= v.to) show(p.at - (v.to - v.from) / 4, v.to - v.from); };
+    if (cmd && e.key === "z") undo();
+    else if (cmd && e.key === "d") duplicate();
+    else if (cmd && e.key === "e") cut();
+    else if (cmd && e.key === "a") pick(clips.map((c) => c.id));
+    else if (cmd && e.key === "r") { if (chosen[0]) rename(chosen[0].id); }
+    else if (cmd && e.key === "Enter") { if (chosen[0]) { const r = strip.current!.getBoundingClientRect(); setMenu({ at: { x: r.left + (Math.max(v.from, chosen[0].at) - v.from) * px() + 8, y: r.bottom + tracks.findIndex((t) => t.id === chosen[0]!.track) * 59 + 30 }, clip: chosen[0].id }); } }
+    else if (e.key === "Delete" || e.key === "Backspace") remove();
+    else if (e.key === "Escape") { pick([]); place.current = undefined; }
+    else if (e.key === "Enter") { if (chosen.length) later("An open track"); }
+    else if (e.key === "+" || e.key === "=") zoom(0.7);
+    else if (e.key === "-" || e.key === "−") zoom(1 / 0.7);
+    else if (e.key === "0") show(0, whole);
+    else if (e.key.toLowerCase() === "f") { follow.current = true; show(beat() - 1, v.to - v.from); }
+    else if (e.altKey && e.shiftKey && side && chosen.length) change(put(clips, chosen.map((c) => trim(c, c.at, Math.max(c.at + 0.25, near(c.at + c.long + side * one(c.at + c.long)))))));
+    else if (e.altKey && (side || down) && chosen.length) { const next = moved(chosen, (side ?? 0) * one(chosen[0]!.at), down ?? 0); change(put(clips, next)); }
+    else if (side || down) { const p = place.current ?? { track: 0, at: snap(beat()) }; select(place.current ? { track: Math.max(0, Math.min(tracks.length - 1, p.track + (down ?? 0))), at: Math.max(0, side ? snap(p.at + side * one(side < 0 ? p.at - 0.01 : p.at)) : p.at) } : p); }
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  // Scroll sideways and pinch. Following stops when you go elsewhere.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const e = box.current;
+    const wheel = (w: WheelEvent) => {
+      const r = strip.current!.getBoundingClientRect(), v = view.current, long = v.to - v.from;
+      if (w.ctrlKey || w.metaKey) zoom(Math.exp(w.deltaY * 0.004), v.from + ((w.clientX - r.left) / r.width) * long);
+      else if (Math.abs(w.deltaX) > Math.abs(w.deltaY)) { follow.current = false; show(v.from + (w.deltaX / r.width) * long, long); }
+      else return;
+      w.preventDefault();
+    };
+    e?.addEventListener("wheel", wheel, { passive: false });
+    return () => e?.removeEventListener("wheel", wheel);
+  }, [show, zoom]);
+  useFrame(() => { const v = view.current, b = beat(), long = v.to - v.from; if (playing && follow.current && !draft.current && long < whole - 0.01 && (b >= v.to || b < v.from)) show(Math.floor(b / long) * long, long); });
+
+  if (!tracks.length) return <Blank title="No tracks yet" action={{ name: "Add a track", onPress: () => addTrack() }}>Add one, or ask an agent to start something.</Blank>;
+  const p = place.current, onIt = p && tracks[p.track] ? chosen[0] : undefined, where = p && tracks[p.track] ? `${tracks[p.track]!.name}, bar ${barAt(bars, p.at).number}, ${onIt ? onIt.name : "empty"}` : "";
+  const changes = signatures.length > 1 || tempos.length > 1, tall = changes ? 60 : 40;
+  const item = (name: string, value: typeof grid): MenuItem => ({ name, ticked: grid === value, onPress: () => setGrid(value) });
+  return (
+    <div className="song scrolls arrange" ref={box} onKeyDown={keys}>
+      <div className="pair-row ruler" style={{ height: tall + 4 }}>
+        <div className="corner-tools">
+          {zoomed && <Button small onPress={() => show(0, whole)}>Whole song</Button>}
+          <Actions small button={`Grid: ${gridName}`} label="Grid" items={[item("Follow the zoom", "auto"), item("1 bar", "bar"), ...GRIDS.map(([n, v]) => item(n, v)), item("Off", "off"), { name: "Triplets", heading: "And", ticked: triplets, onPress: () => setTriplets(!triplets) }]} />
+        </div>
+        <div ref={strip} className="ruler-strip" style={{ height: tall }} role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={bars.length} aria-valuenow={barAt(bars, beat()).number} aria-valuetext={`Bar ${barAt(bars, beat()).number}`}
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), bar = barAt(bars, view.current.from + (e.clientX - r.left) / px()); if (playing) onSeek(bar); else seek(bar.at); }}>
+          <Drawing draw={(c, w, h) => drawRuler(c, w, h, bars, view.current, beat(), waitingJump)} />
+        </div>
+      </div>
+      <div className="lanes" role="application" tabIndex={0} aria-label="Clips on the timeline. Arrows move the place">
+        <span className="spoken" role="status">{where}</span>
+        {tracks.map((t, i) => (
+          <section key={t.id} className="song-track" style={trackVars(t.colour)} aria-label={t.name}>
+            <div className="pair-row">
+              <div className="head two-rows" onContextMenu={(e) => { e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, track: t.id }); }}>
+                {renaming === t.id ? <Rename label="Track name" name={t.name} onDone={(name) => { if (name) setTracks(tracks.map((x) => (x === t ? { ...t, name } : x))); rename(undefined); }} />
+                  : <button type="button" className="track-name" aria-expanded={false} onClick={() => later("An open track")}>{t.name}</button>}
+                <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={trackMenu(t)} /></span>
+                <div className="launches" role="group" aria-label={`${t.name} clips`}>{[1, 2, 3].map((n) => <Launch key={n} track={t.colour} label={`Launch row ${n}`} onPress={() => {}}>{n}</Launch>)}</div>
+                <div className="mix"><Level along="right" name={`${t.name} level`} value={0.7} text="−4.8 dB" meter={() => 0} onTurn={() => {}} /><Mute track={t.name} on={false} onPress={() => {}} /><Solo track={t.name} on={false} onPress={() => {}} /></div>
+              </div>
+              <div className="timeline" data-lane={t.id} role="img" aria-label={`${t.name} on the timeline: ${clips.filter((c) => c.track === t.id).map((c) => c.name).join(", ") || "empty"}`}
+                onPointerDown={(e) => press(e, t)}
+                onPointerMove={(e) => { const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), c = clips.find((x) => x.track === t.id && at >= x.at && at < x.at + x.long); e.currentTarget.style.cursor = c && !c.waiting && Math.min(at - c.at, c.at + c.long - at) * px() < EDGE ? "ew-resize" : ""; e.currentTarget.title = c && c.long * px() < 40 ? c.name : ""; }}
+                onDoubleClick={(e) => { const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), bar = barAt(bars, at); if (clips.some((c) => c.track === t.id && at >= c.at && at < c.at + c.long)) return later("An open track"); const made: Clip = { id: "n" + past.current.length, track: t.id, name: "Clip", notes: [], loop: bar.long, from: 0, at: bar.at, long: bar.long }; change([...clips, made]); pick([made.id]); }}
+                onContextMenu={(e) => { e.preventDefault(); const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), c = clips.find((x) => x.track === t.id && at >= x.at && at < x.at + x.long); if (c) { if (!picked.includes(c.id)) pick([c.id]); setMenu({ at: { x: e.clientX, y: e.clientY }, clip: c.id }); } }}>
+                <Drawing draw={(c, w, h) => drawLane(c, w, h, { t, bars, view: view.current, beat: beat(), clips, picked, draft: draft.current, place: place.current?.track === i ? { at: place.current.at, long: ((s) => (s === "bar" ? barAt(bars, place.current!.at).long : s || 0.25))(step()) } : undefined })} />
+                {clips.map((c) => c.id === renaming && c.track === t.id && <div key={c.id} className="rename-clip" style={{ left: Math.max(0, (c.at - view.current.from) * px()) + 4 }}><Rename label="Clip name" name={c.name} onDone={(name) => { if (name) change(clips.map((x) => (x === c ? { ...c, name } : x))); rename(undefined); }} /></div>)}
+              </div>
+            </div>
+          </section>
+        ))}
+      </div>
+      <div className="pair-row add-track"><Button small onPress={() => addTrack()}>Add a track</Button><span /></div>
+      {menu && <ActionsAt at={menu.at} label="Menu" items={menu.clip ? clipMenu(clips.find((c) => c.id === menu.clip)!) : trackMenu(tracks.find((t) => t.id === menu.track)!)} onClose={() => setMenu(undefined)} />}
+      {said && <Notice actions={said.undo ? [{ name: "Undo", onPress: undo }] : [{ name: "Close", onPress: () => say(undefined) }]}>{said.text}</Notice>}
+    </div>
+  );
+}
+
+const font = (c: CanvasRenderingContext2D, strong = false) => { c.font = `${strong ? letters.strong : letters.normal} 12px ${letters.font}`; };
+const fit = (c: CanvasRenderingContext2D, text: string, wide: number) => { if (c.measureText(text).width <= wide) return text; let n = text.length; while (n > 1 && c.measureText(text.slice(0, n) + "…").width > wide) n--; return text.slice(0, n).trimEnd() + "…"; };
+
+export function drawBars(c: CanvasRenderingContext2D, w: number, h: number, bars: Bar[], view: { from: number; to: number }) {
+  const beat = w / (view.to - view.from);
+  c.fillStyle = colours.ink;
+  let last = -99;
+  for (const b of bars) {
+    if (b.at + b.long < view.from || b.at > view.to) continue;
+    const x = (b.at - view.from) * beat;
+    if (x - last >= 7) { c.globalAlpha = (b.number - 1) % 4 === 0 ? 0.2 : 0.12; c.fillRect(Math.round(x), 0, 1, h); last = x; }
+    const s = beat > 48 ? 0.25 : beat > 10 ? 1 : 0;
+    if (s) for (let q = s; q < b.long - 0.01; q += s) { c.globalAlpha = q % 1 === 0 ? 0.06 : 0.03; c.fillRect(Math.round(x + q * beat), 0, 1, h); }
+  }
+  c.globalAlpha = 1;
+}
+
+function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, bars: Bar[], view: { from: number; to: number }, at: number, jump?: Bar) {
+  const beat = w / (view.to - view.from), x = (b: number) => (b - view.from) * beat;
+  font(c, true);
+  sections.forEach((s, i) => {
+    const l = Math.max(0, x(s.at)), r = Math.min(w, x(sections[i + 1]?.at ?? bars.at(-1)!.at + bars.at(-1)!.long));
+    if (r <= l) return;
+    c.fillStyle = i % 2 ? colours.raised : colours.lifted;
+    c.fillRect(l, 0, r - l - 1, 19);
+    c.fillStyle = colours.ink;
+    if (r - l > 24) c.fillText(fit(c, s.name, r - l - 12), l + 6, 14);
+  });
+  font(c);
+  const narrow = Math.min(...bars.filter((b) => b.at >= view.from && b.at < view.to).map((b) => b.long)) * beat, every = [1, 2, 4, 8, 16, 32].find((n) => n * narrow > 34) ?? 64;
+  c.fillStyle = colours.dim;
+  for (const b of bars) if ((b.number - 1) % every === 0 && b.at >= view.from - 0.01 && b.at < view.to && !(jump && x(b.at) > x(jump.at) - 20 && x(b.at) < x(jump.at) + 62)) c.fillText(String(b.number) + (b.short && b.long * beat > 60 ? " short" : ""), x(b.at) + 4, 33);
+  if (h > 44) {
+    // Tempo glides are slopes, under the words.
+    tempos.forEach((t, i) => { const next = tempos[i + 1]; if (t.then !== "line" || !next) return; c.strokeStyle = colours.dim; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x(t.at), next.bpm > t.bpm ? 57 : 44); c.lineTo(x(next.at), next.bpm > t.bpm ? 44 : 57); c.stroke(); });
+    const marks = [...signatures.slice(1).map((s) => ({ at: s.at, text: `${s.top}/${s.bottom}` })), ...tempos.slice(1).map((t) => ({ at: t.at, text: `${t.bpm} bpm` }))];
+    // Too close to the next one: only the first of its words, or only its edge.
+    const places = [...new Set(marks.map((m) => m.at))].sort((a, b) => a - b);
+    for (const [i, place] of places.entries()) {
+      const words = marks.filter((m) => m.at === place).map((m) => m.text), l = x(place), room = (i + 1 < places.length ? x(places[i + 1]!) : w + 99) - l - 4;
+      const text = [words.join("  "), words[0]! + (words[1] ? " …" : ""), ""].find((t) => c.measureText(t).width + 10 <= room) ?? "", wide = text ? c.measureText(text).width + 10 : 2;
+      if (l + wide < 0 || l > w) continue;
+      c.fillStyle = colours.raised;
+      c.fillRect(l, 40, wide, 19);
+      c.fillStyle = colours.edge;
+      c.fillRect(l, 40, 1.5, 19);
+      c.fillStyle = colours.ink;
+      c.fillText(text, l + 6, 54);
+    }
+  }
+  if (jump) {
+    const l = x(jump.at), text = "Next bar", wide = c.measureText(text).width + 12;
+    c.fillStyle = colours.ground;
+    c.fillRect(l, 20, wide, 18);
+    c.strokeStyle = colours.ink;
+    c.lineWidth = 1.5;
+    c.setLineDash([4, 3]);
+    c.strokeRect(l + 1, 20.5, wide, 17);
+    c.beginPath(); c.moveTo(l + 1, 0); c.lineTo(l + 1, h); c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = colours.ink;
+    c.fillText(text, l + 7, 33);
+  }
+  drawPlayhead(c, x(at), 0, h);
+}
+
+function drawLane(c: CanvasRenderingContext2D, w: number, h: number, { t, bars, view, beat: at, clips, picked, draft, place }: {
+  t: Track; bars: Bar[]; view: { from: number; to: number }; beat: number; clips: Clip[]; picked: string[]; draft?: Draft; place?: { at: number; long: number };
+}) {
+  const beat = w / (view.to - view.from), x = (b: number) => (b - view.from) * beat, paint = trackPaint(t.colour);
+  drawBars(c, w, h, bars, view);
+  const held = new Set(draft && draft.kind !== "copy" ? draft.was.map((k) => k.id) : []);
+  const one = (k: Clip, selected: boolean, faint = false) => {
+    if (k.at + k.long <= view.from || k.at >= view.to) return;
+    const l = x(k.at) + 1, r = x(k.at + k.long) - 1, seenL = Math.max(-6, l), seenR = Math.min(w + 6, r), look = !k.waiting && !faint && at >= k.at && at < k.at + k.long ? paint.lit : paint.rest;
+    c.save();
+    c.beginPath();
+    c.roundRect(seenL, 2, Math.max(2, seenR - seenL), h - 4, 3);
+    c.clip();
+    c.fillStyle = k.waiting ? paint.tint : look.fill;
+    c.fillRect(seenL, 0, seenR - seenL, h);
+    const low = Math.min(...k.notes.map((n) => n.pitch), 60), high = Math.max(...k.notes.map((n) => n.pitch), low + 1), span: [number, number] = t.rows ? [0, t.rows.length - 1] : [low - Math.max(0, Math.floor((11 - high + low) / 2)), high + Math.max(0, Math.ceil((11 - high + low) / 2))];
+    if (k.notes.length) for (let s = k.at - k.from; s < k.at + k.long && s < view.to; s += k.loop) {
+      if (s + k.loop <= view.from) continue;
+      drawNotes(c, k.notes.filter((n) => s + n.at >= k.at - 0.001 && s + n.at < k.at + k.long), { x: 0, y: 22, w, h: h - 29 }, [view.from - s, view.to - s], span, look);
+      if (s > k.at + 0.01 && k.loop * beat > 20) { c.fillStyle = look.text; c.beginPath(); c.moveTo(x(s) - 3.5, h - 2); c.lineTo(x(s) + 3.5, h - 2); c.lineTo(x(s), h - 7); c.fill(); } // it starts again here
+    }
+    c.fillStyle = look.text;
+    font(c, true);
+    if (seenR - Math.max(0, seenL) > 28) c.fillText(fit(c, k.name, seenR - Math.max(0, seenL) - 12), Math.max(0, seenL) + 7, 15);
+    c.restore();
+    if (k.waiting) { c.strokeStyle = paint.colour; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.strokeRect(l + 0.5, 2.5, r - l - 1, h - 5); c.setLineDash([]); }
+    if (selected) drawSelected(c, { x: l, y: 2, w: Math.max(4, r - l), h: h - 4 });
+  };
+  for (const k of clips) if (k.track === t.id && !held.has(k.id)) one(k, picked.includes(k.id) && !draft);
+  for (const k of draft?.now ?? []) if (k.track === t.id) {
+    // What's under it will go.
+    c.globalAlpha = 0.75; c.fillStyle = colours.ground; c.fillRect(x(k.at), 0, k.long * beat, h); c.globalAlpha = 1;
+    one(k, true, true); // it isn't sounding here yet
+  }
+  if (place) drawPlace(c, { x: x(place.at) + 7, y: 9, w: Math.max(6, place.long * beat - 14), h: h - 18 });
+  drawPlayhead(c, x(at), 0, h);
+}
