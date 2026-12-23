@@ -23,10 +23,10 @@ const SMALLEST: f32 = 2.321_928;
 /// When `size` turns, each line fades from its old length to its new one. Sliding there would bend what's ringing, a little
 /// more on every trip through the line, and by octaves in the end. A fade doesn't touch the pitch. It's a straight line: one
 /// that's as loud all the way for two strangers would make a low note grow, which is alike in both places.
-const TURN_MS: f32 = 10.0;
+const TURN_MS: f32 = 5.0;
 /// They take turns, and one begins this often. So the room as a whole hardly dips, and it glides. Each fade costs a little of
 /// what rings, so they don't come more often.
-const EVERY_MS: f32 = 25.0;
+const EVERY_MS: f32 = 50.0;
 
 /// Each line sways a little by itself, so a pitch that fits it now doesn't in a moment: how far in ms, and how often in
 /// a second. They go in four pairs, each pair faster than the one before by `FASTER`. The two of a pair are always half a turn
