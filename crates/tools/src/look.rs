@@ -3,6 +3,7 @@
 //! - `outline` is the whole song in one reply, and what others changed.
 //! - `full` and `others` are one thing with everything it has.
 //! - `page` cuts a reply that's too long, and says what's missing.
+use crate::heard::WHILE_PLAYING;
 use crate::{Call, Refusal, Seen, Shown};
 use song::Who;
 use stage::Stage;
@@ -27,6 +28,9 @@ pub struct Room<'a> {
     pub stage: &'a Stage,
     pub is_playing: bool,
     pub at: Ticks,
+    /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
+    /// song is all there is.
+    pub while_playing: bool,
     /// The names of the agents that are here.
     pub here: &'a [String],
     pub name_of: &'a dyn Fn(&Who) -> String,
@@ -37,17 +41,19 @@ pub struct Room<'a> {
 pub struct Asked {
     pub at: Vec<String>,
     pub bars: Option<String>,
+    /// Whether this agent never looked at this song before.
+    pub is_first: bool,
 }
 
 pub fn look(call: &mut Call) -> Result<String, Refusal> {
     let text = |name| call.fields.get(name).and_then(|field| field.as_str());
     let at = call.fields.get("at").and_then(|at| at.as_array());
     let at = at.into_iter().flatten().filter_map(|name| name.as_str());
-    let asked = Asked {
-        at: at.map(str::to_string).collect(),
-        bars: text("bars").map(str::to_string),
-    };
+    let at = at.map(str::to_string).collect();
+    let bars = text("bars").map(str::to_string);
     let seen = call.dawai.take_seen(call.by);
+    let is_first = seen.is_none();
+    let asked = Asked { at, bars, is_first };
     // Everything from before its first look counts as seen.
     let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
     let playback = call.dawai.playback();
@@ -55,6 +61,7 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         at: playback.at,
+        while_playing: WHILE_PLAYING,
         here: call.here,
         name_of: &|who| call.name_of(who),
     };
@@ -72,7 +79,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let stretch = bars.map(|bars| reading.names.bars.read_stretch(bars));
         let stretch = stretch.transpose()?;
         let news = outline::news(&reading, seen, me);
-        let text = outline::outline(&reading, &news, stretch);
+        let text = outline::outline(&reading, me, &news, asked.is_first, stretch);
         match news.up_to {
             _ if news.is_whole => seen.has_listed_all(song),
             Some(number) => seen.has_listed(number),

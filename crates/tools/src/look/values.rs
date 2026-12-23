@@ -1,6 +1,6 @@
 //! One setting as text: what it is now, what it is in the song if that's different, and what moves it.
 use super::Room;
-use crate::about::{info, shown_name, time_in};
+use crate::about::{few, info, shown_name, time_in};
 use crate::names::Names;
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
 use stage::Waiting;
@@ -22,7 +22,10 @@ impl<'a> Reading<'a> {
             song,
             sound: room.stage.sound(),
             names: Names::new(song),
-            waiting: room.stage.waiting(),
+            waiting: match room.while_playing {
+                true => room.stage.waiting(),
+                false => vec![],
+            },
         }
     }
 
@@ -64,7 +67,7 @@ impl<'a> Reading<'a> {
         };
         let is = read(self.song);
         // Something new isn't heard at all yet, and whoever lists it says so.
-        if self.sound.get(id).is_none() || read(self.sound) == is {
+        if !self.room.while_playing || self.sound.get(id).is_none() || read(self.sound) == is {
             return is;
         }
         let change = self.room.stage.song().last_changed(id, &field);
@@ -85,24 +88,58 @@ impl<'a> Reading<'a> {
 
     /// Whether all of it is still waiting to land.
     pub fn is_new(&self, id: Id) -> bool {
-        self.sound.get(id).is_none()
+        self.room.while_playing && self.sound.get(id).is_none()
     }
 
-    /// `cutoff 400 Hz [moved by Energy +12 st, and by automation]`.
+    /// `cutoff 1 kHz [Energy moves it, +12 st at full]`.
     pub fn setting(&self, node: Id, setting: &Setting) -> String {
-        let mut by: Vec<String> = vec![];
-        for (cable, _) in self.moving(node, setting.id) {
-            by.push(self.mover(cable, setting));
+        format!("{} {}", setting.id, self.state(node, setting))
+    }
+
+    /// The same without its name. Next to what moves it, the value is what it is before that.
+    pub fn state(&self, node: Id, setting: &Setting) -> String {
+        let mut by = self.movers(node, setting);
+        let automated = self.automated_in(node, setting.id);
+        if !automated.is_empty() {
+            by.push(format!("automated in {}", few(&automated)));
         }
-        if self.curves(node, setting.id).next().is_some() {
-            by.push("automation".into());
+        if by.is_empty() {
+            return self.now(node, setting);
         }
-        let now = self.now(node, setting);
-        let name = setting.id;
-        match by.is_empty() {
-            true => format!("{name} {now}"),
-            false => format!("{name} {now} [moved by {}]", by.join(" and ")),
-        }
+        format!("{} [{}]", self.before(node, setting), by.join("; "))
+    }
+
+    /// Its value in the song, before anything moves it.
+    pub fn before(&self, node: Id, setting: &Setting) -> String {
+        let value = self.song.value(node, &format!("set.{}", setting.id));
+        self.value(Some(setting), value.as_ref())
+    }
+
+    /// `Energy moves it, +12 st at full`, for each cable into a setting.
+    pub fn movers(&self, node: Id, setting: &Setting) -> Vec<String> {
+        let cables = self.moving(node, setting.id);
+        let movers = cables.map(|(_, cable)| {
+            let from = cable.get("from").and_then(Value::id);
+            let from = from.map_or("Something".into(), |from| self.names.name(from));
+            let amount = cable.get("amount").and_then(Value::number);
+            let amount = amount.map_or(String::new(), |x| {
+                format!(", {} at full", setting.amount_written.write(x))
+            });
+            format!("{from} moves it{amount}")
+        });
+        movers.collect()
+    }
+
+    /// `the song`, and the name of each clip that has a curve for it.
+    pub fn automated_in(&self, node: Id, setting: &str) -> Vec<String> {
+        let curves = self.curves(node, setting);
+        let clips = curves.map(|curve| self.song.get(curve).and_then(Record::owner));
+        let mut clips: Vec<Option<Id>> = clips.collect();
+        // What's in the song itself comes first.
+        clips.sort();
+        let names = clips.into_iter();
+        let names = names.map(|clip| clip.map_or("the song".into(), |clip| self.names.name(clip)));
+        names.collect()
     }
 
     /// The cables that go into this setting or input.
@@ -113,16 +150,6 @@ impl<'a> Reading<'a> {
             let names = |field| cable.get(field).and_then(Value::id);
             names("to") == Some(node) && cable.get("into").and_then(Value::text) == Some(into)
         })
-    }
-
-    /// `Energy +12 st`: what a cable comes from, and how far it moves that setting.
-    fn mover(&self, cable: Id, setting: &Setting) -> String {
-        let field = |field| self.song.get(cable)?.get(field);
-        let from = field("from").and_then(Value::id);
-        let from = from.map_or(String::new(), |from| self.names.name(from));
-        let amount = field("amount").and_then(Value::number);
-        let amount = amount.map_or(String::new(), |x| setting.amount_written.write(x));
-        format!("{from} {amount}").trim().to_string()
     }
 
     /// The curves that move a setting, in the arrangement and in clips.

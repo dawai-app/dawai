@@ -2,7 +2,7 @@
 use super::page::LONGEST;
 use super::values::Reading;
 use crate::about::{
-    MOST_LISTED, counted, in_order, info, inside, listed, shown_name, time_in, timeline,
+    MOST_LISTED, counted, few, in_order, info, inside, listed, shown_name, time_in, timeline,
 };
 use crate::places::Bars;
 use crate::seen::Seen;
@@ -77,13 +77,21 @@ fn one_change(reading: &Reading, change: &Change) -> String {
 }
 
 /// All of it, in one reply. `bars` keeps to the clips on the timeline that play in them.
-pub fn outline(reading: &Reading, news: &News, bars: Option<(Ticks, Ticks)>) -> String {
-    let mut start = vec![head(reading).join("\n")];
+pub fn outline(
+    reading: &Reading,
+    me: &Who,
+    news: &News,
+    is_first: bool,
+    bars: Option<(Ticks, Ticks)>,
+) -> String {
+    let mut start = vec![head(reading, me).join("\n")];
     if !news.text.is_empty() {
         start.push(format!(
             "Changed by others since you last looked:\n{}",
             news.text
         ));
+    } else if !is_first {
+        start.push("Nobody else has changed anything since you last looked.".into());
     }
     let waiting = waiting(reading);
     if !waiting.is_empty() {
@@ -137,7 +145,7 @@ pub fn outline(reading: &Reading, news: &News, bars: Option<(Ticks, Ticks)>) -> 
 }
 
 /// The song itself, where it is, and who's here.
-fn head(reading: &Reading) -> Vec<String> {
+fn head(reading: &Reading, me: &Who) -> Vec<String> {
     let (song, room) = (reading.song, reading.room);
     let bars = &reading.names.bars;
     let mut about = vec![];
@@ -171,7 +179,16 @@ fn head(reading: &Reading) -> Vec<String> {
         format!("{playing}. {end}."),
     ];
     if !room.here.is_empty() {
-        lines.push(format!("Agents here: {}", room.here.join(", ")));
+        let me = (room.name_of)(me);
+        let here = room
+            .here
+            .iter()
+            .map(|name| match me.strip_suffix(" (you)") {
+                Some(mine) if mine == name => me.clone(),
+                _ => name.clone(),
+            });
+        let here: Vec<String> = here.collect();
+        lines.push(format!("Agents here: {}", here.join(", ")));
     }
     lines
 }
@@ -244,7 +261,7 @@ fn around_the_tracks(reading: &Reading) -> Vec<String> {
     let song = reading.song;
     let mut lines = vec![];
     // `at` is what shows all of them, if there are too many for a line.
-    let mut add = |name: &str, at: &str, all: Vec<String>| {
+    let add = |lines: &mut Vec<String>, name: &str, at: &str, all: Vec<String>| {
         let more = match all.len() > MOST_LISTED {
             true => format!(": look {{\"at\": [\"{at}\"]}}"),
             false => String::new(),
@@ -254,17 +271,22 @@ fn around_the_tracks(reading: &Reading) -> Vec<String> {
         }
     };
     let macros = inside(song, Id::SONG, Kind::Node).map(|id| knob(reading, id));
-    add("Macros", "macros", macros.collect());
-    add("Sections", "song", sections(reading));
+    add(&mut lines, "Macros", "macros", macros.collect());
+    add(&mut lines, "Sections", "song", sections(reading));
     let rows = in_order(song, Kind::Row).into_iter();
     add(
+        &mut lines,
         "Rows of the grid",
         "song",
         rows.map(|id| reading.short(id)).collect(),
     );
+    // Nothing can be launched yet, and "in Row 1" would sound as if it's heard.
+    if let Some(rows) = lines.last_mut().filter(|line| line.starts_with("Rows ")) {
+        rows.push_str(". Nothing in the grid is playing.");
+    }
     let of = |kind| song.of(kind).map(|(id, _)| reading.short(id)).collect();
-    add("Samples", "samples", of(Kind::Sample));
-    add("Players", "song", of(Kind::Player));
+    add(&mut lines, "Samples", "samples", of(Kind::Sample));
+    add(&mut lines, "Players", "song", of(Kind::Player));
     lines
 }
 
@@ -281,7 +303,7 @@ pub fn sections(reading: &Reading) -> Vec<String> {
 pub fn knob(reading: &Reading, id: Id) -> String {
     let settings = info(reading.song, id).map_or(&[][..], |info| &info.settings);
     let value = match settings {
-        [one] => reading.now(id, one),
+        [one] => reading.state(id, one),
         several => {
             let each = several.iter().map(|setting| reading.setting(id, setting));
             each.collect::<Vec<_>>().join(", ")
@@ -334,7 +356,7 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
     lines.extend(patch(reading, id));
     let automated: Vec<String> = settings_with_curves(reading, id);
     if !automated.is_empty() {
-        lines.push(format!("Automated: {}", listed(&automated)));
+        lines.push(format!("Automated: {}", automated.join("; ")));
     }
     let on_timeline = timeline(reading.song, id);
     let plays = |clip: &Id| {
@@ -420,7 +442,7 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
     lines
 }
 
-/// The settings of anything on a track that a curve moves, in the arrangement or in a clip.
+/// `Bass/Filter.cutoff in the song and Bass/Hook`, for each setting on a track that a curve moves.
 fn settings_with_curves(reading: &Reading, track: Id) -> Vec<String> {
     let mut all = vec![];
     for (_, curve) in reading.song.of(Kind::Curve) {
@@ -430,8 +452,10 @@ fn settings_with_curves(reading: &Reading, track: Id) -> Vec<String> {
             && crate::about::track_of(reading.song, node) == Some(track)
         {
             let name = reading.names.setting(node, setting);
-            if !all.contains(&name) {
-                all.push(name);
+            let places = few(&reading.automated_in(node, setting));
+            let line = format!("{name} in {places}");
+            if !all.contains(&line) {
+                all.push(line);
             }
         }
     }

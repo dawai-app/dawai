@@ -13,6 +13,11 @@
 mod about;
 mod agents;
 mod door;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`edit` and `undo` are the ones that use it")
+)]
+mod heard;
 mod key;
 mod look;
 mod mcp;

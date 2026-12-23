@@ -1,0 +1,93 @@
+//! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
+use crate::{Call, Dawai, Refusal};
+use song::By;
+use stage::{Ask, Asked, When};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(test)]
+mod tests;
+
+/// Whether what lands is heard while the song plays. It isn't until a new plan can be taken over (#97): until then a
+/// change is heard the next time Play is pressed. When that's in, this becomes `true`, and `when` goes into tools.json
+/// for `edit` and `undo`.
+pub const WHILE_PLAYING: bool = false;
+
+/// `#417 lands at bar 13, in 1.42 s.`
+pub fn first_line(dawai: &dyn Dawai, asked: &Asked) -> String {
+    line(dawai, asked, WHILE_PLAYING)
+}
+
+fn line(dawai: &dyn Dawai, asked: &Asked, while_playing: bool) -> String {
+    let number = asked.number;
+    if !dawai.playback().is_playing {
+        // What's paused lands at once, unless it needs something else first.
+        return format!("{} Nothing is playing.", landing(dawai, asked));
+    }
+    if while_playing {
+        return landing(dawai, asked);
+    }
+    format!("#{number} is in the song. It's heard the next time Play is pressed.")
+}
+
+fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
+    let number = asked.number;
+    let Some(waiting) = &asked.waiting else {
+        return format!("#{number} is in the song now.");
+    };
+    if let Some(place) = waiting.lands {
+        let stage = dawai.stage();
+        let at = stage.time_map().bar_beat(place.song);
+        let at = match at.beat {
+            1.0 => format!("bar {}", at.bar),
+            beat => format!("{}|{}", at.bar, (beat * 1000.0).round() / 1000.0),
+        };
+        let seconds = stage.seconds_until(place).max(0.0);
+        let seconds = (seconds * 100.0).round() / 100.0;
+        return format!("#{number} lands at {at}, in {seconds} s.");
+    }
+    if !waiting.held {
+        let asked = waiting.asked;
+        return format!(
+            "#{number} lands at {asked}, but the song is going round and never gets there."
+        );
+    }
+    let changes = waiting.needs.iter().map(|number| format!("#{number}"));
+    let files = waiting.loading.iter();
+    let files = files.map(|file| format!("the recording {file} to load"));
+    let all: Vec<String> = changes.chain(files).collect();
+    format!("#{number} waits for {}.", all.join(" and "))
+}
+
+/// What the stage is asked, for the agent that calls. `title` is what it says it did, if it said.
+pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
+    let when = call.fields.get("when").and_then(|when| when.as_str());
+    let when = moment(when, WHILE_PLAYING)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let date = now.map_or(0, |now| now.as_millis() as i64);
+    let at = call.dawai.playback().at;
+    let bar = call.dawai.stage().time_map().bar_beat(at).bar;
+    let by = By {
+        title: title.map(str::to_string),
+        ..By::new(call.by, date, bar)
+    };
+    let ask = Ask::agent(by);
+    Ok(match when {
+        Some(when) => ask.at(when),
+        None => ask,
+    })
+}
+
+fn moment(when: Option<&str>, while_playing: bool) -> Result<Option<When>, Refusal> {
+    let Some(when) = when else {
+        return Ok(None);
+    };
+    if !while_playing {
+        let wrong = "`when` isn't there yet: a change is heard the next time Play is pressed";
+        return Err(Refusal::new(wrong, "Leave it out"));
+    }
+    let read = when.parse();
+    read.map(Some).map_err(|_| {
+        let fix = "Use now, beat, bar, 4 bars, loop or bar 33";
+        Refusal::new(format!("\"{when}\" isn't a moment"), fix)
+    })
+}

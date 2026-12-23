@@ -203,11 +203,11 @@ fn what_is_not_there_lists_what_is() {
     let song = small();
     assert_eq!(
         refused(&song.made, "drums"),
-        "There's nothing called \"drums\". There's Bass, Pads, Reverb, Master, Energy, Row 1."
+        "There's nothing called \"drums\". The tracks are Bass, Pads, Reverb and Master."
     );
     assert_eq!(
         refused(&song.made, "filter"),
-        "There's nothing called \"filter\". On a track there's Bass/Filter, Pads/Filter."
+        "There's nothing called \"filter\". On a track there's Bass/Filter and Pads/Filter."
     );
     let no = refused(&song.made, "pads/answer");
     assert!(

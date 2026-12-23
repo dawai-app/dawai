@@ -5,6 +5,9 @@ use time::Ticks;
 /// How many names a list has before it says how many more there are.
 pub const MOST_LISTED: usize = 20;
 
+/// The same for a refusal, which is read at a moment when little else matters.
+const MOST_IN_A_REFUSAL: usize = 10;
+
 /// Its name on one line, even one that can't be looked up by it.
 pub fn shown_name(records: &Records, id: Id) -> String {
     let name = records.name(id).unwrap_or_default();
@@ -81,6 +84,19 @@ pub fn in_order(records: &Records, kind: Kind) -> Vec<Id> {
         last(a.0).cmp(&last(b.0)).then(by_order)
     });
     all.into_iter().map(|(id, _)| id).collect()
+}
+
+/// `Bass, Pads and Master`, or the first ten and `then 14 more`: for the names a refusal gives.
+pub fn few(names: &[String]) -> String {
+    match names {
+        [] => "nothing".into(),
+        [one] => one.clone(),
+        some if some.len() > MOST_IN_A_REFUSAL => {
+            let (first, rest) = some.split_at(MOST_IN_A_REFUSAL);
+            format!("{}, then {} more", first.join(", "), rest.len())
+        }
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+    }
 }
 
 /// `Bass, Drums, Hats and 3 more`, or `nothing`.

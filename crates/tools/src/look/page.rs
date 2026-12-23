@@ -21,6 +21,8 @@ pub struct Block {
     /// Or only this field of a record.
     pub shows_field: Option<(Id, String)>,
     pub lines: Vec<Line>,
+    /// What a line is, such as a note.
+    pub noun: Option<&'static str>,
     /// The number of its last bar, for asking for the rest of it.
     pub last_bar: i64,
 }
@@ -109,12 +111,19 @@ fn write(blocks: &[Block], most: usize) -> Written {
     }
 }
 
-/// `Still to read: 12 more lines of Bass@17 with look {"at": ["Bass@17"], "bars": "5-8"}.`
+/// `Still to read: 12 more notes of Bass@17 with look {"at": ["Bass@17"], "bars": "5-8"}.`
 fn the_rest(cut: Option<(&Block, usize)>, blocks: &[Block]) -> String {
     let mut parts = vec![];
     if let Some((block, left)) = cut {
         let lines = &block.lines[left..];
-        let what = format!("{} of {}", counted(lines.len(), "more line"), block.name);
+        let what = format!(
+            "{} of {}",
+            counted(
+                lines.len(),
+                &format!("more {}", block.noun.unwrap_or("line"))
+            ),
+            block.name
+        );
         parts.push(match &lines[0].rest {
             Rest::FromBar(bar) => {
                 let name = quoted(&block.name);

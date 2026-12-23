@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "look",
-      "description": "Read the song. With nothing but `me`: an outline of the tracks and clips, whether it's playing, what's waiting to land, and what others changed since you last looked. Your first look, without `me`, gives you a name. To take up a name you had before, or one the person gives you, pass it.",
+      "description": "Read the song. With nothing but `me`: an outline of the tracks and clips, whether it's playing, and what others changed since you last looked. Your first look, without `me`, gives you a name. To take up a name you had before, or one the person gives you, pass it.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17,7 +17,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Read these in full: a track, node, clip or setting"
+            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\" and \"samples\""
           },
           "bars": {
             "type": "string",

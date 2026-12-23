@@ -5,7 +5,7 @@ use super::outline::{ends, mix, patch, waiting};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
-use crate::about::{counted, entries, info, inside, listed, shown_name, time_in, timeline};
+use crate::about::{counted, entries, few, info, inside, listed, shown_name, time_in, timeline};
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
@@ -28,14 +28,17 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let samples = song.of(Kind::Sample).map(|(id, _)| other(reading, id));
             some_or(samples.collect(), "The song has no samples.")
         }
-        "waiting" => vec![match &waiting(reading)[..] {
+        "waiting" if reading.room.while_playing => vec![match &waiting(reading)[..] {
             [] => said(&word, "Nothing is waiting to land."),
             some => said(&word, &format!("Waiting to land:\n{}", some.join("\n"))),
         }],
-        "log" | "players" => {
+        "log" | "players" | "waiting" => {
             let wrong = format!("look can't show \"{word}\" yet");
-            let fix =
-                "It can show a track, clip, node or setting, and song, macros, samples or waiting";
+            let also = match reading.room.while_playing {
+                true => "song, macros, samples or waiting",
+                false => "song, macros or samples",
+            };
+            let fix = format!("It can show a track, clip, node or setting, and {also}");
             return Err(Refusal::new(wrong, fix));
         }
         _ => {
@@ -124,7 +127,11 @@ fn node(reading: &Reading, id: Id) -> Block {
         let text = format!("{} isn't a node dawai knows.", reading.short(id));
         return said(&name, &text);
     };
-    let mut text = format!("{}, {}", reading.names.with_id(id), info.id);
+    let article = match info.id.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        true => "an",
+        false => "a",
+    };
+    let mut text = format!("{}, {article} {}", reading.names.with_id(id), info.id);
     let holder = song.get(id).and_then(Record::owner);
     if let Some(holder) = holder.filter(|holder| holder.kind() == Kind::Node) {
         text.push_str(&format!(" in {}", shown_name(song, holder)));
@@ -241,6 +248,7 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
         head: about.join(". "),
         shows: vec![id],
         lines: lines.collect(),
+        noun: Some("note"),
         shows_field: None,
         last_bar: notes.last().map_or(1, |(note, _)| count.bar(note.at)),
     }];
@@ -280,13 +288,14 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
             rest: Rest::FromBar(count.bar(*at)),
         }
     });
-    let place = clip.map_or("the arrangement".into(), |clip| reading.names.name(clip));
+    let place = clip.map_or("the song".into(), |clip| reading.names.name(clip));
     let full_name = reading.names.setting(node, name);
     Ok(Block {
         name: id.to_string(),
-        head: format!("{full_name} has automation in {place} ({id}):"),
+        head: format!("{full_name} is automated in {place} ({id}):"),
         shows: vec![id],
         lines: lines.collect(),
+        noun: Some("point"),
         shows_field: None,
         last_bar: points.last().map_or(1, |(at, _)| count.bar(*at)),
     })
@@ -303,8 +312,14 @@ fn setting(
     let Some(setting) = info(song, node).and_then(|info| info.setting(name)) else {
         return Ok(self::node(reading, node));
     };
-    let is = reading.setting(node, setting);
-    let is = is.strip_prefix(name).unwrap_or(&is).trim();
+    let movers = reading.movers(node, setting);
+    let is_moved = !movers.is_empty() || reading.curves(node, name).next().is_some();
+    let is = match is_moved {
+        true => format!("{} before anything moves it", reading.before(node, setting)),
+        false => reading.now(node, setting),
+    };
+    let movers = movers.iter().map(|mover| format!(". {mover}"));
+    let movers: String = movers.collect();
     let write = |x: f64| setting.written.write(x);
     let range = match setting.holds {
         Hold::Number { low, high } => format!(". It goes from {} to {}", write(low), write(high)),
@@ -319,25 +334,22 @@ fn setting(
         _ => String::new(),
     };
     let full_name = reading.names.setting(node, name);
-    let mut head = format!("{full_name} is {is}{range}");
+    let mut head = format!("{full_name} is {is}{movers}{range}");
     let in_clip = |curve: &Id| song.get(*curve).and_then(Record::owner);
     let (clips, own): (Vec<Id>, Vec<Id>) = reading
         .curves(node, name)
         .partition(|curve| in_clip(curve).is_some());
-    let mut block = Block::default();
-    // The arrangement has at most one.
-    if let Some(curve) = own.first() {
-        block = self::curve(reading, *curve, bars)?;
-        head.push_str(". Its automation in the arrangement:");
-    }
     if !clips.is_empty() {
         // A clip counts its own bars, so its curve goes with it.
         let clips = clips.iter().filter_map(in_clip);
         let clips: Vec<String> = clips.map(|clip| reading.names.name(clip)).collect();
-        head = format!(
-            "{head} It has automation in these clips too: {}",
-            listed(&clips)
-        );
+        head.push_str(&format!(". It's automated in {}", few(&clips)));
+    }
+    let mut block = Block::default();
+    // The song itself has at most one.
+    if let Some(curve) = own.first() {
+        block = self::curve(reading, *curve, bars)?;
+        head.push_str(". It's automated in the song:");
     }
     // Only this setting is shown, so the node itself doesn't count as seen.
     let cables = reading.moving(node, name).map(|(cable, _)| cable);

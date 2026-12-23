@@ -2,7 +2,7 @@
 //! to the thing, and back to a name that finds it again.
 use crate::Refusal;
 use crate::about::{
-    counted, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
+    counted, few, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
 };
 use crate::places::{Bars, plain};
 use song::{Id, Kind, Part, Record, Records};
@@ -109,8 +109,8 @@ impl<'a> Names<'a> {
                 let on = tracks.flat_map(|(track, _)| self.called(Some(track), name));
                 let on: Vec<String> = on.map(|id| self.name(*id)).collect();
                 let fix = match &on[..] {
-                    [] => format!("There's {}", listed(&self.all_alone())),
-                    some => format!("On a track there's {}", listed(some)),
+                    [] => self.the_tracks(),
+                    some => format!("On a track there's {}", few(some)),
                 };
                 let wrong = match id {
                     Some(id) => format!("There's no {id} in the song"),
@@ -122,16 +122,14 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// The names of all that go by their name alone.
-    fn all_alone(&self) -> Vec<String> {
-        let of = |kind| self.records.of(kind).map(|(id, _)| id);
-        let in_song = of(Kind::Node).filter(|id| track_of(self.records, *id).is_none());
-        let all = in_order(self.records, Kind::Track)
-            .into_iter()
-            .chain(in_song);
-        let all = all.chain(in_order(self.records, Kind::Row));
-        let all = all.chain(of(Kind::Sample)).chain(of(Kind::Player));
-        all.map(|id| self.name(id)).collect()
+    /// Where anyone who asked for something that isn't there can go on from.
+    fn the_tracks(&self) -> String {
+        let tracks = in_order(self.records, Kind::Track).into_iter();
+        let tracks: Vec<String> = tracks.map(|id| self.name(id)).collect();
+        match tracks.len() {
+            1 => format!("The only track is {}", few(&tracks)),
+            _ => format!("The tracks are {}", few(&tracks)),
+        }
     }
 
     fn several(&self, name: &str, ids: &[Id]) -> Refusal {

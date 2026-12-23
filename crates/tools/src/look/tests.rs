@@ -11,6 +11,7 @@ struct Desk {
     song: Small,
     seen: Seen,
     playing: bool,
+    while_playing: bool,
 }
 
 fn desk() -> Desk {
@@ -20,12 +21,15 @@ fn desk() -> Desk {
         song,
         seen,
         playing: false,
+        while_playing: true,
     }
 }
 
 impl Desk {
     fn ask(&mut self, at: &[&str], bars: Option<&str>) -> Result<String, Refusal> {
-        read_song(&self.song.made, &mut self.seen, self.playing, at, bars)
+        let made = &self.song.made;
+        let playing = (self.playing, self.while_playing);
+        read_with(made, &mut self.seen, playing, at, bars)
     }
 
     fn look(&mut self, at: &[&str]) -> String {
@@ -40,16 +44,31 @@ fn read_song(
     at: &[&str],
     bars: Option<&str>,
 ) -> Result<String, Refusal> {
+    read_with(made, seen, (is_playing, true), at, bars)
+}
+
+fn read_with(
+    made: &Made,
+    seen: &mut Seen,
+    (is_playing, while_playing): (bool, bool),
+    at: &[&str],
+    bars: Option<&str>,
+) -> Result<String, Refusal> {
     let room = Room {
         stage: &made.stage,
         is_playing,
+        while_playing,
         at: made.stage.now().song,
-        here: &["me".into()],
-        name_of: &name_of,
+        here: &["me".into(), "Marlow".into()],
+        name_of: &|who| match name_of(who) {
+            me if me == "me" => "me (you)".into(),
+            other => other,
+        },
     };
     let asked = Asked {
         at: at.iter().map(|name| name.to_string()).collect(),
         bars: bars.map(str::to_string),
+        is_first: false,
     };
     let reply = read(&room, &who("me"), seen, &asked)?;
     assert!(
@@ -89,11 +108,13 @@ fn the_outline_of_a_small_song() {
     let says = "\
 Night Bus: 120 bpm, 4/4, no key set
 Not playing. It would start at 1|1. Its last clip ends at 9|1.
-Agents here: me
+Agents here: me (you), Marlow
+
+Nobody else has changed anything since you last looked.
 
 Macros: Energy 0 %, moves Bass/Filter.cutoff +12 st
 Sections: Verse from 5|1
-Rows of the grid: Row 1
+Rows of the grid: Row 1. Nothing in the grid is playing.
 
 Bass: level 0 dB
   Sound: Voice → level
@@ -167,11 +188,11 @@ Bass/Answer, a clip on Bass at 1|1, for 8 bars. It goes round every 4 bars. It c
 fn a_node_and_a_setting_in_full() {
     let mut desk = desk();
     let node = no_ids(&desk.look(&["bass/filter"]));
-    let says = "Bass/Filter, filter in Voice: kind Low, cutoff 1000 Hz [moved by Energy +12 st]";
+    let says = "Bass/Filter, a filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
     assert_eq!(node, says);
     let setting = desk.look(&["bass/filter.cutoff"]);
-    let says =
-        "Bass/Filter.cutoff is 1000 Hz [moved by Energy +12 st]. It goes from 20 Hz to 20000 Hz";
+    let says = "Bass/Filter.cutoff is 1000 Hz before anything moves it. Energy moves it, +12 st at full. \
+                It goes from 20 Hz to 20000 Hz";
     assert_eq!(setting, says);
     let level = desk.look(&["bass.level"]);
     assert_eq!(level, "Bass.level is 0 dB. It goes from -60 dB to 6 dB");
@@ -232,20 +253,23 @@ fn automation_in_the_arrangement_and_in_a_clip() {
     curve(None, &[(0.0, 400.0), (64.0, 2000.0)]);
     let in_clip = curve(Some(answer), &[(2.0, 90.0)]);
     let setting = desk.look(&["bass/filter.cutoff"]);
-    let says = "[moved by Energy +12 st and automation]";
+    let says = "Energy moves it, +12 st at full. It goes from 20 Hz to 20000 Hz. It's automated in Bass/Answer. \
+                It's automated in the song:\n";
     assert!(setting.contains(says), "{setting}");
+    let node = desk.look(&["bass/filter"]);
+    let says = "[Energy moves it, +12 st at full; automated in the song and Bass/Answer]";
+    assert!(node.contains(says), "{node}");
     assert!(
         setting.ends_with("\n1|1 400 Hz line\n17|1 2000 Hz line"),
         "{setting}"
     );
-    assert!(
-        setting.contains("in these clips too: Bass/Answer"),
-        "{setting}"
-    );
     let clip = desk.look(&["bass/answer"]);
-    let says = format!("automation in Bass/Answer ({in_clip}):\n1|3 90 Hz line");
+    let says = format!("is automated in Bass/Answer ({in_clip}):\n1|3 90 Hz line");
     assert!(clip.ends_with(&says), "{clip}");
-    assert!(desk.look(&[]).contains("Automated: Bass/Filter.cutoff"));
+    assert!(
+        desk.look(&[])
+            .contains("Automated: Bass/Filter.cutoff in the song and Bass/Answer")
+    );
 }
 
 #[test]
@@ -253,7 +277,8 @@ fn what_others_changed_is_told_once() {
     let mut desk = desk();
     let filter = desk.song.filter;
     let none = desk.look(&[]);
-    assert!(!none.contains("Changed by others"), "{none}");
+    let nobody = "\nNobody else has changed anything since you last looked.\n";
+    assert!(none.contains(nobody), "{none}");
     let mut titled = by("Robin");
     titled.title = Some("a darker bass".into());
     let step = Step::set(filter, "set.cutoff", 400.0);
@@ -315,18 +340,50 @@ fn what_is_waiting_to_land() {
     let outline = desk.look(&[]);
     assert!(outline.contains("\nPlaying, at 1|3. "), "{outline}");
     let says = format!(
-        "Waiting to land:\n#{number} me: changed Bass Cutoff from 1000 Hz to 400 Hz, at 3|1, in 3 s"
+        "Waiting to land:\n#{number} me (you): changed Bass Cutoff from 1000 Hz to 400 Hz, at 3|1, in 3 s"
     );
     assert!(outline.contains(&says), "{outline}");
     assert!(desk.look(&["waiting"]).contains(&says));
-    // The setting says both.
-    let says = format!("is 1000 Hz now, 400 Hz from 3|1 (#{number})");
-    let setting = desk.look(&["bass/filter.cutoff"]);
-    assert!(setting.contains(&says), "{setting}");
     desk.song.made.stage.play_to(4 * 48_000 + 32);
     assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
-    let setting = desk.look(&["bass/filter.cutoff"]);
-    assert!(setting.contains("is 400 Hz ["), "{setting}");
+}
+
+/// Changes a setting that nothing moves, to land at bar 3.
+fn waits_for_bar_3(desk: &mut Desk) -> u64 {
+    let level = desk.song.made.own(desk.song.bass, song::Part::Level);
+    let stage = &mut desk.song.made.stage;
+    stage.play();
+    stage.play_to(48_000);
+    desk.playing = true;
+    let step = Step::set(level, "set.level", -9.0);
+    let ask = Ask::agent(by("me")).at(When::AtBar(3));
+    stage.edit(vec![step], ask).unwrap().unwrap().number
+}
+
+#[test]
+fn a_setting_says_what_it_is_now_and_what_it_will_be() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let level = desk.look(&["bass.level"]);
+    let says = format!("Bass.level is 0 dB now, -9 dB from 3|1 (#{number}). ");
+    assert!(level.starts_with(&says), "{level}");
+    desk.song.made.stage.play_to(4 * 48_000 + 32);
+    let level = desk.look(&["bass.level"]);
+    assert!(level.starts_with("Bass.level is -9 dB. "), "{level}");
+}
+
+#[test]
+fn until_a_change_is_heard_while_it_plays_nothing_is_said_of_landing() {
+    let mut desk = desk();
+    desk.while_playing = false;
+    waits_for_bar_3(&mut desk);
+    let level = desk.look(&["bass.level"]);
+    assert!(level.starts_with("Bass.level is -9 dB. "), "{level}");
+    let outline = desk.look(&[]);
+    assert!(!outline.contains("land"), "{outline}");
+    let no = desk.ask(&["waiting"], None).unwrap_err();
+    assert_eq!(no.wrong, "look can't show \"waiting\" yet");
+    assert!(!no.fix.contains("waiting"), "{}", no.fix);
 }
 
 #[test]
