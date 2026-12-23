@@ -103,16 +103,18 @@ limits = json.loads(Path("checks/limits.json").read_text())
 limit = limits[args.level]["seconds"]
 changed = changed_files() if args.level == "quick" else None
 todo = [step for step in steps(args.level) if args.level != "quick" or affected(step, changed)]
-times, failed, used, took, started = {}, [], 0.0, 0.0, time.monotonic()
+times, used, failed, counted, took, started = {}, {}, [], 0.0, 0.0, time.monotonic()
 
 
 def measured(step, limit, since, note="", errors=subprocess.STDOUT):
     """Runs one step and says how it went. Returns its result, what it counts for, its time by the clock, and what it said."""
     # A step counts for its clock time or its processor time, whichever is less, so a busy Mac doesn't fail a good
-    # change. Twice the limit by the clock is always too long, so waiting around doesn't pass either.
+    # change. Both are shown, so work that grows can be seen on a quiet one. Twice the limit by the clock is always too
+    # long, so waiting around doesn't pass either.
     result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - since), errors)
     seconds = clock if result == "too slow" else min(clock, processor)
-    print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}{note}", flush=True)
+    used[str(step.relative_to("checks"))] = processor
+    print(f"{result:8} took {clock:6.1f} s, used {processor:6.1f} s, counts {seconds:6.1f} s  {step}{note}", flush=True)
     if result != "passed":
         failed.append(str(step))
         print("\n".join("    " + line for line in worth_showing(step, output)), flush=True)
@@ -154,9 +156,9 @@ for step, build in builds:
     if marker.is_file() and marker.read_text() == sources:
         result, seconds, clock, _ = measured(build, limit, started + first_took)
         times[name] = seconds
-        used += seconds
+        counted += seconds
         took += clock
-        if used > limit:
+        if counted > limit:
             over(args.level, limit, times)
     else:
         marker.unlink(missing_ok=True)
@@ -171,17 +173,21 @@ for step, build in builds:
 
 for step in todo:
     result, seconds, clock, _ = measured(step, limit, started + first_took)
-    used += seconds
+    counted += seconds
     times[str(step.relative_to("checks"))] = seconds
     took += clock
-    if result == "too slow" or used > limit:
+    if result == "too slow" or counted > limit:
         break
 
-if used > limit:
+if counted > limit:
     over(args.level, limit, times)
 if failed:
     print(f"\nFAILED: {', '.join(failed)}")
     sys.exit(1)
-print(f"\nPASSED: {args.level}, {len(todo)} steps, took {took:.1f} s, counts {used:.1f} s of {limit} s.")
+processor = sum(seconds for name, seconds in used.items() if name not in first)
+print(f"\nPASSED: {args.level}, {len(todo)} steps, took {took:.1f} s, used {processor:.1f} s, counts {counted:.1f} s of {limit} s.")
+# Steps that do things side by side count their clock time on a quiet machine, and all of this on a busy one.
+over_by = f", {processor - limit:.1f} s over its limit" if processor > limit else ""
+print(f"On a busy machine it could count {processor:.1f} s{over_by}.")
 if first:
-    print(f"Before that, first builds took {first_took:.1f} s, counting {sum(first.values()):.1f} s of {most} s.")
+    print(f"Before that, first builds took {first_took:.1f} s, used {sum(used[name] for name in first):.1f} s, counting {sum(first.values()):.1f} s of {most} s.")
