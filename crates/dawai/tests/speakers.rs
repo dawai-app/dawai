@@ -47,17 +47,25 @@ fn open(out: Out) -> (Pretend, OpenSong) {
     (device, open)
 }
 
+/// In pieces of a tenth of a second. A device that's quiet for a second counts as stopped, and on a busy computer working out
+/// a long piece takes longer than that.
 fn ask(device: &Pretend, samples: usize) -> Vec<[f32; 2]> {
-    let sound = device.ask(samples, 2);
-    sound.chunks(2).map(|x| [x[0], x[1]]).collect()
+    let mut sound = vec![];
+    while sound.len() < samples {
+        let piece = device.ask((samples - sound.len()).min(4_800), 2);
+        sound.extend(piece.chunks(2).map(|x| [x[0], x[1]]));
+    }
+    sound
 }
 
 fn silent(sound: &[[f32; 2]]) -> bool {
     sound.iter().all(|x| *x == [0.0; 2])
 }
 
-fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
+/// The whole test song. It takes a while, so it's done before a device is opened: that would count as stopped meanwhile.
+fn rendered() -> Vec<[f32; 2]> {
     let mut sound = vec![];
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
     let render = open.to_render().unwrap();
     render.run(|piece| sound.extend_from_slice(piece)).unwrap();
     sound
@@ -86,8 +94,8 @@ fn switch(device: &Pretend, open: &mut OpenSong, id: u32, rate: u32) {
 
 #[test]
 fn a_persons_play_is_heard_at_once_and_is_the_song() {
+    let song = rendered();
     let (device, mut open) = open(LOUD);
-    let song = rendered(&mut open);
     open.play_aloud().unwrap();
     assert!(open.sounding().is_heard);
     let mut heard = vec![];
@@ -101,8 +109,8 @@ fn a_persons_play_is_heard_at_once_and_is_the_song() {
 
 #[test]
 fn an_agents_play_is_never_heard_by_itself() {
+    let song = rendered();
     let (device, mut open) = open(LOUD);
-    let song = rendered(&mut open);
     open.play().unwrap();
     assert!(open.sounding().is_playing && !open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
@@ -295,14 +303,19 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
 /// The device would otherwise be kept awake for as long as dawai is open.
 #[test]
 fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
+    let song = rendered();
     let (device, mut open) = open(LOUD);
-    let song = rendered(&mut open);
     open.play_aloud().unwrap();
     ask(&device, 5_000);
     open.pause().unwrap();
     ask(&device, 10 * RATE as usize); // what still rings
-    ask(&device, 61 * RATE as usize);
-    until("it's closed", || !device.is_playing());
+    // It can close at any moment after a minute.
+    let mut silence = 0;
+    while let Some(sound) = device.ask_if_open(4_800, 2) {
+        silence += sound.len() / 2;
+        assert!(silence < 200 * RATE as usize, "it's never closed");
+    }
+    assert!(silence > 45 * RATE as usize, "after {silence} samples");
     open.jump(Ticks(0)).unwrap();
     open.play_aloud().unwrap();
     until("it's open again", || device.is_playing());
@@ -368,9 +381,9 @@ fn usual() -> Out {
 /// Nobody knows how loud the Mac is turned up at the first Play.
 #[test]
 fn started_without_a_word_about_it_the_song_is_heard_24_db_quieter() {
+    let song = rendered();
     let (device, mut open) = open(usual());
     assert_eq!(open.how_are_you().sound.unwrap().level, -24.0);
-    let song = rendered(&mut open);
     open.play_aloud().unwrap();
     // The first second is quieter still, and a silent moment in it doesn't count.
     let heard = ask(&device, 150_000);
