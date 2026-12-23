@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { openGallery } from "./open.ts";
+
+let gallery: Awaited<ReturnType<typeof openGallery>>, page: Page;
+const faults: string[] = [];
+before(async () => {
+  gallery = await openGallery();
+  page = await gallery.browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(3000);
+  page.on("pageerror", (e) => faults.push(e.message));
+  page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
+  await page.goto(gallery.url + "?still");
+});
+after(() => gallery.close());
+
+test("every control is readable, and can be reached by keyboard", async () => {
+  assert.deepEqual(await problems(page), []);
+});
+
+test("a knob: arrows, fine steps, ends, back to its start, and typing", async () => {
+  const knob = page.getByRole("slider", { name: "Energy" }).first();
+  const reads = () => knob.getAttribute("aria-valuetext");
+  await knob.focus();
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await reads(), "36 %");
+  await page.keyboard.press("PageUp");
+  assert.equal(await reads(), "46 %");
+  await page.keyboard.press("End");
+  assert.equal(await reads(), "100 %");
+  await page.keyboard.press("Delete");
+  assert.equal(await reads(), "35 %");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("900");
+  await page.keyboard.press("Enter");
+  assert.equal(await page.getByRole("alert").filter({ hasText: "0 to 100" }).count(), 1);
+  assert.deepEqual(await problems(page), [], "while a value is being typed");
+  await knob.focus(); // the check went through the page with Tab, which leaves the box
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("80");
+  await page.keyboard.press("Enter");
+  assert.equal(await reads(), "80 %");
+  assert.ok(await knob.evaluate((e) => e === document.activeElement), "focus comes back to the knob");
+});
+
+test("a knob: dragging, and Escape puts it back", async () => {
+  const knob = page.getByRole("slider", { name: "Dirt" });
+  await knob.scrollIntoViewIfNeeded();
+  const box = (await knob.boundingBox())!, before = await knob.getAttribute("aria-valuenow");
+  await page.mouse.move(box.x + 30, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 30, box.y - 50);
+  assert.notEqual(await knob.getAttribute("aria-valuenow"), before);
+  await page.keyboard.press("Escape");
+  assert.equal(await knob.getAttribute("aria-valuenow"), before);
+  await page.mouse.up();
+});
+
+test("a grid and a list: one Tab stop, and arrows inside", async () => {
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+  await page.getByRole("button", { name: /^Four floor/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.match(await focused(), /^Sixteens/);
+  await page.keyboard.press("ArrowDown");
+  assert.match(await focused(), /^Rain on tin/);
+  const list = page.getByRole("list", { name: "What’s happened" });
+  await list.getByRole("listitem").first().focus();
+  await page.keyboard.press("ArrowDown");
+  assert.match(await focused(), /^Moss/);
+  await page.keyboard.press("Enter");
+  assert.ok(await page.getByText("12 notes removed").isVisible());
+  await page.keyboard.press("ArrowRight");
+  assert.match(await focused(), /^Undo: made the bass/);
+});
+
+test("a menu: opens, moves with arrows, and gives focus back", async () => {
+  const button = page.getByRole("button", { name: "Answer", exact: true });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Clip Answer" });
+  await page.waitForFunction(() => document.activeElement?.role === "menuitem");
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await menu.getByRole("menuitem", { name: "Duplicate" }).evaluate((e) => e === document.activeElement));
+  assert.deepEqual(await problems(page), [], "with the menu open");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
+  assert.ok(await button.evaluate((e) => e === document.activeElement), "focus comes back to the button");
+});
+
+test("a menu at the pointer: Rename keeps the keyboard", async () => {
+  await page.getByRole("button", { name: "Bass", exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  const name = page.getByRole("textbox", { name: "Track name" });
+  await page.waitForFunction(() => !document.querySelector(".at-pointer"));
+  await page.keyboard.type("Sub");
+  assert.equal(await name.inputValue(), "Sub");
+  await page.keyboard.press("Enter");
+  assert.ok(await page.getByRole("button", { name: "Sub", exact: true }).isVisible());
+});
+
+test("a list: keeps its place when a button changes, and remembers where it was clicked", async () => {
+  const name = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+  await page.getByRole("button", { name: "Start: Drifting grains" }).focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await name(), "Stop: Drifting grains");
+  await page.keyboard.press("ArrowUp");
+  assert.match(await name(), /^Pico.*Hat variations/);
+  await page.getByText("wrote “Offbeat” for Hats").click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.match(await name(), /^Pico.*Offbeat/);
+});
+
+test("handles on a sample: one step to undo a drag or a held key, Escape puts it back", async () => {
+  const start = page.getByRole("slider", { name: "Rain on tin: Start" }), at = async () => Number(await start.getAttribute("aria-valuenow"));
+  const steps = async () => Number((await page.getByText(/^Steps to undo/).textContent())!.match(/\d+/)![0]);
+  await start.scrollIntoViewIfNeeded();
+  const box = (await start.boundingBox())!, x = box.x + 12, y = box.y + 50;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.up();
+  assert.equal(await steps(), 0, "a click without a move isn't a change");
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(x + 60, y);
+  await page.mouse.up({ button: "right" });
+  assert.equal(await at(), 12, "the right button doesn't drag");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y);
+  assert.equal(await at(), 25);
+  await page.keyboard.press("Escape");
+  assert.equal(await at(), 12);
+  await page.mouse.up();
+  assert.equal(await steps(), 0);
+  for (let i = 0; i < 10; i++) await page.keyboard.down("ArrowRight");
+  await page.keyboard.up("ArrowRight");
+  assert.equal(await at(), 22);
+  assert.equal(await steps(), 1);
+  await page.mouse.move(x + 46, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, y);
+  const there = await at();
+  await start.dispatchEvent("pointercancel");
+  await page.mouse.move(x + 200, y);
+  assert.equal(await at(), there, "a drag the system cancels is over");
+  await page.mouse.up();
+  assert.equal(await steps(), 2);
+});
+
+test("a grid: End goes to the last in its row, even when the row isn't full", async () => {
+  const name = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+  await page.getByRole("button", { name: /^Four floor/ }).focus();
+  await page.keyboard.press("End");
+  assert.match((await name())!, /^Bell line/);
+  await page.getByRole("button", { name: /^Reply/ }).focus();
+  await page.keyboard.press("End");
+  assert.match((await name())!, /^Reply/);
+  await page.keyboard.press("ArrowUp");
+  assert.match((await name())!, /^Offbeat/);
+});
+
+test("Escape stops picking", async () => {
+  const connect = page.getByRole("button", { name: "Connect Energy" }), picking = page.getByText("Pick what Energy should move");
+  if (await picking.isVisible()) await page.keyboard.press("Escape"); // unless an Escape further up did it
+  await connect.click();
+  assert.ok(await picking.isVisible());
+  await page.keyboard.press("Escape");
+  await connect.waitFor();
+  assert.ok(!(await picking.isVisible()));
+});
+
+test("nothing failed in the page along the way", () => assert.deepEqual(faults, []));
