@@ -12,19 +12,9 @@ jobs:
   pieces:
     if: ${{ !startsWith(github.event.head_commit.message, 'Stop') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 240
-    strategy:
-      fail-fast: false
-      matrix:
-        pieces:
-          - "18 disk, 22 crash, 23 disk, 27 crash, 31 disk, 34 crash"
-          - "22 disk, 26 crash, 23 crash, 30 disk, 34 disk, 39 crash"
-          - "26 disk, 38 crash, 27 disk, 31 crash, 35 disk, 30 crash"
-          - "38 disk, 35 crash, 39 disk"
-    env:
-      PIECES: ${{ matrix.pieces }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 trial/pieces.py "$PIECES"
+      - run: python3 trial/parts.py whole 1
