@@ -36,7 +36,7 @@ pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
 
 use serde_json::{Map, Value};
-use song::{Id, Kind, Step, Who};
+use song::{Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -48,8 +48,9 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
-    /// An id for something an edit is about to make.
-    fn new_id(&mut self, kind: Kind) -> Id;
+    /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given
+    /// out are used up.
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
     /// Changes the song, as the stage does. What it lands is heard like any other. `None` if everything was like that
     /// already.
     fn edit(

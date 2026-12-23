@@ -15,6 +15,18 @@ pub struct Send {
 impl Reading<'_> {
     /// `Voices (n8) → Filter (n12) → level`. Sources that stand side by side are one line each, up to where they meet.
     pub fn flow(&self, holder: Id) -> Vec<String> {
+        self.flow_with(holder, true)
+    }
+
+    /// The same without ids, for a refusal: `The sound goes Voices → Filter → level`.
+    pub fn sound_goes(&self, holder: Id) -> String {
+        match &self.flow_with(holder, false)[..] {
+            [] => "No sound goes through it yet".into(),
+            lines => format!("The sound goes {}", lines.join(", and ")),
+        }
+    }
+
+    fn flow_with(&self, holder: Id, ids: bool) -> Vec<String> {
         let nodes: HashSet<Id> = inside(self.song, holder, Kind::Node).collect();
         let own = |part| self.song.own_node(holder, part);
         let arrives = self.arrives(holder);
@@ -67,7 +79,10 @@ impl Reading<'_> {
                 if own(Part::Level) == Some(id) {
                     return Some("level".into());
                 }
-                Some(self.node_in_flow(id))
+                Some(match ids {
+                    true => self.node_in_flow(id),
+                    false => shown_name(self.song, id),
+                })
             });
             let shown: Vec<String> = shown.chain(meets).collect();
             chains.push(shown.join(" → "));

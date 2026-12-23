@@ -1,6 +1,6 @@
 use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
-use song::{Id, Kind, Nodes, Song, Step, Who};
+use song::{Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::sync::{Arc, Mutex};
 use time::Ticks;
@@ -36,8 +36,8 @@ impl Dawai for Stand {
         });
     }
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.stage.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {

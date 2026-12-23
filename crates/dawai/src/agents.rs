@@ -1,7 +1,7 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner, YOU};
-use song::{Id, Kind, Step, Who};
+use song::{Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
@@ -113,8 +113,8 @@ impl tools::Dawai for OpenSong {
         });
     }
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {

@@ -78,8 +78,8 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     if asked.at.is_empty() {
         let stretch = bars.map(|bars| reading.names.bars.read_stretch(bars));
         let stretch = stretch.transpose()?;
-        let news = outline::news(&reading, seen, me);
-        let text = outline::outline(&reading, me, &news, asked.is_first, stretch);
+        let news = outline::news(room, seen, me);
+        let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
         match news.up_to {
             _ if news.is_whole => seen.has_listed_all(song),
             Some(number) => seen.has_listed(number),

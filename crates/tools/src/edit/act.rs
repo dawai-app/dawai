@@ -7,7 +7,7 @@ use crate::about::{counted, few, info, time_in};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Note};
-use song::{Id, Kind, Step, Value, Why};
+use song::{Id, Kind, SongDraft, Step, Value, Why};
 use time::Ticks;
 
 pub enum Act {
@@ -46,7 +46,7 @@ pub struct NewClip {
     pub notes: Vec<Note>,
 }
 
-fn new_note(id: Id, clip: Id, note: &Note) -> Step {
+fn new_note(draft: &mut SongDraft, clip: Id, note: &Note) -> Result<(), song::Refusal> {
     let fields: [(&str, Value); 5] = [
         ("in", clip.into()),
         ("at", note.at.into()),
@@ -54,43 +54,48 @@ fn new_note(id: Id, clip: Id, note: &Note) -> Step {
         ("len", note.length.into()),
         ("vel", note.velocity.into()),
     ];
-    Step::make(id, fields)
+    let id = draft.new_id(Kind::Note);
+    draft.step(Step::make(id, fields))
+}
+
+/// Sets each of a thing's fields, or empties it.
+pub fn set_all(draft: &mut SongDraft, id: Id, fields: &Fields) -> Result<(), song::Refusal> {
+    fields.iter().cloned().try_for_each(|(field, to)| {
+        draft.step(match to {
+            Some(to) => Step::set(id, field, to),
+            None => Step::clear(id, field),
+        })
+    })
 }
 
 impl Act {
-    /// The plain steps, with ids for what's new.
-    pub fn steps(self, new_id: &mut dyn FnMut(Kind) -> Id) -> (Act, Vec<Step>) {
-        let mut steps = vec![];
-        let act = match self {
+    /// Does it to the song that's being put together.
+    pub fn put(self, draft: &mut SongDraft) -> Result<Act, song::Refusal> {
+        match &self {
             Act::Set(changes) => {
                 for change in changes.iter().filter(|change| !change.same) {
-                    let id = change.thing.id;
-                    let fields = change.fields.iter().cloned();
-                    steps.extend(fields.map(|(field, to)| match to {
-                        Some(to) => Step::set(id, field, to),
-                        None => Step::clear(id, field),
-                    }));
+                    set_all(draft, change.thing.id, &change.fields)?;
                 }
-                Act::Set(changes)
             }
             Act::Notes { clip, diff } => {
-                steps.extend(diff.gone.iter().map(|id| Step::Remove(*id)));
+                for id in &diff.gone {
+                    draft.step(Step::Remove(*id))?;
+                }
                 // Only what's different: someone else may have changed the rest.
                 for (id, was, note) in &diff.changed {
                     if note.length != was.length {
-                        steps.push(Step::set(*id, "len", note.length));
+                        draft.step(Step::set(*id, "len", note.length))?;
                     }
                     if note.velocity != was.velocity {
-                        steps.push(Step::set(*id, "vel", note.velocity));
+                        draft.step(Step::set(*id, "vel", note.velocity))?;
                     }
                 }
                 for note in &diff.new {
-                    steps.push(new_note(new_id(Kind::Note), clip, note));
+                    new_note(draft, *clip, note)?;
                 }
-                Act::Notes { clip, diff }
             }
             Act::Add(clip) => {
-                let id = new_id(Kind::Clip);
+                let id = draft.new_id(Kind::Clip);
                 let fields: [(&str, Value); 6] = [
                     ("in", clip.track.into()),
                     ("name", clip.name.as_str().into()),
@@ -99,19 +104,21 @@ impl Act {
                     ("loop", clip.round.into()),
                     ("from", Ticks(0).into()),
                 ];
-                steps.push(Step::make(id, fields));
+                draft.step(Step::make(id, fields))?;
                 for note in &clip.notes {
-                    steps.push(new_note(new_id(Kind::Note), id, note));
+                    new_note(draft, id, note)?;
                 }
-                let id = Some(id);
-                Act::Add(NewClip { id, ..clip })
+                let Act::Add(clip) = self else {
+                    unreachable!("it was one just now")
+                };
+                return Ok(Act::Add(NewClip {
+                    id: Some(id),
+                    ..clip
+                }));
             }
-            Act::Remove { id, .. } => {
-                steps.push(Step::Remove(id));
-                self
-            }
-        };
-        (act, steps)
+            Act::Remove { id, .. } => draft.step(Step::Remove(*id))?,
+        }
+        Ok(self)
     }
 
     /// What it did, in the song as it is after the whole edit.

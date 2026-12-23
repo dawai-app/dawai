@@ -1,4 +1,5 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
+use super::Room;
 use super::page::LONGEST;
 use super::values::Reading;
 use crate::about::{
@@ -28,12 +29,12 @@ pub struct News {
     pub is_whole: bool,
 }
 
-pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
-    let changes = seen.news(reading.room.stage.song(), me);
+pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
+    let changes = seen.news(room.stage.song(), me);
     let mut lines: Vec<String> = vec![];
     let (mut length, mut up_to) = (0, None);
     for change in &changes {
-        let line = one_change(reading, change);
+        let line = one_change(room, change);
         length += line.chars().count() + 1;
         if length > FOR_CHANGES {
             break;
@@ -56,8 +57,8 @@ pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
 }
 
 /// `#12 Robin: a darker bass. Bass Cutoff: 900 Hz → 400 Hz`
-fn one_change(reading: &Reading, change: &Change) -> String {
-    let who = (reading.room.name_of)(&change.by.who);
+fn one_change(room: &Room, change: &Change) -> String {
+    let who = (room.name_of)(&change.by.who);
     let mut text = format!("#{} {who}: {}", change.number, title_of(change));
     // With one line, dawai's own title says the same.
     if change.by.title.is_some() || change.lines.len() > 1 {
@@ -71,7 +72,7 @@ fn one_change(reading: &Reading, change: &Change) -> String {
             text.push_str(line);
         }
     }
-    if let Some(undo) = reading.room.stage.song().undone_by(change.number) {
+    if let Some(undo) = room.stage.song().undone_by(change.number) {
         text.push_str(&format!(" (undone by #{undo})"));
     }
     text
@@ -79,13 +80,14 @@ fn one_change(reading: &Reading, change: &Change) -> String {
 
 /// All of it, in one reply. `bars` keeps to the clips on the timeline that play in them.
 pub fn outline(
+    room: &Room,
     reading: &Reading,
     me: &Who,
     news: &News,
     is_first: bool,
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
-    let mut start = vec![head(reading, me).join("\n")];
+    let mut start = vec![head(room, reading, me).join("\n")];
     if !news.text.is_empty() {
         start.push(format!(
             "Changed by others since you last looked:\n{}",
@@ -146,8 +148,8 @@ pub fn outline(
 }
 
 /// The song itself, where it is, and who's here.
-fn head(reading: &Reading, me: &Who) -> Vec<String> {
-    let (song, room) = (reading.song, reading.room);
+fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
+    let song = reading.song;
     let bars = &reading.names.bars;
     let mut about = vec![];
     for kind in [Kind::Tempo, Kind::Signature] {
@@ -221,7 +223,11 @@ pub fn ends(reading: &Reading, clip: Id) -> Option<Ticks> {
 /// One line for each change that isn't heard yet.
 pub fn waiting(reading: &Reading) -> Vec<String> {
     let all = &reading.waiting;
-    let lines = all.iter().take(MOST_WAITING).map(|one| waits(reading, one));
+    // Nothing waits in a song that has no room around it.
+    let lines = reading.room.into_iter().flat_map(|room| {
+        let some = all.iter().take(MOST_WAITING);
+        some.map(|one| waits(room, reading, one))
+    });
     let mut lines: Vec<String> = lines.collect();
     if all.len() > MOST_WAITING {
         lines.push(format!("and {} more", all.len() - MOST_WAITING));
@@ -230,8 +236,7 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
 }
 
 /// `#415 Juniper: a darker bass, at 33|1, in 1.97 s`
-fn waits(reading: &Reading, one: &Waiting) -> String {
-    let room = reading.room;
+fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     let when = match one.lands {
         Some(place) => {
             // The bars that are sounding, because that's where it lands.
@@ -388,11 +393,39 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
     lines.join("\n  ")
 }
 
-/// The way sound goes, what's in each box, what moves what, triggers and sends.
+/// The way sound goes, what's in each box, what moves what, triggers and sends. And what's no use yet.
 pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
+    let mut lines = connections(reading, track);
+    let unused: Vec<String> = unused(reading, track)
+        .into_iter()
+        .map(|id| reading.short(id))
+        .collect();
+    if !unused.is_empty() {
+        lines.push(format!("Connected to nothing: {}", listed(&unused)));
+    }
+    if !makes_sound(&lines) && track != Id::MAIN {
+        lines.push("Nothing on it makes a sound yet".into());
+    }
+    lines
+}
+
+/// Whether these lines of [`connections`] have any sound in them.
+pub fn makes_sound(lines: &[String]) -> bool {
+    lines.iter().any(|line| line.starts_with("Sound: "))
+}
+
+/// Everything on a track, in its boxes too, that's connected to nothing.
+pub fn unused(reading: &Reading, track: Id) -> Vec<Id> {
+    let boxes = inside(reading.song, track, Kind::Node);
+    let boxes = boxes.filter(|id| info(reading.song, *id).is_some_and(|info| info.holds_nodes));
+    let all = std::iter::once(track).chain(boxes);
+    all.flat_map(|holder| reading.unused(holder)).collect()
+}
+
+/// The way sound goes, what's in each box, what moves what, triggers and sends.
+pub fn connections(reading: &Reading, track: Id) -> Vec<String> {
     let song = reading.song;
     let mut lines = vec![];
-    let mut boxes = vec![];
     let mut holders = vec![track];
     while let Some(holder) = holders.pop() {
         for flow in reading.flow(holder) {
@@ -416,8 +449,7 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
         }
         nodes.retain(is_box);
         nodes.sort_by_key(|id| Reverse(*id));
-        holders.extend(&nodes);
-        boxes.extend(nodes);
+        holders.extend(nodes);
     }
     let moves = reading.moves(track);
     if !moves.is_empty() {
@@ -441,16 +473,6 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
             "Sends to {}{level}{tap}",
             reading.names.name(send.to)
         ));
-    }
-    let unused = [track].into_iter().chain(boxes);
-    let unused = unused.flat_map(|holder| reading.unused(holder));
-    let unused: Vec<String> = unused.map(|id| reading.short(id)).collect();
-    if !unused.is_empty() {
-        lines.push(format!("Connected to nothing: {}", listed(&unused)));
-    }
-    let makes_sound = lines.iter().any(|line| line.starts_with("Sound: "));
-    if !makes_sound && track != Id::MAIN {
-        lines.push("Nothing on it makes a sound yet".into());
     }
     lines
 }

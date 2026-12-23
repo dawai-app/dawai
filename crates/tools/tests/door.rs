@@ -1,7 +1,7 @@
 //! Who's let in, and what's said to the rest. It's asked as a browser, a broken program or somebody else would.
 
 use serde_json::{Value, json};
-use song::{Id, Kind, Nodes, Song, Step, Who};
+use song::{Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
@@ -30,8 +30,8 @@ impl Dawai for Stand {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.0.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.0.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {

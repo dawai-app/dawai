@@ -141,7 +141,7 @@ impl<'a> Names<'a> {
     }
 
     /// Where anyone who asked for something that isn't there can go on from.
-    fn the_tracks(&self) -> String {
+    pub fn the_tracks(&self) -> String {
         let tracks = in_order(self.records, Kind::Track).into_iter();
         let tracks: Vec<String> = tracks.map(|id| self.name(id)).collect();
         match tracks.len() {
@@ -344,7 +344,12 @@ impl<'a> Names<'a> {
             Some(track) => format!("{} already has {known}", shown_name(self.records, track)),
             None => format!("There's already {known}"),
         };
-        Err(Refusal::new(wrong, "Use another name"))
+        // Something new that needs no name gets one.
+        let fix = match (is, on) {
+            (None, Some(_)) => "Use another name, or leave it out and dawai picks one",
+            _ => "Use another name",
+        };
+        Err(Refusal::new(wrong, fix))
     }
 
     /// `Clip`, or the next that's free on a track: `Clip 2`.

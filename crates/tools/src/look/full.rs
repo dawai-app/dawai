@@ -28,13 +28,13 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let samples = song.of(Kind::Sample).map(|(id, _)| other(reading, id));
             some_or(samples.collect(), "The song has no samples.")
         }
-        "waiting" if reading.room.while_playing => vec![match &waiting(reading)[..] {
+        "waiting" if reading.while_playing() => vec![match &waiting(reading)[..] {
             [] => said(&word, "Nothing is waiting to land."),
             some => said(&word, &format!("Waiting to land:\n{}", some.join("\n"))),
         }],
         "log" | "players" | "waiting" => {
             let wrong = format!("look can't show \"{word}\" yet");
-            let also = match reading.room.while_playing {
+            let also = match reading.while_playing() {
                 true => "song, macros, samples or waiting",
                 false => "song, macros or samples",
             };
