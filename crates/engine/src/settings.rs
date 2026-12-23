@@ -128,6 +128,11 @@ impl Moving {
         }
     }
 
+    /// The same at its start, for a number that slides.
+    pub fn start(&self) -> f32 {
+        self.slide.from().0[0]
+    }
+
     /// The most it can ever be.
     pub fn most(&self) -> f32 {
         match &self.set {

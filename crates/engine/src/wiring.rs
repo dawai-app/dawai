@@ -2,7 +2,7 @@
 //! others, and has an order of its own inside.
 use crate::gate::Gate;
 use crate::order::{Knot, lateness, order};
-use crate::plan::{Cable, CableId, Goes, Node, Track};
+use crate::plan::{Cable, CableId, Goes, Node};
 use crate::ready::name;
 use kit::describe::Gives;
 use kit::{BLOCK, SampleRate};

@@ -17,7 +17,7 @@ fn map(bpm: f64) -> TimeMap {
         bpm,
         glides,
     };
-    let tempos = [tempo(0, bpm, true), tempo(9_000, bpm * 1.6, false)];
+    let tempos = [tempo(0, bpm, true), tempo(9_000, (bpm * 1.6).min(390.0), false)];
     TimeMap::new(&[signature], &tempos).unwrap()
 }
 
