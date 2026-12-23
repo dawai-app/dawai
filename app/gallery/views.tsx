@@ -158,8 +158,8 @@ export function Views() {
     };
   }, []);
   const [trouble, setTrouble] = useState(TROUBLE.find((t) => t === state));
-  // For the tests: lose the sound partway through something, and see what still reaches the song.
-  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current });
+  // For the tests: lose the sound partway through something, see what still reaches the song, and be an agent.
+  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;

@@ -12,7 +12,7 @@ test("bars, beats and pages across the change", () => {
   assert.deepEqual([31.9, 32, 35.4, 35.5, 60].map((b) => barAt(song, b)), [8, 9, 9, 10, 17]);
   assert.deepEqual([31, 32, 32.5, 35.2, 35.5].map((b) => position(song, b)), ["8.4", "9.1", "9.2", "9.7", "10.1"]);
   assert.deepEqual([startOf(song, 9), startOf(song, 10), startOf(song, 17)], [32, 35.5, 60]);
-  assert.equal(through(song, 33.75), 0.5);
+  assert.deepEqual([33.75, 0, -1].map((b) => through(song, b)), [0.5, 0, 0]);
   assert.deepEqual([page(song, 33, 4), page(song, 31, 4), page(song, 0, 16)], [[32, 46], [16, 32], [0, 60]]);
   assert.deepEqual(barsIn(song, [31, 36]).map((b) => [b.bar, b.at]), [[8, 28], [9, 32], [10, 35.5]]);
 });

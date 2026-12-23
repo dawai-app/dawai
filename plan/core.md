@@ -40,7 +40,8 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
 - Asking for a bar that has already gone by is refused, and the reply offers the next one.
 - An edit that touches nothing sounding, or is made while playback is paused, lands at once.
-- **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play.
+- **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
+- **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
 
 **Moments are on the running clock,** which counts ticks played and never goes back. The song position is worked out from it, so loops and jumps never fire something twice or skip it.
 
@@ -75,6 +76,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 **What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
 - Turning a knob is an edit to the stored value. If a curve, a ramp or a player is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit ends the hand's hold, if it still has one. A ramp that has taken over since carries on.
+- What sets a value can be a line from one moment to another, not only a number. It follows the unit's scale, as automation does. So ramps and players need nothing of their own in the engine.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
 - **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go takes over. One asked for while the hand is still on the knob is refused. A ramp always starts from where the setting is at that moment, so one that's waiting still comes if the setting is given back first.
 - Taking a knob also takes that setting out of any "give back" that's still waiting.
@@ -83,7 +85,15 @@ Each says who did it. If a player did, it also says who started that player, so 
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
 
-**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so.
+**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and a stopped ramp holds its value, so the music carries on.
+
+**Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.
+
+- **One that isn't ready in time is late.** What's written plays for that loop, and no player behind it steps in. For a player on the whole song, that's only the tracks and settings where it was the one heard, in the last loop it was ready for. So a late drum player never silences someone else's bass player, or one that's ahead of it. If it hasn't been ready yet, there are none. Three in a row stops it.
+- **One that fails is stopped at once,** and so is one that hits its limit on time or memory, such as code that never ends.
+- **When a player leaves something out, or is stopped or failed,** the next one in that order is heard, or what's written if there's none.
+
+**Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
 
 **Exporting plays the song,** without launched clips or players, until they're kept.
 
@@ -93,7 +103,7 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
 
 ## The log
 
-One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
+One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes of playing, so a pause doesn't use them up. "Keep" never reaches further back than that. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
 
 ## The engine
 
@@ -102,12 +112,25 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and what's already sounding fades over 5 ms so nothing clicks. Something new that starts from silence doesn't fade, so a new drum track's first hit is whole. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
-- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
-- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it, just as late as before. `cue` turns it back on.
-- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 10 ms. That's how soloing works. The engine isn't told why.
+- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. A node is as late as the latest thing that reaches it, be it a sound, a trigger or a control, and everything else that reaches it waits.
+- **So each node runs in its own time.** After a limiter that makes the sound 3 ms late, a level's curve, its switches, the LFO that moves it and where it thinks the song is are all 3 ms later too. What's asked for at a beat then lands on that beat of the sound. The engine says how late the whole mix is, and a render leaves that much off its start.
+- Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- **When a loop goes round in the middle of a block,** switches change on the exact sample, and numbers slide so as to be there by then, as they do for any step seen coming. The song's place, as nodes see it, jumps at the start of that block. It's then the loop's start less the samples still to go, so it's exact from the jump on. Each time round starts on the sample nearest to where it should, worked out from how many times it has gone round.
+- **Whatever would click slides or fades for 5 ms instead.** One rule holds for all of it:
+  - **Seen coming: it arrives on its moment.** That's a point in a curve that holds, or a loop going round to another value. The slide is over by the start of the block the point falls in, up to 0.7 ms early. So a drum that starts right on that beat is whole, and one that starts as the level goes off is silent. If the point before is less than 5 ms away, it slides over what there is.
+  - **Not seen coming: it begins when it comes.** That's a knob, an edit made now, a jump by hand, a cable that's shut, or a node that fails. If one comes during a slide, it goes on from where that has got to.
+  - Switches, choices, `Count` and `Pitch` don't slide. They change on their exact sample.
+- A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
+- A node that gives something that isn't a number, or is over 120 dB, or fails, is switched off, and sound passes round it, just as late as before. What it was giving fades out over 5 ms. `cue` turns it back on.
+- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. One that's shut before playing starts is silent from the first sample. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
+- **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
+- A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
+- A source that's switched off is silent. An effect that's switched off lets the sound through.
+- **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
+- **Recordings come from WAV, AIFF, FLAC, MP3 and M4A files,** whatever the file is called. A damaged or cut-off file is refused, with the reason. One channel goes to both sides, and of more than two only the first two are used. Once songs exist, how a file is read can't change where its sound starts or how long it is: slices and loop points are stored in frames, and would all move.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 
 ## Built so it can be tested
@@ -125,6 +148,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Landing with real sound: the test had no engine.
+- Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
-- Speed with a full-sized song, in the real engine.
+- Speed with a full-sized song, in the real engine. Without Notes boxes, one core plays about 700 tracks of seven simple nodes, on a busy Mac.

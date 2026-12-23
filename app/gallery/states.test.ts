@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { problems } from "../look/check-screen.ts";
-import { openGallery } from "./open.ts";
+import { openGallery, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>;
 before(async () => { gallery = await openGallery(); });
@@ -29,7 +29,7 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
     for (const width of [1080, 1200, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       const { over, seen } = await page.locator(".topbar").evaluate(async (bar) => {
-        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); // measured again
+        await (window as unknown as { settled: () => Promise<void> }).settled(); // measured again
         const parts = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()), names = bar.querySelector(".people")!.getBoundingClientRect();
         const shown = [...bar.querySelectorAll(".people > :not(.no-room)")], end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
         return { seen: shown.map((e) => e.querySelector("button")!.innerText), over: parts.at(-1)!.right > end + 0.5 || parts.some((p, i) => i > 0 && p.left < parts[i - 1]!.right) || shown.some((e) => e.getBoundingClientRect().left < names.left - 1) };
@@ -42,12 +42,30 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
   }));
 });
 
+test("names: at every width they settle at once, and nothing sticks out", async () => {
+  const { page } = await open("");
+  const wrong = await page.locator(".people").first().evaluate(async (row) => {
+    const box = row.parentElement!, frame = () => new Promise(requestAnimationFrame), found: string[] = [];
+    const now = () => [...row.children].filter((e) => !e.classList.contains("no-room")).map((e) => e.querySelector("button")!.innerText).join();
+    for (let w = 68; w < 250; w++) {
+      box.style.width = `${w}px`;
+      await frame();
+      await frame();
+      const was = now(), out = [...row.children].some((e) => !e.classList.contains("no-room") && e.getBoundingClientRect().left < row.getBoundingClientRect().left - 0.5);
+      await frame();
+      if (out || now() !== was) found.push(`${w}: ${was}, then ${now()}${out ? ", sticks out" : ""}`);
+    }
+    return found;
+  });
+  assert.deepEqual(wrong, []);
+});
+
 test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
   for (const [state, width] of [["usual", 1440], ["full", 1440], ["full", 1080], ["trouble", 1080]] as const) {
     const { page } = await open(`view=Song&state=${state}`);
     await page.setViewportSize({ width, height: 900 });
     await page.locator(".landing").first().waitFor();
-    await page.waitForTimeout(100);
+    await settled(page);
     const { dots, over } = await page.locator(".road").evaluate((road) => {
       const strip = road.getBoundingClientRect(), all = [...road.querySelectorAll<HTMLElement>(".waiting-label")], over: string[] = [];
       const name = (e: Element) => e.textContent!, r = (e: Element) => e.getBoundingClientRect();
@@ -73,7 +91,7 @@ test("no cable in Sound goes behind anything, in every state", { concurrency: 3 
       let cables = 0;
       for (let at = 0; ; at += 23) { // however far it's scrolled
         rows.scrollTo(0, at);
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        await (window as unknown as { settled: () => Promise<void> }).settled();
         const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .macros .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
         for (const c of document.querySelectorAll<SVGPathElement>(".sound-rows .cable")) {
           cables++;

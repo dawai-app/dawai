@@ -11,8 +11,9 @@ export const barAt = (song: Song, beat: number) => song.time.barAt(ticks(beat));
 /** Where a bar starts. The one after the last is the end of the song. */
 export const startOf = (song: Song, bar: number) => song.time.ticksAtBarBeat(Math.max(1, bar), 1) / TICKS;
 
-/** How far through its bar it is, from 0 to 1. */
+/** How far through its bar it is, from 0 to 1. Before the song starts, 0. */
 export const through = (song: Song, beat: number) => {
+  if (beat < 0) return 0;
   const bar = barAt(song, beat), from = startOf(song, bar);
   return (beat - from) / (startOf(song, bar + 1) - from);
 };
