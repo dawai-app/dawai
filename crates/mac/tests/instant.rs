@@ -540,7 +540,7 @@ fn the_first_two_seconds_are_measured_anew_for_each_player() {
 #[test]
 fn a_line_that_fills_up_ends_what_is_kept_and_nothing_else() {
     let mut it = open(LOUD);
-    let mut kept = it.song.hands.keep(60, RATE).unwrap();
+    let mut kept = it.song.hands.keep(60, RATE, false).unwrap();
     it.play(0, true);
     let sound = it.ask(11 * RATE as usize);
     assert!(sound == rendered(0, sound.len()));
@@ -553,5 +553,5 @@ fn a_line_that_fills_up_ends_what_is_kept_and_nothing_else() {
     assert!(went.unwrap().unwrap_err().contains("too slow"));
     assert!(all.len() <= 10 * RATE as usize && all[..] == sound[..all.len()]);
     // The next one can begin at once.
-    let _next = it.song.hands.keep(1, RATE).unwrap();
+    let _next = it.song.hands.keep(1, RATE, false).unwrap();
 }

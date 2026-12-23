@@ -7,6 +7,7 @@ use engine::{Player, Ready, Remote, Start, When, Why};
 use link::Someone;
 use mac::{Speakers, State};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
+use sound_files::NewWav;
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
@@ -599,7 +600,8 @@ impl OpenSong {
             refused: None,
             starts_over: false,
         });
-        if let (Some(keeping), Some(started)) = (&mut self.keeping, self.started()) {
+        let started = self.started();
+        if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
             keeping.starts(started);
         }
         Ok(())
@@ -652,11 +654,12 @@ impl OpenSong {
         }
     }
 
-    /// Writes so many seconds of what the device would be given if it weren't muted, from the first sample the song plays
-    /// after this. It has the level in it and how that rises, and what nobody pressed Play for in the window is silent.
+    /// Writes so many seconds of what the device would be given if it weren't muted, from the next sample the song plays. If
+    /// it's paused, that's the first one after the next Play. It has the level in it and how that rises, and what nobody pressed Play for in the window is silent.
     /// [`how_are_you`](Self::how_are_you) says how it goes. Only for tests, so only while dawai is muted.
     pub fn keep_what_plays(&mut self, seconds: u32, to: &Path) -> Result<(), String> {
-        let started = self.started();
+        let (rate, plays) = (self.rate(), self.stage.is_playing());
+        let started = self.started().filter(|_| plays);
         let Moves::Speakers(speakers) = &mut self.moves else {
             return Err("there's no sound device here to keep the sound of. \"render\" makes a file of the song".into());
         };
@@ -673,9 +676,11 @@ impl OpenSong {
         if to.symlink_metadata().is_ok() {
             return Err(format!("there's already something at {}", to.display()));
         }
-        let kept = speakers.keep(seconds)?;
-        let players = started.into_iter().collect();
-        self.keeping = Some(Keeping::new(&to, kept, players)?);
+        // The file first: if it can't be made, the device has been asked for nothing.
+        let no = |e| format!("{} can't be made: {e}", to.display());
+        let wav = NewWav::create(&to, rate).map_err(no)?;
+        let kept = speakers.keep(seconds, rate, plays)?;
+        self.keeping = Some(Keeping::new(&to, wav, kept, started)?);
         Ok(())
     }
 

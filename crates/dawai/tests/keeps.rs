@@ -207,6 +207,34 @@ fn asked_while_it_plays_it_says_where_in_the_song_it_begins_and_when() {
 }
 
 #[test]
+fn asked_in_a_pause_it_begins_with_the_next_play_and_not_with_what_still_rings() {
+    let place = Place::new("pause");
+    let mut muted = Copy::new(true);
+    muted.open.play_aloud().unwrap();
+    muted.ask(48_000);
+    muted.open.pause().unwrap();
+    let at = muted.open.sounding().at;
+    muted.ask(100);
+    assert_eq!(muted.keep(1, &place.file())["ok"], true);
+    muted.ask(48_000);
+    let kept = muted.kept();
+    assert_eq!(
+        (&kept["is"], &kept["samples"]),
+        (&"waiting".into(), &0.into())
+    );
+    muted.open.jump(Ticks(0)).unwrap();
+    muted.open.play_aloud().unwrap();
+    muted.ask(48_000);
+    let kept = muted.until("done");
+    assert!(at > Ticks(0));
+    assert_eq!((&kept["bar"], &kept["beat"]), (&1.into(), &1.0.into()));
+    assert!(
+        !is_silent(&read(&place.file())[..1_000]),
+        "it begins with a note"
+    );
+}
+
+#[test]
 fn what_nobody_may_hear_is_silent_in_it_too() {
     let place = Place::new("agent");
     let mut muted = Copy::new(true);
@@ -222,7 +250,7 @@ fn it_says_no_in_words_and_leaves_what_was_there() {
     let place = Place::new("no");
     let file = place.file();
     let mut muted = Copy::new(true);
-    let mut no = |copy: &mut Copy, seconds, to: &Path, says: &str| {
+    let no = |copy: &mut Copy, seconds, to: &Path, says: &str| {
         let answer = copy.keep(seconds, to);
         assert_eq!(answer["ok"], false);
         assert!(answer["why"].as_str().unwrap().contains(says), "{answer}");
