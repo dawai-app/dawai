@@ -21,8 +21,8 @@ pub struct State<const V: usize> {
     /// How far through its cycle each voice is. It adds up seconds, not beats: there's no beat for it to drift from. In
     /// 64 bits it's still in its place after days.
     at: [f64; V],
-    /// Voices `clear` has made ready for a new note. It's only called inside a Notes box.
-    fresh: Which<V>,
+    /// Whether it's inside a Notes box: only there is `clear` called.
+    in_box: bool,
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -32,7 +32,7 @@ impl<const V: usize> Node<V> for State<V> {
         State {
             block: BLOCK as f64 / f64::from(rate.0),
             at: [0.0; V],
-            fresh: Which::NONE,
+            in_box: false,
         }
     }
 
@@ -45,7 +45,7 @@ impl<const V: usize> Node<V> for State<V> {
         let mut turn = Wide::ZERO;
         for v in 0..V {
             // A note the song starts partway through is where it would be by then, as `lfo` is.
-            if self.fresh.0[v] && io.started.0[v] {
+            if self.in_box && io.started.0[v] {
                 self.at[v] = f64::from(speed.0[v]) * io.note.since[v];
             }
             // A control says where it is at the end of its block, as `lfo` does.
@@ -53,7 +53,6 @@ impl<const V: usize> Node<V> for State<V> {
             self.at[v] = at - at.floor();
             turn.0[v] = self.at[v] as f32;
         }
-        self.fresh = Which::NONE;
         let x = (turn + set.start.end() / 100.0).fract();
         let shape = match set.shape.end() {
             Shape::Sine => (x * TAU).sin(),
@@ -66,9 +65,10 @@ impl<const V: usize> Node<V> for State<V> {
 
     /// A new note begins on a voice that played another one.
     fn clear(&mut self, which: Which<V>) {
+        self.in_box = true;
         for v in 0..V {
             if which.0[v] {
-                (self.at[v], self.fresh.0[v]) = (0.0, true);
+                self.at[v] = 0.0;
             }
         }
     }
@@ -136,9 +136,10 @@ fn changing_speed_does_not_make_it_jump() {
     assert!(heard.windows(2).all(|w| (w[1] - w[0]).abs() < 0.035));
 }
 
-/// `Try` starts every node fresh, so this runs it as the engine would and has the song jump.
+/// `Try` starts every node fresh, so this runs it as the engine would outside a Notes box: a new note comes, and later
+/// the song jumps.
 #[test]
-fn it_starts_again_when_the_song_jumps() {
+fn outside_a_notes_box_a_jump_starts_it_again_and_a_note_does_not() {
     use kit::engine::Given;
     let def = kit::describe::find("free_lfo").unwrap();
     let mut lfo = (def.one)(SampleRate(48_000.0));
@@ -151,9 +152,14 @@ fn it_starts_again_when_the_song_jumps() {
     for block in 0..80 {
         let mut io = Io::quiet();
         io.jumped = block == 0 || block == 50;
+        if block == 20 {
+            (io.started, io.note.since) = (Which::ALL, [1.03]);
+        }
         lfo.play(&given, &[], &mut io);
         all.push(io.control.0[0]);
     }
+    // A block at 5 Hz moves a sine 0.021 at most.
+    assert!((all[20] - all[19]).abs() < 0.025, "the note moved it");
     assert!((all[49] - all[0]).abs() > 0.5, "it wasn't anywhere else");
     assert_eq!(all[50..80], all[0..30], "not from the top again");
 }
