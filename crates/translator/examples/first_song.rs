@@ -91,7 +91,7 @@ fn between(desk: &mut Desk, from: Id, to: Id, node: Id) {
 
 /// A sampler in a box of its own, that plays each hit to its end.
 fn drum(desk: &mut Desk, track: Id, name: &str, sound: Vec<[f32; 2]>, note: i64, db: f64) {
-    let sample = desk.sample(name, sound, &[("root", note.into())]);
+    let sample = desk.sample(name, sound, &[("root", (note as f64).into())]);
     let end = [("until", "The end".into()), ("velocity", 60.0.into())];
     let kit = desk.node(
         track,
@@ -145,7 +145,7 @@ fn song(desk: &mut Desk) {
     let kicks = desk.track("Kick");
     drum(desk, kicks, "kick.wav", kick(), 36, -5.0);
     let clip = desk.clip(kicks, 0.0, all, 4.0, 0.0);
-    desk.notes(clip, &[0.0, 1.0, 2.0, 3.0].map(|at| (at, 0.25, 36, 127)));
+    desk.notes(clip, &[0.0, 1.0, 2.0, 3.0].map(|at| (at, 0.96, 36, 127)));
 
     let drums = desk.track("Drums");
     drum(desk, drums, "hat.wav", hiss(0.09, 60.0, 0.5), 42, -9.0);
@@ -154,9 +154,9 @@ fn song(desk: &mut Desk) {
     let clip = desk.clip(drums, 8.0, all - 8.0, 4.0, 0.0);
     let hats = (0..16)
         .filter(|i| i % 4 != 2)
-        .map(|i| (f64::from(i) / 4.0, 0.1, 42, 60 + 20 * (i64::from(i) % 3)));
-    let open = [0.5, 1.5, 2.5, 3.5].map(|at| (at, 0.2, 46, 100));
-    let claps = [(1.0, 0.2, 39, 110), (3.0, 0.2, 39, 120)];
+        .map(|i| (f64::from(i) / 4.0, 0.2, 42, 60 + 20 * (i64::from(i) % 3)));
+    let open = [0.5, 1.5, 2.5, 3.5].map(|at| (at, 0.6, 46, 100));
+    let claps = [(1.0, 0.65, 39, 110), (3.0, 0.65, 39, 120)];
     desk.notes(clip, &hats.chain(open).chain(claps).collect::<Vec<_>>());
 
     // The bass answers the kick, and dips under it.
@@ -260,9 +260,9 @@ fn song(desk: &mut Desk) {
     desk.notes(
         clip,
         &[
-            (2.25, 0.5, 60, 100),
-            (6.75, 0.5, 63, 70),
-            (7.0, 0.5, 60, 50),
+            (2.25, 2.5, 60, 100),
+            (6.75, 0.24, 63, 70),
+            (7.0, 2.5, 60, 50),
         ],
     );
     let level = desk.own(bar, Part::Level);
@@ -297,8 +297,28 @@ fn main() {
     measure(&sound, beat);
     std::fs::write(&name, wav(&sound)).unwrap();
     println!("{name}: {:.1} s", sound.len() as f64 / f64::from(RATE));
+    let records = desk.song.records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let echo = tracks.find(|id| records.name(*id) == Some("Echo")).unwrap();
+    let mute = desk.own(echo, Part::Mute);
+    drop(tracks);
+    let muted = desk.set(mute, "set.mute", true);
+    let without = desk.hear(0.0, sound.len());
+    let apart: Vec<_> = sound
+        .iter()
+        .zip(&without)
+        .map(|(a, b)| [a[0] - b[0], a[1] - b[1]])
+        .collect();
+    println!("\nWhat the echo adds, quarter beat by quarter beat from beat 28");
+    for i in 0..24 {
+        let [from, to] = [i, i + 1].map(|i| ((28.0 + f64::from(i) / 4.0) * beat) as usize);
+        let loud = apart[from..to].iter().fold(0f32, |m, x| m.max(x[0].abs()));
+        print!(" {loud:.3}");
+    }
+    println!();
+    desk.undo(muted);
     // Each track by itself, to measure what one part does.
-    for track in ["Kick", "Bass", "Chord", "Echo", "Metal"] {
+    for track in ["Kick", "Bass", "Metal", "Chord"] {
         let records = desk.song.records();
         let tracks: Vec<Id> = records.of(Kind::Track).map(|(id, _)| id).collect();
         let others: Vec<Id> = tracks
@@ -318,8 +338,35 @@ fn main() {
             .map(|x| format!("{x:.2}"))
             .collect();
         println!("  sounds begin at beats {}", begins.join(" "));
+        if track == "Bass" {
+            for (at, key) in [(0.5, 33), (1.5, 33), (6.75, 31), (7.5, 40)] {
+                let want = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+                println!(
+                    "  at beat {at} it's {:.2} Hz, and {key} is {want:.2}",
+                    pitch(&alone, (at + 0.02) * beat)
+                );
+            }
+        }
         desk.undo(muted);
     }
+}
+
+/// How often a wave comes again in the next 90 ms, between 40 and 120 times a second.
+fn pitch(sound: &[[f32; 2]], from: f64) -> f64 {
+    let from = from as usize;
+    let long = 2_600;
+    let same = |ago: usize| -> f64 {
+        let pairs =
+            (from..from + long).map(|i| (f64::from(sound[i][0]), f64::from(sound[i + ago][0])));
+        let (both, a, b) = pairs.fold((0.0, 0.0, 0.0), |(x, y, z), (a, b)| {
+            (x + a * b, y + a * a, z + b * b)
+        });
+        both / (a * b).sqrt().max(1e-12)
+    };
+    let best = (400..1_200)
+        .max_by(|a, b| same(*a).total_cmp(&same(*b)))
+        .unwrap();
+    f64::from(RATE) / best as f64
 }
 
 fn measure(sound: &[[f32; 2]], beat: f64) {
