@@ -426,10 +426,17 @@ fn a_note_that_lands_on_its_own_bar_is_heard_however_much_the_nodes_delay() {
         open.edit(vec![Step::set(clip, "at", Ticks(100 * 960))], person())
             .unwrap();
         open.play().unwrap();
-        // Right on a bar it would land at once.
+        // Right on a bar it would land at once, and so would a clip that's silent until then. A knob makes all of it wait.
         let mut heard = played(&mut open, 1_000);
-        open.edit(vec![Step::set(clip, "at", Ticks(4 * 960))], agent())
-            .unwrap();
+        let mut nodes = open.stage().song().records().of(Kind::Node);
+        let filter = nodes.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+        let filter = filter.unwrap().0;
+        drop(nodes);
+        let steps = vec![
+            Step::set(clip, "at", Ticks(4 * 960)),
+            Step::set(filter, "set.cutoff", 410.0),
+        ];
+        open.edit(steps, agent()).unwrap();
         assert!(!open.has_everything_landed());
         heard.extend(played(&mut open, beats(6.0)));
         let first = heard.iter().position(|x| x[0].abs() > 1e-4);
