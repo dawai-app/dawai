@@ -543,12 +543,27 @@ impl Records {
                     full_name(records, &[], id, field.as_deref())
                 };
                 // Something new is only there until it's put back. Anything else goes by the name it still has.
-                let new = name(self);
+                // Where a thing is decides its name, and one that's inside itself is nowhere.
+                let can_be_named = facts.iter().all(|fact| self.is_somewhere(fact.id()));
+                let new = can_be_named.then(|| name(self)).flatten();
                 self.put_back(facts);
                 refusal.name = name(self).or(new);
                 Err(refusal)
             }
         }
+    }
+
+    /// Whether going up from here, from what holds it to what holds that, comes to an end. In a song it always does, but
+    /// not in the middle of an edit that will be refused for it.
+    fn is_somewhere(&self, mut id: Id) -> bool {
+        let mut passed = HashSet::new();
+        while let Some(owner) = self.get(id).and_then(Record::owner) {
+            if !passed.insert(id) {
+                return false;
+            }
+            id = owner;
+        }
+        true
     }
 
     fn put_back(&mut self, facts: Vec<Fact>) {

@@ -3,7 +3,8 @@
 use serde_json::{Value, json};
 use std::net::{Ipv4Addr, TcpStream};
 use std::time::Duration;
-use tungstenite::client::IntoClientRequest;
+use tungstenite::client::{IntoClientRequest, client_with_config};
+use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Message, WebSocket};
 
 /// Only a fault takes this long.
@@ -28,7 +29,11 @@ impl Window {
                 .headers_mut()
                 .insert("origin", page.parse().unwrap());
         }
-        let connected = tungstenite::client(request, stream);
+        // As much at once as a browser takes.
+        let config = WebSocketConfig::default()
+            .max_message_size(None)
+            .max_frame_size(None);
+        let connected = client_with_config(request, stream, Some(config));
         let (socket, _) = connected.map_err(|e| e.to_string())?;
         Ok(Window { socket, asks: 0 })
     }

@@ -239,6 +239,11 @@ fn settings_are_rounded_and_times_are_not() {
         .unwrap();
     assert_eq!(song.records().get(n6).unwrap().get("set.speed"), None);
     assert_eq!(song.records().value(n6, "set.speed"), Some(800.0.into()));
+    // New boxes that hold each other are nowhere, so there's no saying where they'd have been.
+    let [one, two] = [(); 2].map(|_| song.new_id(Kind::Node));
+    let holds = |id, holder: Id| make(id, &format!("in={holder} is=crate name=Crate on=yes"));
+    let steps = vec![holds(one, two), holds(two, one)];
+    assert_eq!(name(&mut song, steps), None);
 }
 
 /// Many programs write 900.0 as 900, and JavaScript always does.

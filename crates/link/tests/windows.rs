@@ -6,10 +6,10 @@ use stage::{Ask, When};
 
 mod common;
 
-/// Adds a section, which can always be added and removed.
+/// Adds a tempo. Only one can be at each place.
 fn adds(at: i64) -> Value {
-    let section = json!({"id": "?new", "kind": "section", "name": "Part", "at": at});
-    json!({"is": "edit", "steps": [{ "make": section }]})
+    let tempo = json!({"id": "?new", "kind": "tempo", "at": at, "bpm": 90, "then": "hold"});
+    json!({"is": "edit", "steps": [{ "make": tempo }]})
 }
 
 fn are(all: &[Value]) -> Vec<&str> {
@@ -40,7 +40,7 @@ fn the_whole_song_comes_first_and_then_each_change() {
     let change = &mine[1];
     assert_eq!(change["change"]["who"], "p1");
     let made = &change["change"]["did"][0]["made"];
-    assert_eq!((&made["name"], &made["at"]), (&json!("Part"), &json!(16)));
+    assert_eq!((&made["bpm"], &made["at"]), (&json!(90.0), &json!(16)));
     assert_eq!(change["answer"]["ids"], json!({"?new": made["id"]}));
     // The other window hears of the same change, and not of an answer to something it never asked.
     assert_eq!(two.hears("next")["next"], json!({"undo": 1}));

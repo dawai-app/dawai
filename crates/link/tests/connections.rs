@@ -6,8 +6,8 @@ use std::io::Write;
 mod common;
 
 fn adds(at: i64) -> Value {
-    let section = json!({"id": "?new", "kind": "section", "name": "Part", "at": at});
-    json!({"is": "edit", "steps": [{ "make": section }]})
+    let tempo = json!({"id": "?new", "kind": "tempo", "at": at, "bpm": 90, "then": "hold"});
+    json!({"is": "edit", "steps": [{ "make": tempo }]})
 }
 
 fn back(run: &str, window: &str, answered: u64) -> Option<Value> {
@@ -110,7 +110,8 @@ fn a_window_that_comes_back_hears_what_it_missed() {
 /// Wherever it breaks, each request is answered once, or known never to have been made.
 #[test]
 fn a_break_anywhere_loses_no_answer() {
-    for heard in 0..12 {
+    // All five answers come in ten messages.
+    for heard in 0..=10 {
         let desk = Desk::new();
         let mut before = desk.window();
         before.greet(SECRET, None);
@@ -131,6 +132,7 @@ fn a_break_anywhere_loses_no_answer() {
             .filter_map(|_| before.hear())
             .for_each(|m| take(&m));
         drop(before);
+        assert!(heard < 10 || had.len() == 5);
         let answered = had.last().copied().unwrap_or(0);
         let (hello, whole) = after.greet(SECRET, back("run 1", "w1", answered));
         let until = hello["back"]["until"].as_u64().unwrap();
@@ -199,7 +201,7 @@ fn a_ping_is_answered_between_messages_and_nonsense_ends_the_connection() {
     let desk = Desk::new();
     let mut window = desk.window();
     window.greet(SECRET, None);
-    for n in 0..100 {
+    for n in 1..=100 {
         window.ping();
         let ask = window.asks(adds(n));
         window.until(ask);

@@ -427,7 +427,7 @@ impl Song {
         (undo, redo)
     }
 
-    fn course(&self, mut change: &Change) -> Course {
+    fn course<'a>(&'a self, mut change: &'a Change) -> Course {
         let who = &change.by.who;
         let mut back = 0;
         while let Some(undone) = change.undoes.first().and_then(|n| self.change(*n))

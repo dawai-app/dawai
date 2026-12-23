@@ -676,9 +676,11 @@ mod tests {
             ];
             (id, Step::make(id, fields))
         };
-        let ((_, there), (new, over)) = (clip("Long notes"), clip("Reply"));
+        let ((clips, there), (new, over)) = (clip("Long notes"), clip("Reply"));
         steps.push(there);
         stage.edit(steps, Ask::person(by())).unwrap();
+        let longer = Step::set(clips, "for", Ticks::from_quarters(12.0));
+        stage.edit(vec![longer], Ask::person(by())).unwrap();
         let refused = stage.edit(vec![over], Ask::person(by())).unwrap_err();
         let made_up = [("?clip".to_string(), new)].into();
         let written = Answer::refused(1, &refused, &made_up).by_itself;

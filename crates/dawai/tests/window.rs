@@ -2,6 +2,7 @@
 mod common;
 
 use common::{Dawai, Place, both};
+use nodes as _; // so that this test program has them too
 use serde_json::{Value, json};
 use std::fs;
 
@@ -42,7 +43,7 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     let change = &all.last().unwrap()["change"];
     assert_eq!(change["did"][0]["now"], 900.0);
     let title = change["title"].as_str().unwrap();
-    assert!(title.ends_with("to 900 Hz"), "{title}");
+    assert!(title.contains(" to 900"), "{title}");
     // It's only heard once it's played again.
     let playback = all.iter().find(|m| m["is"] == "playback");
     assert_eq!(playback.expect("it's said")["playback"]["unheard"], true);

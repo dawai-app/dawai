@@ -97,7 +97,7 @@ fn session(seed: u64, seen: &mut BTreeSet<&'static str>) {
                 song.undo(number, by("p1")).unwrap();
                 list.marker -= 1;
                 let did = &list.all[list.marker];
-                did.adds.iter().for_each(|row| drop(there.remove(row)));
+                there.retain(|row| !did.adds.contains(row));
                 there.extend(&did.removes);
                 seen.insert("an undo");
             }
@@ -106,7 +106,7 @@ fn session(seed: u64, seen: &mut BTreeSet<&'static str>) {
                 song.undo(number, by("p1")).unwrap();
                 let did = &list.all[list.marker];
                 there.extend(&did.adds);
-                did.removes.iter().for_each(|row| drop(there.remove(row)));
+                there.retain(|row| !did.removes.contains(row));
                 list.marker += 1;
                 seen.insert("a redo");
             }

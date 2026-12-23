@@ -2,7 +2,7 @@
 use common::{Desk, SECRET, agent};
 use serde_json::{Map, Value};
 use song::random::{Dice, allowed};
-use song::{By, Who};
+use song::{By, Kind, Who};
 use stage::Ask;
 use std::collections::BTreeMap;
 
@@ -61,6 +61,13 @@ fn following_the_changes_gives_the_song() {
                     false => Ask::person(By::new(&Who::new("p1"), 0, 1)),
                 };
                 dawai.stage.edit(steps, ask).unwrap();
+                // As a program does. Edits that are held for a recording make everything slower, and nothing here is
+                // about those.
+                let samples = dawai.stage.song().records().of(Kind::Sample);
+                let files = samples.filter_map(|(_, sample)| sample.get("file")?.text());
+                for file in files.map(String::from).collect::<Vec<_>>() {
+                    dawai.stage.loaded(&file);
+                }
                 let newest = dawai.stage.song().since(0).next_back();
                 let newest = newest.map_or(0, |change| change.number);
                 if newest > 0 && dice.one_in(4) {
