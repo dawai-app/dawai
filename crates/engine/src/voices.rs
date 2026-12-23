@@ -254,6 +254,7 @@ impl Voices {
             pitch,
             velocity,
             loud: Line::still(rules.loudness(velocity)),
+            rings: rules.to_the_end,
             seed: begins.seed,
             ..Voice::FREE
         };
@@ -264,12 +265,13 @@ impl Voices {
     }
 
     /// Fades the voices whose key is in one of these choke groups, each a bit of `chokes`. `groups` has the group of every
-    /// key. The notes that are written on the same tick play together.
+    /// key. The notes that are written on the same tick play together, so call it before any of those begins.
     pub fn choke(&mut self, begins: &Begins, chokes: u32, groups: &[u8; 128]) {
         let at = self.now + begins.sample as i64;
         for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
-            let group = groups[voice.key as usize & 127];
-            if group > 0 && chokes >> group & 1 == 1 && voice.written != begins.written {
+            let (key, written) = self.legato.plays(voice, at);
+            let group = groups[key as usize & 127];
+            if group > 0 && chokes >> group & 1 == 1 && written != begins.written {
                 voice.fade_from(at);
             }
         }
@@ -279,6 +281,10 @@ impl Voices {
     pub fn slide(&mut self, rules: &Rules) {
         for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
             self.legato.slide(voice, rules, self.fade);
+            // The next note glides from where this one has got to, whatever `play` is by then.
+            if let Some(last) = self.last.as_mut().filter(|_| voice.order == self.notes) {
+                last.pitch = voice.pitch;
+            }
         }
     }
 

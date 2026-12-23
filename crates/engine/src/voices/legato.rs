@@ -56,6 +56,16 @@ impl Legato {
         self.notes.push(note);
     }
 
+    /// The key a voice plays from this sample on, and the running tick that's written on. The voice itself is told only when
+    /// its next block begins.
+    pub fn plays(&self, voice: &Voice, at: i64) -> (f32, Ticks) {
+        let held = (self.notes.iter()).rfind(|n| n.begins <= at && n.ends > at);
+        match held.filter(|_| voice.order == self.voice) {
+            Some(note) => (note.key, note.written),
+            None => (voice.key, voice.written),
+        }
+    }
+
     /// Before the voice's next block: it goes to the newest note that's held then, which may be an older one than before.
     pub fn slide(&mut self, voice: &mut Voice, rules: &Rules, fade: i64) {
         if voice.order != self.voice {

@@ -352,3 +352,24 @@ fn the_number_is_the_new_key_while_the_pitch_glides() {
         assert!((300..5_000).all(|i| heard[401 * 25 + i][0] == 72.0));
     }
 }
+
+#[test]
+fn a_glide_begins_where_a_slide_has_got_to_whatever_play_is_by_then() {
+    // 60 slides to 72. Then the box plays in another way, and the next note glides from there.
+    for how in [0.0, MONO] {
+        let play_as = curve(&[(0, LEGATO), (300, how)], Then::Hold);
+        let set = [
+            ("play", play_as),
+            ("glide", still(100.0)),
+            ("release", still(1.0)),
+        ];
+        let notes = [
+            note(0, 350, 60, 127),
+            note(100, 250, 72, 127),
+            note(401, 800, 48, 127),
+        ];
+        let heard = keys(&set, &notes, START);
+        near(heard[401 * 25 + 2_400][0], 60.0, 0.1);
+        assert_eq!(heard[401 * 25 + 4_900][0], 48.0);
+    }
+}

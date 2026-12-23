@@ -341,6 +341,86 @@ fn a_choked_legato_note_does_not_take_the_next_one_with_it() {
     }
 }
 
+/// What's left of three notes: 46 from the start, and then these two, of which 42 chokes 46. The first box plays 42 alone.
+/// The other plays the rest in Legato, from `lowest` on.
+fn slides_and_chokes(lowest: f32, notes: [Note; 2], swapped: bool) -> f32 {
+    let legato = |w: &mut Write, [_, open]: [NodeId; 2]| {
+        let set = [
+            ("play", 2.0),
+            ("lowest", lowest),
+            ("highest", 47.0),
+            ("attack", 0.1),
+            ("release", 1.0),
+        ];
+        w.find(open).set = set.map(|(id, x)| (id, still(x))).into();
+    };
+    let [a, b] = notes;
+    hats(&[note(0, 900, 46, 127), a, b], swapped, legato)[15_000][1]
+}
+
+#[test]
+fn a_choke_comes_before_the_notes_of_its_tick_whatever_their_order() {
+    for swapped in [false, true] {
+        for key in [41, 47] {
+            // The closed hat is over by the time it's heard. The one that slid isn't.
+            let notes = [note(400, 800, key, 127), note(400, 50, 42, 127)];
+            assert_eq!(slides_and_chokes(41.0, notes, swapped), 1.0, "{key}");
+        }
+    }
+    // The same in one box.
+    let mut w = Write::default();
+    let notes = w.notes_box(&[("play", still(2.0)), ("release", still(1.0))]);
+    let on = w.inside(notes, "test_count_up", &[("on", still(1.0))]);
+    w.chain(&[on, notes]);
+    row(&mut w, notes, 1, 46.0, 3.0);
+    row(&mut w, notes, 2, 42.0, 3.0);
+    let three = [
+        note(0, 900, 46, 127),
+        note(400, 800, 41, 127),
+        note(400, 50, 42, 127),
+    ];
+    w.plays(once(three));
+    let heard = w.hear(tempo(120.0), notes, START, 20_000);
+    assert_eq!(heard[15_000][1], 1.0);
+    // It began afresh, on the choke.
+    assert_eq!(heard[15_000][0], 5_001.0);
+}
+
+#[test]
+fn a_choke_right_after_a_slide_meets_the_new_note() {
+    // 25 samples apart, in one block. 47 is in no group, so nothing is left for 42 to choke.
+    for swapped in [false, true] {
+        let notes = [note(416, 800, 47, 127), note(417, 800, 42, 127)];
+        assert_eq!(slides_and_chokes(43.0, notes, swapped), 2.0);
+    }
+}
+
+#[test]
+fn a_note_that_was_let_go_stays_let_go_whatever_until_is_turned_to() {
+    // It's let go at 5,000, and the box is turned to play to the end at 6,000, while it fades.
+    let sound = |until: Set| {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[("until", until), ("release", still(300.0))]);
+        let drum = sampler(&mut w, notes, false);
+        let set = [
+            ("attack", still(1.0)),
+            ("sustain", still(100.0)),
+            ("release", still(100.0)),
+        ];
+        let opens = w.inside(notes, "envelope", &set);
+        w.cable(opens, drum, Goes::Setting("level", 40.0));
+        w.find(drum).set = vec![("level", still(-40.0))];
+        w.chain(&[drum, notes]);
+        w.plays(once([note(0, 200, 60, 127)]));
+        w.hear(tempo(120.0), notes, START, 11_900)
+    };
+    let turned = sound(curve(&[(0, 0.0), (240, 1.0)], Then::Hold));
+    assert!(turned == sound(still(0.0)));
+    // And one that's still held when it's turned does play to its end.
+    let early = sound(curve(&[(0, 0.0), (100, 1.0)], Then::Hold));
+    assert!(early[11_000][0] > 0.9);
+}
+
 #[test]
 fn what_does_not_choke() {
     let open = note(0, 1_500, 46, 127);

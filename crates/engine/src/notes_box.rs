@@ -225,12 +225,28 @@ impl NotesBox {
         let (voices, song) = (&mut self.voices, (place.beat, place.each));
         let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
-        (self.score).block(place, around.time, rate, |event| {
+        let score = &self.score;
+        // Which groups the notes written on one tick choke, all of them together.
+        let chokes = |written| {
+            let mut all = 0;
+            score.block(place, around.time, rate, |event| match event {
+                Event::Begins(begins) if begins.written == written => {
+                    let by = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
+                    all = by.fold(all, |all, one| all | one);
+                }
+                _ => {}
+            });
+            all
+        };
+        let mut choked = None;
+        score.block(place, around.time, rate, |event| {
             if let Event::Begins(begins) = &event
                 && !beside.is_empty()
+                && choked != Some(begins.written)
             {
-                let by = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
-                voices.choke(begins, by.fold(0, |all, one| all | one), keys);
+                // Before the first of them begins, so that their order makes no difference.
+                choked = Some(begins.written);
+                voices.choke(begins, chokes(begins.written), keys);
             }
             voices.take(event, &rules, song);
         });
@@ -246,7 +262,9 @@ impl NotesBox {
                 let over = voice.blocks >= late && over.0[v];
                 voice.blocks += 1;
                 voice.now = now.0[v] * voice.loud.to;
-                voice.rings = to_the_end && !voice.cut && !group.stays.0[v];
+                // One that has been let go stays let go, whatever `until` is turned to.
+                let held = voice.rings || voice.ends > voice.next();
+                voice.rings = held && to_the_end && !voice.cut && !group.stays.0[v];
                 if to_the_end && !voice.is_taken() && group.is_done(v) {
                     // Everything it has to play has been played. What a filter still gives fades with it.
                     voice.fade_from(voice.next());
