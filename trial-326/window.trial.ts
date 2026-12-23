@@ -133,7 +133,7 @@ function theLastSaveHas(wire: Said[], shown: string) {
   const at = wire.findLastIndex((m) => m.to === "dawai" && m.is === "save");
   assert.ok(at >= 0, "a save was asked for");
   const last = wire.slice(0, at).findLast((m) => m.to === "dawai" && m.is === "edit"), now = last?.steps?.at(-1)?.now;
-  assert.equal(`${Math.round(Number(now))} %`, shown.replace(/\s/g, " "), "the change that was on the screen was sent before the save");
+  assert.equal(`${Number(Number(now).toFixed(1))} %`, shown.replace(/\s/g, " "), "the change that was on the screen was sent before the save");
   assert.ok(wire.slice(at).some((m) => m.to === "window" && m.is === "answer" && m.ask === wire[at]!.ask), "and dawai said that it's saved");
 }
 
