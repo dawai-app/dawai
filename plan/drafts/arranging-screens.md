@@ -36,7 +36,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one. Playing carries on in silence past them, and 8 more come each time the playhead reaches the last one, so the whole song isn't drawn smaller at every bar. They go when the playhead comes back.
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
 - **The way back (#277):** whenever the playhead is out of view, playing or paused, a small button sits at the ruler's edge on the side it went: "‹ Bar 17" or "Bar 17 ›", with a line in the playhead's colour at the edge. It does what F does. Pointing at it says "Follow the playhead (F)". The ruler ignores the second click of a double click, so the music never jumps.
-- **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch.
+- **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch. When every bar has one, the bar you're partway through has its number at the left edge, until the next one would touch it or the way back is there.
 - **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
 - **Clicking a lane never jumps.**
 
@@ -170,7 +170,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 - *Empty:* "No tracks yet". *Very full:* 30 tracks and 300 bars scroll smoothly, and no numbers touch. *Loading, failed:* the window's own screens. *Agent:* it adds a signature change, and the lines move while your view stays where it was.
 
 **2. Clips on the timeline.** Each clip shows its name, notes and repeats. The sounding ones are lit and nothing else is.
-- *Empty:* only bar lines. *Very full:* 1,000 clips, and names shorten rather than overlap. *Loading:* the clip says so in plain words. *A missing sample (#277):* "Sample missing" in dark words on red, as in Clips, never faded. When the words don't fit, a red square with "!", and pointing at it says it in full. *Agent:* a waiting clip has a dashed edge until it lands.
+- *Empty:* only bar lines. *Very full:* 1,000 clips, and names shorten rather than overlap. *Loading:* the clip says so in plain words. *A missing sample (#277):* "Sample missing" in dark words on red, as in Clips, never faded. When the words don't fit, a red square with "!", at the very edge of a clip under 32 px, and plain red in one under 18 px. Pointing at it says it in full. A drawing that failed, such as "Flags failed", has the same red label, at the lane's lower right. *Agent:* a waiting clip has a dashed edge until it lands.
 
 **3. Move, copy and delete clips.** Drag a clip into the middle of a longer one: the long one is in two parts, and both keep their pattern. One undo restores it. Escape halfway changes nothing.
 - *Empty lane:* drops anywhere. *Very full:* 200 selected clips move together. *Failed:* the notice names any automation left out. *Agent:* it removes the clip you're dragging, the drag ends, and it says who.
