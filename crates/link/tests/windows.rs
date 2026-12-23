@@ -1,7 +1,7 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
-use common::{Desk, SECRET, agent};
+use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
-use song::{Kind, Step};
+use song::{Id, Kind, Step};
 use stage::{Ask, When};
 
 mod common;
@@ -92,6 +92,154 @@ fn everything_else_a_request_causes_comes_before_its_answer() {
     let all = window.until(ask);
     assert_eq!(are(&all), ["playback", "answer"]);
     assert_eq!(all[0]["playback"]["place"]["at"], 32.0);
+}
+
+/// It plays, and an agent can ask for a tempo at a bar.
+fn plays() -> (Desk, Window) {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    (desk, window)
+}
+
+fn agents_tempo(desk: &Desk, bpm: f64, group: Option<&'static str>, bar: i64) -> u64 {
+    desk.does(move |dawai| {
+        let ask = Ask {
+            group: group.map(Into::into),
+            ..Ask::agent(agent()).at(When::AtBar(bar))
+        };
+        let steps = vec![Step::set(Id::new(Kind::Tempo, 1), "bpm", bpm)];
+        dawai.stage.edit(steps, ask).unwrap().unwrap().number
+    })
+}
+
+fn agent_undoes(desk: &Desk, number: u64, bar: i64) -> u64 {
+    desk.does(move |dawai| {
+        let ask = Ask::agent(agent()).at(When::AtBar(bar));
+        dawai.stage.undo(number, ask).unwrap().number
+    })
+}
+
+/// The numbers in the list that a window opened now is sent.
+fn listed(desk: &Desk) -> Vec<u64> {
+    let whole = desk.window().greet(SECRET, None).1;
+    let lines = whole["waiting"].as_array().unwrap();
+    lines
+        .iter()
+        .map(|w| w["number"].as_u64().unwrap())
+        .collect()
+}
+
+/// A person looks there for what they'll hear. For agents, `look` keeps the undo's own line.
+#[test]
+fn what_is_undone_before_it_lands_is_not_waiting_and_nor_is_the_undo() {
+    let (desk, mut window) = plays();
+    let edit = agents_tempo(&desk, 90.0, None, 5);
+    assert_eq!(window.hears("waiting")["waiting"][0]["number"], edit);
+    window.hears("change");
+    // Undone later than it lands, it's heard in between.
+    let late = agent_undoes(&desk, edit, 7);
+    assert_eq!(window.hears("waiting")["waiting"][1]["number"], late);
+    window.hears("change");
+    assert_eq!(listed(&desk), [edit, late]);
+    // Brought back, and then undone in time: at once there's nothing to wait for.
+    let back = agent_undoes(&desk, late, 5);
+    assert_eq!(listed(&desk), [edit, back]);
+    window.hears("waiting");
+    window.hears("change");
+    agent_undoes(&desk, back, 2);
+    assert_eq!(window.hears("waiting")["waiting"], json!([]));
+    assert_eq!(listed(&desk), [0u64; 0]);
+    // It's still what happened, and who did it.
+    assert_eq!(window.hears("change")["change"]["undoes"], json!([back]));
+}
+
+/// What's happened offers Redo as soon as something is undone. It's a person's, so it's heard at once.
+#[test]
+fn a_person_can_bring_back_what_an_agent_undid_before_the_undo_lands() {
+    let (desk, mut window) = plays();
+    let edit = agents_tempo(&desk, 90.0, None, 5);
+    let undo = agent_undoes(&desk, edit, 2);
+    assert_eq!(listed(&desk), [0u64; 0]);
+    let ask = window.asks(json!({"is": "undo", "number": undo}));
+    let all = window.until(ask);
+    assert_eq!(all.last().unwrap()["change"]["undoes"], json!([undo]));
+    let bpm = desk.does(|dawai| {
+        let sound = dawai.stage.sound();
+        sound.value(Id::new(Kind::Tempo, 1), "bpm")
+    });
+    assert_eq!(bpm, Some(90.0.into()));
+    // It's heard, so there's nothing to wait for, although it was for bar 5.
+    assert_eq!(listed(&desk), [0u64; 0]);
+    assert!(desk.does(move |dawai| dawai.stage.waiting().iter().any(|w| w.number == edit)));
+}
+
+#[test]
+fn what_a_person_has_turned_since_is_not_waiting() {
+    let (desk, mut window) = plays();
+    let edit = agents_tempo(&desk, 90.0, None, 5);
+    assert_eq!(listed(&desk), [edit]);
+    let turns = json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": 100}]});
+    let ask = window.asks(turns);
+    let turned = window.until(ask).last().unwrap()["change"]["edit"].clone();
+    assert_eq!(listed(&desk), [0u64; 0]);
+    let bpm = |desk: &Desk| {
+        desk.does(|dawai| {
+            let sound = dawai.stage.sound();
+            sound.value(Id::new(Kind::Tempo, 1), "bpm")
+        })
+    };
+    assert_eq!(bpm(&desk), Some(100.0.into()));
+    // Taking that back gives what the song had: the agent's, at once. So there's still nothing to wait for.
+    let ask = window.asks(json!({"is": "undo", "number": turned}));
+    window.until(ask);
+    assert_eq!(bpm(&desk), Some(90.0.into()));
+    assert_eq!(listed(&desk), [0u64; 0]);
+    // And its bar changes nothing.
+    desk.does(|dawai| drop(dawai.stage.play_to(600_000)));
+    assert_eq!((bpm(&desk), listed(&desk)), (Some(90.0.into()), vec![]));
+}
+
+/// The second was cancelled first, so dawai keeps the first and its undo waiting until its moment.
+#[test]
+fn what_a_person_cancels_goes_at_once_and_nothing_takes_its_place() {
+    let (desk, mut window) = plays();
+    let first = agents_tempo(&desk, 90.0, None, 5);
+    let second = agents_tempo(&desk, 100.0, None, 6);
+    assert_eq!(listed(&desk), [first, second]);
+    for (number, left) in [(second, vec![first]), (first, vec![])] {
+        let ask = window.asks(json!({"is": "cancel", "number": number}));
+        window.until(ask);
+        assert_eq!(listed(&desk), left);
+    }
+    assert_eq!(desk.does(|dawai| dawai.stage.waiting().len()), 2);
+}
+
+#[test]
+fn an_undo_stays_in_the_list_if_some_of_what_it_takes_back_was_heard() {
+    let (desk, _window) = plays();
+    let heard = agents_tempo(&desk, 90.0, Some("both"), 2);
+    let waits = desk.does(|dawai| {
+        let id = dawai.stage.make_steps(|song| song.new_id(Kind::Tempo));
+        let fields = [
+            ("at", time::Ticks(9_600).into()),
+            ("bpm", 90.0.into()),
+            ("then", "hold".into()),
+        ];
+        let ask = Ask {
+            group: Some("both".into()),
+            ..Ask::agent(agent()).at(When::AtBar(9))
+        };
+        let asked = dawai.stage.edit(vec![Step::make(id, fields)], ask);
+        asked.unwrap().unwrap().number
+    });
+    assert_eq!(listed(&desk), [heard, waits]);
+    desk.does(|dawai| drop(dawai.stage.play_to(100_000)));
+    assert_eq!(listed(&desk), [waits]);
+    let undo = agent_undoes(&desk, waits, 4);
+    assert_eq!(listed(&desk), [undo]);
 }
 
 #[test]

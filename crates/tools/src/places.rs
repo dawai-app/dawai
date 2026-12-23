@@ -77,6 +77,11 @@ impl Bars {
         self.map.bar_beat(at).bar
     }
 
+    /// Where the bar with this number begins. Nothing if there can't be one.
+    pub fn start_of(&self, bar: i64) -> Option<Ticks> {
+        self.map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 }).ok()
+    }
+
     /// `17|3.5`.
     pub fn place(&self, at: Ticks) -> String {
         let BarBeat { bar, beat } = self.map.bar_beat(at);

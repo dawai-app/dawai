@@ -42,7 +42,7 @@ async function readable(page: Page) {
       return found;
     };
     const judge = async (where: unknown) => {
-      const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true });
+      const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true, selectors: false, resultTypes: ["violations", "incomplete"] });
       // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
       const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
       // In a group where the nearest to the pointer is taken, things may be close together: there's no hitting the wrong one's edge.

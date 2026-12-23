@@ -498,6 +498,18 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
 }
 
 #[test]
+fn what_is_heard_already_is_not_waiting() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let stage = &mut desk.song.made.stage;
+    let undo = stage.undo(number, Ask::agent(by("me"))).unwrap().number;
+    // A person brings it back, and hears it at once.
+    stage.undo(undo, Ask::person(by("person"))).unwrap();
+    assert_eq!(stage.waiting().len(), 2);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+}
+
+#[test]
 fn a_setting_says_what_it_is_now_and_what_it_will_be() {
     let mut desk = desk();
     let number = waits_for_bar_3(&mut desk);
