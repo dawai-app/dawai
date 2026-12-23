@@ -1,0 +1,10 @@
+import { openGallery, settled } from "/work/sound/app/gallery/open.ts";
+const g = await openGallery(), { page } = await g.open("view=Sound&pretend=boxes"), shot = async (n) => { await settled(page); await page.screenshot({ path: `/work/try/415-${n}.png` }); };
+const row = (t, b) => page.getByRole("group", { name: `${t}: sound` }).getByRole("button", { name: new RegExp("^" + b) }).click();
+await page.setViewportSize({ width: 1080, height: 900 });
+await row("Drums", "Clap"); await shot("clap-1080");
+await page.setViewportSize({ width: 1440, height: 900 });
+await row("Bass", "Filter"); await shot("one-box");
+await row("Drums", "Hats"); await shot("three-boxes");
+await row("Bass", "Notes box"); await page.locator(".patch").getByRole("button", { name: /settings of/ }).click(); await shot("panel");
+await g.close();
