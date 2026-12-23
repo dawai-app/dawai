@@ -47,8 +47,8 @@ The song is called All of it
   row Row 1 (r71)
 
 break (a11), a sample: a.wav, 1.500 s, 44100 Hz, 2 channels
-  slice 1 (i13) starts at frame 0
-  slice 2 (i12) starts at frame 44100
+  slice 1 (i13) starts at 0 seconds
+  slice 2 (i12) starts at 1 second
 
 Drums (t14): level -3 dB, pan 10 %, colour 5
   Sound: Kit (n50) → level

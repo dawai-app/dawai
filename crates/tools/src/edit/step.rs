@@ -2,7 +2,7 @@
 use super::act::{Act, Change, NewClip};
 use super::add::{self, Role, role};
 use super::notes::{self, How};
-use super::{connect, from_draft, lists, remove, values};
+use super::{connect, from_draft, lists, remove, slices, values};
 use crate::Refusal;
 use crate::about::{few, info, shown_name, time_in, timeline};
 use crate::look::values::Reading;
@@ -169,6 +169,10 @@ fn set(draft: &mut SongDraft, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         }
     }
     for (thing, list, to) in lists {
+        if thing.id.kind() == Kind::Sample {
+            acts.push(Act::Cut(slices::set(draft, thing.id, to)?));
+            continue;
+        }
         let done = lists::set(draft, thing.id, list, to)?;
         let name = values::name(&Reading::of(draft.records()), thing);
         acts.push(Act::Said(lists::line(&name, &done)));
@@ -187,24 +191,36 @@ fn values_of<'a>(
         let fix = "Use {\"set\": {\"bass.level\": \"-6 dB\"}}";
         return Err(Refusal::new("\"set\" takes names and values", fix));
     };
+    let things = all.iter().map(|(name, to)| {
+        let thing = reading.names.find(name)?;
+        Ok((thing, to))
+    });
+    let things: Vec<(Thing, &Json)> = things.collect::<Result<_, Refusal>>()?;
+    // The samples this step cuts.
+    let mut cut: Vec<Id> = vec![];
+    for (thing, _) in &things {
+        if thing.id.kind() == Kind::Sample && matches!(thing.part, Some(Of::List(_))) {
+            if cut.contains(&thing.id) {
+                return Err(twice(reading, *thing));
+            }
+            cut.push(thing.id);
+        }
+    }
     let mut changes: Vec<Change> = vec![];
     let mut lists: Lists = vec![];
-    for (name, to) in all {
-        let thing = reading.names.find(name)?;
-        if let Some(Of::List(list)) = thing.part
-            && thing.id.kind() == Kind::Node
-        {
+    for (thing, to) in things {
+        slices::not_used_too(reading, &cut, thing, to)?;
+        if let Some(Of::List(list)) = thing.part {
             lists.push((thing, list, to));
             continue;
         }
         let fields = values::read(reading, thing, to)?;
         // The macro's name and the name of its knob are one setting.
-        let twice = changes.iter().any(|change| {
+        let is_twice = changes.iter().any(|change| {
             change.thing.id == thing.id && change.fields.iter().any(|one| fields[0].0 == one.0)
         });
-        if twice {
-            let wrong = format!("This sets {} twice", values::name(reading, thing));
-            return Err(Refusal::new(wrong, "Set it once"));
+        if is_twice {
+            return Err(twice(reading, thing));
         }
         let is = |field: &str| reading.song.value(thing.id, field);
         let same = fields.iter().all(|(field, to)| is(field) == *to);
@@ -216,6 +232,11 @@ fn values_of<'a>(
         });
     }
     Ok((changes, lists))
+}
+
+fn twice(reading: &Reading, thing: Thing) -> Refusal {
+    let wrong = format!("This sets {} twice", values::name(reading, thing));
+    Refusal::new(wrong, "Set it once")
 }
 
 fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
