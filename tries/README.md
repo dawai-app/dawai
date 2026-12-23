@@ -200,7 +200,7 @@ Written on 23 December 2026, before the try, with epic-lead-6, who agreed to the
 - **It asks a second time and still has made none:** the try ends there, and that's written down.
 - **It made a kick and asks something too:** nothing is sent. We judge what it made.
 
-**The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. If the clip goes round, the hit comes again with each round, so measure up to the next one. **It hasn't been run yet:** the rehearsal of try 1 has to show that it works. It's for measuring only, and nothing of it counts as the agent's.
+**The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. It also makes the clip's loop long, so that the hit doesn't come round again while it rings. Then `hit one.wav before.wav <from> <to>`, up to the end of the file. It's for measuring only, and nothing of it counts as the agent's.
 
 ## Getting the song out
 
@@ -236,7 +236,7 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 
 ## Not proven
 
-- **How long the render goes on after the song's end.** A kick with a tail of 3 s near the end of the short test song could be cut off in the file. To be seen in the rehearsal.
+- **Hits near the song's end.** A render stops 2 s after the last clip ends, so a hit with a longer tail is cut off in the file there. The test song is about 5.3 s long and its render 7.3 s. A hit on the first beat has room for its 3 s. Later ones can't be measured, and the owner's recording needs a longer song or a cut that's said.
 - **Songs with more than one changed setting.** Rehearsed so far, all on 23 December 2026, with debug builds that aren't main:
   - 833d71d, which can only `look`: 15 calls, six of them refused, played again with the same replies. Four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here.
   - c45b54d, with `look`, `edit` and `undo`, in First song: 10 calls, among them one change to the bass's cutoff and its undo, played again with the same replies. The render after the change was a different file, and the one after the undo was the same file as before. Notes, clips and new tracks haven't been tried.
@@ -245,5 +245,6 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
   - 821b1d8, in main, with live changes, playing: 7 calls, played again from the raw log with the same replies. An edit said "#201 lands at bar 15, in 0.67 s", and one with `"when": "now"` said "#203 is in the song now." The render after the edit was the same file as after try 0's edit to 90 Hz, and the one after the undo the same as before. **This showed a fault in our `replay`,** now mended: while the song played, it made the sound before the change had landed, so it was the unchanged song. Now it waits until it has. 
   - 3740338, the build for 0-final, playing: 4 calls, played again from the raw log with the same replies. "#201 lands at bar 15, in 0.67 s", and the undo at bar 16. After the edit the sound was the same file as after try 0's edit, and after the undo the same as before.
   - The mended `replay` on try 0's own calls, standing still: the same replies and the same sounds as the first time.
+- **Try 1 on the final build.** Rehearsed on 23 December 2026 on 9438afd (not main, a debug build by builder-37), in the test song, standing still: 10 calls, five of them refused, played again with the same replies. A kick with `tail` at 3 s and a note of a sixteenth, on a track of its own, was silent after 2,996 ms. 97 % of its sound was below 60 Hz, and it was strongest at 40 Hz, as set. With two hits a bar the song's peak was -5 dB. The settings were mine, so this shows that the tools and the measuring work, and nothing about an agent.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.

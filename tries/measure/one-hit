@@ -36,8 +36,9 @@ try:
             if was["tool"] in tools:
                 me = was["fields"].get("me", me)
                 dawai.call(was["tool"], json.dumps(was["fields"]))
-    step = {"notes": clip, "are": f"1|1 {pitch} .25 v100"}
-    said, code = dawai.call("edit", json.dumps({"me": me, "say": "one hit, to measure it", "steps": [step]}))
+    # A long loop, so that the hit doesn't come round again while it rings.
+    steps = [{"notes": clip, "are": f"1|1 {pitch} .25 v100"}, {"set": {f"{clip}.loop": "16 bars"}}]
+    said, code = dawai.call("edit", json.dumps({"me": me, "say": "one hit, to measure it", "steps": steps}))
     print(said)
     if code == 0:
         sound("one")
