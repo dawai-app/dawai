@@ -217,7 +217,10 @@ def together(rounds=4, steps=700):
                         check(all(f"#{x['n']} " in t for x in blocks(o)[-1:]), f"what's in the way isn't named ({[x['n'] for x in blocks(o)]}): {t}")
                         check(bool(m) == all(x["by"] == w for x in blocks(o)) or len(blocks(o)) > 1, f"{t}")
                     saw_all(w); continue
-                check(f"#{o['n']}" in t, f"it undid another than #{o['n']}: {t}")
+                root = o; k = 0      # undoing an undo is told by the edit it's all about: "brought back #15"
+                while root["undoes"]: root = find(root["undoes"]); k += 1
+                says = f"\n{'brought back' if k % 2 else 'undid'} #{root['n']}: "
+                check(says in t, f"undoing #{o['n']} should say{says!r}: {t}")
                 n = int(re.match(r"#(\d+)", t).group(1)); new = {f: v for f, v in o["was"].items()}
                 ops.append({"n": n, "by": w, "was": {f: is_[f] for f in new}, "undoes": o["n"]}); is_.update(new)
             if i % 5 == 0:
