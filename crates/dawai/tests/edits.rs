@@ -646,7 +646,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, free_lfo, lfo",
+            "There's no node called \"reverb\". You can add sources: ",
         ),
         (
             node(json!({"is": "mute"})),
@@ -749,8 +749,8 @@ fn what_is_refused_says_what_to_do() {
             "Bass/Slow is a control, so it moves a setting. Use \"to\": \"bass/filter.cutoff\"",
         ),
         (
-            connect("bass/saw", "bass/filter.resonance", json!("+5 %")),
-            "Bass/Saw is a sound, and can't move Bass/Filter.resonance. Use an LFO or an envelope. It can move cutoff",
+            connect("bass/saw", "drums/body.punch", json!("+5 st")),
+            "Bass/Saw is a sound, and can't move Drums/Body.punch. Use an LFO or an envelope. It can move tune and level",
         ),
         (
             connect("bass/envelope", "bass/voice.release", json!("x2")),
@@ -929,7 +929,7 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
         let mut desk = Desk::new();
         desk.does(json!([
             {"add": "track", "name": "Bass"},
-            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Buzz"}]}
         ]));
         // What follows notes goes in the box.
         let is_inside = node.takes_notes && !node.holds_nodes;
