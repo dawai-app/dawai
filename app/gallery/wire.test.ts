@@ -127,6 +127,39 @@ test("a control: to a knob it's done, to a box it asks which setting, also when 
   assert.equal(await steps(page), 4);
 });
 
+test("the ring leaves short cables free, and what's outlined is what's under the pointer, also when that moves", async () => {
+  const { page } = await opened();
+  await page.locator('[data-grip="filter>notes"]').click();
+  assert.equal(await page.locator('[data-grip="filter>notes"]').getAttribute("aria-pressed"), "true");
+  for (const zoom of ["75 %", "50 %"]) {
+    await page.getByRole("button", { name: "Zoom out" }).click();
+    await page.getByText(zoom, { exact: true }).waitFor();
+    await settled(page);
+    const taken = await page.locator("[data-grip]").evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-out]"); }).map((e) => (e as HTMLElement).dataset.grip));
+    assert.deepEqual(taken, [], zoom);
+  }
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+  await settled(page);
+  const pick = () => box(page, "echo").getAttribute("data-pick");
+  await pull(page, "click", "echo");
+  assert.equal(await pick(), "over");
+  await page.evaluate(() => (window as unknown as { agent: (f: (b: { id: string }[]) => object[]) => void }).agent((all) => all.map((b) => (b.id === "echo" ? { ...b, x: 700, y: 420 } : b))));
+  await settled(page);
+  assert.equal(await pick(), "can", "an agent moved it away");
+  await over(page, "echo");
+  assert.equal(await pick(), "over");
+  await page.evaluate(() => (document.querySelector<HTMLElement>(".patch-page")!.style.setProperty("height", "420px", "important")));
+  await page.locator(".board > .window").evaluate((e) => { e.scrollTop = 120; });
+  await settled(page);
+  assert.notEqual(await pick(), "over", "it scrolled away");
+  // Let go where the page couldn't see it.
+  await page.evaluate(() => dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, buttons: 0, clientX: 500, clientY: 300 })));
+  await settled(page);
+  assert.equal(await pulled(page).count(), 0);
+  await page.mouse.up();
+  assert.equal(await steps(page), 0);
+});
+
 test("someone removes either end meanwhile: it stops, and letting go does nothing", async () => {
   for (const gone of ["phaser", "echo"]) {
     const { page } = await opened();

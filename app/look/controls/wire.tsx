@@ -1,6 +1,6 @@
 // Connecting two boxes of a patch by dragging from one's edge. It keeps only what's being dragged: what may be connected,
 // and doing it, belongs to whoever shows the patch.
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import type { Point } from "./music.tsx";
 
 export interface End { id: string; setting?: string } // a box, or one of the knobs on it
@@ -13,6 +13,7 @@ export interface Connect {
 }
 export interface Wire { from: string; at: Point; on: { left: number; top: number }; over?: End; why?: string } // `at`: in the patch. `on`: on the screen
 
+const same = (a: Wire, b: Wire) => a.at.x === b.at.x && a.at.y === b.at.y && a.on.left === b.on.left && a.on.top === b.on.top && a.over?.id === b.over?.id && a.over?.setting === b.over?.setting && a.why === b.why;
 const NEAR = 36, FAST = 0.9; // pixels from the edge of the window where it starts to scroll, and per millisecond at the very edge
 
 export function useWire({ view, inner, connect, there, spot, onPress }: {
@@ -25,6 +26,7 @@ export function useWire({ view, inner, connect, there, spot, onPress }: {
 }) {
   const [held, set] = useState<Wire>(), wire = held && there(held.from) ? held : undefined, stop = useRef<() => void>(undefined), latest = useRef({ connect, spot });
   latest.current = { connect, spot };
+  const again = useRef<() => void>(undefined);
 
   /** What's under the pointer, asked again each time: someone may have changed it. */
   const look = (from: string, clientX: number, clientY: number): Wire => {
@@ -42,19 +44,24 @@ export function useWire({ view, inner, connect, there, spot, onPress }: {
     let last = began, moved = false, frame = 0, then = performance.now();
     e.preventDefault(); // or the keyboard goes nowhere
     button?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+    /** The pointer may be still while what's under it moves: it scrolled, or someone changed it. */
+    const now = () => {
+      const next = look(from, last.x, last.y);
+      set((was) => (was && same(was, next) ? was : next));
+    };
     const move = (m: globalThis.PointerEvent) => {
+      if (m.pointerId === pointer && m.type === "pointermove" && !(m.buttons & 1)) return end(); // it was let go where that couldn't be seen
       if (m.pointerId !== pointer || (!moved && Math.hypot(m.clientX - began.x, m.clientY - began.y) < 4)) return;
       moved = true;
       last = { x: m.clientX, y: m.clientY };
-      set(look(from, last.x, last.y));
+      now();
     };
     // Near an edge of the window it scrolls that way, but only once it has been moved that way.
-    const scroll = (now: number) => {
-      const v = view.current!, r = v.getBoundingClientRect(), long = Math.min(50, now - then), was = [v.scrollLeft, v.scrollTop];
+    const scroll = (time: number) => {
+      const v = view.current!, r = v.getBoundingClientRect(), long = Math.min(50, time - then);
       const push = (at: number, from: number, low: number, high: number) => (at < low + NEAR && at < from ? -Math.min(1, (low + NEAR - at) / NEAR) : at > high - NEAR && at > from ? Math.min(1, (at - high + NEAR) / NEAR) : 0) * FAST * long;
-      then = now;
+      then = time;
       if (moved) v.scrollBy(push(last.x, began.x, r.left, r.right), push(last.y, began.y, r.top, r.bottom));
-      if (was[0] !== v.scrollLeft || was[1] !== v.scrollTop) set(look(from, last.x, last.y));
       frame = requestAnimationFrame(scroll);
     };
     const end = () => {
@@ -63,7 +70,7 @@ export function useWire({ view, inner, connect, there, spot, onPress }: {
       removeEventListener("pointercancel", end);
       removeEventListener("keydown", escape, true);
       cancelAnimationFrame(frame);
-      stop.current = undefined;
+      stop.current = again.current = undefined;
       set(undefined);
     };
     const up = (u: globalThis.PointerEvent) => {
@@ -89,10 +96,12 @@ export function useWire({ view, inner, connect, there, spot, onPress }: {
     addEventListener("keydown", escape, true);
     frame = requestAnimationFrame(scroll);
     stop.current = end;
+    again.current = () => { if (moved) now(); };
   }
   useEffect(() => () => stop.current?.(), []);
-  useEffect(() => { // someone removed one of its ends
-    if (held && (!wire || (held.over && !there(held.over.id)))) stop.current?.();
+  useLayoutEffect(() => {
+    if (held && (!wire || (held.over && !there(held.over.id)))) stop.current?.(); // someone removed one of its ends
+    else again.current?.();
   });
 
   /** How a box looks meanwhile, and each knob on it. A box with a knob that can be connected isn't outlined itself: the knob is. */
@@ -104,5 +113,5 @@ export function useWire({ view, inner, connect, there, spot, onPress }: {
     const box = over ? ("over" as const) : some || id === wire.from ? undefined : whole ? ("can" as const) : ("cannot" as const);
     return { box, knob: !some ? undefined : (setting: string) => (wire.over?.id === id && wire.over.setting === setting && !wire.why ? ("over" as const) : can(setting) ? ("can" as const) : ("cannot" as const)) };
   };
-  return { wire, start, picks };
+  return { wire, start, picks, again: () => again.current?.() };
 }

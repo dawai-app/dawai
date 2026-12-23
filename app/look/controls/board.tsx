@@ -173,6 +173,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
     let last: Drag | undefined;
     const move = (m: globalThis.PointerEvent) => {
       const at = spot(m);
+      if (m.pointerId === pointer && m.type === "pointermove" && !(m.buttons & 1)) return end(); // it was let go where that couldn't be seen
       if (m.pointerId !== pointer || (id && !onMove) || (!dragged.current && Math.hypot(at.x - from.x, at.y - from.y) * scale < 4)) return;
       dragged.current = true;
       if (!id) return setBand(between(from, at));
@@ -339,7 +340,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
   const draw = ({ id, x: _x, y: _y, in: _in, refuses: _r, frame, gives, children, more, ...box }: BoardBox) => {
     const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "", pick = wires.picks(id);
     // Where a cable would leave it. By keyboard, connecting is in its menu.
-    const out = connect && gives && !box.coming && !drag && !band && <i data-out aria-hidden title="Drag to connect it" className={"edge-out" + (wire?.from === id ? " on" : "")} style={gives === "sound" ? { left: r.w, top: (frame === undefined ? r.y + LINE : leaves(id)) - r.y } : { left: r.w / 2, top: 0 }} />;
+    const out = connect && gives && !box.coming && !drag && !band && <i data-out aria-hidden title="Drag to connect it" className={"edge-out" + (gives === "control" ? " up" : "") + (wire?.from === id ? " on" : "")} style={gives === "sound" ? { left: r.w, top: (frame === undefined ? r.y + LINE : leaves(id)) - r.y } : { left: r.w / 2, top: 0 }} />;
     const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children && <PickIn value={pick.knob}>{children}</PickIn>}</Box>;
     if (frame === undefined) return <div key={id} data-place={id} data-pick={pick.box} className={"at" + lifted} style={{ left: r.x, top: r.y, ...(small && { width: r.w, height: r.h }) }}>{part}{out}</div>;
     const takes = moving.size > 0 && drag!.over === id && drag!.home !== id && !drag!.ids.every((d) => byId.get(d)?.in === id);
@@ -376,7 +377,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
         <span className="zoom">{Math.round(zoom * 100)} %</span>
         <Button small label="Zoom in" disabled={zoom >= 1.5} onPress={() => step(1)}>+</Button>
       </div>
-      <div className="window" ref={view}>
+      <div className="window" ref={view} onScroll={wires.again}>
         <div className="ground" style={{ width: wide * scale, height: high * scale, minWidth: `calc(100% + ${-left * scale}px)`, minHeight: `calc(100% + ${-top * scale}px)` }}>
           <div className={"things" + (wire ? " wiring" : "")} ref={inner} style={{ width: wide, height: high, scale: String(scale) } as CSSProperties} onPointerDownCapture={(e) => { shift.current = e.shiftKey; }} onPointerDown={press}
             onPointerOver={(e) => { const on = (e.target as Element).closest<SVGElement>("[data-cable], [data-grip]")?.dataset; point(on?.cable ?? on?.grip); }} onPointerLeave={() => point(undefined)}
