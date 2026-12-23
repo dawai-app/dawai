@@ -614,3 +614,37 @@ fn a_box_cant_go_inside_itself() {
         "n7.in: n9 isn't a node that holds other nodes. Put it in the song, a track, or a node that holds others."
     );
 }
+
+#[test]
+fn a_send_that_feeds_a_send_goes_too() {
+    let mut song = song();
+    let [last, first, second] = [Kind::Track, Kind::Node, Kind::Node].map(|k| song.new_id(k));
+    let cables = [Kind::Cable; 3].map(|k| song.new_id(k));
+    let steps = vec![
+        make(last, "name=Hall colour=2 order=2.0"),
+        make(first, "in=t3 is=sender name=First on=yes set.level=-6.0"),
+        make(second, "in=t3 is=sender name=Second on=yes set.level=-9.0"),
+        make(cables[0], "from=t3 tap=after to=n8 into=sound"),
+        make(cables[1], "from=n8 to=n9 into=sound"),
+        make(cables[2], "from=n9 to=t7"),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    let before = song.records().clone();
+    let mut expected = before.taken_with(last);
+    expected.sort();
+    let removed = song
+        .edit(vec![Step::Remove(last)], by("anna"))
+        .unwrap()
+        .unwrap();
+    let gone = before.iter().map(|(id, _)| id);
+    let gone: Vec<_> = gone
+        .filter(|id| song.records().get(*id).is_none())
+        .collect();
+    let mut all = vec![last, first, second];
+    all.extend(cables);
+    all.sort();
+    assert_eq!(gone, all);
+    assert_eq!(expected, all); // what it said it would take
+    song.undo(removed, by("anna")).unwrap();
+    assert!(before == *song.records());
+}

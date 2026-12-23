@@ -162,7 +162,7 @@ impl Records {
             Step::make(
                 Id::MAIN,
                 [
-                    ("name", "Main".into()),
+                    ("name", "Master".into()),
                     ("colour", Value::Whole(1)),
                     ("order", Value::Number(0.0)),
                 ],
