@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Dawai, type Clock, type Outcome } from "./dawai.ts";
 import { example } from "./examples.ts";
 import { NODES, large } from "./songs.ts";
-import type { Ask, Asks, Changed, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
+import type { Ask, Asks, Changed, Fault, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
 
@@ -381,6 +381,24 @@ test("a break between hello and the song: what became of each request is still k
   assert.deepEqual([await outcome(sent), shown()], ["done", [50]]);
 });
 
+test("before the first song: whether dawai answered the last time it was tried", async () => {
+  const pretend = Object.assign(new Pretend(SONG, NODES), { whole: () => {} }), time = new Time(), dawai = new Dawai(pretend.connect, time), now = () => [dawai.known().state, dawai.known().there];
+  await settled();
+  assert.deepEqual(now(), ["opening", true]);
+  for (let i = 0; i < 12; i++) { await time.pass(1000); assert.deepEqual(now(), ["opening", true], "it's tried again, and answers each time"); }
+  pretend.cut(true);
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", false], "it said hello before, but it's gone");
+  pretend.down = false;
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", true]);
+  // It stops while the window still has no song: nothing of the person's is gone.
+  pretend.say({ is: "stopping" });
+  pretend.cut(true);
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", false]);
+});
+
 test("another version: nothing else is tried", async () => {
   for (const say of [(p: Pretend) => { p.version = 2; }, (p: Pretend) => { p.say = (function (this: Pretend, ...all: FromDawai[]) { Pretend.prototype.say.call(this, ...all.map((m) => (m.is === "hello" ? example<FromDawai>("dawai-no") : m))); }); }]) {
     const pretend = new Pretend(SONG, NODES), time = new Time();
@@ -391,6 +409,38 @@ test("another version: nothing else is tried", async () => {
     await time.pass(60_000);
     assert.equal(pretend.heard.length, 1);
   }
+});
+
+test("a fault in dawai: what was asked is over, the song goes, and it waits for dawai to start again", async () => {
+  const { pretend, time, dawai, asks } = await start({ holding: true }), fault = example<Fault>("dawai-fault"), { wrong, fix } = fault;
+  const all = [dawai.edit(set(50), "drag 1"), dawai.edit(set(51), "drag 1"), dawai.ask("jump", { at: 4 }), dawai.ask("jump", { at: 5 }), dawai.back("undo")];
+  pretend.say(fault);
+  for (const p of all) assert.equal(await outcome(p), "gone");
+  const { state, music, people, waiting, happened } = dawai.known();
+  assert.deepEqual([state, music, people, waiting, happened, dawai.known().fault], ["fault", undefined, [], [], [], { wrong, fix }]);
+  const sent = asks().length, hellos = () => pretend.heard.filter((m) => m.is === "hello").length;
+  assert.equal(await outcome(dawai.ask("play", {})), "not made");
+  await time.pass(60_000);
+  assert.deepEqual([asks().length, hellos(), dawai.known().state], [sent, 1, "fault"], "it's there, so it isn't called again");
+  // It goes away, and is there again with a song.
+  pretend.cut(true);
+  await time.pass(15_000);
+  assert.equal(dawai.known().state, "fault", "that's still what went wrong");
+  pretend.holding = false;
+  pretend.down = false;
+  pretend.restart(SONG);
+  await time.pass(3000);
+  assert.deepEqual([dawai.known().state, dawai.known().fault, dawai.known().restarted, dawai.known().music!.tracks.length > 0], ["on", undefined, 0, true]);
+  assert.equal(await outcome(dawai.edit(set(52))), "done");
+});
+
+test("a window that connects after a fault hears of it, and has no song", async () => {
+  const pretend = new Pretend(SONG, NODES), time = new Time();
+  pretend.whole = () => pretend.say(example<Fault>("dawai-fault"));
+  const dawai = new Dawai(pretend.connect, time);
+  await settled();
+  await time.pass(60_000);
+  assert.deepEqual([dawai.known().state, dawai.known().music, pretend.heard.length], ["fault", undefined, 1]);
 });
 
 test("another version after there was a song: nothing of it is left", async () => {
