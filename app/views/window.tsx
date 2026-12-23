@@ -61,6 +61,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
   }, [wanted]);
   const [changing, change] = useState(false); // how much was kept
+  const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
+  if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
   useEffect(() => { if (trouble) change(false); }, [trouble]); // its button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
@@ -166,7 +168,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     <Tools value={slots.tools}><Frame
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} changing={changing} onChanging={change} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
-      road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
+      road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} act={act} />}
       notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
