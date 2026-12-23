@@ -5,9 +5,9 @@ use crate::Render;
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::Someone;
 use mac::{Speakers, State};
-use song::{By, Fact, Id, Kind, Song, Step, Value};
+use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
@@ -85,6 +85,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// What each agent has seen of the song.
+    pub(crate) seen: HashMap<Who, tools::Seen>,
     /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
     aloud: bool,
     /// The sound device's rate, if the engine couldn't play at it.
@@ -178,6 +180,7 @@ impl OpenSong {
             played: 0,
             turn: 1,
             heard: None,
+            seen: HashMap::new(),
             aloud: false,
             cant_play: None,
             // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
