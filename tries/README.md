@@ -62,6 +62,12 @@ It may use a build that isn't main, if its row says so. **If `edit` changes afte
 
 Each try has a new helper. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send the later words only after the helper has answered, as `The person says: "undo that"`.
 
+**For a later try, not planned yet.** The chief architect asked for two requests, to be added when a try is held anyway. Both need a song that plays:
+- One that calls for `when` without naming it, such as "when the next section starts, open the filter up".
+- A change that waits many seconds. Does the agent say that it "came in" before it has? If so, send the chief architect its exact words and dawai's reply. They'll change the reply's wording.
+
+One request may show both. In our try the music waits while the agent thinks, so compare what it says with the bar in dawai's reply, and not with the clock.
+
 **How a message ends.** From 0-ask on, each says "When you've answered, end your turn.", and nothing about `copy` or a wait. In try 0 it asked for both after every answer. The last answer never reached the person, twice, and `copy` came right after it each time. That's the likely cause and not a proven one. epic-lead-6 decided this on 23 December 2026 for tries 1 to 5, and 0-final ends the same way.
 
 ## What changed between tries
