@@ -158,6 +158,8 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - The program runs with no window and no sound device, on a clock a test can step as fast as it likes.
 - The data folder and ports are given at launch. Port 0 means any free one. It refuses `~/.dawai`, 8787 and 4173.
 - On the Mac there's a muted mode: the real sound callback runs, and silence comes out. What's measured is the sound before the mute.
+- **When the sound device or its rate changes, or it stops because the Mac slept,** dawai makes the plan again and goes on from the same place in the song. It looks ten times a second. A device that has played counts as stopped after a second. One that hasn't begun yet gets five, because Bluetooth headphones are slow, and longer each time it fails. With no device, it waits for one.
+- **dawai never changes the Mac's own sound settings:** not the volume, the device, or the device's rate or format. It asks for 128 samples at a time, for itself only, and takes whatever number comes.
 - It counts dropouts, the longest callback against what's allowed, nodes switched off, and memory reserved on the audio thread, and these can be read while it plays.
 - A random valid edit, and a random one that must be refused, can be made from the descriptions alone.
 - Two songs can be compared exactly. "Has everything landed?" and "what's sounding now?" can be asked.
@@ -167,6 +169,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Not proven yet
 
+- Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
 - Landing with real sound: the test had no engine.
 - Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
