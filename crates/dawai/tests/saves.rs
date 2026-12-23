@@ -6,6 +6,7 @@ mod common;
 use common::{Dawai, Place, refused, until, with};
 use dawai::songs::{self, Asked, Couldnt, LAST};
 use dawai::{FIRST, Moves, OpenSong, Owner};
+use link::Saving;
 use serde_json::{Value, json};
 use song::{By, Id, Kind, Step, Who};
 use stage::Ask;
@@ -71,6 +72,37 @@ fn hears_saving(window: &mut Window, is: &str) -> Value {
             return heard["saving"].take();
         }
     }
+}
+
+/// What a window heard last of saving, when it hears that dawai stops.
+fn saving_at_the_end(window: &mut Window) -> Value {
+    let mut last = Value::Null;
+    loop {
+        let mut heard = window.hear().expect("it says that it stops");
+        match heard["is"].as_str() {
+            Some("saving") => last = heard["saving"].take(),
+            Some("stopping") => return last,
+            _ => {}
+        }
+    }
+}
+
+/// The other way round: saving failed, and the last save of all goes well.
+#[test]
+fn once_its_closed_it_says_how_the_last_save_went() {
+    let place = Place::new();
+    let opened = songs::open(&Asked::This(place.at("Song.dawai")), &place.at(""))
+        .expect("it's made")
+        .opened;
+    let mut song = OpenSong::opened(opened, Moves::Steps);
+    let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
+    fs::rename(&here, &away).expect("it's ours");
+    rename(&mut song, "One");
+    song.hand_over();
+    until("it fails", || matches!(song.saving(), Saving::Failing(_)));
+    fs::rename(&away, &here).expect("it's ours");
+    assert_eq!(song.close(), Ok(()));
+    assert_eq!(song.saving(), Saving::Yes);
 }
 
 #[test]
@@ -253,10 +285,11 @@ fn when_saving_fails_the_window_is_told_and_the_song_stays_open() {
     hears_saving(&mut window, "yes");
     until("it's all saved", || dawai.does(HOW)["saved"] == true);
 
-    // If the last of it can't be saved when dawai stops, that's said.
+    // If the last of it can't be saved when dawai stops, that's said, and the window hears it before it hears the end.
     fs::rename(&here, &away).expect("it's ours");
     names(&mut window, "Three");
     assert!(common::send("TERM", dawai.child.id()));
+    assert_eq!(saving_at_the_end(&mut window)["saving"], "failing");
     until("it stopped", || !dawai.is_running());
     let how = dawai.child.wait().expect("it ended");
     assert_eq!(how.code(), Some(4));

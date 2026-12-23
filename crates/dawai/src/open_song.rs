@@ -78,6 +78,8 @@ pub struct OpenSong {
     people: Vec<Someone>,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
+    /// How the last save went, once it's closed.
+    closed: Option<Saving>,
     /// What was wrong with it when it was opened, for a person.
     notes: Vec<String>,
 }
@@ -170,6 +172,7 @@ impl OpenSong {
                 is_person: true,
             }],
             saver: None,
+            closed: None,
             notes: vec![],
         }
     }
@@ -281,7 +284,7 @@ impl OpenSong {
 
     pub fn saving(&self) -> Saving {
         match self.saver.as_ref().map(|saver| saver.state().trouble) {
-            None => Saving::Never,
+            None => self.closed.clone().unwrap_or(Saving::Never),
             Some(None) => Saving::Yes,
             Some(Some(why)) => Saving::Failing(why),
         }
@@ -319,10 +322,16 @@ impl OpenSong {
         self.saver = None;
     }
 
-    /// Saves everything and lets go of the folder. The song isn't saved any more after this.
+    /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
+    /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
-        let saver = self.saver.take();
-        saver.map_or(Ok(()), |saver| saver.close(self.stage.song()))
+        let Some(saver) = self.saver.take() else {
+            return Ok(());
+        };
+        let went = saver.close(self.stage.song());
+        let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
+        self.closed = Some(said);
+        went
     }
 
     // What plays it.

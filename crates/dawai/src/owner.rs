@@ -151,22 +151,30 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
 }
 
 /// The disk gets the last changes first, and writes them while what plays fades out. Only then this waits for it, so a slow
-/// disk doesn't keep the music going. After a fault nothing is saved here any more.
+/// disk doesn't keep the music going. Windows hear how it went before they hear that dawai stops, because after that they
+/// only have what they were told to go by.
 fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
     song.hand_over();
     song.close_speakers();
     let went = song.close();
+    windows.look(song);
     windows.stop(GOODBYE);
     let _ = told.send(went); // whoever asked can have given up
 }
 
-/// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it.
+/// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it. Nothing is saved here any more,
+/// and nobody looks at the song.
 fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     for work in asked {
         match work {
             Work::Job(_) => {}
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
-            Work::Stop(told) => return stop(song, windows, &told),
+            Work::Stop(told) => {
+                song.close_speakers();
+                windows.stop(GOODBYE);
+                let _ = told.send(Ok(())); // whoever asked can have given up
+                return;
+            }
         }
     }
 }
