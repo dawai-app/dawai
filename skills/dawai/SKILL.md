@@ -125,7 +125,9 @@ A sound that never changes gets tiring. A control moves a setting, and does noth
            {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}
 ```
 
-- An `lfo` goes round by itself, in time with the song. An `envelope` follows each note, and goes inside the Notes box.
+- An `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz. Take that one for vibrato, such as 5 Hz on a saw's `tune` by `+0.2 st`, and for tremolo. Both move a setting as far down as up.
+- For anything slower than a few seconds, take `lfo`. A `free_lfo` begins again each time the song starts or loops, so a very slow one never gets far.
+- An `envelope` follows each note, and goes inside the Notes box.
 - Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
 - To leave room for a drum, put a `compressor` on the other track and connect the drum's box to it: `{"connect": "drums/kick", "to": "bass/compressor.trigger"}`.
 - To share an effect, put it on a track of its own and send others there: `{"connect": "pad", "to": "echo", "by": "-12 dB"}`. Add that track and the send in the same edit.
