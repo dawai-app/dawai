@@ -13,7 +13,7 @@ They hold on every screen, so a person learns them once.
 | **Shape** | who | You are a circle. Each agent gets the next shape: triangle, square, diamond. The name is always beside it |
 | **Dashes** | it hasn't happened yet | Waiting changes, queued clips, the rest of a ramp, a cable being drawn |
 
-One colour stands outside them: **red**, for recording, clipping and failure. A word always says which.
+One colour stands outside them: **red**, for recording, clipping and failure. A word always says which, or "!" where there's no room for it.
 
 ## Everything else
 

@@ -358,6 +358,15 @@ test("Song: the way back to the playhead, and a double click that never reaches 
   await page.evaluate(() => (window as unknown as { seek: (beat: number) => void }).seek(200));
   await settled(page);
   assert.equal(await back.count(), 0);
+  await grid.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await has(whole), true);
+  await page.keyboard.press("Enter");
+  await whole.waitFor({ state: "detached" });
+  assert.equal(await has(grid), true, "the keyboard goes to the Grid, also when it came from there");
+  await ruler.focus();
+  await page.keyboard.press("+");
+  await whole.waitFor();
   await twice(whole);
   assert.deepEqual([await whole.count(), await page.locator(":popover-open").count(), await place()], [0, 0, "51.1"]);
   // What's wrong with a clip, in full.

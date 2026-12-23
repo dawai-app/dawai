@@ -10,7 +10,7 @@ import { useSeen, useWide, type Timeline } from "./timeline.ts";
 function useKeeps(there: boolean, to: () => HTMLElement) {
   const used = useRef(false);
   useLayoutEffect(() => { if (used.current && document.activeElement === document.body) to().focus({ preventScroll: true }); }, [there]);
-  return { onFocus: () => { used.current = true; }, onBlur: (e: { target: Element }) => { const was = e.target; setTimeout(() => { if (was.isConnected) used.current = false; }); } };
+  return { onFocus: () => { used.current = true; }, onBlur: (e: { target: Element; currentTarget: Element }) => { const was = e.target, box = e.currentTarget; setTimeout(() => { if (was.isConnected && !box.contains(document.activeElement)) used.current = false; }); } };
 }
 
 /** Beside the ruler. "Whole song" is there while there's more to see, after the Grid, so that one never moves. */
