@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The first sound heard on a device starts quieter and rises over one second, because nobody knows how loud the Mac was left. ([#421](https://github.com/dawai-app/dawai/pull/421))
+- There is a noise sound part, for claps, snares, hats, wind and the crackle of an old record. Nobody has listened to it yet. ([#422](https://github.com/dawai-app/dawai/pull/422))
+- For building dawai: the long Rust tests in the full check run side by side, so the full check takes less time. ([#427](https://github.com/dawai-app/dawai/pull/427))
+- The app's window connects to dawai: it gets the whole song, sends edits, and can undo, play, pause and jump. Nothing shows by itself yet. ([#405](https://github.com/dawai-app/dawai/pull/405))
+- dawai plays through the Mac's speakers when started normally. Only a person's Play in the window is heard, at a quiet level unless asked. Nobody has listened to it yet. ([#404](https://github.com/dawai-app/dawai/pull/404))
 - A person's change is answered first, so it lands quickly even when many edits wait on each other. ([#377](https://github.com/dawai-app/dawai/pull/377))
 - The window you open is a page that finds dawai on its own, says when it is still opening, and keeps trying if the connection drops. ([#385](https://github.com/dawai-app/dawai/pull/385))
 - The window shows the real song dawai sends it, undoes a drag as one step, and says when the connection breaks. ([#358](https://github.com/dawai-app/dawai/pull/358))
