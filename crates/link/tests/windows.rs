@@ -183,8 +183,23 @@ fn what_a_person_has_turned_since_is_not_waiting() {
     assert_eq!(listed(&desk), [edit]);
     let turns = json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": 100}]});
     let ask = window.asks(turns);
-    window.until(ask);
+    let turned = window.until(ask).last().unwrap()["change"]["edit"].clone();
     assert_eq!(listed(&desk), []);
+    let bpm = |desk: &Desk| {
+        desk.does(|dawai| {
+            let sound = dawai.stage.sound();
+            sound.value(Id::new(Kind::Tempo, 1), "bpm")
+        })
+    };
+    assert_eq!(bpm(&desk), Some(100.0.into()));
+    // Taking that back gives what the song had: the agent's, at once. So there's still nothing to wait for.
+    let ask = window.asks(json!({"is": "undo", "number": turned}));
+    window.until(ask);
+    assert_eq!(bpm(&desk), Some(90.0.into()));
+    assert_eq!(listed(&desk), []);
+    // And its bar changes nothing.
+    desk.does(|dawai| drop(dawai.stage.play_to(500_000)));
+    assert_eq!((bpm(&desk), listed(&desk)), (Some(90.0.into()), vec![]));
 }
 
 /// The second was cancelled first, so dawai keeps the first and its undo waiting until its moment.
