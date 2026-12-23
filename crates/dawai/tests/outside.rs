@@ -144,6 +144,7 @@ fn it_answers_every_line_and_a_wrong_one_changes_nothing() {
         "overloads": "not known",
         "longest_wait": "not known",
         "memory_reserved": "not known",
+        "late": { "plans": 0, "tempos": 0, "most_ms": 0.0 },
         "sound": "not known",
     });
     assert_eq!(dawai.does(r#"{"do":"how are you"}"#), how);

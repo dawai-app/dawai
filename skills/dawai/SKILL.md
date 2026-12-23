@@ -74,7 +74,6 @@ Turn a few things at once, on the next line of every four bars:
 - To make a clip last longer or move it, use a step such as `{"set": {"bass@17.for": "32 bars"}}` or `{"set": {"bass@17.at": "33|1"}}`.
 - **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
-- **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
 
 ## When an edit is refused

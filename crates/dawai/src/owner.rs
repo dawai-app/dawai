@@ -109,7 +109,7 @@ impl Owner {
 fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     let mut more = true;
     let mut told_where = Instant::now();
-    while let Some(work) = next(asked, more, song.moves_by_itself()) {
+    while let Some(work) = next(asked, more, song.needs_waking()) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
         let mut news = song.wake() || work.is_some();

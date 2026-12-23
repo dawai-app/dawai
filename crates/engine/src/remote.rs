@@ -99,6 +99,8 @@ pub struct Remote {
     away: usize,
     /// How many plans there have been after the first.
     count: u64,
+    /// How late the last one makes everything.
+    late: usize,
     /// The tempo map of the last one.
     time: time::TimeMap,
     at: Arc<At>,
@@ -191,6 +193,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         described,
         away: 0,
         count: 0,
+        late: ready.late,
         time: ready.time.clone(),
         at,
         start,
@@ -278,7 +281,7 @@ impl Remote {
         let (ready, described) = Ready::after(plan, self.rate, &mut self.described)?;
         let ahead = blocks_ahead(SampleRate(self.rate as f32));
         let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
-        let (number, time) = (self.count + 1, ready.time.clone());
+        let (number, time, late) = (self.count + 1, ready.time.clone(), ready.late);
         let swap = Swap {
             number,
             at: match when {
@@ -297,7 +300,7 @@ impl Remote {
             ready,
         };
         self.ask(Ask::Change(Box::new(swap)))?;
-        (self.count, self.time) = (number, time);
+        (self.count, self.time, self.late) = (number, time, late);
         self.away += 1;
         self.plans.push_back((number, knobs(&described)));
         self.described = described;
@@ -351,6 +354,22 @@ impl Remote {
         if !over.is_empty() {
             self.described.forget(&over);
         }
+    }
+
+    /// Whether the player has kept up, so that it can be handed another plan now. If not, ask again a little later.
+    pub fn has_room(&mut self) -> bool {
+        self.tidy();
+        self.away < WAITING && self.asks.slots() > 0
+    }
+
+    /// Whether there are plans that haven't been handed back and freed yet.
+    pub fn has_some_away(&self) -> bool {
+        self.away > 0
+    }
+
+    /// How many samples later than written everything is heard with the last plan, as [`Player::late`](crate::Player::late).
+    pub fn late(&self) -> usize {
+        self.late
     }
 
     /// The next plan that has taken over since this was last asked: its number, and on which sample since the player began.

@@ -138,6 +138,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 overloads,
                 longest_wait,
                 memory_reserved,
+                late,
                 sound,
             } = song.how_are_you();
             json!({
@@ -156,6 +157,11 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
+                "late": {
+                    "plans": late.plans,
+                    "tempos": late.tempos,
+                    "most_ms": late.most.as_secs_f64() * 1_000.0,
+                },
                 "sound": or_not_known(sound.map(loudness)),
             })
         }

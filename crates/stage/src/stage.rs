@@ -48,6 +48,8 @@ pub struct Stage {
     pub(crate) begun_again: usize,
     /// How often it has been finished.
     lists: u64,
+    /// How many samples it is ahead of what's heard.
+    ahead: i64,
 }
 
 /// One thing in the queue: an edit or a cue.
@@ -86,6 +88,7 @@ impl Stage {
             unlisted: BTreeSet::new(),
             begun_again: 0,
             lists: 0,
+            ahead: 0,
         }
     }
 
@@ -124,9 +127,15 @@ impl Stage {
         self.clock.course()
     }
 
-    /// How long until then, in seconds of playing.
+    /// How long until that's heard, in seconds of playing.
     pub fn seconds_until(&self, place: Place) -> f64 {
-        (place.sample - self.clock.played()) as f64 / self.clock.rate()
+        (place.sample - self.clock.played() + self.ahead) as f64 / self.clock.rate()
+    }
+
+    /// What's heard now is this many samples behind what has been played here. Nothing else depends on it than how long
+    /// people and agents are told it is until something is heard.
+    pub fn is_ahead_by(&mut self, samples: i64) {
+        self.ahead = samples;
     }
 
     pub fn is_playing(&self) -> bool {
@@ -186,7 +195,13 @@ impl Stage {
     /// Plays up to this many samples in all, not including the last, and lands everything whose moment is in there.
     /// Does nothing while paused.
     pub fn play_to(&mut self, sample: i64) -> Vec<Landed> {
-        self.run(sample).0
+        self.run(sample, usize::MAX).0
+    }
+
+    /// The same, but it stops where the first thing lands, so that this can be heard on its own moment. If it says nothing, it
+    /// has got there.
+    pub fn play_to_next(&mut self, sample: i64) -> Option<Landed> {
+        self.run(sample, 1).0.pop()
     }
 
     /// What would land if it played on up to this many samples in all, and exactly where, as things are now. Nothing
@@ -197,7 +212,7 @@ impl Stage {
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
-        let (landed, done) = self.run(sample);
+        let (landed, done) = self.run(sample, usize::MAX);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
@@ -208,7 +223,8 @@ impl Stage {
         landed
     }
 
-    fn run(&mut self, sample: i64) -> (Vec<Landed>, Vec<Done>) {
+    /// Up to this many samples, or until things have landed at this many moments.
+    fn run(&mut self, sample: i64, moments: usize) -> (Vec<Landed>, Vec<Done>) {
         let (mut landed, mut done) = (vec![], vec![]);
         if !self.is_playing() {
             return (landed, done);
@@ -229,6 +245,9 @@ impl Stage {
             let (now, more) = self.settle(place, false);
             landed.extend(now);
             done.extend(more);
+            if landed.len() == moments {
+                return (landed, done);
+            }
         }
         self.clock.played_to(sample);
         (landed, done)

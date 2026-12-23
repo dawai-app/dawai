@@ -2,10 +2,6 @@
 
 For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in with the step of #102 that makes it true, in the same pull request, and is then deleted here. This page is never shipped.
 
-## Once a new tempo no longer cuts echoes (the last part of #97, or #429)
-
-In "Changing the song", the line "Change the tempo while it's paused, or when little is ringing" goes.
-
 ## With step 2: `add: "track"`, `add: "node"` and `find`
 
 **Near the top, "What you can't do yet"** becomes: "start and stop the music, or add a recording. The person does the first." The sentences about working with the tracks that are there go.
