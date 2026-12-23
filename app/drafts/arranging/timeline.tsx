@@ -1,53 +1,47 @@
 // Mock-up: the timeline and its clips. Click, drag, trim, split, zoom and scroll all work. It makes no sound.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Actions, ActionsAt, Blank, Button, Drawing, Launch, Level, Mute, Notice, Rename, Solo, colours, drawNotes, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type MenuItem,
   trackColours,
 } from "../../look/index.ts";
 import { moss } from "../../gallery/song.ts";
-import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
+import { TICKS_PER_QUARTER, type TimeMap } from "../../time/map.ts";
+import { GridMenu, stepOf, type Grid } from "../../views/grid.tsx";
+import { Timeline as Line, useSeen } from "../../views/timeline.ts";
+import { snapTo, stepLong } from "./grid.tsx";
 import { Automation, Fills } from "./lanes.tsx";
 import { changeTimes } from "./times.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
 import { barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, useTimes, type Bar, type Clip, type Track } from "./song.ts";
 
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
-const EMPTY_BARS = 8, EDGE = 7;
+const EDGE = 7;
 const near = (n: number) => Math.round(n * 960) / 960;
 
 interface Draft { kind: "move" | "copy" | "start" | "end"; was: Clip[]; now: Clip[] }
 interface Said { text: string; undo?: boolean }
 
-export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
-  beat: () => number; playing: boolean; seek: (beat: number) => void; waitingJump?: Bar; onSeek: (bar?: Bar) => void; onMark: (at: number) => void;
+export function Timeline({ time, beat, playing, seek, waitingJump, onSeek, onMark }: {
+  time: TimeMap; beat: () => number; playing: boolean; seek: (beat: number) => void; waitingJump?: Bar; onSeek: (bar?: Bar) => void; onMark: (at: number) => void;
 }) {
   const first = useMemo(() => (state === "full" ? full() : state === "empty" ? { tracks: [], clips: [] } : { tracks: few, clips: usual }), []);
   const [tracks, setTracks] = useState<Track[]>(first.tracks), [clips, setClips] = useState<Clip[]>(first.clips);
   const [picked, pick] = useState<string[]>(ask.has("open") ? [] : state === "drag" || state === "picked" ? ["c12"] : []), [renaming, rename] = useState<string>();
-  const [grid, setGrid] = useState<Grid>({ by: "auto", triplets: false }), [open, setOpen] = useState<string | undefined>(ask.get("open") ?? undefined), [agent, setAgent] = useState(ask.get("agent"));
+  const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false }), [open, setOpen] = useState<string | undefined>(ask.get("open") ?? undefined), [agent, setAgent] = useState(ask.get("agent"));
   const [said, say] = useState<Said>(), [menu, setMenu] = useState<{ at: { x: number; y: number }; clip?: string; track?: string }>();
   const past = useRef<{ clips: Clip[]; tracks: Track[] }[]>([]);
-  // Playing carries on in silence past the last clip, so there are always empty bars ahead. They come 8 at a time, so the whole song isn't redrawn smaller at every bar.
-  const [extra, setExtra] = useState(0), changed = useTimes(), mark = useRef<{ from: number; to: number }>(undefined);
-  const [bars, usually] = useMemo(() => { const all = barsUntil(endOf(clips) + 200 + extra * 4), last = all.findIndex((b) => b.at >= endOf(clips)) + EMPTY_BARS; return [all.slice(0, last + extra), all[last - 1]!.at] as const; }, [clips, extra, changed]); // eslint-disable-line
-  useFrame(() => { const b = beat(); if (b >= bars.at(-1)!.at) setExtra(extra + 8); else if (extra && b < usually) setExtra(0); });
-  const whole = bars.at(-1)!.at + bars.at(-1)!.long;
-
-  // What's in view, in beats. Read while drawing, so scrolling never goes through React.
-  const view = useRef({ from: 0, to: whole }), follow = useRef(true), [zoomed, setZoomed] = useState(false), draft = useRef<Draft>(undefined), [, look] = useState(0);
+  // What's in view, zooming, following and the empty bars are the real ones.
+  const changed = useTimes(), mark = useRef<{ from: number; to: number }>(undefined), draft = useRef<Draft>(undefined), [, look] = useState(0);
+  const song = useMemo(() => { const end = endOf(clips); return { time, bars: end ? time.barAt(end * TICKS_PER_QUARTER - 1) : 0 }; }, [clips, time]);
+  const [line] = useState(() => { const made = new Line(song, beat()); if (state === "full") made.show(0, 300); else if (state === "picked" || state === "drag") made.show(8, open ? 24 : 48); return made; });
+  useLayoutEffect(() => { line.song = song; }, [line, song]);
+  useFrame(() => { if (!draft.current) line.step(beat(), playing); });
+  const whole = useSeen(line, () => line.end), zoomed = useSeen(line, () => line.zoomed), bars = useMemo(() => barsUntil(whole), [whole, changed]); // eslint-disable-line
+  useSeen(line, () => line.view.join());
+  const view = { get current() { return { from: line.view[0], to: line.view[1] }; } };
   const strip = useRef<HTMLDivElement>(null), place = useRef<{ track: number; at: number }>(undefined);
-  const show = useCallback((from: number, long: number) => {
-    const wide = Math.max(1, Math.min(whole, long)), start = Math.max(0, Math.min(whole - wide, from));
-    view.current = { from: start, to: start + wide };
-    setZoomed(wide < whole - 0.01);
-    look((n) => n + 1);
-  }, [whole]);
-  const drawn = useRef(false);
-  useEffect(() => { if (drawn.current && !zoomed) show(0, whole); drawn.current = true; }, [whole]); // eslint-disable-line
-  const zoom = useCallback((by: number, round = beat()) => { const v = view.current, long = (v.to - v.from) * by; show(round - ((round - v.from) / (v.to - v.from)) * long, long); }, [beat, show]);
-  useEffect(() => { if (state === "usual" || state === "waiting" || state === "empty" || state === "full") { if (state === "full") show(0, 300); else show(0, whole); } else show(8, open ? 16 : 40); }, []); // eslint-disable-line
 
-  const px = () => (strip.current?.clientWidth ?? 800) / (view.current.to - view.current.from);
+  const px = () => line.beat;
   const step = () => stepOf(grid, px()), snap = (b: number, free = false) => snapTo(b, free ? 0 : step(), bars);
 
   const change = (next: Clip[], text?: string) => { past.current.push({ clips, tracks }); setClips(next); say(text ? { text, undo: true } : undefined); };
@@ -117,7 +111,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
   const cut = (list = chosen) => { const at = place.current?.at ?? snap(beat()); change(clips.flatMap((c) => (list.includes(c) ? split(c, at) : [c]))); };
   const remove = (list = chosen) => { if (list.length) { change(clips.filter((c) => !list.includes(c)), `Deleted ${list.length > 1 ? `${list.length} clips` : `“${list[0]!.name}”`}.`); pick([]); } };
   const later = (what: string) => say({ text: `${what} is in another mock-up.` });
-  const openAt = (id: string, c?: Clip) => { setOpen(id); if (c) pick([c.id]); const b = c ? c.at : barAt(bars, beat()).at; show(b, Math.min(16, whole)); };
+  const openAt = (id: string, c?: Clip) => { setOpen(id); if (c) pick([c.id]); line.open(c?.at); };
   const clipMenu = (c: Clip): MenuItem[] => { const l = picked.includes(c.id) ? chosen : [c]; return [
     { name: "Open", keys: "Enter", onPress: () => openAt(c.track, c) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(c.id) }, { name: "Duplicate", keys: "Cmd D", onPress: () => duplicate(l) }, { name: "Split", keys: "Cmd E", onPress: () => cut(l) },
     { name: "Copy", keys: "Cmd C", onPress: () => {} }, { name: "Copy to Clips", onPress: () => say({ text: `Copied “${c.name}” to row 4 in Clips.`, undo: true }) }, { name: "Add player…", onPress: () => later("Adding a player") }, { name: "Delete", keys: "Delete", onPress: () => remove(l) },
@@ -151,7 +145,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     if ((e.target as HTMLElement).matches("input") || inPanel(e)) return;
     const cmd = e.metaKey || e.ctrlKey, side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], down = { ArrowUp: -1, ArrowDown: 1 }[e.key], s = step(), v = view.current;
     const one = (b: number) => stepLong(s, bars, b);
-    const select = (p: { track: number; at: number }) => { place.current = p; const c = clips.find((x) => x.track === tracks[p.track]!.id && p.at >= x.at && p.at < x.at + x.long); pick(c ? [c.id] : []); look((n) => n + 1); if (p.at < v.from || p.at >= v.to) show(p.at - (v.to - v.from) / 4, v.to - v.from); };
+    const select = (p: { track: number; at: number }) => { place.current = p; const c = clips.find((x) => x.track === tracks[p.track]!.id && p.at >= x.at && p.at < x.at + x.long); pick(c ? [c.id] : []); look((n) => n + 1); line.reveal(p.at); };
     if (cmd && e.key === "z") undo();
     else if (cmd && e.key === "d") duplicate();
     else if (cmd && e.key === "e") cut();
@@ -161,10 +155,10 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     else if (e.key === "Delete" || e.key === "Backspace") remove();
     else if (e.key === "Escape") { pick([]); place.current = undefined; }
     else if (e.key === "Enter") { if (chosen[0]) openAt(chosen[0].track, chosen[0]); }
-    else if (e.key === "+" || e.key === "=") zoom(0.7);
-    else if (e.key === "-" || e.key === "−") zoom(1 / 0.7);
-    else if (e.key === "0") show(0, whole);
-    else if (e.key.toLowerCase() === "f") { follow.current = true; show(beat() - 1, v.to - v.from); }
+    else if (e.key === "+" || e.key === "=") line.zoom(0.7);
+    else if (e.key === "-" || e.key === "−") line.zoom(1 / 0.7);
+    else if (e.key === "0") line.whole();
+    else if (e.key.toLowerCase() === "f") line.follow();
     else if (e.altKey && e.shiftKey && side && chosen.length) change(put(clips, chosen.map((c) => trim(c, c.at, Math.max(c.at + 0.25, near(c.at + c.long + side * one(c.at + c.long)))))));
     else if (e.altKey && (side || down) && chosen.length) { const next = moved(chosen, (side ?? 0) * one(chosen[0]!.at), down ?? 0); change(put(clips, next)); }
     else if (side || down) { const p = place.current ?? { track: 0, at: snap(beat()) }; select(place.current ? { track: Math.max(0, Math.min(tracks.length - 1, p.track + (down ?? 0))), at: Math.max(0, side ? snap(p.at + side * one(side < 0 ? p.at - 0.01 : p.at)) : p.at) } : p); }
@@ -193,21 +187,18 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     return () => removeEventListener("keydown", add);
   });
 
-  // Scroll sideways and pinch. Following stops when you go elsewhere.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const e = box.current;
     const wheel = (w: WheelEvent) => {
-      const r = strip.current!.getBoundingClientRect(), v = view.current, long = v.to - v.from;
-      if (w.ctrlKey || w.metaKey) zoom(Math.exp(w.deltaY * 0.004), v.from + ((w.clientX - r.left) / r.width) * long);
-      else if (Math.abs(w.deltaX) > Math.abs(w.deltaY)) { follow.current = false; show(v.from + (w.deltaX / r.width) * long, long); }
+      if (w.ctrlKey || w.metaKey) line.zoom(Math.exp(w.deltaY * 0.004), line.beatAt(w.clientX - strip.current!.getBoundingClientRect().left));
+      else if (Math.abs(w.deltaX) > Math.abs(w.deltaY)) line.scroll(w.deltaX / px());
       else return;
       w.preventDefault();
     };
     e?.addEventListener("wheel", wheel, { passive: false });
     return () => e?.removeEventListener("wheel", wheel);
-  }, [show, zoom]);
-  useFrame(() => { const v = view.current, b = beat(), long = v.to - v.from; if (playing && follow.current && !draft.current && long < whole - 0.01 && (b >= v.to || b < v.from)) show(Math.floor(b / long) * long, long); });
+  }, [line]);
 
   if (!tracks.length) return <Blank title="No tracks yet" action={{ name: "Add a track", onPress: () => addTrack() }}>Add one, or ask an agent to start something.</Blank>;
   const p = place.current, onIt = p && tracks[p.track] ? chosen[0] : undefined, where = p && tracks[p.track] ? `${tracks[p.track]!.name}, bar ${barAt(bars, p.at).number}, ${onIt ? onIt.name : "empty"}` : "";
@@ -216,10 +207,10 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     <div className="song scrolls arrange" ref={box} onKeyDown={keys}>
       <div className="pair-row ruler" style={{ height: tall + 4 }}>
         <div className="corner-tools">
-          {zoomed && <Button small onPress={() => show(0, whole)}>Whole song</Button>}
-          <GridMenu grid={grid} set={setGrid} beat={px()} />
+          {zoomed && <Button small onPress={() => line.whole()}>Whole song</Button>}
+          <GridMenu grid={grid} onGrid={setGrid} line={line} />
         </div>
-        <div ref={strip} className="ruler-strip" style={{ height: tall }} role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={bars.length} aria-valuenow={barAt(bars, beat()).number} aria-valuetext={`Bar ${barAt(bars, beat()).number}`}
+        <div ref={(e) => { strip.current = e; if (e) line.wide = e.clientWidth; }} className="ruler-strip" style={{ height: tall }} role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={bars.length} aria-valuenow={barAt(bars, beat()).number} aria-valuetext={`Bar ${barAt(bars, beat()).number}`}
           onPointerDown={(e) => {
             // A change of signature or tempo: click opens its panel, dragging moves it to another bar.
             const el = e.currentTarget, r = el.getBoundingClientRect(), beatOf = (m: { clientX: number }) => view.current.from + (m.clientX - r.left) / px(), at = beatOf(e);

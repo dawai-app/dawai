@@ -72,6 +72,7 @@
 .timeline { position: relative; }
 .timeline canvas { position: absolute; inset: 0; }
 .ruler { position: sticky; top: 0; z-index: 3; height: 42px; background: var(--ground); }
+.corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
 .ruler-strip { height: 38px; cursor: pointer; }
 .song-track { border-top: 1px solid var(--line); }
 .song-track > .pair-row { height: 58px; }

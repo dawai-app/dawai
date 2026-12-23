@@ -2,7 +2,8 @@
 import { useRef, useState } from "react";
 import { Actions, ActionsAt, Button, Choices, Drawing, Field, List, Notice, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, mix, trackPaint, type MenuItem } from "../../look/index.ts";
 import { moss } from "../../gallery/song.ts";
-import { snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
+import { stepOf, type Grid } from "../../views/grid.tsx";
+import { snapTo, stepLong } from "./grid.tsx";
 import type { Bar, Clip, Track } from "./song.ts";
 import { drawBars } from "./timeline.tsx";
 

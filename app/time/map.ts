@@ -188,6 +188,7 @@ export class TimeMap {
 
   /** The next line from a position. A position exactly on a line is its own answer. */
   next(line: Line, ticks: number): number {
+    if (typeof line === "number" && !(Number.isInteger(line) && line >= 1)) throw new TimeError(`There is no line every ${line} bars. It has to be a whole number of bars, 1 or more.`);
     const i = part(this.#signatures, "at", ticks), s = this.#signatures[i]!, next = this.#signatures[i + 1];
     const apart = line === "beat" ? s.beatLength : line === "bar" ? s.barLength : line * s.barLength;
     const past = remainder(ticks - s.at, apart);
