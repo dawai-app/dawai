@@ -93,11 +93,7 @@ pub(crate) fn keep(seconds: u32, rate: u32, from: u64) -> (Keep, Kept) {
         from,
         shared: shared.clone(),
     };
-    let kept = Kept {
-        line,
-        rate,
-        shared,
-    };
+    let kept = Kept { line, rate, shared };
     (keep, kept)
 }
 
