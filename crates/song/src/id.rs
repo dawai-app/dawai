@@ -18,6 +18,9 @@ impl Id {
     /// The highest number that JavaScript also reads exactly.
     pub const LAST_NUMBER: u64 = (1 << 53) - 1;
 
+    /// Comes after every other.
+    pub(crate) const LAST: Id = Id(u64::MAX);
+
     pub const fn new(kind: Kind, number: u64) -> Id {
         assert!(number <= Id::LAST_NUMBER);
         Id(((kind as u64) << NUMBER_BITS) | number)
