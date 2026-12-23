@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: edits are now kept in a queue and heard at their musical moment, with a list of what is waiting. Every edit still shows at once. ([#292](https://github.com/dawai-app/dawai/pull/292))
+- A new song now has a limiter on its final mix, and an undo that is refused says whose change is in the way. ([#286](https://github.com/dawai-app/dawai/pull/286))
+- A track that is un-muted on the beat keeps its first hit whole, instead of losing the start of it. ([#288](https://github.com/dawai-app/dawai/pull/288))
+- For building dawai: the players' tests no longer fail just because the computer is busy. Only the tests changed. ([#305](https://github.com/dawai-app/dawai/pull/305))
+- In the Song view, a track can be selected and opened, a clip opens its track when double-clicked, and a part that fails says so while the rest keeps working. ([#284](https://github.com/dawai-app/dawai/pull/284))
 - The stutter and grains sound parts are in place, which completes the set of sound parts for the first build. Nobody has listened to them yet. ([#283](https://github.com/dawai-app/dawai/pull/283))
 - For building dawai: the look check does about a fifth less work, so the full check has more room on a busy computer. ([#281](https://github.com/dawai-app/dawai/pull/281))
 - For building dawai: the sampler reads its recordings more accurately, from 24 points around each place, so a recording played at another sample rate keeps its highs. ([#275](https://github.com/dawai-app/dawai/pull/275))

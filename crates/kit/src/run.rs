@@ -67,8 +67,8 @@ impl<const V: usize> Fast<V> {
     }
 }
 
-/// A switch or a choice. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes
-/// at the start of the block.
+/// A choice. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes at the start of
+/// the block.
 #[derive(Clone, Copy, Debug)]
 pub struct Steps<T: Copy> {
     pub(crate) from: T,
@@ -85,6 +85,33 @@ impl<T: Copy> Steps<T> {
     /// At the end of the block.
     pub fn end(&self) -> T {
         self.to
+    }
+}
+
+/// A switch. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes at the start of
+/// the block.
+#[derive(Clone, Copy, Debug)]
+pub struct Switch<const V: usize> {
+    pub(crate) on: Steps<bool>,
+    pub(crate) fade: Value<V>,
+}
+
+impl<const V: usize> Switch<V> {
+    /// At one sample of the block.
+    pub fn at(&self, i: usize) -> bool {
+        self.on.at(i)
+    }
+
+    /// At the end of the block.
+    pub fn end(&self) -> bool {
+        self.on.end()
+    }
+
+    /// The same as a number for each voice, for what would click if it changed at once: 0 while it's off, 1 while it's on,
+    /// and 5 ms from one to the other. A change that can be seen coming is over by the start of the block it falls in, so
+    /// what starts right on it is whole. One that can't begins when it comes.
+    pub fn fade(&self, i: usize) -> Wide<V> {
+        self.fade.at(i)
     }
 }
 
