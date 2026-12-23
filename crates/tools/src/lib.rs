@@ -49,7 +49,7 @@ pub use seen::{Seen, Shown};
 pub use undo::undo;
 
 use serde_json::{Map, Value};
-use song::{Id, Song, Step, Who};
+use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -125,8 +125,8 @@ enum Tool {
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
     /// The same, but it only has the song to begin with. Its answer takes a while.
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
-    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
-    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+    /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
+    ForAnyone(fn(&Records, &Map<String, Value>) -> Result<String, Refusal>),
 }
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
