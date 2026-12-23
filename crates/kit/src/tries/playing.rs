@@ -52,7 +52,7 @@ struct Moved<const V: usize> {
     from: Wide<V>,
     to: Wide<V>,
     step: usize,
-    every: Option<[Wide<V>; BLOCK]>,
+    every: Option<Box<[Wide<V>; BLOCK]>>,
 }
 
 impl<'t> Playing<'t> {
@@ -221,7 +221,8 @@ impl<'t> Playing<'t> {
             let from = block.starts.pick(own, last[place]);
             last[place] = to;
             let fast = setting.fast && self.of.moves.iter().any(|m| m.0 == place);
-            let every = fast.then(|| from_fn(|i| self.value(place, now, block.first + i)));
+            let every =
+                fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i))));
             Moved {
                 from,
                 to,
@@ -244,7 +245,7 @@ impl<'t> Playing<'t> {
             from: *from,
             to: *to,
             step: *step,
-            every: every.as_ref(),
+            every: every.as_deref(),
             sample,
         }
     }
@@ -280,7 +281,9 @@ impl<'t> Playing<'t> {
 
     fn io<const V: usize>(&self, block: &Block<V>) -> Io<'static, V> {
         let mut io = Io::quiet();
-        io.sound = self.sound(block, &self.of.sound);
+        if let Some(wave) = &self.of.sound {
+            io.sound = self.sound(block, wave);
+        }
         io.beats = (self.each * BLOCK as f64) as f32;
         io.song = Clock {
             beat: [block.song; V],

@@ -34,7 +34,7 @@ pub struct Try {
     entries: Vec<Vec<f32>>,
     /// Which recordings aren't there.
     without: Vec<String>,
-    sound: Wave,
+    sound: Option<Wave>,
     trigger: Option<Wave>,
     /// Which key, and for how many beats.
     note: Option<(f32, f64)>,
@@ -101,7 +101,7 @@ impl Try {
             moves: vec![],
             entries: vec![],
             without: vec![],
-            sound: Arc::new(|_| [0.0; 2]),
+            sound: None,
             trigger: None,
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
             others: None,
@@ -157,6 +157,7 @@ impl Try {
         let (place, x) = self.checked(id, x);
         let mut new = self.clone();
         new.steps.push((place, beat, x));
+        new.steps.sort_by(|a, b| a.1.total_cmp(&b.1));
         new
     }
 
@@ -232,29 +233,44 @@ impl Try {
     }
 
     /// The same level coming in all the time, for when only loudness matters.
+    #[track_caller]
     pub fn sound(&self, level: f32) -> Self {
         self.wave(move |_| level)
     }
 
     /// Any sound coming in, given a time in seconds.
+    #[track_caller]
     pub fn wave(&self, f: impl Fn(f64) -> f32 + Send + Sync + 'static) -> Self {
         self.stereo(move |t| [f(t); 2])
     }
 
     /// The same, with its own left and right.
+    #[track_caller]
     pub fn stereo(&self, f: impl Fn(f64) -> [f32; 2] + Send + Sync + 'static) -> Self {
+        self.must_take(Input::Sound);
         Try {
-            sound: Arc::new(f),
+            sound: Some(Arc::new(f)),
             ..self.clone()
         }
     }
 
     /// Something connected to the trigger, always at this level.
+    #[track_caller]
     pub fn trigger(&self, level: f32) -> Self {
+        self.must_take(Input::Trigger);
         Try {
             trigger: Some(Arc::new(move |_| [level; 2])),
             ..self.clone()
         }
+    }
+
+    #[track_caller]
+    fn must_take(&self, input: Input) {
+        let Def { id, takes, .. } = self.def;
+        assert!(
+            self.def.takes(input),
+            "{id} can't be given a {input:?}. It takes {takes:?}"
+        );
     }
 
     /// Puts it in a Notes box, where this key is held for so many beats. A node that runs `Once` hears the note from
@@ -334,6 +350,7 @@ impl Try {
             {
                 before.steps.push((place, self.from + 0.2, s.at_place(0.5)));
             }
+            before.steps.sort_by(|a, b| a.1.total_cmp(&b.1));
             Playing::new(&before).blocks(runner, 0.5);
             runner.clear_voices(Which::ALL);
         }

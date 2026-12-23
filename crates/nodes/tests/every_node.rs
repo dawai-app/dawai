@@ -39,10 +39,12 @@ fn hold_every_node_to(name: &str) {
             scope.spawn(|| {
                 while let Some(def) = defs.get(next.fetch_add(1, Ordering::Relaxed)) {
                     if let Some(what) = broken(*rule, def) {
-                        wrong
-                            .lock()
-                            .unwrap()
-                            .push(format!("crates/nodes/src/all/{}.rs: {what}", def.id));
+                        let file = def
+                            .module
+                            .trim_start_matches("nodes::")
+                            .trim_start_matches("r#");
+                        let what = format!("crates/nodes/src/all/{file}.rs: {what}");
+                        wrong.lock().unwrap().push(what);
                     }
                 }
             });
