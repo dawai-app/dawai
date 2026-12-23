@@ -106,16 +106,17 @@ fn after_a_fault(windows: &mut Windows, asked: &Receiver<Work>) {
 }
 
 #[cfg(test)]
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+
+#[cfg(test)]
 mod tests {
+    use super::window::Window;
     use super::*;
     use crate::{Moves, test_song};
     use link::Door;
     use serde_json::json;
     use std::net::{Ipv4Addr, TcpListener};
-    use window::Window;
-
-    #[path = "../../../link/tests/common/window.rs"]
-    mod window;
 
     #[test]
     fn windows_hear_of_a_fault_and_are_still_answered() {
