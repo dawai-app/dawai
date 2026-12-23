@@ -49,6 +49,8 @@ def made():
     """Makes an earlier agent's calls, so that its song is there. They aren't the new agent's, so they don't stay in the log."""
     for line in MADE.read_text().splitlines():
         was = json.loads(line)
+        if was["tool"] == "hear":
+            continue  # it changes nothing, and on a busy computer it can answer differently
         said, code = call(was["tool"], json.dumps(was["fields"]))
         if (code, short(lasting(said))) != (was["code"], was["said"]):
             raise NoAnswer("The song from before didn't come out the same.")
