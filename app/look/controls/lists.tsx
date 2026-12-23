@@ -1,5 +1,6 @@
 import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
+import { trackVars } from "../tokens.ts";
 import { useArrows } from "./arrows.ts";
 import { Button, Heading } from "./basic.tsx";
 
@@ -54,10 +55,14 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
 
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
 
+/** Which track a row is about, after who. `colour`: the track's, or none for Master and one that's gone. `all`: the names, for "3 tracks". */
+export interface On { name: string; colour?: number; all?: string }
+
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, children }: {
+export function Row({ id, who, on, title, what, when, actions = [], past, flat, details, refusal, children }: {
   id?: string; // so something else can send the keyboard here
   who?: Person;
+  on?: On;
   title?: string; // instead of `who`
   what?: ReactNode;
   when?: string; // "in 2 bars", "undone by you", "Stopped"
@@ -71,11 +76,12 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1} title={on && `${who ? `${who.name}, on ` : ""}${on.all ?? on.name}`}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">
         {who ? <Who who={who} /> : <b>{title}</b>}
+        {on && <span className="on"><i /><span role="img" aria-label={`on ${on.all ?? on.name}`} className={on.all ? "several" : on.colour === undefined ? "plain" : ""} style={{ ...(on.colour === undefined ? {} : trackVars(on.colour)), minWidth: `${Math.min(5, on.name.length)}ch` }}>{on.name}</span></span>}
         {flat && what && <div className="what">{what}</div>}
         {when && <span className="when">{when}</span>}
         {actions.map(press)}

@@ -1,6 +1,6 @@
 // Song: every track's clips along the song, and what's inside the one that's open.
 import { useLayoutEffect, useRef } from "react";
-import { Launch, Level, Mute, Solo, trackVars, useArrows } from "../look/index.ts";
+import { Launch, Level, Mute, Solo, trackVars, useArrows, JustChanged } from "../look/index.ts";
 import { clipId } from "./kept.ts";
 import { Lane, says } from "./lane.tsx";
 import { nearest, unheard, type Placed, type Track } from "./model.ts";
@@ -55,7 +55,7 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
       }}>
       <div className="pair-row">
         <div className="head">
-          <button type="button" className="track-name" aria-expanded={!!open} aria-current={selected || undefined} onClick={() => onOpen()}>{t.name}</button>
+          <button type="button" className="track-name" aria-expanded={!!open} aria-current={selected || undefined} onClick={() => onOpen()}>{t.changed ? <><span className="cut">{t.name}</span><JustChanged {...t.changed} /></> : t.name}</button>
           <div className="launches" role="group" aria-label={`${t.name} clips`} {...arrows}>
             {t.clips.slice(0, 3).map((c, i) => c && <Launch key={i} track={t.colour} label={`Launch ${c.name}`} playing={playing === i} unheard={unheard(t)} waiting={t.waiting?.slot === i} onPress={() => act.launch(t.id, i)}>{i + 1}</Launch>)}
           </div>

@@ -15,6 +15,7 @@ export interface Track {
   id: string;
   name: string;
   colour: number;
+  changed?: { by: Person; what: string }; // until 4 bars have been played since
   rows?: string[]; // a drum track's row names, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   clips: (Clip | undefined)[]; // the grid, top first
@@ -35,8 +36,8 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; on?: string[] } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; on?: string[] }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {

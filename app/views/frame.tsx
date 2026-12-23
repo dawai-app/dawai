@@ -136,13 +136,14 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
 }
 
 export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
+  const on = (names: string[] = []) => names.length > 1 ? { name: `${names.length} tracks`, all: names.join(", ") } : names[0] ? { name: names[0], colour: song.tracks.find((t) => t.name === names[0])?.colour } : undefined;
   const inBars = (n: number) => (n <= 1 ? "next bar" : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
   return (
     <>
       <section>
         <LiveList heading="About to land" count={song.coming.length} empty="Nothing is waiting to land." gone="No longer waiting">
-          {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={c.bar <= 0 && c.long ? barsLeft(c.bar + c.long) : inBars(c.bar)} actions={[{ name: "Cancel", label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
+          {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} on={on(c.on)} what={c.text} when={c.when ?? (c.bar <= 0 && c.long ? barsLeft(c.bar + c.long) : inBars(c.bar))} actions={[{ name: "Cancel", label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
         </LiveList>
       </section>
       <section>
@@ -154,7 +155,7 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
       <section>
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {song.happened.map((e) => e.edit
-            ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} actions={[{ name: e.undone ? "Redo" : "Undo", label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) }]} />
+            ? <Row key={e.id} who={e.who} on={on(e.on)} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} actions={[{ name: e.undone ? "Redo" : "Undo", label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) }]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>)}
         </LiveList>
       </section>

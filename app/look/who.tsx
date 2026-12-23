@@ -45,6 +45,9 @@ export function Mark({ who }: { who: Person }) {
   );
 }
 
+/** Who changed this just now, right after its name. */
+export const JustChanged = ({ by, what }: { by: Person; what: string }) => <span className="just-changed" role="img" aria-label={`, just changed by ${by.name}`} title={what}><Mark who={{ ...by, is: "working" }} /></span>;
+
 export function Who({ who, children }: { who: Person; children?: ReactNode }) {
   return (
     <span className="who">

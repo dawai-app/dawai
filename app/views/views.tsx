@@ -1,7 +1,7 @@
 // Clips and Sound: two more ways to draw the song. None of them keeps anything about it. Song is in song.tsx.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, ClipTile, Drawing, Level, Mute, Solo, Stop, colours, drawNotes, failed, trackPaint, trackVars, useArrows, type MenuItem, type Point,
+  Blank, Box, Button, Cable, ClipTile, Drawing, Level, Mute, Solo, Stop, colours, drawNotes, failed, trackPaint, trackVars, useArrows, type MenuItem, type Point, JustChanged,
 } from "../look/index.ts";
 import { Editor } from "./editor.tsx";
 import type { Keeping, Kept } from "./kept.ts";
@@ -54,7 +54,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
 
 const NamesRow = ({ song, selected, onSelect }: Pick<ViewProps, "selected" | "onSelect"> & { song: Song }) => (
   <div className="names">{song.tracks.map((t) => (
-    <button key={t.id} type="button" className="track-name" aria-pressed={selected === t.id} style={trackVars(t.colour)} onClick={() => onSelect(t.id)}>{t.name}</button>))}
+    <button key={t.id} type="button" className="track-name" aria-pressed={selected === t.id} style={trackVars(t.colour)} onClick={() => onSelect(t.id)}>{t.changed ? <><span className="cut">{t.name}</span><JustChanged {...t.changed} /></> : t.name}</button>))}
   </div>
 );
 
@@ -99,7 +99,7 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
       <i className="wire" />
       <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => { choose({}); onSelect(); }}>
-        <b>{t.name}</b>
+        <b>{t.changed ? <><span className="cut">{t.name}</span><JustChanged {...t.changed} /></> : t.name}</b>
         <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
           if (!clip) return;
           drawNotes(c, clip.notes, { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);

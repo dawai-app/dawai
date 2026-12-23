@@ -141,6 +141,29 @@ function make(): Song {
       { ...usual[1]!, rows: [...names, "High tom", "Percussion", "Hand clap, big room"], clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
     ] };
   }
+  if (state === "glance") { // epic #6: two agents at work, and a hand on a guitar
+    const long = "Rain on the kitchen window", by = (who: typeof moss, what: string) => ({ changed: { by: who, what: `${who.name}: ${what}` } });
+    return { ...base,
+      tracks: change(usual, { hats: by(pico, "opened the hats up, bar 20"), chords: by(moss, "made it darker, bar 21"), dust: { name: long, ...by(moss, "moved the grains later, bar 19") } }),
+      coming: [
+        { id: "c1", who: moss, on: ["Bass"], text: "Bass: swap to “Rolling”", track: "bass", bar: 2 },
+        { id: "c2", who: pico, on: ["Hats"], text: "Hats: open the filter a little", track: "hats", bar: 4 },
+        { id: "c4", who: pico, text: "Launch row 2", bar: 6 },
+        { id: "c3", who: moss, on: [long], text: `${long}: swap to “Frozen”`, track: "dust", bar: 7, when: "bar 33, not while looping" },
+      ],
+      players: base.players.slice(0, 1),
+      happened: [
+        { id: "e1", who: moss, on: ["Chords"], text: "made it darker", when: "bar 21", edit: true },
+        { id: "e2", who: pico, on: ["Hats"], text: "opened the hats up", when: "bar 20", edit: true },
+        { id: "e3", who: moss, on: [long], text: "moved the grains later", when: "bar 19", edit: true },
+        { id: "e4", who: you, text: "launched row 1 at bar 18", when: "", edit: false },
+        { id: "e5", who: moss, on: ["Bass", "Chords", "Lead"], text: "made room for the voice", when: "bar 14", edit: true },
+        { id: "e6", who: pico, on: [long], text: "added Echo", when: "", edit: true, undone: "you" },
+        { id: "e7", who: you, on: ["Bass"], text: "changed Bass Cutoff from 900 Hz to 400 Hz", when: "bar 9", edit: true },
+        { id: "e8", who: pico, on: ["Master"], text: "turned the limiter down", when: "bar 8", edit: true },
+        { id: "e9", who: moss, on: ["Old pad"], text: "removed the track Old pad", when: "bar 6", edit: true },
+      ] };
+  }
   if (state === "big") return { ...base, ...big() };
   if (state === "long") return { ...base, tracks: long(), macros: [], coming: [] };
   return base;
