@@ -13,7 +13,7 @@ node! {
         pace:      Hz(0.01..50.0)      = 2.0,  "With Pace: how many new values a second, whatever the song's tempo.";
         uneven:    Percent(0.0..100.0) = 0.0,  "With Pace: how irregular it is. At 0 % it's steady, and at 100 % the gaps are of every length.";
         threshold: Db(-60.0..0.0)      = -30.0, "With Hit: how loud its trigger must be to count.";
-        random:    Percent(0.0..100.0) = 100.0, "How far each value can be from the last. At 0 % it only takes and keeps value.";
+        random:    Percent(0.0..100.0) = 100.0, "How far each new value can land from value, either way. At 0 % it only takes and keeps value.";
         value:     Percent(-100.0..100.0) fast = 0.0, "The middle of the random values. Move it, and that's what it takes and keeps.";
         slide:     Ms(0.1..10000.0)    = 0.1,  "How long it takes to get to each new value. A long one drifts.";
         depth:     Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
