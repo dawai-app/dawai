@@ -466,8 +466,14 @@ fn without_a_folder_it_is_refused() {
     let steps = json!({"steps": [{"add": "sample", "name": "A", "render": "main", "bars": "1"}]});
     let (who, none) = (Who::new("Juniper"), json!({}));
     for (tool, fields) in [
-        (look as fn(&mut Call) -> _, &none),
-        (edit as fn(&mut Call) -> _, &steps),
+        (
+            look as fn(&mut Call) -> Result<String, tools::Refusal>,
+            &none,
+        ),
+        (
+            edit as fn(&mut Call) -> Result<String, tools::Refusal>,
+            &steps,
+        ),
     ] {
         let mut call = Call {
             by: &who,
@@ -477,7 +483,7 @@ fn without_a_folder_it_is_refused() {
             here: &[],
             dawai: &mut song,
         };
-        let says = tool(&mut call).map_err(|no: tools::Refusal| no.to_string());
+        let says = tool(&mut call).map_err(|no| no.to_string());
         if fields == &steps {
             let no = "dawai can't record: this song isn't saved in a folder. ";
             assert!(says.unwrap_err().starts_with(no));

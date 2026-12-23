@@ -4,7 +4,6 @@ use super::*;
 use song::{Kind, Records, Song};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::mpsc::{Receiver, channel};
 
 const RATE: u32 = 48_000;
 
