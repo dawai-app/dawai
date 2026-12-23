@@ -573,7 +573,7 @@ fn a_wait_ends_with_what_someone_else_does() {
     });
     assert!(began.elapsed() < Duration::from_secs(25) && !is_error);
     assert!(
-        text.contains(" s, until something changed.\n\nChanged by others"),
+        text.contains(" s, until someone changed something.\n\nChanged by others"),
         "{text}"
     );
     assert!(text.contains("Rain") && !text.contains("124"), "{text}");

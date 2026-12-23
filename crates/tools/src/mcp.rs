@@ -271,7 +271,7 @@ impl Desk {
             }
         }
         Ok(format!(
-            "Waited {} s, until something changed.\n\n",
+            "Waited {} s, until someone changed something.\n\n",
             waited()
         ))
     }
