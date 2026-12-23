@@ -193,7 +193,6 @@ mod tests {
     use super::*;
     use song::saving;
     use std::fs;
-    use std::path::Path;
     use std::sync::mpsc::channel;
     use tools::Recorder;
 
