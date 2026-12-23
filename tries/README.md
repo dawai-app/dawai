@@ -444,6 +444,8 @@ Written on 23 December 2026, on epic-lead-6's word, before it. After the next mo
 
 We also write down whether each agent used `hear`, and whether it changed anything after it.
 
+**Already in main on 23 December 2026 (631e95b, #510):** `hear` for bars, and two new nodes, Tone and Multiply. A song now also rings out until it has been quiet for 2 s, for at most 30 s, so renders are longer than in the first round and no tail is cut. **Mended in our scripts for this:** `replay` took `hear` for a change and would have rendered after each one. No agent sees that.
+
 **Not to be compared at all:** whether the agent tells the person what was missing. In the first round five of the six didn't, and the instructions now ask for it. The instructions are part of what's sent, so the messages' lengths and sums will be new. Before the second round, look again at what dawai gives away about each of the five sounds, because the new text may say more.
 
 **The pad will show more than in the first round:** its example is gone from the new text.

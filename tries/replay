@@ -136,7 +136,7 @@ def main(packed, song, printed, folder):
             if (code, dawai.short(dawai.lasting(now))) != (was["code"], was["said"]):
                 wrong += 1
                 print(f"Call {number}, {was['tool']}, got another answer than the agent did. Compare this with the transcript:\n{now}\n")
-            if was["tool"] not in ("look", "find") and code == 0 and "nothing was changed" not in now:  # one copy can have several answers
+            if was["tool"] not in ("look", "find", "hear") and code == 0 and "nothing was changed" not in now:  # one copy can have several answers
                 if not plays:
                     print(f"call-{number}.wav:", sound(f"call-{number}"))
                     continue
