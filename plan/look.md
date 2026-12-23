@@ -40,6 +40,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
 - **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
 - **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
+- **Bars can differ in length.** The lines, numbers and position follow the song's own bars. Every fourth bar since the last change of signature has the strongest line. The next 8 bars are drawn equally wide, whatever their length.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
 - **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".
