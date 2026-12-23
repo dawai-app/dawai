@@ -1,8 +1,8 @@
 # How to write a node
 
-A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder,** `crates/nodes/src/all/`. Nothing else has to be edited: no list, panel, tool or save code. Copy the example nearest to what you want.
+A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder,** `crates/nodes/src/all/`. The file is named after the node's `id`. Nothing else has to be edited: no list, panel, tool or save code. Copy the example nearest to what you want.
 
-The chief architect settled this. Every example here builds and passes its tests, against a stand-in for the kit. Once the real kit exists, this page has to match it.
+The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. The other examples still run against a throwaway stand-in for the kit, until the real ones replace them.
 
 | To write | Start from |
 |---|---|
@@ -175,9 +175,10 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `gives` | `Sound`, `Control`, or `Control(fast)` for one that gives a value for every sample |
 | `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo. Leave it out otherwise |
 | `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
+| `only_sends: true` | Only for a node that does nothing but send sound on, such as `feed`. A send left going nowhere is removed |
 | `settings` | Each has a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
 | `list` | One setting that's a list, such as a sampler's recordings. Its values can be set, not moved |
-| `shows` | Numbers it sends to its panel. They can be dropped, and never go in the song |
+| `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
 **Once a node is in main, its settings' starting values never change,** nor do its ids. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node.
@@ -190,21 +191,23 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 |---|---|---|---|
 | `Hz` | 800 Hz, 1.2 kHz | semitones: `+7 st` | by octaves |
 | `Semitones` | +7 st | semitones | even |
-| `Db` | −6 dB | dB | even |
-| `Level` | −6 dB, and its lowest is "off" | dB | even |
+| `Db` | -6 dB | dB | even |
+| `Level` | -6 dB, and its lowest is "off" | dB | even |
 | `Percent` | 35 % | points: `+20 %` | even |
 | `Ms` | 120 ms, 1.5 s | times, always above 0: `x2`, `x0.5` | by doubling |
 | `Beats` | 0.5 beats, 2 beats. A beat here is always a quarter note | times | by doubling |
 | `Ratio` | 4:1 | times | by doubling |
 | `Count` | 3 | whole steps | even |
-| `Pitch` | C1 | can only be set | by note |
+| `Pitch` | C1. 60 is C4 | can only be set | by note |
 | `Choice`, `Switch`, `Sample`, and `Text` in a list | its name | can only be set | – |
 
 - **A range in `Hz`, `Ms`, `Beats` or `Ratio` can't start at 0,** because doubling 0 goes nowhere. The build stops and says so. For "none", start at something too short to notice, such as 0.1 ms.
 - The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers. So a `Count` can't be `fast`, and the build says so.
-- A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent.
+- A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent. It's a whole recording or one slice of one, and the node can't tell which. It has its `sound`, its `rate`, the note it was recorded at (`root`), how many `beats` it lasts if that's known, and which samples it `loops` from and to, if any. A slice has no loop.
 - Knobs, ramps, straight lines in automation and cables all follow the scale. So a ramp from 100 Hz to 6,400 Hz passes 800 Hz halfway.
 - A setting whose range crosses zero has its centre there.
+- Values are written with up to six digits, as songs keep them, so what's shown is what's stored.
+- **A mistake in this part stops the build,** and the message names the setting and shows how it's written.
 - **`Level` reaches the node as a multiplier,** 0 when it's off, so silence is really silent. `Db` reaches it in dB.
 
 ## The code
@@ -227,13 +230,27 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
 
 **Not allowed**
-- Using anything outside the kit, including other nodes. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
-- Reserving memory, waiting, or reading files in `run`.
+- Using anything outside the kit, including other nodes and `std`. The build stops and says so. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
+- Reserving memory, waiting, or reading files in `run`. Every test fails if it reserves any.
 - Knowing about tracks, clips, agents or the app.
 
 ## Tests
 
-`crates/nodes/tests/every_node.rs` never names a node, and checks every one: each setting, list value and input changes something, everything that can be moved moves, levels stay sane, the same input gives the same output, it's as late as it says, a note sounds the same whatever its voice played before, one note never changes another, and a control that moves by itself has a depth. **Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.glide_from`, `.no_sample`, `.jump_to`, `.bpm`. Break the node once to see them fail.
+`crates/nodes/tests/every_node.rs` never names a node, and checks every one:
+- each setting, choice, list value and input changes something, and so does everything that can be moved
+- levels stay sane, and the numbers it shows change
+- the same input gives the same output, and it's as late as it says
+- a note sounds the same whatever its voice played before, and whether it's alone or one of eight
+- one note never changes another
+- a control that moves by itself has a `depth`.
+
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+
+To check one node, in about 3 s even with 150 of them:
+
+```
+cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_node
+```
 
 ## Nodes that are part of the core
 
@@ -256,8 +273,9 @@ The panel made from the description always works. If a node deserves better, add
 
 ## Not proven yet
 
-- The real engine. The stand-in runs one node at a time, with eight equal voices.
-- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. Quicker shared maths in the kit should cut that.
+- The real engine. `Try` runs one node at a time.
+- Finding every node in an optimised build on the Mac. It works in the sandbox, and `./check full` tests it wherever it runs.
+- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real compressor takes 5.6 ns. Quicker shared maths in the kit should cut that.
 - The real engine calling `clear`. Glides, voices that are taken, choke groups, and starting on the exact sample.
 - A tempo change in the middle of a stutter, and a click where its slice changes. Both are left to the real node.
 - A drawn shape, for a custom LFO. A list should hold it.
