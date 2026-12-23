@@ -19,7 +19,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `engine` | Plays a plan | kit, time |
 | `translator` | Turns the song into a plan, and speaks to the engine in the song's words | song, engine, kit, time |
 | `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
-| `tools` | The seven tools: text in, text out | stage, song, time |
+| `tools` | The seven tools: text in, text out | stage, song, measure, time |
 | `link` | The window's connection | stage, song, time, and kit for what nodes say about themselves |
 | `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
