@@ -111,6 +111,78 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   assert.ok((await off()) < 1, "after the window scrolls");
 });
 
+test("no cable in Sound goes behind anything, in every state", { concurrency: 3 }, async (t) => {
+  await Promise.all(["usual", "full", "trouble"].map((state) => t.test(state, async () => {
+    const { page } = await open(`view=Sound&state=${state}`);
+    await page.locator(".sound-rows .cable").first().waitFor();
+    const { cables, hidden } = await page.evaluate(async () => {
+      const hidden = new Set<string>(), rows = document.querySelector(".sound-rows")!.parentElement!;
+      let cables = 0;
+      for (let at = 0; ; at += 23) { // however far it's scrolled
+        rows.scrollTo(0, at);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .macros .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
+        for (const c of document.querySelectorAll<SVGPathElement>(".sound-rows .cable")) {
+          cables++;
+          for (let d = 0, all = c.getTotalLength(); d < all; d += 2) {
+            const p = c.getPointAtLength(d);
+            for (const { name, r } of things) if (p.x > r.left + 1 && p.x < r.right - 1 && p.y > r.top + 1 && p.y < r.bottom - 1) hidden.add(`scrolled ${at}: behind ${name}`);
+          }
+        }
+        if (rows.scrollTop < at) return { cables, hidden: [...hidden] };
+      }
+    });
+    assert.ok(cables >= 3, `${cables} cables to measure`);
+    assert.deepEqual(hidden, []);
+    await page.context().close();
+  })));
+});
+
+test("a macro shows what it moves, also through another macro, when it's pointed at or reached by keyboard", async () => {
+  const { page } = await open("view=Sound");
+  // The boxes the bright cables end at, and how many cables are faded.
+  const bright = () => page.evaluate(() => {
+    const boxes = [...document.querySelectorAll(".sound-rows [data-node]")];
+    return [...document.querySelectorAll<SVGPathElement>(".sound-rows .cable.control.high")].map((c) => {
+      const p = c.getPointAtLength(c.getTotalLength());
+      const box = boxes.find((b) => { const r = b.getBoundingClientRect(); return Math.abs(r.top - p.y) < 3 && p.x > r.left && p.x < r.right; });
+      return `${box?.closest("[data-track]")?.getAttribute("data-track")} ${box?.textContent}`;
+    }).sort().join(", ");
+  });
+  const become = async (want: (now: string) => boolean) => { for (let i = 0; i < 40; i++) { if (want(await bright())) return bright(); await page.waitForTimeout(25); } return bright(); };
+  await page.locator(".sound-rows .cable").first().waitFor();
+  const usual = await bright();
+  await page.locator(".macros [aria-label=Energy]").hover();
+  const energy = await become((b) => b !== usual);
+  assert.equal(energy.split(", ").length, 4, energy); // two of its own, two through Dirt
+  assert.ok(await page.locator(".sound-rows .cable.faded").count() > 0);
+  await page.mouse.move(700, 850);
+  assert.equal(await become((b) => b === usual), usual);
+  await page.locator(".macros [aria-label=Dirt]").focus();
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Energy");
+  assert.equal(await become((b) => b === energy), energy);
+});
+
+test("a waiting change near the end of the strip ends in “…”, inside the strip", async () => {
+  const { page } = await open("view=Song");
+  const label = page.locator(".road").getByRole("button", { name: /Chords: thin out/ });
+  await label.waitFor();
+  const cut = await label.evaluate((e) => {
+    const strip = e.closest(".road")!.getBoundingClientRect(), all = [e, ...e.querySelectorAll("*")] as HTMLElement[];
+    return { inside: e.getBoundingClientRect().right <= strip.right, dots: all.some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).textOverflow === "ellipsis") };
+  });
+  assert.deepEqual(cut, { inside: true, dots: true });
+});
+
+test("turning a macro turns the macro it moves", async () => {
+  const { page } = await open("view=Sound");
+  const dirt = page.locator(".macros [aria-label=Dirt]"), was = await dirt.getAttribute("aria-valuetext") ?? await dirt.getAttribute("aria-valuenow");
+  await page.locator(".macros [aria-label=Energy]").focus();
+  await page.keyboard.press("End");
+  await page.waitForFunction((w) => { const d = document.querySelector(".macros [aria-label=Dirt]")!; return (d.getAttribute("aria-valuetext") ?? d.getAttribute("aria-valuenow")) !== w; }, was);
+});
+
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
   const { page } = await open("view=Clips&state=full");
   await page.getByRole("button", { name: /^Four floor/ }).first().focus();
