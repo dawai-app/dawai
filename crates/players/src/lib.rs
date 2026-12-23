@@ -50,6 +50,11 @@ fn too_long() -> String {
     format!("It used {TIME_MS} ms without finishing, so it was stopped.")
 }
 
+/// For one that did finish, but only after its time.
+fn finished_late() -> String {
+    format!("It used more than {TIME_MS} ms, which is the most a loop may use.")
+}
+
 fn too_much_given() -> String {
     format!("It gave back more than {} MB.", MOST_GIVEN >> 20)
 }

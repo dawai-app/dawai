@@ -189,28 +189,36 @@ fn a_failure_says_which_line() {
     assert_eq!(all_the_memory.0, "It needed more than 16 MB of memory.");
 }
 
-/// One of the engine's own functions, which nothing interrupts, ends by itself between the two limits.
+/// One of the engine's own functions, which nothing interrupts, that ends by itself between the two limits.
 #[test]
 fn finishing_after_the_limit_is_too_long_too() {
     let runner = Runner::new(helper(), LONG);
-    // How many letters take that long depends on the computer, so it's given more until they do.
-    let mut letters = 100_000;
-    loop {
+    // How many letters take that long depends on the computer, so it looks for a number between too few and too many.
+    let (mut few, mut many) = (0, 8_000_000);
+    for _ in 0..40 {
+        let letters = (few + many) / 2;
         let went = went(
             &runner,
             &format!("return 'a'.repeat({letters}).replaceAll('a', '').length"),
         );
-        if went != number(0.0) {
-            let (message, _) = why(went);
-            assert_eq!(
-                message, "It used 50 ms without finishing, so it was stopped.",
-                "{letters} letters"
-            );
-            break;
+        if went == number(0.0) {
+            few = letters;
+            continue;
         }
-        assert!(letters < 8_000_000, "nothing here took 50 ms");
-        letters += letters / 4;
+        let (message, _) = why(went);
+        if message == "It used more than 50 ms, which is the most a loop may use." {
+            return;
+        }
+        // This many took over 100 ms, and the helper ended itself.
+        assert_eq!(
+            message, "It used 50 ms without finishing, so it was stopped.",
+            "{letters} letters"
+        );
+        many = letters;
     }
+    panic!(
+        "nothing that finished late was refused: {few} letters were fine, and {many} ended the helper"
+    );
 }
 
 /// The helper is paused, which is what a very busy computer does to it, only longer.
@@ -261,9 +269,31 @@ fn asking_never_waits_for_a_helper() {
 
 #[test]
 fn a_helper_that_says_too_much_is_ended() {
-    let runner = Runner::new(shell("echo ready; exec tr '\\0' x < /dev/zero"), LONG);
-    let (message, _) = why(went(&runner, "return n"));
-    assert!(message.contains("more than 1 MB"), "{message}");
+    // One never stops, and one says 2 MB and then nothing, so only counting what's read ends that.
+    let endless = "echo ready; exec tr '\\0' x < /dev/zero";
+    let two = "echo ready; head -c 2000000 /dev/zero | tr '\\0' x; exec sleep 60";
+    for script in [endless, two] {
+        let (message, _) = why(went(&Runner::new(shell(script), LONG), "return n"));
+        assert_eq!(message, "It gave back more than 1 MB.", "{script}");
+    }
+}
+
+/// It took too long to get ready, or something else killed it. The player is late, and isn't stopped for it.
+#[test]
+fn a_helper_that_ends_for_another_reason_only_makes_the_player_late() {
+    for ends in ["exit 76", "kill -9 $$"] {
+        let went = went(
+            &Runner::new(shell(&format!("echo ready; read a; read b; {ends}")), LONG),
+            "return n",
+        );
+        assert!(matches!(went, Err(Stopped::Late(_))), "{ends}: {went:?}");
+    }
+    // A crash is the player's doing.
+    let (message, _) = why(went(
+        &Runner::new(shell("echo ready; read a; read b; kill -SEGV $$"), LONG),
+        "return n",
+    ));
+    assert_eq!(message, "It crashed its helper.");
 }
 
 #[test]

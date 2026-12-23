@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::given::{MAKE_GIVEN, pitch};
 use crate::{
     ENDS_ITSELF_MS, HELPER_TOO_LONG, HELPERS_OWN_MS, MEMORY, MOST_GIVEN, PLAYER_TOO_LONG, READY,
-    STACK, TIME_MS, too_long, too_much_given,
+    STACK, TIME_MS, finished_late, too_long, too_much_given,
 };
 
 // From C, which every program here already has.
@@ -158,7 +158,7 @@ fn play(player: &str, given: String) -> Result<String, Wrong> {
         // Some of the engine's own functions never ask whether to stop, so it can get here having used too much.
         let went = went.and_then(|gave| {
             if used_up() {
-                Err(too_long().into())
+                Err(finished_late().into())
             } else {
                 Ok(gave)
             }
