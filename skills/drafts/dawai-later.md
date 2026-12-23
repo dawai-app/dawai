@@ -6,59 +6,17 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 
 In "Changing the song", the line "Change the tempo while it's paused, or when little is ringing" goes.
 
-## With step 2: `add: "track"`, `add: "node"` and `find`
+## With `add: "macro"`, right after the step with nodes (#102)
 
-**Near the top, "What you can't do yet"** becomes: "start and stop the music, or add a recording. The person does the first." The sentences about working with the tracks that are there go.
+**In "Movement":** "**A macro is one knob for the person to play with.** Connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`. At 0 it changes nothing."
 
-**In "Follow what's asked",** "on the tracks the song has" goes from "A whole track", and this joins the end of it: "Four to six tracks are plenty for a sketch."
+**In the table, "more energy":** add "or a macro on several cutoffs, for the person to turn".
 
-**New section, after "Changing the song":**
-
-> ## A new sound
->
-> An empty track is silent. Add the track, something that makes sound, and its notes in one edit:
->
-> ```json
-> {"me": "your name", "say": "a soft pad under the chorus",
->  "steps": [{"add": "track", "name": "Pad"},
->            {"add": "node", "is": "notes", "name": "voice", "to": "pad", "set": {"attack": "400 ms", "release": "900 ms"},
->             "inside": [{"is": "saw", "name": "low", "set": {"tune": "-0.08 st", "level": "-18 dB"}},
->                        {"is": "saw", "name": "high", "set": {"tune": "0.08 st", "level": "-18 dB"}},
->                        {"is": "filter", "set": {"cutoff": "700 Hz"}}]},
->            {"add": "clip", "to": "pad", "name": "Chorus", "at": "17|1", "loop": "2 bars", "for": "8 bars", "notes": "1|1 F3 8 v80\n1|1 Ab3 8 v80\n1|1 C4 8 v80"}]}
-> ```
->
-> - `find` with a node's name gives its settings. Look one up before you use it for the first time.
-> - What makes sound from notes goes inside a Notes box, and so does what should happen to each note by itself. Effects for the whole track go after the box.
-> - Start a new sound quiet, at a level of -18 to -12 dB. Several at once add up, and so do the notes of a chord.
-> - The sampler and the grains need a recording, and you can't add one yet. Without one they're silent.
-
-**Kick and Noise are in main,** so the section gets a small drum kit: a Notes box for each drum, so that a later `connect` can take the kick by itself. Their settings have to be read from the code then. Noise takes no notes: outside a Notes box it sounds all the time, so the text says to put it inside one.
-
-## With step 3: `connect`
-
-**New section, after "A new sound":**
-
-> ## Movement
->
-> A sound that never changes gets tiring. A control can move a setting:
->
-> ```json
-> {"me": "your name", "say": "the pad slowly opens and closes",
->  "steps": [{"add": "node", "is": "lfo", "name": "slow", "to": "pad", "set": {"cycle": "32 beats"}},
->            {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}
-> ```
->
-> - An `lfo` goes round by itself, in time with the song. An `envelope` follows each note, and goes inside the Notes box with it.
-> - Move one or two things, slowly. A long cycle, such as 32 beats, is felt more than heard.
-> - To leave room for the kick, put a `compressor` on the bass and connect the kick to its `trigger`.
-
-**In the table, "more energy":** add "or connect a macro to several cutoffs, so the person can turn one knob".
-
-## Later still
+## Later
 
 - **`hear`:** replaces most of "You can't hear it".
-- **`cue`, once #366 is in:** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.
+- **`cue`, once an agent can launch clips (#129):** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.
 - **An agent's own Play, with `cue`** (decided by botgod for the owner, 23 December 2026). In the instructions: "Play works once the person has pressed Play themselves since dawai was opened. If they were the last to pause or stop, yours stays silent until they press Play again, and the reply says so. Then ask them to press Play, and don't keep trying." In the introduction, shorter: "If your Play is silent, ask the person to press Play, and don't keep trying."
-- **Once songs are kept (#326),** this goes back into "When an edit is refused", after "Someone else changed the same thing": "**After dawai has restarted,** you may be refused once for something you had already seen. The reply shows it to you, so go on from there."
+- **`wait` in `look` (#101),** a new line in "Start by looking": "`{"me": "your name", "wait": 50}` waits until someone else changes something, and says what. Use it when you were asked to follow along, or when you work with other agents. Say first that you're waiting: in many apps the person can't write to you meanwhile."
+- **Once dawai also keeps what each agent has seen (the second part of #60, not #326),** this goes back into "When an edit is refused", after "Someone else changed the same thing": "**After dawai has restarted,** you may be refused once for something you had already seen. The reply shows it to you, so go on from there."
 - **Looping some bars while they're edited (#365, #374), once #97 is in too:** in "A jam on a short loop", the long `for` and the last sentence go. The person loops the bars instead.

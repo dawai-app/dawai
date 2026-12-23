@@ -27,6 +27,7 @@
 //! ```
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+mod about;
 mod alone;
 mod clips;
 mod ids;
@@ -35,9 +36,10 @@ mod recordings;
 mod translate;
 mod values;
 
+pub use about::{About, AboutList, AboutSetting, Added, Sort, about_nodes};
 pub use alone::shut_all_but;
 pub use clips::{Playing, Plays};
 pub use ids::{cable_id, node_id, song_id};
-pub use nodes::nodes;
+pub use nodes::{MACRO, nodes};
 pub use recordings::Recordings;
 pub use translate::Translator;
