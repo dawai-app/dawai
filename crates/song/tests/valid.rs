@@ -753,3 +753,50 @@ fn a_copy_can_be_asked_whether_a_change_fits() {
     sounding.apply(facts(&song, change)).unwrap();
     sounding.apply(facts(&song, clip)).unwrap();
 }
+
+#[test]
+fn a_node_that_moves_still_fits_with_what_comes_with_it() {
+    let mut song = song();
+    does(
+        &mut song,
+        &[
+            "n60 in=t30 is=sway name=Sway on=yes",
+            "v61 in=c50 node=n60 setting=depth",
+            "n62 in=t30 is=wobbler name=Saw on=yes",
+            "w63 from=n62 to=n52 into=sound",
+        ],
+    );
+    refuses(
+        &mut song,
+        &["n60 in=t40"],
+        "v61.node: \"Answer\" (c50) only moves settings on \"Bass\" (t30), and \"Sway\" (n60) isn't there. Choose a node on that track, or put the curve in the arrangement.",
+    );
+    refuses(
+        &mut song,
+        &["n62 in=n53"],
+        "w63.from: sound only leaves \"Kick\" (n53) through it. Connect n62 into \"out\" of n53, and n53 to n52.",
+    );
+    // Energy moves Sway, and Tilt moves Energy. That's a loop once both are in one box.
+    does(
+        &mut song,
+        &[
+            "-v61",
+            "n64 in=t30 is=sway name=Tilt on=yes",
+            "w65 from=n54 to=n60 into=depth amount=1.0",
+            "w66 from=n64 to=n54 into=value amount=1.0",
+            "n60 in=n53",
+        ],
+    );
+    let refusal = refuses(
+        &mut song,
+        &["n64 in=n53"],
+        "w66: this would feed back into itself: Kick > Energy > Kick. Take away one of the connections on that path, in the same edit if you like.",
+    );
+    // The cables were there before, and so was what's in the box.
+    let causes: Vec<_> = refusal.causes.iter().filter_map(|c| c.id).collect();
+    assert_eq!(
+        causes,
+        ["w66", "w65", "n64", "n60"].map(|id| id.parse().unwrap())
+    );
+    does(&mut song, &["n64 in=t40"]);
+}

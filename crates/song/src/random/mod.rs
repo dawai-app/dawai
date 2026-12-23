@@ -139,7 +139,12 @@ fn any(records: &Records, dice: &mut Dice) -> Option<(Id, Record)> {
 
 fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
     let (id, record) = any(records, dice)?;
-    let info = dice.pick(id.kind().info().fields)?;
+    let fields = id.kind().info().fields;
+    let mut info = dice.pick(fields)?;
+    // Moving something can upset everything that comes with it.
+    if matches!(id.kind(), Kind::Clip | Kind::Node) && dice.one_in(3) {
+        info = fields.iter().find(|f| f.name == "in")?;
+    }
     if let Hold::Settings | Hold::ListValues = info.holds {
         let setting = dice.pick(settings(records, id.kind(), &record))?;
         let name = format!("set.{}", setting.id);
