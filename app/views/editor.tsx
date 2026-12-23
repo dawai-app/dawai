@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipId, type Keeping } from "./kept.ts";
-import { sounding, type Clip, type Tall, type Track } from "./model.ts";
+import { notYet, sounding, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard } from "./row.tsx";
 import { forTrack, type Opened, type Part, type Slots, type TabPart } from "./slot.ts";
 import { useWide } from "./timeline.ts";
@@ -41,7 +41,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
         <Choices tabs label="What to edit" options={names} value={on.name(track)} onChoose={(name) => onTab(mine[names.indexOf(name)]!.id)} />
         {on.ofClip && shown && <span>{shown.name}</span>}
         <span className="gap" />
-        {on.ofClip && clip && <Button>Put in the song</Button>}
+        {on.ofClip && clip && <Button cannot={notYet(p.act, "putInSong")}>Put in the song</Button>}
       </div>
       {on.Tools && <Guard key={`${on.id} ${track.id} tools`} small name="Tools"><on.Tools {...p} /></Guard>}
       <Guard key={`${on.id} ${track.id}`} name={on.name(track)}><on.Show {...p} /></Guard>

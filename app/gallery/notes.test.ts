@@ -83,7 +83,7 @@ test("what it says: rows by name, no notes to play, no clip", async () => {
   assert.match(await page.locator(".notes .strip-rows").innerText(), /Clap\s+Tom\s+Shaker\s+Other\s+notes/);
   await page.keyboard.press("1");
   const says = async (track: string, words: string) => { await page.getByRole("button", { name: track, exact: true }).click(); await page.locator(".song-track.open").getByText(words, { exact: true }).waitFor(); };
-  await says("Voice", "This track has nothing that plays notes. Add a sound from Sounds.");
+  await says("Voice", "This track has nothing that plays notes.");
   await says("Lead", "No clip here.");
   await page.keyboard.press("2");
   await page.locator(".editor").getByText("No clip yet", { exact: true }).waitFor();

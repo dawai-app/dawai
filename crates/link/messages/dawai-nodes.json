@@ -1,0 +1,113 @@
+{
+  "is": "nodes",
+  "nodes": [
+    {
+      "id": "filter",
+      "name": "Filter",
+      "about": "Takes away the highs or the lows, and can ring at the edge.",
+      "inputs": ["sound"],
+      "notes": false,
+      "gives": "sound",
+      "once": false,
+      "holds": false,
+      "settings": [
+        {
+          "id": "kind",
+          "name": "Kind",
+          "help": "What it lets through.",
+          "unit": "choice",
+          "moves": "never",
+          "choices": ["Low", "Band", "High"],
+          "start": "Low",
+          "fast": false,
+          "automates": true
+        },
+        {
+          "id": "cutoff",
+          "name": "Cutoff",
+          "help": "Where it starts to act.",
+          "unit": "hz",
+          "moves": "semitones",
+          "low": 20,
+          "high": 20000,
+          "start": 1000,
+          "fast": true,
+          "automates": true
+        },
+        {
+          "id": "resonance",
+          "name": "Resonance",
+          "help": "How much it rings at the cutoff. At 10 % there's no peak yet.",
+          "unit": "percent",
+          "moves": "evenly",
+          "low": 0,
+          "high": 100,
+          "start": 10,
+          "fast": false,
+          "automates": true
+        }
+      ]
+    },
+    {
+      "id": "sampler",
+      "name": "Sampler",
+      "about": "Plays recordings at the pitch of the note.",
+      "inputs": [],
+      "notes": true,
+      "gives": "sound",
+      "once": false,
+      "holds": false,
+      "settings": [
+        {
+          "id": "tune",
+          "name": "Tune",
+          "help": "Moves the pitch away from the note.",
+          "unit": "semitones",
+          "moves": "evenly",
+          "low": -48,
+          "high": 48,
+          "start": 0,
+          "fast": true,
+          "automates": true
+        }
+      ],
+      "list": {
+        "id": "samples",
+        "help": "Which recording plays for which notes.",
+        "each": [
+          {
+            "id": "sample",
+            "name": "Sample",
+            "help": "The recording.",
+            "unit": "sample",
+            "moves": "never",
+            "fast": false,
+            "automates": false
+          },
+          {
+            "id": "lowest",
+            "name": "Lowest",
+            "help": "The lowest note that plays it.",
+            "unit": "pitch",
+            "moves": "never",
+            "low": 0,
+            "high": 127,
+            "start": 0,
+            "fast": false,
+            "automates": false
+          },
+          {
+            "id": "follow",
+            "name": "Follow",
+            "help": "Whether the note changes its pitch.",
+            "unit": "switch",
+            "moves": "never",
+            "start": true,
+            "fast": false,
+            "automates": false
+          }
+        ]
+      }
+    }
+  ]
+}

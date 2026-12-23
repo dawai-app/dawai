@@ -1,8 +1,9 @@
 // Songs as large as they may get, to see that they draw smoothly: ?view=Song&state=big and ?view=Clips&state=long.
+import { rowsOf } from "./song.ts";
 import type { Clip, Song, Track } from "../views/model.ts";
 import type { Timeline } from "../views/timeline.ts";
 
-const BARS = 300, TRACKS = 30;
+const BARS = 300, TRACKS = 30, KIT = rowsOf("Kick", "Rim", "Closed", "Open");
 
 /** The same numbers every time, from 0 up to 1. */
 function dice(seed: number) {
@@ -19,7 +20,7 @@ function clip(name: string, beats: number, count: number, roll: () => number, ro
 }
 
 const track = (i: number, clips: Clip[], placed: Track["placed"], more: Partial<Track> = {}): Track => ({
-  id: "t" + i, name: `Track ${i + 1}`, colour: i, rows: i % 4 === 0 ? ["Kick", "Rim", "Closed", "Open"] : undefined, clips, placed,
+  id: "t" + i, name: `Track ${i + 1}`, colour: i, rows: i % 4 === 0 ? KIT : undefined, clips, placed,
   level: 0.7, levelText: "−4.8 dB", nodes: [], controls: [], fills: [], ...more,
 });
 

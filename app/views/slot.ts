@@ -90,6 +90,7 @@ export interface ToolButton {
   id: string; // stays the same while its form is open
   name: string;
   off?: string; // why it can't be used now, such as "The grid is off"
+  cannot?: string; // the same, for what dawai can't do yet: `notYet` in model.ts
   /** What it does at once. */
   press?: () => void;
   /** Or a small form it opens. It stays as it is while the song changes. Work that goes on after it's closed isn't kept in it. */

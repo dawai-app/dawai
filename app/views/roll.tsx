@@ -16,11 +16,11 @@ const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** The clip's notes, repeated from `from` until `until`. The rows scroll in a box of their own. What's drawn stays put in it
  *  and is drawn from where it's scrolled to, so the notes and what's beside them are always at the same place.
- *  `high`: in an open track, how many pixels. There, a place without a clip has the same rows, with no notes. */
-export function Roll({ track, grid, kept, openTrack, inSong, inClip, high: pixels }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; high?: number } & Pick<TabPart, "inSong" | "inClip">) {
+ *  `opened`: how many pixels high an open track was made, for how many rows. There, a place without a clip has only the keys. */
+export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: given }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; opened?: { high: number; most: number } } & Pick<TabPart, "inSong" | "inClip">) {
   const { line, at } = inClip ?? inSong, { clip, id, from = 0, until = 0, into = 0, heard: sounds } = inClip ?? {}, every = clip?.beats ?? 1, own = clip?.notes ?? NONE;
   const rows = useMemo(() => rowsOf(track.rows, own), [track.rows, own]), { names, low, high } = rows, count = many(rows);
-  const most = useMemo(() => (openTrack ? mostRows(track) : count), [openTrack, track.rows, track.clips, track.placed, count]); // so a drum is as high in every clip
+  const most = useMemo(() => (given ? Math.max(given.most, mostRows(track)) : count), [given, track.rows, track.clips, track.placed, count]); // so a drum is as high in every clip, and no higher once there are fewer
   const box = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), top = useRef(0);
   const [tall, measure] = useState(0), row = rowHigh(rows, tall, most), all = row * count;
   useLayoutEffect(() => {
@@ -47,8 +47,8 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, high: pixel
   const paint = trackPaint(track.colour), runs = useMemo((): Run[] => [{ notes: rows.notes, from, until, every, into, pitches: [low, high] }], [rows, from, until, every, into]);
   const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
   return (
-    <div className={"lane notes" + (names ? " drums" : "")} style={{ "--strip": `${names ? NAMES : KEYS}px`, height: pixels } as CSSProperties}>
-      <div ref={box} className="rows" role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
+    <div className={"lane notes" + (names ? " drums" : "")} style={{ "--strip": `${names ? NAMES : KEYS}px`, height: given?.high } as CSSProperties}>
+      <div ref={box} className={"rows" + (clip ? "" : " empty")} role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
         <div className="stays">
           <div className="strip-rows">
             {names ? <div ref={list}>{names.map((name, i) => <div key={i} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
@@ -58,6 +58,7 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, high: pixel
             <Drawing label={clip && `${clip.name}: ${clip.notes.length} notes`} when={() => [runs, paint.editor.note, row, openTrack, top.current, step(), line.bars(), ...line.view]}
               notes={(w) => ({ runs, area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
               draw={(c, w, box, put) => {
+                if (!clip) return;
                 const h = Math.min(box, all); // nothing under the last drum
                 const { view, beat } = line, bars = line.bars(), y = (i: number) => i * row - top.current;
                 c.fillStyle = colours.ink;
@@ -87,6 +88,7 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, high: pixel
               }}
               moves={() => [at(), sounds?.(), top.current, ...line.moves()]}
               over={(c, w, box) => {
+                if (!clip) return;
                 const h = Math.min(box, all), now = at(), { view } = line;
                 if (now >= from && now < until && sounds?.()) {
                   const through = (now - from + into) % every, loop = now - through;
