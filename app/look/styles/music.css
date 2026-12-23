@@ -58,6 +58,10 @@
 .node .state { font-size: var(--text-small); color: var(--dim); }
 .node.idle { background: var(--ground); box-shadow: inset 0 0 0 1px var(--edge); }
 .node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.node.idle > button:hover { background: none; }
+.node.idle > button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.node.idle.selected { box-shadow: inset 0 0 0 1px var(--edge), inset 0 -4px var(--track, var(--ink)); }
+.node.failed.selected { box-shadow: inset 0 0 0 1.5px var(--alarm), inset 0 -4px var(--ink); }
 .node.failed .state { color: var(--alarm); }
 .node .wait { display: flex; align-items: center; gap: 5px; padding: 1px 6px; margin: 3px 0 2px -4px; outline: 1.5px dashed var(--ink); outline-offset: -1px; border-radius: 2px; font-size: var(--text-small); white-space: nowrap; }
 .node .wait.plain { padding: 0; margin: 2px 0 0; outline: none; }

@@ -152,7 +152,7 @@ export function cableMiddle(from: Point, b: Point, down = false): Point {
 /** Sound keeps to its own line until just before the box it goes to, so it doesn't pass behind what's in between. */
 const turns = (a: Point, b: Point, down: boolean) => (!down && b.x - a.x > 26 && Math.abs(b.y - a.y) > 1 ? { x: b.x - 26, y: a.y } : a);
 function pulls(a: Point, b: Point, down: boolean): [Point, Point] {
-  const pull = Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5);
+  const pull = !down && b.x < a.x ? 40 : Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5); // back to the left, it only just goes round
   if (!down) return [{ x: a.x + pull, y: a.y }, { x: b.x - pull, y: b.y }];
   const way = b.y > a.y ? pull : -pull;
   // From far to the left it leaves sideways. To something higher up it comes from below, behind the box.

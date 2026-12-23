@@ -10,7 +10,7 @@ import { pitches, sounding, unheard, type Act, type Clip, type Now, type Song, t
 export interface ViewProps { song: Song; now: Now; act: Act; selected?: string; onSelect: (track: string) => void; tab: Tab; onTab: (tab: Tab) => void }
 
 const NoTracks = ({ act }: { act: Act }) => (
-  <Blank title="No tracks yet" action={{ name: "Add a track", onPress: act.addTrack }}>Add one, or ask an agent to start something.</Blank>
+  <Blank title="No tracks yet" action={[{ name: "Add a track", onPress: act.addTrack }, { name: "Find a sound", onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
 );
 
 /* ---- Song ---- */

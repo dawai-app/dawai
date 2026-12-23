@@ -44,7 +44,7 @@ export function Patch({ many }: { many?: boolean }) {
       { name: "Open", keys: "↩", onPress: () => setOpen(b.id) }, { name: "Rename", keys: "⌘R", onPress: nothing },
       { name: b.off ? "Switch on" : "Switch off", keys: "0", onPress: () => change((x) => (x.id === b.id ? { ...x, off: !x.off, state: x.off ? undefined : "Off" } : x)) },
       { name: "Connect to…", keys: "C", onPress: nothing }, { name: "Duplicate", keys: "⌘D", onPress: nothing },
-      ...(b.frame === undefined ? [{ name: b.in ? "Move out" : "Move into Notes", disabled: !b.in && !!b.refuses?.("notes"), onPress: () => change((x) => (x.id === b.id ? { ...x, in: x.in ? undefined : "notes" } : x)) }] : []),
+      ...(b.frame === undefined ? [{ name: b.in ? "Move out" : "Move into Notes", disabled: !b.in && !!b.refuses?.("notes"), onPress: () => change((x) => (x.id === b.id ? { ...x, in: x.in ? undefined : "notes", x: undefined, y: undefined } : x)) }] : []),
       { name: "Turn into a sample…", onPress: nothing }, { name: "Remove", keys: "⌫", onPress: () => remove(mine) },
     ];
   };

@@ -86,6 +86,32 @@ export function PastLine({ who, children }: { who: Person; children: ReactNode }
   return <li className="line past single" data-item tabIndex={-1}><Who who={who} /> <span>{children}</span></li>;
 }
 
+/** One line with controls in it: a drum's row, or one of a sampler's recordings. The controls stand in the same places on
+ *  every line, and go onto a second one when there's no room. With `onChoose`, pressing its name chooses it. */
+export function ControlRow({ name, chosen, state, controls, onChoose, onRemove }: {
+  name: ReactNode; // words, or what changes them, such as `Rename`
+  chosen?: boolean;
+  state?: string; // "No sample"
+  controls: { name: string; wide?: number; control: ReactNode }[]; // `wide`: pixels, 84 without
+  onChoose?: () => void;
+  onRemove?: () => void;
+}) {
+  const label = typeof name === "string" ? name : undefined;
+  return (
+    <li className={"control-row" + (chosen ? " chosen" : "")} aria-current={chosen || undefined}>
+      <div className="what">{onChoose && label ? <button type="button" className="pick" onClick={onChoose}>{name}</button> : name}{state && <span className="state">{state}</span>}</div>
+      <div className="controls">{controls.map((c) => <span key={c.name} style={{ width: c.wide ?? 84 }}>{c.control}</span>)}</div>
+      {onRemove && <Button small kind="quiet" label={label && `Remove ${label}`} onPress={onRemove}>Remove</Button>}
+    </li>
+  );
+}
+/** What stands over the controls of `ControlRow`s, once for all of them. */
+export const ControlHeads = ({ name, controls }: { name: string; controls: { name: string; wide?: number }[] }) => (
+  <li className="control-row heads" aria-hidden><div className="what">{name}</div><div className="controls">{controls.map((c) => <span key={c.name} style={{ width: c.wide ?? 84 }}>{c.name}</span>)}</div></li>
+);
+/** Holds `ControlRow`s. Tab goes through their controls. `add` goes under them. */
+export const ControlRows = ({ label, add, children }: { label: string; add?: ReactNode; children: ReactNode }) => <div className="control-rows"><ul aria-label={label}>{children}</ul>{add}</div>;
+
 export interface RefusalProps {
   text: string;
   causes?: { text: string; onShow: () => void }[]; // when there are several. Three are shown, then "and 3 more"

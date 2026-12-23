@@ -84,6 +84,8 @@ export interface Act {
   undo: (event: string) => void;
   player: (id: string) => void;
   stopAgents: () => void;
+  renameMacro: (id: string, name: string) => string | void; // answers with what's wrong, if anything
+  findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
   keep: (bars?: number) => void; // without a number, the core says how many
   addTrack: () => void;

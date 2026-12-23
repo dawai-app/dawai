@@ -48,7 +48,7 @@ test("dragging: one step to undo, Escape puts it back, and a click isn't a move"
 
 test("frames: a box goes in and out, one that can't says why and goes back, and the frame moves what's in it", async () => {
   const { page } = await gallery.open("patch"), frame = await at(page, "notes"), phaser = await at(page, "phaser");
-  await drag(page, "phaser", frame.x + 30 - phaser.x, 70, false);
+  await drag(page, "phaser", frame.x + 30 - phaser.x, 200, false);
   await page.locator('[data-place="notes"].takes').waitFor();
   await page.mouse.up();
   const isIn = (name: string) => page.waitForFunction((name) => { const r = (n: string) => document.querySelector(`[data-place="${n}"]`)!.getBoundingClientRect(), a = r(name), f = r("notes"); return a.left > f.left && a.right < f.right && a.top > f.top; }, name);
@@ -58,7 +58,7 @@ test("frames: a box goes in and out, one that can't says why and goes back, and 
   assert.equal(await steps(page), 2);
 
   const echo = await at(page, "echo"), to = await at(page, "notes");
-  await drag(page, "echo", to.x + 30 - echo.x, 60);
+  await drag(page, "echo", to.x + 30 - echo.x, 200);
   await page.getByRole("alert").getByText("Echo works on the whole track, so it can’t go inside Notes.").waitFor();
   assert.deepEqual(await at(page, "echo"), echo);
   assert.equal(await steps(page), 2);
@@ -85,11 +85,11 @@ test("keys: arrows follow the cables, Shift adds, Option moves, and the menu's k
   assert.equal(await go("ArrowDown"), "saw");
   assert.equal(await go("Shift+ArrowRight"), "filter");
   assert.deepEqual((await chosen(page)).sort(), ["filter", "saw"]);
-  const was = await at(page, "envelope"), first = await at(page, "filter");
+  const first = await at(page, "filter");
   await go("Alt+ArrowRight");
   await go("Alt+ArrowRight");
   assert.equal(await steps(page), 2, "a step each time the keys come up");
-  assert.equal((await at(page, "filter")).x - first.x + 0 * was.x, 20);
+  assert.equal((await at(page, "filter")).x - first.x, 20);
   assert.equal(await go("0"), "filter");
   await box(page, "filter").getByText("Off", { exact: true }).waitFor();
   await page.keyboard.press("Tab");

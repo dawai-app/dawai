@@ -186,8 +186,10 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     } as Record<string, () => string | undefined>)[key]?.();
     if (along && byId.has(along)) return along;
     const across = key === "ArrowLeft" || key === "ArrowRight", way = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
-    return boxes.filter((o) => o.id !== id && o.in !== id).map((o) => { const r = rect(o.id), x = r.x - home.x, y = r.y - home.y; return { id: o.id, on: (across ? x : y) * way, off: Math.abs(across ? y : x) }; })
-      .filter((o) => o.on > 4 && o.off < o.on * 2 + 40).sort((p, q) => p.on + p.off * 2 - q.on - q.off * 2)[0]?.id;
+    const inside = b.in !== undefined && key === "ArrowUp"; // from the top of a frame, up is the frame itself
+    const near = boxes.filter((o) => o.id !== id && o.in !== id && (!inside || o.in === b.in)).map((o) => { const r = rect(o.id), x = r.x - home.x, y = r.y - home.y; return { id: o.id, on: (across ? x : y) * way, off: Math.abs(across ? y : x) }; })
+      .filter((o) => o.on > 4 && o.off < o.on * 2 + 40).sort((p, q) => p.on + p.off * 2 - q.on - q.off * 2);
+    return near[0]?.id ?? (inside ? b.in : undefined);
   };
 
   const nudged = useRef(false);
@@ -271,10 +273,11 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   const draw = ({ id, x: _x, y: _y, in: _in, refuses: _r, frame, children, more, ...box }: BoardBox) => {
     const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "";
     const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children}</Box>;
-    if (frame === undefined) return <div key={id} data-place={id} className={"at" + lifted} style={{ left: r.x, top: r.y, width: small ? r.w : undefined }}>{part}</div>;
+    if (frame === undefined) return <div key={id} data-place={id} className={"at" + lifted} style={{ left: r.x, top: r.y, ...(small && { width: r.w, height: r.h }) }}>{part}</div>;
     const takes = moving.size > 0 && drag!.over === id && !drag!.ids.every((d) => byId.get(d)?.in === id);
     return (
       <div key={id} data-place={id} data-frame className={"at frame-box" + lifted + (on ? " selected" : "") + (takes ? " takes" : "") + (box.coming || box.going ? " waits" : "")} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
+        <i className="back" />
         {part}
         {!boxes.some((o) => o.in === id) && <p className="dim">{frame}</p>}
       </div>

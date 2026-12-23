@@ -59,3 +59,19 @@
 .pickbar .button { background: var(--ground); }
 .drophere { display: grid; place-items: center; min-height: 90px; padding: 20px; background: var(--raised); outline: 2px dashed var(--ink); outline-offset: -8px; border-radius: var(--size-radius); font-size: 16px; font-weight: var(--weight-strong); text-align: center; }
 .drophere.refused { outline: 2px solid var(--alarm); }
+
+.control-rows { display: grid; gap: 8px; justify-items: start; }
+.control-rows > ul { width: 100%; }
+.control-row { display: flex; align-items: center; gap: 4px 12px; min-height: 36px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--line); }
+.control-row .what { flex: 1 1 110px; min-width: 90px; display: flex; align-items: center; gap: 8px; }
+.control-row .controls { flex: 0 1 auto; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.control-row .controls > span { display: grid; min-width: 0; }
+.control-row .controls .menu, .control-row .controls select { width: 100%; }
+.control-row .field { grid-template-columns: minmax(0, 1fr); }
+.control-row .field .box { width: auto; min-width: 0; }
+.control-row .field input { width: 100%; min-height: var(--size-small); }
+.control-row .pick { min-height: 28px; padding: 0 6px; margin-left: -6px; background: none; text-align: left; font-weight: var(--weight-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.control-row .state { font-size: var(--text-small); color: var(--dim); white-space: nowrap; }
+.control-row.chosen { background: var(--raised); box-shadow: inset 2px 0 var(--ink); }
+.control-row.heads { min-height: 0; padding-block: 2px; font-size: var(--text-small); color: var(--dim); }
+.control-row.heads .controls { margin-right: 74px; } /* over the controls, not over Remove */
