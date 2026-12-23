@@ -161,12 +161,7 @@ impl Records {
     /// Only for a new song. One that's opened is made from its own records, and only has to have what
     /// [`Records::check`] asks for: someone may have taken the rest out.
     pub fn new(nodes: Arc<Nodes>) -> Records {
-        let mut records = Records {
-            nodes,
-            all: BTreeMap::new(),
-            named_by: HashMap::new(),
-            places: Places::default(),
-        };
+        let mut records = Records::empty(nodes);
         let zero = || Value::Time(Ticks(0));
         let mut steps = vec![
             Step::make(Id::SONG, [("name", "Untitled".into())]),
@@ -199,6 +194,69 @@ impl Records {
         records.edit(steps).expect("a new song is valid");
         records.fill_the_final_mix();
         records
+    }
+
+    fn empty(nodes: Arc<Nodes>) -> Records {
+        Records {
+            nodes,
+            all: BTreeMap::new(),
+            named_by: HashMap::new(),
+            places: Places::default(),
+        }
+    }
+
+    /// An opened song: exactly these records, if they're valid together. Nothing is added.
+    pub(crate) fn from_saved(
+        nodes: Arc<Nodes>,
+        saved: Vec<(Id, Record)>,
+    ) -> Result<Records, Refusal> {
+        let mut records = Records::empty(nodes);
+        for (id, record) in saved {
+            if records.get(id).is_some() {
+                return Err(Refusal::new("it's there twice", "Take one out").on(id));
+            }
+            records.insert(id, record);
+        }
+        records.take_whole_numbers();
+        records.check()?;
+        Ok(records)
+    }
+
+    /// Some programs write `800` for a number of 800. Where only a number fits, it is one. What a setting holds
+    /// is only known once every record is there.
+    fn take_whole_numbers(&mut self) {
+        let mut numbers = vec![];
+        for (id, record) in &self.all {
+            for (field, value) in &record.fields {
+                let Value::Whole(n) = value else { continue };
+                let hold = if field.setting {
+                    lookup::setting(self, id.kind(), record, field.name).map(|s| s.holds)
+                } else {
+                    match id.kind().info().field(field.name).map(|info| info.holds) {
+                        Some(hold @ (Hold::ValueOf(_) | Hold::AmountFor { .. })) => {
+                            lookup::settled(self, record, hold)
+                        }
+                        _ => None,
+                    }
+                };
+                if let Some(Hold::Number { .. }) = hold {
+                    numbers.push((*id, *field, *n as f64));
+                }
+            }
+        }
+        // None of these says what place something has, or names anything.
+        for (id, field, x) in numbers {
+            let record = self.all.get_mut(&id).expect("it was just there");
+            record.put(field, Some(Value::Number(x)));
+        }
+    }
+
+    /// Goes back to before these facts, without asking whether what's there then is valid: it was once.
+    /// Refused if the song isn't as they left it.
+    pub(crate) fn go_back(&mut self, facts: &[Fact]) -> Result<(), Refusal> {
+        let mut back = facts.iter().rev().map(|fact| fact.clone().reversed());
+        let work = |draft: &mut Draft| back.try_for_each(|fact| draft.put(fact));
+        self.change_if(work, |_, _| Ok(())).map(drop)
     }
 
     /// Puts what a new song's final mix starts with between its level and its way out. The cable that
@@ -541,15 +599,7 @@ impl Records {
                     self.named_by.entry(new).or_default().insert(*id);
                 }
             }
-            Fact::Made(id, record) => {
-                for named in record.named() {
-                    self.named_by.entry(named).or_default().insert(*id);
-                }
-                if let Some(place) = place(&self.nodes, *id, record) {
-                    self.places.add(*id, place);
-                }
-                self.all.insert(*id, record.clone());
-            }
+            Fact::Made(id, record) => self.insert(*id, record.clone()),
             Fact::Gone(id, record) => {
                 self.all.remove(id);
                 if let Some(place) = place(&self.nodes, *id, record) {
@@ -560,6 +610,16 @@ impl Records {
                 }
             }
         }
+    }
+
+    fn insert(&mut self, id: Id, record: Record) {
+        for named in record.named() {
+            self.named_by.entry(named).or_default().insert(id);
+        }
+        if let Some(place) = place(&self.nodes, id, &record) {
+            self.places.add(id, place);
+        }
+        self.all.insert(id, record);
     }
 
     fn unname(&mut self, named: Id, by: Id) {
