@@ -219,7 +219,7 @@ fn a_line_right_after_a_step_is_not_late() {
     let Set::Curve(held) = curve(&points, Then::Hold) else {
         unreachable!()
     };
-    line.points.splice(0..0, held.points);
+    line.points = held.points.iter().chain(&*line.points).copied().collect();
     let probe = w.node("test_semitones", &[("x", Set::Curve(line))]);
     let heard = set(w, probe, 48_000);
     for (i, x) in heard.iter().enumerate().skip(24_000 + 240 + 32) {
@@ -527,4 +527,89 @@ fn a_node_does_what_it_does_on_its_own_in_try() {
     for i in (31..alone.len()).step_by(32) {
         near(heard[i], alone[i], 1e-5);
     }
+}
+
+/// A setting at 10, with a curve that goes round for a while.
+fn round_and_round(points: &[(i64, f32)], then: Then, to: Option<i64>, into: i64) -> Set {
+    let (Set::Curve(mut around), Set::Curve(round)) =
+        (curve(&[(0, 10.0)], Then::Hold), curve(points, then))
+    else {
+        unreachable!()
+    };
+    around.rounds = vec![CurveRound {
+        from: Ticks(1_920),
+        to: to.map(Ticks),
+        round: Ticks(960),
+        into: Ticks(into),
+        points: round.points,
+    }];
+    Set::Curve(around)
+}
+
+/// The same with every time round written out as points along the song.
+fn written_out(points: &[(i64, f32, Then)]) -> Set {
+    let point = |&(at, value, then): &(i64, f32, Then)| Point {
+        at: Ticks(at),
+        value,
+        then,
+    };
+    Set::Curve(Curve {
+        points: points.iter().map(point).collect(),
+        rounds: vec![],
+    })
+}
+
+#[test]
+fn a_curve_that_goes_round_sounds_as_if_it_were_written_out() {
+    // From beat 2 to 5.5, a line from 0 to 24 in each beat, beginning half a beat in. Then back to 10.
+    let mut out = vec![(0, 10.0, Then::Hold), (1_920, 12.0, Then::Line)];
+    for beat in 0..3 {
+        let began = 2_400 + beat * 960;
+        // It's cut off where the round ends, a tick before the next begins.
+        out.push((began - 1, 24.0 * 959.0 / 960.0, Then::Hold));
+        out.push((began, 0.0, Then::Line));
+    }
+    out.extend([(5_279, 24.0 * 959.0 / 960.0, Then::Hold), (5_280, 10.0, Then::Hold)]);
+    for is in ["test_semitones", "test_count"] {
+        let hear = |x| {
+            let mut w = Write::default();
+            let probe = w.node(is, &[("x", x)]);
+            set(w, probe, 160_000)
+        };
+        if is == "test_count" {
+            // It steps, and can't be 0.
+            let steps = [(0, 2.0), (480, 5.0)];
+            let heard = hear(round_and_round(&steps, Then::Hold, None, 0));
+            assert!(heard[..48_000].iter().all(|x| *x == 10.0));
+            for beat in 2..6 {
+                assert_eq!(heard[beat * 24_000], 2.0);
+                assert_eq!(heard[beat * 24_000 + 11_999], 2.0);
+                assert_eq!(heard[beat * 24_000 + 12_000], 5.0);
+            }
+            continue;
+        }
+        let line = [(0, 0.0), (960, 24.0)];
+        let heard = hear(round_and_round(&line, Then::Line, Some(5_280), 480));
+        let want = hear(written_out(&out));
+        for (i, (x, want)) in heard.iter().zip(&want).enumerate() {
+            assert!((x - want).abs() < 0.06, "at sample {i} it's {x}, not {want}");
+        }
+        // It really moved, and went back in the end.
+        assert!(heard[60_000 - 300] > 22.0 && heard[60_000 + 300] < 1.0);
+        assert_eq!(heard[140_000], 10.0);
+    }
+}
+
+#[test]
+fn a_curve_that_goes_round_steps_on_its_moment_every_time() {
+    // Off and on again: what starts on the beat a round begins has the new value from its first sample.
+    let points = [(0, 0.0), (480, -60.0)];
+    let mut w = Write::default();
+    let probe = w.node("test_level", &[("x", round_and_round(&points, Then::Hold, None, 0))]);
+    let heard = set(w, probe, 240_000);
+    for beat in 3..9 {
+        assert_eq!(heard[beat * 24_000], 1.0, "beat {beat}");
+        assert_eq!(heard[beat * 24_000 - 300], 0.0, "just before beat {beat}");
+    }
+    assert!(most(&heard) < 0.01, "it clicks");
 }

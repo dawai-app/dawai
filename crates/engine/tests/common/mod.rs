@@ -579,6 +579,7 @@ pub fn curve(points: &[(i64, f32)], then: Then) -> Set {
     };
     Set::Curve(Curve {
         points: points.iter().map(point).collect(),
+        rounds: vec![],
     })
 }
 

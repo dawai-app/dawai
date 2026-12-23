@@ -85,6 +85,44 @@ fn settings_and_lists_are_checked() {
         });
         assert!(said.contains(words), "{said}");
     }
+    // Curves that go round: from where, to where, how long, how far in, and their points.
+    type Rounds<'a> = &'a [(i64, i64, i64, i64, &'a [(i64, f32)])];
+    let rounds: [(Rounds, &str); 6] = [
+        (&[(0, 9, 9, 0, &[])], "empty curve"),
+        (&[(0, 9, 9, 0, &[(0, 99.0)])], "cycle goes from"),
+        (&[(9, 9, 9, 0, &[(0, 1.0)])], "from tick 9 on that ends before it begins"),
+        (&[(0, 9, 0, 0, &[(0, 1.0)])], "go round in 1 tick or more"),
+        (&[(0, 9, 9, -1, &[(0, 1.0)])], "can't begin before its start"),
+        (
+            &[(0, 9, 9, 0, &[(0, 1.0)]), (8, 20, 9, 0, &[(0, 1.0)])],
+            "goes on after the next one begins",
+        ),
+    ];
+    for (rounds, words) in rounds {
+        let points = |points: &[_]| match line(points) {
+            Set::Curve(curve) => curve.points,
+            _ => unreachable!(),
+        };
+        let round = |&(from, to, round, into, all): &(i64, i64, i64, i64, &[(i64, f32)])| {
+            let [from, to, round, into] = [from, to, round, into].map(time::Ticks);
+            CurveRound {
+                from,
+                to: Some(to),
+                round,
+                into,
+                points: points(all),
+            }
+        };
+        let curve = Curve {
+            points: points(&[(0, 1.0)]),
+            rounds: rounds.iter().map(round).collect(),
+        };
+        let said = refused(|w| {
+            w.node("lfo", &[("cycle", Set::Curve(curve))]);
+            w.node("in", &[])
+        });
+        assert!(said.contains(words), "{said}");
+    }
     let said = refused(|w| {
         let list = w.node("test_list", &[]);
         let values = vec![EntryValue::Number(1.0)];
