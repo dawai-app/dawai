@@ -745,6 +745,7 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
 }
 
 /// Nobody knows what it had seen, so there's nothing to wait for: it's told so at once.
+/// With `at` that takes `is_first` being true only for a new agent.
 #[test]
 fn the_first_look_after_a_restart_never_waits() {
     let (desk, stand) = desk();
