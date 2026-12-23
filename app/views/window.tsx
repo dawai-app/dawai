@@ -1,27 +1,60 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFrame } from "../look/index.ts";
+import { Notices, useFrame } from "../look/index.ts";
+import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
-import type { Act, Now, Song, Tab, Trouble, View } from "./model.ts";
-import { ClipsView, SongView, SoundView } from "./views.tsx";
+import { Tools } from "./buttons.tsx";
+import type { Grid } from "./grid.tsx";
+import { Keeping } from "./kept.ts";
+import type { Act, Now, Said, Song, Trouble, View } from "./model.ts";
+import type { Open, Opened, Slots } from "./slot.ts";
+import { slots as ours } from "./slots.ts";
+import { SongView, type OpenTrack } from "./song.tsx";
+import { Timeline } from "./timeline.ts";
+import { ClipsView, SoundView } from "./views.tsx";
 import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, first = {}, ...live }: {
+export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
-  first?: { view?: View; selected?: string; tab?: Tab; open?: string }; // where it starts
+  said?: Said[]; // the notices at the bottom, oldest first
+  onSaid?: (id: string) => void; // it's over: take that one away
+  onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it
+  slots?: Slots; // the lanes, tabs, drawings and note tools. A test adds its own
+  first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
 }) {
-  const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
-  const [selected, select] = useState(first.selected), [open, setOpen] = useState(first.open), [slot, setSlot] = useState(0);
+  const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
+  const [selected, select] = useState(first.selected), [open, setOpen] = useState<OpenTrack | undefined>(first.open === undefined ? undefined : { track: first.open }), [slot, setSlot] = useState(0);
+  const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
+  // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
+  const [keeping] = useState(() => new Keeping());
+  const [line] = useState(() => {
+    const made = first.line ?? new Timeline(live.song, live.now.beat());
+    if (first.open && !first.line) made.open();
+    return made;
+  });
+  const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
+  const openTab = useCallback<Open>((what) => {
+    select(what.track);
+    setTab(what.tab);
+    if (view === "Song" && open?.track !== what.track) {
+      line.open();
+      setOpen({ track: what.track });
+    }
+    setOpened({ ...what });
+  }, [view, open, line]);
+  useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
   // Runs once the Agents panel is showing.
   useEffect(() => {
     if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
   }, [wanted]);
+  const [changing, change] = useState(false); // how much was kept
+  useEffect(() => { if (trouble) change(false); }, [trouble]); // its button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
@@ -29,6 +62,9 @@ export function Window({ trouble, first = {}, ...live }: {
   if (!trouble) lastBeat.current = live.now.beat();
   const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
   const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: () => () => 0 } : live.now), [live.now, trouble]);
+
+  useLayoutEffect(() => { line.song = song; }, [line, song]);
+  useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
   const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound } : live.act), [live.act, trouble]);
@@ -46,56 +82,94 @@ export function Window({ trouble, first = {}, ...live }: {
     if (back?.isConnected && at === document.body) back.focus({ focusVisible: true } as FocusOptions);
   }, [trouble]);
 
-  // What's sounding can change at each beat, so the views look again then. Everything that moves in between is drawn.
-  const [, look] = useState(0), last = useRef(-1);
+  // What's sounding can change at each beat, so the views look again then: at each of the bar's own beats, which in 7/8 are
+  // eighths, and at each quarter note. Everything that moves in between is drawn. Paused, they look at every change of place.
+  const [, look] = useState(""), last = useRef("");
   useFrame(() => {
-    const beat = Math.floor(now.beat());
-    if (beat !== last.current) look((last.current = beat));
+    const beat = now.beat(), here = `${position(song, beat)} ${now.playing ? Math.floor(beat) : beat}`;
+    if (here !== last.current) look((last.current = here));
   });
 
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey) return;
-      if (e.metaKey || e.ctrlKey) {
-        if (e.key === "." && !trouble) act.stopAgents();
-        else return;
-      } else {
-        const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
-        if (to) setView(to);
-        else if (trouble) return; // the rest changes something
-        else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
-        else if (key === " ") act.play();
-        else if (key === "m" && selected) act.mute(selected);
-        else if (key === "s" && selected) act.solo(selected);
-        else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
-        else return;
-      }
+      if (e.defaultPrevented) return; // what has the keyboard took it
+      if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey || e.metaKey || e.ctrlKey) return;
+      const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
+      if (to) setView(to);
+      else if (view === "Song" && zoomKey(e, key, line)) {}
+      else if (trouble) return; // the rest changes something
+      else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
+      else if (key === " ") act.play();
+      else if (key === "m" && selected) act.mute(selected);
+      else if (key === "s" && selected) act.solo(selected);
+      else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
+      else return;
       e.preventDefault();
     };
     // Space would also press the focused button when it comes back up.
     const release = (e: KeyboardEvent) => e.key === " " && !(e.target as HTMLElement).matches("input, textarea, select") && e.preventDefault();
+    // The emergency stop comes before anything else, also in a field that keeps its own keys.
+    const stop = (e: KeyboardEvent) => {
+      if (e.key !== "." || !(e.metaKey || e.ctrlKey) || trouble) return;
+      e.preventDefault();
+      if (!e.repeat) act.stopAgents();
+    };
+    addEventListener("keydown", stop, true);
     addEventListener("keydown", press);
     addEventListener("keyup", release);
     return () => {
+      removeEventListener("keydown", stop, true);
       removeEventListener("keydown", press);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble]);
+  }, [act, selected, trouble, view, line]);
 
-  const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab };
+  // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
+  useEffect(() => {
+    // Words dragged into a field are the field's. A file isn't: the browser would open that too.
+    const takes = (e: DragEvent) => !e.defaultPrevented && (e.dataTransfer!.types.includes("Files") || !(e.target as HTMLElement).matches?.("input, textarea"));
+    const over = (e: DragEvent) => {
+      if (!takes(e)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = onDrop && !trouble ? "copy" : "none";
+    };
+    const drop = (e: DragEvent) => {
+      if (!takes(e)) return;
+      e.preventDefault();
+      if (!trouble) onDrop?.(e);
+    };
+    addEventListener("dragover", over);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragover", over);
+      removeEventListener("drop", drop);
+    };
+  }, [onDrop, trouble]);
+
+  const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
+  const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
-    <Frame
-      top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} />}
+    <Tools value={slots.tools}><Frame
+      top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} changing={changing} onChanging={change} />}
       macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} act={act} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={<AgentsPanel song={song} act={act} />}
+      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}
     >
-      {view === "Song" && <SongView {...shared} open={open} onOpen={setOpen} />}
-      {view === "Clips" && <ClipsView {...shared} openSlot={slot} onSlot={setSlot} />}
-      {view === "Sound" && <SoundView {...shared} macroAt={macroAt} />}
-    </Frame>
+      {view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
+      {view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
+      {view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
+    </Frame></Tools>
   );
+}
+
+/** Zooms or follows if that's what the key is for, and says so. Not when a menu is open. */
+function zoomKey(e: KeyboardEvent, key: string, line: Timeline) {
+  const does = ({ "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() } as Record<string, () => void>)[key];
+  if (!does || document.querySelector(":popover-open")) return false;
+  does();
+  return true;
 }

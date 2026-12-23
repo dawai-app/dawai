@@ -4,3 +4,33 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
+
+# Every working copy has a build folder of its own, so it's kept small: a failure still says its file and line, but a
+# debugger can't show values. Incremental data stays on: without it, checking one changed node takes twice as long.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+
+# Tests play a lot of sound. Without this they take over ten times as long.
+[profile.dev.package.kit]
+opt-level = 1
+[profile.dev.package.nodes]
+opt-level = 1
+[profile.dev.package.engine]
+opt-level = 1
+
+# Their random sessions take many times as long without this.
+[profile.dev.package.song]
+opt-level = 1
+[profile.dev.package.stage]
+opt-level = 1
+
+# The tests measure minutes of sound, which takes over 30 s when this isn't optimised.
+[profile.dev.package.ebur128]
+opt-level = 3
+
+# `rustfft` is built as part of `measure`, which uses it, so this is what speeds it up in tests:
+# unoptimised they take over a minute, optimised under 2 s.
+[profile.dev.package.measure]
+opt-level = 3

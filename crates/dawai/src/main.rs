@@ -1,5 +1,121 @@
 //! The program. Starts everything and joins it up.
+//!
+//! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window and no sound device. Once
+//! everything is open it says so in one line on standard output, with the ports it got:
+//!
+//! `{"ready":true,"agents_port":40123,"window_port":40124}`
+//!
+//! With `--stepped` the song's clock only moves when it's told to, on standard input: see [`outside`]. With
+//! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
+//!
+//! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
+//!
+//! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later. If it can't start, the reason
+//! is on the error stream and it ends with [`REFUSED`].
+//!
+//! It runs until the system asks it to stop, whether or not whoever started it is still there: the window can crash
+//! without stopping the music. So nothing here uses `println!` or `eprintln!`, which end the program when nobody can
+//! read them any more.
 
-fn main() {
-    println!("dawai: nothing to play yet.");
+use std::io::Write;
+use std::process::ExitCode;
+
+use dawai::{Moves, OpenSong, Owner, folder, launch, outside, ports, test_song};
+use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
+use song::Song;
+
+/// With this one word, the program only runs players' code for a dawai that's already going. See `players`.
+const RUNS_PLAYERS: &str = "run-players";
+
+/// With this one, it makes a sound file and stops.
+const RENDER: &str = "render";
+
+/// What the program ends with when it couldn't start, or couldn't make the file.
+const REFUSED: u8 = 2;
+
+fn main() -> ExitCode {
+    // Before anything else, so that a helper never opens a song, a port or a sound device.
+    let first = std::env::args_os().nth(1);
+    let is = |word: &str| first.as_ref().is_some_and(|first| first == word);
+    if is(RUNS_PLAYERS) {
+        players::help();
+    }
+    let (went, what) = if is(RENDER) {
+        (render(), "render")
+    } else {
+        (run(), "start")
+    };
+    match went {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            say(std::io::stderr(), &format!("dawai didn't {what}: {why}"));
+            ExitCode::from(REFUSED)
+        }
+    }
+}
+
+fn render() -> Result<(), String> {
+    let asked = launch::read_render(std::env::args_os().skip(2))?;
+    let mut song = OpenSong::new(test_song(asked.test_song)?, Moves::Nothing);
+    let went = outside::render(&mut song, &asked.to)?;
+    say(std::io::stdout(), &went.to_string());
+    Ok(())
+}
+
+/// From starting to being asked to stop. What it opened is closed again when this ends, however it ends.
+fn run() -> Result<(), String> {
+    let asked = launch::read(std::env::args_os().skip(1))?;
+    // Listened for from here on, so being asked to stop while still starting isn't missed.
+    let mut stop = Signals::new([SIGTERM, SIGINT, SIGHUP])
+        .map_err(|e| format!("it couldn't listen for being asked to stop: {e}"))?;
+
+    // The folder first: if dawai is started twice, "already using this folder" says more than "that port is taken".
+    let folder = folder::open(&asked.data)?;
+    let agents = ports::open(asked.agents_port)?;
+    let window = ports::open(asked.window_port)?;
+
+    // The song is made here, and whoever keeps it is only ever handed one. An opened one joins here (#60).
+    let song = match asked.test_song {
+        Some(number) => test_song(number)?,
+        None => Song::new(translator::nodes()),
+    };
+    let moves = if asked.stepped {
+        Moves::Steps
+    } else {
+        Moves::Nothing
+    };
+    let owner = Owner::start(move || OpenSong::new(song, moves))?;
+
+    let ready = format!(
+        r#"{{"ready":true,"agents_port":{},"window_port":{}}}"#,
+        ports::number(&agents)?,
+        ports::number(&window)?
+    );
+    // In the folder first, so it's there for whoever has read the line.
+    folder.says(&ready)?;
+    say(std::io::stdout(), &ready);
+    if asked.stepped {
+        listen(owner.clone())?;
+    }
+    // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
+    stop.forever().find(|signal| *signal != SIGHUP);
+    Ok(())
+}
+
+/// Answers what's asked on standard input. When that closes, dawai runs on.
+fn listen(owner: Owner) -> Result<(), String> {
+    let answers = move || {
+        let say = |line: &str| say(std::io::stdout(), line);
+        outside::answer_all(std::io::stdin().lock(), &owner, say);
+    };
+    let thread = std::thread::Builder::new().name("outside".into());
+    let started = thread.spawn(answers);
+    let couldnt = |e| format!("it couldn't listen to standard input: {e}");
+    started.map(drop).map_err(couldnt)
+}
+
+/// Nobody has to be listening.
+fn say(mut to: impl Write, line: &str) {
+    let _ = writeln!(to, "{line}").and_then(|()| to.flush());
 }

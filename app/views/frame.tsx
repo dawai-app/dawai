@@ -1,55 +1,68 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  Blank, Button, Choices, Drawing, Field, Heading, Knob, List, Menu, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
+import { barAt, position, through } from "./bars.ts";
 import type { Act, Now, Song, Trouble, View } from "./model.ts";
 
-function Position({ now, beatsInBar }: { now: Now; beatsInBar: number }) {
+function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
   useFrame(() => {
-    const b = now.beat(), text = `${Math.floor(b / beatsInBar) + 1}.${Math.floor(b % beatsInBar) + 1}`;
+    const text = position(song, now.beat());
     if (ref.current && ref.current.textContent !== text) ref.current.textContent = text;
   });
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, off, onView }: { song: Song; now: Now; view: View; act: Act; off?: boolean; onView: (view: View) => void }) {
+export function TopBar({ song, now, view, act, off, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; off?: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
+  const keep = useRef<HTMLSpanElement>(null);
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
+  const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
     <header className="topbar">
       <Button kind="main" disabled={off} onPress={act.play}>{now.playing ? "Pause" : "Play"}</Button>
-      <Position now={now} beatsInBar={song.beatsInBar} />
-      <span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>
+      <Position song={song} now={now} />
+      <Popover kind="quiet" button={<span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>} hint={`Tempo, signature and key: ${song.tempo} bpm ${song.metre} ${song.key}`} label="Tempo, signature and key">
+        <dl className="facts-panel"><dt>Tempo</dt><dd>{song.tempo} bpm</dd><dt>Signature</dt><dd>{song.metre}</dd><dt>Key</dt><dd>{song.key}</dd></dl>
+      </Popover>
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
-      {solo.length > 0 && !off && <span className="solo-note"><b>Only {solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} {solo.length > 1 ? "are" : "is"} heard</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
-      <span className="gap" />
-      <People people={song.people} />
+      {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
+      <Names people={song.people} about={(who) => <About who={who} />} />
       {!off && <Button onPress={act.stopAgents}>Stop agents</Button>}
-      {!off && <Popover button="Keep what I’m hearing" label="Keep what I’m hearing">
+      {!off && <span ref={keep}><Button onPress={() => act.keep()}>Keep what I’m hearing</Button></span>}
+      {!off && changing && keep.current && <PanelUnder under={keep.current.querySelector("button")!} label="Change how much was kept" onClose={() => onChanging(false)}>
         <Heading>Keep the last</Heading>
-        <span className="buttons">{[4, 8, 16].map((n) => <Button key={n} onPress={() => act.keep(n)}>{n} bars</Button>)}</span>
-      </Popover>}
+        <span className="buttons">{[4, 8, 16].map((n) => <Button key={n} onPress={() => { act.keep(n); onChanging(false); }}>{n} bars</Button>)}</span>
+      </PanelUnder>}
     </header>
   );
 }
 
-function People({ people }: { people: Person[] }) {
-  const working = [...people].sort((a, b) => Number(b.shape === 0) - Number(a.shape === 0) || Number(b.is === "working") - Number(a.is === "working"));
-  return <span className="people">{working.slice(0, 4).map((p) => <Who key={p.name} who={p} />)}{people.length > 4 && <span className="dim">{people.length - 4} more</span>}</span>;
+/** What a name in the top bar opens. */
+function About({ who }: { who: Person }) {
+  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here, but not doing anything right now.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
+  return <><Who who={who} /><span>{now}</span></>;
 }
 
 export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
-  const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false);
+  const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
+  const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0);
+  useEffect(() => {
+    if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
+  }, [asked]);
   return (
     <>
       {song.macros.map((m) => (
         <div key={m.id} ref={(e) => knobs(m.id, e)}>
-          <Knob name={m.name} size="large" value={m.value} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} />
+          <Knob name={m.name} size="large" value={m.value} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
+            held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
+            onRename={renaming === m.id ? (name) => { const wrong = name && name !== m.name ? act.renameMacro(m.id, name) : undefined; if (!wrong) rename(undefined); return wrong; } : undefined}
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
         </div>
       ))}
-      <div className="ramp-box">
+      <div className="ramp-box" ref={box}>
         <Heading>Ramp</Heading>
         <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={ramp.macro} onChoose={(macro) => set({ ...ramp, macro })} />
         <div className="pair"><Field label="to" unit="%" value={ramp.to} onChange={(to) => set({ ...ramp, to })} /><Field label="over" unit="bars" value={ramp.over} onChange={(over) => set({ ...ramp, over })} /></div>
@@ -67,31 +80,42 @@ export const changeRow = (id: string) => `change-${id}`; // where a waiting chan
 /** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row. */
 export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (change: string) => void }) {
   const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
-  // Two lines of labels. Whatever doesn't fit on them is counted at the end.
-  const lines = [-1, -1];
-  const shown = song.coming.map((c) => {
-    const line = lines.findIndex((full) => full <= c.bar);
-    if (line >= 0) lines[line] = c.bar + (c.text.length * 6.6 + 34) / 125;
-    return { ...c, line };
-  });
-  const hidden = shown.filter((c) => c.line < 0 || c.bar >= AHEAD);
+  const [wide, measure] = useState(125); // one bar
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([e]) => measure(e!.contentRect.width / AHEAD));
+    watch.observe(strip.current!);
+    return () => watch.disconnect();
+  }, []);
+  // Two lines of labels. What doesn't fit on them is counted at the end of the second, which then ends sooner.
+  const place = (ends: [number, number]) => {
+    const full = [-1, -1];
+    return song.coming.map((c) => {
+      const line = full.findIndex((to, i) => to <= c.bar && (AHEAD - c.bar) * wide - ends[i]! >= 60);
+      if (line >= 0) full[line] = c.bar + ((c.long ? Math.max(60, c.long * wide) : Math.min(280, c.text.length * 6.6 + 30)) + 4) / wide;
+      return { ...c, line, end: ends[line], on: !!c.long && c.bar + c.long > AHEAD - (ends[line] ?? 0) / wide };
+    });
+  };
+  let shown = place([4, 4]);
+  if (shown.some((c) => c.line < 0)) shown = place([4, 76]);
+  const hidden = shown.filter((c) => c.line < 0);
   useFrame(() => {
-    if (strip.current) strip.current.style.setProperty("--into", String((now.beat() / song.beatsInBar) % 1));
+    const text = String(through(song, now.beat())), style = strip.current?.style;
+    if (style && style.getPropertyValue("--into") !== text) style.setProperty("--into", text);
   });
   return (
     <div className="road" ref={strip}>
-      <Drawing draw={(c, w, h) => {
-        const bar = now.beat() / song.beatsInBar, wide = w / AHEAD;
+      <Drawing moves={() => [now.beat()]} draw={(c, w, h) => {
+        const beat = now.beat(), bar = barAt(song, beat) - 1 + through(song, beat), wide = w / AHEAD;
         c.font = `${letters.normal} 12px ${letters.font}`;
         for (let b = Math.floor(bar); b <= bar + AHEAD; b++) {
-          const x = (b - bar) * wide, section = song.sections.find((s) => s.bar === b % song.bars);
+          const x = (b - bar) * wide, section = song.sections.find((s) => s.bar === b);
           c.fillStyle = colours.ink;
           c.globalAlpha = section ? 0.5 : 0.14;
           c.fillRect(x, 0, 1, h);
           c.globalAlpha = 1;
           if (x < 3) continue;
           c.fillStyle = colours.dim;
-          c.fillText(String((b % song.bars) + 1), x + 6, 13);
+          c.fillText(String(b + 1), x + 6, 13);
           if (section) {
             c.fillStyle = colours.ink;
             c.fillText(section.name, x + 28, 13);
@@ -101,9 +125,9 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
         c.fillRect(0, 0, 2, h);
       }} />
       <div role="group" aria-label="The next 8 bars" {...arrows}>
-        {shown.filter((c) => c.line >= 0 && c.bar < AHEAD).map((c) => {
+        {shown.filter((c) => c.line >= 0).map((c) => {
           const track = song.tracks.find((t) => t.id === c.track);
-          return <div key={c.id} className="landing" style={{ "--bar": c.bar, "--line": c.line } as Record<string, number>}><WaitingLabel who={c.who} text={c.text} track={track?.colour} onPress={() => onOpen(c.id)} /></div>;
+          return <div key={c.id} className={"landing" + (c.long ? " lasts" : "") + (c.on ? " on" : "")} style={{ "--bar": c.bar, "--long": c.long, "--line": c.line, right: c.end } as CSSProperties}><WaitingLabel who={c.who} text={c.text} track={track?.colour} lasts={!!c.long} onPress={() => onOpen(c.id)} /></div>;
         })}
       </div>
       {hidden.length > 0 && <div className="more"><WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} /></div>}
@@ -113,28 +137,26 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
 
 export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
   const inBars = (n: number) => (n <= 1 ? "next bar" : `in ${Math.ceil(n)} bars`);
+  const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
   return (
     <>
       <section>
-        <Heading count={song.coming.length}>About to land</Heading>
-        <List label="About to land" empty="Nothing is waiting to land.">
-          {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={inBars(c.bar)} actions={[{ name: "Cancel", label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
-        </List>
+        <LiveList heading="About to land" count={song.coming.length} empty="Nothing is waiting to land." gone="No longer waiting">
+          {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={c.bar <= 0 && c.long ? barsLeft(c.bar + c.long) : inBars(c.bar)} actions={[{ name: "Cancel", label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
+        </LiveList>
       </section>
       <section>
-        <Heading>Players running</Heading>
-        <List label="Players running" empty="No players running.">
+        <LiveList heading="Players" empty="No players yet." gone="Removed">
           {song.players.map((p) => <Row key={p.id} who={p.who} what={p.text} when={p.running ? p.when : "Stopped"} past={!p.running}
             actions={[{ name: p.running ? "Stop" : "Start", label: `${p.running ? "Stop" : "Start"}: ${p.text}`, onPress: () => act.player(p.id) }]} />)}
-        </List>
+        </LiveList>
       </section>
       <section>
-        <Heading>What’s happened</Heading>
-        <List label="What’s happened" empty="Changes to the song show up here, and any of them can be undone.">
+        <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {song.happened.map((e) => e.edit
             ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} actions={[{ name: e.undone ? "Redo" : "Undo", label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) }]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>)}
-        </List>
+        </LiveList>
       </section>
     </>
   );
@@ -155,7 +177,7 @@ const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, macros, road, side, notices, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; notices?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
   return (
     <div className="frame">
       {top}
@@ -166,6 +188,7 @@ export function Frame({ top, macros, road, side, panel, onPanel, off, children }
         <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
         <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel} comes with its epic.</p>}</div>
       </aside>
+      {notices}
     </div>
   );
 }

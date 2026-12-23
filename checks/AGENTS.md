@@ -2,5 +2,8 @@
 
 - A check is any executable file in `quick`, `full` or `deep`. Adding a file adds a check. It passes when it exits 0.
 - A quick check can say which files it's about, in a comment near its top: `# affects: crates/**, Cargo.lock`. It then only runs when one of them changed.
+- `./check quick` puts the changed files in `CHANGED_FILES`, one a line, when it knows them. A check may then do only what they can reach, and says so on a line that starts with `Note: `, which is shown when it passes. Without it, a check does everything.
 - Each level's time limit is in `limits.json`. Make checks faster before asking for more time. Raising a limit needs a new written reason there, and the chief architect's yes.
+- If a check builds a lot, put a file at the same path in `build` that builds it with the same command: `checks/build/quick/rust-test` is for `checks/quick/rust-test`. Those run first, and only for the checks that will run.
+- The first build in a new copy, or after a change to `Cargo.toml`, `Cargo.lock` or the Rust version, has the `build` limit. Later ones count towards the level's own limit.
 - Break the thing it checks once, to see the check fail.

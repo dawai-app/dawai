@@ -9,3 +9,7 @@
 .item > small { font-size: var(--text-small); color: var(--dim); max-width: 170px; }
 .item.side { width: 276px; justify-items: stretch; }
 .item.side > small { max-width: none; }
+/* The height a patch has below Clips and Sound, in an ordinary window. */
+.patch-page { width: min(996px, 100%); height: 330px; margin: 40px auto; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.patch-page > .steps { margin-top: 8px; font-size: var(--text-small); }
+.patch-page.tall { height: 620px; }

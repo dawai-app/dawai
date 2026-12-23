@@ -13,20 +13,33 @@ They hold on every screen, so a person learns them once.
 | **Shape** | who | You are a circle. Each agent gets the next shape: triangle, square, diamond. The name is always beside it |
 | **Dashes** | it hasn't happened yet | Waiting changes, queued clips, the rest of a ramp, a cable being drawn |
 
-One colour stands outside them: **red**, for recording, clipping and failure. A word always says which.
+One colour stands outside them: **red**, for recording, clipping and failure. A word always says which, or "!" where there's no room for it.
 
 ## Everything else
 
 - **Ground:** dark bottle green, with clips like printed labels: flat, square, no shine or shadow. Only things that float have a shadow.
-- **Tracks** get 12 colours in turn, then they repeat. The first eight are the easiest to tell apart.
+- **Tracks** get 12 colours. A new track or a copy takes the first colour no other track has, and when all are used they repeat in turn. The first eight are the easiest to tell apart.
 - **Lettering:** Archivo, which comes with the app. 13 for most things, 12 for values and notes, 14 and wide for track names, 22 for the song's position. Nothing is smaller than 12.
 - **One bright button** in each area. Selected is only a little lighter than the rest.
 - **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
 - **Undo** is only on edits to the song. What someone performed is one dim line.
 - **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
-- **Cables** go behind boxes. Sound is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
-- **Filled or hollow shape:** in the top bar, filled is working now and hollow is connected. In lists they're all filled.
-- **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
+- **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
+- **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. In lists they're all filled.
+- **Tempo, signature and key** are one button in the top bar. When it's narrow it shows only the tempo, and its panel still has all three.
+- **Names in the top bar** open a panel about that person. When there's little room they give way before any button does, into "2 more".
+- **Notices** are at the bottom, in the middle, and say what happened with one or two buttons. A new one takes the place of the old. They go after ten seconds, but not while pointed at or reached by keyboard, and never take the keyboard's place. When something failed, the notice stays until it's closed, and the next one goes under it.
+- **A refusal** is said where the person did it, and stays until it's closed. With several causes it shows three, each with "Show it", then "and 3 more".
+- **Lists that change by themselves** hold still while they're used. A row that's gone stays, dim, and says "No longer waiting". New ones wait behind "3 new" in the heading. Leaving the list, or ten seconds without a move, lets them in.
+- **Held:** a knob a hand has taken from the song says "Held", with the way back under it: "Back to 35 %" or "Back to automation".
+- **Menus** open with a right-click or Cmd Enter. While the thing has the keyboard, the keys its menu shows work without opening it.
+- **Shapes,** such as an envelope, a filter or an EQ: bright is what's heard now, and a faint line is where you left it. There's a point for each thing to move, and what it says is under it. The points are the sound's own, so none can be added. Every setting is also a knob below, so nothing depends on dragging. Automation is drawn the same way, and there points can be added (#167).
+- **Cuts in a sample** are quiet lines, and the one in use is bright. However close together they are, the nearest to the pointer is taken. Only a handle's name lies over them.
+- **The editor's top edge** can be dragged, or moved by keyboard. The view above it always keeps some room. Double-click puts it back.
+- **A box in the Sound view** can be opened, renamed, switched off, duplicated and removed there. Connecting and moving it are for the patch, where there's room to see it.
+- **Lines with controls,** such as a drum's rows, have each control at the same place on every line, with its name once at the top.
+- **What can't be chosen in a menu** says why: "Chords (would make a loop)".
+- **Sizes:** at least 24 px to press, except notes, points and cuts in a drawing. There the nearest to the pointer is taken, and the keyboard reaches them too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
 A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show. It runs on all three views when they're ordinary, launched from Clips, very full, empty, with things missing, loading or failed, and with the sound stopped.
@@ -36,9 +49,26 @@ A check fails when text is hard to read or under 12 px, when something is too sm
 Made with those controls in [app/views](../app/views/window.tsx), with made-up songs until the core is there. What's where is [the owner's design](design/index.html).
 
 - **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
-- **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
+- **The selected track** has a pale bar beside it, as in Sound.
+- **Something wrong on a track's lane,** such as a missing sample, is dark words on red, never faded. Where the words don't fit, "!" on red stands for them, and in a very narrow clip plain red. Pointing at the clip, or hearing it read, gives the words.
+- **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest. Its notes row shows one clip, in its own place: the one the track was opened at while that's in sight, then one playing from Clips, then the one in sight nearest the playhead. Otherwise it says "No clip here.", even when Clips has some.
+- **The note editor** has its keys or drum names left of the first beat, so they never cover a note. What's outside the clip is dimmed, and a line shows where it repeats. A note is cut where its loop ends, in the lanes too, as it's heard. Long drum names take two lines. Up to nine drums show whole in an open track, and with more, half a row shows there's more.
+- **Song is zoomed and scrolled** under its names and ruler, which stay put. The Grid is beside the ruler and never moves, and "Whole song" shows after it while there's more to see. While the playhead is out of view, "‹ Bar 17" or "Bar 17 ›" at the ruler's edge leads back to it. There are always 8 empty bars after the end, and the playhead turns the page. A clip that runs past the edge has no corners there, and a small mark at its foot is where it repeats. One that's waiting to land has a dashed edge.
 - **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
-- **Sound:** cables from the selected track's macros are bright, the others faint. Selected is a pale bar beside the track.
+- **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
+- **Bars can differ in length.** The lines, numbers and position follow the song's own bars. Every fourth bar since the last change of signature has the strongest line. The next 8 bars are drawn equally wide, whatever their length.
+- **A ramp in the next 8 bars** is as long as it takes. When it goes on past them, its end is open.
+- **A waiting change in a track's lane** is a dashed line with who asked for it, or how many when several land together.
+- **Stop** under a track says "Stops next bar" with a dashed edge until it does, then "Stopped".
+- **Opening a clip without launching it:** Option-click, Option Enter, or its menu.
+- **"Keep what I'm hearing"** is one press. The notice says which bars, with Undo and Change.
+- **A patch** runs left to right, with what controls a box under it. A box nobody has placed is laid out by itself.
+  - **A frame** holds the boxes that run once for each note. It's just big enough for them, and doesn't fold. While a box is dragged over it, its edge is dashed. A box that can't go in goes back, and says why beside it.
+  - **Sound keeps to its own line** until just before the box it goes to. Pressing a cable anywhere selects it.
+  - **Connecting by mouse:** a small ring shows where a box's cable leaves it, at the right for sound and on top for a control. Drag it to a knob or a box. What it can go to is outlined, and the rest fades. Where it can't go, it's red and says why. A control let go on a box asks which setting. By keyboard it's "Connect to…" in the box's menu.
+  - **Under 100 %** boxes come closer and are only names, but letters never shrink. A failed one still says so.
+  - **A box an agent will add** is all dashed. One that will go keeps its fill, with a dashed edge and "Goes at bar 25".
+  - **It opens at the selected box,** not shrunk to fit. An agent's change never moves your zoom, scroll, selection or boxes.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
 - **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".
@@ -51,17 +81,26 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **A song is opening:** its name, and how many samples are loaded. Most songs open too fast to see it.
 - **A song can't be opened:** why, that it hasn't been changed, and a way to another song.
 
+**When the Mac is nearly full:**
+
+- **Busy:** before the sound breaks up, a notice at the bottom says so, names the tracks that take the most, and goes to one of them. It stays while it's busy. Closed, it only comes back if it happens again.
+- **No room in memory:** what was refused, what it needs and what's left, where the person did it. It stays until it's closed. An agent is told in its reply, and the person isn't bothered.
+- **Otherwise nothing shows how much is used.** Most songs never get near it.
+
 ![Song](look/song.png)
 ![A track open in Song](look/track-open.png)
-![Clips](look/clips.png)
+![Clips, played live](look/clips.png)
 ![Sound](look/sound.png)
 ![The sound has stopped](look/sound-stopped.png)
+![A patch, with changes on their way and a box that failed](look/patch.png)
+![Connecting an LFO to a knob](look/connecting.png)
 
 ## The controls
 
 ![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
 ![Knobs, levels, amounts and readings](look/knobs-and-levels.png)
 ![Clips, nodes, cables and samples](look/clips-and-nodes.png)
+![Shapes, slices, and lines with controls](look/shapes-and-lines.png)
 ![Who, lists, messages, empty and failed](look/lists-and-messages.png)
 
 ## What else was tried
