@@ -4,7 +4,7 @@ choices!(Shape: Sine, Triangle, Saw, Square);
 
 node! {
     id: "free_lfo", name: "Free LFO",
-    about: "Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use lfo.",
+    about: "Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO.",
     takes: [],
     gives: Control,
     settings: {
@@ -164,26 +164,12 @@ fn outside_a_notes_box_a_jump_starts_it_again_and_a_note_does_not() {
     assert_eq!(all[50..80], all[0..30], "not from the top again");
 }
 
-/// Runs it as the engine does in a Notes box, where every voice is cleared before its note.
 #[test]
 fn partway_through_a_note_it_is_where_it_would_be() {
-    use kit::engine::Given;
-    let def = kit::describe::find("free_lfo").unwrap();
-    let given: Vec<Given<1>> = def
-        .settings
-        .iter()
-        .map(|s| Given::still(s.gets(Wide::all(s.start))))
-        .collect();
-    let first = |since: f64| {
-        let mut lfo = (def.one)(SampleRate(48_000.0));
-        lfo.clear_voices(Which::ALL);
-        let mut io = Io::quiet();
-        (io.started, io.note.since) = (Which::ALL, [since]);
-        lfo.play(&given, &[], &mut io);
-        io.control.0[0]
-    };
-    // 1.03 s at 5 Hz is 5.15 cycles, and the block at the end of it goes on from there.
+    // 2.06 beats are 1.03 s, so 5.15 cycles. Only the voice that's heard begins partway; seven others begin with it.
+    let note = Try::node("free_lfo").note(57.0, 8.0).others_start(0.0);
+    let first = |beats: f64| note.partway(beats).play(0.001).control[0];
     let want = ((5.15 + 5.0 * BLOCK as f64 / 48_000.0) * f64::from(TAU)).sin() as f32;
-    assert_near(first(1.03), want);
+    assert_near(first(2.06), want);
     assert!((first(0.0) - want).abs() > 0.5, "since made no difference");
 }
