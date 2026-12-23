@@ -288,6 +288,11 @@ impl SongDraft<'_> {
                     after,
                 );
             }
+            if lookup::node(records, after).is_some_and(|node| node.only_sends_on) {
+                let wrong = "that sends the sound to another track, so nothing here comes after it";
+                let fix = "Put it on the track it goes to";
+                return refuse(wrong, fix, Why::NotAllowed, after);
+            }
             if self.own(holder, Part::Out) == Some(after) {
                 let wrong = "that's where the sound leaves the track, so nothing comes after it";
                 return refuse(

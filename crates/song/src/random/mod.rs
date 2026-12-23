@@ -111,6 +111,9 @@ fn do_all(records: &mut Records, steps: &[Step]) {
 
 /// The steps of one of the larger actions, on whatever the dice pick. Nothing if it's refused.
 fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
+    // Whether to do this was seen by looking ahead, so the next number is one that divides by 12, and would pick the first of
+    // everything: the final mix.
+    dice.whole(0, 1);
     let records = song.records();
     let one_of = |kind, dice: &mut Dice| dice.pick(records.of(kind)).map(|(id, _)| id);
     let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
@@ -549,4 +552,90 @@ fn can_hold(records: &Records, holder: Id, id: Id) -> bool {
         above = records.get(at).and_then(Record::owner);
     }
     holder.kind() != Kind::Node || node(records, holder).is_some_and(|n| n.holds_nodes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{NodeInfo, Nodes, Part, TrackNodes};
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+
+    fn nodes() -> Arc<Nodes> {
+        let node = |id, inputs| NodeInfo {
+            id,
+            inputs,
+            gives_sound: true,
+            ..NodeInfo::default()
+        };
+        let mut all: Vec<_> = ["in", "mute", "level", "out", "dirt"]
+            .map(|id| node(id, vec!["sound"]))
+            .into();
+        all.push(node("hum", vec![]));
+        all.push(NodeInfo {
+            only_sends_on: true,
+            ..node("feed", vec!["sound"])
+        });
+        let track = TrackNodes {
+            arrives: "in",
+            mute: "mute",
+            level: "level",
+            leaves: "out",
+        };
+        Arc::new(Nodes::new(all).with_track(track))
+    }
+
+    /// Sessions could go on without one of the actions, or with one that's always refused, and nobody would know.
+    #[test]
+    fn every_action_is_done_now_and_then_and_not_only_on_the_final_mix() {
+        let mut done = BTreeMap::<&str, u32>::new();
+        for seed in 0..40 {
+            let (mut song, mut dice) = (Song::new(nodes()), Dice::new(seed));
+            for _ in 0..60 {
+                // As `allowed` does it, but every time, so it takes a hundredth as long to see.
+                while !dice.clone().one_in(12) {
+                    dice.whole(0, 1);
+                }
+                let Some(steps) = acted(&mut song, &mut dice) else {
+                    continue;
+                };
+                let made = |kind: Kind| {
+                    let mut ids = steps.iter().filter_map(|step| match step {
+                        Step::Make { id, .. } => Some(*id),
+                        _ => None,
+                    });
+                    ids.find(|id| id.kind() == kind)
+                };
+                let what = match (steps.last(), made(Kind::Track), made(Kind::Node)) {
+                    (Some(Step::Remove(_)), ..) => "take one out",
+                    (_, Some(_), _) => "add a track",
+                    (_, _, Some(node)) => {
+                        let make = steps.iter().find_map(|step| match step {
+                            Step::Make { id, fields } if *id == node => Some(fields),
+                            _ => None,
+                        });
+                        let is = |name: &str, to: Value| {
+                            let mut fields = make.into_iter().flatten();
+                            fields.any(|(field, value)| field == name && *value == to)
+                        };
+                        match (is("is", "feed".into()), is("in", Id::MAIN.into())) {
+                            (_, true) => "on the final mix",
+                            (true, false) => "send a track",
+                            (false, false) => "add a node",
+                        }
+                    }
+                    _ => "something else",
+                };
+                if let Ok(Some(_)) = song.edit(steps, crate::By::new(&crate::Who::new("p1"), 0, 1))
+                {
+                    *done.entry(what).or_default() += 1;
+                }
+            }
+            assert!(song.records().own_node(Id::MAIN, Part::Mute).is_some());
+        }
+        for what in ["add a track", "send a track", "add a node", "take one out"] {
+            let times = done.get(what).copied().unwrap_or(0);
+            assert!(times > 20, "{what}: {done:?}");
+        }
+    }
 }

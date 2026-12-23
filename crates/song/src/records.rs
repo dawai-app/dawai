@@ -611,6 +611,28 @@ impl Records {
         up.find(|id| id.kind() == Kind::Track)
     }
 
+    /// This name, or with the next free number if it's taken: `Filter 2`. Everything on a track shares its names, also what's in
+    /// a box there. So do the tracks, macros, rows, samples and players of the song. `on` is anything on that track, or the
+    /// song.
+    pub fn free_name(&self, on: Id, name: &str) -> String {
+        let on = self.track_of(on);
+        let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
+        let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
+        let kinds = alone.into_iter().chain([Kind::Node, Kind::Clip]);
+        let all = kinds.flat_map(|kind| self.of(kind));
+        let there = all.filter(|(id, _)| {
+            let its = self.track_of(*id).filter(|_| !alone.contains(&id.kind()));
+            its == on
+        });
+        let taken: HashSet<String> = there
+            .filter_map(|(id, _)| Some(plain(self.name(id)?)))
+            .collect();
+        let numbered = (2..).map(|n| format!("{name} {n}"));
+        let mut names = [name.to_string()].into_iter().chain(numbered);
+        let free = names.find(|name| !taken.contains(&plain(name)));
+        free.expect("the numbers never run out")
+    }
+
     pub(crate) fn put_back(&mut self, facts: Vec<Fact>) {
         for fact in facts.into_iter().rev() {
             self.put(&fact.reversed());

@@ -2,7 +2,7 @@
 //! left it. What comes out is a list of plain steps for one ordinary change, so it's undone as one, and landing and saving
 //! know nothing of actions.
 //!
-//! An action only knows ids. Its names come from whoever calls it, and [`SongDraft::free_name`] finds ones.
+//! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
 mod joining;
 mod outcome;
 
@@ -119,47 +119,16 @@ impl SongDraft<'_> {
         let facts = std::mem::take(&mut self.facts);
         let facts = self.song.records_mut().end_draft(facts);
         let after = outcome::See::new(self.records());
+        // Something later in the edit can have taken either away again, or the node out of its box.
+        let mut boxes = std::mem::take(&mut self.boxes);
+        boxes.retain(|(around, node)| {
+            let there = self.records().get(*node);
+            there.is_some_and(|node| node.owner() == Some(*around))
+        });
         self.song.records_mut().put_back(facts.clone());
         let before = outcome::See::new(self.records());
-        let outcome = Outcome::between(&before, &after, &facts, std::mem::take(&mut self.boxes));
+        let outcome = Outcome::between(&before, &after, &facts, boxes);
         (std::mem::take(&mut self.steps), outcome)
-    }
-
-    /// This name, or with the next free number if something in there has it already. `holder` is a track, whose nodes'
-    /// boxes count too, or the song for the tracks.
-    pub fn free_name(&self, holder: Id, name: &str) -> String {
-        let records = self.records();
-        let mut taken = vec![];
-        if holder == Id::SONG {
-            taken.extend(
-                records
-                    .of(Kind::Track)
-                    .filter_map(|(id, _)| records.name(id)),
-            );
-        }
-        // In a draft, boxes can be in each other, so each is only looked in once.
-        let mut all: Vec<Id> = vec![records.track_of(holder).unwrap_or(holder)];
-        let mut looked_in = 0;
-        while let Some(&at) = all.get(looked_in) {
-            looked_in += 1;
-            let nodes = records.naming_of(at, Kind::Node);
-            for node in nodes.filter(|id| records.get(*id).and_then(|r| r.owner()) == Some(at)) {
-                if !all.contains(&node) {
-                    taken.extend(records.name(node));
-                    all.push(node);
-                }
-            }
-        }
-        let is_taken = |name: &str| {
-            taken
-                .iter()
-                .any(|one| one.to_lowercase() == name.to_lowercase())
-        };
-        let numbered = (2..).map(|n| format!("{name} {n}"));
-        let mut names = [name.to_string()].into_iter().chain(numbered);
-        names
-            .find(|name| !is_taken(name))
-            .expect("numbers never run out")
     }
 
     /// A track with its own nodes, going to the final mix.
