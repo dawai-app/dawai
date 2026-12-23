@@ -241,6 +241,7 @@ impl Make {
         let mut newest = None;
         let does = if node.is.holds_nodes {
             let most = settings[Own::new(node.is)?.voices].most();
+            let keys = groups(&node)?;
             let parts = Parts {
                 is: node.is,
                 seed,
@@ -251,10 +252,14 @@ impl Make {
                 late: self.wiring.delays[at] / BLOCK,
                 leaves: vec![],
                 most: most.round() as usize,
-                keys: groups(&node)?,
+                keys,
                 beside: {
                     let on_track = |i: &usize| self.chokes[*i].track == self.tracks[at];
-                    (0..self.chokes.len()).filter(on_track).collect()
+                    // Nothing can choke its voices when none of its own keys has a group.
+                    let any = keys.iter().any(|group| *group > 0);
+                    (0..self.chokes.len())
+                        .filter(|i| any && on_track(i))
+                        .collect()
                 },
             };
             Does::Holds(Box::new(self.holds(at, parts)?))

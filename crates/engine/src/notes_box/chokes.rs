@@ -6,7 +6,7 @@ use crate::place::Place;
 use crate::plan::{EntryValue, Node};
 use crate::settings::Moving;
 use kit::SampleRate;
-use time::TimeMap;
+use time::{Ticks, TimeMap};
 
 /// The choke group of every key. 0 is none.
 pub(crate) type Groups = [u8; 128];
@@ -36,6 +36,17 @@ impl Chokes {
             group if plays && group > 0 => 1 << group,
             _ => 0,
         }
+    }
+}
+
+/// Adds what a note chokes to its tick's. The notes come in order. Once there's no room, later ticks aren't added.
+pub(crate) fn add(ticks: &mut Vec<(Ticks, u32)>, tick: Ticks, groups: u32) {
+    let room = ticks.len() < ticks.capacity();
+    match ticks.last_mut() {
+        _ if groups == 0 => {}
+        Some((last, all)) if *last == tick => *all |= groups,
+        _ if room => ticks.push((tick, groups)),
+        _ => {}
     }
 }
 

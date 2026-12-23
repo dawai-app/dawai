@@ -276,6 +276,15 @@ fn row(w: &mut Write, notes: NodeId, id: u32, key: f32, choke: f32) {
 
 /// Two boxes on one track, one for each of two keys, both in one group. Each voice gives 1. `swapped`: the second runs first.
 fn hats(notes: &[Note], swapped: bool, change: impl Fn(&mut Write, [NodeId; 2])) -> Vec<[f32; 2]> {
+    hats_from(START, notes, swapped, change)
+}
+
+fn hats_from(
+    start: Start,
+    notes: &[Note],
+    swapped: bool,
+    change: impl Fn(&mut Write, [NodeId; 2]),
+) -> Vec<[f32; 2]> {
     let mut w = Write::default();
     let keys = if swapped { [46.0, 42.0] } else { [42.0, 46.0] };
     let mut boxes = keys.map(|key| {
@@ -295,7 +304,7 @@ fn hats(notes: &[Note], swapped: bool, change: impl Fn(&mut Write, [NodeId; 2]))
         w.chain(&[notes, mix]);
     }
     w.plays(once(notes.iter().copied()));
-    w.hear(tempo(120.0), mix, START, 40_000)
+    w.hear(tempo(120.0), mix, start, 40_000)
 }
 
 #[test]
@@ -384,6 +393,66 @@ fn a_choke_comes_before_the_notes_of_its_tick_whatever_their_order() {
     assert_eq!(heard[15_000][1], 1.0);
     // It began afresh, on the choke.
     assert_eq!(heard[15_000][0], 5_001.0);
+}
+
+#[test]
+fn starting_among_many_held_notes_each_tick_chokes_those_before_it() {
+    // The closed hat falls silent by itself, so all that's left is an open one that nothing has choked. A box has room for
+    // 1,024 ticks, and what's beyond them chokes too.
+    let silent = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+        let more = [("attack", 0.1), ("decay", 1.0), ("sustain", 0.0)];
+        let set = &mut w.find(closed).set;
+        set.extend(more.map(|(id, x)| (id, still(x))));
+    };
+    let start = Start::at(Ticks(2_000));
+    for many in [3, 1_022, 1_023, 1_024, 1_025, 1_500] {
+        for swapped in [false, true] {
+            let mut notes: Vec<_> = (0..many).map(|at| note(at, 9_000, 42, 127)).collect();
+            notes.push(note(many, 9_000, 46, 127));
+            assert_eq!(
+                hats_from(start, &notes, swapped, silent)[15_000][1],
+                1.0,
+                "{many}"
+            );
+            notes.push(note(many + 1, 9_000, 42, 127));
+            assert_eq!(
+                hats_from(start, &notes, swapped, silent)[15_000][1],
+                0.0,
+                "{many}"
+            );
+        }
+    }
+}
+
+/// How many voices are left in one box whose keys 42 and 46 are in one choke group, and 51 and 53 in another.
+fn two_groups(start: Start, notes: &[Note]) -> f32 {
+    let mut w = Write::default();
+    let all = w.notes_box(&[]);
+    let on = w.inside(all, "test_count_up", &[("on", still(1.0))]);
+    w.chain(&[on, all]);
+    for (id, (key, group)) in (1..).zip([(42.0, 3.0), (46.0, 3.0), (51.0, 4.0), (53.0, 4.0)]) {
+        row(&mut w, all, id, key, group);
+    }
+    w.plays(once(notes.iter().copied()));
+    w.hear(tempo(120.0), all, start, 20_000)[15_000][1]
+}
+
+#[test]
+fn a_tick_chokes_in_the_groups_of_all_its_notes() {
+    let open = [note(0, 2_000, 46, 127), note(0, 2_000, 53, 127)];
+    assert_eq!(two_groups(START, &open), 2.0);
+    for [a, b] in [[42, 51], [51, 42]] {
+        let closed = [note(400, 2_000, a, 127), note(400, 2_000, b, 127)];
+        assert_eq!(two_groups(START, &[open, closed].concat()), 2.0);
+    }
+}
+
+#[test]
+fn a_tick_that_chokes_nothing_leaves_the_next_ones_theirs() {
+    // All of them begin in the block it starts in. 41 is in no group, and plays on.
+    let notes =
+        [41, 46, 42].map(|key| note((key == 46) as i64 + 2 * (key == 42) as i64, 9_000, key, 127));
+    assert_eq!(two_groups(Start::at(Ticks(2_000)), &notes), 2.0);
 }
 
 #[test]

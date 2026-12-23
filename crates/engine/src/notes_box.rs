@@ -5,7 +5,7 @@ use crate::out::Out;
 use crate::place::Place;
 use crate::plan::{CableId, Entry, NodeId};
 use crate::remote::Failed;
-use crate::score::{Event, Score};
+use crate::score::{Begins, Event, Score};
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
 use crate::voices::{Rules, Voices};
@@ -17,7 +17,7 @@ use kit::notes::{Play, Until};
 use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
 use leaving::Leaving;
 use std::sync::Arc;
-use time::TimeMap;
+use time::{Ticks, TimeMap};
 
 pub(crate) mod chokes;
 mod each;
@@ -30,6 +30,9 @@ pub(crate) const V: usize = 8;
 
 /// How long a voice that's taken for a new note takes to fade.
 const FADE_MS: f32 = 5.0;
+
+/// How many of a block's ticks can choke with all of their notes together.
+const TICKS: usize = 1_024;
 
 pub(crate) struct NotesBox {
     /// Where the luck of its notes comes from.
@@ -54,6 +57,8 @@ pub(crate) struct NotesBox {
     /// The choke group of each of its keys, and which of the boxes with such groups are on its track.
     keys: Groups,
     beside: Vec<usize>,
+    /// The ticks of the block's notes that choke others, in order, and which groups they choke.
+    ticks: Vec<(Ticks, u32)>,
 }
 
 /// What a box is made from.
@@ -149,6 +154,7 @@ impl NotesBox {
             leaving: parts.leaves.into_iter().map(Leaving::new).collect(),
             inside: parts.inside,
             keys: parts.keys,
+            ticks: Vec::with_capacity(if parts.beside.is_empty() { 0 } else { TICKS }),
             beside: parts.beside,
         })
     }
@@ -226,27 +232,31 @@ impl NotesBox {
         let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
         let score = &self.score;
-        // Which groups the notes written on one tick choke, all of them together.
-        let chokes = |written| {
-            let mut all = 0;
-            score.block(place, around.time, rate, |event| match event {
-                Event::Begins(begins) if begins.written == written => {
-                    let by = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
-                    all = by.fold(all, |all, one| all | one);
-                }
-                _ => {}
-            });
-            all
+        let by = |begins: &Begins| {
+            let each = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
+            each.fold(0, |all, one| all | one)
         };
-        let mut choked = None;
+        // All that a tick's notes choke goes first, so that their order makes no difference. Where the song starts or
+        // goes back, a block has every note that's held there, so they're gone through once for all of the ticks.
+        let ticks = &mut self.ticks;
+        ticks.clear();
+        if !beside.is_empty() {
+            score.block(place, around.time, rate, |event| {
+                if let Event::Begins(begins) = &event {
+                    chokes::add(ticks, begins.written, by(begins));
+                }
+            });
+        }
+        let full = !beside.is_empty() && ticks.len() == ticks.capacity();
+        let mut ticks = ticks.iter().peekable();
         score.block(place, around.time, rate, |event| {
-            if let Event::Begins(begins) = &event
-                && !beside.is_empty()
-                && choked != Some(begins.written)
-            {
-                // Before the first of them begins, so that their order makes no difference.
-                choked = Some(begins.written);
-                voices.choke(begins, chokes(begins.written), keys);
+            if let Event::Begins(begins) = &event {
+                if let Some((_, groups)) = ticks.next_if(|(tick, _)| *tick == begins.written) {
+                    voices.choke(begins, *groups, keys);
+                } else if full && ticks.peek().is_none() {
+                    // More ticks than there's room for: these notes each choke for themselves.
+                    voices.choke(begins, by(begins), keys);
+                }
             }
             voices.take(event, &rules, song);
         });
