@@ -1,9 +1,12 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
-use crate::{Call, Refusal, heard};
+use crate::{Call, Refusal, Shown, heard};
 use serde_json::Value;
 use song::{Cause, Change, Song, Who, Why};
 use stage::Refused;
+
+#[cfg(test)]
+mod tests;
 
 pub fn undo(call: &mut Call) -> Result<String, Refusal> {
     let song = call.dawai.stage().song();
@@ -16,10 +19,17 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
             )
         })?,
     };
-    let ask = heard::ask(call, None)?;
+    let ask = heard::ask(call, None).map_err(|refusal| Refusal {
+        fix: format!("{}. Nothing was undone", refusal.fix),
+        ..refusal
+    })?;
     let asked = match call.dawai.undo(number, ask) {
         Ok(asked) => asked,
-        Err(Refused::Song(refusal)) => return Err(why_not(call, number, &refusal)),
+        Err(Refused::Song(refusal)) => {
+            let why = why_not(call, number, &refusal);
+            has_shown(call, &refusal);
+            return Err(why);
+        }
         Err(Refused::Stage { wrong, fix }) => return Err(Refusal { wrong, fix }),
     };
     let mut lines = vec![heard::first_line(call.dawai, &asked)];
@@ -34,7 +44,9 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
 /// A change this agent asks for by its number, if it's an edit of its own that still counts.
 fn own(call: &Call, number: i64) -> Result<u64, Refusal> {
     let song = call.dawai.stage().song();
-    let change = u64::try_from(number).ok().and_then(|number| song.change(number));
+    let change = u64::try_from(number)
+        .ok()
+        .and_then(|number| song.change(number));
     let Some(change) = change else {
         return Err(Refusal::new(
             format!("#{number} isn't an edit in this song"),
@@ -109,6 +121,24 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
         ),
         fix,
     )
+}
+
+/// What a refusal lists counts as seen: the agent now knows who changed what.
+fn has_shown(call: &mut Call, refusal: &song::Refusal) {
+    // An agent that never looked has everything to see still.
+    let Some(mut seen) = call.dawai.take_seen(call.by) else {
+        return;
+    };
+    let mut shown = Shown::default();
+    for cause in &refusal.causes {
+        match (cause.id, &cause.field) {
+            (Some(id), Some(field)) => shown.fields.push((id, field.clone())),
+            (Some(id), None) => shown.records.push(id),
+            (None, _) => {}
+        }
+    }
+    seen.has_shown(call.dawai.stage().song(), shown);
+    call.dawai.keep_seen(call.by, seen);
 }
 
 fn because(call: &Call, song: &Song, cause: &Cause) -> String {

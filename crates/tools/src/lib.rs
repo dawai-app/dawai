@@ -28,6 +28,7 @@ mod refusal;
 mod seen;
 #[cfg(test)]
 mod test_song;
+mod undo;
 mod words;
 
 pub use agents::{Agents, Someone};
@@ -51,6 +52,8 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It's called again when its name has changed.
     fn joins(&mut self, who: &Who, name: &str);
+    /// Undoes a change, as the stage does. What it lands is heard like any other.
+    fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
     /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
@@ -93,7 +96,7 @@ impl Call<'_> {
 type Tool = fn(&mut Call) -> Result<String, Refusal>;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 1] = [("look", look::look)];
+const TOOLS: [(&str, Tool); 2] = [("look", look::look), ("undo", undo::undo)];
 
 /// Something to do on the thread that has the song.
 pub type Job = Box<dyn FnOnce(&mut dyn Dawai) + Send>;

@@ -25,6 +25,27 @@
           }
         }
       }
+    },
+    {
+      "name": "undo",
+      "description": "Undo your last edit. Again goes back one more. `change` undoes one of yours by its number. To bring something back, undo the undo, by its number. It's refused, with the reason, if someone has changed the same thing since.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "me"
+        ],
+        "properties": {
+          "me": {
+            "type": "string",
+            "description": "Your name, from your first look"
+          },
+          "change": {
+            "type": "integer",
+            "description": "The number of one of your edits, such as 416"
+          }
+        }
+      }
     }
   ]
 }

@@ -28,6 +28,10 @@ impl Dawai for Pretend {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
+    fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
+        unreachable!("nothing is undone here")
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         None
     }

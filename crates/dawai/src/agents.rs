@@ -2,7 +2,7 @@
 use crate::folder::Folder;
 use crate::{OpenSong, Owner};
 use song::Who;
-use stage::Stage;
+use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{Agents, Door, Key, Playback, Seen, Someone};
@@ -93,6 +93,10 @@ impl tools::Dawai for OpenSong {
 
     /// Nobody has to know yet. The window does, once it's connected (#303).
     fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.undo(number, ask)
+    }
 
     /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {

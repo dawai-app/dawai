@@ -36,6 +36,10 @@ impl Dawai for Stand {
         });
     }
 
+    fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
+        unreachable!("nothing is undone here")
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         None
     }
