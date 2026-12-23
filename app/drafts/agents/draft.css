@@ -1,0 +1,21 @@
+/* Only the page the states are laid out on, and the few pieces the look doesn't have yet. */
+html, body, #root { height: auto; overflow: visible; }
+.board { padding: 24px; width: 1392px; }
+.board > h1 { font-size: 22px; margin-bottom: 4px; }
+.board > h2 { font-size: 16px; margin: 32px 0 12px; }
+.states { display: grid; grid-template-columns: repeat(4, 276px); gap: 28px 64px; align-items: start; }
+.states.two { grid-template-columns: 1fr 1fr; gap: 20px 32px; }
+.state > p { min-height: 58px; margin-bottom: 8px; }
+.states.two .state > p { min-height: 38px; }
+.state > p b { display: block; color: var(--ink); }
+.panel-of { background: var(--ground); border: 1px solid var(--line); padding: 12px 14px; display: grid; gap: 14px; }
+.bar-of { background: var(--ground); border: 1px solid var(--line); padding: 8px 16px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; white-space: nowrap; }
+.bar-of .people { display: flex; align-items: center; gap: 2px; }
+.pop-of { position: static; display: grid; gap: 10px; justify-items: start; width: 276px; max-width: none; margin: 0; }
+.pop-of .copybox { width: 100%; min-width: 0; }
+.steps { display: grid; gap: 8px; padding-bottom: 4px; }
+/* New: a heading for a day, between rows of one list. */
+.day { list-style: none; color: var(--dim); font-size: var(--text-small); padding: 10px 0 2px; }
+.held { display: grid; justify-items: center; padding: 2px 0 6px; }
+.notices { display: grid; gap: 10px; justify-items: start; }
+.pop-of .list { list-style: none; }
