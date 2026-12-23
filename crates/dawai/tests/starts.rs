@@ -8,6 +8,7 @@ use std::fs;
 use std::io::pipe;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -15,6 +16,23 @@ use common::{Dawai, Place, both, refused, until};
 
 fn answers(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
+}
+
+/// Everything in it. Links aren't followed.
+fn all(place: &Place) -> Vec<PathBuf> {
+    let mut all = vec![];
+    let mut to_go = vec![place.at("")];
+    while let Some(folder) = to_go.pop() {
+        for found in fs::read_dir(folder).expect("a folder") {
+            let found = found.expect("it's there");
+            if found.file_type().expect("it's there").is_dir() {
+                to_go.push(found.path());
+            }
+            all.push(found.path());
+        }
+    }
+    all.sort();
+    all
 }
 
 #[test]
@@ -91,7 +109,7 @@ fn the_other_apps_ports_are_refused_before_anything_is_made() {
     for ports in [(8787, 0), (0, 8787), (4173, 0), (0, 4173)] {
         let why = refused(&place, &both(&place.at("data"), ports));
         assert!(why.contains("belongs to another app"), "{why}");
-        assert!(place.all().is_empty());
+        assert!(all(&place).is_empty());
     }
 }
 
@@ -108,7 +126,7 @@ fn the_other_apps_folders_are_refused_however_theyre_written() {
             symlink(at(name), at("link")).expect("a link");
             symlink(format!("../{name}/in"), at("other/near")).expect("a link");
             symlink("link", at("link-to-link")).expect("a link");
-            let before = place.all();
+            let before = all(&place);
             for path in [
                 name.to_string(),
                 format!("{name}/"),
@@ -127,7 +145,7 @@ fn the_other_apps_folders_are_refused_however_theyre_written() {
                 for path in [at(&path), path.into()] {
                     let why = refused(&place, &both(&path, (0, 0)));
                     assert!(why.contains("belongs to another app"), "{path:?}: {why}");
-                    assert_eq!(place.all(), before, "{path:?} made something");
+                    assert_eq!(all(&place), before, "{path:?} made something");
                 }
             }
         }
@@ -143,11 +161,11 @@ fn where_the_other_apps_folder_leads_is_refused_too() {
             fs::create_dir(place.at("disk")).expect("a folder");
         }
         symlink("disk", place.at(".dawai")).expect("a link");
-        let before = place.all();
+        let before = all(&place);
         for path in ["disk", "disk/in/side"] {
             let why = refused(&place, &both(&place.at(path), (0, 0)));
             assert!(why.contains("belongs to another app"), "{path}: {why}");
-            assert_eq!(place.all(), before);
+            assert_eq!(all(&place), before);
         }
     }
 }
@@ -267,5 +285,5 @@ fn as_a_helper_it_takes_no_folder_whatever_else_its_told() {
         .expect("it starts");
     assert_eq!(String::from_utf8_lossy(&helper.stdout), "ready\n");
     assert!(helper.status.success());
-    assert!(place.all().is_empty());
+    assert!(all(&place).is_empty());
 }

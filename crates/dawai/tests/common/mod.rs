@@ -30,23 +30,6 @@ impl Place {
         self.0.join(path)
     }
 
-    /// Everything in it. Links aren't followed.
-    pub fn all(&self) -> Vec<PathBuf> {
-        let mut all = vec![];
-        let mut to_go = vec![self.0.clone()];
-        while let Some(folder) = to_go.pop() {
-            for found in fs::read_dir(folder).expect("a folder") {
-                let found = found.expect("it's there");
-                if found.file_type().expect("it's there").is_dir() {
-                    to_go.push(found.path());
-                }
-                all.push(found.path());
-            }
-        }
-        all.sort();
-        all
-    }
-
     pub fn command(&self, words: &[OsString]) -> Command {
         let mut command = Command::new(DAWAI);
         command
@@ -187,14 +170,5 @@ impl Drop for Dawai {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-    }
-}
-
-/// A process someone else started, by its number. It's killed when this is dropped.
-pub struct Orphan(pub u32);
-
-impl Drop for Orphan {
-    fn drop(&mut self) {
-        send("KILL", self.0);
     }
 }

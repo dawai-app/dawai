@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use common::{DAWAI, Dawai, Orphan, Place, both, refused, send};
+use common::{DAWAI, Dawai, Place, both, refused, send};
 use players::{Ask, Helper, Runner, To};
 
 const LONG: Duration = Duration::from_secs(60);
@@ -75,6 +75,15 @@ fn stand_in(data: &Path) -> ! {
     println!("{RAN}");
     loop {
         std::thread::park();
+    }
+}
+
+/// A process someone else started, by its number. It's killed when this is dropped.
+struct Orphan(u32);
+
+impl Drop for Orphan {
+    fn drop(&mut self) {
+        send("KILL", self.0);
     }
 }
 
