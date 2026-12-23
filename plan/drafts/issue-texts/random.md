@@ -24,7 +24,7 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 
 - About, for `find` and the panel: "Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value."
 - **With nothing connected it's random.** That's the one thing most people want it for, so it needs no other node.
-- **The same song gives the same values,** each time from the same start, played or rendered.
+- **The same song gives the same values,** each time from the same start, played or rendered. With Beat, a beat has its own value, wherever the song is started from and at any sample rate. So bars rendered or heard by themselves are as they are in the whole song.
 - Two of these on one track differ from each other, and so do two notes in a Notes box.
 
 **What `run` does, at every sample, for each voice**
@@ -33,7 +33,10 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
    - **Pace:** `left`, how much of a gap is still to go, in `f64`. Each sample takes off `pace / rate`. At 0 it's time, and the next gap is added to what's left, so nothing is lost. A gap is `1 - u + u * g`, where `u` is `uneven / 100`, and `g` is minus the natural logarithm of a random number above 0 and up to 1, and at most 5. That's how clicks from something broken fall: many short gaps and a few long ones, and on average as many as `pace` says. The first gap begins at the first sample and at a jump.
    - **Note:** only the first sample. Outside a Notes box that's once, and the help says it's for a box.
    - **Hit:** the trigger's `loudest()` is above `threshold`, and it has been under it for 20 ms before this. So one long sound is one hit, and a low note's own wave doesn't count again and again. A trigger that's loud from the first sample is a hit there.
-2. **Take it:** `value.at(i) / 100 + r * random / 100`, kept from -1 to 1, where `r` is `io.random_for(v)`. Ask for `r` each time, also when `random` is at 0, so turning that up doesn't change which numbers come.
+2. **Take it:** `value.at(i) / 100 + r * random / 100`, kept from -1 to 1. Where `r` comes from depends on `when`:
+   - **Beat:** `io.random_at(v, number)`, with the number from step 1. It belongs to that beat, whatever the start.
+   - **Note:** `io.random_at(v, 0)`.
+   - **Pace and Hit:** `io.random_for(v)`, because these count their own time.
 3. **Go there:** at a first sample or a jump, be there at once. Otherwise in a straight line that takes `slide`: the distance divided by `rate.samples(slide)`, that many times, and then exactly there. A new value on the way starts a new line from where it is.
 4. `io.controls[i] = now * depth / 100`.
 
@@ -47,7 +50,7 @@ Changing `when` while it plays takes nothing by itself. Keep all four counts goi
 - **Hit:** one long tone at 60 Hz on its trigger is one hit. Two short ones 100 ms apart are two, each at the sample where it passes `threshold`.
 - **Note:** a note keeps one value for as long as it lasts, and two notes have different ones.
 - **Random:** over 1,000 values, the average is within 0.06 of 0, some are over 0.9 and some under -0.9, and no two that follow each other are the same.
-- Playing it twice gives the same. Starting the song from another beat gives the values that belong to those beats, with `when` at Beat.
+- Playing it twice gives the same. With `when` at Beat, starting the song from another beat gives the values that belong to those beats. Start it in the middle of a block of 32 too.
 - `slide` at 100 ms: halfway after 50, and exactly there after 100.
 - Turning `every` from 4 to 0.5 while it plays takes no more than one new value before the next beat that's due.
 - After a minute it still falls on the beat's own sample.
@@ -58,7 +61,7 @@ The long ones, a minute or 1,000 values, go in longer twins as checks/AGENTS.md 
 - One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own. `left` counts seconds, as free_lfo.rs does, and never beats.
 - **A moving tempo doesn't make it slip:** with Beat it goes by the beat it's told, never by counting samples. It never looks back in time, so it doesn't need #430.
-- Nothing random but `io.random_for`, or the same song would sound different each time.
+- Nothing random but `io.random_at` and `io.random_for`, or the same song would sound different each time.
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change, and nor can the names of the choices or their order. List them all in the pull request, as #264 did.
 
 **Checks that prove it**
@@ -79,11 +82,12 @@ Put the program and the WAV on a branch of their own, `sounds/random`, which is 
 **Known, and not to solve here**
 - On a track, Note takes only one value. For a new one with each note there, connect the Notes box to its trigger and use Hit.
 - With `slide` at 0.1 it jumps, which can click on something that sets a loudness. A few ms don't.
-- With Pace, starting the song in the middle gives other values than playing up to there, as with everything that counts its own time.
+- With Pace and Hit, starting the song in the middle gives other values than playing up to there, as with everything that counts its own time.
+- With Beat and a long `slide`, a song started in the middle is at its value at once, where the whole song may still be on its way there. From the next beat on they come together again.
 
 **If the kit is missing something,** don't work around it. Tell the instruments lead, who takes it to the core.
 
-**Needs:** the shared rules that try a node in use (#496): with each of its choices, and with something on its trigger. A setting that needs a choice has to name it in its help, as these do. Without it this node fails them. **Builder:** sonnet. **Reviewer:** opus.
+**Needs:** #496, for two things. It brings `io.random_at` to the kit. And its shared rules try a node in use: with each of its choices, and with something on its trigger. A setting that needs a choice has to name it in its help, as these do. Without it this node fails them. **Builder:** sonnet. **Reviewer:** opus.
 
 Checked against main at 38c1feb, by reading. Nothing was run. plan/node-files.md wins where they differ.
 

@@ -6,7 +6,7 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 | Setting | Unit and range | Starts at | Help |
 |---|---|---|---|
 | `shape` | Choice: Soft, Hard, Fold, Crush | Soft | How it bends the sound |
-| `amount` | Db, 0 to 36 | 12 | How hard the sound is pushed into it |
+| `amount` | Db, 0 to 36, `fast` | 12 | How hard the sound is pushed into it |
 | `tone` | Hz, 200 to 20000 | 20000 | Takes the highs off afterwards. At the top it does nothing |
 | `mix` | Percent, 0 to 100 | 100 | How much of the bent sound is heard, against the sound as it came |
 | `level` | Level, -60 to 6 | -6 | How loud it is afterwards |
@@ -20,6 +20,7 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 - With `mix` at 0 and `level` at 0 dB, the sound comes out as it came in. (It may lose up to half a dB at 10,000 Hz.) Halfway, nothing cancels: the sound as it came is held back by as many samples as the clipping is late.
 - Crush sounds the same at 48,000 and 96,000 samples a second, so it goes by time and not by samples.
 - Turning any setting while it plays doesn't click.
+- Another sound and an envelope can move `amount` at every sample. The pull request says what that costs to run.
 
 **Must stay true**
 - One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
@@ -34,6 +35,8 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 **If the kit is missing something,** don't work around it. Tell the instruments lead, who takes it to the core.
 
 **Something to listen to:** the short tune `hear` plays through every effect, dry (`mix=0 level=0`) and with each shape at 12 and 24 dB. It writes over its file each time, so copy each one away.
+
+**Known, and not to solve here:** a sound that doesn't swing evenly around zero goes into Drive as it is, and gives other overtones. That's a real effect, so nothing is taken out before it, and what comes out can lean to one side too. A Filter that lets the highs through, with its cutoff at 20 Hz, takes that out. dawai doesn't do it by itself (the chief architect, on #491). When this is in main, player-1 measures one such sound through it. If that shows something bad, a cut goes in here, after the bending.
 
 **Needs:** #399, the clipping.
 

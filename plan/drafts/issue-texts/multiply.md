@@ -87,6 +87,7 @@ If any other test fails because of this, look at what it guards first. If it onl
 **Known, and not to solve here**
 - Two sounds multiplied are quieter than either: two at -6 dB give -12. That's right. A cable can move `amount` by up to 200 % to make up for some.
 - Only the middle of a stereo sound's two sides moves a setting. The engine does that everywhere.
+- When both sounds have the same pitch, what comes out no longer swings evenly around zero: a sine times itself averages half its peak. The same happens, less so, when a sound moves a loudness or a cutoff. A Filter that lets the highs through, with its cutoff at 20 Hz, takes that out. dawai doesn't do it by itself (the chief architect, on #491).
 - Two very bright sounds multiplied give pitches too high for the sample rate, which come back as wrong ones. A ring modulator is rough anyway.
 - Loudness moved in dB never goes through zero, so moving Level isn't ring modulation. That's why Multiply is a node of its own.
 
@@ -97,4 +98,3 @@ If any other test fails because of this, look at what it guards first. If it onl
 Checked against main at 38c1feb, by reading. Nothing was run. plan/node-files.md wins where they differ.
 
 Part of #2.
-
