@@ -133,8 +133,35 @@ try:
     blocks = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
     if not blocks:
         wrong.append("the instructions have no examples")
+    # First song has a track called Pad already, so there the new one gets another name.
+    pad = "soft pad" if track == "metal" else "pad"
     for block in blocks:
-        call("EXAMPLE: " + block["say"], "edit", ours(block) | {"me": one, "say": block["say"]})
+        if "steps" not in block:  # Only a step, which needs a track and notes to be heard.
+            hat = block | {"to": "kit"}
+            notes = "\n".join(f"1|{beat}.5 F#2 .25" for beat in (1, 2, 3, 4))
+            edit("EXAMPLE, one step: a " + block["name"], {"add": "track", "name": "Kit"}, hat, {"add": "clip", "to": "kit", "name": "Hats", "at": "17|1", "loop": "1 bar", "for": "8 bars", "notes": notes}, has=("Added the track Kit", "a Notes box"))
+        elif '"track"' in (written := json.dumps(block)) or '"pad/' in written:
+            for a, b in {'"Pad"': pad.capitalize(), '"pad"': pad}.items():
+                written = written.replace(a, json.dumps(b))
+            call("EXAMPLE: " + block["say"], "edit", json.loads(written.replace('"pad/', f'"{pad}/')) | {"me": one})
+        else:
+            call("EXAMPLE: " + block["say"], "edit", ours(block) | {"me": one, "say": block["say"]})
+
+    # What the text says about sounds, drums and movement, on the tracks the examples made.
+    if "You can add tracks" in hello["result"]["instructions"] and "## A new sound" in text:
+        call("The pad, as it is now", "look", {"me": one, "at": [pad]})
+        edit("until The end and Mono, for a long kick in a box of its own", {"add": "node", "is": "notes", "name": "Boom", "to": "kit", "set": {"lowest": "C2", "highest": "C2", "until": "The end", "play": "Mono"}, "inside": [{"is": "kick", "set": {"tail": "2 s"}}]}, has=("a Notes box",))
+        edit("A compressor on another track, with a drum's box as its trigger", {"add": "node", "is": "compressor", "to": pad}, {"connect": "kit/boom", "to": f"{pad}/compressor.trigger"})
+        edit("A track of its own for a shared effect, and the send, in one edit", {"add": "track", "name": "Space"}, {"add": "node", "is": "filter", "to": "space"}, {"connect": pad, "to": "space", "by": "-12 dB"})
+        edit("REFUSAL: a new track that nothing sounds on", {"add": "track", "name": "Empty"}, refused=True)
+        edit("noise outside a Notes box sounds all the time, and the reply says so", {"add": "node", "is": "noise", "to": "kit"}, has=("all the time",))
+        edit("remove takes the wrong part out again", {"remove": "kit/noise"})
+        call("The kit, as it is now", "look", {"me": one, "at": ["kit"]})
+        if "find" in tools:
+            call("find lists every node", "find", {"for": []}, has=("kick", "lfo", "noise"))
+            call("find with kick says how to let it ring", "find", {"for": ["kick"]}, has=("The end",))
+        else:
+            wrong.append("there's no find in this dawai, and the text tells agents to use it")
     call("The bass and the new clip, as they are now", "look", {"me": one, "at": ["bass@1", clip]})
 
     edit("also: adds to a clip", {"notes": clip, "also": "2|1 Bb4 .5 v70"})
