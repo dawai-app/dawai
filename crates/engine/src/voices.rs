@@ -235,6 +235,18 @@ impl Voices {
         }
     }
 
+    /// A note begins in the box that has taken this one's place. If only one can sound at once, it ends all of these.
+    pub fn make_way(&mut self, begins: &Begins, rules: &Rules) {
+        let key = begins.note.key as f32;
+        if rules.play == Play::Poly || key < rules.lowest || key > rules.highest {
+            return;
+        }
+        let at = self.now + begins.sample as i64;
+        for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
+            voice.fade_from(at);
+        }
+    }
+
     fn begin(&mut self, begins: &Begins, rules: &Rules, beat: f64) {
         let starts = self.now + begins.sample as i64;
         let key = begins.note.key as f32;

@@ -13,6 +13,8 @@ pub(crate) type Groups = [u8; 128];
 
 /// What the others on its track need to know of a box with choke groups.
 pub(crate) struct Chokes {
+    /// Which of the nodes the box is, in the order they run.
+    pub of: usize,
     pub track: usize,
     pub groups: Groups,
     /// Which notes it plays, now.
@@ -27,6 +29,13 @@ impl Chokes {
     pub fn next(&mut self, places: &[Place], time: &TimeMap, rate: SampleRate, outs: &[Out]) {
         self.lowest.next(places, time, rate.0 as f64, outs);
         self.highest.next(places, time, rate.0 as f64, outs);
+    }
+
+    /// Someone turns a knob of the box.
+    pub fn hold(&mut self, setting: &str, x: f32) {
+        let own = [&mut self.lowest, &mut self.highest].into_iter();
+        let own = own.filter(|moving| moving.of.id == setting);
+        own.for_each(|moving| moving.hold(x));
     }
 
     /// Which group a note of this key chokes, as a bit. A note that this box doesn't play chokes nothing.

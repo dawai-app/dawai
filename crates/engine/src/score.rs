@@ -120,6 +120,8 @@ pub(crate) struct Begins {
     pub sample: usize,
     /// The sample it's let go on, counted from the start of the block.
     pub ends: i64,
+    /// It's a note of the plan that plays now, not of the one before.
+    pub new: bool,
     /// The running tick it's written to begin on. With its key, that says which note it is.
     pub written: Ticks,
     /// How many beats of it have gone by already, when the song starts partway through it.
@@ -289,6 +291,7 @@ impl Played {
             note: self.note,
             sample: s.sample_of(self.from, time, rate),
             ends: s.sample_past(self.ends, time, rate),
+            new: s.new,
             written: Ticks(self.written.0 + s.running),
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
             since: time.seconds(self.from).0 - time.seconds(self.written).0,

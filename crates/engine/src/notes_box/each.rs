@@ -28,7 +28,21 @@ impl Shared {
         Shared {
             moving,
             movers,
+            jumps: false,
             every: every.then(|| Box::new([Wide::ZERO; BLOCK])),
+        }
+    }
+
+    /// Another plan takes over, in which it's like `next`, as [`Moving::go_on_as`] has it.
+    pub fn go_on_as(&mut self, next: &mut Shared) {
+        self.moving.go_on_as(&mut next.moving);
+        std::mem::swap(&mut self.every, &mut next.every);
+        for (mover, next) in self.movers.iter_mut().zip(&next.movers) {
+            if mover.amount != next.amount {
+                mover.amount = next.amount;
+                self.moving.jumps();
+                self.jumps = true;
+            }
         }
     }
 
@@ -89,10 +103,15 @@ impl Each {
             now += inside[m.from].end(m.wait) * m.amount;
         }
         // A slow control is taken to have been where it is when the note began.
-        let was = starts.pick(now, self.by);
+        let was = if shared.jumps { Which::ALL } else { starts }.pick(now, self.by);
         self.by = now;
         if let Some(sample) = went.turned {
-            let to = of.moved(Wide::all(went.set.0), was + went.by.0);
+            let outside = went.every.as_ref().map_or(went.by.0, |every| every[0]);
+            let mut by = was + outside;
+            for m in shared.movers.iter().filter(|m| m.fast) {
+                by += inside[m.from].at(m.wait, 0) * m.amount;
+            }
+            let to = of.moved(Wide::all(went.set.0), by);
             self.slide.turn(Which::ALL, sample, to);
         }
         if starts.any() {

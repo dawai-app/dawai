@@ -8,7 +8,7 @@ use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
-use crate::voices::{Rules, Voices};
+use crate::voices::{Rules, SPARE, Voices};
 use crate::wiring::Comes;
 use chokes::{Chokes, Groups};
 use eight::{Eight, Group, Leave};
@@ -31,7 +31,7 @@ pub(crate) const V: usize = 8;
 const FADE_MS: f32 = 5.0;
 
 /// How many of a block's ticks can choke with all of their notes together.
-const TICKS: usize = 1_024;
+pub(crate) const TICKS: usize = 1_024;
 
 pub(crate) struct NotesBox {
     /// Where the luck of its notes comes from.
@@ -55,6 +55,8 @@ pub(crate) struct NotesBox {
     /// The choke group of each of its keys, and which of the boxes with such groups are on its track.
     keys: Groups,
     beside: Vec<usize>,
+    /// It isn't in the plan any more, or has another patch there. New notes only end the ones it has.
+    leaves: bool,
     /// The ticks of the block's notes that choke others, in order, and which groups they choke.
     ticks: Vec<(Ticks, u32)>,
 }
@@ -74,6 +76,9 @@ pub(crate) struct Parts {
     pub most: usize,
     pub keys: Groups,
     pub beside: Vec<usize>,
+    pub ticks: Vec<(Ticks, u32)>,
+    /// It isn't in the plan any more.
+    pub rings: bool,
 }
 
 /// The place of each setting in the box's description.
@@ -116,6 +121,8 @@ pub(crate) struct Shared {
     pub moving: Moving,
     /// The cables from nodes in the box.
     pub movers: Vec<Mover>,
+    /// One of those moves it by another amount than in the last block.
+    jumps: bool,
     every: Option<Box<[Wide<V>; BLOCK]>>,
 }
 
@@ -150,7 +157,8 @@ impl NotesBox {
             leaving: parts.leaves.into_iter().map(Leaving::new).collect(),
             inside: parts.inside,
             keys: parts.keys,
-            ticks: Vec::with_capacity(if parts.beside.is_empty() { 0 } else { TICKS }),
+            ticks: parts.ticks,
+            leaves: parts.rings,
             beside: parts.beside,
         })
     }
@@ -214,7 +222,63 @@ impl NotesBox {
                 leaving.give(&group.outs, v, &self.voices.all[newest], out);
             }
         }
+        for setting in self.inside.iter_mut().flat_map(|node| &mut node.settings) {
+            setting.jumps = false;
+        }
         self.finish(self.own.rules(settings, around.rate).to_the_end);
+    }
+
+    /// Another plan takes over, in which it has the same patch and all else is as in `parts`. Those get what isn't needed any
+    /// more. What sets its settings changes later, with [`NotesBox::turn`].
+    pub fn go_on_as(&mut self, parts: &mut Parts, tempo: bool) {
+        self.place = parts.place;
+        self.leaves = parts.rings;
+        self.keys = parts.keys;
+        std::mem::swap(&mut self.beside, &mut parts.beside);
+        std::mem::swap(&mut self.ticks, &mut parts.ticks);
+        for (node, next) in self.inside.iter_mut().zip(&mut parts.inside) {
+            node.place = next.place;
+            // Only what comes from outside. The rest is the patch, which is the same.
+            std::mem::swap(&mut node.sounds[0], &mut next.sounds[0]);
+            std::mem::swap(&mut node.triggers[0], &mut next.triggers[0]);
+            for (setting, next) in node.settings.iter_mut().zip(&mut next.settings) {
+                setting.go_on_as(next);
+                if tempo {
+                    setting.moving.look_again();
+                }
+            }
+        }
+    }
+
+    /// The settings and lists of the nodes in it are as in `parts` from the next block on, for those that `turns` picks by
+    /// which of the places they run in.
+    pub fn turn(&mut self, parts: &mut Parts, turns: impl Fn(usize) -> bool) {
+        for (node, next) in self.inside.iter_mut().zip(&mut parts.inside) {
+            if !turns(node.place) {
+                continue;
+            }
+            for (setting, next) in node.settings.iter_mut().zip(&mut next.settings) {
+                setting.moving.turn(&mut next.moving);
+            }
+            std::mem::swap(&mut node.list, &mut next.list);
+        }
+    }
+
+    /// The nodes in it begin in a song that's playing already.
+    pub fn begin_afresh(&mut self) {
+        let settings = self.inside.iter_mut().flat_map(|node| &mut node.settings);
+        settings.for_each(|setting| setting.moving.begin_afresh());
+    }
+
+    /// One setting of one of the nodes in it.
+    pub fn setting(&mut self, node: usize, setting: usize) -> Option<&mut Moving> {
+        let setting = self.inside.get_mut(node)?.settings.get_mut(setting)?;
+        Some(&mut setting.moving)
+    }
+
+    /// No voice plays any more.
+    pub fn is_silent(&self) -> bool {
+        !self.voices.all.iter().any(|v| v.on) && self.rest.iter().all(|x| *x == [0.0; 2])
     }
 
     fn find_notes(&mut self, settings: &[Moving], scores: Scores, place: &Place, around: &Around) {
@@ -224,7 +288,10 @@ impl NotesBox {
             self.voices.all.iter_mut().for_each(|v| v.began += by);
         }
         self.beat = place.beat + place.each * BLOCK as f64;
-        let rules = self.own.rules(settings, around.rate);
+        let mut rules = self.own.rules(settings, around.rate);
+        // A knob can ask for more than there's room for, until the plan with more room comes.
+        rules.voices = rules.voices.min(self.voices.all.len() - SPARE);
+        let leaves = self.leaves;
         let (voices, song) = (&mut self.voices, (place.beat, place.each));
         let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
@@ -260,7 +327,11 @@ impl NotesBox {
                     turned.ends(scores.now, key, written, time, rate)
                 });
             }
-            voices.take(event, &rules, song);
+            match &event {
+                // Another box plays it. In Mono and Legato it ends what sounds here.
+                Event::Begins(begins) if leaves && begins.new => voices.make_way(begins, &rules),
+                _ => voices.take(event, &rules, song),
+            }
         });
         self.voices.slide(&rules);
     }

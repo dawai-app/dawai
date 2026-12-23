@@ -45,6 +45,11 @@ impl Gate {
         }
     }
 
+    /// It takes the place of another one, and goes on from where that has got to.
+    pub fn go_on_from(&mut self, was: &Gate) {
+        (self.from, self.to) = (was.from, was.to);
+    }
+
     /// It has got to where it was going, and stays there.
     pub fn is_there(&self) -> bool {
         self.to == self.goal
@@ -96,6 +101,8 @@ pub(crate) struct Fade {
     pub gate: Gate,
     /// What came by it last, where nothing gives it any more. It fades from that.
     pub tail: Option<Stereo<1>>,
+    /// The other thread knows that it's over.
+    pub told: bool,
 }
 
 /// Everything that can shut a cable in this block.

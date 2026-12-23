@@ -4,9 +4,11 @@ use crate::gate::{Fade, Gate};
 use crate::joined::{Described, Joined, Known};
 use crate::newest::Newest;
 use crate::notes_box::chokes::{Chokes, groups, range};
-use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared};
+use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared, TICKS};
 use crate::out::Out;
-use crate::plan::{Cable, CableId, Entry, EntryValue, Goes, Node, NodeId, Plan, Set};
+use crate::plan::{
+    Cable, CableId, CurvePattern, Entry, EntryValue, Goes, Node, NodeId, Plan, Point, Set,
+};
 use crate::round::Round;
 use crate::score::Score;
 use crate::settings::{Mover, Moving};
@@ -16,6 +18,7 @@ use kit::describe::{Gives, Input, Runs, Setting, Unit};
 use kit::engine::{Runner, mix};
 use kit::{BLOCK, SampleRate, Stereo};
 use std::collections::HashMap;
+use std::sync::Arc;
 use time::TimeMap;
 
 /// A plan that can be played at once. Make it away from the audio thread: this is where all the work is.
@@ -74,6 +77,8 @@ pub(crate) struct Playing {
     pub newest: Option<Newest>,
     /// Where its random numbers come from.
     pub seed: u32,
+    /// Its next block is its first.
+    pub first: bool,
 }
 
 pub(crate) enum Does {
@@ -81,6 +86,21 @@ pub(crate) enum Does {
     Holds(Box<NotesBox>),
     /// It's playing already, and has all it needs. For a box, where everything in it is from now on.
     GoesOn(Option<Box<Parts>>),
+}
+
+impl Playing {
+    /// One of its settings, or of a node in it.
+    pub fn setting(&mut self, inside: Option<usize>, setting: usize) -> Option<&mut Moving> {
+        match (inside, &mut self.does) {
+            (None, _) => self.settings.get_mut(setting),
+            (Some(node), Does::Holds(holds)) => holds.setting(node, setting),
+            (Some(node), Does::GoesOn(Some(parts))) => {
+                let shared = parts.inside.get_mut(node)?.settings.get_mut(setting)?;
+                Some(&mut shared.moving)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Ready {
@@ -155,6 +175,7 @@ impl Ready {
                 serial: fade.serial,
                 gate: way(samples),
                 tail: cut.map(|_| Stereo::SILENCE),
+                told: false,
             });
             if let Some((from, wait)) = cut
                 && let Some(from) = joined.was[from]
@@ -162,6 +183,12 @@ impl Ready {
                 tails.push((i, before.each[from].at, wait));
             }
         }
+        // What set each of them in the plan before.
+        let sets = (0..count).map(|at| {
+            let was = joined.was[at]?;
+            Some(before.nodes.all[was].set.clone())
+        });
+        let sets = sets.collect();
         let Joined {
             nodes, mut each, ..
         } = joined;
@@ -172,6 +199,7 @@ impl Ready {
             known: each.clone(),
             latenesses,
             wiring,
+            sets,
             rate: samples,
             outs: Vec::with_capacity(count),
             most: [0; 3],
@@ -224,6 +252,8 @@ struct Make {
     /// Which of those that play now each goes on from.
     was: Vec<Option<usize>>,
     known: Vec<Known>,
+    /// What set each of those.
+    sets: Vec<Option<Vec<(&'static str, Set)>>>,
     latenesses: Vec<usize>,
     wiring: Wiring,
     rate: SampleRate,
@@ -250,6 +280,7 @@ impl Make {
             let settings = settings.map(|(moving, _)| moving).collect();
             if let Some((lowest, highest)) = range(&Own::new(node.is)?, settings) {
                 all.push(Chokes {
+                    of: self.wiring.order.iter().position(|&i| i == at).unwrap_or(0),
                     track: self.tracks[at],
                     groups,
                     lowest,
@@ -311,7 +342,8 @@ impl Make {
         let out = self.outs.len();
         self.out(&node, at);
         let wires = &self.wiring.wires[at];
-        let settings = settings(&node, wires, self.rate)?;
+        let mut settings = settings(&node, wires, self.rate)?;
+        compare(&mut settings, &node, &self.sets[at]);
         let settings: Vec<_> = settings.into_iter().map(|(moving, _)| moving).collect();
         let [sounds, triggers] = [Goes::Sound, Goes::Trigger].map(|into| comes(wires, into, false));
         let (place, seed) = (self.place(at), seed(node.id));
@@ -320,6 +352,12 @@ impl Make {
         let does = if node.is.holds_nodes {
             let most = settings[Own::new(node.is)?.voices].most();
             let keys = groups(&node)?;
+            let on_track = |i: &usize| self.chokes[*i].track == self.tracks[at];
+            // Nothing can choke its voices when none of its own keys has a group.
+            let any = keys.iter().any(|group| *group > 0);
+            let beside: Vec<_> = (0..self.chokes.len())
+                .filter(|i| any && on_track(i))
+                .collect();
             let parts = Parts {
                 is: node.is,
                 seed,
@@ -330,14 +368,9 @@ impl Make {
                 leaves: vec![],
                 most: most.round() as usize,
                 keys,
-                beside: {
-                    let on_track = |i: &usize| self.chokes[*i].track == self.tracks[at];
-                    // Nothing can choke its voices when none of its own keys has a group.
-                    let any = keys.iter().any(|group| *group > 0);
-                    (0..self.chokes.len())
-                        .filter(|i| any && on_track(i))
-                        .collect()
-                },
+                ticks: Vec::with_capacity(if beside.is_empty() { 0 } else { TICKS }),
+                beside,
+                rings: self.known[at].leaves,
             };
             // As many as there's room for: a box is made in groups of voices.
             self.known[at].room = self.known[at].room.max(room_for(parts.most) as f32);
@@ -369,6 +402,7 @@ impl Make {
             list: node.list,
             newest,
             seed,
+            first: true,
         })
     }
 
@@ -382,7 +416,9 @@ impl Make {
                 self.out(&node, inside);
             }
             let wires = &self.wiring.wires[inside];
-            let shared = settings(&node, wires, self.rate)?.into_iter();
+            let mut shared = settings(&node, wires, self.rate)?;
+            compare(&mut shared, &node, &self.sets[inside]);
+            let shared = shared.into_iter();
             parts.inside.push(Inside {
                 is: node.is,
                 id: node.id,
@@ -512,6 +548,7 @@ fn settings(
             };
             (id == setting.id && wire.inside == inside).then_some(Mover {
                 from: wire.comes.from,
+                source: wire.source,
                 wait: wire.comes.wait,
                 amount: setting.amount(amount)?,
                 fast: setting.fast && wire.every,
@@ -524,6 +561,44 @@ fn settings(
         (moving, movers(setting, true))
     });
     Ok(settings.collect())
+}
+
+/// Notes which settings are set as they were in the plan before. `was` is what set them there.
+fn compare(
+    settings: &mut [(Moving, Vec<Mover>)],
+    node: &Node,
+    was: &Option<Vec<(&'static str, Set)>>,
+) {
+    let Some(was) = was else {
+        return;
+    };
+    for (moving, _) in settings {
+        let start = Set::Still(moving.of.start);
+        let find = |all: &[(&str, Set)]| {
+            let set = all.iter().rfind(|(id, _)| *id == moving.of.id);
+            set.map_or(start.clone(), |(_, set)| set.clone())
+        };
+        if same_set(&find(was), &find(&node.set)) {
+            moving.stays();
+        }
+    }
+}
+
+fn same_set(was: &Set, now: &Set) -> bool {
+    match (was, now) {
+        (Set::Still(was), Set::Still(now)) => was == now,
+        (Set::Curve(was), Set::Curve(now)) => {
+            let place = |p: &CurvePattern| (p.from, p.to, p.round, p.into);
+            let same = |a: &Arc<[Point]>, b: &Arc<[Point]>| Arc::ptr_eq(a, b) || a == b;
+            let mut patterns = was.patterns.iter().zip(&now.patterns);
+            same(&was.points, &now.points)
+                && was.patterns.len() == now.patterns.len()
+                && patterns.all(|(a, b)| place(a) == place(b) && same(&a.points, &b.points))
+        }
+        (Set::Sample(Some(was)), Set::Sample(Some(now))) => Arc::ptr_eq(was, now),
+        (Set::Sample(None), Set::Sample(None)) => true,
+        _ => false,
+    }
 }
 
 /// Only a Notes box holds nodes, and only nodes that can run once for each note.

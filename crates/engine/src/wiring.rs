@@ -3,7 +3,7 @@
 use crate::gate::Gate;
 use crate::joined::{Described, Fades, Joined, Line};
 use crate::order::{Knot, lateness, order};
-use crate::plan::{Cable, CableId, Goes, Node};
+use crate::plan::{Cable, CableId, Goes, Node, NodeId};
 use crate::ready::name;
 use kit::describe::Gives;
 use kit::{BLOCK, SampleRate};
@@ -37,6 +37,8 @@ pub(crate) struct Wire {
     pub inside: bool,
     /// It gives something for every sample.
     pub every: bool,
+    /// Where it comes from. The same node has the same in the next plan.
+    pub source: (u64, NodeId),
 }
 
 /// All of the lists that say nothing else are by a node's place in [`Nodes`].
@@ -166,7 +168,7 @@ impl Wiring {
             wiring.late[i] = joined.was[i].map_or(0, |was| before.late[was]);
         }
         wiring.order_all(nodes, &mut before.serial)?;
-        wiring.connect(nodes, rate);
+        wiring.connect(joined, rate);
         Ok(wiring)
     }
 
@@ -315,7 +317,8 @@ impl Wiring {
         Ok(())
     }
 
-    fn connect(&mut self, nodes: &Nodes, rate: SampleRate) {
+    fn connect(&mut self, joined: &Joined, rate: SampleRate) {
+        let nodes = &joined.nodes;
         let lines = std::mem::take(&mut self.lines);
         self.gates = gates(&lines, rate);
         for line in &lines {
@@ -373,6 +376,7 @@ impl Wiring {
                 into: line.into,
                 inside,
                 every: nodes.all[from].is.gives != Gives::Control,
+                source: (joined.each[from].serial, nodes.all[from].id),
             });
         }
         self.lines = lines;

@@ -127,6 +127,28 @@ struct Pass {
 }
 
 impl Place {
+    /// For room that's filled later.
+    pub const NOWHERE: Place = Place {
+        starts: None,
+        stands: false,
+        jumped: false,
+        beat: 0.0,
+        each: 0.0,
+        sample: 0,
+        turns: None,
+        stretches: [Stretch {
+            first: 0,
+            end: 0,
+            sample: 0,
+            ticks: (Ticks(0), Ticks(0)),
+            last: 0.0,
+            jumped_from: None,
+            running: 0,
+            new: false,
+        }; 3],
+        count: 0,
+    };
+
     /// In order. There are none before the song starts.
     pub fn stretches(&self) -> &[Stretch] {
         &self.stretches[..self.count]

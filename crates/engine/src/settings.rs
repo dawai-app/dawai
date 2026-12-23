@@ -2,7 +2,7 @@
 use crate::curve::{marks, value, value_from, value_until};
 use crate::out::Out;
 use crate::place::{Both, Place, Turns};
-use crate::plan::{Curve, Set};
+use crate::plan::{Curve, NodeId, Set};
 use kit::describe::Setting;
 use kit::engine::{Given, Slide};
 use kit::{BLOCK, SampleRate, Which, Wide};
@@ -13,6 +13,8 @@ use time::{Ticks, TimeMap};
 pub(crate) struct Mover {
     /// Which node, in the order they run.
     pub from: usize,
+    /// The same node has the same in the next plan.
+    pub source: (u64, NodeId),
     pub wait: usize,
     /// Along the setting's scale.
     pub amount: f32,
@@ -31,13 +33,6 @@ pub(crate) fn blocks_ahead(rate: SampleRate) -> usize {
     with_soft_ends(rate) / BLOCK + 1
 }
 
-/// Room for what a setting gets at every sample, and for how far its cables move it there.
-#[derive(Default)]
-pub(crate) struct Every(
-    pub Option<Box<[Wide<1>; BLOCK]>>,
-    pub Option<Box<[f32; BLOCK]>>,
-);
-
 /// One setting of one node.
 pub(crate) struct Moving {
     pub of: &'static Setting,
@@ -46,6 +41,8 @@ pub(crate) struct Moving {
     held: Option<f32>,
     /// Its node is new in a song that's playing already, so in the next block it begins at its value.
     fresh: bool,
+    /// In a plan that's about to take over: it's set as in the one before.
+    same: bool,
     movers: Vec<Mover>,
     /// What changed since the last block, and for how many blocks it still slides because of that.
     changed: Changed,
@@ -130,6 +127,7 @@ impl Moving {
             set,
             held: None,
             fresh: false,
+            same: false,
             movers,
             changed: Changed::default(),
             settles: 0,
@@ -164,26 +162,40 @@ impl Moving {
         self.fresh = true;
     }
 
-    /// Another plan sets it like this, from the moment on that the next block holds. What set it before is handed back.
-    pub fn turn(&mut self, set: &mut Set) {
-        std::mem::swap(&mut self.set, set);
-        self.held = None;
+    /// Another plan takes over, in which it's like `next`. From this block on it's moved by the cables there. What sets it
+    /// changes later, with [`Moving::turn`]. `next` gets what isn't needed any more.
+    pub fn go_on_as(&mut self, next: &mut Moving) {
+        self.changed.movers |= !same_movers(&self.movers, &next.movers);
+        std::mem::swap(&mut self.movers, &mut next.movers);
+        // Room for what it gets at every sample, if a fast cable moves it now.
+        std::mem::swap(&mut self.every, &mut next.every);
+        std::mem::swap(&mut self.went.every, &mut next.went.every);
+    }
+
+    /// From the moment on that the next block holds, it's set as `next` is.
+    pub fn turn(&mut self, next: &mut Moving) {
+        if next.same && self.held == next.held {
+            return;
+        }
+        std::mem::swap(&mut self.set, &mut next.set);
+        self.held = next.held;
         self.changed.set = Some(By::Plan);
+    }
+
+    /// What sets it is the same as in the plan before.
+    pub fn stays(&mut self) {
+        self.same = true;
+    }
+
+    /// What moves it, from elsewhere in the box, changes by a jump in the next block.
+    pub fn jumps(&mut self) {
+        self.changed.movers = true;
     }
 
     /// Someone turns the knob to this, from the next block on.
     pub fn hold(&mut self, x: f32) {
         self.held = Some(x);
         self.changed.set = Some(By::Hand);
-    }
-
-    /// Other cables move it from the next block on. Those before are handed back. `every` is room for what it gets at every
-    /// sample, if one of them is fast.
-    pub fn move_by(&mut self, movers: &mut Vec<Mover>, every: &mut Every) {
-        std::mem::swap(&mut self.movers, movers);
-        std::mem::swap(&mut self.every, &mut every.0);
-        std::mem::swap(&mut self.went.every, &mut every.1);
-        self.changed.movers = true;
     }
 
     /// The song gets to what's ahead at another time than before.
@@ -250,7 +262,7 @@ impl Moving {
             self.whole.1 = self.was.0;
             self.slide.begin(Which::ALL, self.moved(self.was.0, by));
         } else if changed.set.is_some() || changed.movers {
-            self.jump(&changed, place, by);
+            self.jump(&changed, place, by, outs);
         }
         // Without a jump, a switch has what it had. With one, it changes on that sample.
         let turns = self.went.turned.filter(|_| changed.set.is_some());
@@ -294,7 +306,7 @@ impl Moving {
     }
 
     /// Something else sets it or moves it than in the last block.
-    fn jump(&mut self, changed: &Changed, place: &Place, by: f32) {
+    fn jump(&mut self, changed: &Changed, place: &Place, by: f32, outs: &[Out]) {
         let turns = match (changed.set, place.turns) {
             (Some(By::Plan), Some(turns)) => turns,
             _ => Turns {
@@ -308,7 +320,12 @@ impl Moving {
         if changed.movers {
             self.was.1 = by;
         }
-        let to = self.moved(self.was.0, self.was.1);
+        // The node gets what fast cables add as well, so that has to be in here too.
+        let fast = self.movers.iter().filter(|m| m.fast);
+        let fast: f32 = fast
+            .map(|m| m.amount * outs[m.from].at(m.wait, 0).0[0])
+            .sum();
+        let to = self.moved(self.was.0, self.was.1 + fast);
         self.slide.turn(Which::ALL, turns.sample, to);
         self.went.turned = Some(turns.sample);
         // And one block more, so that it ends where it began.
@@ -489,8 +506,16 @@ pub(crate) fn most(of: &Setting, set: &Set, moved: bool) -> f32 {
     }
 }
 
+/// Two lists of cables that move a setting alike. How long they wait counts, because what comes then is another moment.
+fn same_movers(was: &[Mover], now: &[Mover]) -> bool {
+    let key = |m: &Mover| (m.source, m.wait, m.amount, m.fast);
+    was.len() == now.len() && was.iter().zip(now).all(|(a, b)| key(a) == key(b))
+}
+
+/// Where the song is as the block begins, also while it stands still.
 fn first_tick(place: &Place) -> Ticks {
-    place.stretches().first().map_or(Ticks(0), |s| s.ticks.0)
+    let stands = || Ticks((place.beat * time::TICKS_PER_QUARTER as f64).round() as i64);
+    place.stretches().first().map_or_else(stands, |s| s.ticks.0)
 }
 
 /// From one block's end to the next. What doesn't move stays exact.
