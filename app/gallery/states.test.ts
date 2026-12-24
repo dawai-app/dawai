@@ -13,7 +13,7 @@ const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap
 // These begin like any other song, and change a moment later. Looked at before that, buttons would go off halfway through.
 const LATER: Record<string, string> = { later: "Not heard yet", silent: "Hear it", stopped: "dawai has stopped", away: "Can’t reach dawai", lost: "Reconnecting to the sound…", fault: "The song can’t be changed any more, because of a fault in dawai", other: "dawai was updated while it was running" };
 test("every view, in every state", { concurrency: 5 }, async (t) => {
-  await Promise.all([...states, "view=Song&open=bass", "view=Sound&state=boxes", "view=Sound&pretend=unjoined", "view=Sound&pretend=recordings", "view=Song&state=live&said=kept", "view=Song&state=starting&unsaved", ...["Song", "Clips", "Sound"].map((v) => `view=${v}&pretend`), ...["later&agents=5", "silent&called=Moss%20who%20plays%20the%20drums%20and%20the%20bass", "stopped", "away", "lost", "fault", "other"].map((s) => `view=Song&pretend=${s}`), "view=Clips&state=live&said=failed", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["bass", "kick", "perc", "chords", "lead", "voice", "hats"].flatMap((t) => [`view=Song&state=notes&open=${t}`, `view=Clips&state=notes&selected=${t}&tab=notes`]), ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
+  await Promise.all([...states, "view=Song&open=bass", "view=Sound&state=boxes", "view=Sound&pretend=unjoined", "view=Sound&pretend=recordings", "view=Song&state=live&said=kept", "view=Song&state=starting&unsaved", ...["Song", "Clips", "Sound"].map((v) => `view=${v}&pretend`), ...["later&agents=5", "silent&called=Moss%20who%20plays%20the%20drums%20and%20the%20bass", "stopped", "away", "lost", "fault", "other"].map((s) => `view=Song&pretend=${s}`), "view=Clips&state=live&said=failed", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["on", "off", "one", "waiting", "far"].map((l) => `view=Song&loop=${l}`), "view=Clips&state=clips&loop=on", "view=Song&pretend=loops", ...["bass", "kick", "perc", "chords", "lead", "voice", "hats"].flatMap((t) => [`view=Song&state=notes&open=${t}`, `view=Clips&state=notes&selected=${t}&tab=notes`]), ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
     const { page, faults } = await open(ask), shows = LATER[new URLSearchParams(ask).get("pretend") ?? ""];
     if (shows) {
       await page.getByText(shows, { exact: true }).first().waitFor();
@@ -33,7 +33,7 @@ test("the top bar with “Not saved” and “Not heard yet”: names give way, 
 });
 
 test("the top bar: names give way, and nothing runs over, from the smallest window up", async () => {
-  await Promise.all(["full", "clips", "trouble", "empty"].map(async (state) => {
+  await Promise.all(["full", "clips", "trouble", "empty", "clips&loop=on", "clips&loop=off", "clips&loop=waiting"].map(async (state) => {
     const { page } = await open(`view=Clips&state=${state}`);
     if (state !== "empty") for (const name of state === "full" ? ["Kick", "Kick top"] : ["Bass", "Chords"]) await page.locator(`.clips [aria-label="Solo ${name}"]`).click();
     // The place for one button after the names.
@@ -49,7 +49,7 @@ async function fits(page: Page, state: string, people: number) {
     await page.setViewportSize({ width, height: 900 });
     const { over, seen } = await page.locator(".topbar").evaluate(async (bar) => {
       await (window as unknown as { settled: () => Promise<void> }).settled(); // measured again
-      const parts = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()), names = bar.querySelector(".people")!.getBoundingClientRect();
+      const parts = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0), names = bar.querySelector(".people")!.getBoundingClientRect();
       const shown = [...bar.querySelectorAll(".people > :not(.no-room)")], end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
       return { seen: shown.map((e) => e.querySelector("button")!.innerText), over: parts.at(-1)!.right > end + 0.5 || parts.some((p, i) => i > 0 && p.left < parts[i - 1]!.right) || shown.some((e) => e.getBoundingClientRect().left < names.left - 1) };
     });

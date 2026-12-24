@@ -239,3 +239,14 @@ test("following a clip in 7/8, a page starts with a bar", () => {
   line.step(8, true);
   assert.deepEqual(view(line), [7, 10.5]);
 });
+
+test("bars that go round are always in it, also past the end and in the empty bars", () => {
+  const made = { ...song(20), loop: undefined }, line = new Timeline(made), band = (from: number, to: number) => ({ from: (from - 1) * 4, to: to * 4 });
+  assert.equal(line.last, 28);
+  line.song = { ...made, loop: { now: { ...band(25, 28), on: false } } };
+  assert.equal(line.last, 28, "there's room already");
+  line.song = { ...made, loop: { now: { ...band(17, 20), on: true }, waiting: { ...band(30, 37), id: "1" } } };
+  assert.deepEqual([line.last, line.end], [44, 176]);
+  line.song = made;
+  assert.equal(line.last, 28);
+});
