@@ -110,13 +110,27 @@ pub fn number(said: &str) -> u64 {
 
 /// The person's window, just opened, and the song it was sent: every record, with its id.
 pub fn person(dawai: &Dawai, place: &Place) -> (Window, Value) {
+    let (window, whole) = opens(dawai, place);
+    (window, whole["song"].clone())
+}
+
+/// The person's window, just opened, and everything it was sent about the song.
+fn opens(dawai: &Dawai, place: &Place) -> (Window, Value) {
     let said = fs::read_to_string(place.at("data/running.json")).expect("it's there");
     let said: Value = serde_json::from_str(&said).expect("one line");
     let secret = said["window_secret"].as_str().expect("a secret");
     let mut window = Window::at(dawai.window, None).expect("it's let in");
     let (_, whole) = window.greet(secret, None);
     assert!(whole["song"].is_array(), "it was sent no song");
-    (window, whole["song"].clone())
+    (window, whole)
+}
+
+/// The names a window lists as here, in its order.
+pub fn listed(dawai: &Dawai, place: &Place) -> Vec<String> {
+    let whole = opens(dawai, place).1;
+    let people = whole["people"].as_array().expect("a list").iter();
+    let names = people.map(|one| one["name"].as_str().expect("a name").into());
+    names.collect()
 }
 
 /// The whole song, for comparing.

@@ -7,7 +7,7 @@ import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { comingOf, peopleOf, songOf } from "./now.ts";
+import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -29,7 +29,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
   }), [dawai, known.songs, takes, say, gesture]);
 
-  const who = useMemo(() => peopleOf(known), [known.people, known.you]);
+  const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
   const song = useMemo(() => songOf(known, coming, refused, who), [music, coming, refused, who, known.happened]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;

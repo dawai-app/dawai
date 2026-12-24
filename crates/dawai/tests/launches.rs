@@ -207,18 +207,24 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
         same(&played(&mut open, 5_000), &played(&mut twin, 5_000), &what);
     }
     // The song goes elsewhere, and the clip goes on from where it was in its loop.
-    let running = link::Dawai::playback(&open).running;
+    let running = open.stage().now().running;
     let into = Ticks((running.0 - at.0).rem_euclid(ROUND[0].0));
     let to = Ticks(960);
     open.jump(to).unwrap();
+    // A block, the 6 ms that a plan is taken before its moment, and what the limiter delays.
+    played(&mut open, 32 + 288 + 144);
     let mut twin = self::open(&written(&song, 0, to, into));
     twin.jump(to).unwrap();
     twin.play().unwrap();
-    same(
-        &played(&mut open, 50_000),
-        &played(&mut twin, 50_000),
-        "a jump",
-    );
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 50_000));
+    // What sounded before rings on over it for a while.
+    let much = |by: usize| {
+        apart(
+            &heard[20_000 + by..50_000 - 1 + by],
+            &should[20_000..49_999],
+        )
+    };
+    assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
 }
 
 /// The edit comes so shortly before that both are on their way to the player at once.
@@ -243,7 +249,10 @@ fn an_edit_just_before_a_launch_comes_on_its_own_moment() {
         sound.extend(played(each, 20_000));
         sound
     });
-    same(&heard, &should, "an edit and then a launch");
+    // They're one plan, so the level is there just before the bar, and the last of its way there is rounded. That's far below
+    // anything that can be heard. A sample early or late would be a thousand times as much and more.
+    let much = apart(&heard, &should);
+    assert!(much < 1e-6, "an edit and then a launch: {much}");
     // And a second one after it, while the clip plays.
     for (each, sound) in [(&mut open, &mut heard), (&mut twin, &mut should)] {
         let louder = Step::set(level, "set.level", -3.0);

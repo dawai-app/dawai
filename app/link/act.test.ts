@@ -6,7 +6,7 @@ import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { comingOf, happenedOf, peopleOf } from "./now.ts";
+import { comingOf, happenedOf, peopleOf, Shapes } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -176,7 +176,7 @@ test("later changes to something that's refused are in the same notice", async (
 });
 
 test("who's here, what's waiting and what has happened, for the views", async () => {
-  const { dawai } = await start(), { music } = dawai.known(), who = peopleOf({ you: "p1", people: [{ id: "a2", name: "Moss", person: false }, { id: "p1", name: "Anna", person: true }, { id: "a3", name: "Pico", person: false }] });
+  const { dawai } = await start(), { music } = dawai.known(), who = peopleOf({ you: "p1", people: [{ id: "a2", name: "Moss", person: false }, { id: "p1", name: "Anna", person: true }, { id: "a3", name: "Pico", person: false }] }, new Shapes());
   assert.deepEqual([...who.values()], [{ name: "Moss", shape: 1, is: "here" }, { name: "You", shape: 0 }, { name: "Pico", shape: 2, is: "here" }]);
   const waiting: Waiting = { number: 7, who: "a2", title: "added 3 notes", tracks: ["t100"], cue: false, asked: "4 bars", lands: { at: 0, running: 116 }, held: false, needs: [], loading: [] };
   // It's at beat 9, in bar 3, and has played 101 in all: 15 beats on is beat 24, the start of bar 7.
@@ -186,6 +186,17 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
+});
+
+test("an agent keeps its shape, whatever order they come in and whoever is new", () => {
+  const shapes = new Shapes(), one = (id: string, name: string) => ({ id, name, person: false }), you = { id: "p1", name: "You", person: true };
+  const seen = (...people: typeof you[]) => Object.fromEntries([...peopleOf({ you: "p1", people }, shapes).values()].map((p) => [p.name, p.shape]));
+  assert.deepEqual(seen(you, one("a1", "Juniper"), one("a2", "Marlow")), { You: 0, Juniper: 1, Marlow: 2 });
+  assert.deepEqual(seen(you, one("a2", "Marlow"), one("a1", "Juniper")), { You: 0, Marlow: 2, Juniper: 1 }, "the other way round");
+  assert.deepEqual(seen(one("a3", "Fern"), you, one("a2", "Marlow"), one("a1", "Juniper")), { Fern: 3, You: 0, Marlow: 2, Juniper: 1 }, "someone new in front");
+  assert.deepEqual(seen(you, one("a9", "Marlow")), { You: 0, Marlow: 2 }, "the same one with a new id");
+  assert.deepEqual(seen(you, one("a3", "Fern"), one("a1", "Juniper")), { You: 0, Fern: 3, Juniper: 1 }, "back again");
+  assert.deepEqual([...peopleOf({ you: "p1", people: [one("a8", "Fern"), one("a3", "Fern")] }, shapes).values()].map((p) => p.shape), [4, 3], "two with one name");
 });
 
 test("the address for agents: asked for only when it's wanted, and only if dawai can say it", async () => {

@@ -13,6 +13,7 @@ use crate::plan::{
 use crate::round::Round;
 use crate::score::Score;
 use crate::settings::{Mover, Moving};
+use crate::shift::Shift;
 use crate::voices::room_for;
 use crate::wiring::{Comes, Nodes, Wire, Wiring};
 use kit::describe::{Gives, Input, Runs, Setting, Unit};
@@ -45,6 +46,8 @@ pub struct Ready {
     pub(crate) gates: Vec<(CableId, Gate)>,
     /// The cables that this plan brings to one that's playing, or takes from it.
     pub(crate) fades: Vec<Fade>,
+    /// The cables that wait longer or shorter than they did, and are on their way there.
+    pub(crate) shifts: Vec<Shift>,
     /// The fades whose cable was cut: from which node that was playing, and how long its sound waited.
     pub(crate) tails: Vec<(usize, usize, usize)>,
     /// The most settings any node has, and the most values and entries in any list.
@@ -179,11 +182,15 @@ impl Ready {
         let was = |at: usize| Some(before.each[joined.was[at]?].at);
         let was = (0..count).map(was).collect();
         let (mut fades, mut tails) = (vec![], vec![]);
-        for (i, (fade, cut)) in std::mem::take(&mut wiring.fades).into_iter().enumerate() {
-            let way = if fade.opens { Gate::opens } else { Gate::shuts };
+        for (i, (fade, late, cut)) in std::mem::take(&mut wiring.fades).into_iter().enumerate() {
+            let way = match (fade.opens, fade.at_once) {
+                (true, true) => Gate::opens_at_once,
+                (true, false) => Gate::opens,
+                (false, _) => Gate::shuts,
+            };
             fades.push(Fade {
                 serial: fade.serial,
-                gate: way(samples),
+                gate: way(samples).before(late),
                 tail: cut.map(|_| Stereo::SILENCE),
                 told: false,
             });
@@ -193,6 +200,9 @@ impl Ready {
                 tails.push((i, before.each[from].at, wait));
             }
         }
+        let shifts = std::mem::take(&mut wiring.shifts).into_iter();
+        let shifts = shifts.map(|(of, goal)| Shift::new(of.serial, of.from, goal, samples));
+        let shifts = shifts.collect();
         // What set each of them in the plan before.
         let sets = (0..count).map(|at| {
             let was = joined.was[at]?;
@@ -252,6 +262,7 @@ impl Ready {
             latenesses: make.latenesses,
             gates,
             fades,
+            shifts,
             tails,
             most: make.most,
             count,
