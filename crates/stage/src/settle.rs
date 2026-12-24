@@ -5,7 +5,7 @@ use crate::looping::Went;
 use crate::moments::moves_moments;
 use crate::stage::Item;
 use crate::taken::Ramps;
-use crate::{Act, Landed, Place, Stage, Told, Turn, When};
+use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When};
 use song::{Fact, Id, Who};
 use std::collections::BTreeSet;
 
@@ -26,6 +26,8 @@ struct Did {
     /// The settings that something else sets.
     settings: BTreeSet<(Id, String)>,
     ramps: Ramps,
+    /// What wants to begin anew.
+    restarts: Vec<Restart>,
 }
 
 impl Stage {
@@ -126,6 +128,7 @@ impl Stage {
             goes_round: did.goes_round,
             afresh: did.afresh.into_iter().collect(),
             settings: did.settings.into_iter().collect(),
+            restarts: did.restarts,
         });
         (landed, done)
     }
@@ -164,6 +167,14 @@ impl Stage {
         let (mut later, mut lacks) = (vec![], Lacks::default());
         for act in acts.into_iter().flatten() {
             did.ramps.asked(number, &item, &act);
+            if let Act::Restart { node } = act {
+                did.restarts.push(Restart {
+                    number,
+                    who: item.who.clone(),
+                    node,
+                });
+                continue;
+            }
             let maker = match act {
                 Act::Launch { clip } => self.maker(clip),
                 _ => None,
@@ -256,8 +267,8 @@ impl Stage {
                 did.settings.extend(ended.then(|| (*node, setting.clone())));
                 return ended;
             }
-            // It begins once everything else is done.
-            Act::Ramp { .. } => return true,
+            // A ramp begins once everything else is done, and a restart is for whoever plays the song.
+            Act::Ramp { .. } | Act::Restart { .. } => return true,
         };
         did.turned |= turned;
         turned

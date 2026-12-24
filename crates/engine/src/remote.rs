@@ -274,7 +274,7 @@ impl Remote {
     /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
     /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
-        self.swap(plan, when, afresh, Follows::default())
+        self.swap(plan, when, (afresh, &[]), Follows::default())
     }
 
     /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
@@ -295,16 +295,18 @@ impl Remote {
         afresh: &[usize],
         course: time::Course,
     ) -> Result<u64, String> {
-        self.change_course_at(plan, (from, from), afresh, course)
+        self.change_course_at(plan, (from, from), (afresh, &[]), course)
     }
 
     /// The same for a plan with several moments in it, of which the last has to be right. `at` is the running tick of that one,
-    /// and there the plan takes over. What's from before it comes late.
+    /// and there the plan takes over. What's from before it comes late. `begin` has the tracks that begin afresh, and the nodes that
+    /// begin anew: with nothing of what they had in them, as if they had been switched off and on again. If one is in a Notes box,
+    /// what sounds there rings out in the box as it was, and new notes play in the new one.
     pub fn change_course_at(
         &mut self,
         plan: Plan,
         (from, at): (Ticks, Ticks),
-        afresh: &[usize],
+        begin: (&[usize], &[NodeId]),
         course: time::Course,
     ) -> Result<u64, String> {
         let at = When::At(course.sample_of(at.max(from), &plan.time));
@@ -313,7 +315,7 @@ impl Remote {
             since: Some(from),
             begins: false,
         };
-        let number = self.swap(plan, at, afresh, follows)?;
+        let number = self.swap(plan, at, begin, follows)?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -331,7 +333,7 @@ impl Remote {
             since: None,
             begins: true,
         };
-        let number = self.swap(plan, When::At(course.began()), &all, follows)?;
+        let number = self.swap(plan, When::At(course.began()), (&all, &[]), follows)?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -340,14 +342,14 @@ impl Remote {
         &mut self,
         plan: Plan,
         when: When,
-        afresh: &[usize],
+        (afresh, anew): (&[usize], &[NodeId]),
         follows: Follows,
     ) -> Result<u64, String> {
         self.tidy();
         if self.away == WAITING {
             return Err("the player hasn't taken the plans before this one yet".into());
         }
-        let (ready, described) = Ready::after(plan, self.rate, &mut self.described)?;
+        let (ready, described) = Ready::after(plan, self.rate, &mut self.described, anew)?;
         if let Some(track) = (ready.other_clock.iter()).find(|track| !afresh.contains(track)) {
             return Err(format!(
                 "track {track} goes over to the other clock, so it has to begin afresh"

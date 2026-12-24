@@ -951,7 +951,7 @@ fn it_says_which_nodes_failed_and_why() {
     assert!(!look(&[], &[]).contains("ailed"));
     assert!(!look(&[(gone, Stopped)], &[]).contains("ailed"));
     let says = look(&[(filter, Stopped), (bass, NotSound)], &[]);
-    let line = "\nFailed while it played, and switched off: Bass/Filter and Bass.\n";
+    let line = "\nFailed while it played, and switched off: Bass/Filter and Bass. To try one again: {\"restart\": \"bass/filter\"} in cue.\n";
     assert!(says.contains(line), "{says}");
     let many: Vec<_> = more.iter().map(|id| (*id, Stopped)).collect();
     let says = look(&many, &[]);

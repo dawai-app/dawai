@@ -61,6 +61,7 @@ use slow::Turn;
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use time::Ticks;
 
 /// What the tools need of the program. Whoever has the song does it.
@@ -72,6 +73,15 @@ pub trait Dawai {
     /// The nodes that failed while they played, and are still switched off because of it.
     fn failed(&mut self) -> Vec<Failed> {
         vec![]
+    }
+    /// How it went with the nodes that this agent has started again, and that it hasn't been told of yet.
+    fn tried(&mut self, _who: &Who) -> Vec<Tried> {
+        vec![]
+    }
+    /// The same for one cue, for whoever waits for it: one for each restart in it. If they're gone by then, it's in
+    /// [`tried`](Self::tried).
+    fn waits_for_try(&mut self, _number: u64) -> Option<Receiver<Tried>> {
+        None
     }
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
@@ -212,6 +222,19 @@ pub struct Failed {
     /// Its track, if dawai had added the node by itself.
     pub node: Id,
     pub why: WhyFailed,
+}
+
+/// What became of a restart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tried {
+    /// The cue's.
+    pub number: u64,
+    /// What was named in it: a node or a track.
+    pub node: Id,
+    /// Where in the song it began again.
+    pub at: Ticks,
+    /// Each node that did, and why it failed again if it has. None, if nothing was off any more.
+    pub went: Vec<(Id, Option<WhyFailed>)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -465,7 +488,7 @@ const MOST: usize = 8_000;
 const TOOLS: [(&str, Tool); 7] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::InTurns(edit::in_turns)),
-    ("cue", Tool::WithSong(cue::cue)),
+    ("cue", Tool::TakesLong(cue::in_time)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
     ("hear", Tool::TakesLong(hear::hear)),

@@ -162,7 +162,8 @@ impl Stage {
             | Act::GiveBack { .. }
             | Act::AutomationOn { .. }
             | Act::Ramp { .. }
-            | Act::EndRamp { .. } => {
+            | Act::EndRamp { .. }
+            | Act::Restart { .. } => {
                 return vec![];
             }
         };

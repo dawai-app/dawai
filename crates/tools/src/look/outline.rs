@@ -6,6 +6,7 @@ use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
     shown_name, time_in, timeline, title_of,
 };
+use crate::cue::how_to_restart;
 use crate::heard::while_looping;
 use crate::names::Names;
 use crate::performed::{self, away, together};
@@ -233,7 +234,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
-    lines.extend(failed(reading));
+    lines.extend(failed(room, reading));
     lines.extend(looping(room, reading));
     // An agent that reads only the top would take the timeline for what's heard.
     let away = away(room.stage);
@@ -274,22 +275,22 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
 }
 
 /// The nodes that nobody hears, because they failed.
-fn failed(reading: &Reading) -> Option<String> {
+fn failed(room: &Room, reading: &Reading) -> Option<String> {
     let mut names: Vec<String> = reading
         .failed()
         .map(|one| reading.names.name(one.node))
         .collect();
-    if names.is_empty() {
-        return None;
-    }
+    let again = how_to_restart(names.first()?);
     if names.len() > MOST_FAILED {
         let more = names.split_off(MOST_FAILED).len();
         names.push(format!("{more} more"));
     }
-    Some(format!(
-        "Failed while it played, and switched off: {}.",
-        few(&names)
-    ))
+    let failed = format!("Failed while it played, and switched off: {}.", few(&names));
+    // The next Play gives them all another try anyway.
+    Some(match room.is_playing {
+        true => format!("{failed} {again}"),
+        false => failed,
+    })
 }
 
 /// The bars that go round, or did, and those that will.
