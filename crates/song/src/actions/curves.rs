@@ -495,7 +495,7 @@ impl SongDraft<'_> {
         Ok(curve)
     }
 
-    fn curved(&self, of: &CurveOf) -> Result<Setting, Refusal> {
+    pub(super) fn curved(&self, of: &CurveOf) -> Result<Setting, Refusal> {
         let info = crate::lookup::node(self.records(), of.node);
         match info.and_then(|info| info.setting(&of.setting)) {
             Some(setting) if setting.can_be_automated() => Ok(setting.clone()),
