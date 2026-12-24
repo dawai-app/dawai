@@ -3,12 +3,13 @@ mod common;
 
 use common::{Place, until};
 use dawai::{
-    Export, Exported, Exports, HowItIs, Moves, OpenSong, RATE, Render, Renders, ToExport, What,
-    test_song,
+    Export, Exported, Exports, HowItIs, Moves, OpenSong, RATE, Render, Rendered, Renders, ToExport,
+    What, test_song,
 };
 use song::{By, Id, Kind, Part, Step, Value, Who};
 use sound_files::{Format, SoundFile};
 use stage::Ask;
+use std::collections::BTreeMap;
 use std::fs;
 use std::ops::ControlFlow;
 use std::os::unix::fs::symlink;
@@ -17,6 +18,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::sleep;
 use std::time::Duration;
 use time::Ticks;
+use tools::{Call, edit, look};
 
 const BAR: i64 = 4 * 960;
 
@@ -86,6 +88,7 @@ impl Desk {
             render,
             songs: self.songs(),
             name: name.into(),
+            stems: None,
             format,
             bars,
             by: Who::new("a1"),
@@ -496,4 +499,328 @@ fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
         done(&export, &made).seconds
     });
     assert!((seconds[0] - seconds[1]).abs() < 0.05, "{seconds:?}");
+}
+
+/// Makes these steps as an agent would.
+fn agent_edits(open: &mut OpenSong, steps: serde_json::Value) {
+    for (tool, fields) in [
+        (look as fn(&mut Call) -> _, serde_json::json!({})),
+        (edit, steps),
+    ] {
+        let mut call = Call {
+            by: &Who::new("Juniper"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut *open,
+        };
+        tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
+    }
+}
+
+/// A bass that ducks under a kick, sends to a reverb, and also goes to Master from before its mute. A tune that goes to a
+/// group, and to Master at -6 dB. Drums that only go to the group. The tempo changes at bar 2.
+fn a_mixer() -> OpenSong {
+    let mut open = open();
+    let steps = serde_json::json!({"steps": [
+        {"add": "track", "name": "Drums"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "drums", "inside": [{"is": "kick"}]},
+        {"add": "clip", "to": "drums", "name": "Beat", "at": "1|1", "loop": "1 bar", "for": "8 bars",
+         "notes": "1|1 C2 .25 v100\n1|3 C2 .25 v100"},
+        {"add": "node", "is": "compressor", "to": "bass"},
+        {"connect": "drums/hits", "to": "bass/compressor.trigger"},
+        {"add": "track", "name": "Space"},
+        {"add": "node", "is": "room", "to": "space", "set": {"mix": "100 %"}},
+        {"connect": "bass", "to": "space", "by": "-6 dB"},
+        {"add": "track", "name": "Group"},
+        {"connect": "tune", "to": "group"},
+        {"disconnect": "tune", "from": "main"},
+        {"connect": "tune", "to": "main", "by": "-6 dB"},
+        {"connect": "drums", "to": "group"},
+        {"disconnect": "drums", "from": "main"},
+        {"set": {"bass.pan": -30}}
+    ]});
+    agent_edits(&mut open, steps);
+    let bass = track(&open, "Bass");
+    let faster = open.make_steps(|song| song.new_id(Kind::Tempo));
+    let twice = open.make_steps(|song| song.new_id(Kind::Cable));
+    let tempo: [(&str, Value); 3] = [
+        ("at", Ticks(BAR).into()),
+        ("bpm", 150.0.into()),
+        ("then", "hold".into()),
+    ];
+    let cable: [(&str, Value); 3] = [
+        ("from", bass.into()),
+        ("tap", "raw".into()),
+        ("to", Id::MAIN.into()),
+    ];
+    let steps = vec![Step::make(faster, tempo), Step::make(twice, cable)];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(steps, Ask::person(by)).unwrap();
+    open
+}
+
+fn track(open: &OpenSong, name: &str) -> Id {
+    let records = open.stage().song().records();
+    let mut all = records.of(Kind::Track).map(|(id, _)| id);
+    all.find(|id| records.name(*id) == Some(name)).unwrap()
+}
+
+/// So the files together are the song before Master, and what's sent somewhere in part is in its file in that part only.
+#[test]
+fn the_stems_add_up_to_what_arrives_at_master() {
+    let open = a_mixer();
+    let (from, to) = (Ticks(0), Ticks(3 * BAR));
+    let records = open.stage().song().records();
+    let tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let tracks = tracks.filter(|id| *id != Id::MAIN).collect();
+    let arriving = What::Arriving { from, to, tracks };
+    let mut rendering = open.to_hear(arriving).begin().unwrap();
+    let mut arrives: Vec<[f32; 2]> = vec![];
+    while let Some(pieces) = rendering.next() {
+        arrives.extend_from_slice(pieces.last().unwrap());
+    }
+
+    let (stems, went) = stems(&open, Some((from, to)));
+    assert_eq!(went.off, []);
+    let named = |name| stems[&track(&open, name)].as_slice();
+    // Drums only go to Group.
+    assert_eq!(stems.len(), 4);
+    for name in ["Bass", "Tune", "Space", "Group"] {
+        let is_loud = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > 0.01);
+        assert!(named(name).iter().any(is_loud), "{name} is silent");
+        assert_eq!(
+            (named(name).len(), went.samples),
+            (arrives.len(), arrives.len())
+        );
+    }
+    for (at, arrives) in arrives.iter().enumerate() {
+        for side in 0..2 {
+            let sum: f32 = stems.values().map(|stem| stem[at][side]).sum();
+            let off = (sum - arrives[side]).abs();
+            assert!(off <= 1e-6, "{off} at {at}"); // -120 dB
+        }
+    }
+}
+
+/// Without bars they end together, once the last of them has died away, though the others were silent long before.
+#[test]
+fn stems_of_the_whole_song_all_ring_out_as_long_as_the_song() {
+    let open = a_mixer();
+    let song = open.to_hear(What::Song).run(|_| {}).unwrap();
+    let (stems, went) = stems(&open, None);
+    assert!(!went.still_sounding);
+    // Master may hold on to the last of it a little differently, but stems are listened to as well as Master.
+    assert!(went.samples >= song.samples, "{went:?} {song:?}");
+    assert!(stems.values().all(|stem| stem.len() == went.samples));
+}
+
+/// Every stem whole, by its track.
+fn stems(open: &OpenSong, bars: Option<(Ticks, Ticks)>) -> (BTreeMap<Id, Vec<[f32; 2]>>, Rendered) {
+    let mut stems: BTreeMap<Id, Vec<[f32; 2]>> = BTreeMap::new();
+    let went = open
+        .to_hear(What::Stems { bars })
+        .begin()
+        .unwrap()
+        .run_stems(|pieces, _| {
+            for (track, piece) in pieces {
+                stems.entry(*track).or_default().extend_from_slice(piece);
+            }
+            ControlFlow::Continue(())
+        });
+    (stems, went.unwrap())
+}
+
+/// Every track of [`a_mixer`] that goes to Master, and its file's name.
+fn named(open: &OpenSong) -> Vec<(Id, String)> {
+    let names = ["Bass", "Tune", "Space", "Group"];
+    names.map(|name| (track(open, name), name.into())).into()
+}
+
+impl Desk {
+    fn with_a_mixer() -> Desk {
+        let mut desk = Desk::new();
+        desk.open = a_mixer();
+        desk
+    }
+
+    /// Stems of so many bars, for whoever says what came of it in these words.
+    fn stems(
+        &self,
+        bars: i64,
+        stems: Vec<(Id, String)>,
+        says: impl FnOnce(&Exported) -> String + Send + 'static,
+    ) -> Result<Export, String> {
+        let bars = Some((Ticks(0), Ticks(bars * BAR)));
+        self.exports.begin(ToExport {
+            render: self.open.to_hear(What::Stems { bars }),
+            songs: self.songs(),
+            name: "Night stems".into(),
+            stems: Some(stems),
+            format: Format::Float32,
+            bars: vec![],
+            by: Who::new("a1"),
+            by_name: "Juniper".into(),
+            says: Box::new(says),
+        })
+    }
+
+    fn all_stems(&self, bars: i64) -> (Export, Made) {
+        let (tell, told) = channel();
+        let says = move |made: &Exported| {
+            let _ = tell.send(made.clone());
+            "made".into()
+        };
+        (self.stems(bars, named(&self.open), says).unwrap(), told)
+    }
+
+    /// Every file in this folder in `Exports`.
+    fn files_in(&self, folder: &str) -> Vec<String> {
+        let all = fs::read_dir(self.folder().join(folder)).unwrap();
+        let mut all: Vec<String> = all
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        all.sort();
+        all
+    }
+}
+
+const FILES: [&str; 4] = ["Bass.wav", "Group.wav", "Space.wav", "Tune.wav"];
+
+#[test]
+fn each_track_has_its_own_sound_in_its_own_file() {
+    let desk = Desk::with_a_mixer();
+    let (export, made) = desk.all_stems(2);
+    let made = done(&export, &made);
+    assert_eq!(made.file, desk.folder().join("Night stems"));
+    assert_eq!(desk.files(), ["Night stems"]);
+    assert_eq!(desk.files_in("Night stems"), FILES);
+    let (heard, went) = stems(&desk.open, Some((Ticks(0), Ticks(2 * BAR))));
+    assert_eq!(made.seconds, went.samples as f64 / f64::from(RATE));
+    for (id, name) in named(&desk.open) {
+        let file = made.file.join(format!("{name}.wav"));
+        assert!(read(&file) == heard[&id], "{name}");
+    }
+    let all = named(&desk.open).into_iter().map(|(id, _)| (id, 0));
+    assert_eq!(made.stems, all.collect::<Vec<_>>());
+}
+
+/// An empty folder is someone's too, and a rename alone would replace it without a word.
+#[test]
+fn stems_leave_everything_with_their_name_as_it_is() {
+    let desk = Desk::with_a_mixer();
+    let at = |name: &str| desk.folder().join(name);
+    fs::create_dir(desk.folder()).unwrap();
+    fs::create_dir(at("night Stems")).unwrap();
+    fs::write(at("Night stems 2"), "someone's").unwrap();
+    fs::create_dir(at("Night stems 3")).unwrap();
+    fs::write(at("Night stems 3").join("Bass.wav"), "someone's").unwrap();
+    let (export, made) = desk.all_stems(8);
+    assert_eq!(export.file(), at("Night stems 4"));
+    is_under_way(&export);
+    let held = desk.hold();
+    assert!(matches!(export.how(), HowItIs::Going { .. }), "too late");
+    // Until it's whole nothing is seen of it.
+    assert!(!at("Night stems 4").exists());
+    fs::create_dir(at("Night stems 4")).unwrap();
+    drop(held);
+    assert_eq!(done(&export, &made).file, at("Night stems 5"));
+    assert_eq!(desk.files_in("Night stems 5"), FILES);
+
+    for empty in ["night Stems", "Night stems 4"] {
+        assert_eq!(desk.files_in(empty), Vec::<String>::new());
+    }
+    assert_eq!(fs::read(at("Night stems 2")).unwrap(), b"someone's");
+    assert_eq!(desk.files_in("Night stems 3"), ["Bass.wav"]);
+    let theirs = at("Night stems 3").join("Bass.wav");
+    assert_eq!(fs::read(theirs).unwrap(), b"someone's");
+    assert_eq!(desk.files().len(), 5);
+}
+
+#[test]
+fn stems_that_are_cancelled_or_fail_halfway_leave_nothing() {
+    for fails in [false, true] {
+        let desk = Desk::with_a_mixer();
+        fs::create_dir(desk.folder()).unwrap();
+        fs::write(desk.folder().join("Old.wav"), "someone's").unwrap();
+        let (export, _made) = desk.all_stems(if fails { 8 } else { 200 });
+        is_under_way(&export);
+        let held = desk.hold();
+        let hidden = ".Night stems.0.part";
+        assert_eq!(desk.files(), [hidden, "Old.wav"], "half of it is there");
+        assert_eq!(desk.files_in(hidden).len(), 4);
+        if fails {
+            // So one of them can't be finished, when others are already.
+            let gone = desk.folder().join(hidden).join(".Group.wav.0.part");
+            fs::remove_file(gone).unwrap();
+            drop(held);
+            let how = ended(&export);
+            assert!(matches!(how, HowItIs::Failed(_)), "{how:?}");
+        } else {
+            export.cancel();
+            assert_eq!(ended(&export), HowItIs::Cancelled);
+        }
+        assert_eq!(desk.files(), ["Old.wav"]);
+        let old = fs::read(desk.folder().join("Old.wav")).unwrap();
+        assert_eq!(old, b"someone's");
+    }
+}
+
+/// Such as while it's put into words. The files are whole by then, and someone may be using them already.
+#[test]
+fn a_fault_once_the_stems_have_their_name_leaves_them_there() {
+    let desk = Desk::with_a_mixer();
+    let export = desk.stems(1, named(&desk.open), |_| panic!("a fault, on purpose"));
+    let export = export.unwrap();
+    assert_eq!(ended(&export), HowItIs::Failed("a fault in dawai".into()));
+    assert_eq!(desk.files(), ["Night stems"]);
+    assert_eq!(desk.files_in("Night stems"), FILES);
+}
+
+#[test]
+fn a_stem_that_is_silent_all_through_has_no_file() {
+    let mut desk = Desk::with_a_mixer();
+    let silence = |desk: &mut Desk, names: &[&str]| {
+        let records = desk.open.stage().song().records();
+        let mute = |name: &&str| {
+            records
+                .own_node(track(&desk.open, name), Part::Mute)
+                .unwrap()
+        };
+        let steps: Vec<Step> = names
+            .iter()
+            .map(|name| Step::set(mute(name), "set.mute", true))
+            .collect();
+        let by = By::new(&Who::new("p1"), 0, 1);
+        desk.open.edit(steps, Ask::person(by)).unwrap();
+    };
+    // Bass goes to Master from before its mute too, so it's still heard.
+    silence(&mut desk, &["Bass", "Tune", "Group"]);
+    let (export, made) = desk.all_stems(1);
+    let made = done(&export, &made);
+    assert_eq!(desk.files_in("Night stems"), ["Bass.wav"]);
+    assert_eq!(made.stems, [(track(&desk.open, "Bass"), 0)]);
+
+    let tune = vec![(track(&desk.open, "Tune"), "Tune".to_string())];
+    let export = desk.stems(1, tune, |_| "made".into()).unwrap();
+    let why = "every track that goes to Master is silent";
+    assert_eq!(ended(&export), HowItIs::Failed(why.into()));
+    assert_eq!(desk.files(), ["Night stems"]);
+}
+
+/// `project` sees to this first, but these are people's files.
+#[test]
+fn stems_with_names_that_do_not_fit_a_folder_are_refused() {
+    let desk = Desk::with_a_mixer();
+    let id = track(&desk.open, "Bass");
+    let many = (0..65).map(|n| format!("Bass {n}")).collect();
+    let twice = vec!["Bass".into(), "bass".into()];
+    let wrong = ["../Bass", "", ".Bass", "a/b"].map(|name| vec![name.to_string()]);
+    for names in wrong.into_iter().chain([many, twice]) {
+        let stems = names.iter().map(|name| (id, name.clone())).collect();
+        let refused = desk.stems(1, stems, |_| "made".into());
+        assert!(refused.is_err(), "{names:?}");
+    }
+    assert_eq!(fs::read_dir(desk.songs()).unwrap().count(), 0);
 }
