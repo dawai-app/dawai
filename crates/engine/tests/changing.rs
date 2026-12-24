@@ -13,6 +13,9 @@ const START: Start = Start {
 /// How long a setting slides and a cable fades, with a few blocks to spare.
 const SETTLED: usize = 400;
 
+/// How long before its moment a plan is taken, and up to a block.
+const SEEN: usize = 320;
+
 fn still(x: f32) -> Set {
     Set::Still(x)
 }
@@ -109,22 +112,68 @@ fn probe(is: &str, id: &'static str, set: Set) -> (Plan, NodeId) {
 }
 
 #[test]
-fn a_setting_slides_from_the_exact_sample() {
+fn a_setting_has_slid_by_the_moment_of_the_plan() {
     let plan = |x| probe("test_hz_fast", "x", still(x)).0;
     for at in [10_000, 10_007, 10_031] {
         let asks = [change(9_000, plan(900.0), When::At(at as i64))];
         let heard = play_on(plan(300.0), START, &asks, 20_000);
-        // A slide begins with the block it's in, so that it ends on time.
-        let block = at - at % kit::BLOCK;
-        assert!(
-            heard[..block].iter().all(|x| (x[0] - 300.0).abs() < 0.01),
-            "{at}"
-        );
-        assert!(heard[at + SETTLED..].iter().all(|x| x[0] == 900.0));
+        // It's seen coming, so the slide is over by then.
+        let before = heard[..at - SEEN].iter();
+        assert!(before.clone().all(|x| (x[0] - 300.0).abs() < 0.01), "{at}");
+        assert!(heard[at..].iter().all(|x| x[0] == 900.0), "{at}");
         let step = heard.windows(2).map(|w| w[1][0] - w[0][0]);
         // 600 Hz in 5 ms is 2.5 a sample.
         assert!(step.clone().all(|x| (-0.01..2.7).contains(&x)));
-        assert!(heard[at + 40][0] > 300.0);
+    }
+}
+
+#[test]
+fn a_setting_begins_to_slide_when_a_plan_comes_late() {
+    let plan = |x| probe("test_hz_fast", "x", still(x)).0;
+    for (at, when) in [
+        (10_016, When::Now),
+        (10_240, When::Now),
+        (10_016, When::At(9_990)),
+    ] {
+        let heard = play_on(plan(300.0), START, &[change(at, plan(900.0), when)], 20_000);
+        // The next block it plays, and 5 ms from there.
+        let begins = at.next_multiple_of(kit::BLOCK);
+        assert!(heard[..begins].iter().all(|x| x[0] == 300.0), "{at}");
+        assert!(heard[begins + 40][0] > 300.0 && heard[begins + 200][0] < 900.0);
+        assert!(heard[at + SETTLED..].iter().all(|x| x[0] == 900.0));
+        let mut step = heard.windows(2).map(|w| w[1][0] - w[0][0]);
+        // 600 Hz in 5 ms is 2.5 a sample.
+        assert!(step.all(|x| (-0.01..2.7).contains(&x)), "{at}");
+    }
+}
+
+/// It's on its way to the step when the plan is taken. It goes on there, and then to what the plan sets, and never past either.
+#[test]
+fn a_step_in_a_curve_right_before_a_plan_is_still_on_time() {
+    let steps = curve(&[(0, 300.0), (400, 600.0)], Then::Hold);
+    let old = || probe("test_hz_fast", "x", steps.clone()).0;
+    let alone = play_on(old(), START, &[], 12_000);
+    let step = 400 * 25;
+    for blocks in 1..=8 {
+        for more in [0, 13] {
+            let at = step + blocks * kit::BLOCK + more;
+            let new = probe("test_hz_fast", "x", still(900.0)).0;
+            let heard = play_on(
+                old(),
+                START,
+                &[change(9_000, new, When::At(at as i64))],
+                12_000,
+            );
+            let block = step - step % kit::BLOCK;
+            assert!(heard[..block] == alone[..block], "{at}");
+            assert!(
+                heard[block..at]
+                    .iter()
+                    .all(|x| (599.9..900.1).contains(&x[0])),
+                "{at}"
+            );
+            assert!(heard[at..].iter().all(|x| x[0] == 900.0), "{at}");
+        }
     }
 }
 
@@ -264,10 +313,11 @@ fn a_setting_slides_when_a_cable_comes_goes_or_moves_it_further() {
             let other = heard[range].iter().find(|h| (h[0] / x - 1.0).abs() > 0.001);
             assert_eq!(other, None, "from {was:?} to {then:?}, not {x}");
         };
-        all(SETTLED..at - at % kit::BLOCK, is(was));
+        // It begins once the plan is there.
+        all(SETTLED..at - SEEN, is(was));
         all(at + SETTLED..20_000, is(then));
         // An octave in 5 ms is at most 2.9 a sample. In a single block it would be over 10.
-        let steps = heard[at - 100..at + SETTLED].windows(2);
+        let steps = heard[at - SEEN..at + SETTLED].windows(2);
         let most = steps.map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
         assert!(most < 3.5, "from {was:?} to {then:?} it jumps by {most}");
     }

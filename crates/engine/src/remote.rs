@@ -7,8 +7,8 @@ use crate::plan::{CableId, NodeId, Plan};
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
-use kit::SampleRate;
 use kit::describe::Def;
+use kit::{BLOCK, SampleRate};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -27,8 +27,8 @@ const TELLS: usize = 4096;
 
 /// What a player is asked while it plays.
 pub(crate) enum Ask {
-    /// Which of the cables that can be shut, and whether to.
-    Shut(CableId, bool),
+    /// Which of the cables that can be shut, whether to, and by which sample if it isn't at once.
+    Shut(CableId, bool, Option<i64>),
     /// On this sample, or as soon as it can.
     Stop(Option<i64>),
     Turn(Knob),
@@ -222,6 +222,12 @@ impl Remote {
     /// what's shut before the first block starts shut.
     /// Nothing else changes: whatever comes before it goes on playing.
     pub fn shut(&mut self, cable: CableId, shut: bool) -> Result<(), String> {
+        self.shuts(cable, shut, When::Now)
+    }
+
+    /// The same for a moment that can be seen coming: with [`When::At`] the fade is over by then, so what starts right on it is
+    /// whole or silent. A cable has room for one of those. A second one, or a [`shut`](Self::shut), takes its place.
+    pub fn shuts(&mut self, cable: CableId, shut: bool, when: When) -> Result<(), String> {
         let mut lines = self.described.lines.iter();
         if !lines.any(|line| line.id == Some(cable) && line.shuts && !line.old) {
             return Err(format!(
@@ -229,7 +235,11 @@ impl Remote {
                 cable.0
             ));
         }
-        self.ask(Ask::Shut(cable, shut))
+        let at = match when {
+            When::Now => None,
+            When::At(at) => Some(at),
+        };
+        self.ask(Ask::Shut(cable, shut, at))
     }
 
     /// Stops the song a few milliseconds from now, and it stands still there. Every note is let go, and the player goes on
@@ -273,7 +283,19 @@ impl Remote {
         afresh: &[usize],
         course: time::Course,
     ) -> Result<u64, String> {
-        let at = When::At(course.sample_of(from, &plan.time));
+        self.change_course_at(plan, (from, from), afresh, course)
+    }
+
+    /// The same for a plan with several moments in it, of which the last has to be right. `at` is the running tick of that one,
+    /// and there the plan takes over. What's from before it comes late.
+    pub fn change_course_at(
+        &mut self,
+        plan: Plan,
+        (from, at): (Ticks, Ticks),
+        afresh: &[usize],
+        course: time::Course,
+    ) -> Result<u64, String> {
+        let at = When::At(course.sample_of(at.max(from), &plan.time));
         let number = self.swap(plan, at, afresh, Some(course), Some(from))?;
         self.start.round = course.round();
         Ok(number)
@@ -387,6 +409,12 @@ impl Remote {
     /// How many samples later than written everything is heard with the last plan, as [`Player::late`](crate::Player::late).
     pub fn late(&self) -> usize {
         self.late
+    }
+
+    /// How many samples before its moment a plan is taken, so that whatever slides or fades is over by then. The plan before
+    /// it has to be over everywhere by that time.
+    pub fn early(&self) -> usize {
+        blocks_ahead(SampleRate(self.rate as f32)) * BLOCK
     }
 
     /// The next plan that has taken over since this was last asked: its number, and on which sample since the player began.

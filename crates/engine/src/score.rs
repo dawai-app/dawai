@@ -168,8 +168,12 @@ pub(crate) enum Ends {
 
 impl Turned {
     /// Also for a note that's over, or that was played before the song last went back. That one is still there, so it isn't
-    /// gone, but when it ends is no use.
+    /// gone, but when it ends is no use. Once the song goes round something else, nobody can tell what was played before it last
+    /// went back, so that's still there too.
     pub fn ends(&self, score: &Score, note: &Written, time: &TimeMap, rate: f64) -> Ends {
+        if note.from < self.stretch.known {
+            return Ends::At(i64::MIN / 2);
+        }
         let running = self.stretch.running_at(note.from);
         let song = |tick: Ticks| Ticks(tick.0 - running);
         match score.ends(note.key, (song(note.at), song(note.from)), self.tick) {
