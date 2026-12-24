@@ -930,6 +930,7 @@ impl OpenSong {
                     | Told::OtherLoop { .. }
                     | Told::WentBy { .. }
                     | Told::KnobTaken { .. }
+                    | Told::PersonsTrack { .. }
                     | Told::RampTaken { .. }
                     | Told::RampDoesntFit { .. }
             );

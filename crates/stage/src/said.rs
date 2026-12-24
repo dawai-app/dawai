@@ -220,6 +220,9 @@ pub enum Told {
     WentBy { bar: i64, to: Option<Place> },
     /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.
     OtherLoop { by: Who, bars: Option<String> },
+    /// It would have launched, stopped or given back this track, and a person did one of those to it for the same moment.
+    /// On this track it did nothing at all, and the rest of it happened.
+    PersonsTrack { track: Id, by: Who },
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
