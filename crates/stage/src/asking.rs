@@ -210,6 +210,7 @@ impl Stage {
             self.queue.remove(&number);
             landed = self.stays_outside();
         } else {
+            let late = self.late_without(number);
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
             let change = self.song.change(made).expect("it was just made");
@@ -221,6 +222,7 @@ impl Stage {
                 let oldest = self.queue.keys().next().copied();
                 let is_newer = |n: &u64| oldest.is_some_and(|oldest| *n > oldest);
                 self.never_landed.retain(is_newer);
+                self.get_new_moments(late);
             } else {
                 // The same thing was changed again in between, so they land together when it would have.
                 let undo = Item {
@@ -252,6 +254,25 @@ impl Stage {
             None => self.notes(None, Some(asked_by), What::TookBack),
         };
         Ok(Cancelled { undo, landed })
+    }
+
+    /// The agents' edits that are held, and would land right now if this one was taken back. Only a cut can be waiting for
+    /// something that may be taken back, and others wait for it through that cut. Mostly there's none, and that's quick to see.
+    fn late_without(&mut self, number: u64) -> Vec<u64> {
+        let edits = { self.queue.iter() }.filter(|(_, item)| item.due && item.cue.is_none());
+        let edits: Vec<u64> = edits.map(|(number, _)| *number).collect();
+        if !{ edits.iter() }.any(|n| self.landing.is_cut_that_waits(*n, number)) {
+            return vec![];
+        }
+        let is_playing = self.clock.playing;
+        let mut late = edits;
+        late.retain(|n| {
+            self.queue[n].can_be_late(is_playing) && {
+                self.landing.forget_old(*n);
+                self.landing.lacks(*n).changes.contains(&number)
+            }
+        });
+        late
     }
 
     /// While playback is paused, an edit lands at once.
@@ -286,6 +307,7 @@ impl Stage {
             due,
             ..Item::new(ask.by.who.clone())
         };
+        self.landing.cuts(self.song.records(), &ask.cuts);
         self.landing.add(change);
         self.put_in_queue(number, item)
     }

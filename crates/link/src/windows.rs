@@ -665,6 +665,9 @@ impl Windows {
                 if let Some(group) = &group {
                     asks = asks.in_group(group);
                 }
+                if let Some(told) = &edit.told {
+                    asks = asks.cutting(&told.outcome.cut);
+                }
                 if starts_again {
                     asks = asks.again();
                 }
