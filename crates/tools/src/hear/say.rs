@@ -41,6 +41,9 @@ pub struct Track {
     pub pieces: Vec<(f64, f64)>,
     /// How it moves while a note is held. None unless it's the only track listened to, and holds one for long enough.
     pub swing: Option<Swing>,
+    /// How many semitones brighter it gets along the bars, or duller below 0. None unless it's the only track listened to, and
+    /// clearly does.
+    pub brighter: Option<f64>,
     /// Other tracks go into it.
     pub is_fed: bool,
     /// How the song's key spells them.
@@ -430,6 +433,11 @@ impl Track {
         if self.goes_nowhere {
             line += ", goes nowhere, so it isn't in the mix";
         }
+        if let Some(by) = self.brighter.filter(|_| !numbers.silent) {
+            let how = if by > 0.0 { "brighter" } else { "duller" };
+            let times = tenths(2f64.powf(by.abs() / 12.0));
+            line += &format!(", gets {times} times {how} along the bars");
+        }
         format!("{}: {line}", self.name)
     }
 
@@ -437,7 +445,8 @@ impl Track {
     fn moves(&self) -> Option<String> {
         let swing = self
             .swing
-            .filter(|swing| swing.by.iter().any(Option::is_some))?;
+            .filter(|swing| swing.by.iter().any(Option::is_some));
+        let swing = swing.filter(|_| !self.numbers.silent)?;
         let short = |by: f64| match by < 10.0 {
             true => tenths(by),
             false => whole(by),
@@ -541,6 +550,7 @@ mod tests {
             on_kick: None,
             pieces: vec![],
             swing: None,
+            brighter: None,
             is_fed: false,
             spelled: NoteNames::default(),
             goes_nowhere: false,
@@ -562,6 +572,11 @@ mod tests {
         track.numbers.over = 12;
         let more = ", 12 samples over 0 dB, goes nowhere, so it isn't in the mix";
         assert_eq!(track.line(), format!("{line}{more}"));
+        for (by, says) in [(11.1, "1.9 times brighter"), (-12.0, "2 times duller")] {
+            track.brighter = Some(by);
+            let brighter = format!(", gets {says} along the bars");
+            assert_eq!(track.line(), format!("{line}{more}{brighter}"));
+        }
     }
 
     #[test]
@@ -594,6 +609,18 @@ mod tests {
             often: None,
         });
         assert_eq!(quiet.line(), drums(DRUMS).line());
+        let nearly = Numbers {
+            peak: Some(-65.0),
+            ..NOTHING
+        };
+        let nearly = Track {
+            numbers: nearly,
+            brighter: Some(12.0),
+            ..swings(None)
+        };
+        let peak = "Drums: almost silent: its peak is -65 dB, 48 notes C2 to F#2";
+        assert_eq!(nearly.line(), peak);
+        assert!(!means_for_bars(&[nearly]).contains(MOVES));
     }
 
     #[test]

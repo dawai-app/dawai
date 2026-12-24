@@ -33,7 +33,7 @@ pub use hits::{CLEAR, Hit, cuts, hits};
 pub use note::{Falls, Moves, Note, NoteMeter, Pitch};
 pub use pieces::PieceMeter;
 use std::fmt;
-pub use swings::{Often, Swing, SwingMeter};
+pub use swings::{Often, Swing, SwingMeter, Swings};
 pub use tone::BANDS;
 use tone::Tone;
 
