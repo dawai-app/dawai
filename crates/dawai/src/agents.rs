@@ -2,14 +2,14 @@
 use crate::folder::Folder;
 use crate::recordings::State;
 use crate::shelf::Ready;
-use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
+use crate::{OpenSong, Owner, RATE, Render, Rendering, What, YOU};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Key, Listens, NotHere, Other, OtherSong, Playback, Recorder,
-    Recording, Saved, Seen, Someone, Songs, Sound, ToHear, Within,
+    Agents, BroughtIn, Closing, Door, Find, Key, Listens, NotHere, Other, OtherSong, Playback,
+    Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -221,8 +221,10 @@ impl tools::Dawai for OpenSong {
             },
         };
         let render = self.to_hear_in(song, what);
+        // For an aim the same is played again with another push.
+        let again = render.clone();
         self.renders()?.ask(move || match render.begin() {
-            Ok(mut rendering) => listens(Ok(&mut rendering)),
+            Ok(rendering) => listens(Ok(&mut Heard { rendering, again })),
             Err(why) => listens(Err(why)),
         });
         Ok(())
@@ -264,6 +266,46 @@ impl tools::Dawai for OpenSong {
             // It never came from here.
             Err(_) => Box::new(|| vec!["There was a fault in dawai, so it isn't open.".into()]),
         }
+    }
+}
+
+/// A render that's listened to, with what it takes to try another push.
+struct Heard {
+    rendering: Rendering,
+    again: Render,
+}
+
+impl Sound for Heard {
+    fn rate(&self) -> u32 {
+        self.rendering.rate()
+    }
+
+    fn samples(&self) -> usize {
+        self.rendering.samples()
+    }
+
+    fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        self.rendering.piece()
+    }
+
+    fn still_sounding(&self) -> bool {
+        Sound::still_sounding(&self.rendering)
+    }
+
+    fn broken(&mut self) -> Vec<Id> {
+        self.rendering.broken()
+    }
+
+    fn song(&self) -> &Records {
+        Sound::song(&self.rendering)
+    }
+
+    fn pitches(&self) -> Vec<Vec<i64>> {
+        self.rendering.pitches()
+    }
+
+    fn find_push(&mut self, find: &Find) -> Result<Push, String> {
+        self.again.find_push(find)
     }
 }
 

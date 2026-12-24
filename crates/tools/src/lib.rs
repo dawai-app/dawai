@@ -45,7 +45,7 @@ pub use cue::cue;
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
-pub use hear::{Listens, Sound, ToHear, hear};
+pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
@@ -92,8 +92,8 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Whether the person wants to hear it: they pressed Play in the window, and haven't paused since. If not, what an agent
-    /// plays is silent.
+    /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since.
+    /// If not, it's silent.
     fn is_wanted(&self) -> bool {
         false
     }
@@ -262,7 +262,10 @@ enum Tool {
 }
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
-pub type Later = Box<dyn FnOnce() -> Result<String, Refusal> + Send>;
+pub type Later = Box<dyn FnOnce(GoesOn) -> Result<String, Refusal> + Send>;
+
+/// Says why there's nobody to do it for any more, once there isn't. Whoever waits asks it now and then.
+pub type GoesOn<'a> = &'a dyn Fn() -> Result<(), Refusal>;
 
 /// The most characters in a reply.
 const MOST: usize = 8_000;

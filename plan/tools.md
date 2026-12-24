@@ -248,7 +248,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
-- **`play` is heard if the person has pressed Play or "Hear it", and hasn't paused since.** Otherwise it runs with the sound off, and the reply says so, and that only the person can turn it on. So does the reply to `stop`, and the first line of `look` while it runs.
+- **What `play` starts is always silent,** also if the person had pressed Play before. The reply says so, and that only the person can turn the sound on, by pressing "Hear it". So does the first line of `look` while it runs. If the person is hearing the song already, `play` and a jump leave it heard. The reply to `stop` says that only they can start it with sound again.
 - **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
@@ -260,6 +260,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `what` | Tracks, clips, a row, or a node for the sound coming out of it, heard together. Without it, the whole mix |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
+| `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
 | `against` | `song`, or a change's number, for the song just before it |
 | `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
@@ -355,8 +356,6 @@ Whether one kind of player does all four of its jobs is [still to be tried](http
 | A node, a sound, a note tool | Nothing. `find` has it from its description |
 | A measurement | A line in what `hear` returns |
 | Something a person can do | A step or an action, never a tool. It has a help page, and a fresh agent tries it |
-
-**Coming later:** `hear` with `aim`, for reaching a loudness target. The mixing epic adds it.
 
 ## The five jobs
 

@@ -8,7 +8,7 @@ use crate::bell::Woken;
 use crate::look::{self, News};
 use crate::project;
 use crate::slow::{self, Turn};
-use crate::{Agents, Ask, Bell, Call, Later, Refusal, TOOLS, Tool, words};
+use crate::{Agents, Ask, Bell, Call, GoesOn, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -316,14 +316,14 @@ impl Desk {
             // Only with an answer. After a refusal it's still to be told, and what takes long leaves it for the next one.
             Tool::WithSong(run) => run(call).map(|said| {
                 let said = crate::cue::taken_out(call) + &said;
-                Box::new(|| Ok(said)) as Later
+                Box::new(|_: GoesOn| Ok(said)) as Later
             }),
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
-                .map(|said| Box::new(|| Ok(said)) as Later),
+                .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
             Tool::InTurns(_) | Tool::Between(_) => unreachable!("it was done above"),
         })??;
-        Ok(begins + &waited + &answer()?)
+        Ok(begins + &waited + &answer(&|| self.goes_on(is_there))?)
     }
 
     /// Refuses once there's nobody to go on for.
