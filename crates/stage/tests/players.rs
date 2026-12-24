@@ -661,3 +661,21 @@ fn on_a_tiny_loop_whats_written_plays_and_nothing_is_asked_for() {
         assert!(matches!(t.is(0), PlayerIs::Running { .. }));
     }
 }
+
+/// Its second loop begins a third of a second after it's started, so that couldn't be asked for half a second ahead.
+#[test]
+fn a_loop_that_couldnt_be_asked_for_in_time_is_still_waited_for() {
+    let mut t = tried();
+    t.stage.play();
+    t.stage.play_to(SAMPLES - 16_000);
+    t.starts(0, When::Now);
+    let first = t.asked();
+    assert_eq!(first[0].1, 1);
+    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    let mut asked = first.into_iter().chain(t.asked());
+    let (second, ..) = asked.find(|(_, n, _)| *n == 2).unwrap();
+    t.stage.play_to(SAMPLES + 1_000);
+    assert_eq!(t.in_loop(0), Some((2, false)));
+    t.stage.loop_came(second, hat(2).unwrap());
+    assert_eq!(t.in_loop(0), Some((2, true)));
+}
