@@ -3,6 +3,7 @@ use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Id, Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -17,6 +18,8 @@ struct Stand {
     recordings: HashMap<&'static str, crate::Recording>,
     /// What's slow is only handed over here, so a test says when it's done.
     slow: Option<Sender<Slow>>,
+    /// How many recordings that were made are still held.
+    holds: Arc<AtomicUsize>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -72,13 +75,19 @@ impl Dawai for Stand {
         slow.send(job).map_err(|e| e.to_string())
     }
 
+    /// Half a second of a steady sound in every place.
     fn render(
         &mut self,
-        _: song::Records,
+        song: song::Records,
         _: crate::ToHear,
-        _: crate::Listens,
+        listens: crate::Listens,
     ) -> Result<(), String> {
-        Err("nothing is rendered here".into())
+        let steady = move || listens(Ok(&mut slow::Steady::new(song)));
+        self.works(Box::new(steady))
+    }
+
+    fn recorder(&mut self) -> Result<Box<dyn crate::Recorder>, String> {
+        Ok(Box::new(slow::Counts(self.holds.clone())))
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
@@ -97,6 +106,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         seen: HashMap::new(),
         recordings: HashMap::new(),
         slow: None,
+        holds: Arc::default(),
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -532,10 +542,10 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
         let text = result["content"][0]["text"].as_str().unwrap().to_string();
         (text, result["isError"] == true)
     };
-    let steps = json!([{"add": "sample", "name": "Break"}]);
+    let steps = json!([{"add": "section", "name": "Drop"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a sample yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a \
-                track, a node, a macro or a clip. Nothing was changed.";
+    let says = "dawai can't add a section yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, add or remove \
+                a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));

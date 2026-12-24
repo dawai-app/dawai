@@ -7,7 +7,8 @@ use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{
-    Agents, Door, Key, Listens, NotHere, Playback, Recording, Seen, Someone, Sound, ToHear, Within,
+    Agents, BroughtIn, Door, Key, Listens, NotHere, Playback, Recorder, Recording, Seen, Someone,
+    Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -144,6 +145,19 @@ impl tools::Dawai for OpenSong {
         self.edit(steps, ask)
     }
 
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: Ask,
+        new: &[&BroughtIn],
+    ) -> Result<Option<Asked>, Refused> {
+        self.edit_with(steps, ask, new)
+    }
+
+    fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
+        Ok(Box::new(self.fresh()?))
+    }
+
     fn is_loaded(&self, sample: Id) -> bool {
         self.has_loaded(sample)
     }
@@ -176,6 +190,7 @@ impl tools::Dawai for OpenSong {
                 tracks,
                 only_these,
             },
+            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {
                 track,
                 pitch,

@@ -110,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -201,6 +201,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
 - **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
+- **If someone changes those bars while they're recorded,** the recording is of how they were when it was asked for. Only what the edit itself changes is looked at again.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
 - `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
 - **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.

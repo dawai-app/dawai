@@ -1,5 +1,7 @@
 //! Small questions about what's in a song, that several tools ask.
+use crate::look::values::Reading;
 use crate::names::{Names, Of};
+use crate::places::plain;
 use song::{Change, FromTo, Id, Kind, NodeInfo, Record, Records, Song};
 use stage::Found;
 use std::sync::LazyLock;
@@ -145,6 +147,29 @@ pub fn slices(records: &Records, sample: Id) -> Vec<Id> {
     let mut slices: Vec<Id> = inside(records, sample, Kind::Entry).collect();
     slices.sort_by_key(|id| records.value(*id, "set.at").and_then(|at| at.whole()));
     slices
+}
+
+/// For a sample that nothing plays, how to play it. `None` if something does, or if it's cut into slices: those have words of
+/// their own.
+pub fn nothing_plays(reading: &Reading, sample: Id) -> Option<String> {
+    let records = reading.song;
+    let mut by = [Kind::Entry, Kind::Node].into_iter();
+    if by.any(|kind| records.naming_of(sample, kind).next().is_some()) {
+        return None;
+    }
+    let mut tracks = in_order(records, Kind::Track).into_iter();
+    let track = tracks.find(|id| *id != Id::MAIN);
+    let to = track.map_or("bass".into(), |id| plain(&reading.names.name(id)));
+    let root = records.value(sample, "root").and_then(|root| root.number());
+    let root = reading
+        .names
+        .notes
+        .write(root.map_or(60, |root| root.round() as i64));
+    let name = plain(&reading.names.name(sample));
+    Some(format!(
+        "Nothing plays it yet. A sampler does: {{\"add\": \"node\", \"is\": \"sampler\", \"to\": \"{to}\", \"set\": \
+         {{\"samples\": [{{\"sample\": \"{name}\"}}]}}}}. On {root} it sounds as it was recorded"
+    ))
 }
 
 /// The lines of one of a node's lists, in their order.

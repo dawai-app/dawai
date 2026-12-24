@@ -4,10 +4,10 @@
 //! says what it waits for. That's worked out where the program has room for it, and the call waits on its own thread, so
 //! music and everyone's edits go on. Then the tool runs again from the start, with what was found. Whichever run needs
 //! nothing more is the one that changes the song, so everything is checked afresh.
-use crate::edit::{Found, nothing_changed};
-use crate::{Call, Refusal};
+use crate::edit::{Found, not_done};
+use crate::{Call, Listens, Refusal, Sound, ToHear};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 /// The longest a call takes, so that its reply is there within the 50 seconds an agent waits.
@@ -39,22 +39,57 @@ pub(crate) fn work(
     busy: Refusal,
     work: impl FnOnce() -> Result<Found, Refusal> + Send + 'static,
 ) -> Result<Waits, Refusal> {
-    let (tell, told) = channel();
-    let wanted = Arc::new(());
-    let is_wanted = Arc::downgrade(&wanted);
+    let (tell, waits) = waits(found, busy);
+    let is_wanted = Arc::downgrade(&waits._wanted);
     let job = move || {
         if is_wanted.strong_count() > 0 {
             let _ = tell.send(work()); // whoever asked can be gone
         }
     };
     let asked = call.dawai.works(Box::new(job));
-    asked.map_err(|why| Refusal::new(why, "Ask the person to quit dawai and open it again"))?;
-    Ok(Waits {
+    asked.map_err(cant_begin)?;
+    Ok(waits)
+}
+
+/// The same with some of the song, rendered. It can ask all along whether anybody still waits for it.
+pub(crate) fn render(
+    call: &mut Call,
+    found: Vec<Found>,
+    busy: Refusal,
+    what: ToHear,
+    work: impl FnOnce(Result<&mut dyn Sound, String>, &dyn Fn() -> bool) -> Result<Found, Refusal>
+    + Send
+    + 'static,
+) -> Result<Waits, Refusal> {
+    let (tell, waits) = waits(found, busy);
+    let is_wanted = Arc::downgrade(&waits._wanted);
+    let listens: Listens = Box::new(move |sound| {
+        let is_wanted = || is_wanted.strong_count() > 0;
+        if is_wanted() {
+            // If whoever asked is gone, what was made goes with this.
+            let _ = tell.send(work(sound, &is_wanted));
+        }
+    });
+    // With every edit in it, also those that are still waiting to land.
+    let song = call.dawai.stage().song().records().clone();
+    let asked = call.dawai.render(song, what, listens);
+    asked.map_err(cant_begin)?;
+    Ok(waits)
+}
+
+fn waits(found: Vec<Found>, busy: Refusal) -> (Sender<Result<Found, Refusal>>, Waits) {
+    let (tell, told) = channel();
+    let waits = Waits {
         told,
         found,
         busy,
-        _wanted: wanted,
-    })
+        _wanted: Arc::new(()),
+    };
+    (tell, waits)
+}
+
+fn cant_begin(why: String) -> Refusal {
+    Refusal::new(why, "Ask the person to quit dawai and open it again")
 }
 
 impl Waits {
@@ -65,7 +100,8 @@ impl Waits {
         until: Instant,
         goes_on: impl Fn() -> Result<(), Refusal>,
     ) -> Result<Vec<Found>, Refusal> {
-        let one = self.one(until, &goes_on).map_err(nothing_changed)?;
+        let one = self.one(until, &goes_on);
+        let one = one.map_err(|no| not_done(no, &self.found))?;
         self.found.push(one);
         Ok(self.found)
     }
@@ -117,6 +153,6 @@ mod tests {
         let gone = waits.one(now, &|| Err(no("gone"))).err().unwrap();
         assert_eq!(gone.wrong, "gone");
         let late = waits.wait(now, || Ok(())).err().unwrap();
-        assert_eq!(late, edit::nothing_changed(no("dawai was busy")));
+        assert_eq!(late, edit::not_done(no("dawai was busy"), &[]));
     }
 }

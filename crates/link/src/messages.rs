@@ -3,7 +3,7 @@
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves};
-use serde_json::{Value as Json, json};
+use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
 use stage::{Refused, Waiting};
@@ -195,8 +195,19 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(now: &Playback) -> Vec<u8> {
-    text(&json!({"is": "place", "turn": now.turn, "place": place(now.at, now.running)}))
+pub fn place_now(now: &Playback, levels: &Map<String, Json>) -> Vec<u8> {
+    let place = place(now.at, now.running);
+    text(&json!({"is": "place", "turn": now.turn, "place": place, "levels": levels}))
+}
+
+/// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.
+pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
+    let short = |x: f32| (f64::from(x) * 10_000.0).round() / 10_000.0;
+    let all = all.iter().map(|(id, sides)| (id, sides.map(short)));
+    let heard = all.filter(|(_, sides)| *sides != [0.0; 2]);
+    heard
+        .map(|(id, sides)| (id.to_string(), json!(sides)))
+        .collect()
 }
 
 /// In quarter notes.
@@ -580,7 +591,10 @@ mod tests {
         };
         // The example's places aren't on a whole tick.
         assert_eq!(
-            shape(&json(place_now(&later))),
+            shape(&json(place_now(
+                &later,
+                &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])])
+            ))),
             shape(&example("dawai-place"))
         );
         let undo = MadeUp::new();

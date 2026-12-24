@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{Dawai, Place};
+use common::{Dawai, Place, until};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value, json};
 
@@ -107,4 +107,103 @@ fn an_edit_while_it_plays_lands_on_the_next_bar() {
     // Song 1 has 91 beats a minute, so its second bar begins after 126,593 samples.
     assert_eq!(goes_on(125_000), json!([]));
     assert_eq!(goes_on(1_000), json!([edit]));
+}
+
+/// Loudness and peak of everything heard together, from what `hear` says.
+fn how_loud(agent: &Agent, tracks: &[&str], bars: &str) -> [f64; 2] {
+    let said = agent.does("hear", json!({"what": tracks, "bars": bars}));
+    let mut lines = said.lines();
+    let line = lines.find(|line| line.starts_with("Together"));
+    let line = line.unwrap_or_else(|| panic!("{said}"));
+    println!("{tracks:?} in {bars}: {line}");
+    ["loudness ", "peak "].map(|word| {
+        let (_, rest) = line.split_once(word).unwrap_or_else(|| panic!("{said}"));
+        let number = rest.split(' ').next().expect("a number").parse();
+        number.unwrap_or_else(|_| panic!("{line}"))
+    })
+}
+
+/// Until every recording of the song is loaded, and how many there are.
+fn loaded(dawai: &mut Dawai) -> usize {
+    let mut many = 0;
+    until("the recordings are loaded", || {
+        let how = dawai.does(r#"{"do":"how are you"}"#);
+        let all = how["recordings"].as_array().expect("a list").clone();
+        many = all.len();
+        all.iter().all(|one| one["is"] == "loaded")
+    });
+    many
+}
+
+/// What the owner asked for (#391): a slice of the tune, chopped and mixed with a kick. It's the same after dawai was
+/// closed and opened again, and the recording is as loud as what it was made from.
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn an_agent_records_the_tune_chops_it_and_plays_it_with_a_kick_in_full() {
+    let place = Place::new();
+    let songs = ["--songs", "songs", "--first-song"];
+    let mut dawai = Dawai::keeps(&place, "data", &songs);
+    let song_folder = dawai.song();
+    let juniper = Agent::joins(&place, &dawai);
+    let edit = |steps: Value| {
+        let said = juniper.does("edit", json!({"steps": steps}));
+        println!("{said}\n");
+        said
+    };
+    let said = edit(json!([
+        {"add": "sample", "name": "Chop", "render": ["bass", "chord"], "bars": "17-18"},
+        {"add": "track", "name": "Slab"},
+        {"add": "node", "is": "notes", "name": "Whole", "to": "slab",
+         "inside": [{"is": "sampler", "set": {"samples": [{"sample": "chop"}]}}]},
+        {"add": "clip", "to": "slab", "name": "All of it", "at": "65|1", "for": "2 bars", "notes": "1|1 C4 8 v127"}
+    ]));
+    let line = "\nRecorded Chop: bars 17-18 of Bass and Chord, 8 beats long";
+    assert!(said.contains(line), "{said}");
+    let was = how_loud(&juniper, &["bass", "chord"], "17-18");
+    let is = how_loud(&juniper, &["slab"], "65-66");
+    for (was, is) in was.into_iter().zip(is) {
+        assert!((was - is).abs() < 0.3, "it was {was}, and is {is}");
+    }
+
+    let said = edit(json!([
+        {"set": {"chop.slices": "8 equal"}},
+        {"add": "track", "name": "Boom"},
+        {"add": "node", "is": "notes", "name": "Drum", "to": "boom", "set": {"until": "The end"}, "inside": [{"is": "kick"}]},
+        {"add": "clip", "to": "boom", "name": "Four", "at": "67|1", "loop": "1 bar", "for": "2 bars",
+         "notes": "1|1 C2 1\n1|2 C2 1\n1|3 C2 1\n1|4 C2 1"},
+        {"add": "track", "name": "Chops"},
+        {"add": "node", "is": "notes", "name": "Cuts", "to": "chops", "inside": [{"is": "sampler", "set": {"samples": [
+            {"sample": "chop/1", "lowest": "C2", "highest": "C2", "follow": "off"},
+            {"sample": "chop/4", "lowest": "D2", "highest": "D2", "follow": "off"},
+            {"sample": "chop/7", "lowest": "E2", "highest": "E2", "follow": "off"}]}}]},
+        {"add": "clip", "to": "chops", "name": "Cut up", "at": "67|1", "loop": "1 bar", "for": "2 bars",
+         "notes": "1|1.5 D2 .5\n1|2 C2 1\n1|3.5 E2 .5\n1|4 D2 1"}
+    ]));
+    assert!(said.contains("Chop has 8 slices, 1 beat each"), "{said}");
+    for track in ["boom", "chops"] {
+        let [loudness, _] = how_loud(&juniper, &[track], "67-68");
+        assert!(loudness > -40.0, "{track} is heard: {loudness}");
+    }
+
+    let render = |dawai: &mut Dawai, name: &str| {
+        let to = place.at(name);
+        let said = dawai.does(&json!({"do": "render", "to": to}).to_string());
+        assert_eq!(said["without"].as_array().map_or(0, Vec::len), 0, "{said}");
+        std::fs::read(to).expect("it was rendered")
+    };
+    assert_eq!(loaded(&mut dawai), 1);
+    let before = render(&mut dawai, "before.wav");
+    dawai.stops("TERM");
+    drop(dawai);
+    let samples = std::fs::read_dir(song_folder.join("samples")).expect("they're there");
+    assert_eq!(samples.count(), 1, "the recording, and nothing else");
+
+    let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    assert_eq!(dawai.song(), song_folder);
+    assert_eq!(loaded(&mut dawai), 1);
+    let after = render(&mut dawai, "after.wav");
+    assert!(
+        before == after,
+        "it doesn't sound the same after opening it again"
+    );
 }
