@@ -292,30 +292,41 @@ fn ahead_of_the_song_it_waits_with_a_change_on_the_clip_it_cuts() {
     );
 }
 
-/// Nothing is cut here, but the clip that's in the way isn't there yet itself (#940).
+/// Nothing is cut here, but the clip that it shortens isn't there yet itself (#940). If it takes all of that clip's place,
+/// nothing is left to wait for.
 #[test]
-fn it_waits_with_a_change_that_makes_a_clip_in_its_place() {
-    let mut desk = Desk::new();
-    desk.does(bass());
-    desk.cues(json!([{"play": true}]));
-    desk.song.go_on(2 * 96_000 + 9_600, |_| {}).unwrap();
-    let new = json!([{"add": "clip", "to": "bass", "name": "New", "at": "20|1", "loop": "1 bar", "for": "1 bar",
-        "notes": "1|1 C2 1"}]);
-    let change = json!({"steps": new, "when": "bar 7"});
-    desk.call("Juniper", edit, change).unwrap();
-    let step = json!([{"keep": "bar 2", "at": "20|1"}]);
-    let says = desk.call("Juniper", edit, json!({"steps": step}));
-    let says = no_ids(&says.unwrap());
-    let waiting = desk.song.stage().waiting();
-    let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
-    let [change, keep] = waiting[..] else {
-        panic!("{waiting:?}\n{says}");
-    };
-    let first = format!(
-        "#{keep} waits for #{change}.\nThe kept bars aren't heard in that place yet. A change to what's there still waits, so they \
-         come together with it."
-    );
-    assert!(says.starts_with(&first), "{says}");
+fn it_waits_with_a_change_that_makes_the_clip_it_shortens() {
+    for long in ["2 bars", "1 bar"] {
+        let mut desk = Desk::new();
+        desk.does(bass());
+        desk.does(json!([{"set": {"bass/line.for": "8 bars"}}]));
+        desk.cues(json!([{"play": true}]));
+        desk.song.go_on(2 * 96_000 + 9_600, |_| {}).unwrap();
+        // The clip alone would be in the song at once, because it isn't heard before its moment.
+        let new = json!([{"notes": "bass/line", "are": "1|1 D3 8 v100"},
+            {"add": "clip", "to": "bass", "name": "New", "at": "20|1", "loop": "1 bar", "for": long,
+            "notes": "1|1 C2 1"}]);
+        let change = json!({"steps": new, "when": "bar 7"});
+        desk.call("Juniper", edit, change).unwrap();
+        let step = json!([{"keep": "bar 2", "at": "20|1"}]);
+        let says = desk.call("Juniper", edit, json!({"steps": step}));
+        let says = no_ids(&says.unwrap());
+        let waiting = desk.song.stage().waiting();
+        let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
+        if long == "1 bar" {
+            assert_eq!(waiting.len(), 1, "only the change: {waiting:?}");
+            assert!(says.contains(" is in the song now.\nKept 1 bar"), "{says}");
+            continue;
+        }
+        let [change, keep] = waiting[..] else {
+            panic!("{waiting:?}\n{says}");
+        };
+        let first = format!(
+            "#{keep} waits for #{change}.\nThe kept bars aren't heard in that place yet. A change to what's there still waits, so \
+             they come together with it."
+        );
+        assert!(says.starts_with(&first), "{says}");
+    }
 }
 
 /// The part that plays stays the clip, and the change waits for it there. So the keep needn't wait.

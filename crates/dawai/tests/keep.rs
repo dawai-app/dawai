@@ -1098,16 +1098,17 @@ fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
     }
 }
 
-/// The same if it cuts nothing, but takes the place of a clip that the change makes. In another place nothing is in its way.
+/// The same if it cuts nothing, but shortens a clip that the change makes. In another place nothing is in its way.
 #[test]
 fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
     let makes = |song: &mut Song, track: Id| {
         let mut steps = loads(song, track);
         let clip = song.new_id(Kind::Clip);
-        let fields: [(&str, Value); 5] = [
+        let fields: [(&str, Value); 6] = [
             ("in", track.into()),
             ("name", "New".into()),
-            ("at", Value::Time(Ticks(30 * BAR))),
+            ("at", Value::Time(Ticks(31 * BAR))),
+            ("from", Value::Time(Ticks(0))),
             ("for", Value::Time(Ticks(2 * BAR))),
             ("loop", Value::Time(Ticks(2 * BAR))),
         ];

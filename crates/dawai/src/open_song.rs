@@ -666,8 +666,8 @@ impl OpenSong {
     /// Makes clips of what was heard, and gives what it did. That's worked out here, right before it's done, and never handed
     /// in: since it was asked with [`would_press`](Self::would_press), someone may have edited what's in the way.
     ///
-    /// It lands at once, unless it cuts a clip that a change waits on, or takes the place of one that a change has still to make:
-    /// a person's then brings that change along, and an agent's waits for it. If the song is just then playing the part after the
+    /// It lands at once, unless it cuts a clip that a change waits on, or shortens one that a change has still to make: a
+    /// person's then brings that change along, and an agent's waits for it. If the song is just then playing the part after the
     /// cut, on the timeline, it needn't. If it's instead of another keep, that one is undone in the same go, both or neither. So
     /// then it's refused if it would have to wait.
     pub fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
