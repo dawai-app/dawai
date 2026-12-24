@@ -36,12 +36,7 @@ impl Stage {
     /// waiting change, that comes forward. If that has to wait for a recording, only this clip waits for it too.
     ///
     /// While playback is paused only a launch waits, unless it's asked for `now` or the same cue plays the song.
-    pub fn cue(
-        &mut self,
-        title: &str,
-        acts: Vec<Act>,
-        ask: Ask,
-    ) -> Result<Asked, Refused> {
+    pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         for act in &acts {
             self.can_be(act)?;
         }
@@ -99,8 +94,7 @@ impl Stage {
             ),
             Act::Stop | Act::Back { track: None } => return Ok(()),
         };
-        can.then_some(())
-            .ok_or_else(|| Refused::stage(wrong, fix))
+        can.then_some(()).ok_or_else(|| Refused::stage(wrong, fix))
     }
 
     /// The tracks a cue changes, as things are now.

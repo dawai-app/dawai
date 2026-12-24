@@ -114,11 +114,17 @@ impl Stage {
             .filter_map(|(number, id)| Some((self.own_moment(&self.queue[&number])?, number, id)))
             .collect();
         moving.sort();
+        // A launch brings forward what makes its clip, with all that needs. Which that is isn't looked at here.
+        let launches = self.queue.values().filter(|item| {
+            let mut clips = item.launches();
+            clips.any(|clip| self.maker(clip).is_some())
+        });
+        let brought = launches.filter_map(|item| self.own_moment(item)).min();
         // Each only counts on older ones.
         for number in self.queue.keys() {
             let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
-            let own = self.own_moments(*number, &moving);
+            let own = self.own_moments(*number, &moving, brought);
             let lands = own.and_then(|own| {
                 self.when_it_lands(*number, own, &after, waits, &all, &coming.lands)
             });
@@ -162,14 +168,20 @@ impl Stage {
 
     /// The same, but as early and as late as it can become. When a new signature or tempo lands first, or the song jumps,
     /// it's worked out again.
-    fn own_moments(&self, number: u64, moving: &[(Ticks, u64, Option<Id>)]) -> Option<Lands> {
+    /// `brought`: when something can be brought forward to.
+    fn own_moments(
+        &self,
+        number: u64,
+        moving: &[(Ticks, u64, Option<Id>)],
+        brought: Option<Ticks>,
+    ) -> Option<Lands> {
         let item = &self.queue[&number];
         let own = self.own_moment(item);
         let can_move = |(_, other, id): &&(Ticks, u64, Option<Id>)| {
             *other != number && !item.due && id.is_none_or(|id| can_move(item.asked, id))
         };
         let first = moving.iter().find(can_move).map(|(at, ..)| *at);
-        match first {
+        let lands = match first {
             Some(first) if own.is_none_or(|own| own > first) => Some(Lands {
                 from: first,
                 to: None,
@@ -178,6 +190,14 @@ impl Stage {
                 from: own,
                 to: Some(own),
             }),
+        };
+        match (lands, brought) {
+            (Some(lands), Some(brought)) => Some(Lands {
+                from: lands.from.min(brought),
+                ..lands
+            }),
+            (None, Some(from)) => Some(Lands { from, to: None }),
+            (lands, None) => lands,
         }
     }
 
