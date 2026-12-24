@@ -256,6 +256,18 @@ fn a_persons_hand_takes_out_what_an_agent_would_do() {
     assert_eq!(tools::Dawai::taken_out(&mut open, &who), []);
 }
 
+/// The bar line is right where the stop would land.
+#[test]
+fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
+    let mut open = open(1);
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 1_000);
+    open.cue("stop", vec![Act::Stop], agent()).unwrap();
+    link::Dawai::jump(&mut open, Ticks(2 * 3840)).unwrap();
+    played(&mut open, 3 * RATE as usize);
+    assert!(open.sounding().is_playing && open.sounding().at > Ticks(2 * 3840));
+}
+
 #[test]
 fn play_does_nothing_when_it_already_plays() {
     let [mut open, mut same] = [1, 1].map(open);

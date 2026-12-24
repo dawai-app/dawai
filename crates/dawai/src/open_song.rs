@@ -346,7 +346,8 @@ impl OpenSong {
         went
     }
 
-    /// A person has pressed Play or Pause, or gone elsewhere: see [`Stage::a_person_went_first`].
+    /// A person presses Play or Pause, or goes elsewhere: see [`Stage::a_person_went_first`]. It comes before that's done,
+    /// because each of those lands what's due first.
     fn a_person_went_first(&mut self) {
         self.stage.a_person_went_first();
         // Nobody reads the rest yet. The list of what's waiting says where everything is.
@@ -1103,21 +1104,18 @@ impl link::Dawai for OpenSong {
 
     /// Only a person's window says this, so it's heard.
     fn play(&mut self) -> Result<(), String> {
-        self.play_aloud()?;
         self.a_person_went_first();
-        Ok(())
+        self.play_aloud()
     }
 
     fn pause(&mut self) -> Result<(), String> {
-        self.pause()?;
         self.a_person_went_first();
-        Ok(())
+        self.pause()
     }
 
     fn jump(&mut self, to: Ticks) -> Result<(), String> {
-        self.jump(to)?;
         self.a_person_went_first();
-        Ok(())
+        self.jump(to)
     }
 
     fn playback(&self) -> link::Playback {
