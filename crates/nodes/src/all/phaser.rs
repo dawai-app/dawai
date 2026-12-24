@@ -1,0 +1,170 @@
+use kit::*;
+
+node! {
+    id: "phaser", name: "Phaser",
+    about: "Takes narrow dips out of a sound. Moving them makes it sweep and swirl.",
+    takes: [sound],
+    gives: Sound,
+    settings: {
+        centre:   Hz(50.0..10000.0) fast   = 800.0, "The middle of the dips. Connect an LFO here to sweep them.";
+        dips:     Count(1.0..6.0)          = 2.0,   "How many pitches it takes away.";
+        feedback: Percent(-90.0..90.0)     = 0.0,   "How much goes round again. Above 0 % it rings between the dips, and below 0 % the dips get narrow.";
+        mix:      Percent(0.0..100.0)      = 100.0, "How much of it is heard, against the sound as it came.";
+    }
+}
+
+/// How long a filter takes to join or leave, when `dips` changes. At once, it would click.
+const TURN_MS: f32 = 5.0;
+const FILTERS: usize = 6;
+
+pub struct State<const V: usize> {
+    rate: SampleRate,
+    filters: [Filter<V>; FILTERS],
+    /// How much of each filter is heard, from 0 to 1. Below 0 for a voice that hasn't begun.
+    share: [Wide<V>; FILTERS],
+    /// What came out of the filters at the last sample, which is what goes round again.
+    last: Stereo<V>,
+    /// What the sound with dips was multiplied by at the end of the last block. Below 0 for a voice that hasn't begun.
+    gain: Wide<V>,
+}
+
+/// Changes nothing up to 12 dB over full level, and holds what's louder. A `centre` that moves very fast can feed the
+/// ringing.
+fn limit<const V: usize>(y: Stereo<V>) -> Stereo<V> {
+    y.each(|_, x| {
+        let m = (x.abs() * 0.25).max(1.0);
+        x * ((2.0 - 1.0 / m) / m)
+    })
+}
+
+/// What the sum of the sound and its turned copy is multiplied by. Between keeping the lows as loud as they came and
+/// keeping noise as loud: `((1 - feedback) / 2)` to the power of 0.75.
+fn loudness<const V: usize>(feedback: Wide<V>) -> Wide<V> {
+    ((1.0 - feedback / 100.0) / 2.0).map(|x| (x * x.sqrt()).sqrt())
+}
+
+impl<const V: usize> Node<V> for State<V> {
+    type Settings<'a> = Settings<'a, V>;
+
+    fn new(rate: SampleRate) -> Self {
+        State {
+            rate,
+            filters: std::array::from_fn(|_| Filter::new()),
+            share: [Wide::all(-1.0); FILTERS],
+            last: Stereo::SILENCE,
+            gain: Wide::all(-1.0),
+        }
+    }
+
+    fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+        let turn = 1000.0 / (TURN_MS * self.rate.0);
+        let from = self
+            .gain
+            .below(0.0)
+            .pick(loudness(set.feedback.at(0)), self.gain);
+        let to = loudness(set.feedback.at(BLOCK - 1));
+        self.gain = to;
+        for i in 0..BLOCK {
+            let edge = Edge::new(self.rate, set.centre.at(i), Wide::all(0.5));
+            let came = io.sound[i];
+            let u = came + limit(self.last) * (set.feedback.at(i) / 100.0);
+            let dips = set.dips.at(i);
+            let mut y = u;
+            for (k, (filter, share)) in self.filters.iter_mut().zip(&mut self.share).enumerate() {
+                let wanted = dips.above(k as f32 + 0.5).pick(1.0, 0.0);
+                let near = *share + (wanted - *share).max(-turn).min(turn);
+                *share = share.below(0.0).pick(wanted, near);
+                // Twice the band over the peak taken away leaves it as loud at every pitch, only turned in its cycle.
+                let bands = filter.next(y, &edge);
+                y = y + bands.band * (*share * -4.0);
+            }
+            self.last = y;
+
+            let gain = from + (to - from) * ((i + 1) as f32 / BLOCK as f32);
+            let mix = set.mix.at(i) / 100.0;
+            io.sound[i] = came * (1.0 - mix) + (u + y) * (gain * mix);
+        }
+    }
+
+    fn clear(&mut self, which: Which<V>) {
+        for filter in &mut self.filters {
+            filter.clear(which);
+        }
+        for share in &mut self.share {
+            *share = which.pick(-1.0, *share);
+        }
+        self.last = self.last.each(|_, x| which.pick(0.0, x));
+        self.gain = which.pick(-1.0, self.gain);
+    }
+}
+
+/// How much louder a tone of this pitch comes out, once the filters have settled.
+#[cfg(test)]
+fn gain(phaser: &Try, hz: f64) -> f32 {
+    let tone = phaser.wave(move |t| (t * hz * TAU as f64).sin() as f32);
+    tone.play(4.0).loud(3.0, 4.0) / 0.5f32.sqrt()
+}
+
+#[cfg(test)]
+fn noise(t: f64) -> f32 {
+    let random = kit::engine::mix((t * 48_000.0).round() as u32, 1);
+    (f64::from(random) / f64::from(u32::MAX) * 2.0 - 1.0) as f32 * 0.25
+}
+
+#[test]
+fn the_dips_are_where_they_should_be_and_move_with_the_centre() {
+    for octaves in [1.0, 2.0] {
+        let phaser = Try::node("phaser").set("centre", 1000.0 * octaves as f32);
+        for hz in [414.0, 2414.0] {
+            let heard = gain(&phaser, hz * octaves);
+            assert!(heard < 0.056, "{} Hz: {heard} times", hz * octaves);
+        }
+        let middle = gain(&phaser, 1000.0 * octaves);
+        assert!(middle > 1.0, "the middle: {middle} times");
+    }
+}
+
+#[test]
+fn it_never_runs_away() {
+    let came = |t: f64| if t < 5.0 { noise(t) } else { 0.0 };
+    // 50 Hz to 10,000 Hz is 91.7 semitones, around 707 Hz.
+    let phaser = Try::node("phaser").alone().wave(came);
+    let phaser = phaser.set("dips", 6.0).set("centre", 707.1);
+    let phaser = phaser.moves("centre", 45.86, |t| (t * 2000.0 * TAU as f64).sin() as f32);
+    for feedback in [90.0, -90.0] {
+        let heard = phaser.set("feedback", feedback).play(12.1).sound;
+        let (playing, after) = heard.split_at(6 * 48_000);
+        // What isn't a number isn't under 16 either.
+        assert!(playing.iter().all(|x| x.abs() < 16.0), "it ran away");
+        assert!(
+            playing[..240_000].iter().any(|x| x.abs() > 0.1),
+            "nothing was heard"
+        );
+        assert!(
+            after.iter().all(|x| x.abs() < 0.001),
+            "it still rings a second later"
+        );
+    }
+}
+
+#[test]
+fn it_is_about_as_loud_as_what_came_in() {
+    let low = |t: f64| (t * 110.0 * TAU as f64).sin() as f32 * 0.25;
+    for (name, came) in [("noise", noise as fn(f64) -> f32), ("110 Hz", low)] {
+        let phaser = Try::node("phaser").wave(came);
+        let [out, was] = [100.0, 0.0].map(|mix| phaser.set("mix", mix).play(8.0).loud(1.0, 8.0));
+        let db = 20.0 * (out / was).log10();
+        assert!(db.abs() < 2.0, "{name}: {db} dB");
+    }
+}
+
+#[test]
+fn changing_dips_does_not_click() {
+    let tone = |t: f64| (t * 60.0 * TAU as f64).sin() as f32 * 0.5;
+    let phaser = Try::node("phaser").wave(tone).set("dips", 1.0);
+    let heard = phaser.then(1.0, "dips", 6.0).play(2.0).sound;
+    for (i, pair) in heard.windows(2).enumerate().skip(2400) {
+        let step = (pair[1] - pair[0]).abs();
+        assert!(step < 0.02, "sample {i}: a step of {step}");
+    }
+}
