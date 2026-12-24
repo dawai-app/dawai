@@ -5,7 +5,7 @@ import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, 
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
 const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "jump", "save", "address"];
-const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
+const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g" };
 
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection

@@ -11,9 +11,16 @@
 .position.silent { color: var(--dim); }
 .facts { display: flex; gap: 12px; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
-.facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
-.facts-panel dt { color: var(--dim); }
-.facts-panel dd { margin: 0; }
+.times { display: contents; }
+.times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.times-panel section { display: grid; gap: 8px; justify-items: start; }
+.times-panel .heading { width: 100%; }
+.times-panel .heading h2 { display: flex; justify-content: space-between; width: 100%; }
+.times-panel .from { font-weight: 400; }
+.times-panel p { margin: 0; }
+.times-panel .until { display: grid; justify-items: start; gap: 4px; }
+.times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
+.times-panel .side-by-side .field .box { width: 64px; }
 .topbar .not-saved { color: var(--ink); }
 .topbar .not-saved.failed { color: var(--alarm); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }

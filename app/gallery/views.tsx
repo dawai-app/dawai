@@ -72,9 +72,11 @@ const usual: Track[] = [
     [[2, 15, 2], [0, 25, 8], [2, 39, 2], [0, 49, 8]], [n("Sampler", s("Start", 0.12, "0.9 s")), n("Stutter", s("Slice", 0.3, "1/8")), n("Echo", s("Mix", 0.25, "25 %"))], { level: 0.6 }),
 ];
 
-const tempos = [{ at: 0, bpm: 122, glides: false }];
+const tempos = [{ id: "b1", at: 0, bpm: 122, glides: false }], signatures = [{ id: "g1", at: 0, top: 4, bottom: 4 }];
+/** Where the bars and seconds are, for these changes. */
+const timed = (s: Pick<Song, "tempos" | "signatures">) => new TimeMap(s.signatures.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })), s.tempos.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })));
 const base: Song = {
-  name: "Rain song", bars: 64, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], tempos), tempo: 122, metre: "4/4", key: "F minor", tracks: usual,
+  name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
   sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars]) => ({ name: name as string, bar: bar as number, bars: bars as number })),
   macros: [
     { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"] },
@@ -111,8 +113,8 @@ function make(): Song {
   if (state === "sevens") {
     // Bars 9 to 16 are in 7/8, and from 17 the tempo glides up for four bars. Everything keeps its bars, and the clips in 7/8
     // lose the end of each loop. Voice comes in partway into its loop.
-    const sevens = { ...base, metre: "7/8", time: new TimeMap([{ at: 0, top: 4, bottom: 4 }, { at: 32 * TICKS_PER_QUARTER, top: 7, bottom: 8 }, { at: 60 * TICKS_PER_QUARTER, top: 4, bottom: 4 }],
-      [...tempos, { at: 60 * TICKS_PER_QUARTER, bpm: 122, glides: true }, { at: 76 * TICKS_PER_QUARTER, bpm: 140, glides: false }]) };
+    const changes = { signatures: [...signatures, { id: "g2", at: 32, top: 7, bottom: 8 }, { id: "g3", at: 60, top: 4, bottom: 4 }], tempos: [...tempos, { id: "b2", at: 60, bpm: 122, glides: true }, { id: "b3", at: 76, bpm: 140, glides: false }] };
+    const sevens = { ...base, ...changes, time: timed(changes) };
     const short = (c: Clip): Clip => ({ ...c, beats: (c.beats * 7) / 8, notes: c.notes.filter((k) => k.at < (c.beats * 7) / 8), bar: { length: 3.5, beat: 0.5 } });
     return { ...sevens, tracks: usual.map((t) => ({ ...t, placed: t.placed.flatMap((p) => {
       const first = p.from / 4 + 1, end = first + p.beats / 4, cuts = [first, 9, 17, end].filter((b, i, all) => b >= first && b <= end && all.indexOf(b) === i);
@@ -228,6 +230,7 @@ export function Views() {
   const act = useMemo<Act>(() => {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
+    const retimed = (f: (o: Song) => Partial<Song>) => set((o) => { const next = { ...o, ...f(o) }; return { ...next, time: timed(next) }; });
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
       play: () => play((p) => !p), stayQuiet() {},
@@ -240,6 +243,13 @@ export function Views() {
         if (does === "remove") say({ id: `removed ${box}`, text: "Removed it", actions: [{ name: "Undo", onPress: () => { if (before) set(before); unsay(`removed ${box}`); } }] });
       },
       renameMacro: (id, name) => set((o) => ({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, name } : m)) })),
+      // The made-up song takes what's asked, with no notice about clips: that's the real window's (`&pretend`).
+      setTempo: (id, to) => retimed((o) => ({ tempos: o.tempos.map((x) => (x.id === id ? { ...x, ...to } : x)) })),
+      addTempo: (at, bpm, glides) => retimed((o) => ({ tempos: [...o.tempos, { id: `b${at}`, at, bpm, glides }].sort((a, b) => a.at - b.at) })),
+      setSignature: (id, to) => retimed((o) => ({ signatures: o.signatures.map((x) => (x.id === id ? { ...x, ...to } : x)) })),
+      addSignature: (at, top, bottom) => retimed((o) => ({ signatures: [...o.signatures, { id: `g${at}`, at, top, bottom }].sort((a, b) => a.at - b.at) })),
+      removeMark: (id) => retimed((o) => ({ tempos: o.tempos.filter((x) => x.id !== id), signatures: o.signatures.filter((x) => x.id !== id) })),
+      setKey: (key) => set((o) => ({ ...o, key })),
       giveBack: (id) => set((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, held: undefined, value: m.id === "energy" ? 0.35 : m.value } : m)) })),
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
       launchRow: (slot) => all((t) => (slot === "stop" || t.clips[slot] ? { waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } } : {})),

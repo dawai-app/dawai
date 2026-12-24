@@ -66,9 +66,9 @@ export interface Song {
   name: string;
   bars: number;
   time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
-  tempo: number;
-  metre: string;
-  key: string;
+  tempos: { id: string; at: number; bpm: number; glides: boolean }[]; // in order of time, `at` in quarter notes. The first is at 0
+  signatures: { id: string; at: number; top: number; bottom: number }[]; // the same
+  key?: string; // as the song keeps it, such as "Db major"
   sections: { name: string; bar: number; bars: number }[];
   tracks: Track[];
   macros: Macro[];
@@ -132,6 +132,12 @@ export interface Act {
   player: (id: string) => void;
   stopAgents: () => void;
   renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  setTempo: (id: string, to: { bpm: number } | { glides: boolean }) => Wrong | Promise<Wrong>; // these answer as `renameMacro` does
+  addTempo: (at: number, bpm: number, glides: boolean) => Wrong | Promise<Wrong>;
+  setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
+  addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
+  removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   findSound: () => void;
