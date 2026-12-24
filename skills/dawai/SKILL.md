@@ -67,7 +67,6 @@ For example, two bars of a clip written again:
 - To move a whole part up or down, use a note tool and don't write the notes again: `{"shape": "bass/Verse", "with": "octave up"}`. `find` lists them. Leave drums alone: there, each note is another drum.
 - **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
-- **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
 - **`cue` plays the song, stops it, or goes to another place in it.** Music that you start is always silent, also if they pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they listen, stop or jump only if they asked for that: after your stop, only they can start it with sound.
 

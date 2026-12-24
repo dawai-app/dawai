@@ -97,10 +97,21 @@ fn a_note_that_is_only_behind_us_goes_on_ringing_as_it_did() {
     // The clip begins on tick 100, in the middle of its note.
     let mut trimmed = hit(50, 100);
     (trimmed[0].from, trimmed[0].into) = (Ticks(100), Ticks(100));
+    // The next clip has begun on sample 5,000, with nothing in it yet.
+    let mut two_clips = hit(0, 100);
+    let next = Pattern {
+        from: Ticks(200),
+        notes: [].into(),
+        ..two_clips[0].clone()
+    };
+    two_clips[0].to = Some(Ticks(200));
+    two_clips.push(next);
     let cases = [
-        // What plays, from where, the sample another plan takes over on, and the tick and the sample of the note it adds.
+        // What plays, from where, the sample another plan takes over on, and the note it adds: its
+        // tick in the clip, and its sample.
         ("a hit", hit(0, 100), START, 5_000, (400, 10_000)),
         ("a trimmed clip", trimmed, START, 5_000, (400, 10_000)),
+        ("the clip before", two_clips, START, 6_000, (200, 10_000)),
         // Going round every 5,000 samples. What rings is from the time round before.
         ("a loop", hit(100, 50), round(0, 200), 5_600, (190, 9_750)),
         // It begins on tick 100 each time, but is written before it.
@@ -244,7 +255,9 @@ fn a_new_tempo_can_come_right_where_the_song_goes_back() {
         // Samples a tick from there on.
         for (tick, bpm) in [(50, 60.0), (20, 150.0)] {
             let all = [into, there, over];
-            let again = at + 400 * tick;
+            // It's on the same part of a tick, so what's left of the last one takes as much longer or shorter.
+            let back = at + ((15_000 - at) as f64 * tick as f64 / 25.0).round() as i64;
+            let again = back + 400 * tick;
             let asks = [
                 change(12_000, plan(&all, bpm), When::At(at)),
                 change(
@@ -255,7 +268,7 @@ fn a_new_tempo_can_come_right_where_the_song_goes_back() {
             ];
             let heard = play_on(plan(&all, 120.0), start, &asks, again as usize + 3_000);
             let two = [2.0 * 1_001.0, 2.0];
-            assert_eq!(heard[at as usize + 1_000], two, "at {at}, {bpm}");
+            assert_eq!(heard[back as usize + 1_000], two, "at {at}, {bpm}");
             // The next time round it's all where it should be, and each note is still known.
             assert_eq!(heard[again as usize + 1_000], two, "at {at}, {bpm}, again");
             let one = [1_801.0, 1.0];

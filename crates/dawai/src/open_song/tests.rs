@@ -334,7 +334,7 @@ fn only_what_the_player_refused_waits_for_the_next_play() {
     let unheard = |open: &OpenSong| link::Dawai::playback(open).unheard;
     let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
     open.play().unwrap();
-    open.sounds_different(0);
+    open.sounds_different(Ticks(0));
     assert!(open.is_unheard() && !unheard(&open));
     open.heard.as_mut().unwrap().refused = Some("too much".into());
     assert!(unheard(&open));

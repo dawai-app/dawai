@@ -33,6 +33,8 @@
 //! # Ok::<(), TimeError>(())
 //! ```
 //!
+//! A [`Course`] says where a song is that plays: from which place, by which map, and going round or not.
+//!
 //! **While playing:** reading a map never reserves memory, waits or panics, and hundreds of changes
 //! cost it only a few more steps. Only building a map, and a refusal's message, reserve memory.
 //!
@@ -42,7 +44,9 @@
 use std::fmt;
 use std::num::NonZeroU32;
 
+mod course;
 mod map;
+pub use course::{Course, Next, Pass, SHORTEST_ROUND};
 pub use map::TimeMap;
 
 /// How finely time is divided. Triplets, quintuplets and 64th-note triplets fall exactly on a tick.

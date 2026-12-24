@@ -6,7 +6,7 @@ use sound_files::NewWav;
 use std::path::{Path, PathBuf};
 use std::thread::{Builder, JoinHandle, sleep};
 use std::time::{Duration, SystemTime};
-use time::{BarBeat, Seconds, Ticks, TimeMap};
+use time::{BarBeat, Course, TimeMap};
 
 /// The most that can be kept at once, in seconds.
 pub const MOST: u32 = 60;
@@ -29,7 +29,8 @@ pub struct Player {
     pub number: u64,
     /// How many samples the song's clock had gone on.
     pub since: i64,
-    pub start: Ticks,
+    /// Where the song is on that clock.
+    pub course: Course,
     pub time: TimeMap,
 }
 
@@ -126,11 +127,11 @@ impl Keeping {
             let mut players = self.players.iter();
             let player = players.find(|player| player.number == began.player)?;
             let later = began.sample as f64 / f64::from(self.rate);
-            let at = player.time.seconds(player.start).0 + later;
-            let at = player.time.ticks_at_seconds(Seconds(at)).nearest();
+            let sample = player.since + (later * f64::from(RATE)).round() as i64;
+            let at = player.course.next(sample, &player.time).tick;
             Some(First {
                 asked: began.asked,
-                sample: player.since + (later * f64::from(RATE)).round() as i64,
+                sample,
                 place: player.time.bar_beat(at),
             })
         });

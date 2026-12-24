@@ -113,15 +113,26 @@ impl TimeMap {
     /// samples, and a block's ticks are the ones from its own first tick up to, but not including,
     /// the next block's. So each tick is in exactly one block, and its nearest sample is too.
     pub fn first_tick(&self, sample: i64, samples_a_second: f64) -> Ticks {
+        self.first_tick_from(sample, samples_a_second, 0.0)
+    }
+
+    /// The same for a song that's this `part` of a sample further than its samples say, as [`Course`] has it.
+    pub fn first_tick_from(&self, sample: i64, samples_a_second: f64, part: f64) -> Ticks {
         // The ticks that round to a sample start half a sample before it. The nearest tick to there
         // is either the first of them or the one before. Asking which sample it rounds to settles
-        // that, so this and `nearest_sample` can't disagree.
-        let edge = Seconds((sample as f64 - 0.5) / samples_a_second);
+        // that, so this and `sample_of` can't disagree.
+        let edge = Seconds((sample as f64 - 0.5 + part) / samples_a_second);
         let tick = self.ticks_at_seconds(edge).nearest();
-        if self.seconds(tick).nearest_sample(samples_a_second) >= sample {
+        if self.sample_of(tick, samples_a_second, part) >= sample {
             return tick;
         }
         Ticks(tick.0.saturating_add(1))
+    }
+
+    /// The sample a tick is heard on, for a song that's this `part` of a sample further than its samples say. Without one it's
+    /// [`Seconds::nearest_sample`].
+    pub fn sample_of(&self, position: Ticks, samples_a_second: f64, part: f64) -> i64 {
+        (self.seconds(position).0 * samples_a_second - part).round() as i64
     }
 
     pub fn bar_beat(&self, position: Ticks) -> BarBeat {

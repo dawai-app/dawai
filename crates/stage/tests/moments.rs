@@ -3,7 +3,7 @@ use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Act, Ask, Asked, News, OnTrack, Stage, Told, Waiting, When};
-use time::Ticks;
+use time::{Next, Ticks};
 
 mod common;
 
@@ -368,6 +368,88 @@ fn while_paused_edits_land_and_cues_wait() {
         (&landed[0].edits[..], &landed[0].cues[..]),
         (&[waits.number][..], &[cue.number][..])
     );
+}
+
+/// It runs ahead of the sound. So at a pause some of what it played was never heard.
+#[test]
+fn what_nobody_heard_is_taken_back_and_the_running_clock_stays_as_far_from_the_song() {
+    let mut t = tried();
+    let apart = |stage: &Stage| stage.now().running.0 - stage.now().song.0;
+    t.stage.jump(Ticks(700));
+    let before = apart(&t.stage);
+    let mut played = 0;
+    for i in 0..50 {
+        played += 9_000 + 77 * i;
+        t.stage.play_to(played);
+        let now = t.stage.now();
+        let bit = 60 + i;
+        t.stage.pause();
+        t.stage.was_heard_to(Next {
+            tick: Ticks(now.song.0 - bit),
+            running: Ticks(now.running.0 - bit),
+        });
+        assert_eq!(t.stage.now().song.0, now.song.0 - bit);
+        assert_eq!(apart(&t.stage), before);
+        assert!(t.stage.now().sample >= played, "samples only go on");
+        t.stage.play();
+    }
+}
+
+#[test]
+fn what_waits_keeps_its_moment_when_what_nobody_heard_is_taken_back() {
+    let mut t = tried();
+    t.stage.play_to(SAMPLES - 100);
+    let waits = t.turn(-1.0, agent(When::Bar));
+    let soon = t.turn(-2.0, agent(When::FourBars));
+    let lands = [&waits, &soon].map(|asked| t.lands(asked).unwrap());
+    // The first lands, and nobody has heard it yet.
+    assert_eq!(t.stage.play_to(SAMPLES + 500).len(), 1);
+    t.stage.pause();
+    t.stage.take_news();
+    let heard = Ticks(BAR - 12);
+    t.stage.was_heard_to(Next {
+        tick: heard,
+        running: heard,
+    });
+    // The same tick, and as many samples later as are played again: 500, and 12 ticks of 25.
+    let (tick, sample) = lands[1];
+    assert_eq!(t.lands(&soon), Some((tick, sample + 800)));
+    assert_eq!(t.stage.take_news(), [], "nobody has to be told");
+    // It stays landed, and doesn't land again.
+    t.stage.play();
+    assert_eq!(t.stage.play_to(3 * SAMPLES), []);
+    assert_eq!(t.stage.play_to(5 * SAMPLES).len(), 1);
+}
+
+#[test]
+fn it_can_go_on_from_one_moment_to_the_next() {
+    let mut t = tried();
+    let first = t.turn(-1.0, agent(When::AtBar(2)));
+    let second = t.turn(-2.0, agent(When::AtBar(3)));
+    let end = 3 * SAMPLES;
+    let mut landed = std::iter::from_fn(|| t.stage.play_to_next(end));
+    for (asked, bar) in [(first, 1), (second, 2)] {
+        let next = landed.next().unwrap();
+        assert_eq!(
+            (next.at.sample, next.edits),
+            (bar * SAMPLES, vec![asked.number])
+        );
+    }
+    assert_eq!(landed.next(), None);
+    drop(landed);
+    assert_eq!(t.stage.now().sample, end);
+}
+
+/// What people and agents are told is when it's heard.
+#[test]
+fn how_long_it_is_counts_from_what_is_heard() {
+    let mut t = tried();
+    t.stage.play_to(SAMPLES / 2);
+    let waits = t.turn(-1.0, agent(When::Bar));
+    let lands = t.waiting(&waits).lands.unwrap();
+    assert!((t.stage.seconds_until(lands) - 1.0).abs() < 0.001);
+    t.stage.is_ahead_by(4_800);
+    assert!((t.stage.seconds_until(lands) - 1.1).abs() < 0.001);
 }
 
 #[test]

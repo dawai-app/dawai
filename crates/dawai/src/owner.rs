@@ -150,7 +150,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
     let mut saving = song.saving();
     let mut told_where = Instant::now();
     let wakes = |song: &OpenSong, windows: &Windows| {
-        song.moves_by_itself() || song.is_reading() || windows.may_ring()
+        song.needs_waking() || song.is_reading() || windows.may_ring()
     };
     while let Some(work) = next(asked, more, wakes(song, windows)) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some

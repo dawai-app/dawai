@@ -32,7 +32,7 @@ pub(crate) struct Score {
 pub(crate) enum Event {
     /// The song goes back at this sample, or has stopped. Every note is let go.
     Back(usize),
-    /// The track begins afresh at this sample, as with a launch. Every note is let go, and what's left of it rings out
+    /// The track begins afresh at this sample, as with a launch, or the song goes elsewhere. Every note is let go, and what's left of it rings out
     /// whether later plans have it or not.
     Afresh(usize),
     /// Another plan takes over. Every note that sounds asks it when it ends now, with [`Turned::ends`].
@@ -87,7 +87,11 @@ impl Scores<'_> {
         for (i, s) in place.stretches().iter().enumerate() {
             let mut afresh = i == 0 && place.starts.is_some();
             if s.jumped_from.is_some() {
-                take(Event::Back(s.first));
+                let elsewhere = s.new && turns.is_some_and(|turns| turns.elsewhere);
+                take(match elsewhere {
+                    true => Event::Afresh(s.first),
+                    false => Event::Back(s.first),
+                });
                 afresh = true;
             }
             if let Some(turns) = turns.take_if(|_| s.new) {
@@ -118,6 +122,9 @@ impl Scores<'_> {
             }
             score.begin(s.ticks, afresh, &mut begins);
         }
+        if let Some(sample) = place.stops {
+            take(Event::Back(sample));
+        }
     }
 
     /// The plan came late. Notes it brought that have begun since the moment it was meant for begin now, whole.
@@ -135,7 +142,8 @@ impl Scores<'_> {
             let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
             let began = (played.written, played.from);
             let has = |score: &Score| score.ends(key, began, right_after).is_some();
-            if self.before.is_some_and(has) {
+            // One that the song leaves out was never played, also if the plan before had it.
+            if played.from < turns.heard && self.before.is_some_and(has) {
                 return;
             }
             let mut begins = played.in_block(s, time, rate);
