@@ -10,11 +10,29 @@ import { TimeMap } from "../time/map.ts";
 /** Before there's a song, or without one. */
 export const NO_MUSIC: Music = { name: "", bars: 0, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]), tempo: 120, metre: "4/4", key: "No key", sections: [], tracks: [], macros: [] };
 
-/** You are the circle, and each agent has the next shape, in the order dawai gives them. It doesn't say yet whether one is
- *  working, so none is shown as working. */
-export function peopleOf({ people, you }: Pick<Known, "people" | "you">): ReadonlyMap<string, Person> {
-  let shape = 0;
-  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: ++shape, is: "here" }]));
+/** Which shape each agent has, by its id and by its name. People tell by it who did what, so whoever was seen first keeps theirs for
+ *  as long as the window is open, also in the next song, where the same one can have another id. */
+export class Shapes {
+  private ids = new Map<string, number>();
+  private names = new Map<string, number>();
+  private last = 0;
+  /** For all of those listed at once. */
+  of(agents: readonly { id: string; name: string }[]): number[] {
+    const taken = new Set(agents.map((a) => this.ids.get(a.id)));
+    return agents.map(({ id, name }) => {
+      const same = this.names.get(name), shape = this.ids.get(id) ?? (same && !taken.has(same) ? same : ++this.last);
+      this.ids.set(id, shape);
+      this.names.set(name, shape);
+      taken.add(shape);
+      return shape;
+    });
+  }
+}
+
+/** You are the circle, and each agent has a shape of its own. dawai doesn't say yet whether one is working, so none is shown as working. */
+export function peopleOf({ people, you }: Pick<Known, "people" | "you">, shapes: Shapes): ReadonlyMap<string, Person> {
+  const all = shapes.of(people.filter((p) => p.id !== you)).values();
+  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: all.next().value!, is: "here" }]));
 }
 const SOMEONE: Person = { name: "Someone", shape: 1, is: "here" };
 
