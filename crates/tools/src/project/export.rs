@@ -15,6 +15,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::Ticks;
 
+/// The most characters `list` has about exports, so that they fit in a reply after the songs.
+const MOST_EXPORTS: usize = 1_900;
+
 /// How often it looks how far an export is.
 const LOOKS: Duration = Duration::from_millis(20);
 
@@ -29,18 +32,14 @@ struct Ready {
     first: i64,
     ends: Vec<f64>,
     by: Who,
+    /// What the one who asks is called.
+    by_name: String,
     /// What hasn't landed and is in it, or nothing.
     waiting: String,
 }
 
 pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
     let text = |field| turns.fields.get(field).and_then(Value::as_str);
-    if text("what") == Some("stems") {
-        return Err(Refusal::new(
-            "dawai can't export stems yet",
-            "Leave \"what\" out for the whole mix",
-        ));
-    }
     let depth = text("as").map_or(Ok(Depth::Int24), depth)?;
     let name = text("name").map(without_wav);
     let name = name.map(|name| check_name(name).map(|()| name.to_string()));
@@ -55,6 +54,7 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
         first,
         ends,
         by,
+        by_name,
         waiting,
     } = ready;
     let what = match some {
@@ -68,6 +68,7 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
         depth,
         bars: ends,
         by,
+        by_name,
         says: Box::new(move |made| says(made, &records, &what, depth, (first, bars), &waiting)),
     };
     let export = exporter.begin(asked).map_err(|why| {
@@ -85,8 +86,9 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
             HowItIs::Going { done } => done,
             HowItIs::Waiting => 0.0,
         };
-        // Whoever has gone isn't waited for. The export goes on.
-        if Instant::now() >= until || turns.goes_on().is_err() {
+        // Whoever has gone isn't waited for, and the export goes on. If dawai is closing it's stopped, and this says so.
+        turns.goes_on()?;
+        if Instant::now() >= until {
             return Ok(format!(
                 "Still exporting {}, {} % done. It goes on by itself. Before you say it's done, look with {{\"do\": \"list\"}}.",
                 export.name(),
@@ -148,6 +150,7 @@ fn ready(call: &mut Call, name: Option<String>) -> Result<Ready, Refusal> {
         first,
         ends,
         by: call.by.clone(),
+        by_name: call.name.to_string(),
         waiting,
         records,
     })
@@ -286,25 +289,54 @@ fn cancelled(name: &str) -> String {
     format!("Cancelled {name}. Nothing of it is left.")
 }
 
-/// A line for each export, as `list` has them.
+/// The exports as `list` has them, under their own heading, or nothing.
 pub(super) fn lines(call: &mut Call) -> Vec<String> {
     let all = call.dawai.exports();
-    all.iter()
+    let mut lines: Vec<(String, bool)> = all
+        .iter()
         .map(|one| {
             let name = one.name();
             let going = |how: String| {
-                let by = call.name_of(&one.by());
+                let by = whose(call, &**one);
                 format!("Exporting {name} for {by}: {how}")
             };
-            match one.how() {
+            let how = one.how();
+            let ended = how.has_ended();
+            let line = match how {
                 HowItIs::Waiting => going("waiting for the one before it".into()),
                 HowItIs::Going { done } => going(format!("{} % done", percent(done))),
                 HowItIs::Done(said) => said.lines().next().unwrap_or_default().to_string(),
                 HowItIs::Failed(why) => failed(&name, &why).wrong,
                 HowItIs::Cancelled => cancelled(&name),
-            }
+            };
+            (line, ended)
         })
-        .collect()
+        .collect();
+    if lines.is_empty() {
+        return vec![];
+    }
+    // The oldest that have ended are left out first.
+    let long = |lines: &[(String, bool)]| {
+        let each = lines.iter().map(|(line, _)| line.chars().count() + 1);
+        each.sum::<usize>()
+    };
+    while long(&lines) > MOST_EXPORTS {
+        let Some(at) = lines.iter().position(|(_, ended)| *ended) else {
+            break;
+        };
+        lines.remove(at);
+    }
+    let heading = [String::new(), "Exports:".into()];
+    let lines = lines.into_iter().map(|(line, _)| line);
+    heading.into_iter().chain(lines).collect()
+}
+
+/// Who asked for it. It may have been asked for in another song, which doesn't know them.
+fn whose(call: &Call, one: &dyn Exporting) -> String {
+    match one.by() == *call.by {
+        true => format!("{} (you)", one.by_name()),
+        false => one.by_name(),
+    }
 }
 
 pub(super) fn cancel(turns: &Turns) -> Result<String, Refusal> {
@@ -325,7 +357,8 @@ pub(super) fn cancel(turns: &Turns) -> Result<String, Refusal> {
             // Nothing of one that failed is left either.
             HowItIs::Failed(_) | HowItIs::Cancelled => return Ok(cancelled(&export.name())),
         }
-        if Instant::now() >= turns.until || turns.goes_on().is_err() {
+        turns.goes_on()?;
+        if Instant::now() >= turns.until {
             return Ok(format!("{} is being cancelled.", export.name()));
         }
         sleep(LOOKS);
@@ -343,13 +376,12 @@ fn mine(call: &mut Call, asked: &str) -> Result<Box<dyn Exporting>, Refusal> {
         }
         match one.how() {
             HowItIs::Waiting | HowItIs::Going { .. } if one.by() == *call.by => return Ok(one),
-            HowItIs::Waiting | HowItIs::Going { .. } => theirs = Some((one.name(), one.by())),
+            HowItIs::Waiting | HowItIs::Going { .. } => theirs = Some((one.name(), one.by_name())),
             HowItIs::Done(_) => done = Some(one.name()),
             HowItIs::Failed(_) | HowItIs::Cancelled => {}
         }
     }
     if let Some((name, by)) = theirs {
-        let by = call.name_of(&by);
         return Err(Refusal::new(
             format!("{name} is {by}'s export, and you can only cancel your own"),
             format!("Ask {by}, or leave it"),

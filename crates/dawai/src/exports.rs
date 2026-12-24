@@ -56,6 +56,8 @@ pub struct ToExport {
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
     pub by: Who,
+    /// What they're called.
+    pub by_name: String,
     /// Puts what came of it into words. The song it's about can be gone by then.
     pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
 }
@@ -66,6 +68,7 @@ pub struct Export(Arc<One>);
 
 struct One {
     by: Who,
+    by_name: String,
     cancelled: AtomicBool,
     now: Mutex<Now>,
 }
@@ -86,6 +89,10 @@ impl Export {
     /// Who asked for it.
     pub fn by(&self) -> &Who {
         &self.0.by
+    }
+
+    pub fn by_name(&self) -> &str {
+        &self.0.by_name
     }
 
     pub fn file(&self) -> PathBuf {
@@ -123,6 +130,10 @@ impl Exporting for Export {
         Export::by(self).clone()
     }
 
+    fn by_name(&self) -> String {
+        Export::by_name(self).into()
+    }
+
     fn how(&self) -> HowItIs {
         Export::how(self)
     }
@@ -157,6 +168,7 @@ impl Exporter for FromSong {
             },
             bars: asked.bars,
             by: asked.by,
+            by_name: asked.by_name,
             says: asked.says,
         })?;
         Ok(Box::new(export))
@@ -203,6 +215,7 @@ impl Exports {
             format,
             bars,
             by,
+            by_name,
             says,
         } = asked;
         // These are people's files, so this doesn't count on whoever asks to have looked.
@@ -210,6 +223,12 @@ impl Exports {
             return Err(format!("{name:?} isn't a name for a file"));
         }
         let folder = folder(&songs)?;
+        // Read before the list is taken hold of: the song's thread waits for that, and a disk can be slow to wake.
+        // `create_as` and `finish_as` catch what turns up meanwhile.
+        let there = fs::read_dir(&folder).map_err(|e| why(&e))?;
+        let there: Vec<_> = there
+            .filter_map(|found| Some(found.ok()?.file_name()))
+            .collect();
         let export = {
             let mut all = self.all();
             if all.stopped {
@@ -223,12 +242,11 @@ impl Exports {
                 ));
             }
             // To a Mac, names that differ only in capitals are one file's.
-            let there = fs::read_dir(&folder).map_err(|e| why(&e))?;
-            let there = there.filter_map(|found| Some(found.ok()?.file_name()));
             let promised = undone
                 .iter()
                 .filter_map(|one| Some(one.file().file_name()?.to_os_string()));
             let taken: HashSet<String> = there
+                .into_iter()
                 .chain(promised)
                 .map(|file| file.to_string_lossy().to_lowercase())
                 .collect();
@@ -238,6 +256,7 @@ impl Exports {
             }
             let export = Export(Arc::new(One {
                 by,
+                by_name,
                 cancelled: AtomicBool::new(false),
                 now: Mutex::new(Now {
                     file: folder.join(file_name(&name, number)),
@@ -290,7 +309,7 @@ impl Exports {
             // After a fault the writer is dropped like any other, and that removes the file.
             let went = catch_unwind(AssertUnwindSafe(|| self.write(export, job)));
             let how = went.unwrap_or_else(|_| {
-                HowItIs::Failed("it couldn't be exported, because of a fault in dawai".into())
+                HowItIs::Failed("a fault in dawai".into())
             });
             export.now().how = how;
         }

@@ -88,6 +88,7 @@ impl Desk {
             format,
             bars,
             by: Who::new("a1"),
+            by_name: "Juniper".into(),
             says: Box::new(move |made| {
                 let _ = tell.send(made.clone());
                 "made".into()
