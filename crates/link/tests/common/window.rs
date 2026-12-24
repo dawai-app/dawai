@@ -130,6 +130,13 @@ impl Window {
         }
     }
 
+    /// Up to the answer to this, what's said about playing. The next bars may come before it: they're news of their own.
+    pub fn plays(&mut self, ask: u64) -> Value {
+        let mut all = self.until(ask).into_iter();
+        all.find(|one| one["is"] == "playback")
+            .expect("it's about playing")
+    }
+
     /// Sends a ping, and waits for its answer. Nothing else may be on its way.
     pub fn ping(&mut self) {
         self.socket.send(Message::Ping("hi".into())).unwrap();

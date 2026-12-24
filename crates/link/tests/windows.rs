@@ -374,7 +374,11 @@ fn while_it_plays_the_place_alone_is_no_news() {
     let mut window = desk.window();
     window.greet(SECRET, None);
     let ask = window.asks(json!({"is": "play"}));
-    let turn = window.until(ask)[0]["playback"]["turn"].as_u64().unwrap();
+    let turn = window.plays(ask)["playback"]["turn"].as_u64().unwrap();
+    // The bar that begins right there is one of the next bars, and once it's under way it isn't.
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
+    let ask = window.asks(json!({"is": "jump"}));
+    assert_eq!(are(&window.until(ask)), ["bars", "refused"]);
     desk.does(|dawai| drop(dawai.stage.play_to(48_000)));
     let ask = window.asks(json!({"is": "jump"}));
     assert_eq!(are(&window.until(ask)), ["refused"]);
@@ -386,7 +390,7 @@ fn while_it_plays_the_place_alone_is_no_news() {
         (&json!(2.0), &json!(2.0))
     );
     let ask = window.asks(json!({"is": "pause"}));
-    let paused = window.until(ask).remove(0);
+    let paused = window.plays(ask);
     assert_eq!(paused["playback"]["turn"], turn + 1);
     assert_eq!(paused["playback"]["place"], *place);
 }
@@ -749,7 +753,7 @@ fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
 /// Everyone sees one loop, and the bars that come next.
 #[test]
 fn a_window_loops_some_bars_and_is_told_what_comes() {
-    let (_desk, mut window) = plays();
+    let (desk, mut window) = plays();
     let ask = window.asks(json!({"is": "loop", "from": 0, "to": 7}));
     let all = window.until(ask);
     assert_eq!(are(&all), ["loop", "bars", "answer"]);
@@ -763,12 +767,16 @@ fn a_window_loops_some_bars_and_is_told_what_comes() {
         .map(|bar| bar["bar"].as_i64().unwrap())
         .collect();
     assert!(goes.windows(2).all(|two| two[0] + two[1] == 3), "{goes:?}");
+    // The first one is right here, where it already is.
     for bar in bars {
-        assert_eq!(bar.get("goes").is_some(), bar["bar"] == 1, "{bar}");
+        let goes = bar["bar"] == 1 && bar["running"] != 0.0;
+        assert_eq!(bar.get("goes").is_some(), goes, "{bar}");
     }
     // Anywhere else it waits for the next bar line.
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
     let ask = window.asks(json!({"is": "loop", "from": 32, "to": 36}));
-    let all = window.until(ask);
+    let mut all = window.until(ask);
+    assert_eq!(all.remove(0)["is"], "bars"); // the first one is under way
     assert_eq!(are(&all), ["waiting", "loop", "bars", "answer"]);
     assert_eq!(all[0]["waiting"][0]["title"], "loop bar 9");
     assert_eq!(all[1]["loop"]["waiting"]["from"], 32.0);
