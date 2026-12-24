@@ -12,12 +12,13 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+mod export;
 #[cfg(test)]
 mod tests;
 
 /// The most characters in a song's name, and the most bytes. A Mac takes 255 bytes for a file, and this gets an ending.
-const LONGEST: usize = 80;
-const MOST_BYTES: usize = 200;
+pub(crate) const LONGEST: usize = 80;
+pub(crate) const MOST_BYTES: usize = 200;
 
 /// How many songs `list` names.
 const MOST_LISTED: usize = 150;
@@ -147,6 +148,8 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "open" => Which::Open,
         "new" => Which::New,
         "copy" => Which::Copy,
+        "export" => return export::export(turns),
+        "cancel" => return export::cancel(turns),
         _ => return list(turns),
     };
     let name = turns.fields.get("name").and_then(Value::as_str);
@@ -223,8 +226,15 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
 }
 
 fn list(turns: &Turns) -> Result<String, Refusal> {
-    let songs = turns.turn(|call| songs(call, false))??;
-    Ok(in_lines(&songs.all().map_err(cant)?))
+    let (songs, exports) = turns.turn(|call| {
+        let songs = songs(call, false)?;
+        Ok::<_, Refusal>((songs, export::lines(call)))
+    })??;
+    let mut said = in_lines(&songs.all().map_err(cant)?);
+    for line in exports {
+        said = said + "\n" + &line;
+    }
+    Ok(said)
 }
 
 fn in_lines(all: &[Listed]) -> String {

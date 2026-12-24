@@ -7,9 +7,10 @@ use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
+use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Key, Listens, NotHere, Other, OtherSong, Playback, Recorder,
-    Recording, Saved, Seen, Someone, Songs, Sound, ToHear, Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Key, Listens, NotHere, Other, OtherSong,
+    Playback, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -252,6 +253,14 @@ impl tools::Dawai for OpenSong {
 
     fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
         self.songs(copies)
+    }
+
+    fn exporter(&mut self, bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
+        self.exporter(bars)
+    }
+
+    fn exports(&self) -> Vec<Box<dyn Exporting>> {
+        self.being_exported()
     }
 
     fn saved(&mut self) -> Saved {

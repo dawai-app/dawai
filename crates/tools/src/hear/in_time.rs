@@ -85,7 +85,7 @@ pub struct Broken {
     pub name: String,
 }
 
-fn named(song: &Records, broken: Vec<Id>) -> Vec<Broken> {
+pub(super) fn named(song: &Records, broken: Vec<Id>) -> Vec<Broken> {
     let names = Names::new(song);
     let named = broken.into_iter().map(|node| Broken {
         track: match node.kind() {

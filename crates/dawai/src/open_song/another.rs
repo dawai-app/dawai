@@ -1,10 +1,12 @@
 //! Another song in place of the one that's open, while dawai runs.
 use super::OpenSong;
-use crate::Moves;
+use crate::exports::FromSong;
 use crate::shelf::{Ready, Shelf};
+use crate::{Exports, Moves, What};
 use link::Saving;
 use song::Who;
-use tools::{Closing, OtherSong, Saved, Songs};
+use time::Ticks;
+use tools::{Closing, Exporter, Exporting, OtherSong, Saved, Songs};
 
 impl OpenSong {
     /// From here on another song can be opened.
@@ -24,6 +26,33 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+    }
+
+    /// A file of this song goes into the songs folder, also if the song lies somewhere else.
+    pub(crate) fn exporter(
+        &mut self,
+        bars: Option<(Ticks, Ticks)>,
+    ) -> Result<Box<dyn Exporter>, String> {
+        let songs = self.shelf.as_ref().and_then(Shelf::songs_folder);
+        let songs =
+            songs.ok_or("This song isn't kept in a folder, so there's nowhere to export it to")?;
+        let songs = songs.to_path_buf();
+        let what = bars.map_or(What::Song, |(from, to)| What::Bars {
+            from,
+            to,
+            tracks: vec![],
+            only_these: false,
+        });
+        Ok(Box::new(FromSong {
+            render: self.to_hear(what),
+            songs,
+            exports: self.exports()?,
+        }))
+    }
+
+    pub(crate) fn being_exported(&self) -> Vec<Box<dyn Exporting>> {
+        let all = self.exports.iter().flat_map(Exports::list);
+        all.map(|one| Box::new(one) as Box<dyn Exporting>).collect()
     }
 
     /// `copies`: if this song is to be copied.
@@ -70,6 +99,7 @@ impl OpenSong {
         self.renders = old.renders.take();
         self.works = old.works.take();
         self.keeping = old.keeping.take();
+        self.exports = old.exports.take();
         self.cant_play = old.cant_play;
         self.is_seen = old.is_seen;
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));

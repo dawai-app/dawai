@@ -137,6 +137,15 @@ pub trait Dawai {
     fn run(&self) -> u64 {
         0
     }
+    /// What makes a file of this song, with a copy of it as it is now, every edit in it. `bars`: from where to before where,
+    /// or all of it. An error says why this song can't be exported.
+    fn exporter(&mut self, _bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
+        Err("This song isn't kept in a folder, so there's nowhere to export it to".into())
+    }
+    /// The files being made, of this song or one before, and the last ones that ended.
+    fn exports(&self) -> Vec<Box<dyn Exporting>> {
+        vec![]
+    }
     /// Which song is open now, for an agent that worked on the one before and hasn't been told. Only once.
     fn other_song(&mut self, _who: &Who) -> Option<OtherSong> {
         None
@@ -208,6 +217,77 @@ pub enum NotHere {
     Missing,
     CantBeRead,
     DoesntFit,
+}
+
+/// See [`Dawai::exporter`]. It touches the disk, so never on the thread that has the song.
+pub trait Exporter: Send {
+    /// Takes it on, and doesn't wait for it. An error says why not.
+    fn begin(self: Box<Self>, asked: NewExport) -> Result<Box<dyn Exporting>, String>;
+}
+
+/// A file that's asked for.
+pub struct NewExport {
+    /// Without `.wav`, and checked. If it's taken, the file gets a number.
+    pub name: String,
+    pub depth: Depth,
+    /// Where each bar ends, in seconds from the start.
+    pub bars: Vec<f64>,
+    pub by: Who,
+    /// Puts what came of it into words. The song it's about can be gone by then.
+    pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
+}
+
+/// How each value is written in an exported file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Depth {
+    Int24,
+    Float32,
+}
+
+/// An export that's waiting, going or has ended.
+pub trait Exporting: Send {
+    /// Such as `Night Drive.wav`.
+    fn name(&self) -> String;
+    /// Who asked for it.
+    fn by(&self) -> Who;
+    fn how(&self) -> HowItIs;
+    /// One that's going is stopped within a moment. One that's done stays as it is.
+    fn cancel(&self);
+}
+
+/// A file that's been made.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Exported {
+    pub file: std::path::PathBuf,
+    pub seconds: f64,
+    /// How many samples were over 0 dB and are held there. Always 0 in 32-bit float.
+    pub over: u64,
+    /// Which of the bars are silent, from 0.
+    pub silent: Vec<usize>,
+    pub still_sounding: bool,
+    /// The nodes that broke on the way.
+    pub off: Vec<Id>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum HowItIs {
+    Waiting,
+    /// From 0 to 1. The whole song can turn out longer than it looked, so this can go back a little.
+    Going {
+        done: f64,
+    },
+    /// What came of it, in words.
+    Done(String),
+    /// Why, in words. Nothing is left of it.
+    Failed(String),
+    /// Nothing is left of it.
+    Cancelled,
+}
+
+impl HowItIs {
+    pub fn has_ended(&self) -> bool {
+        !matches!(self, HowItIs::Waiting | HowItIs::Going { .. })
+    }
 }
 
 /// Where the song is. While it plays that comes from what plays it, and not from the stage.

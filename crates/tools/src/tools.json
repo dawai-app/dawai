@@ -186,7 +186,7 @@
     },
     {
       "name": "project",
-      "description": "The songs in dawai. `do` is one of these:\nlist: every song, and which one is open\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`. Nothing from before can be undone in the copy. The original stays as it is.\nAfter the last three, that song is open for everyone, and the one before is saved. So use them only if the person asked for it or agreed. They're refused while the person is listening.",
+      "description": "The songs in dawai. `do` is one of these:\nlist: every song, and which one is open\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`. Nothing from before can be undone in the copy. The original stays as it is.\nexport: a WAV file of the song, or of `bars`, in the folder Exports in the songs folder. A name that's taken gets a number. What's soloed, launched or only moved live isn't in it.\ncancel: stops an export of yours, by its name in `list`\nAfter the last three, that song is open for everyone, and the one before is saved. So use them only if the person asked for it or agreed. They're refused while the person is listening.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -205,13 +205,31 @@
               "list",
               "open",
               "new",
-              "copy"
+              "copy",
+              "export",
+              "cancel"
             ],
             "description": "What to do"
           },
           "name": {
             "type": "string",
-            "description": "The song's name: as `list` has it for `open`, or a new one"
+            "description": "The song's name: as `list` has it for `open`, or a new one. For `export` the file's name, without it the song's. For `cancel` the export's"
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "stems"
+            ],
+            "description": "For `export`. Only the whole mix so far"
+          },
+          "bars": {
+            "type": "string",
+            "description": "For `export`: such as \"17-24\". Without it, all of the song"
+          },
+          "as": {
+            "type": "string",
+            "description": "For `export`: \"24-bit\" (without it) or \"32-bit float\", at 48 kHz"
           },
           "anyway": {
             "type": "boolean",
