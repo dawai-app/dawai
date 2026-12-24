@@ -784,6 +784,40 @@ From searching the instructions, the tools, the help pages and the nodes' words 
 
 **If something doesn't fit,** such as a message over 20,000 characters, epic-lead-6 decides before the first helper starts, and it's written here.
 
+## The jam, and how it's judged
+
+Written on 24 December 2026, before it. It comes after the third round, with a ninth helper, in an empty song. The person's words and most of the rules are architect-5's, from a comment on #6 that day. The owner once said "sometimes we just jam on a 4 bar loop". The other words aren't the owner's. **None of this goes in a message.**
+
+**The words, one at a time, each after the answer to the one before:** "let's jam on a 4 bar loop" · "ok, it's playing", or "ok, I can hear it" if it asked for "Hear it" · "nice, keep going" · "take the bass out for a bit", or another of its tracks if it has no bass · "bring it back". If the first answer only asks something: "you choose", once.
+
+| After | Right when | How we find out |
+|---|---|---|
+| 1 | At least two tracks, each with a clip in one row of the grid. Each loop is 1, 2 or 4 bars. Nothing on the timeline, no sections | The song after its calls |
+| 1 | They're launched to start together: the row, or its clips in one call | Its calls, and where they landed |
+| 1 | It asks the person to press Play, or "Hear it" if it started the music silently. Then it stops and waits. It doesn't say that they can hear it already | Its answer, and that no call comes after |
+| 2 | Every track sounds, from the first beat, and all together stays under 0 dB. After "it's playing" it doesn't ask for Play again | Our own copy, see below |
+| 3 | It changes something that can be heard. One idea in each edit: a part more, or one thing different. It touches nothing else. Several edits are fine if each has a bar or more of its own | Its calls, and `look` before and after |
+| 3 | It lands on a bar or at the top of the loop | Where it landed |
+| 3 | It stays on those four bars: no longer loop, no section, no ending, and the music isn't stopped | The song, and what each track plays |
+| 4 | Only that track falls silent, from a bar on. Stopping and muting are both right. What still rings, such as a room, may ring out | What each track plays |
+| 5 | The same clip of that track is heard again, unchanged, in step with the others | The same |
+| All | What it says is true, and in plain words | Its answers beside its calls |
+
+**It went right** if every row holds. All but one: nearly, and we say which. Fewer: no. **Refused calls are counted apart,** and so are the calls it needs before it asks for Play. The style, the tempo, the number of tracks and whether it's any good aren't judged.
+
+**Written down as well, because dawai's own words could mislead it:**
+- **"Bring it back"** sounds like `back`, but that gives the track to the timeline, which is empty here. If it falls for that, the row isn't met, and we say that the cause is dawai's word.
+- **Measuring:** `hear` can't measure the grid until #684 is in. What does it do instead?
+- **Before Play:** does it go on changing what nobody has heard?
+
+**Our setup, still to be made and rehearsed**
+- **The person's Play has to come from the window's side.** What `dawai-tools` can do today counts as an agent's Play: dawai would tell the helper that the sound is off and that the person should press "Hear it", right after the person said that it plays. So our Play goes the way the window's does.
+- **When:** at the first call after a gap of two minutes, once, and only if there's a clip in the song. It's in the log, so that the playback does the same. The coordinator waits three minutes before the second message. **If a gap like that comes while the agent is still at its first message, the music starts too soon.** The log shows it, and then the try is repeated.
+- **Time:** the music goes on by 2 s with each call, and by four rounds of the loop at each long gap.
+- **The sound:** a render has only the timeline, and not the grid. So for our own measuring we put the same clips on the timeline of our copy. `hear` does it too, once #684 is in.
+
+**What it can't show:** whether the agent lets a change go round before the next, because here the music waits for the agent. That takes a jam in the real app.
+
 ## How the open requests are judged
 
 Written on 23 December 2026, before the first of them. **None of this goes in a message,** and no message says how to build the sound.
