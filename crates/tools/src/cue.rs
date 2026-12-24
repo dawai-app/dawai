@@ -25,7 +25,11 @@ const SILENT: &str = "It plays with the sound off, and only the person can turn 
 const STAYS_SILENT: &str =
     "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
+/// For a play that starts the music. The reply to one always says whether it's heard.
+const HEARD: &str = "The person hears it: they pressed Play and haven't paused since.";
+
 const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the person should hear it, ask them to press Play. To start the song silently, send {\"play\": true}.";
+const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
 /// What plan/tools.md has for later.
 const NOT_YET: [&str; 5] = ["start", "solo", "unsolo", "stop_agents", "restart"];
@@ -113,12 +117,22 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
         let why = looping::with_more_bars(why, &acts, call.dawai.stage());
         in_words(call, None, why)
     })?;
+    let is_wanted = call.dawai.is_wanted();
+    let no_sound = call.dawai.no_sound();
     let mut said = match &asked.waiting {
         Some(_) => {
             let lands = heard::landing(call.dawai, &asked);
             let lands = lands.trim_end_matches('.');
             match waits_for_play {
-                true => format!("#{} is waiting: {titles}. {WAITS_FOR_PLAY}", asked.number),
+                true => {
+                    let would_be_heard = is_wanted && no_sound.is_none();
+                    let waits = if would_be_heard {
+                        WAITS_AND_IS_HEARD
+                    } else {
+                        WAITS_FOR_PLAY
+                    };
+                    format!("#{} is waiting: {titles}. {waits}", asked.number)
+                }
                 false => format!("{lands}: {titles}."),
             }
         }
@@ -146,11 +160,16 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     if asked.waiting.is_none() && !was_playing && call.fields.contains_key("when") {
         said += " Nothing was playing, so it didn't wait.";
     }
-    // After a stop that holds even if they're hearing it now. A launch that waits for Play starts nothing.
+    // A launch that waits for Play neither starts nor stops anything.
     let stops = turns && !will_play;
-    if stops || will_play && !call.dawai.is_wanted() {
-        let silent = if will_play { SILENT } else { STAYS_SILENT };
-        said += &format!(" {silent}");
+    match (is_wanted, no_sound) {
+        (false, _) if will_play => said += &format!(" {SILENT}"),
+        (false, _) if stops => said += &format!(" {STAYS_SILENT}"),
+        (true, Some(why)) if will_play && !was_playing => {
+            said += &format!(" It plays, but no sound comes out. {why}");
+        }
+        (true, None) if will_play && !was_playing => said += &format!(" {HEARD}"),
+        _ => {}
     }
     Ok(said)
 }

@@ -143,9 +143,9 @@ pub struct OpenSong {
     /// The running tick of the next bar line. Once that's heard, the windows are told which bars come after it. Nothing until
     /// it's looked up again.
     next_bar: Option<Ticks>,
-    /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since,
-    /// whoever stopped it. So it's never on while nothing plays, and what an agent starts is silent. It's the only thing that
-    /// says whether what plays is heard.
+    /// Whether the person wants to hear it: they pressed Play or "Hear it" in the window, and haven't paused since. Nothing an
+    /// agent does changes it, so it can be on while nothing plays, and then what an agent starts is heard. It's the only thing
+    /// that says whether what plays is heard.
     is_wanted: bool,
     /// Who started what plays, or turned its sound on. Nobody, if it was started from outside.
     started_by: Option<Who>,
@@ -574,8 +574,8 @@ impl OpenSong {
         Ok(asked)
     }
 
-    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's silent until the person
-    /// wants to hear it: see [`play_aloud`](Self::play_aloud). If they're hearing it already, they still do after a jump.
+    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's only heard if the
+    /// person wants to hear it: see [`play_aloud`](Self::play_aloud).
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         let was_playing = self.stage.is_playing();
         let before = self.stage.now().song;
@@ -616,8 +616,8 @@ impl OpenSong {
             self.has_landed(Some(&landed));
         }
         if !self.stage.is_playing() {
-            // A cue that waited for this has stopped it right away. What an agent starts after this is silent.
-            self.is_wanted = false;
+            // A cue that waited for this has stopped it right away.
+            self.forgets_without_a_window();
             return Ok(());
         }
         let now = self.stage.now();
@@ -654,14 +654,21 @@ impl OpenSong {
             course.sample_of(Ticks(landed.at.running.0 - heard.since.1.0), map)
         });
         self.stands_still(at);
+        self.forgets_without_a_window();
+    }
+
+    /// Once nothing plays and no window is open, nobody is there who wants to hear it: a person who comes back hours later has
+    /// the first sound again. What plays when the last window closes stays heard.
+    fn forgets_without_a_window(&mut self) {
+        if !self.stage.is_playing() && !self.is_seen {
+            self.is_wanted = false;
+        }
     }
 
     /// The song has stopped, and nobody pressed Pause. The player stops on this sample of its own, or as soon as it can.
     fn stands_still(&mut self, at: Option<i64>) {
         self.stage.pause();
         self.stage.is_ahead_by(0);
-        // What an agent starts after this is silent.
-        self.is_wanted = false;
         self.paused = Some(Instant::now());
         if let Some(heard) = &mut self.heard {
             (heard.missing, heard.went, heard.goes_round) = (None, false, false);
@@ -1031,6 +1038,8 @@ impl OpenSong {
                 if heard.went || heard.goes_round {
                     self.turn += 1;
                     self.stands_still(None);
+                    // Nobody stopped it, so it isn't heard again before the person says so.
+                    self.is_wanted = false;
                 }
             }
         }
@@ -1060,15 +1069,20 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard until it stops. Only for a person who pressed Play or "Hear it" in the window. If it plays
-    /// silently already, its sound comes on and it goes on.
+    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. From then on what an agent
+    /// starts is heard too, until the person pauses. If it plays silently already, its sound comes on and it goes on.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
     }
 
-    /// Whether the person wants to hear what plays. Never while nothing does.
+    /// Whether the person wants to hear what plays, or what an agent starts next.
     pub(crate) fn is_wanted(&self) -> bool {
         self.is_wanted
+    }
+
+    /// Why nothing comes out of the speakers, whoever presses Play.
+    pub(crate) fn no_sound(&self) -> Option<String> {
+        self.moves.silent_because()
     }
 
     fn can_play(&self) -> Result<(), String> {
@@ -1103,7 +1117,7 @@ impl OpenSong {
         if !self.stage.is_playing() {
             let at = self.stage.now().song;
             if let Err(why) = self.begin(at) {
-                // Or what an agent starts later would be heard.
+                // Or what an agent starts later would be heard, though the person never heard theirs.
                 self.is_wanted = was_wanted;
                 return Err(why);
             }
@@ -1140,6 +1154,7 @@ impl OpenSong {
                 speakers.rest();
             }
         }
+        // Also if an agent had just stopped it.
         self.is_wanted = false;
         Ok(())
     }

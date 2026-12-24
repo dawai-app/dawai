@@ -26,6 +26,7 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+        self.forgets_without_a_window();
     }
 
     /// A file of this song goes into the songs folder, also if the song lies somewhere else.
