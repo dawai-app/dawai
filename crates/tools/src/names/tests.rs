@@ -147,13 +147,13 @@ fn a_section_goes_by_its_name_too() {
     assert_eq!(names.find("hook.at"), Ok(Thing { id: hook, part }));
     assert!(refused(made, "hook.name").contains("could be two things"));
 
-    let first = section(made, "Verse", 64.0);
-    let second = section(made, "Verse", 96.0);
+    let first = section(made, "Break", 64.0);
+    let second = section(made, "Break", 96.0);
     let says = format!(
-        "\"Verse\" could be two things. Use the id of one: the section Verse ({first}) at 17|1, \
-         the section Verse ({second}) at 25|1."
+        "\"Break\" could be two things. Use the id of one: the section Break ({first}) at 17|1, \
+         the section Break ({second}) at 25|1."
     );
-    assert_eq!(refused(made, "Verse"), says);
+    assert_eq!(refused(made, "Break"), says);
     assert_eq!(found(made, "section@17"), first);
     assert_eq!(found(made, "section@25"), second);
 }

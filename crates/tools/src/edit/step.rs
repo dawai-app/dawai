@@ -556,7 +556,7 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
         }
         // It could be two things.
         Err(no) if names.is_called(name) => return Err(no),
-        Err(_) => {
+        _ => {
             let name: String = name.trim().chars().take(40).collect();
             let add = json!({"add": "row", "name": name});
             let rows = in_order(reading.song, Kind::Row).into_iter();
