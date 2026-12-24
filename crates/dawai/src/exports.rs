@@ -147,7 +147,6 @@ impl Exporter for FromSong {
             exports,
         } = *self;
         let songs = folders::ours(&songs)?;
-        fs::create_dir_all(&songs).map_err(|e| why(&e))?;
         let export = exports.begin(ToExport {
             render,
             songs,
