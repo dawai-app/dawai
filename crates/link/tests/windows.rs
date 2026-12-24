@@ -394,6 +394,13 @@ fn while_it_plays_the_place_alone_is_no_news() {
     let paused = window.plays(ask);
     assert_eq!(paused["playback"]["turn"], turn + 1);
     assert_eq!(paused["playback"]["place"], *place);
+    // With what rings, too, whether it plays or not.
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    for _ in 0..2 {
+        let ask = window.asks(json!({"is": "silence"}));
+        assert_eq!(window.plays(ask)["playback"]["playing"], json!(false));
+    }
 }
 
 /// Paused, an echo still comes back after a gap. The window hears of the gap once.

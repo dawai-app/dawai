@@ -150,8 +150,13 @@ impl Described {
 
     /// The nodes of a new plan, and which of those here they are. Those that leave are added by [`Described::leave`], once
     /// it's known how late the new ones run.
-    pub fn join(&mut self, tracks: Vec<Vec<Node>>, cables: &[crate::plan::Cable]) -> Joined {
-        let on = {
+    pub fn join(
+        &mut self,
+        tracks: Vec<Vec<Node>>,
+        cables: &[crate::plan::Cable],
+        anew: &[NodeId],
+    ) -> Joined {
+        let mut on = {
             let before = self.whole();
             let olds = self.lines.iter().filter_map(|line| self.cable(line));
             let olds: Vec<_> = olds.collect();
@@ -162,6 +167,12 @@ impl Described {
                 .collect();
             was.go_on(&now, |id| rooms.get(&id).copied().unwrap_or(0.0))
         };
+        for node in tracks.iter().flatten() {
+            let mut all = [node].into_iter().chain(&node.holds);
+            if all.any(|node| anew.contains(&node.id)) {
+                on.remove(&node.id);
+            }
+        }
         // Where the nodes that go on were, those in boxes too.
         let mut before: HashMap<NodeId, usize> = HashMap::new();
         for i in 0..self.nodes.all.len() {
@@ -396,7 +407,9 @@ impl Described {
             lines.push(old);
         }
 
-        let (sounds, begins) = sounding(joined, order, &lines);
+        let before = (self.nodes.all.iter().zip(&self.each)).filter(|(_, known)| !known.leaves);
+        let before: HashSet<NodeId> = before.map(|(node, _)| node.id).collect();
+        let (sounds, begins) = sounding(joined, order, &lines, &before);
         for (line, _) in lines.iter_mut().zip(&taken).filter(|(_, taken)| !**taken) {
             let new = |i: usize| joined.was[nodes.outermost(i)].is_none();
             let inside = (line.to).is_some_and(|to| nodes.stays((line.from, to), line.into));
@@ -443,9 +456,15 @@ fn rings(joined: &Joined) -> Vec<bool> {
 }
 
 /// Whether each node of the plan may be giving sound already when the plan takes over: it goes on, or something that does
-/// comes through it. A new box is silent until its first note. And whether something new that isn't a box comes through it, which
+/// comes through it. One that begins anew in place of itself counts too, because it can be in the middle of its sound: `before`
+/// are the nodes that were in the plan. A new box is silent until its first note. And whether something new that isn't a box comes through it, which
 /// may give sound as soon as it runs.
-fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> (Vec<bool>, Vec<bool>) {
+fn sounding(
+    joined: &Joined,
+    order: &[usize],
+    lines: &[Line],
+    before: &HashSet<NodeId>,
+) -> (Vec<bool>, Vec<bool>) {
     let nodes = &joined.nodes;
     let mut from = vec![vec![]; nodes.all.len()];
     for line in lines.iter().filter(|line| !line.old) {
@@ -457,7 +476,8 @@ fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> (Vec<bool>, Vec
     let mut begins = sounds.clone();
     for &i in order {
         let through = || !nodes.all[i].is.holds_nodes && from[i].iter().any(|&from| sounds[from]);
-        sounds[i] = joined.was[i].is_some() || through();
+        let anew = !nodes.all[i].is.holds_nodes && before.contains(&nodes.all[i].id);
+        sounds[i] = joined.was[i].is_some() || anew || through();
         let through = || from[i].is_empty() || from[i].iter().any(|&from| begins[from]);
         begins[i] = joined.was[i].is_none() && !nodes.all[i].is.holds_nodes && through();
     }

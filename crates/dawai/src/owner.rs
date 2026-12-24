@@ -1,24 +1,43 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::OpenSong;
-use link::{Heard, Saving, Windows};
+use link::{Fault, Heard, Saving, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use tools::Bell;
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
-const FIX: &str = "Any music goes on until you quit dawai. Then open it again";
+const FAULT: Fault = Fault {
+    wrong: GONE,
+    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+    quiet: false,
+};
+/// And once a person has silenced it.
+const QUIET: Fault = Fault {
+    wrong: GONE,
+    fix: "It's quiet now. Quit dawai and open it again",
+    quiet: true,
+};
+/// The answer if that went wrong too.
+const STILL: Fault = Fault {
+    wrong: "dawai couldn't silence it, because of another fault",
+    fix: "Quit dawai to stop it",
+    quiet: false,
+};
 
 /// How long windows have to hear that dawai is stopping.
 const GOODBYE: Duration = Duration::from_millis(500);
 
 /// How often it looks how far the sound has got, while a song plays. And what has been read, while recordings load.
 const WAKES: Duration = Duration::from_millis(10);
+
+/// How long the song's thread has to let go of the sound when dawai stops. Then it's cut from here.
+const HANGS: Duration = Duration::from_secs(1);
 
 /// How long stopping waits for the song's thread at most, if the song is kept nowhere.
 const STOPS: Duration = Duration::from_secs(2);
@@ -64,6 +83,8 @@ pub struct Owner {
     bell: Bell,
     /// The song is kept in a folder, so there's something to lose.
     is_kept: Arc<AtomicBool>,
+    /// Once there's a song. Nothing if it has no sound device.
+    cut: Arc<OnceLock<Option<mac::Cut>>>,
 }
 
 impl Owner {
@@ -77,9 +98,13 @@ impl Owner {
         let rings = bell.clone();
         let is_kept = Arc::new(AtomicBool::new(false));
         let kept = is_kept.clone();
+        let cut = Arc::new(OnceLock::new());
+        let its_cut = cut.clone();
         let own = move || {
             let mut song = make();
             kept.store(song.saving() != Saving::Never, Ordering::Release);
+            // Another song that's opened later has the same device.
+            let _ = its_cut.set(song.cut_from_anywhere());
             let went = catch_unwind(AssertUnwindSafe(|| {
                 keep(&mut song, &mut windows, &asked, &rings);
             }));
@@ -87,16 +112,21 @@ impl Owner {
                 // Whoever waits for a change asks again, and is told.
                 rings.rings(u64::MAX);
                 // What's left of the song may be half changed, so only its speakers are used again, to
-                // close them. It's kept until dawai stops, because what plays belongs to it, and the music goes on.
-                windows.fault(GONE, FIX);
+                // close them. It's kept until then, because what plays belongs to it, and the music goes on.
+                windows.fault(&FAULT);
                 song.save_no_more();
-                after_a_fault(&mut song, &mut windows, &asked);
+                after_a_fault(&mut song, &mut windows, &asked, OpenSong::cut);
             }
         };
         let thread = thread::Builder::new().name("song".into());
         let started = thread.spawn(own);
         started.map_err(|e| format!("it couldn't start the thread for the song: {e}"))?;
-        Ok(Owner { ask, bell, is_kept })
+        Ok(Owner {
+            ask,
+            bell,
+            is_kept,
+            cut,
+        })
     }
 
     /// Has something done to the song, once everything asked before is done, and waits for the answer.
@@ -117,8 +147,18 @@ impl Owner {
         self.bell.clone()
     }
 
-    /// Passes on what a window says, and doesn't wait.
+    fn cut(&self) -> Option<&mac::Cut> {
+        self.cut.get()?.as_ref()
+    }
+
+    /// Passes on what a window says, and doesn't wait. The emergency stop is heard at once, even if the song's thread is busy or
+    /// hangs. That thread still gets it, so the song stands still too.
     pub fn window(&self, heard: Heard) {
+        if heard.is_emergency()
+            && let Some(cut) = self.cut()
+        {
+            cut.now();
+        }
         let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
@@ -133,7 +173,16 @@ impl Owner {
         }
         // Something that hangs, or a disk that never answers, mustn't keep dawai from stopping.
         let is_kept = self.is_kept.load(Ordering::Acquire);
-        match told.recv_timeout(if is_kept { LAST_SAVE } else { STOPS }) {
+        let most = if is_kept { LAST_SAVE } else { STOPS };
+        let mut went = told.recv_timeout(HANGS);
+        if went == Err(RecvTimeoutError::Timeout) {
+            // Nobody who has quit dawai should have to hear it for as long as that takes.
+            if let Some(cut) = self.cut() {
+                cut.for_good();
+            }
+            went = told.recv_timeout(most.saturating_sub(HANGS));
+        }
+        match went {
             Ok(went) => went,
             Err(RecvTimeoutError::Disconnected) => Ok(()),
             Err(RecvTimeoutError::Timeout) if !is_kept => Ok(()),
@@ -164,7 +213,11 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => {
+                let was_cut = heard.is_emergency();
                 windows.heard(heard, song);
+                if was_cut {
+                    song.follows_a_cut();
+                }
                 song.has_window(windows.is_anyone_there());
             }
             Some(Work::Stop(told)) => return stop(song, windows, &told),
@@ -219,12 +272,30 @@ fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), Str
 }
 
 /// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it. Nothing is saved here any more,
-/// and nobody looks at the song.
-fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
+/// and nobody looks at the song. A person can still stop what plays, with Pause too, because that's what they press first.
+/// `cut` does it. The first fault can have come from there, so another is caught.
+fn after_a_fault(
+    song: &mut OpenSong,
+    windows: &mut Windows,
+    asked: &Receiver<Work>,
+    cut: impl Fn(&mut OpenSong),
+) {
+    let (mut now, mut fails) = (FAULT, false);
     for work in asked {
         match work {
             Work::Job(_) => {}
-            Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
+            Work::Window(heard) if heard.wants_quiet() && !now.quiet => {
+                // It's tried each time, but once it has failed nobody can say any more that it's quiet.
+                fails |= catch_unwind(AssertUnwindSafe(|| cut(song))).is_err();
+                if fails {
+                    windows.heard_after_fault(heard, &STILL);
+                    continue;
+                }
+                now = QUIET;
+                windows.heard_after_fault(heard, &now);
+                windows.fault(&now); // after the answer, because this ends all that's open
+            }
+            Work::Window(heard) => windows.heard_after_fault(heard, &now),
             Work::Stop(told) => {
                 song.close_speakers();
                 song.stop_exports();
@@ -255,7 +326,8 @@ mod tests {
     fn windows_hear_of_a_fault_and_are_still_answered() {
         let song = test_song(1).unwrap();
         let make = || OpenSong::new(song, Moves::Steps);
-        let owner = Owner::start(crate::windows("run".into()), make).unwrap();
+        let owner =
+            Owner::start(crate::windows("run".into(), &crate::You::nobody()), make).unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let (secret, pages) = ("secret".to_string(), vec![]);
@@ -280,8 +352,55 @@ mod tests {
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
+        // Silencing is all that's still done, and from then on everyone hears that it's quiet.
+        let example = include_str!("../../link/messages/dawai-fault-quiet.json");
+        let example: serde_json::Value = serde_json::from_str(example).unwrap();
+        let ask = window.asks(json!({"is": "silence"}));
+        assert_eq!(window.hears("answer")["ask"], ask);
+        assert_eq!(window.hears("fault"), example);
+        let ask = window.asks(json!({"is": "pause"}));
+        assert_eq!(window.hears("answer")["ask"], ask);
+        let ask = window.asks(json!({"is": "play"}));
+        assert_eq!(window.hears("refused")["ask"], ask);
+        let mut later = Window::at(port, None).unwrap();
+        later.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
+        later.hears("hello");
+        assert_eq!(later.hears("fault"), example);
         assert_eq!(owner.stop(), Ok(()));
         window.hears("stopping");
+    }
+
+    #[test]
+    fn a_second_fault_while_silencing_is_said_and_everyone_is_still_answered() {
+        let (ask, asked) = channel::<Work>();
+        let thread = thread::spawn(move || {
+            let mut song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+            let mut windows = crate::windows("run".into(), &crate::You::nobody());
+            let cut = |_: &mut OpenSong| -> () { panic!("another fault, for a test") };
+            after_a_fault(&mut song, &mut windows, &asked, cut);
+        });
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (secret, pages, hears) = ("secret".to_string(), vec![], ask.clone());
+        link::open(listener, Door { secret, pages }, move |heard| {
+            let _ = hears.send(Work::Window(heard));
+        })
+        .unwrap();
+        let mut window = Window::at(port, None).unwrap();
+        window.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
+        window.hears("hello");
+        window.hears("fault");
+        for is in ["silence", "pause", "silence"] {
+            let ask = window.asks(json!({ "is": is }));
+            let refused = window.hears("refused");
+            assert_eq!(refused["ask"], ask);
+            assert_eq!(refused["fix"], STILL.fix);
+        }
+        let (tell, told) = channel();
+        ask.send(Work::Stop(tell)).unwrap();
+        assert_eq!(told.recv(), Ok(Ok(())));
+        window.hears("stopping");
+        thread.join().unwrap();
     }
 }
 
@@ -296,7 +415,7 @@ mod in_turn {
 
     /// The song's thread, right after the bar came for some edits whose recordings aren't loaded.
     fn with_held_edits() -> Owner {
-        let owner = Owner::start(crate::windows("run".into()), || {
+        let owner = Owner::start(crate::windows("run".into(), &crate::You::nobody()), || {
             OpenSong::new(test_song(1).unwrap(), Moves::Steps)
         })
         .unwrap();

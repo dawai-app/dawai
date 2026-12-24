@@ -80,13 +80,14 @@ The quick check runs on this Mac. The full and the deep check run here or on Git
 | | When | Limit |
 |---|---|---|
 | **Quick** | While building. Only what the change can affect | 30 s, or 5 s for one node |
-| **Full** | Before every merge | 2 min |
+| **Full** | Before every merge | 2 min. For now 2 min 30 s, until [#780](https://github.com/dawai-app/dawai/issues/780) has made it shorter |
 | **Deep** | When someone starts it. Long playback, thousands of random sessions, the real window and sound | 1 hour |
 
 - **The limit is itself a check.** A change that breaks it doesn't merge. Raising it needs the chief architect's written reason.
 - **Building everything for the first time has a limit of its own,** in `checks/limits.json`. It happens once in each new copy, whatever the change is. Later builds count as part of the check.
 - **Tests aren't deleted to save time.** They get faster or move to the deep check.
 - **A test that sometimes fails is a bug,** with a ticket. It isn't quietly run again.
+- **A full check that only took too long,** with every step passing, may run once more, alone. Both runs are written on the pull request. Its time grows with whatever else the Mac is doing.
 - A fault found by the deep check becomes a ticket and a small, fast test.
 
 **A rule that can be checked should be a check,** not a sentence in a worker's instructions.

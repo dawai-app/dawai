@@ -1,6 +1,6 @@
 // Where a song's bars and beats are, in quarter notes: what the views draw in. app/time works it out, in ticks.
 import type { BarStart } from "../look/index.ts";
-import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";
+import { TICKS_PER_QUARTER as TICKS, TimeMap } from "../time/map.ts";
 import type { Song } from "./model.ts";
 
 type Timed = Pick<Song, "time">;
@@ -54,4 +54,11 @@ export function tempoAt(tempos: Song["tempos"], beat: number) {
 export function changeBar(song: Timed, beat: number, paused: boolean) {
   const here = barAt(song, beat), bar = paused && Math.abs(startOf(song, here) - beat) < 0.001 ? here : here + 1;
   return { bar, at: startOf(song, bar) };
+}
+
+/** The bars that a moved signature can land on: as they'd be without it, since it moves the lines after it. */
+export function landsWithout(song: Pick<Song, "time" | "tempos" | "signatures">, signature?: string): Timed {
+  if (signature === undefined) return song;
+  const inTicks = <T extends { at: number }>(all: readonly T[]) => all.map((x) => ({ ...x, at: ticks(x.at) }));
+  return { time: new TimeMap(inTicks(song.signatures.filter((s) => s.id !== signature)), inTicks(song.tempos)) };
 }
