@@ -14,7 +14,7 @@ use crate::{Call, Dawai, Later, Refusal};
 use asked::{Asked, written};
 use in_time::{Among, Cut, Heard, Stopped};
 use silence::Why;
-use song::{Hold, Id, Kind, Records, Song, Value, note_name};
+use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::Stage;
 use std::collections::HashSet;
 use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -82,6 +82,8 @@ struct Track {
     /// Why it's silent, if it is.
     why: Why,
     goes_nowhere: bool,
+    /// How the song's key spells its notes.
+    spelled: NoteNames,
 }
 
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
@@ -114,6 +116,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
             name: names.name(track),
             why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
+            spelled: names.notes,
         })
         .collect();
     let heard: Vec<String> = match only_these {
@@ -166,7 +169,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         tracks,
         only_these,
     };
-    let measured = measured(dawai, to_hear, cut, Some(among), called)?;
+    let measured = measured(dawai, to_hear, cut, Some(among), None, called)?;
     Ok(Box::new(move || {
         let heard = measured(&|fits| too_long(bars, &ends, fits))?;
         Ok(reply(
@@ -259,7 +262,8 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         one if one == "1" => "1 beat".into(),
         more => format!("{more} beats"),
     };
-    let pitch = note_name(note.pitch);
+    let spelled = names.notes;
+    let pitch = names.notes.write(note.pitch);
     let velocity = note.velocity;
     let mut first = format!("{pitch} for {beats} at v{velocity}, through {name} alone");
     if let Some(newest) = newest(stage.song()) {
@@ -285,7 +289,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         start: false,
         end: false,
     };
-    let measured = measured(dawai, to_hear, cut, None, called)?;
+    let measured = measured(dawai, to_hear, cut, None, Some(ends), called)?;
     Ok(Box::new(move || {
         let too_long = |_| {
             let wrong = "That note would take too long";
@@ -300,9 +304,12 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             numbers: *alone,
             why_silent: broken_on(&heard, track).unwrap_or(why_silent),
             notes: None,
+            spelled,
             goes_nowhere,
         };
-        let shape = say::shape(&heard.last, ends);
+        let note = heard.note.unwrap_or_default();
+        let shape = say::shape(&heard.last, ends, &note);
+        let shape = shape.map(|shape| shape + &say::moves(&note, spelled));
         let mut after = String::new();
         if is_automated {
             after += &say::left_out(&alone_heard.name);
@@ -328,12 +335,13 @@ fn measured(
     what: ToHear,
     cut: Cut,
     among: Option<Among>,
+    held: Option<f64>,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
     let listens: Listens = Box::new(move |sound| {
         let measured = match sound {
-            Ok(sound) => in_time::all(sound, cut, among.as_ref(), called, MOST),
+            Ok(sound) => in_time::all(sound, cut, among.as_ref(), held, called, MOST),
             Err(why) => Err(Stopped::CantPlay(why)),
         };
         let _ = tell.send(measured); // whoever asked can be gone
@@ -492,6 +500,7 @@ fn reply(
                 why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 goes_nowhere: track.goes_nowhere,
+                spelled: track.spelled,
             }
         })
         .collect();

@@ -7,6 +7,8 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **The reviewer** runs `./check full` before merging, by the steps below.
 - **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
 
+**Docker's disk is small.** Never set `CARGO_INCREMENTAL`: it builds everything a second time. Run `cargo clean` when your branch is pushed and only waits for others.
+
 **Enough is enough.** dawai is half built, so most faults can be mended after a merge.
 - **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those on main when there's room at night, and what they find becomes a ticket.
 - **Planted faults:** five at most, and only where a fault would go unnoticed or be hard to undo. None for screens, words or simple modules.
@@ -28,7 +30,7 @@ The pull request's title and description become the commit message, so keep them
 ### The full check on GitHub
 It's for when the Mac is busy: when it's free, run the check there, which takes about 2 minutes, and about 13 on GitHub. A reviewer starts it, once, when the branch is pushed and joined with main. The tester starts the long runs the same way, with `deep` for `full`. Nothing starts by itself.
 - **Start:** `gh api -X POST repos/dawai-app/dawai/actions/workflows/checks.yml/dispatches -f ref=<branch> -f 'inputs[level]=full'`
-- **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .name, .status, .conclusion] | @tsv'`. Only `completed success` is a pass. `gh run watch` and `gh pr checks` don't work with our key.
+- **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .display_title, .status, .conclusion] | @tsv'`. Only `check full`, `completed`, `success` is a pass. `gh run watch` and `gh pr checks` don't work with our key.
 - **What it said:** `gh api repos/dawai-app/dawai/actions/runs/<id>/jobs` gives the job's id, and `gh api --allow-escape-sequences repos/dawai-app/dawai/actions/jobs/<job>/logs` its output.
 - **Stop:** `gh api -X POST repos/dawai-app/dawai/actions/runs/<id>/cancel`. A newer run for the same branch stops the older one by itself.
 - **When GitHub is down, or the month's free minutes (about 2,000) are used up,** run `./check full` on the Mac. Nobody switches on paying for more.

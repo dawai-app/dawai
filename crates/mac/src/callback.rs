@@ -235,6 +235,7 @@ impl Callback {
         // A fault seen now came before these samples.
         let early = self.settling.is_some() || !voice.plays(self.rate);
         voice.take(self.rate, self.settling.is_none());
+        voice.take_keep(self.rate);
         if let Some(settling) = &mut self.settling
             && settling.is_over(samples, self.rate, dropout, &self.counts)
             && !hush
@@ -246,6 +247,7 @@ impl Callback {
         // One that leaves has always had another after it, so it needs no look of its own.
         let song_plays = self.settling.is_none() && voice.plays(self.rate);
         if !song_plays {
+            voice.keep_silence(samples);
             if hush {
                 self.level = 0.0;
             } else if !voice.goes_on() {
@@ -272,6 +274,7 @@ impl Callback {
                 self.counts.after_play(begun + n as i64, self.rate, *sides);
             }
             would = loudest(heard.as_flattened(), would);
+            voice.keep(begun, heard, began);
             // The very last step, so whatever is measured above is what would be heard. The sound is worked out beside the
             // device's own memory and never in it, so when it's muted there's nothing in there to wipe.
             if self.out.muted {

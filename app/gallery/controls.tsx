@@ -1,7 +1,7 @@
 import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
+  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, ControlHeads, ControlRow, ControlRows, CopyBox, Day, Drawing, DropHere, Field, Heading, Holds, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
@@ -258,6 +258,7 @@ export function Controls() {
       <Item says="Pico’s change is waiting"><Dial name="Cutoff" first={0.4} words={hz} waiting={{ who: pico, text: "1.2 kHz at bar 25" }} /></Item>
       <Item says="Can be picked"><Dial name="Depth" first={0.5} pick="can" /></Item>
       <Item says="Can’t be used"><Dial name="Width" first={0.5} disabled /></Item>
+      <Item says="Holds a recording: nothing to turn"><Holds name="Sample" text="Break 1" /></Item>
       <Item says="On a node"><Dial name="Reso" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
     </Section>
 
