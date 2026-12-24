@@ -407,6 +407,7 @@ impl Desk {
             if in_song(who).is_none() {
                 dawai.joins(who, &asker.name);
             }
+            dawai.called(who);
             let name = &named(asker.clone());
             let here: Vec<String> = here.into_iter().map(named).collect();
             Ok(run(&mut Call {
