@@ -60,7 +60,13 @@ test("launch in Clips, see it waiting and then playing, stop it, and go back to 
 test("Enter held down on an empty slot makes one clip and launches nothing", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend");
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is));
-  const slot = page.getByRole("button", { name: "Empty slot on Bass" }).first(), slots = await page.locator(".tile.empty").count();
+  const slot = page.locator(".tile.empty").first(), slots = await page.locator(".tile.empty").count();
+  await page.evaluate(() => { // the program only does as it's told: the first empty slot gets a clip
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()], tracks = all.filter((t) => t.kind === "track" && t.id !== "main").sort((a, b) => Number(a.order) - Number(b.order));
+    const rows = all.filter((r) => r.kind === "row").sort((a, b) => Number(a.order) - Number(b.order));
+    const [row, track] = rows.flatMap((r) => tracks.map((t) => [r.id, t.id] as const)).find(([r, t]) => !all.some((c) => c.kind === "clip" && c.row === r && c.in === t))!;
+    p.acts = { did: [{ made: { id: "c900" as never, kind: "clip", in: track as never, row: row as never, name: "Clip", loop: 4, from: 0, notes: [] } as never }], ids: { "?clip": "c900" as never } };
+  });
   await slot.focus();
   await page.keyboard.down("Enter");
   await page.waitForFunction(() => document.activeElement?.matches(".tile.open:not(.empty)"));
