@@ -139,3 +139,11 @@ export function said(name: string, points: readonly Point[] | undefined) {
   if (!points?.length) return `${name} automation, no line`;
   return `${name} automation, ${points.length} point${points.length > 1 ? "s" : ""}, from ${points[0]!.text} to ${points.at(-1)!.text}`;
 }
+
+/** A stroke so far, with the pointer now at `to`. It has one value at each moment: what it passes over again, either way, takes
+ *  the new one. `from`: where the pointer was, if it has been anywhere. */
+export function stroked(stroke: ReadonlyMap<number, number>, from: number | undefined, to: { at: number; value: number }): Map<number, number> {
+  const [low, high] = from === undefined || from < to.at ? [from ?? to.at, to.at] : [to.at, from];
+  const out = new Map([...stroke].filter(([at]) => at === from || at < low || at > high));
+  return out.set(to.at, to.value);
+}

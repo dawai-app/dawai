@@ -153,3 +153,26 @@ test("a first click puts a point where the knob is, a point's menu makes it hold
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("a stroke with Option asks once, when it's let go, and Option+Right moves a point", async () => {
+  const { page, faults, x, y, asked, answered, drag, ready } = await drawing();
+  await page.keyboard.down("Alt");
+  await drag([x(36), y(0.2)], [x(52), y(0.8)]);
+  assert.deepEqual(await asked(), []);
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await answered();
+  const all = (await asked()) as { do: string; from: number; until: number; within: number; points: { at: number }[] }[][], [stroke] = all[0]!, more = all.slice(1);
+  assert.deepEqual([more, stroke!.do, stroke!.from, stroke!.until, stroke!.within], [[], "replace_stretch", 36, 52, 0.01]);
+  assert.ok(stroke!.points.every((p) => p.at >= 36 && p.at <= 52));
+  assert.deepEqual(await problems(page), []);
+  // With nothing selected an arrow takes the point nearest the playhead, at beat 40: the one at 32.
+  await page.keyboard.press("ArrowRight");
+  await ready();
+  await page.keyboard.press("Alt+ArrowRight");
+  await answered();
+  const [moved] = (await asked())[1] as { do: string; moves: { id: string; at: number }[] }[];
+  assert.deepEqual([moved!.do, moved!.moves.map((m) => [m.id, m.at])], ["move_points", [["p2", 36]]]);
+  assert.equal((await asked()).length, 2);
+  assert.deepEqual(faults, []);
+});
