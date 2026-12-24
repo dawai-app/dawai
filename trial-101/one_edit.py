@@ -33,7 +33,7 @@ try:
         want(not no and "slices" in said, f"one edit records, cuts ({cut}) and plays")
         no, said = call("hear", {"me": me, "what": [slab], "bars": f"{bar}-{bar+1}"})
         loud = re.search(r"loudness (-?[\d.]+)", said); want(not no and bool(loud) and float(loud[1]) > -40, f"{slab} is heard: {loud and loud[1]} LUFS")
-    want(len(list((place / "songs").rglob("samples/*"))) == 2, "two recordings in the song's folder")
+    want(len(list((place / "songs").rglob("samples/*"))) == 1, "two equal recordings share one file in the song's folder")
     no, _ = call("undo", {"me": me}); want(not no, "undo takes the whole edit back")
     _, said = call("look", {"me": me}); want("Slab1" not in said and "Slab0" in said, "only the last edit is gone")
 finally: it.terminate(); it.wait(20)
