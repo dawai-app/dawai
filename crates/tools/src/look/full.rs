@@ -1,6 +1,6 @@
 //! One thing in full, for `at`: everything it has, as `edit` takes it. What's on a track is here, and the rest is in
 //! `others`.
-use super::others::{a_macro, other, whole_song};
+use super::others::{a_macro, a_player, other, whole_song};
 use super::outline::{ends, mix, patch, waiting, with_what_it_plays};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
@@ -35,11 +35,15 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             [] => said(&word, "Nothing is waiting to land."),
             some => said(&word, &format!("Waiting to land:\n{}", some.join("\n"))),
         }],
-        "log" | "players" | "waiting" => {
+        "players" => {
+            let players = song.of(Kind::Player).map(|(id, _)| a_player(reading, id));
+            some_or(players.collect(), "The song has no players.")
+        }
+        "log" | "waiting" => {
             let wrong = format!("look can't show \"{word}\" yet");
             let also = match reading.while_playing() {
-                true => "song, macros, samples or waiting",
-                false => "song, macros or samples",
+                true => "song, macros, samples, players or waiting",
+                false => "song, macros, samples or players",
             };
             let fix = format!("It can show a track, clip, node or setting, and {also}");
             return Err(Refusal::new(wrong, fix));
@@ -60,6 +64,7 @@ pub fn in_full(reading: &Reading, thing: Thing, bars: Option<&str>) -> Result<Ve
         (Kind::Clip, _) => clip(reading, id, bars)?,
         (Kind::Curve, _) => vec![curve(reading, id, bars)?],
         (Kind::Song, _) => vec![whole_song(reading)],
+        (Kind::Player, _) => vec![a_player(reading, id)],
         _ => vec![other(reading, id)],
     })
 }

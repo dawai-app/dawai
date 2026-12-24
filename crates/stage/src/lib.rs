@@ -36,6 +36,7 @@ mod taken;
 mod unheard;
 mod when;
 
+pub use ::players::Gave;
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use log::{Did, Entry, Moves, Noted, Press, Then, Together, What};

@@ -5,7 +5,9 @@ use super::values::Reading;
 use crate::about::{counted, from_outside, in_order, shown_name, slices, time_in};
 use crate::cuts::Measure;
 use crate::places::{Bars, Note, Rows};
+use crate::players;
 use song::{Id, Kind, Record};
+use stage::{LoopPlays, PlayerIs};
 
 /// One that has a name of its own to ask for it by.
 fn named(text: String, id: Id, shows: Vec<Id>) -> Line {
@@ -56,13 +58,59 @@ pub fn whole_song(reading: &Reading) -> Block {
     }
 }
 
-/// Anything that isn't a track, a clip, a node or a curve.
+/// `gaps (y7), a player on Drums/Four, by Juniper: running, in loop 12, at bar 17`, the notes of that loop, and its code.
+pub fn a_player(reading: &Reading, id: Id) -> Block {
+    let song = reading.song;
+    let text = |field| song.value(id, field).and_then(|value| value.text());
+    let mut head = format!(
+        "{}, a player on {}, by {}",
+        reading.short(id),
+        players::clip_called(song, id),
+        text("by").unwrap_or("someone")
+    );
+    let mut lines = vec![];
+    let mut says = |text: String| {
+        let rest = Rest::Lost;
+        let shows = vec![];
+        lines.push(Line { text, shows, rest });
+    };
+    if let Some(room) = reading.room.filter(|room| room.while_playing) {
+        head += &format!(": {}", players::how_it_is(room.stage, id, room.name_of));
+        if let PlayerIs::Running {
+            in_loop: Some(one), ..
+        } = room.stage.player(id)
+            && let LoopPlays::Given(gave) = one.plays
+        {
+            let notes = players::notes_of(reading.sound, id, &gave);
+            says(match notes.is_empty() {
+                true => "It gives no notes in this loop, so its clip is silent.".into(),
+                false => "Its notes in this loop:".into(),
+            });
+            notes.into_iter().for_each(&mut says);
+        }
+    }
+    says("Its code:".into());
+    let code = text("code").unwrap_or_default();
+    code.lines().for_each(|line| says(line.into()));
+    // It only counts as seen if the code is there to its end.
+    if let Some(last) = lines.last_mut() {
+        last.shows.push(id);
+    }
+    Block {
+        name: reading.names.name(id),
+        head,
+        lines,
+        ..Block::default()
+    }
+}
+
+/// Anything that isn't a track, a clip, a node, a curve or a player.
 pub fn other(reading: &Reading, id: Id) -> Block {
     let song = reading.song;
     let owner = |id| song.get(id).and_then(Record::owner);
     let on = |clip| owner(clip).map_or(String::new(), |track| shown_name(song, track));
     let mut lines = vec![];
-    let mut shows = vec![id];
+    let shows = vec![id];
     let head = match id.kind() {
         Kind::Tempo | Kind::Signature => {
             let from = reading.starts(id);
@@ -97,22 +145,11 @@ pub fn other(reading: &Reading, id: Id) -> Block {
             let record = song.get(id);
             let fields = record.iter().flat_map(|record| record.fields());
             let fields = fields.map(|(field, value)| (field.to_string(), value));
-            let fields = fields.filter(|(name, _)| name != "code");
             let fields = fields.map(|(name, value)| {
                 let value = reading.value(None, Some(value));
                 format!("{} {value}", name.trim_start_matches("set."))
             });
             let fields = fields.collect::<Vec<_>>().join(", ");
-            // Only a player has any.
-            if let Some(code) = record.and_then(|record| record.get("code")?.text()) {
-                lines.extend(code.lines().map(|code| Line {
-                    text: code.into(),
-                    shows: vec![],
-                    rest: Rest::Lost,
-                }));
-                // If its code is cut, this can't count as seen.
-                shows.clear();
-            }
             let article = if kind == Kind::Entry { "an" } else { "a" };
             format!("{id}, {article} {kind}: {fields}")
         }

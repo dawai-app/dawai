@@ -10,6 +10,7 @@ use crate::heard::while_looping;
 use crate::names::Names;
 use crate::performed::{self, away, together};
 use crate::places::Bars;
+use crate::players;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
 use stage::{Act, OnTrack, Waiting, bars_in_words};
@@ -24,7 +25,9 @@ const FOR_CHANGES: usize = 3_000;
 const ONE_CHANGE: usize = 500;
 /// The most things that are waiting it lists.
 const MOST_WAITING: usize = 10;
-/// The most characters for them.
+/// The same for players.
+const MOST_PLAYERS: usize = 10;
+/// The most characters for what's waiting.
 const FOR_WAITING: usize = 1_500;
 /// The most for everything before the tracks. Macros and what else is around them get what's left of it.
 const FOR_THE_START: usize = 6_500;
@@ -141,6 +144,10 @@ pub fn outline(
     let waiting = waiting(reading);
     if !waiting.is_empty() {
         start.push(format!("Waiting to land:\n{}", waiting.join("\n")));
+    }
+    let players = all_players(room, reading);
+    if !players.is_empty() {
+        start.push(players.join("\n"));
     }
     let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
     let room = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
@@ -384,6 +391,25 @@ fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     format!("{title}, {}", shortened(&when, ONE_TITLE))
 }
 
+/// `gaps, a player on Drums/Four: running`, for each of them.
+fn all_players(room: &Room, reading: &Reading) -> Vec<String> {
+    let song = reading.song;
+    let all: Vec<Id> = song.of(Kind::Player).map(|(id, _)| id).collect();
+    let line = |id: &Id| {
+        let clip = players::clip_called(song, *id);
+        let is = players::in_short(room.stage, *id);
+        format!("{}, a player on {clip}: {is}", shown_name(song, *id))
+    };
+    let mut lines: Vec<String> = all.iter().take(MOST_PLAYERS).map(line).collect();
+    if all.len() > MOST_PLAYERS {
+        let more = all.len() - MOST_PLAYERS;
+        lines.push(format!(
+            "And {more} more: look {{\"at\": [\"players\"]}} shows them all"
+        ));
+    }
+    lines
+}
+
 /// Macros, sections, rows and samples: a line for each sort there is, and no more characters than `room`.
 fn around_the_tracks(reading: &Reading, mut room: usize) -> Vec<String> {
     let song = reading.song;
@@ -392,12 +418,11 @@ fn around_the_tracks(reading: &Reading, mut room: usize) -> Vec<String> {
     let rows = in_order(song, Kind::Row).into_iter();
     let rows = rows.map(|id| reading.short(id)).collect();
     // `at` is what shows all of them, if there are too many for a line.
-    let sorts: [(&str, &str, Vec<String>); 5] = [
+    let sorts: [(&str, &str, Vec<String>); 4] = [
         ("Macros", "macros", macros.collect()),
         ("Sections", "song", sections(reading)),
         ("Rows of the grid", "song", rows),
         ("Samples", "samples", of(Kind::Sample)),
-        ("Players", "song", of(Kind::Player)),
     ];
     let mut lines = vec![];
     for (n, (name, at, all)) in sorts.iter().enumerate() {

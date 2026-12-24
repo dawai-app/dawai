@@ -1,7 +1,7 @@
 //! `cue`: plays the song, stops it, goes to another place in it, launches clips, moves settings slowly, gives back what was moved,
 //! and takes back what's still waiting. One call is one thing in the queue, with one number, so all of it happens at one moment,
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
-//! `settings` what's about settings.
+//! `settings` what's about settings, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
 use crate::names::Names;
 use crate::places::Bars;
@@ -14,11 +14,12 @@ use stage::{Act, Refused, Stage, Told};
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
+mod players;
 mod settings;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"start\": \"gaps\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have. That lasts until the music stops.";
@@ -33,7 +34,7 @@ const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the p
 const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 5] = ["start", "solo", "unsolo", "stop_agents", "restart"];
+const NOT_YET: [&str; 4] = ["solo", "unsolo", "stop_agents", "restart"];
 
 enum Action {
     Does(Does),
@@ -85,15 +86,21 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let before = launching::Before::new(call, &acts, &rows);
     let moved = settings::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
+    let ran = players::Before::new(call.dawai.stage(), &acts);
     let stage = call.dawai.stage();
     let same = the_loop.like_that(stage);
     // What it does about the loop is one of its acts.
-    let others = acts.len() - usize::from(same.is_some()) - moved.unchanged();
+    let others = acts.len() - usize::from(same.is_some()) - moved.unchanged() - ran.unchanged();
     if !turns && (performs || same.is_some()) && before.leaves(others) {
         let records = stage.song().records();
         let tracks = before.like_that(records, "is", "plays");
         let mut all = moved.like_that();
-        all.extend([tracks].into_iter().chain(same));
+        all.extend(
+            [tracks]
+                .into_iter()
+                .chain(ran.like_that(records))
+                .chain(same),
+        );
         all.retain(|one| !one.is_empty());
         let left = moved.says_whats_left(records);
         let left = left.map_or(String::new(), |left| format!(" {left}"));
@@ -111,7 +118,12 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     }
     let waits_for_play = !was_playing && !will_play && {
         let mut acts = acts.iter();
-        acts.any(|act| matches!(act, Act::Launch { .. } | Act::Ramp { .. }))
+        acts.any(|act| {
+            matches!(
+                act,
+                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
+            )
+        })
     };
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
     let asked = asked.map_err(|why| {
@@ -153,7 +165,8 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     settings.extend(settings::arrives(call, &acts, &asked));
     settings.extend(settings::had_no_ramp(call, &moved, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
-    for one in tracks.into_iter().chain(settings) {
+    let players = ran.says(call, &acts, &asked);
+    for one in tracks.into_iter().chain(settings).chain(players) {
         said += &format!(" {one}");
     }
     for one in the_loop.says(call, &acts, &asked) {
@@ -246,6 +259,11 @@ fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action
             let title = format!("give {} back to the song", names.name(track));
             does(vec![Act::Back { track: Some(track) }], title)
         }
+        ("start", Value::String(name)) => players::start(name, records, names),
+        ("start", _) => Err(Refusal::new(
+            "`start` takes the name of a player",
+            "Use {\"start\": \"gaps\"}",
+        )),
         ("launch" | "back" | "automation_on", _) => {
             let (takes, such) = match name.as_str() {
                 "launch" => (
@@ -266,6 +284,9 @@ fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action
         ("stop", Value::String(name)) => {
             if let Some(which) = settings::setting_called(name, names)? {
                 return Ok(settings::stop(which, names));
+            }
+            if let Some(player) = players::stop(name, names)? {
+                return Ok(player);
             }
             let track = launching::track_for("stop", name, records, names)?;
             does(
@@ -358,7 +379,9 @@ pub fn news(call: &mut Call) -> String {
         .collect();
     says.extend(person_first(&numbers));
     says.extend(all.iter().filter_map(|(number, what)| {
-        looping::told(call, *number, what).or_else(|| settings::told(call, *number, what))
+        let told = looping::told(call, *number, what);
+        let told = told.or_else(|| settings::told(call, *number, what));
+        told.or_else(|| crate::players::told(call.dawai.stage(), what))
     }));
     let says = says.into_iter().map(|one| one + "\n\n");
     says.collect()
