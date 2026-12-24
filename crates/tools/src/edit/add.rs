@@ -1,9 +1,11 @@
-//! Adds a track, a node, a macro or a row of the grid. The song's own draft joins the sound up; here are the words around that.
+//! Adds a track, a node, a macro, a row of the grid or a section of the song. The song's own draft joins the sound up; here are the words around that.
 use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
 use super::{Making, from_draft, lists, values};
 use crate::Refusal;
-use crate::about::{capital, few, info, inside, kind_name, no_such_setting, shown_name, track_of};
+use crate::about::{
+    capital, few, info, inside, kind_name, no_such_setting, shown_name, time_in, track_of,
+};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
@@ -12,6 +14,7 @@ use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records};
 use stage::{Found, MACRO};
 
 const NEW_MACRO: &str = "Use {\"add\": \"macro\", \"name\": \"Bite\"}";
+const NEW_SECTION: &str = "Use {\"add\": \"section\", \"name\": \"Drop\", \"at\": \"33|1\"}";
 
 pub fn track(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     if is_given(fields, "sound") {
@@ -42,7 +45,7 @@ pub fn row(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         let names = draft.reading().names;
         match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, None, name)?;
+                names.can_call_a_new(Kind::Row, name)?;
                 name.trim().to_string()
             }
             None => names.free_row(),
@@ -51,6 +54,37 @@ pub fn row(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     let row = from_draft(draft, |draft| draft.add_row(&name))?;
     let reading = draft.reading();
     Ok(format!("Added the row {}", reading.short(row)))
+}
+
+/// A name for the bars from a place to the next section. Where one starts already, that one gets the name.
+pub fn section(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    only(fields, "add", &["add", "name", "at"])?;
+    let needs = |what| Refusal::new(format!("A section needs {what}"), NEW_SECTION);
+    let at = maybe(fields, "at")?.ok_or_else(|| needs("a place"))?;
+    let name = maybe(fields, "name")?.ok_or_else(|| needs("a name"))?;
+    let (at, place, there) = {
+        let reading = draft.reading();
+        let names = &reading.names;
+        names.can_call_a_new(Kind::Section, name)?;
+        let at = names.bars().read_place(at)?;
+        let mut all = reading.song.of(Kind::Section).map(|(id, _)| id);
+        let there = all.find(|id| time_in(reading.song, *id, "at") == Some(at));
+        let there = there.map(|id| (shown_name(reading.song, id), id));
+        (at, names.bars().place(at), there)
+    };
+    let name = name.trim();
+    let section = from_draft(draft, |draft| {
+        draft.put_mark(Kind::Section, at, vec![("name", name.into())])
+    })?;
+    Ok(match there {
+        None => format!("Added the section {name} ({section}) at {place}"),
+        Some((was, id)) if was == name => {
+            format!("The section {name} ({id}) starts at {place} already")
+        }
+        Some((was, id)) => {
+            format!("The section at {place} is called {name} now. It was {was} ({id})")
+        }
+    })
 }
 
 /// One knob for the whole song. It's a node, but on no track, and it moves nothing until it's connected.

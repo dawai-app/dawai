@@ -12,16 +12,17 @@ mod door;
 mod edits;
 mod line;
 mod messages;
+mod performs;
 mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
 pub use line::Line;
-pub use messages::{Someone, node_list};
+pub use messages::{Fault, Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Song, Step};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, When};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -68,15 +69,30 @@ pub trait Dawai {
     fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
-    fn play(&mut self) -> Result<(), String>;
-    fn pause(&mut self) -> Result<(), String>;
-    fn jump(&mut self, to: Ticks) -> Result<(), String>;
+    fn play(&mut self, by: song::By) -> Result<(), String>;
+    /// What still rings goes on.
+    fn pause(&mut self, by: song::By) -> Result<(), String>;
+    /// Pauses if it plays, and cuts what rings, in a few milliseconds. Like a pause, nothing is heard until the person presses
+    /// Play again.
+    fn silence(&mut self, by: song::By) -> Result<(), String>;
+    fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
+    /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
+    /// the song plays. While nothing plays, a stop or a way back happens at once, and a launch starts the music, heard.
+    fn performs(
+        &mut self,
+        title: &str,
+        acts: Vec<Act>,
+        when: Option<When>,
+        by: song::By,
+    ) -> Result<Asked, Refused>;
     /// At a moment, as the stage does.
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;
     fn playback(&self) -> Playback;
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
+    /// See [`Stage::moving`].
+    fn moving(&mut self) -> Vec<(Id, String, f32)>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.

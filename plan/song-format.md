@@ -172,7 +172,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - Each value says whether it holds or goes in a line to the next. So a jump is only ever where the values say so.
 - A switch, a choice and a whole number are always exact, and only get `hold` points.
 
-**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too.
+**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too. If an edit was one larger action, such as moving a clip, the maker is told which, and uses it only for the title and only if what changed agrees. Only the words are kept.
 
 **Writing notes back as text keeps ids.** A note with the same start and pitch is the same note.
 
@@ -184,6 +184,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Undoing a group ends it.** The next edit with that name starts a new one. So a group is known by the number of its first edit, not by its name. Each edit also says which one of its group it is: first, second and so on.
 - **Cancelling is the exception:** it takes back one change that's still waiting, and leaves the rest of the group as it is. Undoing the group later skips what's already undone. If that undo has itself been undone, the change isn't undone any more.
 - An undo is never in a group.
+- **An edit can start its group again.** It takes back everything the group did, does its own steps from there, and keeps only the difference from the song as it was just before, as one ordinary change in the group. It's refused when undoing the group would be.
 
 **"The same thing" is one field of one record.** The song can say at once who last changed any field, and when.
 
@@ -229,7 +230,11 @@ A song is a folder, `Name.dawai`:
 - A sample's file goes only when neither the song nor its history uses it.
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
-**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
+**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list.
+
+**A person is the same one in every song too.** Their id is made once, at random as an agent's is, and kept with dawai's own files in `person.json`. If that file can't be read, dawai says so and doesn't start: with a new id, everything they had done would be someone else's. Someone who worked on the song in another dawai is shown by their name, and nobody else's undo takes back what they did. Before this, every person was `p1`. In an old song that counts as whoever has it open, in the log and for undo, and nothing in its files is changed for that.
+
+The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
 **A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
 

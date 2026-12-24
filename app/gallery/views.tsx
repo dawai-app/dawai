@@ -5,8 +5,8 @@ import { side } from "../link/shown.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
-import type { Act, Ahead, Change, Clip, Event, Keep, Looping, Node, Now, Said, Song, Track, View } from "../views/model.ts";
-import { placedAt, sounding } from "../views/model.ts";
+import type { Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View } from "../views/model.ts";
+import { placedAt, SHARED, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
 import { Window } from "../views/window.tsx";
@@ -50,7 +50,21 @@ function moved(song: Song): Song {
   return { ...song, macros, tracks };
 }
 
-const wobble = (seed: number): [number, number][] => Array.from({ length: 17 }, (_, i) => [i * 16, 0.5 + 0.38 * Math.sin(i * 0.9 + seed)]);
+const percent = (v: number) => Math.round(v * 100) + " %";
+const point = (at: number, value: number, then: "line" | "hold" = "line"): Point => ({ id: `p${at} ${value}`, at, value, then, text: percent(value) });
+const wobble = (seed: number) => Array.from({ length: 17 }, (_, i) => point(i * 16, 0.5 + 0.38 * Math.sin(i * 0.9 + seed)));
+const automates = (id: string, name: string, group: string, more: Partial<Automates> = {}): Automates => ({ id, name, group, ...more });
+/** Every setting of a track that can be automated: its own, then its boxes'. */
+const settingsOf = (t: Track): Automates[] => [
+  ...["Level", "Pan", "Mute"].map((name) => automates(`${t.id} ${name}`, name, "Track", name === "Mute" ? { steps: true } : {})),
+  ...t.nodes.flatMap((node) => node.settings.map((x) => automates(`${t.id} ${node.name} ${x.name}`, `${node.name}: ${x.name}`, node.name))),
+];
+const lines = (t: Track, by: Record<string, Partial<Automates>>): Track => ({ ...t, automation: settingsOf(t).map((a) => ({ ...a, ...by[a.name] })) });
+const shared: Automates[] = [
+  automates("energy value", "Energy", SHARED, { song: [point(0, 0.2, "hold"), point(64, 0.2), point(96, 0.85), point(128, 0.35)] }),
+  automates("dirt value", "Dirt", SHARED),
+  automates("limiter push", "Master limiter: Push", SHARED),
+];
 const pad = tune("0,8,15.5 0,11,15.5 0,15,15.5 0,18,15.5");
 const usual: Track[] = [
   track("kick", "Kick", 0, [clip("Four floor", 4, kick), clip("Broken", 4, drums("x.....x...x.....", "....o.......o...")), clip("Half time", 4, drums("x.......x.......", "........o......."))],
@@ -62,7 +76,7 @@ const usual: Track[] = [
   track("bass", "Bass", 3, [clip("Answer", 16, bass), clip("Rolling", 16, tune(Array.from({ length: 24 }, (_, i) => `${(i + Math.floor(i / 3) + 1) / 2},${i % 6 === 5 ? 6 : 3},.4`).join(" "))), clip("Long notes", 16, tune("0,3,3.5 4,1,3.5 8,6,3.5 12,8,3.5"))],
     [[2, 9, 8], [0, 17, 16], [1, 41, 16]],
     [n("Saw", s("Shape", 0.6, "60 %"), s("Width", 0.35, "35 %")), n("Filter", s("Cutoff", 0.34, "420 Hz", 0.5), s("Reso", 0.45, "45 %")), n("Drive", s("Amount", 0.3, "+4 dB", 0.44)), n("Phaser", s("Centre", 0.5, "800 Hz"), s("Depth", 0.6, "60 %")), n("Compressor", s("Threshold", 0.4, "−16 dB"), s("Ratio", 0.5, "5.5:1"))],
-    { trigger: "kick", controls: [{ ...n("Envelope", s("Attack", 0.05, "5 ms"), s("Decay", 0.4, "325 ms")), moves: { node: 1, setting: 0 } }, { ...n("LFO", s("Speed", 0.6, "1 bar"), s("Depth", 0.4, "40 %")), moves: { node: 3, setting: 0 } }], automation: { name: "Filter: Cutoff", points: wobble(3) }, fills: [{ from: 78, beats: 2, rate: 1 }, { from: 88, beats: 1, rate: 2 }, { from: 95, beats: 1, rate: 3 }] }),
+    { trigger: "kick", controls: [{ ...n("Envelope", s("Attack", 0.05, "5 ms"), s("Decay", 0.4, "325 ms")), moves: { node: 1, setting: 0 } }, { ...n("LFO", s("Speed", 0.6, "1 bar"), s("Depth", 0.4, "40 %")), moves: { node: 3, setting: 0 } }], fills: [{ from: 78, beats: 2, rate: 1 }, { from: 88, beats: 1, rate: 2 }, { from: 95, beats: 1, rate: 3 }] }),
   track("chords", "Chords", 4, [clip("Four chords", 16, chords), clip("Stabs", 16, tune(".75,8,.3 .75,11,.3 .75,15,.3 3.5,8,.3 3.5,11,.3 4.75,6,.3 4.75,10,.3 4.75,13,.3 8.75,3,.3 8.75,8,.3 8.75,11,.3 11.5,8,.3 12.75,5,.3 12.75,8,.3 12.75,13,.3")), clip("One pad", 16, pad)],
     [[2, 1, 16], [1, 17, 16], [2, 33, 8], [0, 41, 16], [2, 57, 8]], [n("Two oscillators", s("Detune", 0.2, "8 cents")), n("Filter", s("Cutoff", 0.5, "800 Hz")), n("Chorus", s("Mix", 0.4, "40 %")), n("Compressor", s("Ratio", 0.5, "5.5:1"))], { trigger: "kick", level: 0.6 }),
   track("lead", "Lead", 5, [clip("Bell line", 16, tune("0,20,.5 1.5,18,.5 3,15,1 6,18,.5 7.5,20,1.5 10,23,.5 11.5,20,.5 13,18,2")), clip("Reply", 16, tune("2,15,.5 2.5,18,.5 3,20,.5 10,15,.5 10.5,18,.5 11,23,1.5")), clip("Held", 16, tune("0,20,7.5 8,18,7.5"))],
@@ -73,12 +87,18 @@ const usual: Track[] = [
     [[2, 15, 2], [0, 25, 8], [2, 39, 2], [0, 49, 8]], [n("Sampler", s("Start", 0.12, "0.9 s")), n("Stutter", s("Slice", 0.3, "1/8")), n("Echo", s("Mix", 0.25, "25 %"))], { level: 0.6 }),
 ];
 
+// Bass has a line in the song and one in a clip, and the others have none.
+usual.forEach((t, i) => (usual[i] = lines(t, t.id === "bass" ? {
+  "Filter: Cutoff": { song: wobble(3), clips: new Map([["bass 0", [point(0, 0.2), point(4, 0.75), point(8, 0.3, "hold"), point(12, 0.8), point(20, 0.2)]]]) },
+  "Filter: Reso": { song: [point(0, 0.3), point(64, 0.3, "hold"), point(68, 0.8, "hold"), point(72, 0.4), point(128, 0.6)] },
+} : {})));
+
 const tempos = [{ id: "b1", at: 0, bpm: 122, glides: false }], signatures = [{ id: "g1", at: 0, top: 4, bottom: 4 }];
 /** Where the bars and seconds are, for these changes. */
 const timed = (s: Pick<Song, "tempos" | "signatures">) => new TimeMap(s.signatures.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })), s.tempos.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })));
 const base: Song = {
-  master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
-  sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars]) => ({ name: name as string, bar: bar as number, bars: bars as number })),
+  shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
+  sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars], i) => ({ id: `s${i}`, name: name as string, at: (bar as number) * 4, bar: bar as number, bars: bars as number })),
   macros: [
     { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"] },
     { id: "dirt", name: "Dirt", value: 0.2, live: 0.36, text: "36 %", movedBy: "Energy", moves: [{ track: "bass", node: 1 }, { track: "bass", node: 2 }], movesMacros: [] },
@@ -224,6 +244,13 @@ function stated(): Song {
       happened: Array.from({ length: 40 }, (_, i) => ({ id: "e" + i, who: [you, moss, pico][i % 3]!, text: `changed ${names[i % 30]}, and moved its second half later`, when: `bar ${60 - i}`, edit: i % 5 !== 0 })),
       people: [...base.people, ...["Fern", "Otter", "Juniper"].map((name, i) => ({ name, shape: i + 3, is: "here" as const }))] };
   }
+  if (state === "lanes") {
+    // Very full for a lane: a track with 40 boxes, one with a long name, and a line that hasn't landed.
+    const long = "Filter with the long name someone gave it: Cutoff";
+    const many = Array.from({ length: 40 }, (_, i) => n(`Box ${i + 1}`, s("Amount", 0.5, "50 %")));
+    return { ...base, tracks: change(usual, { bass: lines({ ...usual[3]!, nodes: many }, { "Box 1: Amount": { song: wobble(1) }, "Level": { song: [point(0, 0.5), { ...point(80, 0.9), waiting: true }] } }), kick: {} })
+      .map((t) => (t.id === "bass" ? { ...t, automation: [...t.automation!, automates("long", long, "Long", { song: wobble(2) })] } : t)) };
+  }
   if (state === "notes") {
     // What the note editor can meet: a note past its loop's end and one before it, many rows with long names, hits on no row, and nothing at all.
     const names = ["Crash", "Ride", "Open hat", "Closed hat", "Clap", "Snare, brushed", "Rim", "Low tom", "Kick"], loop = clip("Two bars", 8, tune("0,35,1.5 2,38,1 3.5,42,.5 5,30,1 7,35,4"));
@@ -238,6 +265,16 @@ function stated(): Song {
       { ...usual[7]!, noNotes: true },
       { ...usual[1]!, rows: rowsOf(...names, "High tom", "Percussion", "Hand clap, big room"), clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
     ] };
+  }
+  if (state === "rows") { // more boxes than fit beside a level: eight on a muted track, and ones that hide a failed box, a missing recording and both
+    const more = (t: Track, names: string[], states: Record<string, string> = {}) => [...t.nodes, ...names.map((name) => ({ ...n(name, s("Amount", 0.5, "50 %")), ...(states[name] && { state: states[name] }) }))];
+    const [hats, perc, chords, lead] = [usual[1]!, usual[2]!, usual[4]!, usual[5]!];
+    return { ...base, tracks: change(usual, {
+      hats: { nodes: more(hats, ["Saturator", "Chorus", "Auto filter", "Stereo width", "Compressor", "Limiter"]), muted: true },
+      perc: { nodes: more(perc, ["Compressor", "Delay", "Bit crusher", "Reverb wash", "Limiter", "Tape"], { Tape: "Sample missing" }) },
+      chords: { nodes: [chords.nodes[0]!, ...more({ ...chords, nodes: [] }, ["Ensemble", "Tape wobble", "Ring mod", "Stereo width"], { "Ring mod": "Failed, switched off", "Stereo width": "Sample missing" }), ...chords.nodes.slice(1)] },
+      lead: { nodes: more(lead, ["Chorus", "Phaser", "Delay", "Reverb wash", "Limiter", "Stutter", "Tremolo"], { Stutter: "Failed, switched off" }) },
+    }), macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [...m.moves, { track: "perc", node: 7 }] } : m)) };
   }
   if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another
     const box = (name: string): Node => ({ ...n(name), holds: true, ...(name !== "Clap" && { apart: true }) }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state, off: state === "Off" }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
@@ -361,9 +398,14 @@ export function Views() {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const retimed = (f: (o: Song) => Partial<Song>) => set((o) => { const next = { ...o, ...f(o) }; return { ...next, time: timed(next) }; });
+    /** Its sections, changed, and then in order, each as long as to the next. */
+    const resect = (f: (all: Pick<Song["sections"][number], "id" | "name" | "at">[]) => Pick<Song["sections"][number], "id" | "name" | "at">[]) => set((o) => {
+      const all = f(o.sections).map((s) => ({ ...s, bar: barAt(o, s.at) - 1 })).sort((a, b) => a.at - b.at);
+      return { ...o, sections: all.map((s, i) => ({ ...s, bars: Math.max(0, (all[i + 1]?.bar ?? o.bars) - s.bar) })) };
+    });
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), stayQuiet() {},
+      play: () => play((p) => !p), stayQuiet() {}, silence() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
        startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
         if (!what && state === "keep-jumped") return { place: 8 };
@@ -372,13 +414,17 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, findSound() {},
+      }, wouldKeep, addTrack() {}, renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;
         set((o) => { before ??= o; return changeBox(o, id, box, does); });
         if (does === "remove") say({ id: `removed ${box}`, text: "Removed it", actions: [{ name: "Undo", onPress: () => { if (before) set(before); unsay(`removed ${box}`); } }] });
       },
+      addSection: (at, name) => resect((all) => [...all, { id: `s${at}+${name}`, name, at }]),
+      renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
+      moveSection: (id, at) => resect((all) => all.flatMap((x) => (x.id === id ? [{ ...x, at }] : x.at === at ? [] : [x]))),
+      removeSection: (id) => resect((all) => all.filter((x) => x.id !== id)),
       ramp: (id, to, bars) => {
         const m = songNow.current.macros.find((x) => x.id === id)!;
         if (!(to >= 0 && to <= 100)) return { field: "to", refused: "Use 0 to 100." };
@@ -394,6 +440,12 @@ export function Views() {
       setSignature: (id, to) => retimed((o) => ({ signatures: o.signatures.map((x) => (x.id === id ? { ...x, ...to } : x)) })),
       addSignature: (at, top, bottom) => retimed((o) => ({ signatures: [...o.signatures, { id: `g${at}`, at, top, bottom }].sort((a, b) => a.at - b.at) })),
       removeMark: (id) => retimed((o) => ({ tempos: o.tempos.filter((x) => x.id !== id), signatures: o.signatures.filter((x) => x.id !== id) })),
+      moveMarks: (ids, at) => {
+        if (at <= 0) return;
+        const moved = <T extends { id: string; at: number }>(all: T[]) => (all.some((x) => ids.includes(x.id)) ? all.flatMap((x) => (ids.includes(x.id) ? [{ ...x, at }] : x.at === at ? [] : [x])).sort((a, b) => a.at - b.at) : all);
+        retimed((o) => ({ tempos: moved(o.tempos), signatures: moved(o.signatures) }));
+      },
+      removeMarks: (ids) => retimed((o) => ({ tempos: o.tempos.filter((x) => !ids.includes(x.id)), signatures: o.signatures.filter((x) => !ids.includes(x.id)) })),
       setKey: (key) => set((o) => ({ ...o, key })),
       giveBack: (id) => set((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, held: undefined, value: m.id === "energy" ? 0.35 : m.value } : m)) })),
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
@@ -408,7 +460,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, lostClip() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

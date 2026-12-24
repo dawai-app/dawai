@@ -1,0 +1,6 @@
+{
+  "is": "fault",
+  "wrong": "The song can't be changed any more, because of a fault in dawai",
+  "fix": "It's quiet now. Quit dawai and open it again",
+  "quiet": true
+}

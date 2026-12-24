@@ -61,6 +61,7 @@ use slow::Turn;
 use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use time::Ticks;
 
 /// What the tools need of the program. Whoever has the song does it.
@@ -69,6 +70,19 @@ pub trait Dawai {
     fn playback(&self) -> Playback;
     /// Who works on the song, now or before.
     fn people(&self) -> Vec<Someone>;
+    /// The nodes that failed while they played, and are still switched off because of it.
+    fn failed(&mut self) -> Vec<Failed> {
+        vec![]
+    }
+    /// How it went with the nodes that this agent has started again, and that it hasn't been told of yet.
+    fn tried(&mut self, _who: &Who) -> Vec<Tried> {
+        vec![]
+    }
+    /// The same for one cue, for whoever waits for it: one for each restart in it. If they're gone by then, it's in
+    /// [`tried`](Self::tried).
+    fn waits_for_try(&mut self, _number: u64) -> Option<Receiver<Tried>> {
+        None
+    }
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
 
@@ -101,9 +115,14 @@ pub trait Dawai {
     fn is_wanted(&self) -> bool {
         false
     }
-    /// The same for what an agent starts after one has stopped the song. If they only pressed "Hear it", it's silent then.
+    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted()
+    }
+    /// Cuts whatever still rings after the song has stopped, whichever node makes it, and leaves the song as it is. The next
+    /// play has none of it. It does nothing while the song plays. Says whether there was anything that could ring.
+    fn lets_go(&mut self) -> bool {
+        false
     }
     /// Why nothing comes out of the speakers, even if the person wants to hear it.
     fn no_sound(&self) -> Option<String> {
@@ -126,6 +145,11 @@ pub trait Dawai {
     /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
     /// someone took hold of a knob.
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
+        vec![]
+    }
+    /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
+    /// played again, or once a later one gets through and brings them along.
+    fn unheard(&self, _who: &Who) -> Vec<u64> {
         vec![]
     }
     /// Whether a recording's sound is there, so that it can be heard.
@@ -163,8 +187,13 @@ pub trait Dawai {
         0
     }
     /// What makes a file of this song, with a copy of it as it is now, every edit in it. `bars`: from where to before where,
-    /// or all of it. An error says why this song can't be exported.
-    fn exporter(&mut self, _bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
+    /// or all of it. `stems`: what each track sends to Master, and not the final mix. An error says why this song can't be
+    /// exported.
+    fn exporter(
+        &mut self,
+        _bars: Option<(Ticks, Ticks)>,
+        _stems: bool,
+    ) -> Result<Box<dyn Exporter>, String> {
         Err("This song isn't kept in a folder, so there's nowhere to export it to".into())
     }
     /// The files being made, of this song or one before, and the last ones that ended.
@@ -203,6 +232,47 @@ fn cant(what: &str) -> stage::Refused {
     stage::Refused::Stage {
         wrong: format!("This dawai can't {what}"),
         fix: "Ask the person to open the song in dawai's window".into(),
+    }
+}
+
+/// A node that failed while it played, and was switched off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Failed {
+    /// Its track, if dawai had added the node by itself.
+    pub node: Id,
+    pub why: WhyFailed,
+}
+
+/// What became of a restart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tried {
+    /// The cue's.
+    pub number: u64,
+    /// What was named in it: a node or a track.
+    pub node: Id,
+    /// Where in the song it began again.
+    pub at: Ticks,
+    /// Each node that did, and why it failed again if it has. None, if nothing was off any more.
+    pub went: Vec<(Id, Option<WhyFailed>)>,
+    /// Those of them that failed again and that a later restart has started since.
+    pub once_more: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhyFailed {
+    /// It gave something that isn't sound, or is far too loud for it.
+    NotSound,
+    /// Its code stopped with a mistake.
+    Stopped,
+}
+
+impl WhyFailed {
+    /// As agents read it.
+    fn says(self) -> &'static str {
+        match self {
+            WhyFailed::NotSound => "what came out of it wasn't sound, or was far too loud",
+            WhyFailed::Stopped => "its code stopped with a mistake",
+        }
     }
 }
 
@@ -300,10 +370,16 @@ pub trait Exporter: Send {
     fn begin(self: Box<Self>, asked: NewExport) -> Result<Box<dyn Exporting>, String>;
 }
 
-/// A file that's asked for.
+/// The most files in one set of stems. A Mac program may have about 256 files open, and the song has to be saved too.
+pub const MOST_STEMS: usize = 64;
+
+/// A file that's asked for, or a folder of stems.
 pub struct NewExport {
-    /// Without `.wav`, and checked. If it's taken, the file gets a number.
+    /// Without `.wav`, and checked. If it's taken, the file or the folder gets a number.
     pub name: String,
+    /// For stems: the tracks that can get a file, and what it's called in the folder, without `.wav`. At most
+    /// [`MOST_STEMS`], and no two alike, whatever their capitals. One that's silent all through gets none after all.
+    pub stems: Option<Vec<(Id, String)>>,
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
@@ -326,7 +402,7 @@ pub enum Depth {
 
 /// An export that's waiting, going or has ended.
 pub trait Exporting: Send {
-    /// Such as `Night Drive.wav`.
+    /// Such as `Night Drive.wav`, or `Night Drive stems` for a folder.
     fn name(&self) -> String;
     /// Who asked for it.
     fn by(&self) -> Who;
@@ -336,14 +412,16 @@ pub trait Exporting: Send {
     fn cancel(&self);
 }
 
-/// A file that's been made.
+/// A file that's been made, or a folder of stems.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Exported {
     pub file: std::path::PathBuf,
+    /// The tracks that got a file in that folder, and `over` for each.
+    pub stems: Vec<(Id, u64)>,
     pub seconds: f64,
-    /// How many samples were over 0 dB and are held there. Always 0 in 32-bit float.
+    /// How many samples were over 0 dB and are held there, in all files together. Always 0 in 32-bit float.
     pub over: u64,
-    /// Which of the bars are silent, from 0.
+    /// Which of the bars are silent, from 0. For stems it isn't said.
     pub silent: Vec<usize>,
     pub still_sounding: bool,
     /// The nodes that broke on the way.
@@ -439,7 +517,7 @@ const MOST: usize = 8_000;
 const TOOLS: [(&str, Tool); 7] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::InTurns(edit::in_turns)),
-    ("cue", Tool::WithSong(cue::cue)),
+    ("cue", Tool::TakesLong(cue::in_time)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
     ("hear", Tool::TakesLong(hear::hear)),

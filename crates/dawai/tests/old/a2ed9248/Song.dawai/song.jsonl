@@ -1,0 +1,27 @@
+{"dawai":"song","version":1,"last":4,"records":26}
+{"id":"song","kind":"song","name":"Rain"}
+{"id":"b1","kind":"tempo","at":0,"bpm":120.0,"then":"hold"}
+{"id":"g2","kind":"signature","at":0,"top":4,"bottom":4}
+{"id":"main","kind":"track","name":"Master","colour":1,"order":0.0}
+{"id":"t12","kind":"track","name":"Lead","colour":1,"order":1.0}
+{"id":"n3","kind":"node","in":"main","is":"in","own":true,"name":"In","on":true}
+{"id":"n4","kind":"node","in":"main","is":"mute","own":true,"name":"Mute","on":true}
+{"id":"n6","kind":"node","in":"main","is":"level","own":true,"name":"Level","on":true}
+{"id":"n8","kind":"node","in":"main","is":"out","own":true,"name":"Out","on":true}
+{"id":"n10","kind":"node","in":"main","is":"limiter","name":"Limiter","on":true}
+{"id":"n13","kind":"node","in":"t12","is":"in","own":true,"name":"In","on":true}
+{"id":"n14","kind":"node","in":"t12","is":"mute","own":true,"name":"Mute","on":true}
+{"id":"n16","kind":"node","in":"t12","is":"level","own":true,"name":"Level","on":true}
+{"id":"n18","kind":"node","in":"t12","is":"out","own":true,"name":"Out","on":true}
+{"id":"n21","kind":"node","in":"t12","is":"notes","name":"Notes box","on":true}
+{"id":"n23","kind":"node","in":"n21","is":"saw","name":"Saw","on":true}
+{"id":"w5","kind":"cable","from":"n3","to":"n4","into":"sound"}
+{"id":"w7","kind":"cable","from":"n4","to":"n6","into":"sound"}
+{"id":"w9","kind":"cable","from":"n6","to":"n10","into":"sound"}
+{"id":"w11","kind":"cable","from":"n10","to":"n8","into":"sound"}
+{"id":"w15","kind":"cable","from":"n13","to":"n14","into":"sound"}
+{"id":"w17","kind":"cable","from":"n14","to":"n16","into":"sound"}
+{"id":"w19","kind":"cable","from":"n16","to":"n18","into":"sound"}
+{"id":"w20","kind":"cable","from":"t12","tap":"after","to":"main"}
+{"id":"w22","kind":"cable","from":"n21","to":"n14","into":"sound"}
+{"id":"w24","kind":"cable","from":"n23","to":"n21","into":"out"}

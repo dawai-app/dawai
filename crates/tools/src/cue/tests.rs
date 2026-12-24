@@ -12,10 +12,12 @@ mod looping;
 struct Pretend {
     song: Small,
     is_wanted: bool,
-    /// They only pressed "Hear it".
+    /// No window is open, so what's wanted ends when the music stops.
     only_this_time: bool,
     no_sound: Option<String>,
     has_window: bool,
+    /// Something may still ring.
+    rings: bool,
 }
 
 impl Dawai for Pretend {
@@ -63,6 +65,14 @@ impl Dawai for Pretend {
 
     fn is_person_here(&self) -> bool {
         self.has_window
+    }
+
+    fn lets_go(&mut self) -> bool {
+        assert!(
+            !self.stage().is_playing(),
+            "a stop that's asked for while it plays cuts nothing"
+        );
+        std::mem::take(&mut self.rings)
     }
 
     fn no_sound(&self) -> Option<String> {
@@ -148,6 +158,7 @@ fn paused() -> Pretend {
         only_this_time: false,
         no_sound: None,
         has_window: true,
+        rings: false,
     }
 }
 
@@ -162,6 +173,7 @@ fn playing() -> Pretend {
         only_this_time: false,
         no_sound: None,
         has_window: true,
+        rings: true,
     }
 }
 
@@ -250,6 +262,29 @@ fn what_makes_no_difference_is_said_and_not_refused() {
     assert_eq!(said, "It plays already, so nothing was done.");
     let said = paused().cues(json!({"do": [{"stop": true}]}));
     assert_eq!(said, "Nothing is playing, so there was nothing to stop.");
+}
+
+#[test]
+fn a_stop_once_the_song_stands_still_cuts_what_rings() {
+    let stop = || json!({"do": [{"stop": true}], "when": "now"});
+    let mut song = playing();
+    song.cues(stop());
+    assert!(song.rings, "the first one lets it ring");
+    let said = song.cues(stop());
+    let says = "Nothing was playing. Whatever still rang is cut now.";
+    assert_eq!(said, says);
+    let nothing = "Nothing is playing, so there was nothing to stop.";
+    assert_eq!(song.cues(stop()), nothing);
+    // Together with something else, too.
+    song.rings = true;
+    let said = song.cues(json!({"do": [{"stop": true}, {"stop": "bass"}]}));
+    assert!(said.contains(" Whatever still rang is cut now."), "{said}");
+    // One that waits is for the song that plays, wherever that is by then.
+    let mut song = playing();
+    for _ in 0..2 {
+        song.cues(json!({"do": [{"stop": true}], "when": "bar"}));
+    }
+    assert_eq!((song.waits(), song.rings), (2, true));
 }
 
 #[test]
@@ -644,4 +679,119 @@ fn an_edit_of_a_moved_setting_says_it_is_not_heard() {
 fn where_a_ramp_is_has_no_more_digits_than_say_something() {
     let is = [606.146, 46.2524, -28.4961, 0.0, 15_234.0].map(crate::performed::on_the_way);
     assert_eq!(is, [606.0, 46.3, -28.5, 0.0, 15_200.0]);
+}
+
+/// An agent's launch and a person's stop for the same bar and track: the agent reads it with its next reply.
+#[test]
+fn an_agent_is_told_that_a_person_went_first_on_a_track() {
+    for (theirs, did) in [
+        (Act::Silence { track: Id::MAIN }, "stopped that track"),
+        (
+            Act::Back { track: None },
+            "gave that track back to the song",
+        ),
+        (Act::Launch { clip: Id::MAIN }, "launched Bass/Idea"),
+    ] {
+        let mut song = playing();
+        let (bass, idea) = (song.song.bass, song.song.idea);
+        let said = song.cues(json!({"do": [{"launch": "bass/idea"}], "when": "bar"}));
+        let number: u64 = said[1..].split(' ').next().unwrap().parse().unwrap();
+        let theirs = match theirs {
+            Act::Silence { .. } => Act::Silence { track: bass },
+            Act::Launch { .. } => Act::Launch { clip: idea },
+            back => back,
+        };
+        let ask = Ask::person(by("Fern")).at(When::Bar);
+        song.song
+            .made
+            .stage
+            .cue("theirs", vec![theirs], ask)
+            .unwrap();
+        song.song.made.stage.play_to(96_001);
+        let mut all = song.told(&who("me")).into_iter();
+        let (of, what) = all.next().unwrap();
+        assert_eq!(of, number);
+        let fields = Map::new();
+        let call = Call {
+            by: &who("me"),
+            name: "Juniper",
+            is_new: false,
+            fields: &fields,
+            here: &[],
+            dawai: &mut song,
+        };
+        let said = settings::told(&call, number, &what).unwrap();
+        let should = format!(
+            "#{number} did nothing on Bass: Fern {did} for the same moment, and a person goes first."
+        );
+        assert_eq!(said, should);
+        // Its clip wasn't ready at its own moment, and what's beside it happened.
+        let Told::PersonsTrack {
+            track, by, does, ..
+        } = what
+        else {
+            panic!("{what:?}");
+        };
+        let (waited, rest) = (true, true);
+        let late = Told::PersonsTrack {
+            track,
+            by,
+            does,
+            waited,
+            rest,
+        };
+        let said = settings::told(&call, number, &late).unwrap();
+        let ends = format!(
+            "{did} while #{number} was still waiting, and a person goes first. The rest of #{number} happened."
+        );
+        assert!(said.ends_with(&ends), "{said}");
+    }
+}
+
+/// A track never fails itself, only what's on it.
+#[test]
+fn a_restart_with_nothing_left_to_do_says_what_was_running() {
+    let song = small();
+    let records = song.made.stage.song().records();
+    let node = song.filter;
+    let track = records.track_of(node).unwrap();
+    let names = crate::names::Names::new(records);
+    let told = |node| {
+        let tried = crate::Tried {
+            number: 207,
+            node,
+            at: time::Ticks(0),
+            went: vec![],
+            once_more: vec![],
+        };
+        super::restarting::told(records, &tried)
+    };
+    let (on, one) = (names.name(track), names.name(node));
+    let of_track = format!("#207 did nothing: what had failed on {on} was running again already.");
+    let of_node = format!("#207 did nothing: {one} was running again already.");
+    assert_eq!([told(track), told(node)], [[of_track], [of_node]]);
+}
+
+/// By then it needn't be off any more, so nothing says that it is.
+#[test]
+fn a_node_that_was_started_once_more_is_not_said_to_be_off() {
+    let song = small();
+    let records = song.made.stage.song().records();
+    let mut tried = crate::Tried {
+        number: 207,
+        node: song.filter,
+        at: time::Ticks(0),
+        went: vec![(song.filter, Some(crate::WhyFailed::NotSound))],
+        once_more: vec![],
+    };
+    let says = super::restarting::told(records, &tried).concat();
+    assert!(says.contains("It's switched off."), "{says}");
+    tried.once_more = vec![song.filter];
+    let says = super::restarting::told(records, &tried).concat();
+    let ends = ". It was started once more after that: `look` says how it is now.";
+    assert!(says.starts_with("#207: ") && says.contains(" and failed again: "));
+    assert!(
+        says.ends_with(ends) && !says.contains("switched off"),
+        "{says}"
+    );
 }

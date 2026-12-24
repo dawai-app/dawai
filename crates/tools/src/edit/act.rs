@@ -1,4 +1,5 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
+use super::copy;
 use super::curve;
 use super::files;
 use super::from_song;
@@ -13,8 +14,9 @@ use crate::look::values::Reading;
 use crate::names::{Of, Thing, grid_clip};
 use crate::performed::is_or_will_be;
 use crate::places::{Bars, Note};
-use song::{Id, Kind, SongDraft, Step, Value, Why};
+use song::{Id, Kind, Outcome, SongDraft, Step, Value, Why};
 use std::collections::HashSet;
+use time::Ticks;
 
 pub enum Act {
     Set(Vec<Change>),
@@ -31,6 +33,8 @@ pub enum Act {
     Recorded(record::Done),
     /// A sound file, into a new sample.
     Imported(files::Done),
+    /// A clip, some bars or a track again.
+    Copied(copy::Done),
     /// Something whose words were clear at once.
     Said(String),
 }
@@ -42,6 +46,20 @@ pub struct Change {
     pub was: String,
     /// Whether it was like that already.
     pub same: bool,
+    /// The section whose place it takes, if it moves one to where another starts.
+    pub took: Option<String>,
+}
+
+impl Change {
+    /// Where to, if this moves a section.
+    pub fn moves_a_section(&self) -> Option<Ticks> {
+        let is_one = self.thing.id.kind() == Kind::Section && !self.same;
+        let at = self
+            .fields
+            .iter()
+            .find(|(field, _)| is_one && field == "at");
+        at.and_then(|(_, to)| to.as_ref()?.time())
+    }
 }
 
 /// A new clip, and once it's there its id.
@@ -79,8 +97,16 @@ impl Act {
     pub fn put(self, draft: &mut SongDraft) -> Result<Act, song::Refusal> {
         match &self {
             Act::Set(changes) => {
+                // Sections move all at once, so two that change places don't remove each other.
+                let moves: Vec<(Id, Ticks)> = changes
+                    .iter()
+                    .filter_map(|c| Some((c.thing.id, c.moves_a_section()?)))
+                    .collect();
+                draft.move_marks(&moves)?;
                 for change in changes.iter().filter(|change| !change.same) {
-                    set_all(draft, change.thing.id, &change.fields)?;
+                    if change.moves_a_section().is_none() {
+                        set_all(draft, change.thing.id, &change.fields)?;
+                    }
                 }
             }
             Act::Notes { clip, diff } => {
@@ -111,13 +137,23 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
-            Act::Cut(_) | Act::Recorded(_) | Act::Imported(_) | Act::Said(_) | Act::Shape(_) => {}
+            Act::Cut(_)
+            | Act::Recorded(_)
+            | Act::Imported(_)
+            | Act::Copied(_)
+            | Act::Said(_)
+            | Act::Shape(_) => {}
         }
         Ok(self)
     }
 
     /// What it did, in the song as it is after the whole edit. `told` are the clips that were already said not to be heard.
-    pub fn lines(&self, reading: &Reading, told: &mut HashSet<Id>) -> Vec<String> {
+    pub fn lines(
+        &self,
+        reading: &Reading,
+        outcome: &Outcome,
+        told: &mut HashSet<Id>,
+    ) -> Vec<String> {
         let song = reading.song;
         let plays = |clip| {
             reading
@@ -173,7 +209,9 @@ impl Act {
                         true => "",
                         false => ". It isn't heard until it's launched",
                     };
-                    added(reading, id, clip.in_a_new_row) + unheard
+                    let name = reading.names.with_id(id);
+                    let tail = added_from(reading, id, clip.in_a_new_row);
+                    format!("Added {name} {tail}{unheard}")
                 });
                 line.into_iter().collect()
             }
@@ -186,13 +224,26 @@ impl Act {
             Act::Cut(cut) => cut.lines(reading),
             Act::Recorded(done) => done.lines(reading),
             Act::Imported(done) => done.lines(reading),
+            Act::Copied(done) => {
+                let unheard = match done {
+                    copy::Done::Clip { copy, .. } if song.get(*copy).is_some() => {
+                        match silent(*copy).is_empty() {
+                            true => "",
+                            false => ". It isn't heard until it's launched",
+                        }
+                    }
+                    _ => "",
+                };
+                done.lines(reading, outcome, unheard)
+            }
             Act::Said(says) => vec![says.clone()],
         }
     }
 }
 
-/// `Added Bass/Answer (c31) at 17|1, for 16 bars. It goes round every 4 bars, and has 5 notes`, or `in Row 2, which is new`
-fn added(reading: &Reading, id: Id, in_a_new_row: bool) -> String {
+/// `at 17|1, for 16 bars. It goes round every 4 bars, and has 5 notes`, or `in Row 2, which is new`: what's said of a new
+/// clip after its name.
+pub fn added_from(reading: &Reading, id: Id, in_a_new_row: bool) -> String {
     let song = reading.song;
     let bars = Bars::of_clip(song, id);
     let length = |field| time_in(song, id, field).map(|long| bars.length(long));
@@ -203,8 +254,7 @@ fn added(reading: &Reading, id: Id, in_a_new_row: bool) -> String {
     });
     let notes = counted(song.naming_of(id, Kind::Note).count(), "note");
     format!(
-        "Added {} {}{long}{is_new}. It goes round every {}, and has {notes}{}{own}",
-        reading.names.with_id(id),
+        "{}{long}{is_new}. It goes round every {}, and has {notes}{}{own}",
         reading.names.clip_place(id),
         time_in(song, id, "loop").map_or(String::new(), |long| bars.round(long)),
         never_heard(reading, id)
@@ -252,6 +302,9 @@ fn set_line(reading: &Reading, change: &Change) -> String {
                 ". It's automated in {places}, and those points are heard there instead. To change those, use `curve`"
             ));
         }
+    }
+    if let Some(took) = &change.took {
+        line.push_str(&format!(". It took the place of {took}"));
     }
     // `song.tempo` is only the one at the start.
     let kind = thing.id.kind();

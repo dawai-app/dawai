@@ -4,6 +4,7 @@
 //! comes out is one ordinary change.
 //!
 //! - `step` reads what an agent wrote and does it to the draft.
+//! - `copy` is `copy` and `clear`, and what was in the way of a clip.
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
@@ -32,6 +33,7 @@ use time::BarBeat;
 mod act;
 mod add;
 mod connect;
+mod copy;
 mod curve;
 mod ends;
 mod files;
@@ -99,8 +101,6 @@ impl Found {
 const MOST_STEPS: usize = 50;
 /// The most lines of notes and points in one edit, and the most values. Everybody's changes wait while one is worked out.
 const MOST_NOTES: usize = 2_500;
-/// The most notes that the note tools of one edit are given, all `shape` steps together, for the same reason.
-const MOST_SHAPED: usize = 5_000;
 const MOST_VALUES: usize = 500;
 /// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
 const LONGEST_WRONG: usize = 500;
@@ -250,6 +250,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
+    let ask = ask.cutting(&whole.outcome.cut);
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
         new => call.dawai.edit_with(whole.steps.clone(), ask, new),
@@ -269,7 +270,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         let mut lines: Vec<String> = whole
             .acts
             .iter()
-            .flat_map(|act| act.lines(reading, &mut told))
+            .flat_map(|act| act.lines(reading, &whole.outcome, &mut told))
             .collect();
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
@@ -353,9 +354,12 @@ fn put_together(
         let used = making.known.take_numbers().into_iter();
         numbers.extend(used.filter(|one| !cut.contains(&one.sample)));
         let draft = &making.draft;
+        // A copy of a track sounds as the first does, so it isn't one that was made to be heard.
+        let is_copy = step.get("copy").is_some();
         for made in &draft.steps()[of.len()..] {
             if let Step::Make { id, .. } = made
                 && id.kind() == Kind::Track
+                && !is_copy
             {
                 let name = draft.records().name(*id).unwrap_or_default();
                 tracks.push((*id, name.into(), n));
@@ -560,6 +564,8 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         would_be_heard: call.would_be_heard(),
         at: playback.at,
         while_playing: heard::WHILE_PLAYING,
+        // A reply to an edit is only about the edit.
+        failed: &[],
         here: call.here,
         name_of: &|who| call.name_of(who),
     };

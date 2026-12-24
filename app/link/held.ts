@@ -161,7 +161,7 @@ function withField(x: Any, field: string, now: Value | { id: MadeUp } | undefine
 const plain = (steps: readonly Step[]) => { const some = steps.filter((s): s is Exclude<Step, Action> => !("do" in s)); return some.length === steps.length ? some : []; };
 
 /** What can be anything in an action, also something that looks like a made-up name. `as` is for new names. */
-const WORDS = ["do", "as", "kind", "name", "setting", "then", "value"];
+const WORDS = ["do", "as", "kind", "name", "setting", "then", "value", "field", "tool", "is", "switch", "with"];
 /** An action with each name of a record in it put through this. */
 function inAction<T>(x: T, to: (name: Ref) => Ref): T {
   if (id(x)) return to(x) as T;
