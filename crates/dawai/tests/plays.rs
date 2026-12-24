@@ -435,6 +435,8 @@ fn each_moment_gets_its_own_plan() {
 /// just as it would have been, and nothing is late but what was for now.
 #[test]
 fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
+    // Not long before the bar.
+    let from = Ticks(3 * 960 + 800);
     for limited in [true, false] {
         let play = |left: Option<i64>| {
             let mut open = open(1);
@@ -447,14 +449,15 @@ fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
                 Step::set(mute, "set.mute", true),
             ];
             open.edit(steps, person()).unwrap();
-            open.jump(Ticks(3 * 960)).unwrap();
+            open.jump(from).unwrap();
             open.play().unwrap();
             let mut sound = played(&mut open, 1_000);
             let louder = Step::set(bass, "set.level", 0.0);
             open.edit(vec![louder], agent().at(When::Bar)).unwrap();
             let map = open.stage().time_map();
-            let bar = map.seconds(Ticks(3_840)).0 - map.seconds(Ticks(3 * 960)).0;
-            let bar = (bar * f64::from(RATE)).round() as i64;
+            let [from, bar] =
+                [from, Ticks(3_840)].map(|at| map.seconds(at).nearest_sample(RATE.into()));
+            let bar = bar - from;
             // Nobody hears this one, because its track is muted.
             if let Some(left) = left {
                 let ahead = open.stage().played() - 1_000;
@@ -462,7 +465,7 @@ fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
                 let quieter = Step::set(tune, "set.level", -9.0);
                 open.edit(vec![quieter], person()).unwrap();
             }
-            let more = 40_000 - sound.len();
+            let more = 12_000 - sound.len();
             sound.extend(played(&mut open, more));
             assert_eq!(open.how_are_you().late, Default::default(), "{left:?}");
             assert!(open.has_everything_landed());
