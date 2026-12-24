@@ -9,7 +9,7 @@ Instruments lead: the saw can play several copies of itself, slightly apart, for
 |---|---|---|---|
 | `copies` | Count, 1 to 7 | 1 | How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one. |
 | `detune` | Semitones, 0 to 1 | 0.2 | How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more. |
-| `spread` | Percent, 0 to 100 | 100 | How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. |
+| `spread` | Percent, 0 to 100 | 70 | How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other. |
 
 - Its own line: "A bright, buzzing tone at the pitch of the note. With several copies it's thick and wide."
 - `test_with: { copies: 3 }`, because the other two do nothing with one copy.
@@ -22,6 +22,10 @@ Instruments lead: the saw can play several copies of itself, slightly apart, for
 4. **How loud:** left `((1 - side) / n)` and right `((1 + side) / n)`, the square root of each: `.map(f32::sqrt)`. That's as loud on each side as one saw, whatever `n` and `spread` are.
 
 `n` can be different for each voice, so work these out for each voice.
+
+**Why `spread` starts at 70 and not at 100** (changed on 24 December, after the third round of tries): two copies only beat against each other where both are heard. At 100 % each side has one of the two, and the beating is gone. From 3 copies on it stays, however wide they are.
+
+**One more text, in `crates/nodes/src/all/width.rs`,** as a commit of its own. Width's own line now ends: "To make that wide, take two sources and send one left and the other right, each through a Level of its own. The further apart, the less the two wobble against each other." The rest of it stays.
 
 **What `run` does**
 - **When a voice is new:** copy 0 begins at `io.note.luck`, as now. Copy `k` begins at `io.random_at(v, k)`, times 0.5 plus 0.5. So they don't begin together as one loud click, and the same song always sounds the same. All seven begin, also those that aren't heard yet. A new voice has its loudness from step 4 at once.
@@ -37,7 +41,7 @@ Instruments lead: the saw can play several copies of itself, slightly apart, for
 **What I worked out beforehand,** with a small sum of plain saws, not with dawai: over two seconds, 2, 3 and 7 copies came to within 0.5 dB of one saw at 220 Hz, and to within 1.7 dB at 55. Within that they get louder and quieter by up to 5 dB, which is the beating that makes it sound alive. The highest peak was 2.2 times that of one saw, and it can never be more than 2.7 times. So nothing here can suddenly be loud, and it needs no limit of its own.
 
 **Must stay true**
-- Only `crates/nodes/src/all/saw.rs` changes, and tests that have the saw's own line or its list of settings in them, such as `a_node_by_its_id_or_its_name` in `crates/tools/src/find.rs`. The node uses only the kit.
+- Only `crates/nodes/src/all/saw.rs` changes, Width's own line, and tests that have the saw's own line or its list of settings in them, such as `a_node_by_its_id_or_its_name` in `crates/tools/src/find.rs`. The node uses only the kit.
 - **Songs made before sound the same,** the first song too. The owner has a copy of dawai with this saw in it, so `tune` and `level` keep their ids, ranges and starting values.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List the three new ids, units, ranges and starting values in the pull request. Once the owner has a copy of dawai with them in it, they can never change.
@@ -46,7 +50,7 @@ Instruments lead: the saw can play several copies of itself, slightly apart, for
 - `NODE=saw cargo test -p nodes --lib -- saw:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
 - No planted faults, and no more tests than these: the shared rules do the rest.
 - What it costs, before and after: `cargo run --release -p nodes --example hear -- saw copies=1`, and `copies=7`. One copy should cost about what it did. Say both in the pull request.
-- **Something to listen to:** one WAV, with a list in the pull request of what begins at which second: a held chord with 1, 2, 3 and 7 copies, then 7 with `detune` at 0.05 and at 1, and 7 with `spread` at 0 and at 50. `git show origin/sounds/noise:crates/nodes/examples/noise_recording.rs` is a program to copy from. Put yours and the WAV on a branch of their own, `sounds/saw`, which is never merged. Say plainly that nobody has listened yet.
+- **Something to listen to:** one WAV, with a list in the pull request of what begins at which second: a held chord with 1, 2, 3 and 7 copies, then 7 with `detune` at 0.05 and at 1, and 7 with `spread` at 0 and at 100. `git show origin/sounds/noise:crates/nodes/examples/noise_recording.rs` is a program to copy from. Put yours and the WAV on a branch of their own, `sounds/saw`, which is never merged. Say plainly that nobody has listened yet.
 
 **If something here turns out wrong,** trust what you measure, say so in the pull request, and tell architect-3 if it changes a setting. If the kit is missing something, don't work around it: tell the instruments lead.
 
