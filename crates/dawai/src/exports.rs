@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
+use tools::{Depth, Exported, Exporter, Exporting, HowItIs, NewExport};
 
 /// Each that isn't done keeps a copy of its song, and may take much of the disk.
 const MOST_UNDONE: usize = 10;
@@ -59,20 +60,6 @@ pub struct ToExport {
     pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
 }
 
-/// A file that's been made.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Exported {
-    pub file: PathBuf,
-    pub seconds: f64,
-    /// How many samples were over 0 dB and are held there. Always 0 in 32-bit float.
-    pub over: u64,
-    /// Which of the bars are silent, from 0.
-    pub silent: Vec<usize>,
-    pub still_sounding: bool,
-    /// The nodes that broke on the way.
-    pub off: Vec<Id>,
-}
-
 /// One of them, for whoever asks. A clone is the same one.
 #[derive(Clone)]
 pub struct Export(Arc<One>);
@@ -89,27 +76,6 @@ struct Now {
     how: HowItIs,
     /// What it takes to make it, until it's begun or cancelled. It has a copy of the song.
     job: Option<Job>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum HowItIs {
-    Waiting,
-    /// From 0 to 1. The whole song can turn out longer than it looked, so this can go back a little.
-    Going {
-        done: f64,
-    },
-    /// What came of it, in words.
-    Done(String),
-    /// Why, in words. Nothing is left of it.
-    Failed(String),
-    /// Nothing is left of it.
-    Cancelled,
-}
-
-impl HowItIs {
-    fn has_ended(&self) -> bool {
-        !matches!(self, HowItIs::Waiting | HowItIs::Going { .. })
-    }
 }
 
 impl Export {
@@ -143,6 +109,58 @@ impl Export {
 
     fn goes_on(&self) -> bool {
         !self.0.cancelled.load(Ordering::Relaxed)
+    }
+}
+
+impl Exporting for Export {
+    fn name(&self) -> String {
+        let file = Export::file(self);
+        let name = file.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+
+    fn by(&self) -> Who {
+        Export::by(self).clone()
+    }
+
+    fn how(&self) -> HowItIs {
+        Export::how(self)
+    }
+
+    fn cancel(&self) {
+        Export::cancel(self);
+    }
+}
+
+/// What an agent's export starts from: a copy of the song as it was asked for.
+pub(crate) struct FromSong {
+    pub render: Render,
+    pub songs: PathBuf,
+    pub exports: Exports,
+}
+
+impl Exporter for FromSong {
+    fn begin(self: Box<Self>, asked: NewExport) -> Result<Box<dyn Exporting>, String> {
+        let FromSong {
+            render,
+            songs,
+            exports,
+        } = *self;
+        let songs = folders::ours(&songs)?;
+        fs::create_dir_all(&songs).map_err(|e| why(&e))?;
+        let export = exports.begin(ToExport {
+            render,
+            songs,
+            name: asked.name,
+            format: match asked.depth {
+                Depth::Int24 => Format::Int24,
+                Depth::Float32 => Format::Float32,
+            },
+            bars: asked.bars,
+            by: asked.by,
+            says: asked.says,
+        })?;
+        Ok(Box::new(export))
     }
 }
 

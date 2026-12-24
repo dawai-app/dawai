@@ -33,7 +33,7 @@ mod shelf;
 pub mod songs;
 mod test_song;
 
-pub use exports::{Export, Exported, Exports, HowItIs, ToExport};
+pub use exports::{Export, Exports, ToExport};
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;
@@ -42,7 +42,7 @@ pub use owner::Owner;
 pub use render::{Render, Rendered, Rendering, Renders, What};
 pub use shelf::Shelf;
 pub use test_song::test_song;
-pub use tools::{Find, Push, Reach};
+pub use tools::{Exported, Find, HowItIs, Push, Reach};
 
 /// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
 pub fn windows(run: String) -> link::Windows {
