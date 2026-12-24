@@ -19,8 +19,6 @@ pub(crate) struct Gate {
     waits: Option<(i64, f32)>,
     /// How many samples late whatever it leads to runs. What's asked for on a sample is heard there that much later.
     late: usize,
-    /// Its cable has the id of one that went elsewhere in the plan before. So it's another cable, and begins as a new one.
-    another: bool,
 }
 
 impl Gate {
@@ -34,17 +32,7 @@ impl Gate {
             each: 1.0 / blocks as f32,
             waits: None,
             late: 0,
-            another: false,
         }
-    }
-
-    /// The same for a cable that has the id of one that went elsewhere before.
-    pub fn of_another(self, another: bool) -> Self {
-        Gate { another, ..self }
-    }
-
-    pub fn is_another(&self) -> bool {
-        self.another
     }
 
     /// The same before something that runs this many samples late.
@@ -94,7 +82,7 @@ impl Gate {
 
     /// It's the same cable in another plan, where what it leads to can run at another time.
     pub fn is_now(&mut self, was: &Gate) {
-        *self = was.before(self.late).of_another(false);
+        *self = was.before(self.late);
     }
 
     /// The same in a plan that says whether it's shut: that's where this one was going when it came. It's as open as it was, and
@@ -114,6 +102,14 @@ impl Gate {
             // Something was asked for a later moment as well. There's room for one, so the plan's begins now.
             Some(_) => (self.goal, self.waits) = (goal, waits),
         }
+    }
+
+    /// Its cable is gone from there, and only fades. It's as open as it was and never opens further, or something that was shut
+    /// would come up as it goes.
+    pub fn is_left_of(&mut self, was: &Gate) {
+        self.is_now(was);
+        self.goal = self.goal.min(self.to);
+        self.waits = self.waits.filter(|(_, goal)| *goal < self.to);
     }
 
     /// Whether to shut it, before it plays or takes over: see [`begin`](Self::begin) and [`goes_on_from`](Self::goes_on_from).
@@ -163,7 +159,6 @@ impl Gate {
     /// As it's asked to be, with no fade: for before anything has played, and for a cable that's new.
     pub fn begin(&mut self) {
         self.to = self.goal;
-        self.another = false;
     }
 
     /// Once before every block, with how many samples have been played before it.

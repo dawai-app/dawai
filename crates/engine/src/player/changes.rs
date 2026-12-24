@@ -177,28 +177,33 @@ impl Player {
 /// The new plan's moment is on sample `at`.
 ///
 /// **If the plan says which cables are shut,** a new one begins like that, with no fade, and one that goes on is there by the
-/// moment. A cable that went elsewhere with its id is a new one, or it would be open where it should be shut. If the plan
-/// says nothing, a new one is open and the others stay as they are.
+/// moment. One that goes elsewhere with its id is new there. If the plan says nothing, a new one is open and the others stay
+/// as they are, by their ids.
 fn carry_gates(now: &mut Ready, was: &Ready, (at, played): (i64, i64)) {
-    let says = now.says_shut;
     let (asked, left) = now.gates.split_at_mut(now.asked);
-    let (was_asked, was_left) = was.gates.split_at(was.asked);
-    // Both are in the order of their ids.
-    let mut old = was_asked.iter().peekable();
-    for (id, gate) in asked {
-        while old.next_if(|(old, _)| *old < *id).is_some() {}
-        match old.peek() {
-            Some((same, _)) if *same == *id && says && gate.is_another() => gate.begin(),
-            Some((same, was)) if *same == *id && says => gate.goes_on_from(was, at, played),
-            Some((same, was)) if *same == *id => gate.is_now(was),
-            _ => gate.begin(),
+    let (had, left_had) = now.had.split_at(now.asked);
+    let of = |had: &Option<usize>| had.map(|had| &was.gates[had].1);
+    if now.says_shut {
+        for ((_, gate), had) in asked.iter_mut().zip(had) {
+            match of(had) {
+                Some(was) => gate.goes_on_from(was, at, played),
+                None => gate.begin(),
+            }
+        }
+    } else {
+        // Both are in the order of their ids.
+        let mut old = was.gates[..was.asked].iter().peekable();
+        for (id, gate) in asked {
+            while old.next_if(|(old, _)| *old < *id).is_some() {}
+            match old.peek() {
+                Some((same, was)) if *same == *id => gate.is_now(was),
+                _ => gate.begin(),
+            }
         }
     }
-    // What's left of a cable where it was stays as open as it was, while it fades.
-    for (id, gate) in left {
-        let same = |all: &[(_, _)]| all.iter().find(|(old, _)| old == id).map(|(_, was)| *was);
-        match same(was_left).or_else(|| same(was_asked)) {
-            Some(was) => gate.is_now(&was),
+    for ((_, gate), had) in left.iter_mut().zip(left_had) {
+        match of(had) {
+            Some(was) => gate.is_left_of(was),
             None => gate.begin(),
         }
     }

@@ -1286,6 +1286,9 @@ impl OpenSong {
     ///
     /// It can only be asked for cables its newest plan has, and it leaves the others out: the next plan says those. If
     /// there isn't room to ask for all of them, none is asked for, and a plan says everything instead of half a solo.
+    ///
+    /// **While a plan is owed or on its way, only what shuts is asked for,** and another plan opens the rest. What plays until
+    /// then can have a cable where it was before an edit, and opening it there would let something through that's shut.
     fn solo_is_different(&mut self, from: Ticks) {
         let shut = self.shut_now();
         let map = self.stage.time_map();
@@ -1299,10 +1302,20 @@ impl OpenSong {
         }
         let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
         let at = course.sample_of(Ticks(from.0 - heard.since.1.0), map);
-        let asked = heard.remote.shut_each(&changes, engine::When::At(at));
+        let is_new = heard.missing.is_none() && heard.away.is_empty();
+        let now = changes.iter().copied().filter(|(_, shut)| is_new || *shut);
+        let now: Vec<_> = now.collect();
+        let asked = heard.remote.shut_each(&now, engine::When::At(at));
         if asked {
-            heard.shut = shut;
+            // Those that aren't open yet stay in here, in case the plan is refused.
+            for (cable, is_shut) in &now {
+                match is_shut {
+                    true => heard.shut.insert(*cable),
+                    false => heard.shut.remove(cable),
+                };
+            }
         }
+        let asked = asked && now.len() == changes.len();
         // A plan that's owed anyway isn't for before this, or a cable it brings would be shut or open too early.
         if !asked || heard.missing.is_some() {
             let (first, last) = heard.missing.unwrap_or((from, from));

@@ -45,10 +45,13 @@ pub struct Ready {
     pub(crate) late: usize,
     /// How loud each track is.
     pub(crate) levels: Levels,
-    /// The cables that can be shut while it plays, in the order of their ids. After the first `asked` of them come those for
-    /// what's left of a cable where it was, once it has gone elsewhere with its id: nobody can ask those anything.
+    /// The cables that can be shut while it plays, in the order of their ids. After the first `asked` of them come those of
+    /// cables that are gone, or go elsewhere now, each with its own for as long as it still fades where it was. Nobody can ask
+    /// those anything.
     pub(crate) gates: Vec<(CableId, Gate)>,
     pub(crate) asked: usize,
+    /// For each of them, which one of the plan before it goes on from. None for a cable that's new where it goes.
+    pub(crate) had: Vec<Option<usize>>,
     /// Whoever handed it over said which cables are shut. If not, they all go on as they are, and a new one is open.
     pub(crate) says_shut: bool,
     /// The cables that this plan brings to one that's playing, or takes from it.
@@ -186,7 +189,7 @@ impl Ready {
         latenesses.dedup();
         let late = wiring.late[heard] + wiring.delays[heard];
         let (gates, order) = (std::mem::take(&mut wiring.gates), wiring.order.clone());
-        let asked = wiring.asked;
+        let (asked, had) = (wiring.asked, std::mem::take(&mut wiring.had));
         let count = nodes.all.len();
         // Where each node that goes on is among those that play now.
         let was = |at: usize| Some(before.each[joined.was[at]?].at);
@@ -280,6 +283,7 @@ impl Ready {
             latenesses: make.latenesses,
             gates,
             asked,
+            had,
             says_shut: false,
             fades,
             shifts,

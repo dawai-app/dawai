@@ -215,3 +215,93 @@ fn several_cables_are_asked_for_together_or_not_at_all() {
     assert!(!remote.shut_each(&all[..1], When::Now));
     remote.stop().expect("a pause always gets through");
 }
+
+/// The furthest two sounds are apart.
+fn apart(a: &[f32], b: &[f32]) -> f32 {
+    let off = a.iter().zip(b).map(|(a, b)| (a - b).abs());
+    off.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_shut_cable_that_a_plan_takes_out_stays_shut_while_it_goes() {
+    // The plan can't name it, because it isn't in there any more. In time, and late.
+    for at in [6_000, 20_000] {
+        let gone = vec![Step::Plan(at, desk(FIRST), TICK, vec![])];
+        let off = apart(&play(desk(ALL), &[1, 2], gone, 24_000), &alone(FIRST));
+        assert!(off == 0.0, "at {at} it was heard, by {off}");
+    }
+}
+
+#[test]
+fn a_shut_cable_that_is_taken_out_and_put_back_at_once_is_never_heard() {
+    let then = vec![
+        Step::Plan(6_000, desk(FIRST), TICK, vec![]),
+        Step::Plan(6_010, desk(ALL), TICK + 20, vec![1, 2]),
+    ];
+    let off = apart(&play(desk(ALL), &[1, 2], then, 24_000), &alone(FIRST));
+    assert!(off == 0.0, "it was heard, by {off}");
+}
+
+#[test]
+fn a_cable_that_moves_twice_at_once_is_not_heard_where_it_was_shut() {
+    // Open where it was first, and shut in the place between.
+    let moves = |between: To| {
+        let to = |to: To| desk([To::Mix, to, To::Nowhere]);
+        let then = vec![
+            Step::Plan(6_000, to(between), TICK, vec![1]),
+            Step::Plan(6_010, to(To::DeadEnd), TICK + 20, vec![1]),
+        ];
+        play(desk(TWO), &[], then, 24_000)
+    };
+    let off = apart(&moves(To::Side), &moves(To::Nowhere));
+    assert!(off == 0.0, "it was heard, by {off}");
+}
+
+/// A box whose cable goes straight to another track, and a note that's held for two seconds. With `more`, nodes nobody hears
+/// make it another patch, so the note rings on in the old one.
+fn straight_from_a_box(more: usize) -> (Plan, CableId) {
+    let mut w = Write::default();
+    let mix = w.node("in", &[]);
+    w.track();
+    let holds = w.notes_box(&[("release", Set::Still(1.0))]);
+    let count = w.inside(holds, "test_count_up", &[("on", Set::Still(1.0))]);
+    w.chain(&[count, holds]);
+    let cable = w.chain(&[holds, mix]);
+    for _ in 0..more {
+        w.inside(holds, "saw", &[]);
+    }
+    w.plays(notes::once([notes::note(0, 1_920, 60, 100)]));
+    (w.plan(tempo(120.0), mix), cable)
+}
+
+#[test]
+fn what_rings_on_in_a_box_that_was_replaced_is_shut_and_opened_too() {
+    let (first, cable) = straight_from_a_box(0);
+    let start = Start::at(Ticks(0));
+    let (mut player, mut remote) = Player::new(Ready::new(first, RATE).unwrap(), start).unwrap();
+    let course = Course::begin(Ticks(0), None, (0, Ticks(0)), &tempo(120.0), RATE as f64);
+    let mut plays = |samples: usize| {
+        let mut sound = vec![[0.0; 2]; samples];
+        player.fill(&mut sound);
+        sound.into_iter().map(|x| x[1]).collect::<Vec<f32>>()
+    };
+    let change = |remote: &mut Remote, more: usize, tick: i64, shut: &[CableId]| {
+        let at = (Ticks(tick), Ticks(tick));
+        let plan = straight_from_a_box(more).0;
+        let asked = remote.change_course_at(plan, at, (&[], &[]), shut, course);
+        asked.unwrap();
+    };
+    plays(6_016);
+    change(&mut remote, 1, TICK, &[]);
+    assert_eq!(plays(10_016).last(), Some(&1.0), "it rings on");
+    // It's asked for, and then plans say it, one of which replaces the box once more.
+    assert!(remote.shut_each(&[(cable, true)], When::Now));
+    plays(FADE);
+    assert!(plays(1_000).iter().all(|x| *x == 0.0), "it still rings");
+    change(&mut remote, 1, 800, &[]);
+    plays(4_000);
+    assert_eq!(plays(100)[0], 1.0, "it's open again");
+    change(&mut remote, 2, 1_000, &[cable]);
+    plays(5_000);
+    assert!(plays(1_000).iter().all(|x| *x == 0.0), "it still rings");
+}

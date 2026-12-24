@@ -7,6 +7,7 @@ use crate::plan::{Cable, CableId, Goes, Node, NodeId};
 use crate::ready::name;
 use kit::describe::Gives;
 use kit::{BLOCK, SampleRate};
+use std::collections::HashMap;
 
 /// Every node of a plan in one list, a box right before the nodes in it.
 #[derive(Default)]
@@ -59,10 +60,10 @@ pub(crate) struct Wiring {
     pub longest_inside: Vec<usize>,
     /// Whether something outside its box follows it.
     pub leaves: Vec<bool>,
-    /// The sound cables between two tracks, in the order of their ids. After the first `asked` of them come those for what's
-    /// left of a cable where it was, once it has gone elsewhere with its id. Nobody can ask those anything.
+    /// As in [`Ready`](crate::ready::Ready).
     pub gates: Vec<(CableId, Gate)>,
     pub asked: usize,
+    pub had: Vec<Option<usize>>,
     /// Every cable, also those that only what leaves still has.
     pub lines: Vec<Line>,
     /// The fades, each with how late what it leads to runs. And for one whose cable is cut, which node it came from and how long
@@ -150,6 +151,7 @@ impl Wiring {
             leaves: vec![false; count],
             gates: vec![],
             asked: 0,
+            had: vec![],
             lines: vec![],
             fades: vec![],
             shifts: vec![],
@@ -247,7 +249,7 @@ impl Wiring {
                 shift: None,
                 shuts: cable.into == Goes::Sound && nodes.tracks[from] != nodes.tracks[to],
                 cut: false,
-                apart: false,
+                gate: None,
             }
         };
         let speakers = Line {
@@ -261,7 +263,7 @@ impl Wiring {
             shift: None,
             shuts: false,
             cut: false,
-            apart: false,
+            gate: None,
         };
         let lines = cables.iter().zip(ends).map(line);
         lines.chain([speakers]).collect()
@@ -343,14 +345,14 @@ impl Wiring {
 
     fn connect(&mut self, joined: &Joined, rate: SampleRate) {
         let nodes = &joined.nodes;
-        let lines = std::mem::take(&mut self.lines);
+        let mut lines = std::mem::take(&mut self.lines);
         let late: Vec<usize> = (lines.iter())
             .map(|line| match line.to {
                 Some(to) => self.late[to],
                 None => self.late[line.from] + self.delays[line.from] + line.wait,
             })
             .collect();
-        (self.gates, self.asked) = gates(&lines, &late, rate);
+        self.gates(nodes, &mut lines, &late, rate);
         for line in &lines {
             // Sound can only leave by the box, so this is a control.
             let leaves =
@@ -395,16 +397,10 @@ impl Wiring {
                 self.fades.push((fade, late, cut));
                 self.fades.len() - 1
             });
-            let id = line.id.filter(|_| line.shuts);
-            let (asked, left) = self.gates.split_at(self.asked);
-            let gate = |id| match line.old && line.apart {
-                true => Some(asked.len() + left.iter().position(|(left, _)| *left == id)?),
-                false => asked.binary_search_by_key(&id, |(id, _)| *id).ok(),
-            };
             let comes = Comes {
                 from: if inside { places[from] } else { outs[from] },
                 wait: line.wait,
-                gate: id.and_then(gate),
+                gate: line.gate,
                 fade,
                 shift,
             };
@@ -422,30 +418,44 @@ impl Wiring {
         }
         self.lines = lines;
     }
-}
 
-/// The gates, and how many of them can be asked for: see [`Wiring::gates`].
-fn gates(lines: &[Line], late: &[usize], rate: SampleRate) -> (Vec<(CableId, Gate)>, usize) {
-    let shut = lines.iter().zip(late).filter(|(line, _)| line.shuts);
-    let gate = |(line, &late): (&Line, &usize)| {
-        let gate = Gate::open(rate).before(late);
-        Some((line.id?, gate.of_another(line.apart && !line.old)))
-    };
-    let is_left = |(line, _): &(&Line, &usize)| line.old && line.apart;
-    let in_order = |gates: &mut Vec<(CableId, Gate)>| {
-        // The plan's own come first, and one of those says if it's another cable.
-        gates.sort_by_key(|(id, _)| *id);
-        gates.dedup_by_key(|(id, _)| *id);
-    };
-    let mut gates: Vec<_> = shut
-        .clone()
-        .filter(|l| !is_left(l))
-        .filter_map(gate)
-        .collect();
-    in_order(&mut gates);
-    let asked = gates.len();
-    let mut left: Vec<_> = shut.filter(is_left).filter_map(gate).collect();
-    in_order(&mut left);
-    gates.extend(left);
-    (gates, asked)
+    /// Makes the gates, and says which one each line goes through.
+    fn gates(&mut self, nodes: &Nodes, lines: &mut [Line], late: &[usize], rate: SampleRate) {
+        let gate = |late: usize| Gate::open(rate).before(late);
+        let of_plan = lines
+            .iter()
+            .zip(late)
+            .filter(|(line, _)| line.shuts && !line.old);
+        let each = of_plan.filter_map(|(line, &late)| Some((line.id?, gate(late), line.gate)));
+        let mut each: Vec<_> = each.collect();
+        each.sort_by_key(|(id, ..)| *id);
+        each.dedup_by_key(|(id, ..)| *id);
+        self.asked = each.len();
+        for (id, gate, had) in each {
+            self.gates.push((id, gate));
+            self.had.push(had);
+        }
+        // By the node itself, because one that rings on has the same id as the one that took its place.
+        let way = |line: &Line| (nodes.all[line.from].id, line.to);
+        let mut ways = HashMap::new();
+        for line in lines.iter_mut().filter(|line| line.shuts && !line.old) {
+            let asked = &self.gates[..self.asked];
+            let id = line.id;
+            line.gate = id.and_then(|id| asked.binary_search_by_key(&id, |(id, _)| *id).ok());
+            ways.insert(way(line), line.gate);
+        }
+        for (line, &late) in lines.iter_mut().zip(late).filter(|(line, _)| line.old) {
+            let fades = line.fade.is_some_and(|fade| !fade.opens);
+            // What rings on can do so for long, so it's shut and opened with the cable that goes there now.
+            if let Some(now) = ways
+                .get(&way(line))
+                .filter(|_| !fades && line.into == Goes::Sound)
+            {
+                line.gate = *now;
+            } else if let Some(id) = line.id.filter(|_| line.shuts) {
+                self.gates.push((id, gate(late)));
+                self.had.push(line.gate.replace(self.gates.len() - 1));
+            }
+        }
+    }
 }

@@ -381,3 +381,42 @@ fn a_soloed_track_that_is_removed_does_not_count_until_it_is_back() {
     );
     assert_eq!(open.stage().heard_alone(), [lead]);
 }
+
+/// The kick's send becomes a silent track's, and that one is soloed right away. Plans are on their way then, and what plays
+/// still has the cable where it was: it mustn't open there.
+#[test]
+fn a_cable_that_opens_for_a_solo_is_not_heard_where_it_was_before_an_edit() {
+    let mix = mix();
+    let mut open = open(&mix.song);
+    let (other, steps) = open.make_steps(|song| song.new_track("Other", 1, 1.0));
+    open.edit(steps, person()).unwrap();
+    solo(&mut open, mix.quiet, person());
+    open.play().unwrap();
+    let mut heard = plays(&mut open, 20_000);
+    let send = mix.kick_out[1];
+    for round in 0..4 {
+        // Each has a plan of its own, and they wait for one another.
+        for level in [-3.0, -4.0, -5.0] {
+            let level = level - f64::from(round);
+            let node = own(&mix.song, mix.bass, Part::Level);
+            let step = Step::set(node, "set.level", level);
+            open.edit(vec![step], person()).unwrap();
+        }
+        open.edit(vec![Step::set(send, "from", other)], person())
+            .unwrap();
+        solo(&mut open, other, person());
+        let off = vec![Act::Unsolo {
+            track: Some(mix.quiet),
+        }];
+        open.cue("Unsolo", off, person()).unwrap();
+        heard.extend(plays(&mut open, 9_600));
+        solo(&mut open, mix.quiet, person());
+        let off = vec![Act::Unsolo { track: Some(other) }];
+        open.cue("Unsolo", off, person()).unwrap();
+        open.edit(vec![Step::set(send, "from", mix.kick)], person())
+            .unwrap();
+        heard.extend(plays(&mut open, 9_600));
+    }
+    let loud = loudest(&heard);
+    assert_eq!(loud, 0.0, "something that's shut was heard");
+}
