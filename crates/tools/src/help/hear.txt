@@ -20,10 +20,7 @@ One track by itself also gets `moves`: how far each of the six ranges of `balanc
 
 hear {"me": "your name", "what": ["bass"], "note": "C2 16"}
 
-Over several bars you get one number for all of them. To see how something moves along the song, such as a filter that opens, measure its first and its last bar:
-
-hear {"me": "your name", "what": ["bass"], "bars": "1"}
-hear {"me": "your name", "what": ["bass"], "bars": "8"}
+Over bars, the track's line also says if it gets clearly brighter or duller from the first to the last, such as when a filter opens. If it doesn't say so, that isn't proof: with a tune that climbs, it can't tell. Then measure the first and the last bar by themselves, with `"bars": "1"` and `"bars": "8"`.
 
 To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is:
 
