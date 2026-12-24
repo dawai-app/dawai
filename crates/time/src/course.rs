@@ -365,14 +365,13 @@ impl Course {
         Ticks(self.tick_in(&pass, played, map).0 + pass.running)
     }
 
-    /// The same, but before the course begins it's where the song would have been if it had come here by this map and without
-    /// going back. It's for how long ago something was, so that's near enough.
+    /// The same, but before the course begins it's where the song was if it came here by this map and without going back.
     pub fn running_tick_back(&self, played: i64, map: &TimeMap) -> Ticks {
         if played >= self.began {
             return self.running_tick(played, map);
         }
-        let exact = self.exact - (self.began - played) as f64;
-        let tick = map.ticks_at_seconds(Seconds(exact / self.rate)).nearest();
+        let song = self.song - (self.began - played);
+        let tick = map.first_tick_from(song, self.rate, self.part);
         Ticks(tick.min(self.next).0 + self.running)
     }
 

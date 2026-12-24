@@ -52,7 +52,7 @@ fn sixty_new_tempos_a_second_for_a_minute_never_add_up_to_a_drift() {
         let mut bpm = 120.0;
         let mut now = steady(bpm);
         let mut course = begin(0, round, &now);
-        // The exact sum, in running ticks. Each time it goes back it's at most half a sample out, which is well under a tick.
+        // The exact sum, in running ticks.
         let (mut ticks, mut played) = (0.0, 0);
         for _ in 0..3_600 {
             let samples = 700 + r.below(200);
@@ -61,14 +61,15 @@ fn sixty_new_tempos_a_second_for_a_minute_never_add_up_to_a_drift() {
             ticks += samples as f64 * ticks_a_sample(bpm);
             let new = steady(next);
             course = course.go_on(played, &now, &new);
+            // Which tick is next was rounded twice by the tempo before: to a sample, and where it went back. Once by this one.
+            let sample = ticks_a_sample(bpm) + ticks_a_sample(next) / 2.0;
             (now, bpm) = (new, next);
             let is = course.running_tick(played, &now).0 as f64;
             // It's the first tick that hasn't been played, so it's up to one after the exact place.
-            let samples_out = (is - ticks - 0.5) / ticks_a_sample(bpm);
-            let tick = 1.0 / ticks_a_sample(bpm);
+            let out = is - ticks;
             assert!(
-                samples_out.abs() < tick / 2.0 + 3.0,
-                "{samples_out} samples out after {played}, round {round:?}"
+                out > -sample - 1e-6 && out < 1.0 + sample + 1e-6,
+                "{out} ticks out after {played}, round {round:?}"
             );
         }
         assert!(ticks > 50_000.0);

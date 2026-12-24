@@ -1,3 +1,4 @@
+use super::Course;
 use super::*;
 use time::*;
 
