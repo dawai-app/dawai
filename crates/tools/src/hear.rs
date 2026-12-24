@@ -113,6 +113,8 @@ struct Track {
     /// Why it's silent, if it is.
     why: Why,
     goes_nowhere: bool,
+    /// Other tracks go into it.
+    is_fed: bool,
     /// How the song's key spells its notes.
     spelled: NoteNames,
 }
@@ -229,6 +231,7 @@ fn some_bars(
     };
     let (from, to, bars) = (asked.from, asked.to, asked.bars);
     let aimed = asked.aim.map(|aim| push::aimed(&names, aim)).transpose()?;
+    let reading = Reading::of(records);
     let known: Vec<Track> = tracks
         .iter()
         .map(|&track| Track {
@@ -236,6 +239,7 @@ fn some_bars(
             name: song.name(&names, stage, track),
             why: Why::new(&names, track, grid.is_none().then_some((from, to))),
             goes_nowhere: records.goes_nowhere(track),
+            is_fed: reading.arrives(track),
             spelled: names.notes,
         })
         .collect();
@@ -287,6 +291,10 @@ fn some_bars(
         map,
         from,
         to,
+        only: match known[..] {
+            [Track { id, is_fed, .. }] if !is_fed => Some(id),
+            _ => None,
+        },
     };
     let cut = Cut {
         start: from != Ticks(0),
@@ -619,6 +627,9 @@ fn one_note(
             notes: None,
             on_kick: None,
             pieces: vec![],
+            swing: heard.swings.and_then(|swings| swings.moves),
+            brighter: None,
+            is_fed: false,
             spelled,
             goes_nowhere,
         };
@@ -895,6 +906,9 @@ fn reply(
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 on_kick: on_kick.get(&track.id).copied(),
                 pieces: heard.pieces.clone().unwrap_or_default(),
+                swing: heard.swings.and_then(|swings| swings.moves),
+                brighter: heard.swings.and_then(|swings| swings.brighter),
+                is_fed: track.is_fed,
                 goes_nowhere: track.goes_nowhere,
                 spelled: track.spelled,
             }

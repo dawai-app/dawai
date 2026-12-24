@@ -265,7 +265,8 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
 
 /// The settings that hands hold.
 pub fn moved(all: &[SettingTaken]) -> Json {
-    let each = all.iter().filter_map(|one| {
+    let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
+    let each = shown.filter_map(|one| {
         let (Taker::Hand { .. }, IsSet::Still(value)) = (&one.line.by, &one.is) else {
             return None;
         };
