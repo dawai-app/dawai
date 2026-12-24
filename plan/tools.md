@@ -110,14 +110,14 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip without `over`, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
 | Step | Also takes | |
 |---|---|---|
 | `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
-| `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way |
+| `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way. `row` is a row by its name, or `true` for the track's first empty one, or a new one if it has none. The reply says which. A name that isn't there is refused, so that a slip doesn't make a row. Without `signature` its bars are counted in the song's first one |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | See [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |

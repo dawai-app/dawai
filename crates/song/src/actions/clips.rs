@@ -3,7 +3,7 @@
 //! All of these go the same way: first the clips get their new places, and then whatever else is there makes way. So clips that
 //! move or are copied together are never in each other's way.
 use super::copy::belonging;
-use super::{CurveOf, NewNote, Order, PutPoints, SongDraft, refuse};
+use super::{CurveOf, NewNote, PutPoints, SongDraft, refuse};
 use crate::{Id, Kind, Record, Records, Refusal, Step, Timed, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
@@ -415,11 +415,7 @@ impl SongDraft<'_> {
             }
             RowAt::New(name) => name,
         };
-        let order = self.order_at(Kind::Row, Order::Last, None)?;
-        let row = self.new_id(Kind::Row);
-        let fields = [("name", name.as_str().into()), ("order", order.into())];
-        self.step(Step::make(row, fields))?;
-        Ok(row)
+        self.add_row(name)
     }
 
     /// A clip again, without its players and the curves that have no place on this track.
