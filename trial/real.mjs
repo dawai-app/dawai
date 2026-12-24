@@ -87,6 +87,7 @@ try {
   console.log("LEVELS OF EACH", history("First song").length, history("Try").length, history("Rain").length);
   // A large song: how long the window is without one, and whether it says that it lost dawai.
   await done("project", { me: b, do: "new", name: "Large", anyway: true });
+  await done("look", { me: b }, 1);
   for (let i = 0; i < 24; i++) {
     const steps = [];
     for (let t = 0; t < 4; t++) {
