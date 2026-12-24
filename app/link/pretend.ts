@@ -52,6 +52,7 @@ export class Pretend {
   next: Whole["next"] = {};
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
+  happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
   #nodes: readonly NodeInfo[];
   #all: Hears | undefined;
@@ -118,8 +119,8 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, bars, saving, next, moved } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, bars, playback, saving, next, moved, answers });
+    const { number, playback, people, waiting, plays, loop, bars, saving, next, moved, happened } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, bars, playback, saving, next, moved, ...(happened && { happened }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */

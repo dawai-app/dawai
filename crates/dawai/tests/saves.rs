@@ -223,6 +223,50 @@ fn the_first_time_it_makes_our_first_song_and_then_opens_the_last_one() {
     assert_eq!(opens(&place, &SONGS), "Other");
 }
 
+/// What's happened is as it was, and what's in it can be undone.
+#[test]
+fn what_was_done_before_is_listed_when_it_opens_again() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let (mut window, whole) = connects(&place, "data", &dawai);
+    assert_eq!(
+        whole["happened"],
+        json!([]),
+        "our first song has no history"
+    );
+    names(&mut window, "Mine");
+    for name in ["Yours", "Ours", "Theirs"] {
+        let steps = json!([{"set": "song", "field": "name", "now": name}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps, "group": "drag 1"}));
+        window.until(ask);
+    }
+    names(&mut window, "Nobody's");
+    let lists = |dawai: &Dawai| connects(&place, "data", dawai).1["happened"].take();
+    let before = lists(&dawai);
+    let lines = before.as_array().expect("a list");
+    assert_eq!(lines.len(), 3, "the drag is one: {before}");
+    assert!(lines[1]["together"].is_string(), "{before}");
+    dawai.stops("TERM");
+
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    assert_eq!(lists(&dawai), before);
+    let (mut window, whole) = connects(&place, "data", &dawai);
+    assert_eq!(name(&whole), "Nobody's");
+    let mut undo = |line: &Value| {
+        let ask = window.asks(json!({"is": "undo", "number": line["change"]["edit"]}));
+        let change = window.until(ask).pop().expect("an answer");
+        assert_eq!(change["is"], "change", "{change}");
+    };
+    undo(&lines[2]);
+    undo(&lines[1]);
+    assert_eq!(name(&connects(&place, "data", &dawai).1), "Mine");
+    // They stay in it, with what undid them after them.
+    let after = lists(&dawai);
+    let after = after.as_array().expect("a list");
+    assert_eq!((&after[..3], after.len()), (&lines[..], 5));
+    dawai.stops("TERM");
+}
+
 /// It says which song and why, and opens no other one.
 #[test]
 fn a_last_song_that_cant_be_opened_is_named() {

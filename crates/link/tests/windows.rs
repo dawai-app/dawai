@@ -429,6 +429,106 @@ fn steps_that_are_told_in_one_go_dont_say_each_others_values() {
     assert_eq!(words, "changed the tempo from 120 bpm to 150 bpm");
 }
 
+/// The list of what was done before that a window opened now is sent: the number, the words, and what it undoes.
+fn happened(desk: &Desk) -> Vec<(u64, String, Value)> {
+    let whole = desk.window().greet(SECRET, None).1;
+    let line = |one: &Value| {
+        let change = &one["change"];
+        assert_eq!(change.get("did"), None, "only what the list shows");
+        let words = [&one["together"], &change["called"], &change["title"]];
+        let words = words.into_iter().find_map(Value::as_str).unwrap();
+        let number = change["edit"].as_u64().unwrap();
+        (
+            number,
+            words.replace('\u{a0}', " "),
+            change["undoes"].clone(),
+        )
+    };
+    whole["happened"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(line)
+        .collect()
+}
+
+/// A window that opens later lists what one that was there all along does: a line for a whole drag, with where it went, also
+/// once someone has set the same thing again. Undone or not.
+#[test]
+fn a_window_that_opens_later_is_told_what_was_done_before() {
+    let desk = Desk::new();
+    assert_eq!(happened(&desk), []);
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let drag = |window: &mut Window, name: &str, all: [i64; 3]| {
+        for bpm in all {
+            let steps = json!([{"set": "b1", "field": "bpm", "now": bpm}]);
+            let ask = window.asks(json!({"is": "edit", "steps": steps, "group": name}));
+            window.until(ask);
+        }
+    };
+    drag(&mut window, "drag 1", [130, 135, 140]);
+    drag(&mut window, "drag 2", [100, 95, 90]);
+    let agents = desk.does(|dawai| {
+        let by = By {
+            title: Some("slowed it down".into()),
+            ..agent()
+        };
+        let steps = vec![Step::set("b1".parse().unwrap(), "bpm", 70.0)];
+        let ask = Ask::person(by);
+        dawai.stage.edit(steps, ask).unwrap().unwrap().number
+    });
+    let first = "changed the tempo from 120 bpm to 140 bpm".to_string();
+    let second = "changed the tempo from 140 bpm to 90 bpm".to_string();
+    let none = json!([]);
+    let mut all = vec![
+        (3, first, none.clone()),
+        (6, second.clone(), none.clone()),
+        (agents, "slowed it down".to_string(), none),
+    ];
+    assert_eq!(happened(&desk), all);
+    // Undone, its line still says what it was.
+    for number in [agents, 6] {
+        let ask = window.asks(json!({"is": "undo", "number": number}));
+        let change = window.until(ask).pop().unwrap()["change"].clone();
+        let title = change["title"].as_str().unwrap().replace('\u{a0}', " ");
+        // Of the drag, only the change that's in the list.
+        all.push((change["edit"].as_u64().unwrap(), title, json!([number])));
+    }
+    assert_eq!(all[4].1, format!("undid: {second}"));
+    assert_eq!(happened(&desk), all);
+}
+
+/// As many lines as a window keeps. A drag of any length is one, and an undo is none.
+#[test]
+fn of_a_long_history_only_the_newest_is_told() {
+    let desk = Desk::new();
+    let numbers = desk.does(|dawai| {
+        let mut to = |bpm: i64, group: Option<&'static str>| {
+            let steps = vec![Step::set("b1".parse().unwrap(), "bpm", bpm as f64)];
+            let ask = Ask {
+                group: group.map(Into::into),
+                ..Ask::person(agent())
+            };
+            dawai.stage.edit(steps, ask).unwrap().unwrap().number
+        };
+        let mut lines: Vec<u64> = (0..250).map(|n| to(60 + n % 90, None)).collect();
+        lines.push(
+            (0..300)
+                .map(|n| to(60 + n % 90, Some("drag")))
+                .last()
+                .unwrap(),
+        );
+        let last = *lines.last().unwrap();
+        let undo = dawai.stage.undo(last, Ask::person(agent())).unwrap();
+        let mut newest = lines.split_off(lines.len() - 200);
+        newest.push(undo.number);
+        newest
+    });
+    let told: Vec<u64> = happened(&desk).iter().map(|line| line.0).collect();
+    assert_eq!(told, numbers);
+}
+
 /// Where it is goes over the other connection. This one only has what changed.
 #[test]
 fn while_it_plays_the_place_alone_is_no_news() {
