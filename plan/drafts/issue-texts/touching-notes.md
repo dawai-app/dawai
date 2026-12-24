@@ -39,6 +39,7 @@ Give found, missed and extra for each kind, before and after.
 - **`clear` doesn't count for these hits,** because it asks how much louder something gets. The words on `hits` say that too.
 - **How strong such a hit is:** `added` compares with what was there before, so a change of a semitone would come out at almost nothing and be the first to go when there are more than 64. The old note has ended, so all of the new one is new. Count its lows after the change in full, without taking away what was there before.
 - **Louder or quieter changes nothing,** as `hits` promises. So no limit is a fixed number: each goes by the loudest value in the whole sound. In the trial, `loud < 1e-4` and `1e-16` are fixed.
+- **Within 60 ms of another hit it says nothing,** not 30 as in point 4 below: First song's bass was sometimes found twice.
 - **Full mixes:** hits it adds there are counted in two lots. One where a bass note really changes, within 15 ms, is fine. Any other isn't. If there are more than a few of those, this look stays out of such sounds: tell the instruments lead before going further.
 
 **Rough approach. Only thought out: nobody had tried it.**
