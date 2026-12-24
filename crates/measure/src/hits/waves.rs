@@ -11,12 +11,17 @@ const LOUDER: f64 = 5.0;
 /// The first piece of those 35 ms, and the last, counted back from the hit.
 const RECENT: Range<usize> = 6..71;
 /// How steeply something rose shortly before, against this rise, for both to be waves.
-const AS_STEEP: f64 = 0.5;
+const AS_STEEP: f64 = 0.46;
 /// From this rise in the rough look up it's a hit, whatever came before: a bass note right after
 /// another one can be no louder.
-const MANY_BANDS: f64 = 0.9;
-/// How alike two waves are that follow each other in the same note: 1 is the same.
-const ALIKE: f64 = 0.9;
+const MANY_BANDS: f64 = 1.2;
+/// How alike two waves are that follow each other: 1 is the same. This much before the hit says that there
+/// are waves at all, and this much after it that they go on.
+const REPEATS: f64 = 0.8;
+const GOES_ON: f64 = 0.9;
+/// Those before are looked for up to so many ms ahead of the hit. Later than that, the last note of a line can
+/// already be fading out, and nothing repeats in a fade.
+const UNTIL: usize = 23;
 /// The length of one wave, in ms: 30 to 110 Hz.
 const WAVE_MS: Range<usize> = 9..34;
 /// The lows that are compared, up to here in Hz, at about so many samples a second.
@@ -85,7 +90,7 @@ fn top(all: impl Iterator<Item = f64>) -> f64 {
 fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
     let step = ((rate as f64 / LOWS_RATE).round() as usize).max(1);
     let ms = |ms: usize| (ms as f64 * rate as f64 / step as f64 / 1_000.0).round() as usize;
-    let here = ms(75);
+    let here = ms(95);
     let Some(first) = (frame / step).checked_sub(here) else {
         return true;
     };
@@ -107,13 +112,13 @@ fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
         both / (now * then + 1e-30).sqrt()
     };
     let waves = ms(WAVE_MS.start)..=ms(WAVE_MS.end - 1);
-    let before = waves.map(|wave| (alike(here - ms(38)..here - ms(3), wave), wave));
+    let before = waves.map(|wave| (alike(here - ms(UNTIL + 35)..here - ms(UNTIL), wave), wave));
     let best = before.max_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((_, wave)) = best.filter(|(alike, _)| *alike >= ALIKE) else {
+    let Some((_, wave)) = best.filter(|(alike, _)| *alike >= REPEATS) else {
         return true;
     };
     let after = |from: usize| alike(here + ms(from)..here + ms(from + 22), wave);
-    after(0) >= ALIKE && after(10) >= ALIKE
+    after(0) >= GOES_ON && after(10) >= GOES_ON
 }
 
 /// The lows of both sides, one value for every `step` frames.

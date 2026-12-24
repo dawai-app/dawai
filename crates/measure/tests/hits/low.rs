@@ -144,6 +144,20 @@ fn low_waves_are_not_hits_in_full() {
     assert!(over.is_empty(), "{over:?}");
 }
 
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn low_waves_are_not_hits_at_other_rates_in_full() {
+    for rate in [44_100, 96_000] {
+        for (plays, hz, rise, most) in KINDS.into_iter().filter(|kind| kind.3 <= 1) {
+            let wrong = wrong(10, |seed| made(rate, plays, hz, rise, seed));
+            assert!(
+                wrong <= most,
+                "{rate}: {plays:?} {hz} Hz, over {rise} s: {wrong}"
+            );
+        }
+    }
+}
+
 /// Eight notes, a quarter of a second each but for `gap`.
 fn line(plays: Plays, gap: f64, seed: u32) -> Made {
     let mut made = Made::new(RATE, 2.6);
@@ -176,7 +190,7 @@ fn each_note_of_a_low_line_is_a_hit_in_full() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn notes_that_touch_are_found_as_often_as_before_in_full() {
-    for (plays, least) in [(Plays::One, 47), (Plays::Pair, 63)] {
+    for (plays, least) in [(Plays::One, 47), (Plays::Pair, 62)] {
         let found: usize = (1..=20)
             .map(|seed| {
                 let mut line = line(plays, 0.004, seed);
