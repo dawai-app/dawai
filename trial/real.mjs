@@ -91,9 +91,9 @@ try {
     const steps = [];
     for (let t = 0; t < 4; t++) {
       const n = `T${i}x${t}`; steps.push({ add: "track", name: n }, { add: "node", is: "notes", to: n, inside: [{ is: "saw" }] });
-      for (let c = 0; c < 4; c++) steps.push({ add: "clip", to: n, name: `C${c}`, at: `${1 + c * 16}|1`, loop: "8 bars", for: "16 bars", notes: Array.from({ length: 64 }, (_, k) => `${1 + (k >> 3)}|${1 + (k % 8) / 2} C2 .25 v90`).join("\n") });
+      for (let c = 0; c < 4; c++) steps.push({ add: "clip", to: n, name: `Part ${"ABCD"[c]}`, at: `${1 + c * 16}|1`, loop: "8 bars", for: "16 bars", notes: Array.from({ length: 64 }, (_, k) => `${1 + (k >> 3)}|${1 + (k % 8) / 2} C2 .25 v90`).join("\n") });
     }
-    await done("edit", { me: b, steps }, 1);
+    await done("edit", { me: b, steps }, 2); if (last) throw new Error("the large song was refused");
   }
   await done("project", { me: b, do: "open", name: "Rain", anyway: true }, 1); await said("opened “Rain”"); await wait(500);
   for (let i = 0; i < 3; i++) {
