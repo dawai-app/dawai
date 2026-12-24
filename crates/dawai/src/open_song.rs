@@ -28,6 +28,7 @@ use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, son
 
 mod another;
 mod hands;
+mod runs;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tries;
@@ -139,6 +140,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// Where players are run.
+    runs: runs::Runs,
     /// In steps, the player that was let go, while it fades.
     leaves: Option<Leaves>,
     /// The knobs that hands are on in the windows.
@@ -387,6 +390,7 @@ impl OpenSong {
             late: Late::default(),
             turn: 1,
             heard: None,
+            runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             keeping: None,
@@ -837,6 +841,8 @@ impl OpenSong {
             self.may_be_silent_again();
             return Ok(());
         }
+        // What players have ready is in it too.
+        self.players_go_on();
         let now = self.stage.now();
         let next = Next {
             tick: now.song,
@@ -1002,6 +1008,9 @@ impl OpenSong {
                     | Told::PersonsTrack { .. }
                     | Told::RampTaken { .. }
                     | Told::RampDoesntFit { .. }
+                    | Told::PlayerIsGone { .. }
+                    | Told::PlayerDidntStart { .. }
+                    | Told::PlayerEnded { .. }
             );
             if is_told && news.to != self.you.who {
                 let all = self.news.entry(news.to).or_default();
@@ -1165,7 +1174,8 @@ impl OpenSong {
         if landed.stopped_by.is_some() {
             self.stopped_by = landed.stopped_by.clone();
         }
-        if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
+        let is_heard = landed.facts.iter().any(can_be_heard);
+        if is_heard || !landed.settings.is_empty() || !landed.loops.is_empty() {
             self.sounds_different(landed.at.running);
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
@@ -1331,6 +1341,7 @@ impl OpenSong {
     /// The stage runs ahead of the sound, so the plan is there before its moment. If it isn't, or has to wait for another, it's
     /// a little late. The plan brings the song's place along, so the player and the stage are never apart after that.
     fn hand_over(&mut self) -> bool {
+        self.players_go_on();
         self.look_at_tries();
         let is_playing = self.stage.is_playing();
         let Some(heard) = self.heard.as_mut().filter(|_| is_playing) else {

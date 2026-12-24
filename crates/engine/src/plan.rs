@@ -22,6 +22,10 @@ pub struct Track {
     /// The notes of every node here that takes notes, and of every box. In order, and none starts before the last one
     /// has ended.
     pub plays: Vec<Pattern>,
+    /// What began on this track before this running tick, counted since the player began, is over: it rings out, whether
+    /// `plays` has it or not. For a track whose notes are other ones each time round. Without it, a note that isn't in `plays`
+    /// any more was taken out, and fades.
+    pub over: Option<Ticks>,
     /// The node whose sound says how loud the track is: see [`Remote::levels`](crate::Remote::levels).
     pub loud: Option<NodeId>,
 }

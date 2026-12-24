@@ -125,6 +125,7 @@ fn voices(count: usize, more: bool) -> Plan {
     Plan {
         time: time(120.0),
         tracks: vec![Track {
+            over: None,
             nodes: vec![notes],
             plays: vec![plays],
             loud: None,
@@ -199,6 +200,7 @@ fn drums_by(counts: Clock) -> Plan {
     Plan {
         time: time(120.0),
         tracks: vec![Track {
+            over: None,
             nodes,
             plays: vec![Pattern {
                 counts,

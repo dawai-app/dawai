@@ -143,6 +143,7 @@ impl Stage {
 
     /// A step begins that has an entry of its own.
     pub(crate) fn step_begins(&mut self) {
+        self.players.is_stale = true;
         if !self.log.is_looking {
             self.notes_the_press(false);
         }
@@ -150,6 +151,7 @@ impl Stage {
 
     /// The song was started, stopped or moved, by whoever is pressing something now, or else by dawai itself.
     pub(crate) fn was_moved(&mut self) {
+        self.players_were_moved();
         if self.log.pressed.is_none() {
             self.notes(None, None, What::Itself);
         }
