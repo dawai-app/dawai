@@ -62,6 +62,8 @@ pub struct Hit {
 ///   `clear` doesn't count for these, since nothing gets louder, and in the last 70 ms there's too
 ///   little left to tell. A glide has no hit, but 2 in 100 very fast ones did. Above 180 Hz nothing is
 ///   looked for, so a high line needs a gap or something louder at each note.
+///   Touching notes less than 60 ms apart count as one, and one that begins within 60 ms of another
+///   hit, such as a drum, isn't found.
 /// - **A low note with strong vibrato**, a semitone up and down, can have hits that aren't there: about
 ///   one in five of made-up ones did, nearly all of them two saws or a bare one below 110 Hz.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a

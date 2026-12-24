@@ -636,14 +636,21 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
-                let group = ask.get("group").and_then(Json::as_str);
                 // Two windows can call theirs the same.
-                let group = group.map(|name| format!("{} {name}", self.windows[window].name));
+                let group = ask.get("group").and_then(Json::as_str);
+                let group = group.map(|group| format!("{} {group}", self.windows[window].name));
+                let again = match (ask.get("again"), &group) {
+                    (None | Some(Json::Bool(false)), _) => None,
+                    (Some(Json::Bool(true)), Some(group)) => Some((&by.who, &**group)),
+                    _ => return Answer::cannot(number, "only a group can be started again"),
+                };
+                let starts_again = again.is_some();
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
                         let first = group.as_ref().and_then(|name| song.group(&by.who, name));
-                        edit = Some(edits::put_together(song, steps, first));
+                        let into = edits::InGroup { first, again };
+                        edit = Some(edits::put_together(song, steps, into));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -651,13 +658,18 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new, &self.you)
-                            .at_step(Some(step));
+                        return Answer::refused(number, &refused, &new, &self.you).at_step(step);
                     }
                 };
                 let mut asks = Ask::person(by);
                 if let Some(group) = &group {
                     asks = asks.in_group(group);
+                }
+                if let Some(told) = &edit.told {
+                    asks = asks.cutting(&told.outcome.cut);
+                }
+                if starts_again {
+                    asks = asks.again();
                 }
                 asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 match dawai.edit(edit.steps.clone(), asks) {

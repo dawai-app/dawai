@@ -26,3 +26,4 @@ if not wanted or ran != wanted:
     sys.exit(f"{wanted} tests have in_full in their name, and {ran} of them ran. Each needs #[test] and #[ignore].")
 print(f"Note: {ran} long tests ran.")
 print(most(went))
+print(*[line for each in went for line in each.said.splitlines() if line.startswith("Note: ")], sep="\n")

@@ -1,13 +1,14 @@
 //! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
 //! `hear` takes.
-//! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves.
+//! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves, or
+//! with `-- turns` only a group that's started again.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
     By, CopyBars, CurveOf, Ends, Id, Kind, MovePoint, Part, PutPoints, ReplaceStretch, Song,
     SongDraft, Step, Value, Who,
 };
-use stage::{Ask, Asked, Refused, Stage};
+use stage::{Ask, Asked, NoteTool, Refused, Stage, Which};
 use std::time::Instant;
 use time::Ticks;
 use tools::Call;
@@ -509,12 +510,73 @@ fn says_moving(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A panel's knob in a window: a note tool on 5,000 notes, and each turn starts its group again. How long the 1st, 10th and
+/// 30th turn take, and one more after someone else has changed something, the draft and the edit together, each in the middle and at worst of a few songs.
+fn turns(song: &Song) -> Result<[(&'static str, [f64; 2]); 4], String> {
+    const SONGS: usize = 5;
+    let (long, _) = with_a_long_clip(song)?;
+    let mut clips = long.records().of(Kind::Clip);
+    let clip = clips.find(|(_, clip)| clip.get("name") == Some(&"Long".into()));
+    let clip = clip.ok_or("it was just made")?.0;
+    let tool = NoteTool::find("transpose").ok_or("it's one of dawai's")?;
+    let mut took = vec![vec![]; 31];
+    for _ in 0..SONGS {
+        let mut open = OpenSong::new(long.clone(), Moves::Steps);
+        open.play()?;
+        for (turn, took) in took.iter_mut().enumerate() {
+            open.go_on(4_800, |_| {})?;
+            if turn == 30 {
+                let other = By::new(&Who::new("p2"), 0, 1);
+                let name = vec![Step::set(Id::SONG, "name", "Another")];
+                let went = open.edit(name, Ask::person(other));
+                went.map_err(|no| no.to_string())?;
+            }
+            let with = [("semitones", Value::from(1 + (turn % 12) as i64))];
+            let began = Instant::now();
+            let made = open.make_steps(|song| {
+                let mut draft = song
+                    .draft_again(&by().who, "panel")
+                    .map_err(|no| no.to_string())?;
+                let shaped = stage::shape(&mut draft, clip, &Which::All, tool, &with);
+                shaped.map_err(|no| format!("{no:?}"))?;
+                Ok::<_, String>(draft.done().0)
+            });
+            let ask = Ask::person(by()).in_group("panel").again();
+            open.edit(made?, ask).map_err(|no| no.to_string())?;
+            took.push(began.elapsed().as_secs_f64() * 1_000.0);
+        }
+    }
+    let turns = [
+        (1, "1"),
+        (10, "10"),
+        (30, "30"),
+        (31, "31, after someone else's edit,"),
+    ];
+    Ok(turns.map(|(turn, called)| {
+        let took = &mut took[turn - 1];
+        took.sort_by(f64::total_cmp);
+        (called, [took[SONGS / 2], took[SONGS - 1]])
+    }))
+}
+
+fn says_turns(what: &str, song: &Song) -> Result<(), String> {
+    for (turn, [middle, worst]) in turns(song)? {
+        println!(
+            "{what}, turn {turn} of a note tool on 5,000 notes: {middle:.2} ms in the middle, {worst:.2} at worst"
+        );
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
     if std::env::args().any(|word| word == "moving") {
         says_moving("First song", &first)?;
         return says_moving("200 tracks", &large(200)?);
+    }
+    if std::env::args().any(|word| word == "turns") {
+        return says_turns("200 tracks", &large(200)?);
     }
     for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
         for bars in ["1-8", "1-64"] {
@@ -642,6 +704,7 @@ fn main() -> Result<(), String> {
         let (long, clip) = with_a_long_clip(&song)?;
         let up = json!([{"shape": clip, "with": "transpose", "amount": "+5 st"}]);
         let [middle, worst] = agents(&long, 10, &up)?;
+        says_turns(what, &song)?;
         println!(
             "{what}, an agent's note tool on 5,000 notes: {middle:.2} ms in the middle, {worst:.2} at worst"
         );

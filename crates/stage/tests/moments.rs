@@ -2555,3 +2555,175 @@ fn a_persons_launch_whose_clip_is_not_ready_comes_once_it_is() {
     let theirs = |plays| matches!(plays, OnTrack::Clip { clip: one, .. } if one == clip);
     assert!(theirs(t.plays().0), "{:?}", t.plays());
 }
+
+impl Tried {
+    /// What's sounding in each clip of the track that's on the timeline, in order: where its notes are, and their pitch.
+    fn heard_in_each_part(&self) -> Vec<Vec<(Value, Value)>> {
+        let sound = self.stage.sound();
+        let clips = sound.of(Kind::Clip).filter_map(|(id, clip)| {
+            let Some(Value::Time(at)) = clip.get("at") else {
+                return None;
+            };
+            Some((*at, id))
+        });
+        let mut clips: Vec<_> = clips.collect();
+        clips.sort();
+        let notes = |clip: Id| {
+            let notes = sound.of(Kind::Note);
+            let notes = notes.filter(|(_, note)| note.owner() == Some(clip));
+            let mut notes: Vec<_> = notes
+                .map(|(_, note)| ["at", "pitch"].map(|field| note.get(field).unwrap().clone()))
+                .map(|[at, pitch]| (at, pitch))
+                .collect();
+            notes.sort_by_key(|(at, _)| match at {
+                Value::Time(at) => *at,
+                _ => Ticks(0),
+            });
+            notes
+        };
+        clips.into_iter().map(|(_, clip)| notes(clip)).collect()
+    }
+}
+
+/// The second part is a clip of its own, with copies of the notes. They mustn't have what the first part's still wait for, or
+/// the bass changes in the middle of a bar and nobody is told.
+#[test]
+fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
+    type Cut = fn(&mut song::SongDraft, Id, Id) -> Result<(), song::Refusal>;
+    let split: Cut = |draft, clip, _| draft.split_clip(clip, Ticks(4 * BAR)).map(drop);
+    let clear: Cut = |draft, _, track| draft.clear(&[track], Ticks(3 * BAR), Ticks(4 * BAR));
+    let changes: [fn(&Tried, Id) -> Step; 3] = [
+        |t, _| Step::set(t.notes[0], "pitch", 72i64),
+        |t, _| Step::Remove(t.notes[0]),
+        |_, new| Step::set(new, "pitch", 48i64),
+    ];
+    for cut in [split, clear] {
+        for (which, change) in changes.iter().enumerate() {
+            let mut t = tried();
+            t.stage.play_to(2 * SAMPLES + 1_000);
+            let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+            let steps = match which {
+                2 => {
+                    let new = t.stage.make_steps(|song| song.new_id(Kind::Note));
+                    vec![Step::make(new, note(clip, 1_920)), change(&t, new)]
+                }
+                _ => vec![change(&t, clip)],
+            };
+            let waits = t.stage.edit(steps, agent(When::FourBars)).unwrap().unwrap();
+            assert!(waits.landed.is_none());
+            let track = t.track;
+            let steps = t.stage.make_steps(|song| {
+                let mut draft = song.draft();
+                cut(&mut draft, clip, track).unwrap();
+                draft.done()
+            });
+            let (steps, outcome) = steps;
+            assert_eq!(outcome.cut.len(), 1);
+            // An agent's waits with it, and lands with it.
+            let mut agents = t.stage.clone();
+            let ask = agent(When::Bar).cutting(&outcome.cut);
+            let asked = agents.edit(steps.clone(), ask).unwrap().unwrap();
+            assert!(agents.play_to(3 * SAMPLES + 1).is_empty());
+            finish(&mut agents);
+            let all = agents.waiting();
+            let line = all.iter().find(|w| w.number == asked.number).unwrap();
+            assert_eq!((line.held, &line.needs[..]), (true, &[waits.number][..]));
+            let landed = agents.play_to(4 * SAMPLES + 1);
+            assert_eq!(landed[0].edits, [waits.number, asked.number]);
+            assert_eq!(landed[0].at.sample, 4 * SAMPLES);
+            // A person's never waits, so what it needs comes with it.
+            let ask = person().cutting(&outcome.cut);
+            let landed = t.stage.edit(steps, ask).unwrap().unwrap();
+            let because = landed.number;
+            assert_eq!(landed.landed.unwrap().edits, [waits.number, because]);
+            let told = t.stage.take_news();
+            let came = Told::CameForward { because };
+            let both = [by("agent").who, by("person").who];
+            for to in both {
+                let (number, what) = (waits.number, came.clone());
+                assert!(told.contains(&News { to, number, what }));
+            }
+            let parts = t.heard_in_each_part();
+            assert_eq!(parts.len(), 2);
+            assert_eq!(parts[0], parts[1], "change {which}");
+            t.stage.play_to(4 * SAMPLES + 1);
+            let parts = t.heard_in_each_part();
+            assert_eq!(parts[0], parts[1], "change {which}, at its moment");
+        }
+    }
+}
+
+/// Its own bar has gone by, so it gets the next one, like an edit whose recording came late. A cut can be heard: this one
+/// clears a bar.
+#[test]
+fn an_agents_cut_gets_a_new_moment_if_what_it_waited_for_is_cancelled() {
+    for (when, at_once) in [(When::Bar, false), (When::Now, true)] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let louder = vec![Step::set(t.notes[0], "vel", 120i64)];
+        let waits = t.stage.edit(louder, agent(When::FourBars));
+        let waits = waits.unwrap().unwrap().number;
+        let track = t.track;
+        let (steps, outcome) = t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            draft
+                .clear(&[track], Ticks(3 * BAR), Ticks(4 * BAR))
+                .unwrap();
+            draft.done()
+        });
+        let ask = agent(when).cutting(&outcome.cut);
+        let cut = t.stage.edit(steps, ask).unwrap().unwrap().number;
+        assert!(t.stage.play_to(3 * SAMPLES + 1_000).is_empty());
+        t.stage.take_news();
+        let cancelled = t.stage.cancel(waits, by("person")).unwrap();
+        if at_once {
+            assert_eq!(cancelled.landed.unwrap().edits, [cut]);
+            continue;
+        }
+        assert_eq!(cancelled.landed, None);
+        let told = t.stage.take_news();
+        let moved = |n: &News| n.number == cut && matches!(n.what, Told::Moved { .. });
+        assert!(told.iter().any(moved), "{told:?}");
+        let landed = t.stage.play_to(4 * SAMPLES + 1);
+        assert_eq!(landed[0].edits, [cut]);
+        assert_eq!(landed[0].at.sample, 4 * SAMPLES);
+    }
+}
+
+/// What waits elsewhere on the track, or on a clip that's only trimmed, has its own moment as before. And a cut that's undone and
+/// done again still needs what it needed.
+#[test]
+fn a_cut_needs_only_what_waits_on_the_clip_it_cuts() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+    let knob = t.turn(-3.0, agent(When::FourBars));
+    let louder = |t: &mut Tried| {
+        let steps = vec![Step::set(t.notes[0], "vel", 120i64)];
+        let asked = t.stage.edit(steps, agent(When::FourBars));
+        asked.unwrap().unwrap().number
+    };
+    let clears = |t: &mut Tried, from: i64, until: i64| {
+        let track = t.track;
+        t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            draft.clear(&[track], Ticks(from), Ticks(until)).unwrap();
+            draft.done()
+        })
+    };
+    let waits = louder(&mut t);
+    // Its last bar goes, so nothing new is made.
+    let (steps, outcome) = clears(&mut t, 5 * BAR, 6 * BAR);
+    assert_eq!(outcome.cut, []);
+    let ask = person().cutting(&outcome.cut);
+    let trims = t.stage.edit(steps, ask).unwrap().unwrap();
+    assert_eq!(trims.landed.unwrap().edits, [trims.number]);
+    let (steps, outcome) = clears(&mut t, 3 * BAR, 4 * BAR);
+    assert_eq!(outcome.cut[0].0, clip);
+    let ask = agent(When::Bar).cutting(&outcome.cut);
+    let cut = t.stage.edit(steps, ask).unwrap().unwrap().number;
+    let undone = t.stage.undo(cut, person()).unwrap().number;
+    let again = t.stage.undo(undone, person()).unwrap();
+    assert_eq!(again.landed.unwrap().edits, [waits, again.number]);
+    assert_eq!(t.lands(&knob).unwrap().1, 4 * SAMPLES);
+}
