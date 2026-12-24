@@ -2,7 +2,7 @@
 use super::outline::{clip_in_short, knob, sections, time_change};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
-use crate::about::{counted, in_order, shown_name, slices, time_in};
+use crate::about::{counted, from_outside, in_order, shown_name, slices, time_in};
 use crate::cuts::Measure;
 use crate::places::{Bars, Note, Rows};
 use song::{Id, Kind, Record};
