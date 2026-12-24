@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can add players to a clip: a short program that adds notes each time the clip goes round. They can start, look at and stop them, and a player that fails is refused without changing anything. This finishes the players work. ([#981](https://github.com/dawai-app/dawai/pull/981))
 - The history goes back to before dawai was started, and players parts 2 and 3 are in. ([#980](https://github.com/dawai-app/dawai/pull/980))
 - Keep waits when the song can go back before the cut, and the first part of players is in. ([#972](https://github.com/dawai-app/dawai/pull/972))
 - Solo is in the stage, a new Pluck sound is in, and the knobs have clearer panels. Note tools have panels in the window. ([#963](https://github.com/dawai-app/dawai/pull/963))
