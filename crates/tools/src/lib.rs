@@ -249,6 +249,8 @@ pub struct Tried {
     pub at: Ticks,
     /// Each node that did, and why it failed again if it has. None, if nothing was off any more.
     pub went: Vec<(Id, Option<WhyFailed>)>,
+    /// Those of them that failed again and that a later restart has started since.
+    pub once_more: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

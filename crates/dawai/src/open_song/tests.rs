@@ -13,9 +13,13 @@ mod common;
 /// The plan is always the one a new translator makes, so nothing that landed was kept from it.
 #[track_caller]
 fn nothing_was_missed(open: &mut OpenSong, by: &str) {
+    let moving = link::Dawai::moving(open);
     let kept = told(&open.plan(Ticks(0)).unwrap());
     let (sound, performed) = (open.stage.sound(), open.stage.performed(Ticks(0)));
-    let new = Translator::default().plan(sound, &performed, &open.recordings);
+    let mut new = Translator::default();
+    // What a window is told comes from the same curves.
+    assert_eq!(moving, open.stage.moving(&mut new), "missed by {by}");
+    let new = new.plan(sound, &performed, &open.recordings);
     assert!(kept == told(&new.unwrap()), "missed by {by}");
 }
 
@@ -460,6 +464,34 @@ fn plays(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
     open.go_on(samples, |piece| heard.extend_from_slice(piece))
         .unwrap();
     heard
+}
+
+/// A hand begins from the one, and a ramp from the other. One is for this tick, and the other for the tick before.
+#[test]
+fn a_window_is_told_the_same_as_the_stage_says_also_after_the_curve_changed() {
+    let (mut open, filter) = with_a_filter(1_000.0, true);
+    let agrees = |open: &mut OpenSong| {
+        let all = link::Dawai::moving(open);
+        let is = all.iter().find(|(node, _, _)| *node == filter).unwrap().2;
+        let before = open.stage.is_at(filter, "cutoff").unwrap();
+        assert!((is / before - 1.0).abs() < 0.03, "{is}, not {before}");
+        is
+    };
+    for _ in 0..20 {
+        plays(&mut open, 1_700);
+        agrees(&mut open);
+    }
+    // Every point is at one value now, so nothing of the old ones is left.
+    let sound = open.stage.sound();
+    let curves = sound.naming_of(filter, Kind::Curve);
+    let points = curves.flat_map(|curve| sound.naming_of(curve, Kind::Point));
+    let set: Vec<Step> = points
+        .map(|point| Step::set(point, "value", 3_000.0))
+        .collect();
+    let ask = Ask::agent(by()).at(When::Now);
+    open.edit(set, ask).unwrap();
+    let is = agrees(&mut open);
+    assert!((is - 3_000.0).abs() < 0.01, "{is}");
 }
 
 /// How far apart two sounds are at most.

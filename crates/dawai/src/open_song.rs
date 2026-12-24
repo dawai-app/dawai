@@ -1105,6 +1105,8 @@ impl OpenSong {
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
         if self.paused.is_some() || self.heard.is_none() {
+            // What was to start again does so with that Play, and whoever asked is still told how it went.
+            self.starts_again(landed);
             return;
         }
         if let Some(heard) = self.heard.as_mut().filter(|_| !landed.afresh.is_empty()) {
@@ -2288,6 +2290,10 @@ impl link::Dawai for OpenSong {
         levels
             .filter_map(|(node, sides)| Some((track(node)?, sides)))
             .collect()
+    }
+
+    fn moving(&mut self) -> Vec<(Id, String, f32)> {
+        self.stage.moving(&mut self.translator)
     }
 
     fn saving(&self) -> Saving {
