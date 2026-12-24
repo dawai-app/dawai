@@ -18,7 +18,7 @@ function shown(song: readonly Thing[], nodes = NODES) {
 
 test("the example song, as the views get it", () => {
   const { now } = shown(example<Whole>("dawai-whole").song, example<NodeList>("dawai-nodes").nodes), song = now(), bass = song.tracks[0]!;
-  assert.deepEqual([song.name, song.key, song.tempo, song.metre, song.bars, song.sections], ["Rain song", "F minor", 122, "4/4", 24, [{ name: "Intro", bar: 0, bars: 24 }]]);
+  assert.deepEqual([song.name, song.key, song.tempos, song.signatures, song.bars, song.sections], ["Rain song", "F minor", [{ id: "b1", at: 0, bpm: 122, glides: false }], [{ id: "g1", at: 0, top: 4, bottom: 4 }], 24, [{ name: "Intro", bar: 0, bars: 24 }]]);
   assert.deepEqual(song.tracks.map((t) => t.name), ["Bass"], "the final mix isn't one of them");
   assert.deepEqual(bass.clips.map((c) => c?.name), ["Answer"]);
   assert.deepEqual(bass.clips[0]!.notes, [{ id: "x33", at: 2.5, long: 0.5, pitch: 44, loud: 96 / 127 }]);
@@ -223,7 +223,7 @@ test("the grid's rows, clips in the song, bars, sections and other signatures", 
   const { time } = now();
   did({ set: "g1", field: "top", was: 4, now: 2 });
   assert.notEqual(now().time, time);
-  assert.deepEqual([now().metre, now().bars, now().sections.map((s) => s.bar)], ["2/4", 20, [0, 8]]);
+  assert.deepEqual([now().signatures, now().bars, now().sections.map((s) => s.bar)], [[{ id: "g1", at: 0, top: 2, bottom: 4 }], 20, [0, 8]]);
 });
 
 test("each change makes again only what it touched", () => {

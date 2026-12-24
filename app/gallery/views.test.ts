@@ -164,7 +164,9 @@ test("tempo, signature and key are one button, also when only the tempo shows", 
   assert.equal((await button.innerText()).trim(), "122 bpm");
   await button.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Tempo, signature and key" }).getByText("F minor").waitFor();
+  const panel = page.getByRole("dialog", { name: "Tempo, signature and key" });
+  await panel.getByRole("textbox", { name: "Tempo" }).waitFor();
+  assert.deepEqual([await panel.getByRole("combobox", { name: "Key" }).inputValue(), await panel.getByRole("combobox", { name: "Mode" }).inputValue()], ["F", "minor"]);
   assert.deepEqual(await problems(page), []);
 });
 

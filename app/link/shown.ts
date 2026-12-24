@@ -9,7 +9,7 @@ import type { Kind, Settings } from "./records.ts";
 import { asNumber, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempo" | "metre" | "key" | "sections" | "tracks" | "master" | "macros">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros">;
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -80,9 +80,10 @@ export class Shown {
     const was = this.#song, timed = first || has.has("tempo") || has.has("signature");
     const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
-    const [tempo] = this.#held.all("tempo").sort(byTime), [signature] = this.#held.all("signature").sort(byTime);
+    const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
+    const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", key: song?.key ?? "No key", tempo: tempo?.bpm ?? 120, metre: `${signature?.top ?? 4}/${signature?.bottom ?? 4}`,
+      name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
       bars, time, tracks, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") ? this.#macros() : was!.macros,
