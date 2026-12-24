@@ -4,6 +4,7 @@ import { gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Tools } from "./buttons.tsx";
+import type { KeepAsked } from "./keep.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
@@ -64,10 +65,15 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [wanted]);
   const [connecting, connect] = useState(false); // the steps for an agent are open
   const agents = live.song.people.some((p) => p.shape !== 0);
-  const [changing, change] = useState(false); // how much was kept
+  // The box under "Keep what I'm hearing". The keyboard goes to that button first, so it's there once the box is closed.
+  const [keepBox, setKeepBox] = useState<KeepAsked>(), keepAt = useRef<HTMLSpanElement>(null), boxes = useRef(0);
+  const openKeep = (asked?: Omit<KeepAsked, "n">) => {
+    if (asked) keepAt.current?.querySelector("button")!.focus();
+    setKeepBox(asked && { ...asked, n: ++boxes.current });
+  };
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
-  useEffect(() => { if (trouble) change(false); }, [trouble]); // its button is gone
+  useEffect(() => { if (trouble) setKeepBox(undefined); }, [trouble]); // its button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
@@ -175,15 +181,20 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     };
   }, [onDrop, trouble]);
 
+  // A notice about a Keep has Change for as long as that Keep's line does.
+  const changes = (m: Said) => {
+    const line = !trouble && song.happened.find((e) => e.id === m.kept);
+    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep! }); } }] : [];
+  };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Tools value={slots.tools}><Frame
-      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} changing={changing} onChanging={change} agents={agents} connecting={connecting} onConnecting={connect} />}
+      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
-      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} />}
-      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
+      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
+      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m)] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}
