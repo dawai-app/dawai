@@ -105,7 +105,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   };
   /** The field stays open until dawai has said yes. */
   const rename = async (id: string, name: string) => {
-    const was = named(id) ?? name, o = await change([{ set: id as Ref, field: "name", now: name }]);
+    const thing = song.get(id as Ref), was = named(id) ?? (thing && "name" in thing ? thing.name : name), o = await change([{ set: id as Ref, field: "name", now: name }]);
     if (o.is !== "refused") { tell(o, { name: was, done: "renamed", doing: "renaming" }); return; }
     if (!elsewhere()) return reason(o.why);
     tell(o, { name: was, done: "renamed", doing: "renaming" });
@@ -142,7 +142,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
-    ...clipActs({ dawai, change, ask, tell, named, window: { say, unsay } }),
+    ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.

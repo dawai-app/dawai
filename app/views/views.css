@@ -119,6 +119,7 @@
 .pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
 .timeline { position: relative; }
 .timeline canvas { position: absolute; inset: 0; }
+.rename-clip { position: absolute; top: 2px; z-index: 1; margin-left: 3px; }
 .timeline { user-select: none; -webkit-user-select: none; } /* a drag selects bars, not words */
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ruler { position: sticky; top: 0; z-index: 3; height: 42px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
