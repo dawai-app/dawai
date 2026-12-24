@@ -160,11 +160,13 @@ impl NewWav {
         for name in names {
             match give(&self.part, &name) {
                 Ok(()) => {
-                    // And the name is on the disk too.
+                    // And the name is on the disk too. The file is there and whole by now, so if only this fails it isn't
+                    // said to have failed: some disks, such as shared ones, can't do it for a folder.
                     let folder = name
                         .parent()
                         .filter(|folder| !folder.as_os_str().is_empty());
-                    File::open(folder.unwrap_or(Path::new(".")))?.sync_all()?;
+                    let folder = File::open(folder.unwrap_or(Path::new(".")));
+                    let _ = folder.and_then(|folder| folder.sync_all());
                     return Ok((self.over, name));
                 }
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => {}

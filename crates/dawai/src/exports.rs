@@ -50,7 +50,7 @@ pub struct ToExport {
     pub render: Render,
     /// The songs folder, as `folders::ours` gave it.
     pub songs: PathBuf,
-    /// Without `.wav`, and checked.
+    /// Without `.wav`, and checked. One that would lead out of the folder, or be hidden, is refused all the same.
     pub name: String,
     pub format: Format,
     /// Where each bar ends, in seconds from the start.
@@ -74,6 +74,8 @@ struct Now {
     /// The name it's promised, and once it's done the one it got.
     file: PathBuf,
     how: HowItIs,
+    /// What it takes to make it, until it's begun or cancelled. It has a copy of the song.
+    job: Option<Job>,
 }
 
 impl Export {
@@ -100,6 +102,8 @@ impl Export {
         self.0.cancelled.store(true, Ordering::Relaxed);
         if now.how == HowItIs::Waiting {
             now.how = HowItIs::Cancelled;
+            // Or what's asked for and cancelled over and over would fill the memory until their turns.
+            now.job = None;
         }
     }
 
@@ -202,8 +206,12 @@ impl Exports {
             by,
             says,
         } = asked;
+        // These are people's files, so this doesn't count on whoever asks to have looked.
+        if name.is_empty() || name.contains('/') || name.starts_with('.') {
+            return Err(format!("{name:?} isn't a name for a file"));
+        }
         let folder = folder(&songs)?;
-        let (export, number) = {
+        let export = {
             let mut all = self.all();
             if all.stopped {
                 return Err("dawai is stopping".into());
@@ -235,22 +243,22 @@ impl Exports {
                 now: Mutex::new(Now {
                     file: folder.join(file_name(&name, number)),
                     how: HowItIs::Waiting,
+                    job: Some(Job {
+                        render,
+                        folder,
+                        name,
+                        number,
+                        format,
+                        bars,
+                        says,
+                    }),
                 }),
             }));
             all.list.push(export.clone());
-            (export, number)
-        };
-        let job = Job {
-            render,
-            folder,
-            name,
-            number,
-            format,
-            bars,
-            says,
+            export
         };
         let (exports, one) = (self.clone(), export.clone());
-        self.thread.ask(move || exports.make(&one, job));
+        self.thread.ask(move || exports.make(&one));
         Ok(export)
     }
 
@@ -269,22 +277,23 @@ impl Exports {
     }
 
     /// On the thread for exports.
-    fn make(&self, export: &Export, job: Job) {
-        {
+    fn make(&self, export: &Export) {
+        let job = {
             let mut now = export.now();
-            if now.how == HowItIs::Waiting {
+            let job = now.job.take();
+            if job.is_some() {
                 now.how = HowItIs::Going { done: 0.0 };
             }
-        }
-        if export.goes_on() {
+            job
+        };
+        // Nothing if it was cancelled while it waited.
+        if let Some(job) = job {
             // After a fault the writer is dropped like any other, and that removes the file.
             let went = catch_unwind(AssertUnwindSafe(|| self.write(export, job)));
             let how = went.unwrap_or_else(|_| {
                 HowItIs::Failed("it couldn't be exported, because of a fault in dawai".into())
             });
             export.now().how = how;
-        } else {
-            export.now().how = HowItIs::Cancelled;
         }
         self.tidy();
     }
@@ -403,6 +412,8 @@ fn file_name(name: &str, number: u32) -> String {
 fn folder(songs: &Path) -> Result<PathBuf, String> {
     let folder = songs.join("Exports");
     let couldnt = |e: io::Error| format!("{}: {}", folder.display(), why(&e));
+    // It may not be there yet, if the open song lies somewhere else.
+    fs::create_dir_all(songs).map_err(couldnt)?;
     let there = match fs::symlink_metadata(&folder) {
         Err(e) if e.kind() == ErrorKind::NotFound => {
             match fs::create_dir(&folder) {
