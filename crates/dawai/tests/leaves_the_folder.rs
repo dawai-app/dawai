@@ -68,7 +68,7 @@ fn stand_in(data: &Path) -> ! {
         bar: 1,
         beats: 4.0,
         key: "C".into(),
-        tracks: vec![],
+        tracks: Default::default(),
     };
     runner.play(1, ask);
     assert!(runner.wait(LONG).expect("an answer").went.is_ok());
