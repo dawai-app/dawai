@@ -2,6 +2,7 @@
 use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
 use crate::stage::{Cue, Item};
+use crate::taken::set_by;
 use crate::{Act, Ask, Asked, Cancelled, OnTrack, Refused, Stage, Told, When};
 use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step};
 use std::collections::BTreeSet;
@@ -12,15 +13,19 @@ fn clip_owner(records: &Records, clip: Id) -> Option<Id> {
 }
 
 impl Stage {
-    /// Changes the song, and lands that at its moment. `None` if everything was already as asked.
+    /// Changes the song, and lands that at its moment. `None` if everything was already as asked. A person's hand that was on what
+    /// it sets is off after this.
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         let clips = clips_in(self.song.records(), &steps);
         let moment = self.moment_of_edit(ask.moment(), &clips)?;
+        let set = if ask.person { set_by(&steps) } else { vec![] };
         let number = match &ask.group {
             Some(group) => self.song.edit_group(group, steps, ask.by.clone())?,
             None => self.song.edit(steps, ask.by.clone())?,
         };
-        Ok(number.map(|number| self.add_edit(number, &ask, clips, moment)))
+        let asked = number.map(|number| self.add_edit(number, &ask, clips, moment));
+        self.turned_by_an_edit(&set, number, &ask.by.who);
+        Ok(asked)
     }
 
     /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.

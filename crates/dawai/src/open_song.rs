@@ -24,6 +24,7 @@ use tools::{BroughtIn, NoImporter};
 use translator::{Plays, Recordings, Translator, place_in_plan, song_id};
 
 mod another;
+mod hands;
 #[cfg(test)]
 mod tests;
 
@@ -126,6 +127,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// The knobs that hands are on in the windows.
+    hands: hands::Hands,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
     /// What each agent has seen of the song.
@@ -316,6 +319,7 @@ impl OpenSong {
             late: Late::default(),
             turn: 1,
             heard: None,
+            hands: hands::Hands::default(),
             keeping: None,
             seen: HashMap::new(),
             known: People::default(),
@@ -443,9 +447,14 @@ impl OpenSong {
     }
 
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        let is_person = ask.person;
         let asked = self.stage.edit(steps, ask)?;
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
+        if is_person && landed.is_none() {
+            // Nothing sounds different in the song yet, but a curve can have moved a knob that the person has now.
+            self.sounds_different(self.stage.now().running);
+        }
         self.hand_over();
         Ok(asked)
     }
@@ -869,6 +878,7 @@ impl OpenSong {
     /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
     /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
+        self.all_let_go();
         // It stops in the middle of a file.
         (self.reader, self.arrived) = (None, vec![]);
         let Some(mut saver) = self.saver.take() else {
@@ -1466,13 +1476,13 @@ impl OpenSong {
 
     /// What plays from here on, for a player that began when the stage's running clock said `began`.
     fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
-        let playing = self.stage.playing(began);
-        (self.translator).plan(self.stage.sound(), &playing, &self.recordings)
+        let performed = self.stage.performed(began);
+        (self.translator).plan(self.stage.sound(), &performed, &self.recordings)
     }
 
     /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
     fn clips(&self) -> Vec<(Id, Ticks, Ticks)> {
-        let playing = self.stage.playing(Ticks(0));
+        let playing = self.stage.performed(Ticks(0)).tracks;
         let clips = self.stage.sound().of(Kind::Clip);
         let place = clips.filter_map(|(id, clip)| {
             let time = |field| clip.get(field).and_then(Value::time);
@@ -1702,6 +1712,18 @@ impl link::Dawai for OpenSong {
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.edit(steps, ask)
+    }
+
+    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
+        self.hand_turns(to, ask)
+    }
+
+    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.hand_lets_go(to, ask)
+    }
+
+    fn gives_up(&mut self, node: Id, field: &str, ask: Ask) {
+        self.hand_gives_up(node, field, &ask);
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

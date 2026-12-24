@@ -51,6 +51,7 @@
   "playback": {"playing": false, "turn": 5, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false},
   "saving": {"saving": "yes"},
   "next": {},
+  "moved": [],
   "answers": [
     {"is": "answer", "ask": 5},
     {"is": "answer", "ask": 6, "number": 416, "ids": {"?note": "x70"}},

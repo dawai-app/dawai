@@ -743,3 +743,75 @@ fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
     let tempos = whole["song"].as_array().unwrap().iter();
     assert_eq!(tempos.filter(|one| one.get("bpm").is_some()).count(), 1);
 }
+
+/// A song with a node whose speed can be turned.
+fn with_a_knob() -> (Desk, Id) {
+    let mut song = Song::new(common::song_tests::nodes());
+    let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+    let node = song.new_id(Kind::Node);
+    let fields = [
+        ("in", track.into()),
+        ("is", "wobbler".into()),
+        ("name", "It".into()),
+        ("on", true.into()),
+    ];
+    steps.push(Step::make(node, fields));
+    song.edit(steps, agent()).unwrap();
+    (Desk::with(song), node)
+}
+
+#[test]
+fn every_window_hears_where_a_hand_has_a_knob_and_then_of_one_edit() {
+    let (desk, node) = with_a_knob();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    let hand = |is: &str, now: i64| json!({"is": is, "set": node.to_string(), "field": "set.speed", "group": "turn 1", "now": now});
+    for now in [900, 950] {
+        let ask = one.asks(hand("turn", now));
+        assert_eq!(are(&one.until(ask)), ["moved", "answer"]);
+        let moved = &two.hears("moved")["moved"][0];
+        assert_eq!((&moved["now"], &moved["on"]), (&json!(now as f64), &json!(true)));
+    }
+    let ask = one.asks(hand("let_go", 1_000));
+    let last = one.until(ask).pop().unwrap();
+    assert_eq!(last["change"]["did"][0]["now"].as_f64(), Some(1_000.0));
+    assert_eq!(one.hears("moved")["moved"], json!([]), "after the change");
+
+    // Escape.
+    let ask = one.asks(hand("turn", 50));
+    one.until(ask);
+    let mut back = hand("let_go", 0);
+    back.as_object_mut().unwrap().remove("now");
+    back["back"] = true.into();
+    let ask = one.asks(back);
+    assert_eq!(are(&one.until(ask)), ["moved", "answer"]);
+    // A hand moves nothing but numbers.
+    let mut wrong = hand("turn", 0);
+    wrong["now"] = "fast".into();
+    let ask = one.asks(wrong);
+    assert_eq!(are(&one.until(ask)), ["refused"]);
+}
+
+#[test]
+fn a_window_that_goes_with_a_hand_on_a_knob_leaves_one_edit() {
+    let (desk, node) = with_a_knob();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    one.greet(SECRET, None);
+    let (_, whole) = two.greet(SECRET, None);
+    let mut last = 0;
+    for now in [900, 950] {
+        last = one.asks(json!({"is": "turn", "set": node.to_string(), "field": "set.speed", "group": "turn 1", "now": now}));
+    }
+    one.until(last);
+    drop(one);
+    let change = loop {
+        let next = two.hear().unwrap();
+        if next["is"] == "change" {
+            break next;
+        }
+    };
+    assert_eq!(change["change"]["after"], whole["number"]);
+    assert_eq!(change["change"]["did"][0]["now"].as_f64(), Some(950.0));
+    assert_eq!(two.hears("moved")["moved"], json!([]));
+}

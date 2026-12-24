@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
+use translator::{Performed, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
 mod push;
@@ -129,7 +129,8 @@ impl Render {
             };
         }
         let rate = self.rate;
-        let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
+        let plan =
+            Translator::default().plan(&self.song, &Performed::default(), &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {
