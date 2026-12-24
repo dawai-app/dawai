@@ -710,6 +710,67 @@ mod tests {
         }
     }
 
+    /// The tempo halves after the first bar, so the second stretch is twice as long. Then 0.3 s, and the rest silent.
+    #[test]
+    fn each_stretch_is_cut_at_its_sample_and_measured_by_itself() {
+        let (top, bottom, glides) = (4, 4, false);
+        let at = Ticks(0);
+        let bar = |n: f64| Ticks::from_quarters(4.0 * n);
+        let tempo = |at, bpm| time::TempoChange { at, bpm, glides };
+        let map = TimeMap::new(
+            &[time::SignatureChange { at, top, bottom }],
+            &[tempo(at, 240.0), tempo(bar(1.0), 120.0)],
+        )
+        .unwrap();
+        // Bar 1 is 1 s, bar 2 is 2 s, the short one 0.3 s (0.15 of a bar), and then 1 s of nothing.
+        let ends = vec![bar(1.0), bar(2.0), bar(2.15), bar(2.65)];
+        let mut sound = tone(206_400);
+        sound[48_000..144_000]
+            .iter_mut()
+            .for_each(|x| *x = x.map(|x| x * 0.25));
+        sound[158_400..].fill([0.0; 2]);
+        for size in [512, 37, 1_000_000] {
+            let mut played = Pretend {
+                sound: sound.clone(),
+                size,
+                done: 0,
+                pieces: vec![vec![]; 1],
+            };
+            let among = Among {
+                all: vec![],
+                tracks: vec![],
+                map: map.clone(),
+                from: Ticks(0),
+                to: bar(2.65),
+                only: None,
+                ends: ends.clone(),
+            };
+            let most = Duration::from_secs(45);
+            let now = Instant::now();
+            // Cut out of a longer song, so that the tone's first sample isn't a click.
+            let cut = Cut {
+                start: true,
+                end: true,
+            };
+            let heard = all(&mut played, cut, Some(&among), None, now, most, 1.0).unwrap();
+            let [loud, soft, short, nothing] = &heard.along[..] else {
+                panic!("{:?}", heard.along);
+            };
+            // A quarter is 12 dB down. One sample of the loud bar in the soft one would show in its peak.
+            let peaks = [loud, soft, short].map(|one| one.numbers.peak.unwrap());
+            assert!((-1.1..=-1.0).contains(&peaks[0]), "{peaks:?}");
+            assert!((-13.1..=-13.0).contains(&peaks[1]), "{peaks:?}");
+            assert!((-1.1..=-1.0).contains(&peaks[2]), "{peaks:?}");
+            let by = loud.numbers.loudness.unwrap() - soft.numbers.loudness.unwrap();
+            assert!((11.9..12.2).contains(&by), "{by}");
+            assert_eq!(
+                [loud, soft, short, nothing].map(|one| one.is_short),
+                [false, false, true, false]
+            );
+            assert!(nothing.numbers.silent);
+        }
+    }
+
     #[test]
     fn a_very_short_one_still_has_a_loudness() {
         for samples in [2_400, 19_199, 19_200] {

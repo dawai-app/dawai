@@ -290,3 +290,6 @@ fn level(Measured { numbers, is_short }: &Measured) -> String {
     };
     format!("{loudness}, peak {} dB", say::tenths(peak))
 }
+
+#[cfg(test)]
+mod tests;
