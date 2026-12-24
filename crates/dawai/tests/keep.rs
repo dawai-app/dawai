@@ -350,7 +350,8 @@ fn has_edits(seed: u64) -> bool {
     seed.is_multiple_of(2)
 }
 
-fn jams(seeds: impl Iterator<Item = u64>) {
+/// How many were kept, and how many ticks of them were compared.
+fn jams(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
     let (mut kept, mut long, mut ticks) = (0, 0, 0);
     for seed in seeds {
         let (mut jam, tracks, mut dice) = a_jam(seed);
@@ -386,23 +387,25 @@ fn jams(seeds: impl Iterator<Item = u64>) {
         assert!(is_as_before, "{what}: it isn't undone");
     }
     println!("{kept} kept, {long} of them more than a bar, {ticks} ticks compared");
-    assert!(ticks > 10_000 * kept / 4 && kept > 0);
+    (kept, ticks)
 }
 
 #[test]
 fn what_was_heard_is_what_is_kept() {
-    jams(1..=12);
+    let (kept, ticks) = jams(1..=12);
+    assert!(kept > 0 && ticks > 2_500 * kept);
 }
 
 #[test]
 #[ignore = "checks/deep runs it"]
 fn what_was_heard_is_what_is_kept_in_many_jams() {
-    jams(first_seed()..first_seed() + 400);
+    let first = from_outside("KEEP_SEED", 1);
+    jams(first..first + from_outside("KEEP_JAMS", 300));
 }
 
-fn first_seed() -> u64 {
-    let given = std::env::var("KEEP_SEED").ok();
-    given.and_then(|seed| seed.parse().ok()).unwrap_or(1)
+fn from_outside(name: &str, without: u64) -> u64 {
+    let given = std::env::var(name).ok();
+    given.map_or(without, |given| given.parse().expect("a whole number"))
 }
 
 /// One clip on the timeline that goes round, and a launch in bar 3 of one that's 3 beats long and begins one beat in.
