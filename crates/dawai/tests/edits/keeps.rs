@@ -137,7 +137,7 @@ fn a_refusal_says_how_it_would_work() {
     }
     let later = json!({"steps": [{"keep": "last 2 bars"}], "when": "bar"});
     let no = desk.call("Juniper", edit, later).unwrap_err();
-    assert!(no.starts_with("`keep` always lands at once"), "{no}");
+    assert!(no.starts_with("`keep` can't be given a moment"), "{no}");
     // After a jump they have no place of their own.
     let jump = json!({"do": [{"play": "3|1"}], "when": "bar"});
     desk.call("Juniper", cue, jump).unwrap();
@@ -236,34 +236,68 @@ fn it_counts_bars_from_before_a_jump() {
     );
 }
 
-/// Any other cut in a clip that a change waits on waits with it (#801). A keep doesn't: what it writes is there at once, and the
-/// part that plays stays the clip, with its change still to come.
-#[test]
-fn it_lands_at_once_in_a_clip_that_a_change_waits_on() {
+/// The line plays eight bars, and a change to it waits for bar 7. With `keep`, bars are kept in another place in bar `now`. Gives
+/// all that's heard until bar 9, what the keep said, and what waited right after it.
+fn with_a_change_that_waits(now: usize, keep: Option<Json>) -> (Vec<[f32; 2]>, String, Vec<u64>) {
     let mut desk = Desk::new();
     desk.does(bass());
     desk.does(json!([{"set": {"bass/line.for": "8 bars"}}]));
     desk.cues(json!([{"play": true}]));
-    desk.goes_on(3);
-    let new = json!([{"notes": "bass/line", "are": "1|1 D2 8 v100"}]);
-    let change = json!({"steps": new, "when": "4 bars"});
-    desk.call("Juniper", edit, change).unwrap();
-    let of = desk.newest();
-    let waiting = |desk: &Desk| -> Vec<u64> {
-        let all = desk.song.stage().waiting();
-        all.iter().map(|waiting| waiting.number).collect()
+    let mut heard = vec![];
+    let mut goes_on = |desk: &mut Desk, samples: usize| {
+        let took = |piece: &[[f32; 2]]| heard.extend_from_slice(piece);
+        desk.song.go_on(samples, took).unwrap();
     };
-    assert_eq!(waiting(&desk), [of]);
-    // Bars 6 and 7 are later in the clip that plays.
-    let says = desk.does(json!([{"keep": "bars 1-2", "at": "6|1"}]));
-    assert!(says.contains("as bars 6-7 of Bass"), "{says}");
-    assert_eq!(waiting(&desk), [of], "the keep is heard, the change isn't");
-    let cut: Vec<_> = desk
-        .timeline()
-        .iter()
-        .map(|clip| (clip.1, clip.2))
-        .collect();
-    assert_eq!(cut, [(1, 5), (6, 7), (8, 8)]);
-    desk.goes_on(2);
-    assert!(waiting(&desk).is_empty());
+    goes_on(&mut desk, (now - 1) * 96_000 + 9_600);
+    let new = json!([{"notes": "bass/line", "are": "1|1 D3 8 v100"}]);
+    let change = json!({"steps": new, "when": "bar 7"});
+    desk.call("Juniper", edit, change).unwrap();
+    let mut says = String::new();
+    if let Some(step) = keep {
+        let reply = desk.call("Juniper", edit, json!({"steps": [step]}));
+        says = no_ids(&reply.unwrap());
+    }
+    let waiting = desk.song.stage().waiting();
+    let waiting = waiting.iter().map(|waiting| waiting.number).collect();
+    goes_on(&mut desk, (9 - now) * 96_000 - 9_600);
+    assert!(desk.song.stage().waiting().is_empty());
+    (heard, says, waiting)
+}
+
+/// The first sample that differs, in bars from the start.
+fn differs(a: &[[f32; 2]], b: &[[f32; 2]]) -> Option<f64> {
+    let at = a.iter().zip(b).position(|(a, b)| a != b)?;
+    Some(1.0 + at as f64 / 96_000.0)
+}
+
+/// The part after the kept bar is a new clip that already has the change in it, and the song gets there before the change's own
+/// moment. So the keep waits with it, as any other cut does (#934).
+#[test]
+fn ahead_of_the_song_it_waits_with_a_change_on_the_clip_it_cuts() {
+    let (without, _, alone) = with_a_change_that_waits(2, None);
+    let step = json!({"keep": "last 1 bars", "at": "4|1"});
+    let (with, says, waiting) = with_a_change_that_waits(2, Some(step));
+    assert_eq!(differs(&with, &without), None, "{says}");
+    let [change, keep] = waiting[..] else {
+        panic!("{waiting:?}");
+    };
+    assert_eq!(alone, [change]);
+    let first =
+        format!("#{keep} waits for #{change}.\nThe kept bars aren't heard in that place yet.");
+    assert!(says.starts_with(&first), "{says}");
+    assert!(
+        says.contains("Kept 1 bar of what was heard, as bar 4 of Bass."),
+        "{says}"
+    );
+}
+
+/// The part that plays stays the clip, and the change waits for it there. So the keep needn't wait.
+#[test]
+fn behind_the_song_it_lands_at_once_in_a_clip_that_a_change_waits_on() {
+    let (without, _, alone) = with_a_change_that_waits(5, None);
+    let step = json!({"keep": "last 1 bars", "at": "2|1"});
+    let (with, says, waiting) = with_a_change_that_waits(5, Some(step));
+    assert_eq!(differs(&with, &without), None, "{says}");
+    assert_eq!(waiting, alone);
+    assert!(says.contains(" is in the song now.\nKept 1 bar"), "{says}");
 }

@@ -15,7 +15,7 @@ This takes bars of the song, the last time they were heard, and puts them in ano
 
 What was in that place before goes, and the reply names it. `undo` brings it back. If the song jumped or went round while those bars were heard, there's no one place for them, and it needs `at`.
 
-It has to be the only step in its edit, and it lands at once. It reaches back ten minutes of playing. If fewer bars were heard than you ask for, it keeps those, and says so. It writes 2,500 notes, clips and automation points at most. A keep of more is refused, and says how many bars fit.
+It has to be the only step in its edit, and `when` can't be used. It lands at once, unless it cuts a clip that a change still waits on, and the part after the cut is still to come. Then it lands with that change, and the reply says so. It reaches back ten minutes of playing. If fewer bars were heard than you ask for, it keeps those, and says so. It writes 2,500 notes, clips and automation points at most. A keep of more is refused, and says how many bars fit.
 
 So far it keeps clips with their notes and automation, and silence. Settings that were moved aren't in it yet. Solo never is.
 

@@ -1,11 +1,13 @@
 //! Change: another keep instead of one that's just been made, from the same bars that were heard.
 use super::{CantKeep, Keep, ToKeep, WhichBars};
 use crate::Stage;
-use song::{Refusal, Step, Who};
+use song::{Id, Refusal, Step, Who};
 use time::Ticks;
 
 /// So many keeps can still be changed. The window only ever offers it for the newest.
 const MOST: usize = 20;
+
+type StepsAndCuts = (Vec<Step>, Vec<(Id, Id)>);
 
 /// What becomes of the keep that another is made instead of.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,18 +87,20 @@ impl Stage {
     }
 
     /// The steps of one edit that does it, once the first keep is undone if that one goes. Those are
-    /// tried, so that undoing the first is never left without the second.
-    pub fn steps_to_keep(&mut self, keep: &Keep) -> Result<Vec<Step>, Refusal> {
+    /// tried, so that undoing the first is never left without the second. With each clip it cuts in two whose second part is a new
+    /// clip, and that part, for [`Ask::cutting`](crate::Ask::cutting).
+    pub fn steps_to_keep(&mut self, keep: &Keep) -> Result<StepsAndCuts, Refusal> {
         let make = |song: &mut song::Song| {
             let mut draft = song.draft();
             keep.put(&mut draft)?;
-            Ok(draft.steps().to_vec())
+            let (steps, outcome) = draft.done();
+            Ok((steps, outcome.cut))
         };
         self.make_steps(|song| match keep.first {
             Some(First::Goes(first)) => song.without(first, |song| {
-                let steps = make(song)?;
+                let (steps, cuts) = make(song)?;
                 song.as_if(steps.clone())?;
-                Ok(steps)
+                Ok((steps, cuts))
             })?,
             _ => make(song),
         })
