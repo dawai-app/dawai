@@ -668,8 +668,8 @@ impl OpenSong {
     ///
     /// It lands at once, unless it cuts a clip that a change waits on, or shortens one that a change has still to make: a
     /// person's then brings that change along, and an agent's waits for it. If the song is just then playing the part after the
-    /// cut, on the timeline, it needn't, but an agent's does if the song can go back to the part before it. If it's instead of another keep, that one is undone in the same go, both or neither. So
-    /// then it's refused if it would have to wait.
+    /// cut, on the timeline, it needn't, but an agent's does if the song can go back to the part before it. If it's instead of
+    /// another keep, that one is undone in the same go, both or neither. So then it's refused if it would have to wait.
     pub fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
         let ask = ask.at(When::Now);
         let keep = self.stage.would_press(press)?;
