@@ -1060,7 +1060,7 @@ impl Session {
         }
     }
 
-    /// In some sessions, now and then a person and an agent want the same track for the same moment.
+    /// In some sessions a person and an agent want the same track for the same moment.
     fn rival(&mut self, acts: &[Act], ask: &Ask) -> Option<(Act, Ask, Id)> {
         let sound = self.stage.sound();
         let track = match acts[0] {
@@ -1072,9 +1072,6 @@ impl Session {
         let clips = sound.of(Kind::Clip).map(|(clip, _)| clip);
         let clips: Vec<Id> = clips.filter(on_it).collect();
         let dice = self.rivals.as_mut()?;
-        if !dice.one_in(2) {
-            return None;
-        }
         let (act, about) = match (dice.whole(1, 3), dice.pick(clips)) {
             (1, _) => (Act::Silence { track }, track),
             (2, Some(clip)) => (Act::Launch { clip }, clip),
