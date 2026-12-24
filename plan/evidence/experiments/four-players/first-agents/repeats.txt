@@ -1,0 +1,5 @@
+bass
+function loop({n, notes}) {
+  if (n % 4 !== 0) return notes
+  return notes.map(x => ({...x, pitch: x.pitch + 12}))
+}

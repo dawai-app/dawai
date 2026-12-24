@@ -25,7 +25,7 @@
           },
           "wait": {
             "type": "number",
-            "description": "Wait up to this many seconds, 50 at most, for someone else to change something"
+            "description": "Wait up to this many seconds, 50 at most, for someone else's change or the end of your ramp"
           }
         }
       }
@@ -149,7 +149,7 @@
     },
     {
       "name": "hear",
-      "description": "Hear the song as numbers: play some bars, a row of the grid or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, why something is silent, and where tracks clash. One note also gives its pitch, and how its brightness and loudness move. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. A refused one isn't, so wait for edit's reply before you call this.",
+      "description": "Hear the song as numbers: play some bars, a row of the grid or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, why something is silent, where tracks clash, and which notes start late or make no sound. One note also gives its pitch, and how its brightness and loudness move. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. A refused one isn't, so wait for edit's reply before you call this.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -166,7 +166,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Tracks, heard together. The others still play, unheard. Leave it out for the whole mix. Without `bars` it takes a row or clips of the grid, once round: [\"Row 1\"]"
+            "description": "Tracks, heard together. Leave it out for the whole mix. Without `bars` it takes a row or clips of the grid, once round, or one sample, slice by slice: [\"Row 1\"]"
           },
           "bars": {
             "type": "string",

@@ -2,6 +2,7 @@
 //!
 //! - `outline` is the whole song in one reply, and what others changed.
 //! - `full` and `others` are one thing with everything it has.
+//! - `ramps` is for one that waits until a ramp ends.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::heard::WHILE_PLAYING;
@@ -15,6 +16,7 @@ pub(crate) mod full;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
+pub(crate) mod ramps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod values;
@@ -33,6 +35,8 @@ pub struct Room<'a> {
     /// Nothing plays, and if an agent starts it the person hears it.
     pub would_be_heard: bool,
     pub at: Ticks,
+    /// Why the song can't be saved right now, if it can't.
+    pub cant_save: Option<String>,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
     /// song is all there is.
     pub while_playing: bool,
@@ -75,12 +79,12 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     reply
 }
 
-/// The same question [`news`] answers, or the refusal that `look` would give. Nothing counts as seen.
-pub(crate) fn before_waiting(call: &mut Call) -> Result<News, Refusal> {
+/// The same question [`news`] answers, and the agent's own ramps, or the refusal that `look` would give. Nothing counts as seen.
+pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, ramps::Ramps), Refusal> {
     let found = news(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());
     read_with(call, &mut seen, false)?;
-    Ok(found)
+    Ok((found, ramps::under_way(call.dawai.stage(), call.by)))
 }
 
 pub(crate) fn news(call: &mut Call) -> News {
@@ -110,6 +114,7 @@ fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Ref
     };
     let playback = call.dawai.playback();
     let room = Room {
+        cant_save: call.dawai.cant_save(),
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
