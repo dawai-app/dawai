@@ -8,7 +8,7 @@ use link::{Saving, Someone};
 use mac::{Speakers, State};
 use song::saving::{Opened, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
-use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use std::thread::sleep;
@@ -104,6 +104,8 @@ pub struct OpenSong {
     heard: Option<Heard>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
+    /// Each agent's cues that a person's Play, Pause or jump took out, until it's told.
+    pub(crate) taken_out: HashMap<Who, Vec<u64>>,
     /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
     aloud: bool,
     /// The sound device's rate, if the engine couldn't play at it.
@@ -216,6 +218,7 @@ impl OpenSong {
             turn: 1,
             heard: None,
             seen: HashMap::new(),
+            taken_out: HashMap::new(),
             aloud: false,
             cant_play: None,
             // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
@@ -287,6 +290,71 @@ impl OpenSong {
         self.has_landed(asked.landed.as_ref());
         self.hand_over_what_landed();
         Ok(asked)
+    }
+
+    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's muted: see
+    /// [`play_aloud`](Self::play_aloud).
+    pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        let was_playing = self.stage.is_playing();
+        let before = self.stage.now().song;
+        let cant = |why: String| Refused::Stage {
+            wrong: why,
+            fix: "Ask the person to look at the Mac's sound, and then try again".into(),
+        };
+        if !was_playing && acts.iter().any(|act| matches!(act, Act::Play { .. })) {
+            self.can_play().map_err(cant)?;
+        }
+        let asked = self.stage.cue(title, &[], acts, ask)?;
+        self.has_landed(asked.landed.as_ref());
+        if let Some(turn) = asked.landed.as_ref().and_then(|landed| landed.turn) {
+            // Whatever stopped it before, it's muted if somebody else than a person starts it.
+            self.aloud &= was_playing;
+            if let Err(why) = self.follow(turn) {
+                if !was_playing {
+                    self.stage.jump(before);
+                }
+                return Err(cant(why));
+            }
+        }
+        self.hand_over_what_landed();
+        Ok(asked)
+    }
+
+    /// What plays does what a cue has just done to the song. The stage is right at that place, so a player that begins there
+    /// is in step. If there can't be one, the song stands still, or it would go on without its sound.
+    fn follow(&mut self, turn: Turn) -> Result<(), String> {
+        self.turn += 1;
+        let went = match turn.is_playing {
+            true => self.start(turn.at),
+            false => Ok(()),
+        };
+        if turn.is_playing && went.is_ok() {
+            return went;
+        }
+        self.stage.pause();
+        if let Some(heard) = &mut self.heard {
+            if let Err(why) = &went {
+                heard.refused = Some(why.clone());
+            }
+            if heard.remote.stop().is_err() {
+                self.heard = None; // it's silent without a player
+            }
+        }
+        if let Moves::Speakers(speakers) = &self.moves {
+            speakers.rest();
+        }
+        went
+    }
+
+    /// A person has pressed Play or Pause, or gone elsewhere: see [`Stage::a_person_went_first`].
+    fn a_person_went_first(&mut self) {
+        self.stage.a_person_went_first();
+        // Nobody reads the rest yet. The list of what's waiting says where everything is.
+        for news in self.stage.take_news() {
+            if news.what == Told::PersonFirst {
+                self.taken_out.entry(news.to).or_default().push(news.number);
+            }
+        }
     }
 
     /// Takes back something that's still waiting.
@@ -622,7 +690,7 @@ impl OpenSong {
         self.play_from_here(true)
     }
 
-    fn play_from_here(&mut self, aloud: bool) -> Result<(), String> {
+    fn can_play(&self) -> Result<(), String> {
         let why = match &self.moves {
             Moves::Steps => None,
             Moves::Nothing => {
@@ -635,9 +703,14 @@ impl OpenSong {
                 Some(_) => None,
             },
         };
-        if let Some(why) = why {
-            return Err(format!("it can't play: {why}"));
+        match why {
+            Some(why) => Err(format!("it can't play: {why}")),
+            None => Ok(()),
         }
+    }
+
+    fn play_from_here(&mut self, aloud: bool) -> Result<(), String> {
+        self.can_play()?;
         // Whatever stopped it before, or kept it from starting, an agent's Play after that is muted.
         self.aloud = aloud || self.aloud && self.stage.is_playing();
         if let Some(PlayedBy::Device(heard)) = self.heard.as_ref().map(|heard| &heard.by)
@@ -707,14 +780,22 @@ impl OpenSong {
         let mut piece = [[0.0; 2]; 512];
         let mut left = samples;
         while left > 0 {
-            let much = left.min(piece.len());
+            let mut much = left.min(piece.len());
+            let mut turn = None;
             if self.stage.is_playing() {
-                self.played += much as i64;
+                let to = self.played + much as i64;
                 // Before it's played, so that a new plan can be handed over in time.
-                for new in self.stage.play_to(self.played) {
+                while let Some(new) = self.stage.play_to_next(to) {
                     self.has_landed(Some(&new));
+                    turn = new.turn;
                     landed.push(new);
+                    if turn.is_some() {
+                        // What plays now goes on right up to there.
+                        much = (self.stage.now().sample - self.played) as usize;
+                        break;
+                    }
                 }
+                self.played += much as i64;
                 self.hand_over();
             }
             // Without a player it stays silent.
@@ -725,7 +806,12 @@ impl OpenSong {
                 heard.follow();
             }
             // Only now, because the stage is at the end of this piece.
-            self.start_over();
+            if let Some(turn) = turn {
+                // If it can't be played the song stands still, and `how_are_you` says why.
+                let _ = self.follow(turn);
+            } else {
+                self.start_over();
+            }
             take(&piece[..much]);
             left -= much;
         }
@@ -749,16 +835,26 @@ impl OpenSong {
         let Some(heard) = &self.heard else {
             return false;
         };
+        let mut to = self.played;
         if let PlayedBy::Device(device) = &heard.by {
             let samples = i128::from(device.samples()) * i128::from(RATE) / i128::from(heard.rate);
             // It never goes back: the stage's clock can't.
-            self.played = self.played.max(heard.since + samples as i64);
+            to = to.max(heard.since + samples as i64);
         }
         let mut news = false;
-        for landed in self.stage.play_to(self.played) {
+        while let Some(landed) = self.stage.play_to_next(to) {
             self.has_landed(Some(&landed));
             news = true;
+            if let Some(turn) = landed.turn {
+                // The sound is a little past that already. The stage isn't, so the next player begins with all of what comes.
+                to = self.stage.now().sample;
+                self.played = to;
+                // If it can't be played the song stands still, and `how_are_you` says why.
+                let _ = self.follow(turn);
+                break;
+            }
         }
+        self.played = to;
         news |= self.hand_over_what_landed();
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
             return news;
@@ -1007,15 +1103,21 @@ impl link::Dawai for OpenSong {
 
     /// Only a person's window says this, so it's heard.
     fn play(&mut self) -> Result<(), String> {
-        self.play_aloud()
+        self.play_aloud()?;
+        self.a_person_went_first();
+        Ok(())
     }
 
     fn pause(&mut self) -> Result<(), String> {
-        self.pause()
+        self.pause()?;
+        self.a_person_went_first();
+        Ok(())
     }
 
     fn jump(&mut self, to: Ticks) -> Result<(), String> {
-        self.jump(to)
+        self.jump(to)?;
+        self.a_person_went_first();
+        Ok(())
     }
 
     fn playback(&self) -> link::Playback {

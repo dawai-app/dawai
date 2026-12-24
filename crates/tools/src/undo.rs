@@ -103,7 +103,7 @@ fn already_undone(call: &Call, number: u64, undo: &Change) -> Refusal {
 }
 
 /// The song's reason, from what's behind it.
-fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
+pub(crate) fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
     let song = call.dawai.stage().song();
     if refusal.why == Why::AlreadyUndone
         && let Some(undo) = song.undone_by(number).and_then(|by| song.change(by))
@@ -146,7 +146,7 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
 }
 
 /// What a refusal lists counts as seen: the agent now knows who changed what. Nothing else does.
-fn has_shown(call: &mut Call, refusal: &song::Refusal) {
+pub(crate) fn has_shown(call: &mut Call, refusal: &song::Refusal) {
     // One that hasn't looked since dawai was started has to do that before it can edit anyway.
     let Some(mut seen) = call.dawai.take_seen(call.by) else {
         return;
@@ -180,6 +180,6 @@ fn because(call: &Call, song: &Song, cause: &Cause) -> String {
     }
 }
 
-fn whose(call: &Call, who: &Who) -> String {
+pub(crate) fn whose(call: &Call, who: &Who) -> String {
     format!("{}'s", call.name_of(who))
 }

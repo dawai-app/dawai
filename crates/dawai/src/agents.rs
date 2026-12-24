@@ -1,8 +1,8 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
-use song::{Id, Records, Song, Step, Who};
-use stage::{Ask, Asked, Refused, Stage};
+use song::{By, Id, Records, Song, Step, Who};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{Agents, Door, Key, Listens, Playback, Seen, Someone, Sound, ToHear, Within};
@@ -131,6 +131,22 @@ impl tools::Dawai for OpenSong {
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
+    }
+
+    fn is_heard(&self) -> bool {
+        self.sounding().is_heard
+    }
+
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.cue(title, acts, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        self.cancel(number, by)
+    }
+
+    fn taken_out(&mut self, who: &Who) -> Vec<u64> {
+        self.taken_out.remove(who).unwrap_or_default()
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {

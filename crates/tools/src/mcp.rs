@@ -243,7 +243,10 @@ impl Desk {
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.fields).map(|said| Box::new(|| Ok(said)) as Later),
         })??;
-        Ok(begins + &waited + &answer()?)
+        let answer = answer()?;
+        // Only with an answer. After a refusal it's still to be told.
+        let first = self.calls(&asker, is_new, &Map::new(), crate::cue::taken_out)?;
+        Ok(begins + &waited + &first + &answer)
     }
 
     /// Waits until someone else has changed something, for so many seconds at most, and says how that went. What an agent
