@@ -131,14 +131,13 @@ pub fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Re
         Kind::Track if is_whole => return Ok(id),
         Kind::Clip if is_whole => "a clip",
         Kind::Row if is_whole => "a row",
-        Kind::Node if word == "back" && !is_whole => {
-            return Err(Refusal::new(
-                format!("{name} is a setting, and only tracks can be given back so far"),
-                "To change it, use `edit`",
-            ));
-        }
         _ => {
-            let wrong = format!("`{word}` takes a track or true");
+            let takes = if word == "back" {
+                "a track, a setting"
+            } else {
+                "a track"
+            };
+            let wrong = format!("`{word}` takes {takes} or true");
             return Err(Refusal::new(wrong, format!("Use {}", such(None))));
         }
     };
@@ -248,8 +247,9 @@ impl Before {
         }
     }
 
-    pub fn changes_nothing(&self, acts: &[Act]) -> bool {
-        self.unchanged == acts.len()
+    /// How many of its acts change nothing.
+    pub fn unchanged(&self) -> usize {
+        self.unchanged
     }
 
     /// `Bass is stopped already`, for each of them. `is` and `plays` are for how things are now, and `was` and `played` for how

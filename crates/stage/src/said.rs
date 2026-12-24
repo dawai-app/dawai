@@ -66,6 +66,11 @@ pub enum Act {
     Silence { track: Id },
     /// This track follows the timeline again, or every track if none is named.
     Back { track: Option<Id> },
+    /// This setting is the song's again: its curves move it, or else it's what's stored.
+    GiveBack { node: Id, setting: String },
+    /// The same for every setting that has a curve and isn't moved by it now, on this track or in the whole song. While a hand
+    /// is on one, it's left out.
+    AutomationOn { track: Option<Id> },
 }
 
 /// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
@@ -89,6 +94,8 @@ pub struct Landed {
     pub turn: Option<Turn>,
     /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
     pub afresh: Vec<Id>,
+    /// The settings that something had taken, and that are the song's again from here on.
+    pub given_back: Vec<(Id, String)>,
 }
 
 /// What became of something that was asked for.
@@ -157,6 +164,8 @@ pub enum Told {
     PersonFirst,
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
+    /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
+    KnobTaken { node: Id, setting: String, by: Who },
 }
 
 /// What a cancelled edit or cue left behind.

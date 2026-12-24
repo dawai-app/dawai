@@ -3,7 +3,7 @@ use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
 use crate::stage::{Cue, Item};
 use crate::{Act, Ask, Asked, Cancelled, OnTrack, Refused, Stage, Told, When};
-use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step};
+use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
 use time::Ticks;
 
@@ -38,7 +38,7 @@ impl Stage {
     /// While playback is paused only a launch waits, unless it's asked for `now` or the same cue plays the song.
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         for act in &acts {
-            self.can_be(act)?;
+            self.can_be(act, &ask.by.who)?;
         }
         let tracks = self.tracks_of(&acts);
         // A loop's end is that of what these tracks play until then.
@@ -52,6 +52,7 @@ impl Stage {
             true => Some(self.now().running),
             false => self.work_out(asked, &clips)?,
         };
+        let spares = self.hands_of_others(&ask.by.who);
         let come = self.is_playing() && moment.is_some_and(|at| at <= self.now().running);
         let item = Item {
             who: ask.by.who,
@@ -60,6 +61,7 @@ impl Stage {
             cue: Some(Cue {
                 title: title.into(),
                 acts,
+                spares,
             }),
             tracks,
             clips,
@@ -74,7 +76,7 @@ impl Stage {
     }
 
     /// Whether it's about something that's in the song.
-    fn can_be(&self, act: &Act) -> Result<(), Refused> {
+    fn can_be(&self, act: &Act, who: &Who) -> Result<(), Refused> {
         let is_there = |id: &Id, kind| id.kind() == kind && self.song.records().get(*id).is_some();
         let (can, wrong, fix) = match act {
             Act::Play { from } => (
@@ -87,12 +89,24 @@ impl Stage {
                 "That clip isn't in the song",
                 "Name one that is",
             ),
-            Act::Silence { track } | Act::Back { track: Some(track) } => (
+            Act::GiveBack { node, setting } => {
+                let hand = self.hand_on(*node, setting);
+                (
+                    is_there(node, Kind::Node) && hand.is_none_or(|hand| hand == who),
+                    "That setting isn't there, or a hand is on it",
+                    "Name one that nobody is moving",
+                )
+            }
+            Act::Silence { track }
+            | Act::Back { track: Some(track) }
+            | Act::AutomationOn { track: Some(track) } => (
                 is_there(track, Kind::Track),
                 "That track isn't in the song",
                 "Name one that is",
             ),
-            Act::Stop | Act::Back { track: None } => return Ok(()),
+            Act::Stop | Act::Back { track: None } | Act::AutomationOn { track: None } => {
+                return Ok(());
+            }
         };
         can.then_some(()).ok_or_else(|| Refused::stage(wrong, fix))
     }
@@ -103,6 +117,11 @@ impl Stage {
         for act in acts {
             match act {
                 Act::Play { .. } | Act::Stop => {}
+                Act::GiveBack { node, .. } => tracks.extend(self.song.records().track_of(*node)),
+                Act::AutomationOn { track } => {
+                    let settings = self.with_automation_off(*track).into_iter();
+                    tracks.extend(settings.filter_map(|(node, _)| self.sound().track_of(node)));
+                }
                 Act::Launch { clip } => tracks.extend(clip_owner(self.song.records(), *clip)),
                 Act::Silence { track } | Act::Back { track: Some(track) } => {
                     tracks.insert(*track);

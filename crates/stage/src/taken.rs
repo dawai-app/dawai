@@ -4,9 +4,9 @@
 //! Each has one line here, of whoever took it last. While it's here its curves are off, and giving it back is taking the line
 //! out: there's nothing else to keep. What follows from other things is worked out each time it's asked, because it can change
 //! by itself: whether a ramp has arrived, whether a turn was undone, and what the setting would go back to.
-use crate::Stage;
+use crate::{Act, Stage, Told};
 use song::{Hold, Id, Kind, Records, Setting, Value, Who};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::IsSet;
 
@@ -170,6 +170,9 @@ impl Stage {
         let Some(unit) = setting.map(|setting| setting.unit) else {
             return false;
         };
+        if matches!(by, Taker::Hand { .. }) {
+            self.a_hand_took(node, id, who);
+        }
         let line = Line {
             by,
             who: who.clone(),
@@ -178,5 +181,82 @@ impl Stage {
         };
         self.taken.0.insert((node, id.to_string()), line);
         true
+    }
+
+    /// Nothing that waits does anything to this setting any more, or it would be pulled away from whoever took it later.
+    pub(crate) fn a_hand_took(&mut self, node: Id, id: &str, who: &Who) {
+        let is_it = |act: &Act| matches!(act, Act::GiveBack { node: of, setting } if *of == node && setting == id);
+        let mut told = vec![];
+        self.queue.retain(|number, item| {
+            let Some(cue) = &mut item.cue else {
+                return true;
+            };
+            cue.spares.insert((node, id.to_string()));
+            let before = cue.acts.len();
+            cue.acts.retain(|act| !is_it(act));
+            if cue.acts.len() < before && item.who != *who {
+                told.push((item.who.clone(), *number));
+            }
+            !cue.acts.is_empty()
+        });
+        for (asked, number) in told {
+            let (setting, by) = (id.to_string(), who.clone());
+            self.tell(&asked, number, Told::KnobTaken { node, setting, by });
+        }
+    }
+
+    /// Whose hand is on this knob right now.
+    pub fn hand_on(&self, node: Id, setting: &str) -> Option<&Who> {
+        let line = self.taken.0.get(&(node, setting.to_string()))?;
+        matches!(line.by, Taker::Hand { on: Some(_), .. }).then_some(&line.who)
+    }
+
+    /// The knobs that someone else than this one is holding.
+    pub(crate) fn hands_of_others(&self, who: &Who) -> BTreeSet<(Id, String)> {
+        let all = self.taken.0.iter();
+        let held = all.filter(|(_, line)| {
+            matches!(line.by, Taker::Hand { on: Some(_), .. }) && line.who != *who
+        });
+        held.map(|(setting, _)| setting.clone()).collect()
+    }
+
+    /// Every setting that has a curve and was taken from it, on this track or in the whole song.
+    pub fn with_automation_off(&self, track: Option<Id>) -> Vec<(Id, String)> {
+        let sound = self.sound();
+        let here = |node: Id| track.is_none() || sound.track_of(node) == track;
+        let all = self.taken.0.keys();
+        let off = all.filter(|(node, setting)| here(*node) && has_curve(sound, *node, setting));
+        off.cloned().collect()
+    }
+
+    /// The settings a clip has a curve for.
+    pub fn moved_by(&self, clip: Id) -> Vec<(Id, String)> {
+        let sound = self.sound();
+        let curves = sound.naming_of(clip, Kind::Curve).filter(|curve| {
+            let mut points = sound.naming_of(*curve, Kind::Point);
+            points.next().is_some()
+        });
+        let of = curves.filter_map(|curve| {
+            let curve = sound.get(curve)?;
+            let node = curve.get("node")?.id()?;
+            Some((node, curve.get("setting")?.text()?.to_string()))
+        });
+        of.collect()
+    }
+
+    /// Takes these out of the list, also one that sets nothing just now, or it would come back with a Redo. Leaves out those
+    /// it's told to, and what someone else is holding. Gives the ones that were in it.
+    pub(crate) fn gives_back(
+        &mut self,
+        settings: Vec<(Id, String)>,
+        who: &Who,
+        spares: &BTreeSet<(Id, String)>,
+    ) -> Vec<(Id, String)> {
+        let held = self.hands_of_others(who);
+        let mut settings = settings;
+        settings.retain(|one| {
+            !spares.contains(one) && !held.contains(one) && self.taken.0.remove(one).is_some()
+        });
+        settings
     }
 }

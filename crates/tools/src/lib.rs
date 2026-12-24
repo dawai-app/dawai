@@ -63,6 +63,16 @@ use stage::Stage;
 use std::sync::Arc;
 use time::Ticks;
 
+/// A cue leaves this setting alone, because someone has taken hold of it since the cue was asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KnobTaken {
+    /// The cue's.
+    pub number: u64,
+    pub node: Id,
+    pub setting: String,
+    pub by: Who,
+}
+
 /// What the tools need of the program. Whoever has the song does it.
 pub trait Dawai {
     fn stage(&self) -> &Stage;
@@ -113,6 +123,11 @@ pub trait Dawai {
     }
     /// The cues of this agent's that a person's Play, Pause or jump has taken out, and that it hasn't been told of yet.
     fn taken_out(&mut self, _who: &Who) -> Vec<u64> {
+        vec![]
+    }
+    /// The settings that cues of this agent's were going to do something to and that someone took hold of first, those it hasn't
+    /// been told of yet.
+    fn knobs_taken(&mut self, _who: &Who) -> Vec<KnobTaken> {
         vec![]
     }
     /// Whether a recording's sound is there, so that it can be heard.

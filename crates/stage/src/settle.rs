@@ -17,6 +17,8 @@ struct Did {
     turned: bool,
     /// The tracks that play something else.
     afresh: BTreeSet<Id>,
+    /// The settings that are the song's again.
+    given_back: BTreeSet<(Id, String)>,
 }
 
 impl Stage {
@@ -92,7 +94,8 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
-        let nothing = landed.is_empty() && cues.is_empty() && did.afresh.is_empty();
+        let performed = !did.afresh.is_empty() || !did.given_back.is_empty();
+        let nothing = landed.is_empty() && cues.is_empty() && !performed;
         let landed = (!nothing).then(|| Landed {
             at,
             edits: landed,
@@ -100,6 +103,7 @@ impl Stage {
             facts,
             turn,
             afresh: did.afresh.into_iter().collect(),
+            given_back: did.given_back.into_iter().collect(),
         });
         (landed, done)
     }
@@ -134,6 +138,8 @@ impl Stage {
             return true;
         };
         let acts = item.cue.as_mut().map(|cue| std::mem::take(&mut cue.acts));
+        let spares = item.cue.as_ref().map(|cue| cue.spares.clone());
+        let spares = spares.unwrap_or_default();
         let (mut later, mut lacks) = (vec![], Lacks::default());
         for act in acts.into_iter().flatten() {
             let maker = match act {
@@ -144,7 +150,7 @@ impl Stage {
                 lacks.files.extend(self.landing.lacks(maker).files);
                 lacks.changes.push(maker);
                 later.push(act);
-            } else if !self.does(&act, &item.who, did)
+            } else if !self.does(&act, &item.who, &spares, did)
                 && let Act::Launch { clip } = act
             {
                 self.tell(&item.who, number, Told::ClipIsGone { clip });
@@ -169,7 +175,13 @@ impl Stage {
     }
 
     /// Does one thing of a cue. Says whether that changed anything.
-    fn does(&mut self, act: &Act, who: &Who, did: &mut Did) -> bool {
+    fn does(
+        &mut self,
+        act: &Act,
+        who: &Who,
+        spares: &BTreeSet<(Id, String)>,
+        did: &mut Did,
+    ) -> bool {
         let was_playing = self.is_playing();
         let turned = match act {
             Act::Play { from } => {
@@ -188,7 +200,23 @@ impl Stage {
             Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. } => {
                 let tracks = self.puts_on(act, who);
                 did.afresh.extend(&tracks);
+                if let Act::Launch { clip } = act {
+                    let own = self.moved_by(*clip);
+                    did.given_back.extend(self.gives_back(own, who, spares));
+                }
                 return !tracks.is_empty();
+            }
+            Act::GiveBack { node, setting } => {
+                let one = vec![(*node, setting.clone())];
+                let given_back = self.gives_back(one, who, spares);
+                did.given_back.extend(given_back.iter().cloned());
+                return !given_back.is_empty();
+            }
+            Act::AutomationOn { track } => {
+                let off = self.with_automation_off(*track);
+                let given_back = self.gives_back(off, who, spares);
+                did.given_back.extend(given_back.iter().cloned());
+                return !given_back.is_empty();
             }
         };
         did.turned |= turned;

@@ -157,6 +157,10 @@ impl tools::Dawai for OpenSong {
         self.taken_out.remove(who).unwrap_or_default()
     }
 
+    fn knobs_taken(&mut self, who: &Who) -> Vec<tools::KnobTaken> {
+        self.knobs_taken.remove(who).unwrap_or_default()
+    }
+
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
         self.make_steps(make)
     }
