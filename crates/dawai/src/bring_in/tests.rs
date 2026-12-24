@@ -8,9 +8,11 @@ use serde_json::{Value as Json, json};
 use song::saving;
 use song::{Kind as Sort, Records, Who};
 use sound_files::float_wav;
+use std::cell::Cell;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 use time::Ticks;
 use tools::{Call, edit, look, undo};
@@ -44,9 +46,7 @@ impl Desk {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("bring-in-{}-{next}", std::process::id());
-        let tmp = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        fs::create_dir_all(&tmp).unwrap();
-        let home = fs::canonicalize(tmp).unwrap().join(name);
+        let home = fs::canonicalize(std::env::temp_dir()).unwrap().join(name);
         let _ = fs::remove_dir_all(&home); // from a test that was stopped
         fs::create_dir_all(home.join("Loops")).unwrap();
         saving::make(&home.join("Song"), translator::nodes()).unwrap();
@@ -309,7 +309,7 @@ fn one_thats_stopped_leaves_nothing_wherever_it_was() {
     for most in [all - 1, u32::MAX] {
         drop(stops_after(most));
         // Until everything that was let go of is done with.
-        let (tell, told) = std::sync::mpsc::channel();
+        let (tell, told) = channel();
         desk.song()
             .works()
             .unwrap()
@@ -319,6 +319,41 @@ fn one_thats_stopped_leaves_nothing_wherever_it_was() {
         assert_eq!(desk.memory.used(), 0);
     }
     assert!(fs::read(&file).unwrap() == theirs);
+}
+
+/// While a file is copied nobody else may put one in or take one out, and the song goes on all the same.
+#[test]
+fn a_slow_copy_doesnt_hold_up_the_song() {
+    let mut desk = Desk::new();
+    let short = desk.wav("short.wav", &hits()[..24_000]);
+    let slow = desk.wav("slow.wav", &hits());
+    let fresh = desk.song().fresh().unwrap();
+    let let_go = bring_in(File::open(short).unwrap(), "short.wav", &fresh, &|| true).unwrap();
+    let ((go, waits), (tell, copies)) = (channel(), channel());
+    let copying = std::thread::spawn(move || {
+        // It's first asked when the copy begins.
+        let is_first = Cell::new(true);
+        let is_wanted = || {
+            if is_first.replace(false) {
+                tell.send(()).unwrap();
+                let _ = waits.recv_timeout(Duration::from_secs(5)); // not for ever if this fails
+            }
+            true
+        };
+        drop(bring_in(File::open(slow).unwrap(), "slow.wav", &fresh, &is_wanted).unwrap());
+    });
+    copies.recv_timeout(Duration::from_secs(20)).unwrap();
+    let start = Instant::now();
+    drop(let_go);
+    desk.does(json!([{"set": {"song.tempo": 90}}]));
+    desk.song().fresh().unwrap();
+    assert!(
+        start.elapsed() < Duration::from_secs(3),
+        "it was waited for"
+    );
+    go.send(()).unwrap();
+    copying.join().unwrap();
+    desk.is_left(&[], 0);
 }
 
 /// All of a file goes into the song's folder, also what isn't sound.
