@@ -5,8 +5,8 @@ import { useKept, useOpened, type Kept } from "../kept.ts";
 import { whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
-/** A box that's gone by then is ignored. `panel`: everything it has. */
-export interface AtBox { box?: string; panel?: boolean }
+/** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. */
+export interface AtBox { box?: string; panel?: boolean; keys?: boolean }
 export const openSound = (open: Open, track: string, at: AtBox = {}) => open({ tab: "sound", track, at });
 /** The box that's chosen on a track, if any, and whether its panel shows. */
 export const useBox = (kept: Kept) => useKept<AtBox>(kept, "box", NONE);
@@ -16,11 +16,11 @@ export default tab({ order: 20, row: { order: 40 }, name: () => "Sound", Show: S
 
 function Sound(p: TabPart) {
   const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
-  const shows = useRef(0); // how often a box was chosen from outside, such as in Sound
-  useOpened<AtBox>(p, (at) => { shows.current++; moves.current = !!at.panel; choose(at); });
+  const takes = useRef(false), shows = useRef(0); // how often a box was chosen from outside, such as in Sound
+  useOpened<AtBox>(p, ({ keys, ...at }) => { shows.current++; moves.current = !!at.panel; takes.current = !!keys; choose(at); });
   const node = panel ? track.nodes.find((n) => n.id === box) : undefined;
   if (node) return <BoxPanel track={track} node={node} act={act} take={moves.current} onClose={() => { moves.current = true; choose({ box }); }} />;
-  return <Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} onBox={(box, panel) => { moves.current = !!panel; choose({ box, panel }); }} />;
+  return <Patch song={song} track={track} act={act} box={box} back={moves.current} shows={shows.current} take={takes} onBox={(box, panel) => { moves.current = !!panel; choose({ box, panel }); }} />;
 }
 
 /** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
@@ -40,7 +40,7 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
 /** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
-function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; onBox: (box: string, panel?: boolean) => void }) {
+function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; take: { current: boolean }; onBox: (box: string, panel?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number }[]>([]);
   const trigger = song.tracks.find((t) => t.id === track.trigger), listener = track.listens ?? track.nodes.length - 1;
   // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
@@ -73,6 +73,8 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
   useLayoutEffect(() => {
     const at = shows ? track.nodes.findIndex((n) => n.id === chosen) : -1;
     if (at < 0) return;
+    if (take.current) box.current!.querySelector<HTMLElement>('[data-part="chain"] [aria-pressed=true]')?.focus({ preventScroll: true });
+    take.current = false;
     // Sideways, and no further than it takes. A Notes box with all that's in it, from its left when that's too wide.
     const chain = box.current!.querySelectorAll('[data-part="chain"]'), last = track.nodes.findLastIndex((n) => n.id === chosen || n.inside === chosen);
     const lane = box.current!.parentElement!, all = lane.getBoundingClientRect(), room = 20;

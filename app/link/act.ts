@@ -9,6 +9,7 @@ import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
 import { byOrder, nameOf, side } from "./shown.ts";
+import { noteActs } from "./notes.ts";
 import { trackActs } from "./tracks.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
 
@@ -218,6 +219,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
+    ...noteActs({ dawai, change, tell, say, notice }),
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
