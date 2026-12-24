@@ -68,6 +68,14 @@ fn number(line: &str, word: &str) -> f64 {
     first.parse().unwrap_or_else(|_| panic!("{line}"))
 }
 
+/// Without how it moves, which is only told of one track by itself, and never of the mix.
+#[track_caller]
+fn but_for_moves(line: &str) -> String {
+    let (before, after) = line.split_once(", moves ").expect("it says how it moves");
+    let (_, after) = after.split_once(" dB").unwrap();
+    format!("{before}{after}")
+}
+
 #[test]
 fn turning_a_track_down_is_heard_by_as_much() {
     let mut desk = Desk::new();
@@ -110,7 +118,7 @@ fn a_track_by_itself_is_all_there_is_together() {
         numbers(line(&said, "Bass"))
     );
     let all = desk.hears(json!({"bars": "1"}));
-    assert_eq!(line(&all, "Bass"), line(&said, "Bass"));
+    assert_eq!(line(&all, "Bass"), but_for_moves(line(&said, "Bass")));
     assert_ne!(line(&all, "Together"), line(&said, "Together"));
 }
 
@@ -199,7 +207,7 @@ fn one_note_through_a_track_is_heard_as_its_played() {
     // Alone it's the same after the limiter as before it.
     let numbers = |line: &str| line.split_once(": loudness ").unwrap().1.to_string();
     assert_eq!(
-        numbers(line(&loud, "Bass")),
+        numbers(&but_for_moves(line(&loud, "Bass"))),
         numbers(line(&loud, "Together"))
     );
     let soft = desk.hears(note(40));
@@ -281,7 +289,7 @@ fn a_track_by_itself_says_how_it_moves_while_a_note_is_held() {
         {"add": "track", "name": "Hum"},
         {"add": "node", "is": "notes", "to": "hum", "name": "Voice", "inside": [
             {"is": "tone", "name": "Sine"},
-            {"is": "free_lfo", "name": "Wobble", "set": {"speed": "2 Hz"}}]},
+            {"is": "free_lfo", "name": "Wobble", "set": {"speed": "3 Hz"}}]},
         {"connect": "hum/wobble", "to": "hum/sine.level", "by": "+6 dB"},
         {"add": "clip", "to": "hum", "name": "Long", "at": "2|1", "loop": "2 bars", "for": "2 bars",
          "notes": "1|1 A4 4\n2|1 E4 4"}]});
@@ -298,7 +306,9 @@ fn a_track_by_itself_says_how_it_moves_while_a_note_is_held() {
         let said = desk.hears(asked.clone());
         let (by, moves) = moves(&said);
         assert!(by > 4.0, "{said}");
-        assert!(moves.contains(" dB (the most about every 0.5 s)"), "{said}");
+        let often = number(&moves, "(the most about ");
+        assert!((often - 3.0).abs() <= 0.2, "{said}");
+        assert!(moves.contains(" times a second)"), "{said}");
         assert!(said.contains("Moves is how many dB each"), "{said}");
     }
     // Among others, and with nothing held for long enough, it says how to see it.
@@ -310,7 +320,7 @@ fn a_track_by_itself_says_how_it_moves_while_a_note_is_held() {
     assert!(!short.contains(", moves "), "{short}");
     assert!(short.contains("measure one long `note`, such as \"C2 16\""));
     // The same line shows that the movement is gone.
-    desk.sets("hum/wobble", json!({"speed": "2 Hz", "on": "off"}));
+    desk.sets("hum/wobble.on", json!("off"));
     let still = desk.hears(bars);
     assert!(moves(&still).0 < 0.5, "{still}");
 }
