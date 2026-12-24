@@ -51,11 +51,12 @@ impl Stage {
     }
 
     fn is_doing(&mut self, by: Option<By>, what: What) {
-        let before = self.log.known.course;
+        let (before, running) = (self.log.known.course, self.now().running);
         self.log.pressed.get_or_insert(Pressed {
             by,
             what,
             before,
+            running,
             number: None,
         });
     }
@@ -66,8 +67,10 @@ impl Stage {
         let Some(pressed) = self.log.pressed.take() else {
             return;
         };
-        // It couldn't be done, and the song is back where it was.
-        let is_back = (self.log.known.course).is_like(&pressed.before, self.now().running);
+        // It couldn't be done, and the song is back where it was. If the running clock went back too, the entry stays: what
+        // landed after that place stays landed.
+        let now = self.now().running;
+        let is_back = now >= pressed.running && self.log.known.course.is_like(&pressed.before, now);
         let only_the_course = |noted: &Noted| {
             let mut did = noted.did.iter();
             noted.took_out.is_empty() && did.all(|did| matches!(did, Did::Course { .. }))

@@ -154,8 +154,9 @@ struct Known {
 struct Pressed {
     by: Option<By>,
     what: What,
-    /// The course before it, and its number once it's in the row.
+    /// The course and the running tick before it, and its number once it's in the row.
     before: Moves,
+    running: Ticks,
     number: Option<u64>,
 }
 

@@ -308,6 +308,16 @@ fn a_press_is_one_entry_and_none_if_it_changes_nothing() {
         panic!("{noted:?}");
     };
     assert_eq!((was.is_playing, now.is_playing), (true, false));
+
+    // The song and the running clock went back together, so it's as if nothing had moved. But something can have landed there.
+    presses(&mut stage, Press::Play, Stage::play);
+    stage.play_to(2 * SAMPLES);
+    let (before, now) = (count(&stage), stage.now());
+    presses(&mut stage, Press::Jump, |stage| {
+        let (tick, running) = (Ticks(now.song.0 - 10), Ticks(now.running.0 - 10));
+        stage.was_heard_to(Next { tick, running });
+    });
+    assert_eq!(count(&stage), before + 1);
 }
 
 #[test]
