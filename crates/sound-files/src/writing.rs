@@ -128,7 +128,7 @@ impl NewWav {
                 Format::Int16 => {
                     self.over += u64::from(frame.iter().any(|x| x.abs() > 1.0));
                     for (side, x) in frame.iter().enumerate() {
-                        let x = (f64::from(*x) * 32_768.0 + dither(at, side)).round();
+                        let x = (f64::from(*x) * 32_768.0 + dither(at, 0)).round();
                         // Held after the noise is added, so a loud sound never wraps round. No number becomes 0.
                         let x = x.clamp(-32_768.0, 32_767.0);
                         wav.write_sample(x as i32).map_err(plain)?;
