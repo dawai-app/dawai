@@ -205,7 +205,6 @@ struct Heard {
     /// The bars and tempos that are heard, and the clips that play, from where to where.
     time: TimeMap,
     clips: Vec<(Id, Ticks, Ticks)>,
-    off: Vec<Off>,
     /// The stage's running ticks from which something is missing here that has landed: the first and the last.
     missing: Option<(Ticks, Ticks)>,
     /// The tracks that play something else by what's missing. They're kept until the player gets a plan with that in it.
@@ -302,7 +301,7 @@ pub struct Health {
     pub saving: Saving,
     /// What was wrong with the song when it was opened, and what's wrong with its disk now although everything is saved.
     pub notes: Vec<String>,
-    /// Nodes that are switched off since it last started playing, because they went wrong.
+    /// The nodes that went wrong while they played, and are still switched off because of it.
     pub off: Vec<Off>,
     /// How far it is with the recording of each sample.
     pub recordings: Vec<(Id, recordings::State)>,
@@ -1543,7 +1542,6 @@ impl OpenSong {
             early,
             time,
             clips,
-            off: vec![],
             missing: None,
             afresh: BTreeSet::new(),
             went: false,
@@ -1768,8 +1766,14 @@ impl OpenSong {
         self.stage.waiting().is_empty()
     }
 
+    /// The nodes that went wrong while they played, and are still switched off because of it.
+    pub(crate) fn off(&mut self) -> Vec<Off> {
+        let heard = self.heard.as_mut();
+        heard.map_or(vec![], Heard::off)
+    }
+
     pub fn how_are_you(&mut self) -> Health {
-        let off = self.heard.as_mut().map(|heard| heard.off().to_vec());
+        let off = self.off();
         let speakers = match &self.moves {
             Moves::Speakers(speakers) => Some(speakers),
             _ => None,
@@ -1785,7 +1789,7 @@ impl OpenSong {
                 let warning = self.saver.as_ref().and_then(|s| s.state().warning);
                 self.notes.iter().cloned().chain(warning).collect()
             },
-            off: off.unwrap_or_default(),
+            off,
             recordings: self.recordings(),
             refused: self.heard.as_ref().and_then(|heard| heard.refused.clone()),
             device: speakers.and_then(Speakers::state),
@@ -1859,11 +1863,9 @@ impl Heard {
         Ok(())
     }
 
-    /// The nodes that were switched off since it was made.
-    fn off(&mut self) -> &[Off] {
-        let new = std::iter::from_fn(|| self.remote.failed());
-        self.off.extend(new.map(Off::from));
-        &self.off
+    /// The nodes that failed and are still off. One that begins anew in a plan is no longer in it once that's handed over.
+    fn off(&mut self) -> Vec<Off> {
+        self.remote.off().into_iter().map(Off::from).collect()
     }
 
     /// The first of its samples that a plan made now can be there for, if this many are asked for at once at most.

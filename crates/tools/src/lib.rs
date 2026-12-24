@@ -69,6 +69,10 @@ pub trait Dawai {
     fn playback(&self) -> Playback;
     /// Who works on the song, now or before.
     fn people(&self) -> Vec<Someone>;
+    /// The nodes that failed while they played, and are still switched off because of it.
+    fn failed(&mut self) -> Vec<Failed> {
+        vec![]
+    }
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
 
@@ -199,6 +203,32 @@ fn cant(what: &str) -> stage::Refused {
     stage::Refused::Stage {
         wrong: format!("This dawai can't {what}"),
         fix: "Ask the person to open the song in dawai's window".into(),
+    }
+}
+
+/// A node that failed while it played, and was switched off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Failed {
+    /// Its track, if dawai had added the node by itself.
+    pub node: Id,
+    pub why: WhyFailed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhyFailed {
+    /// It gave something that isn't sound, or is far too loud for it.
+    NotSound,
+    /// Its code stopped with a mistake.
+    Stopped,
+}
+
+impl WhyFailed {
+    /// As agents read it.
+    fn says(self) -> &'static str {
+        match self {
+            WhyFailed::NotSound => "what came out of it wasn't sound, or was far too loud",
+            WhyFailed::Stopped => "its code stopped with a mistake",
+        }
     }
 }
 

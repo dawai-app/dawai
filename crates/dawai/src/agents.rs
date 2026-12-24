@@ -3,15 +3,16 @@ use crate::folder::Folder;
 use crate::recordings::State;
 use crate::shelf::Ready;
 use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
+use engine::Why;
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
-    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
-    Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Key, Listens, NotHere,
+    Other, OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound,
+    ToHear, WhyFailed, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -139,6 +140,17 @@ impl tools::Dawai for OpenSong {
 
     fn called(&mut self, who: &Who) {
         self.called(who);
+    }
+
+    fn failed(&mut self) -> Vec<Failed> {
+        let each = self.off().into_iter().map(|off| Failed {
+            node: off.node,
+            why: match off.why {
+                Why::NotSound => WhyFailed::NotSound,
+                Why::Stopped => WhyFailed::Stopped,
+            },
+        });
+        each.collect()
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

@@ -24,6 +24,8 @@ const FOR_CHANGES: usize = 3_000;
 const ONE_CHANGE: usize = 500;
 /// The most things that are waiting it lists.
 const MOST_WAITING: usize = 10;
+/// The most nodes that failed it names.
+const MOST_FAILED: usize = 5;
 /// The most characters for them.
 const FOR_WAITING: usize = 1_500;
 /// The most for everything before the tracks. Macros and what else is around them get what's left of it.
@@ -231,6 +233,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    lines.extend(failed(reading));
     lines.extend(looping(room, reading));
     // An agent that reads only the top would take the timeline for what's heard.
     let away = away(room.stage);
@@ -268,6 +271,25 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         lines.push(format!("Agents here: {}", here.join(", ")));
     }
     lines
+}
+
+/// The nodes that nobody hears, because they failed.
+fn failed(reading: &Reading) -> Option<String> {
+    let mut names: Vec<String> = reading
+        .failed()
+        .map(|one| reading.names.name(one.node))
+        .collect();
+    if names.is_empty() {
+        return None;
+    }
+    if names.len() > MOST_FAILED {
+        let more = names.split_off(MOST_FAILED).len();
+        names.push(format!("{more} more"));
+    }
+    Some(format!(
+        "Failed while it played, and switched off: {}.",
+        few(&names)
+    ))
 }
 
 /// The bars that go round, or did, and those that will.

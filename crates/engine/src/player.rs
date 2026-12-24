@@ -235,10 +235,10 @@ impl Player {
                         chokes,
                     };
                     let (sound, eight) = (&mut io.sound, &mut self.eight);
-                    let settings = &node.settings;
+                    let (settings, serial) = (&node.settings, node.serial);
                     // There's room for every node to say it once.
                     let failed = |failed| {
-                        let _ = self.line.failed.push(failed);
+                        let _ = self.line.failed.push((serial, failed));
                     };
                     notes.block(settings, &around, sound, leaving, eight, failed);
                     out.take(&io, first);
@@ -271,7 +271,8 @@ impl Player {
                 node.on = false;
                 node.round.fade_from(out.last());
                 node.round.go(&mut io);
-                let _ = self.line.failed.push(Failed { node: node.id, why });
+                let failed = Failed { node: node.id, why };
+                let _ = self.line.failed.push((node.serial, failed));
             }
             out.take(&io, first);
         }

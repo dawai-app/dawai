@@ -89,7 +89,9 @@ pub enum Why {
 /// The other end of a player. Keep it on any thread but the audio one.
 pub struct Remote {
     asks: Producer<Ask>,
-    failed: Consumer<Failed>,
+    failed: Consumer<(u64, Failed)>,
+    /// Those that have been read from there, each with its number: a node that's made again has another one.
+    off: Vec<(u64, Failed)>,
     landed: Consumer<(u64, i64)>,
     over: Consumer<u64>,
     back: Consumer<Box<Swap>>,
@@ -160,7 +162,8 @@ type Knobs = HashMap<NodeId, (usize, Option<usize>, &'static Def)>;
 /// The player's end.
 pub(crate) struct Line {
     pub asks: Consumer<Ask>,
-    pub failed: Producer<Failed>,
+    /// With the number of the node, or of the box it's in.
+    pub failed: Producer<(u64, Failed)>,
     /// Which plan has taken over, and on which sample.
     pub landed: Producer<(u64, i64)>,
     /// What has fallen silent, by its number.
@@ -189,6 +192,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let remote = Remote {
         asks: ask,
         failed,
+        off: vec![],
         landed,
         over,
         back,
@@ -486,6 +490,20 @@ impl Remote {
 
     /// The next node that failed since this was last asked.
     pub fn failed(&mut self) -> Option<Failed> {
-        self.failed.pop().ok()
+        let (serial, failed) = self.failed.pop().ok()?;
+        self.off.push((serial, failed));
+        Some(failed)
+    }
+
+    /// The nodes that failed and are still switched off because of it. A plan that has been asked for counts already: a node that it
+    /// makes again isn't one of them any more, and neither is one that it leaves out.
+    pub fn off(&mut self) -> Vec<Failed> {
+        while self.failed().is_some() {}
+        let (nodes, each) = (&self.described.nodes.all, &self.described.each);
+        self.off.retain(|(serial, failed)| {
+            let mut all = nodes.iter().zip(each);
+            all.any(|(n, known)| n.id == failed.node && known.serial == *serial && !known.leaves)
+        });
+        self.off.iter().map(|(_, failed)| *failed).collect()
     }
 }
