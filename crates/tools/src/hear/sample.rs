@@ -7,7 +7,7 @@ use crate::cuts::{Measure, rounded};
 use crate::names::Names;
 use crate::{Dawai, Later, NotHere, Recording, Refusal};
 use measure::{Meter, Numbers, UnusableRate};
-use song::{Id, Value};
+use song::Id;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::Instant;
@@ -20,17 +20,23 @@ pub(super) fn hear(
 ) -> Result<Later, Refusal> {
     let records = &song.records;
     let name = Names::new(records).name(sample);
-    let file = records.value(sample, "file").and_then(Value::text);
-    let recording = dawai.recording(file.unwrap_or_default());
+    let file = records
+        .value(sample, "file")
+        .and_then(|file| file.text().map(String::from));
+    let recording = dawai.recording(&file.unwrap_or_default());
     let recording = recording.map_err(|why| not_here(&name, why))?;
     let measure = Measure::of(records, sample);
-    let frames = records.value(sample, "frames").and_then(Value::whole);
+    let frames = records
+        .value(sample, "frames")
+        .and_then(|value| value.whole());
     let frames = frames.unwrap_or(1).max(1);
     // In frames of the song, which can count them another way than the recording does.
     let starts: Vec<i64> = slices(records, sample)
         .into_iter()
         .map(|slice| {
-            let at = records.value(slice, "set.at").and_then(Value::whole);
+            let at = records
+                .value(slice, "set.at")
+                .and_then(|value| value.whole());
             at.unwrap_or(0)
         })
         .collect();
