@@ -836,7 +836,6 @@ test("the note tools are dawai's list: a new one shows up, drums have no octaves
   await tool("Snap to grid").click();
   await edits(page, 1);
   assert.deepEqual(await asked(page), [[{ do: "shape", in: id, tool: "snap", with: { grid: "1/16" }, notes: [notes[0]] }]]);
-  assert.equal(await tool("Swing").getAttribute("aria-disabled"), "true"); // its panel isn't built
   assert.deepEqual(await problems(page), []);
   await page.getByRole("button", { name: /^Grid:/ }).click();
   await page.getByRole("menuitemcheckbox", { name: "Off" }).or(page.getByRole("menuitem", { name: "Off" })).or(page.getByRole("menuitemradio", { name: "Off" })).click();
@@ -848,3 +847,56 @@ test("the note tools are dawai's list: a new one shows up, drums have no octaves
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("a tool's panel: each let-go asks once in one group, a key is a whole step, a refused one says who, and Escape takes it back", async () => {
+  const { page, faults, id } = await writing(), swing = () => page.locator(".editor").getByRole("button", { name: "Swing", exact: true });
+  const panel = page.getByRole("dialog", { name: "Swing" }), amount = panel.getByRole("slider", { name: "Amount" });
+  const sent = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [{ group: m.group, again: m.again, steps: m.steps }] : [])));
+  const undos = () => page.evaluate(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "undo").length);
+  await swing().click();
+  await amount.waitFor();
+  assert.deepEqual(await problems(page), []);
+  await amount.focus(); // the check takes the keyboard away
+  await acts(page);
+  await page.keyboard.press("ArrowUp");
+  await edits(page, 1);
+  assert.equal(await amount.getAttribute("aria-valuetext"), "51 %");
+  // Keys for the window stay in the panel.
+  await page.keyboard.press("2");
+  await acts(page);
+  await panel.getByRole("radio", { name: "1/8" }).click();
+  await edits(page, 2);
+  const [one, two] = await sent();
+  assert.deepEqual([one!.again, two!.again, two!.group], [undefined, true, one!.group]);
+  assert.deepEqual(two!.steps, [{ do: "shape", in: id, tool: "swing", with: { percent: 51, notes: "1/8" } }]);
+  // A drag asks once, when it's let go.
+  const box = (await amount.boundingBox())!;
+  await acts(page);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y - 40, { steps: 5 });
+  assert.equal((await sent()).length, 2);
+  await page.mouse.up();
+  await edits(page, 3);
+  await pretend(page, (p) => { p.refusal = { why: "changed_since", wrong: "Moss changed it", causes: [{ who: "a2" }] }; });
+  await amount.focus();
+  await page.keyboard.press("ArrowUp");
+  await panel.getByText(/Moss changed these notes too/).waitFor();
+  assert.equal(await amount.getAttribute("aria-valuetext"), "50 %");
+  assert.deepEqual(await problems(page), []);
+  await amount.focus();
+  await acts(page);
+  await page.keyboard.press("ArrowUp");
+  await edits(page, 5);
+  const last = (await sent()).at(-1)!;
+  assert.deepEqual([last.group === one!.group, last.again], [false, undefined]);
+  await panel.getByText(/Moss changed/).waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
+  await settled(page);
+  assert.equal(await undos(), 2); // the group there is now, and the one from before the refusal
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+

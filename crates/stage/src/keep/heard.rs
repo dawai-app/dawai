@@ -445,6 +445,8 @@ impl<'a> Walk<'a> {
             match did {
                 // What players gave is put in afterwards.
                 Did::Loop { .. } | Did::Player { .. } => {}
+                // Everything that played is kept, also what a solo kept from being heard.
+                Did::Solo { .. } => {}
                 Did::Track { track, now, .. } => {
                     self.cut(*track, at, Begins::Fresh);
                     if let Some(track) = self.tracks.get_mut(track) {

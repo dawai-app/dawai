@@ -48,19 +48,14 @@ impl Render {
         let found: Vec<(usize, usize)> = found.collect::<Result<_, _>>()?;
         // Whoever wants to know how loud something is, listens to its sound.
         ready.levels = [].into();
-        let (mut player, remote) = Player::new(ready, start)?;
-        for &cable in shut {
-            let gates = &mut player.ready.gates;
-            let gate = gates.binary_search_by_key(&cable, |(id, _)| *id);
-            let gate = gate.map_err(|_| {
-                format!(
-                    "cable {} doesn't take sound from one track to another, so it can't be shut",
-                    cable.0
-                )
-            })?;
-            // Nothing has been played yet, so it doesn't fade: see `hear`.
-            gates[gate].1.shut(true);
+        if let Some(cable) = shut.iter().find(|cable| ready.gate(**cable).is_none()) {
+            return Err(format!(
+                "cable {} doesn't take sound from one track to another, so it can't be shut",
+                cable.0
+            ));
         }
+        // The same way a player for the speakers begins.
+        let (player, remote) = Player::new(ready.with_shut(shut), start)?;
         let speakers = (None, player.late());
         let places = found.into_iter().map(|(out, late)| (Some(out), late));
         let places: Vec<_> = [speakers].into_iter().chain(places).collect();

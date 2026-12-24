@@ -497,6 +497,8 @@ fn random_takes_numbers_and_text_and_nothing_else() {
         ("1, notes", "undefined"),
         ("null", "null"),
         ("0 / 0", "NaN"),
+        ("1 / 0", "Infinity"),
+        ("-1 / 0", "Infinity"),
         ("[1]", "a list"),
         ("{}", "an object"),
         ("true", "true or false"),
@@ -544,3 +546,16 @@ const REACHES: &str = "AggregateError Array ArrayBuffer AsyncDisposableStack Ato
     Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakSet decodeURI decodeURIComponent \
     encodeURI encodeURIComponent escape eval globalThis isFinite isNaN loop parseFloat \
     parseInt queueMicrotask undefined unescape";
+
+/// Songs that are saved go by these, so a change to the sums would make every player play something else.
+#[test]
+fn chance_gives_exactly_these_numbers() {
+    let runner = Runner::new(helper(), LONG);
+    let own = text(went(&runner, "return [random(), random()].join(' ')"));
+    assert_eq!(own, "0.6336157205615396 0.46492582560740736");
+    let kept = text(went(
+        &runner,
+        "return [random(3), random('hat', 2)].join(' ')",
+    ));
+    assert_eq!(kept, "0.6773052359636378 0.31633753367335415");
+}

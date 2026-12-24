@@ -63,7 +63,7 @@ impl Stage {
             return;
         }
         (self.players.is_stale, self.players.looked) = (false, played);
-        let expected = self.looks(played + (LOOKS * rate) as i64);
+        let expected = self.loops_coming(played + (LOOKS * rate) as i64);
         // Those that somebody waits for stay too.
         let runs = self.players.runs.values().filter_map(Runs::waits);
         let starting = self.players.starting.values();
@@ -135,7 +135,8 @@ impl Stage {
 
     pub(super) fn code_of(&self, player: Id) -> String {
         let code = self.sound().value(player, "code");
-        code.and_then(Value::text).unwrap_or_default().into()
+        let code = code.as_ref().and_then(Value::text);
+        code.unwrap_or_default().into()
     }
 
     /// The loop that was asked for already, if its code is still the same.
@@ -157,8 +158,9 @@ impl Stage {
         // How far into it that is.
         let gone = round.map_or(0, |round| at.running.0 - round.apart - round.from.0);
         let begins = Ticks((at.song.0 - gone).max(0));
-        let whole = |field| sound.value(player, field).and_then(Value::whole);
-        let key = sound.value(Id::SONG, "key").and_then(Value::text);
+        let whole = |field| sound.value(player, field).and_then(|value| value.whole());
+        let key = sound.value(Id::SONG, "key");
+        let key = key.as_ref().and_then(Value::text);
         Ask {
             to: To::Clip(
                 clip.and_then(|clip| translator::notes(sound, clip))

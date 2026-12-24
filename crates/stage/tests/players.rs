@@ -189,6 +189,7 @@ fn hat(_: u64) -> Option<Result<Gave, Stopped>> {
 fn its_loops_play_in_place_of_the_clip_until_its_stopped() {
     let mut t = tried();
     t.stage.play();
+    t.stage.play_to(480);
     t.starts(0, When::Bar);
     let bars = std::cell::RefCell::new(vec![]);
     t.plays_on(SAMPLES / 2, hat);
@@ -305,7 +306,7 @@ fn its_first_run_decides_whether_it_starts_and_what_ran_goes_on() {
 fn a_start_waits_for_play_and_a_stop_doesnt() {
     let mut t = tried();
     t.starts(0, When::Now);
-    assert_eq!(t.is(0), PlayerIs::NotStarted);
+    assert!(matches!(t.is(0), PlayerIs::Starting { .. }));
     // It's run ahead, so that it's there from the first sample.
     let asked = t.asked();
     assert_eq!(asked.len(), 1);
@@ -677,4 +678,43 @@ fn the_log_has_each_loop_it_gave_and_who_started_and_stopped_it() {
     assert_eq!(then.players[&player], runs(true));
     let then = then.back_to(&t.stage, Ticks(BAR - 10)).unwrap();
     assert!(then.players.is_empty());
+}
+
+/// Somebody can put one that runs on a clip where another does.
+#[test]
+fn of_two_that_come_together_on_a_clip_the_one_started_last_goes_on() {
+    for first in [0, 1] {
+        let mut t = tried();
+        let second = 1 - first;
+        let (row, other) = t
+            .stage
+            .make_steps(|song| (song.new_id(Kind::Row), song.new_id(Kind::Clip)));
+        let of_clip = [
+            ("in", t.track.into()),
+            ("name", "Elsewhere".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("row", row.into()),
+        ];
+        let steps = vec![
+            Step::make(row, [("name", Value::from("Row")), ("order", 1.0.into())]),
+            Step::make(other, of_clip),
+            Step::set(t.players[1], "on", other),
+        ];
+        let now = || Ask::person(by("person")).at(When::Now);
+        t.stage.edit(steps, now()).unwrap();
+        t.stage.play();
+        t.starts(first, When::Now);
+        t.plays_on(1_000, hat);
+        t.starts(second, When::Now);
+        t.plays_on(2_000, hat);
+        let back = vec![Step::set(t.players[1], "on", t.clip)];
+        t.stage.edit(back, now()).unwrap();
+        t.plays_on(3_000, hat);
+        let PlayerIs::Ended { how, .. } = t.is(first) else {
+            panic!("both run");
+        };
+        assert_eq!(how, Ended::TookOver(t.players[second]));
+        assert_eq!(t.in_loop(second), Some((1, true)));
+    }
 }

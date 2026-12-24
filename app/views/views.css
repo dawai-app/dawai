@@ -45,14 +45,22 @@
   .topbar:has(.loops) .solo-note { min-width: 142px; }
 }
 
-.macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
+.macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
+/* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
+.bigs { display: flex; flex-direction: column; align-items: center; align-self: stretch; gap: 16px; flex: 0 1 auto; min-height: 0; margin: -10px -8px 0; padding: 10px 8px 0; overflow: hidden auto; scrollbar-width: none; }
+.bigs > * { flex: none; }
+.macros > .autoback, .macros > .record, .macros > .ramp-box { flex: none; }
+.ramp-box, .autoback { width: 100%; }
+.autoback .button { width: 100%; height: auto; padding: 5px 0; line-height: 1.25; }
 .ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
 /* A line each, so "2000 Hz" fits. A refusal has the whole width. */
 .ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }
 .ramp-box .field .problem { grid-column: 1 / -1; }
 .ramp-box .field .box { width: 100%; padding-right: 5px; font-size: var(--text-small); }
 .ramp-box .field input { padding: 0 0 0 5px; }
-.macros > .button { width: 100%; padding: 0; }
+.record { display: grid; width: 100%; }
+.record .button { padding: 0; }
+.ramp-box { margin-top: auto; }
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
@@ -86,6 +94,13 @@
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+/* A note tool's panel. It covers its popover, so a press on its edge is a press on it. Below Clips and Sound it opens upwards. */
+.popover:has(> .tool-panel) { padding: 0; }
+.editor .popover:has(> .tool-panel) { position-area: block-start span-inline-end; }
+.tool-panel { display: grid; gap: 10px; width: 260px; padding: 14px 16px; justify-items: start; }
+.tool-panel .knobs { display: flex; gap: 14px; }
+.tool-panel p { margin: 0; }
+.tool-panel > [aria-live]:empty { display: none; }
 /* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
 .with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
@@ -167,7 +182,8 @@
 .song-track > .pair-row { height: 60px; }
 .song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
 .song-track.open > .pair-row { margin-bottom: 6px; }
-.song-track.selected .head::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+/* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
+.song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
@@ -248,7 +264,7 @@
 .strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
-.strip > div > .button.quiet, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip > div > .button.quiet, .strip .turn-back > .button, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
 .strip > .level .clipped { top: 0; left: -3px; padding: 0 2px; min-width: 26px; }
 

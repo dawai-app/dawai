@@ -207,8 +207,8 @@ struct Session {
     rivals: Option<Dice>,
     /// The same for players that run, which the test runs in place of their code.
     players: Option<Dice>,
-    /// The loops that players were asked for and that haven't come.
-    to_come: Vec<(u64, u64)>,
+    /// The loops that players were asked for and that haven't come: the number, what its player is like, and which loop.
+    to_come: Vec<(u64, u8, u64)>,
     /// How each player was when that was last looked at.
     were: Vec<(Id, PlayerIs)>,
     /// The files that are loaded.
@@ -884,6 +884,9 @@ impl Session {
                 | Act::EndRamp { .. }
                 | Act::StartPlayer { .. }
                 | Act::EndPlayer { .. }
+                // No session here solos anything: those are in log.rs and solo.rs.
+                | Act::Solo { .. }
+                | Act::Unsolo { .. }
                 | Act::Restart { .. } => {}
                 Act::Loop(Loops::These { from, to }) => self.chosen = Some(((from, to), true)),
                 Act::Loop(Loops::Remove) => self.chosen = None,
@@ -1182,9 +1185,12 @@ impl Session {
             if asked.is_empty() {
                 break;
             }
+            // Some players are slow by nature, and some do things wrong.
+            let nature = |code: &str| code.bytes().last().unwrap_or(0) % 5;
+            let asked = asked.into_iter();
             self.to_come
-                .extend(asked.iter().map(|(id, _, n)| (*id, *n)));
-            for (id, n) in std::mem::take(&mut self.to_come) {
+                .extend(asked.map(|(id, code, n)| (id, nature(&code), n)));
+            for (id, nature, n) in std::mem::take(&mut self.to_come) {
                 let note = |at: i64| Note {
                     at: at as f64 / 4.0,
                     pitch: 40.0 + n as f64 % 40.0,
@@ -1197,14 +1203,14 @@ impl Session {
                 };
                 let went = match dice.whole(1, 40) {
                     1..=5 => {
-                        self.to_come.push((id, n));
+                        self.to_come.push((id, nature, n));
                         continue;
                     }
-                    6..=8 => Err(Stopped::OutOfTime {
+                    6..=30 if n > 1 && nature == 1 => Err(Stopped::OutOfTime {
                         message: "it used 50 ms".into(),
                         line: None,
                     }),
-                    9 => Err(failed("x is not defined")),
+                    6..=12 if nature == 2 => Err(failed("x is not defined")),
                     _ => Ok(Gave {
                         notes: Some((0..dice.whole(0, 3)).map(note).collect()),
                         ..Gave::default()
@@ -1224,7 +1230,10 @@ impl Session {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let sound = self.stage.sound();
         let performed = self.stage.performed(Ticks(0));
-        let now = self.stage.now().running;
+        let now = self.stage.now();
+        let tracks = self.stage.tracks().into_iter();
+        let launched = tracks.filter(|one| matches!(one.plays, OnTrack::Clip { .. }));
+        let launched: BTreeSet<Id> = launched.map(|one| one.track).collect();
         let mut taken = BTreeSet::new();
         for (player, is) in players {
             let on = sound.value(player, "on").and_then(|on| on.id()).unwrap();
@@ -1233,16 +1242,25 @@ impl Session {
                 PlayerIs::Running { in_loop, .. } => {
                     assert!(taken.insert(on), "two run on {on}");
                     let Some(one) = in_loop else { continue };
-                    assert!(one.n > 0 && one.began.running <= now);
+                    assert!(one.n > 0 && one.began.running <= now.running);
                     let track = sound.get(on).and_then(|clip| clip.owner()).unwrap();
                     let given = performed.players[&track].given.as_ref();
                     match one.plays {
                         LoopPlays::Given(gave) => {
                             let given = given.unwrap();
                             assert_eq!(given.clip, on);
-                            let notes = gave.notes.as_ref().map_or(0, Vec::len);
-                            // Partway through a loop what was written before stays in.
-                            assert!(given.notes.len() >= notes || one.began.running > given.from);
+                            // If it came partway through, what had begun before stays in. From here on they're its own.
+                            let into = match launched.contains(&track) {
+                                true => now.running.0 - given.from.0,
+                                false => now.song.0 - given.from.0,
+                            };
+                            let to_come = |at: &i64| *at >= into;
+                            let last = given.long.0 - 1;
+                            let its = gave.notes.iter().flatten();
+                            let its = its.map(|note| ((note.at * 960.0) as i64).min(last));
+                            let played = given.notes.iter().map(|note| note.at.0);
+                            let its: Vec<i64> = its.filter(to_come).collect();
+                            assert_eq!(played.filter(to_come).collect::<Vec<_>>(), its);
                             count("a player's loop is heard");
                         }
                         LoopPlays::Written => count("a player's loop wasn't there in time"),
@@ -1250,7 +1268,7 @@ impl Session {
                     }
                 }
                 PlayerIs::Ended { how, at } if changed => {
-                    assert!(at.running <= now);
+                    assert!(at.running <= now.running);
                     count(match how {
                         Ended::By(_) => "a player was stopped by someone",
                         Ended::TookOver(_) => "a player took over from another",

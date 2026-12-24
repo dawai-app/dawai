@@ -12,6 +12,29 @@ const nothing = () => {};
 const Item = ({ says, wide, children }: { says?: string; wide?: boolean; children: ReactNode }) => (
   <div className={"item" + (wide ? " side" : "")}>{children}{says && <small>{says}</small>}</div>
 );
+/** A way back that goes when it's taken. */
+function useBack(more: { since?: string } = {}) {
+  const [on, set] = useState(true);
+  return on ? { ...more, onBack: () => set(false) } : undefined;
+}
+/** Every place at once: with room for the words, and where an "A" stands for them. */
+function Off() {
+  const knob = useBack(), ramped = useBack({ since: "Moss’s ramp" }), played = useBack({ since: "Pico’s player" }), small = useBack({ since: "Moss’s ramp" });
+  const lying = useBack(), upright = useBack(), pan = useBack(), mute = useBack(), send = useBack();
+  const [level, set] = useState(0.6), [at, turn] = useState(0.3), [amount, give] = useState(0.7), [muted, hush] = useState(false);
+  return (<>
+    <Item says="A knob, moved by a hand"><Dial name="Cutoff" first={0.6} words={hz} back={knob} /></Item>
+    <Item says="After a ramp"><Dial name="Space" size="large" first={0.4} back={ramped} /></Item>
+    <Item says="While a player runs"><Dial name="Grain" first={0.5} movedBy={played && "Pico"} back={played} /></Item>
+    <Item says="A small knob"><Dial name="Drive" size="small" first={0.5} back={small} /></Item>
+    <Item says="A level lying down"><div style={{ width: 128 }}><Level along="right" name="Sub level" value={level} text="−8.0 dB" meter={() => 0.2} back={lying} onTurn={set} /></div></Item>
+    <Item says="An upright level, as Master’s"><div style={{ width: 44 }}><Level name="Out level" value={level} text="0.0 dB" meter={() => 0.6} back={upright} onTurn={set} /></div></Item>
+    <Item says="A pan"><Amount name="Top pan" value={at} text="40 left" showText={false} back={pan} onTurn={turn} /></Item>
+    <Item says="Mute"><Mute track="Kick" on={muted} back={mute} onPress={() => hush(!muted)} /></Item>
+    <Item says="A send has room for the words"><Amount name="Echo send" value={amount} text="70 %" back={send} onTurn={give} /></Item>
+  </>);
+}
+
 const Section = ({ name, children }: { name: string; children: ReactNode }) => <section><h2>{name}</h2><div className="shelf">{children}</div></section>;
 
 const hz = (v: number) => {
@@ -20,6 +43,8 @@ const hz = (v: number) => {
 };
 const percent = (v: number) => Math.round(v * 100) + " %";
 const signed = (n: number, unit: string) => `${n < 0 ? "−" : "+"}${Math.abs(Math.round(n))} ${unit}`;
+
+const leftRight = (v: number) => { const n = Math.round(Math.abs(v - 0.5) * 100); return n ? `${n} ${v < 0.5 ? "left" : "right"}` : "middle"; };
 
 function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text" | "onTurn"> & { first: number; words?: (v: number) => string }) {
   const [value, set] = useState(first);
@@ -32,15 +57,15 @@ function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text"
   return <Knob start={first} {...p} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
 }
 
-function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; muted?: boolean; clip?: boolean; loud?: () => number }) {
+function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; movedBy?: string; muted?: boolean; clip?: boolean; loud?: () => number }) {
   const [value, set] = useState(first), [seen, setSeen] = useState(false);
   return <Level {...p} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={loud && (() => loud() * value)} onTurn={set}
     clipped={clip && !seen} onSeen={() => setSeen(true)} />;
 }
 
-function Signed({ first, name, words, ends }: { first: number; name: string; words: (v: number) => string; ends?: [string, string] }) {
+function Signed({ first, name, words, ends, ...p }: { first: number; name: string; words: (v: number) => string; ends?: [string, string]; live?: number; movedBy?: string }) {
   const [value, set] = useState(first);
-  return <Amount name={name} value={value} text={words(value)} ends={ends} showText={!ends} onTurn={set} />;
+  return <Amount {...p} name={name} value={value} text={words(value)} ends={ends} showText={!ends} onTurn={set} />;
 }
 
 function Pick<T extends string>({ label, options, tabs, keys }: { label: string; options: readonly T[]; tabs?: boolean; keys?: string[] }) {
@@ -250,8 +275,7 @@ export function Controls() {
       <Item says="A macro. Right-click or Cmd Enter for its menu"><Macro /></Item>
       <Item says="Pale: where you left it. Grey: what Energy adds"><Dial name="Dirt" size="large" first={0.2} live={0.36} movedBy="Energy" /></Item>
       <Item says="Ramping to a mark"><Dial name="Space" size="large" first={0.3} ramp={{ to: 0.9, text: "to 90 %, 3 bars left" }} /></Item>
-      <Item says="Held by hand. The song has another value"><Dial name="Energy" size="large" first={0.6} held={{ text: "Held", back: "Back to 35 %", onBack: nothing }} /></Item>
-      <Item says="Held, where a line moves it"><Dial name="Cutoff" first={0.6} words={hz} held={{ text: "Held", back: "Back to automation", onBack: nothing }} /></Item>
+      <Item says="Held by hand. It has no automation, and the song has another value"><Dial name="Energy" size="large" first={0.6} back={{ held: "35 %", onBack: nothing }} /></Item>
       <Item says="Ordinary"><Dial name="Cutoff" first={0.6} words={hz} /></Item>
       <Item says="Zero in the middle"><Dial name="Pitch" first={0.7} centre words={(v) => signed(v * 24 - 12, "st")} /></Item>
       <Item says="Moss just changed it"><Dial name="Drive" first={0.4} changedBy={moss} /></Item>
@@ -262,6 +286,8 @@ export function Controls() {
       <Item says="On a node"><Dial name="Reso" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
     </Section>
 
+    <Section name="Automation off"><Off /></Section>
+
     <Section name="Levels, amounts and readings">
       <Item says="Colour is the sound, the pale handle is the level"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
         {[0, 1, 3, 4].map((t, i) => <div key={t} style={trackVars(t)}><Fader name={`Track ${t + 1} level`} first={0.8 - i * 0.12} loud={hit(1 + (i % 2), 1.2)} clip={i === 0} live={i === 3 ? 0.62 : undefined} /></div>)}
@@ -269,8 +295,12 @@ export function Controls() {
       <Item says="Nobody knows how loud it is, so there’s no meter. The second is muted"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
         <span style={trackVars(3)}><Fader name="Pad level" /></span><span style={trackVars(3)}><Fader name="Choir level" muted /></span><div style={{ width: 180, ...trackVars(3) }}><Fader name="Strings level" along="right" /></div>
       </div></Item>
+      <Item says="Hollow: where you left it. The bright line: what’s heard. Without a line, dawai can’t say. The third is muted"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
+        <span style={trackVars(3)}><Fader name="Hum level" movedBy="Energy" live={0.5} /></span><span style={trackVars(3)}><Fader name="Drone level" movedBy="Energy" live={0.5} loud={hit(1, 1.2)} /></span><span style={trackVars(3)}><Fader name="Hiss level" movedBy="Energy" live={0.5} muted loud={hit(1, 1)} /></span><span style={trackVars(3)}><Fader name="Rain level" movedBy="Energy" loud={hit(1, 1.2)} /></span>
+        <Signed name="Pan Hum" first={0.38} live={0.7} movedBy="Energy" ends={["L", "R"]} words={leftRight} /><Signed name="Pan Rain" first={0.38} movedBy="Energy" ends={["L", "R"]} words={leftRight} />
+      </div></Item>
       <Item says="On its side"><div style={{ width: 180, ...trackVars(3) }}><Fader name="Bass level" along="right" loud={hit(1, 1.2)} /></div></Item>
-      <Item says="Pan"><Signed name="Pan Bass" first={0.38} ends={["L", "R"]} words={(v) => { const n = Math.round(Math.abs(v - 0.5) * 100); return n ? `${n} ${v < 0.5 ? "left" : "right"}` : "middle"; }} /></Item>
+      <Item says="Pan"><Signed name="Pan Bass" first={0.38} ends={["L", "R"]} words={leftRight} /></Item>
       <Item says="How far a macro moves something"><Signed name="Energy moves Cutoff by" first={0.68} words={(v) => signed((v - 0.5) * 48, "semitones")} /></Item>
       <Item says="A reading that grows from the right"><div style={{ width: 170 }}><Reading name="Limiter takes off" text="2.1 dB" meter={() => 0.3 * hit(1, 1)()} from="right" /></div></Item>
       <Item says="Before and after"><div style={{ width: 170 }}><Reading name="Low end" text="−10.8" value={0.62} was={{ at: 0.45, text: "−12.1" }} /></div></Item>
