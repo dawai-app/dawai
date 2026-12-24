@@ -22,8 +22,7 @@ const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
-/** dawai writes can't, and the window can’t. */
-// dawai's sentences as the window shows them: with ’, and a note such as "Ab1" as "A♭1".
+/** dawai's sentences as the window shows them: can’t for its can't, and a note such as "Ab1" as "A♭1". */
 export const curly = (text: string) => signs(text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’"));
 export const sentence = (text?: string) => (text ? ` ${curly(text)}${/[.!?…]$/.test(text) ? "" : "."}` : "");
 export const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
@@ -128,7 +127,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cancel: (id) => void row(`cancel ${id}`, ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
-      if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.together ?? h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+      if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: signs(h.together ?? h.change.called ?? h.change.title), done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
     },
     back: (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" })),
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
