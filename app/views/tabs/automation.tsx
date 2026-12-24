@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { Actions, Button, Choices, Drawing, colours, drawGrid, drawLine, drawPlayhead, drawPoint, letters, mix, trackPaint, type MenuItem } from "../../look/index.ts";
 import { corners, places, repeated, said, type Corner, type Repeats } from "../automation.ts";
 import { useKept, useOpened } from "../kept.ts";
-import type { Automates, Point } from "../model.ts";
+import { SHARED, type Automates, type Point } from "../model.ts";
 import { LaneRow } from "../row.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
 import { useWide } from "../timeline.ts";
@@ -13,7 +13,6 @@ import { useWide } from "../timeline.ts";
 export interface AtLane { id: string }
 export const openAutomation = (open: Open, track: string, id: string) => open({ tab: "automation", track, at: { id } });
 
-const SHARED = "Shared by the whole song";
 const FIRST = 3; // lanes that are open until someone says otherwise
 const APART = 6; // pixels: a point closer than this to the last dot gets none
 const hasLine = (a: Automates) => !!(a.song || a.clips?.size);

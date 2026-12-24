@@ -6,7 +6,7 @@ import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
 import type { Act, Ahead, Automates, Change, Clip, Event, Keep, Looping, Node, Now, Point, Said, Song, Track, View } from "../views/model.ts";
-import { placedAt, sounding } from "../views/model.ts";
+import { placedAt, SHARED, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
 import { Window } from "../views/window.tsx";
@@ -60,7 +60,6 @@ const settingsOf = (t: Track): Automates[] => [
   ...t.nodes.flatMap((node) => node.settings.map((x) => automates(`${t.id} ${node.name} ${x.name}`, `${node.name}: ${x.name}`, node.name))),
 ];
 const lines = (t: Track, by: Record<string, Partial<Automates>>): Track => ({ ...t, automation: settingsOf(t).map((a) => ({ ...a, ...by[a.name] })) });
-const SHARED = "Shared by the whole song";
 const shared: Automates[] = [
   automates("energy value", "Energy", SHARED, { song: [point(0, 0.2, "hold"), point(64, 0.2), point(96, 0.85), point(128, 0.35)] }),
   automates("dirt value", "Dirt", SHARED),

@@ -1,14 +1,12 @@
 // Every setting a line can move, with its lines: `Track.automation` and `Song.shared`. A list, a setting and a line are the
 // very same objects as before while nothing in them changed.
-import type { Automates, Node, Point, Track } from "../views/model.ts";
+import { SHARED, type Automates, type Node, type Point, type Track } from "../views/model.ts";
 import type { Held, Of } from "./held.ts";
 import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import { asNumber, place, written } from "./units.ts";
 
 /** A setting's name in a list: "Filter: Cutoff", or only "Level" for a track's own. `box`: what its box is called. */
 export const settingName = (own: boolean | undefined, box: string, setting: string) => (own ? setting : `${box}: ${setting}`);
-
-export const SHARED = "Shared by the whole song";
 
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 const same = <T>(a: readonly T[] | undefined, b: readonly T[]) => !!a && a.length === b.length && b.every((x, i) => x === a[i]);

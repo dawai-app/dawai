@@ -25,6 +25,8 @@ export interface DrumRow { name: string; note: number }
 export type Curved = "level" | "pan" | "mute";
 /** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
 export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
+/** The group of what no track owns: macros and Master. */
+export const SHARED = "Shared by the whole song";
 /** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
  *  `clips`: by the clip's id. */
 export interface Automates { id: string; name: string; group: string; steps?: true; song?: readonly Point[]; clips?: ReadonlyMap<string, readonly Point[]> }

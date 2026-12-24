@@ -278,7 +278,7 @@ test("a level or a pan says what else moves it, and Master has a level of its ow
 
 test("every setting a line can move: a box, a send, a macro and Master, with their lines", () => {
   const nodes = [...NODES, { ...NODES.find((n) => n.id === "level")!, id: "feed", name: "Feed" }, { ...NODES.find((n) => n.id === "level")!, id: "limiter", name: "Limiter", settings: [{ ...NODES.find((n) => n.id === "lfo")!.settings[0]!, id: "push", name: "Push" }] }];
-  const w = new Writing(), main = w.track("Main", 0, "main"), bass = w.track("Bass", 1), reverb = w.track("Reverb", 2);
+  const w = new Writing(); w.track("Main", 0, "main"); const bass = w.track("Bass", 1), reverb = w.track("Reverb", 2);
   const filter = w.node(bass.track, "filter"), second = w.node(bass.track, "filter"), sampler = w.node(bass.track, "sampler"), send = w.node(bass.track, "feed"), energy = w.node("song", "macro", { name: "Energy" });
   w.node("main", "limiter", { name: "Master limiter" });
   w.cable(sampler, filter); w.cable(filter, second); w.cable(second, bass.mute); w.cable(bass.level, send); w.cable(send, reverb.track);
