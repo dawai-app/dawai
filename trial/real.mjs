@@ -62,12 +62,13 @@ try {
   const before = Date.now(); await done("project", { me: a, do: "copy", name: "Try", anyway: true }); await said("opened “Try”");
   console.log("THE WINDOW SAYS SO AFTER", Date.now() - before, "ms", await notices());
   await picture("after-the-change");
+  const still = await out({ do: "what's sounding" }); must("the new song is paused and not heard", still.playing === false && !still.heard);
   must("its title", await page.title() === "Try"); must("one notice", (await notices()).length === 1);
   await page.mouse.move(x - 40, y - 40, { steps: 8 }); await wait(300); await page.mouse.up(); await wait(600);
   must("the held drag changed nothing in the new song", !history("Try").some((l) => l.includes("set.level")));
   must("nothing is selected", await page.locator(".song-track.selected, .track-name[aria-pressed=true]").count() === 0);
   await page.getByRole("button", { name: "Play", exact: true }).click(); await wait(500);
-  must("the new song plays when the person presses Play", (await out({ do: "go on", samples: 1600 })).playing === true);
+  const now = await out({ do: "what's sounding" }); must("the new song plays, heard, when the person presses Play", now.playing === true && now.heard === true);
   await page.getByRole("button", { name: "Pause", exact: true }).click(); await wait(400);
 
   must("the other agent hears which song has its edits", /"Try"[^]*all in "First song"/.test(await refused("edit", { me: b, ...add("Lost") })));
