@@ -496,7 +496,9 @@ impl Stage {
         match went {
             _ if is_first => {}
             Err(why @ (Stopped::Failed { .. } | Stopped::TooManyNotes(_)))
-                if is_heard && self.players.runs.contains_key(&player) =>
+                if is_heard
+                    && self.players.runs.contains_key(&player)
+                    && !self.is_to_start_again(player) =>
             {
                 let why = why.to_string();
                 self.ends_by_itself(player, Ended::Failed { n, why }, &mut turned);
@@ -515,6 +517,13 @@ impl Stage {
         self.players_go_on(&mut turned);
         self.notes(None, None, What::Itself);
         self.lands_loops(turned)
+    }
+
+    /// Whether somebody has it start once more. Then what comes can be a loop of that, and says nothing about the one that runs. If
+    /// it's wrong, that's looked at when it's decided or begins.
+    fn is_to_start_again(&self, player: Id) -> bool {
+        let mut cues = self.queue.values();
+        self.players.starting.contains_key(&player) || cues.any(|cue| cue.starts_player(player))
     }
 
     fn lands_loops(&self, turned: Turned) -> Option<Landed> {

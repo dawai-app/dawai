@@ -755,3 +755,28 @@ fn a_loop_that_couldnt_be_asked_for_in_time_is_still_waited_for() {
     t.stage.loop_came(second, hat(2).unwrap());
     assert_eq!(t.in_loop(0), Some((2, true)));
 }
+
+/// The first run of a start that waits is asked for before that start lands.
+#[test]
+fn one_that_runs_goes_on_if_starting_it_again_goes_wrong() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.plays_on(SAMPLES + 480, hat);
+    assert_eq!(t.in_loop(0), Some((2, true)));
+    t.starts(0, When::Bar);
+    // Its new loops all fail, and those are its first and second.
+    let fails = |n| match n {
+        1 | 2 => Some(error()),
+        n => hat(n),
+    };
+    t.plays_on(2 * SAMPLES - 480, fails);
+    assert_eq!(t.in_loop(0), Some((2, true)));
+    t.plays_on(2 * SAMPLES + 480, fails);
+    assert_eq!(t.in_loop(0), Some((3, true)));
+    let told = t.told();
+    assert!(
+        matches!(&told[..], [Told::PlayerDidntStart { .. }]),
+        "{told:?}"
+    );
+}
