@@ -727,6 +727,33 @@ fn silence_works_while_the_songs_thread_hangs() {
     assert_eq!(owner.stop(), Ok(()));
 }
 
+/// The new device has another rate, so there's another player by then, and that's the one that's cut.
+#[test]
+fn silence_after_the_device_has_changed_and_play_on_the_new_one() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let (mut window, _) = window_to(&owner);
+    ask(&device, 24_000);
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    device.switch(2, 44_100);
+    let is_new = || device.world().tried.last().map(|device| device.id) == Some(2);
+    until("the song goes on there", || {
+        is_new() && device.is_playing() && !silent(&ask(&device, 4_410))
+    });
+    let silence = window.asks(json!({"is": "silence"}));
+    window.until(silence);
+    ask(&device, 441); // 10 ms, and it fades in 5
+    assert!(silent(&ask(&device, 22_050)));
+    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play_aloud());
+    owner.ask(again).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    assert_eq!(owner.stop(), Ok(()));
+}
+
 /// Stopping waits much longer than that for a song that's kept, but nobody has to hear it. What was done is still saved.
 #[test]
 fn quitting_is_quiet_after_a_second_while_the_songs_thread_hangs() {
