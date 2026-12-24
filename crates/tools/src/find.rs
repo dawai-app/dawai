@@ -584,7 +584,7 @@ It plays notes, so it goes in a Notes box (notes).
     #[test]
     fn any_words_find_nodes_and_an_exact_name_gives_only_that() {
         let vibrato = "Found for \"vibrato\":
-  free_lfo, a control: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO.
+  free_lfo, a control: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
 ";
         let give = "Give a name to see its settings.";
         assert_eq!(said(&["vibrato"]), format!("{vibrato}{give}"));
@@ -618,7 +618,7 @@ It plays notes, so it goes in a Notes box (notes).
         let text = said(&["square"]);
         assert!(text.contains("\n  tone, a source: "), "{text}");
         assert!(
-            text.contains(" repeating shape. Settings: shape.\n"),
+            text.contains(" the same for every note. Settings: shape.\n"),
             "{text}"
         );
         // Its own line has this word, so there's nothing to explain.
