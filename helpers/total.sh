@@ -1,0 +1,2 @@
+#!/bin/bash
+gh api "repos/dawai-app/dawai/actions/runs?per_page=100&created=>=2026-12-23T22:30:00Z" -q '.workflow_runs[].id' | xargs -P 10 -I{} gh api "repos/dawai-app/dawai/actions/runs/{}/jobs" -q '.jobs[]|select(.conclusion!="skipped" and .started_at)|[.run_id,.name[:22],.status,.conclusion,((((if .completed_at then (.completed_at|fromdate) else now end)-(.started_at|fromdate))/60)|ceil|if .<1 then 1 else . end)]|@tsv' | awk -F'\t' '{s+=$5; if ($3!="completed") print; else f+=$5} END {print "finished",f,"all",s}'
