@@ -2,6 +2,11 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-24
+
+- An agent can record bars of the song, chop them, and cut a sample at its hits. Agents are now told they can do this. ([#591](https://github.com/dawai-app/dawai/pull/591))
+- Each track's level moves with the sound while the song plays, and the note editor zooms like Song does. An open track keeps its height, and notes light up only when they're heard. ([#573](https://github.com/dawai-app/dawai/pull/573))
+
 ## 2026-12-23
 
 - `find` takes any words, so "vibrato" finds the LFO and "pan" finds the level. `hear` says more about one note, its pitch and how it falls. A muted dawai can write what it plays to a file, and a pipe or endless file in a song's folder no longer holds the song up. ([#561](https://github.com/dawai-app/dawai/pull/561))
