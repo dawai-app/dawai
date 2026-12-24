@@ -46,6 +46,8 @@ fn runs(what: &str, song: &Song) {
         let stop = AtomicBool::new(false);
         let (waited, busy) = (AtomicU64::new(0), AtomicU64::new(0));
         let measures = AtomicBool::new(false);
+        let long = std::sync::Mutex::new(vec![]);
+        let opened = Instant::now();
         std::thread::scope(|scope| {
             // The device. It never waits for the song's thread, only for the sound itself.
             scope.spawn(|| {
@@ -70,6 +72,12 @@ fn runs(what: &str, song: &Song) {
                 while !stop.load(Relaxed) {
                     let began = Instant::now();
                     owner.ask(|_| ()).unwrap();
+                    let took = began.elapsed().as_millis();
+                    if took >= 20 {
+                        long.lock()
+                            .unwrap()
+                            .push((opened.elapsed().as_millis(), took));
+                    }
                     if measures.load(Relaxed) {
                         busy.fetch_max(began.elapsed().as_micros() as u64, Relaxed);
                     }
@@ -94,12 +102,12 @@ fn runs(what: &str, song: &Song) {
                 let every = match scene {
                     "nothing" => 500,
                     "a knob dragged" => 33,
-                    HELD_UP => 250,
+                    HELD_UP => 120,
                     "the largest edit" => 750,
                     _ => 100,
                 };
                 let started = Instant::now();
-                if scene == HELD_UP && n % 2 == 1 {
+                if scene == HELD_UP {
                     owner
                         .ask(|_| std::thread::sleep(Duration::from_millis(100)))
                         .unwrap();
@@ -139,6 +147,15 @@ fn runs(what: &str, song: &Song) {
                 n += 1;
                 std::thread::sleep(Duration::from_millis(every).saturating_sub(started.elapsed()));
             }
+            let (plays, at) = owner
+                .ask(|open| (open.stage().is_playing(), open.stage().now().song))
+                .unwrap();
+            assert!(plays);
+            println!(
+                "  It played to tick {}. Busy for 20 ms or more, when and for how long: {:?}",
+                at.0,
+                long.lock().unwrap()
+            );
             let health = owner.ask(|open| open.how_are_you()).unwrap();
             println!(
                 "{what}, {scene}: {n} times. Longest answer {held:.1} ms, the song's thread busy at most {:.1} ms at a stretch. {:?}. \
