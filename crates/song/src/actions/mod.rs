@@ -24,7 +24,7 @@ pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped};
 
-use crate::{Fact, Id, Kind, Part, Records, Refusal, Song, Step, Value, Why, lookup};
+use crate::{Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Why, lookup};
 
 /// An edit that's being put together. The song is as it would be after the steps so far, and is put back when this ends, so
 /// nothing has changed until the steps are given to [`Song::edit`]. Ids that were given out are used up.
@@ -50,6 +50,19 @@ pub struct AddTrack {
     pub colour: Option<i64>,
     /// Right after this track, or last.
     pub after: Option<Id>,
+}
+
+/// A new sample. Nothing plays it yet.
+#[derive(Clone, Debug)]
+pub struct AddSample {
+    pub name: String,
+    pub of: Recording,
+    /// The note that plays it at its own speed. Without one that's C4.
+    pub root: Option<f64>,
+    /// How many beats long it is, if that's known.
+    pub beats: Option<f64>,
+    /// The frames it goes round between.
+    pub loops: Option<(i64, i64)>,
 }
 
 /// Sends a track's sound to another track.
@@ -196,6 +209,33 @@ impl SongDraft<'_> {
             }
             Ok(track)
         })
+    }
+
+    /// A sample of a recording that's in the song's folder already.
+    pub fn add_sample(&mut self, add: AddSample) -> Result<Id, Refusal> {
+        let AddSample {
+            name,
+            of,
+            root,
+            beats,
+            loops,
+        } = add;
+        let mut fields: Vec<(&str, Value)> = vec![
+            ("name", name.into()),
+            ("file", of.file.into()),
+            ("rate", of.rate.into()),
+            ("frames", of.frames.into()),
+            ("channels", of.channels.into()),
+        ];
+        fields.extend(of.source.map(|source| ("source", source.into())));
+        fields.extend(root.map(|root| ("root", root.into())));
+        fields.extend(beats.map(|beats| ("beats", beats.into())));
+        if let Some((from, to)) = loops {
+            fields.extend([("loop_from", from.into()), ("loop_to", to.into())]);
+        }
+        let id = self.new_id(Kind::Sample);
+        self.step(Step::make(id, fields))?;
+        Ok(id)
     }
 
     /// The first colour that no other track has. Once all are used, it goes round again.

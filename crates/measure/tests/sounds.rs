@@ -482,6 +482,23 @@ fn a_band_above_half_the_sample_rate_has_nothing() {
     assert!(got.balance[4].is_some());
 }
 
+#[test]
+fn a_very_quiet_band_beside_a_loud_one_is_still_right() {
+    let mut sound = tones(48_000, 3.0, &[(120.0, -12.0)]);
+    let quiet = tones(48_000, 3.0, &[(3_500.0, -92.0)]);
+    let (length, fade) = (sound.len(), 12_000);
+    for (i, (side, quiet)) in sound.iter_mut().zip(quiet).enumerate() {
+        side[1] += quiet[1];
+        // A sudden start or end would be louder than the quiet tone.
+        let edge = (i.min(length - 1 - i) as f64 / fade as f64).min(1.0);
+        let gain = (0.5 - 0.5 * (TAU / 2.0 * edge).cos()) as f32;
+        side.iter_mut().for_each(|v| *v *= gain);
+    }
+    let got = measured(48_000, &sound);
+    // 80 dB below, and 3 more for being on one side.
+    assert!((got.balance[4].unwrap() + 83.01).abs() < 0.01, "{got:?}");
+}
+
 /// The table in the pull request: `cargo test -p measure what_four_sounds -- --nocapture`
 #[test]
 fn what_four_sounds_give() {

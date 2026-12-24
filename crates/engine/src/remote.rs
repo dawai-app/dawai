@@ -1,5 +1,6 @@
 //! Speaks with a [`Player`](crate::Player) from another thread. Neither ever waits for the other.
 use crate::joined::Described;
+use crate::levels::{Levels, taken};
 use crate::notes_box::V;
 use crate::place::{Place, Start};
 use crate::plan::{CableId, NodeId, Plan};
@@ -94,6 +95,8 @@ pub struct Remote {
     described: Described,
     /// Those the player may still have, each with its number, and how many haven't come back yet.
     plans: VecDeque<(u64, Knobs)>,
+    /// How loud the tracks are in each of those.
+    levels: VecDeque<(u64, Levels)>,
     away: usize,
     /// How many plans there have been after the first.
     count: u64,
@@ -144,6 +147,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         back,
         rate: ready.rate,
         plans: VecDeque::from([(0, knobs(&described))]),
+        levels: VecDeque::from([(0, ready.levels.clone())]),
         described,
         away: 0,
         count: 0,
@@ -199,6 +203,7 @@ impl Remote {
         let ahead = blocks_ahead(SampleRate(self.rate as f32));
         let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
         let (number, time) = (self.count + 1, ready.time.clone());
+        let levels = ready.levels.clone();
         let swap = Swap {
             number,
             at: match when {
@@ -216,6 +221,7 @@ impl Remote {
         (self.count, self.time) = (number, time);
         self.away += 1;
         self.plans.push_back((number, knobs(&described)));
+        self.levels.push_back((number, levels));
         self.described = described;
         Ok(number)
     }
@@ -262,6 +268,7 @@ impl Remote {
             self.away -= 1;
             // The plans before that one can't be asked anything any more.
             self.plans.retain(|(number, _)| *number >= swap.number);
+            self.levels.retain(|(number, _)| *number >= swap.number);
         }
         let over: Vec<_> = std::iter::from_fn(|| self.over.pop().ok()).collect();
         if !over.is_empty() {
@@ -285,6 +292,13 @@ impl Remote {
         let mut place = self.start;
         place.at.0 = self.at.load(Ordering::Relaxed);
         place
+    }
+
+    /// How far from 0 each track's sound has been at most, left and right, since this was last asked: 1 is as loud as a sound
+    /// device can play. It's for the node that each [`Track`](crate::Track) of the last plan names. The player is ahead of what's
+    /// heard, by what the device has asked for.
+    pub fn levels(&mut self) -> Vec<(NodeId, [f32; 2])> {
+        taken(self.levels.iter().map(|(_, levels)| levels))
     }
 
     /// The next node that failed since this was last asked.

@@ -163,6 +163,7 @@ impl Player {
             fades,
             chokes,
             heard,
+            levels,
             ..
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
@@ -273,6 +274,7 @@ impl Player {
         }
         self.sound = [Stereo::SILENCE; BLOCK];
         add_up(&mut self.sound, heard, outs, gates);
+        levels.iter().for_each(|level| level.hear(outs));
         for fade in fades.iter_mut().filter(|fade| !fade.told) {
             fade.told = fade.gate.is_there() && self.line.over.push(fade.serial).is_ok();
         }
@@ -326,6 +328,7 @@ fn io<'a>(place: &Place, seed: u32, rate: SampleRate) -> Io<'a, 1> {
         each,
     };
     io.age = io.song;
+    io.pace = place.each;
     let sample = place.sample as u64;
     let here = mix(mix(seed, sample as u32), (sample >> 32) as u32);
     io.seed([seed], [here], rate);

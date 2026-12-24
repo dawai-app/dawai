@@ -159,3 +159,293 @@ test("changing the editor's height leaves the notes where they were", async () =
   assert.equal(await high(), was);
   assert.deepEqual(faults, []);
 });
+
+/** What's drawn in one column of the notes, `at` beats from the left of the four bars that show. */
+const column = async (page: Page, at: number) => {
+  await settled(page);
+  return page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement, at) => [...e.getContext("2d")!.getImageData(Math.round((at / 16) * e.width), 0, 1, e.height).data].join(), at);
+};
+const seek = (page: Page, beat: number) => page.evaluate((beat) => (window as unknown as { seek: (to: number) => void }).seek(beat), beat);
+/** An agent, or a person elsewhere in the window, changes a track. */
+const change = (page: Page, id: string, by: Partial<Song["tracks"][number]>) => page.evaluate(({ id, by }) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, launched: undefined, muted: undefined, hushed: undefined, ...by } : t)) })), { id, by });
+
+test("in an open track, notes light up only when that clip is heard, and the playhead goes over them anyway", async () => {
+  // "Answer" is in the song from beat 64, and has a note at 2.75 in its loop. Opened there, the four bars from 64 show.
+  const { page, faults } = await gallery.open("view=Song&open=bass&still"), roll = (name: string) => page.locator(".song-track.open").getByRole("group", { name: `${name}, notes` }).waitFor();
+  await page.locator(".song-track.open .timeline").dblclick({ position: { x: 600, y: 30 } }); // so it stays the one that shows
+  await roll("Answer");
+  await seek(page, 74);
+  const rest = await column(page, 3), away = await column(page, 2.85);
+  await seek(page, 66.85);
+  const lit = await column(page, 3);
+  assert.notEqual(lit, rest, "it's heard");
+  for (const [why, by] of Object.entries({ muted: { muted: true }, "another is soloed": { hushed: true }, stopped: { launched: "stopped" }, "another plays from Clips": { launched: 1 }, "the same one plays from Clips, but not here": { launched: 0 } } as const)) {
+    await change(page, "bass", by);
+    await roll("Answer");
+    assert.equal(await column(page, 3), rest, why);
+    assert.notEqual(await column(page, 2.85), away, `the playhead, when ${why}`);
+    await change(page, "bass", {});
+    assert.equal(await column(page, 3), lit, `heard again after: ${why}`);
+  }
+  assert.deepEqual(faults, []);
+});
+
+test("an open track that shows what plays from Clips lights it up", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&still"); // opened at no clip
+  await change(page, "bass", { launched: 1 });
+  await page.locator(".song-track.open").getByRole("group", { name: "Rolling, notes" }).waitFor();
+  await seek(page, 90);
+  const rest = await column(page, 2.8); // it has a note from 2.5 to 2.9
+  await seek(page, 82.6);
+  const lit = await column(page, 2.8);
+  assert.notEqual(lit, rest);
+  await change(page, "bass", { launched: 1, muted: true });
+  assert.equal(await column(page, 2.8), rest);
+  assert.deepEqual(faults, []);
+});
+
+test("below Clips, the clip that's open lights up only when it's the one that's heard", async () => {
+  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes&still"), roll = (name: string) => page.locator(".editor").getByRole("group", { name: `${name}, notes` }).waitFor();
+  await page.getByRole("button", { name: /^Rolling, Bass/ }).click({ modifiers: ["Alt"] }); // the song plays "Answer"
+  await roll("Rolling");
+  await seek(page, 90);
+  const rest = await column(page, 2.8), away = await column(page, 2.6);
+  await seek(page, 82.6);
+  assert.equal(await column(page, 2.8), rest, "another one is heard");
+  assert.notEqual(await column(page, 2.6), away, "the playhead goes over it");
+  await change(page, "bass", { launched: 1 });
+  assert.notEqual(await column(page, 2.8), rest, "it's heard");
+  await change(page, "bass", { launched: 1, hushed: true });
+  assert.equal(await column(page, 2.8), rest, "another track is soloed");
+  await change(page, "bass", { launched: "stopped" });
+  assert.equal(await column(page, 2.8), rest, "stopped");
+  assert.deepEqual(faults, []);
+});
+
+/** One track with a small clip at the start, nothing for a long while, and then a larger one. `rows`: a drum track. */
+async function withGap(id: "bass" | "perc") {
+  const { page, faults } = await gallery.open("view=Song"), section = page.locator(".song-track.open"), notes = section.locator(".notes");
+  await page.evaluate((id) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => {
+    if (t.id !== id) return t;
+    const hit = (at: number, pitch: number) => ({ at, pitch, long: 1, loud: 1 }), on = (i: number) => t.rows?.[i]?.note ?? 60 + i;
+    const small = { name: "Small", beats: 4, notes: [hit(0, on(0))] }, large = { name: "Large", beats: 4, notes: [hit(0, on(0)), hit(1, on(1)), hit(2, t.rows ? 99 : 100)] }; // on a drum track 99 is on no row
+    return { ...t, clips: [], launched: undefined, placed: [{ clip: small, from: 0, beats: 16 }, { clip: large, from: 160, beats: 16 }] };
+  }) })), id);
+  await page.evaluate(() => (window as unknown as { seek: (to: number) => void }).seek(0));
+  await page.getByRole("button", { name: { bass: "Bass", perc: "Perc" }[id], exact: true }).click();
+  const at = async (words: string, x: number) => { await section.locator(".timeline").hover(); await page.mouse.wheel(x, 0); await section.getByRole("group", { name: new RegExp(`^${words}, `) }).waitFor(); await settled(page); };
+  /** Where the next track is, and how high the notes and each drum's name are. */
+  const layout = () => page.evaluate(() => { const open = document.querySelector(".song-track.open")!, all = [open.nextElementSibling!, open.querySelector(".notes")!, open.querySelector(".strip-rows div div")].map((e) => e?.getBoundingClientRect()); return [all[0]!.top, all[1]!.height, all[2]?.height]; });
+  const clip = (which: "Small" | "Large", notes: number[]) => page.evaluate(({ id, which, notes }) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id !== id ? t : { ...t, placed: t.placed.map((p) => (p.clip.name !== which ? p : { ...p, clip: { ...p.clip, notes: notes.map((pitch, i) => ({ at: i, pitch, long: 1, loud: 1 })) } })) })) })), { id, which, notes });
+  return { page, faults, section, notes, at, layout, clip };
+}
+
+for (const id of ["bass", "perc"] as const) test(`an open track keeps its height wherever it's scrolled to, and whatever an agent changes (${id})`, async () => {
+  const { page, faults, section, notes, at, layout, clip } = await withGap(id);
+  await section.getByRole("group", { name: /^Small, / }).waitFor();
+  await settled(page);
+  const was = await layout();
+  assert.deepEqual(was.slice(1), id === "perc" ? [176, 44] : [216, undefined], "as the largest needs: three drums and the rest");
+  await at("No clip", 1200);
+  assert.deepEqual(await layout(), was);
+  await at("Large", 7000);
+  assert.deepEqual(await layout(), was);
+  await clip("Large", [60]); // on a drum track only on no row, and then on all
+  await settled(page);
+  assert.deepEqual(await layout(), was);
+  await page.evaluate((id) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, placed: t.placed.slice(0, 1) } : t)) })), id); // the largest goes
+  await notes.getByText("No clip here.").waitFor();
+  await settled(page);
+  assert.deepEqual(await layout(), was);
+  await at("Small", -9000);
+  assert.deepEqual(await layout(), was);
+  assert.deepEqual(faults, []);
+});
+
+test("a drum clip gets notes on no row while its track is open: the rows share the height there is", async () => {
+  const { page, layout, clip, section } = await withGap("perc"), name = page.locator(".song-track.open .track-name");
+  await clip("Large", [60]);
+  await clip("Small", [60]);
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id !== "perc" ? t : { ...t, placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, notes: p.clip.notes.map((n) => ({ ...n, pitch: t.rows![0]!.note })) } })) })) })));
+  await settled(page);
+  const words = await name.innerText(), again = page.getByRole("button", { name: words, exact: true });
+  await name.click();
+  await section.waitFor({ state: "detached" });
+  await again.click();
+  await settled(page);
+  const was = await layout();
+  assert.deepEqual(was.slice(1), [132, 44], "opened again, it's as three drums need");
+  await clip("Small", [99]);
+  await section.getByText("Other notes").waitFor();
+  await settled(page);
+  assert.deepEqual(await layout(), [was[0], 132, 33]);
+});
+
+test("where there's no clip: only the keys or the names, and up and down moves the page", async () => {
+  for (const id of ["bass", "perc"] as const) {
+    const { page, notes, at } = await withGap(id), first = await top(page);
+    await at("No clip", 1200);
+    await notes.getByText("No clip here.", { exact: true }).waitFor();
+    const drawn = (what: string) => notes.locator(what).evaluateAll((all) => all.some((e) => (e as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, (e as HTMLCanvasElement).width, (e as HTMLCanvasElement).height).data.some((v) => v)));
+    assert.equal(await drawn(".area canvas"), false);
+    if (id === "perc") assert.match(await notes.locator(".strip-rows").innerText(), /Clap\s+Tom\s+Shaker/); else assert.equal(await drawn(".strip-rows canvas"), true);
+    await rests(page); // or it still belongs to the scroll sideways
+    await notes.locator(".area").hover();
+    await page.mouse.wheel(0, 40);
+    await page.waitForFunction(() => document.querySelector(".song")!.scrollTop > 0);
+    assert.equal(await top(page), first, "the keys stay");
+    await gallery.done(page);
+  }
+});
+
+test("an agent gives an open track its first sound: it grows once, and what's in sight below stays there", async () => {
+  const { page } = await gallery.open("view=Song"), high = () => page.locator(".song-track.open .lane", { has: page.locator(".rows, .inside") }).first().evaluate((e) => e.getBoundingClientRect().height);
+  const set = (noNotes: boolean) => page.evaluate((noNotes) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === "bass" ? { ...t, noNotes } : t)) })), noNotes);
+  await set(true);
+  await page.getByRole("button", { name: "Bass", exact: true }).click();
+  await page.getByText("This track has nothing that plays notes.").waitFor();
+  assert.equal(await high(), 72);
+  // Scrolled to where the track's notes are above what's in sight. In a usual window there's too little below for that.
+  await page.setViewportSize({ width: 1440, height: 560 });
+  await settled(page);
+  await page.locator(".song").evaluate((e) => { const below = document.querySelector(".song-track.open")!.nextElementSibling!; e.scrollTop += below.getBoundingClientRect().top - e.getBoundingClientRect().top - 60; });
+  await settled(page);
+  const below = () => page.locator(".song-track.open").evaluate((e) => e.nextElementSibling!.getBoundingClientRect().top), was = await below();
+  assert.ok(await page.locator(".song").evaluate((e) => e.scrollTop) > 0);
+  await set(false);
+  await page.locator(".song-track.open .notes").waitFor({ state: "attached" });
+  await settled(page);
+  assert.ok(Math.abs(await below() - was) <= 1, `${was} ${await below()}`);
+  await set(true); // it doesn't shrink again
+  await page.getByText("This track has nothing that plays notes.").waitFor({ state: "attached" });
+  assert.equal(await high(), 216);
+});
+
+/** In the editor below: a scroll, or with `pinch` a zoom, at a place over the notes. Whether the page may still move for it. */
+const over = (page: Page, what: { x?: number; y?: number; pinch?: boolean; on?: string }) => page.locator(what.on ?? ".notes .area").evaluate((e, { x = 0, y = 0, pinch = false }) => {
+  const r = e.getBoundingClientRect(), left = document.querySelector(".notes .area")?.getBoundingClientRect() ?? r;
+  return e.dispatchEvent(new WheelEvent("wheel", { deltaX: x, deltaY: y, ctrlKey: pinch, bubbles: true, cancelable: true, clientX: left.left + left.width / 4, clientY: r.top + r.height / 2 }));
+}, what);
+const all = (page: Page) => page.locator(".editor").getByRole("button", { name: "Whole clip" });
+/** Longer than a scroll goes on for. */
+const rests = (page: Page) => page.evaluate(() => new Promise((r) => setTimeout(r, 350)));
+const picture = (page: Page) => page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement) => { const d = e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data; let sum = 0; for (let i = 0; i < d.length; i++) sum = (sum * 31 + d[i]!) | 0; return sum; });
+
+test("below Clips, a pinch zooms the clip at the pointer and never the page, a sideways scroll moves along it, and + − 0 do the same", async () => {
+  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes"), notes = page.locator(".notes .rows");
+  const whole = await picture(page), put = page.locator(".editor").getByRole("button", { name: "Put in the song" }), at = await put.boundingBox();
+  assert.equal(await all(page).count(), 0);
+  for (let i = 0; i < 8; i++) assert.equal(await over(page, { y: -40, pinch: true }), false, "the page can't");
+  await all(page).waitFor();
+  assert.deepEqual(await put.boundingBox(), at, "nothing else moves");
+  await settled(page);
+  const zoomed = await picture(page);
+  assert.notEqual(zoomed, whole);
+  await rests(page);
+  await over(page, { x: 200 });
+  await settled(page);
+  const moved = await picture(page), high = await top(page);
+  assert.notEqual(moved, zoomed);
+  assert.equal(await page.locator(".numbers").evaluate((e) => e.getBoundingClientRect().height), 18);
+  // It's as it was left, in each view and after another clip.
+  await page.keyboard.press("3");
+  await page.keyboard.press("2");
+  const tile = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}, Bass`) });
+  await tile("Rolling").click({ modifiers: ["Alt"] });
+  await page.getByRole("group", { name: "Rolling, notes" }).waitFor();
+  assert.equal(await all(page).count(), 0, "another clip has its own");
+  await tile("Answer").click({ modifiers: ["Alt"] });
+  await all(page).waitFor();
+  await settled(page);
+  assert.deepEqual([await picture(page), await top(page)], [moved, high]);
+  // By keyboard, only while the editor has it. The button's focus isn't lost with it.
+  await notes.focus();
+  await page.keyboard.press("0");
+  await all(page).waitFor({ state: "detached" });
+  await settled(page);
+  assert.equal(await picture(page), whole);
+  await page.keyboard.press("+");
+  await all(page).focus();
+  await page.keyboard.press("Enter");
+  await all(page).waitFor({ state: "detached" });
+  await settled(page);
+  assert.equal(await notes.evaluate((e) => e === document.activeElement), true);
+  await page.locator(".topbar").getByRole("tab", { name: "Clips" }).focus();
+  await page.keyboard.press("+");
+  await settled(page);
+  assert.equal(await all(page).count(), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("Automation and Fills don't zoom, and a pinch there does nothing to the page either", async () => {
+  const { page } = await gallery.open("view=Clips&selected=bass&tab=automation");
+  for (const tab of ["Automation", "Fills"]) {
+    await page.locator(".editor").getByRole("tab", { name: tab }).click();
+    assert.equal(await over(page, { y: -40, pinch: true, on: ".editor > :last-child" }), false);
+    await page.keyboard.press("+");
+  }
+  await page.locator(".editor").getByRole("tab", { name: "Notes" }).click();
+  await page.locator(".notes").waitFor();
+  assert.equal(await all(page).count(), 0);
+});
+
+test("in Sound another clip never comes during a drag or a pinch. It waits until that's over, with its own zoom", async () => {
+  const { page } = await gallery.open("view=Sound&selected=bass&tab=notes"), shows = (name: string) => page.locator(".editor").getByRole("group", { name: `${name}, notes` });
+  const plays = (slot: number) => change(page, "bass", { launched: slot });
+  await plays(0);
+  await shows("Answer").waitFor();
+  await over(page, { y: -40, pinch: true });
+  await plays(1);
+  await settled(page);
+  assert.equal(await shows("Answer").count(), 1, "still in the pinch");
+  await shows("Rolling").waitFor();
+  assert.equal(await all(page).count(), 0);
+  await plays(0);
+  await all(page).waitFor(); // as it was left
+  const box = (await page.locator(".notes .area").boundingBox())!;
+  await page.mouse.move(box.x + 50, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 60);
+  await plays(1);
+  await rests(page);
+  assert.equal(await shows("Answer").count(), 1, "still in the drag");
+  await page.mouse.up();
+  await shows("Rolling").waitFor();
+});
+
+test("an agent makes a zoomed clip longer: what's in sight stays", async () => {
+  const { page } = await gallery.open("view=Clips&selected=bass&tab=notes");
+  const long = (beats: number) => page.evaluate((beats) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === "bass" ? { ...t, clips: t.clips.map((c, i) => (c && !i ? { ...c, beats } : c)) } : t)) })), beats);
+  const whole = await picture(page);
+  await long(32);
+  await settled(page);
+  assert.equal(await all(page).count(), 0, "whole stays whole");
+  assert.notEqual(await picture(page), whole);
+  // The Grid follows the zoom, down to 1/16.
+  const grid = page.locator(".editor").getByRole("button", { name: /^Grid: / });
+  await long(64);
+  await settled(page);
+  assert.equal(await grid.innerText(), "Grid: 1/4");
+  for (let i = 0; i < 8; i++) await over(page, { y: -40, pinch: true });
+  await page.locator(".editor").getByRole("button", { name: "Grid: 1/16" }).waitFor();
+  await all(page).click();
+  await long(16);
+  await settled(page);
+  for (let i = 0; i < 6; i++) await over(page, { y: -40, pinch: true });
+  await all(page).waitFor();
+  await settled(page);
+  const was = await picture(page);
+  await long(32);
+  await settled(page);
+  assert.equal(await picture(page), was);
+});
+
+test("a long clip name ends in “…” before any button gives way", async () => {
+  const { page } = await gallery.open("view=Clips&selected=bass&tab=notes");
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === "bass" ? { ...t, clips: t.clips.map((c) => c && { ...c, name: "The answer to a very long question that was asked much earlier in the song" }) } : t)) })));
+  await over(page, { y: -40, pinch: true });
+  await all(page).waitFor();
+  const { cut, over: run } = await page.locator(".editor .bar").evaluate((e) => { const name = e.querySelector(".clip-name")!; return { cut: name.scrollWidth > name.clientWidth, over: Math.max(...[...e.children].map((x) => x.getBoundingClientRect().right)) - e.getBoundingClientRect().right }; });
+  assert.ok(cut && run <= 0.5, `${cut} ${run}`);
+});

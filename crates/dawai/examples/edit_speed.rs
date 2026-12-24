@@ -174,6 +174,8 @@ struct Timed {
     open: OpenSong,
     draft: f64,
     song: f64,
+    /// The same steps, for `hear`: with a copy of the song, and everything put back.
+    tried: f64,
     stage: f64,
     all: f64,
     measuring: f64,
@@ -212,6 +214,9 @@ impl tools::Dawai for Timed {
             let mut song = self.open.stage().song().clone();
             let (same, by) = (steps.clone(), ask.by.clone());
             self.song = took(|| song.edit(same, by)).1;
+            let mut song = self.open.stage().song().clone();
+            let same = steps.clone();
+            self.tried = took(|| song.as_if(same)).1;
             let mut stage = self.open.stage().clone();
             let (same, as_well) = (steps.clone(), ask.clone());
             self.stage = took(|| stage.edit(same, as_well)).1;
@@ -230,8 +235,21 @@ impl tools::Dawai for Timed {
         tools::Dawai::is_loaded(&self.open, sample)
     }
 
-    fn render(&mut self, what: tools::ToHear, listens: tools::Listens) -> Result<(), String> {
-        tools::Dawai::render(&mut self.open, what, listens)
+    fn recording(&self, file: &str) -> Result<tools::Recording, tools::NotHere> {
+        tools::Dawai::recording(&self.open, file)
+    }
+
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        tools::Dawai::works(&mut self.open, job)
+    }
+
+    fn render(
+        &mut self,
+        song: song::Records,
+        what: tools::ToHear,
+        listens: tools::Listens,
+    ) -> Result<(), String> {
+        tools::Dawai::render(&mut self.open, song, what, listens)
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<tools::Seen> {
@@ -252,6 +270,7 @@ fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
         open,
         draft: 0.0,
         song: 0.0,
+        tried: 0.0,
         stage: 0.0,
         all: 0.0,
         measuring: 0.0,
@@ -262,6 +281,7 @@ fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
         "the stage",
         "the plan",
         "seen before, and the reply",
+        "and only tried, for `hear`",
     ];
     let mut each = names.map(|_| vec![]);
     for _ in 0..times {
@@ -275,6 +295,7 @@ fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
             timed.stage - timed.song,
             timed.all - timed.stage,
             rest,
+            timed.tried,
         ];
         each.iter_mut()
             .zip(these)
@@ -307,6 +328,54 @@ fn bass() -> Json {
         {"connect": "new bass/envelope", "to": "new bass/filter.cutoff", "by": "+36 st"},
         {"add": "clip", "to": "new bass", "name": "Line", "at": "1|1", "loop": "1 bar", "for": "64 bars", "notes": "1|1 C2 1"}
     ])
+}
+
+/// A clip with as many notes as one can be given at once, called Long. Its lines are those of the largest edit.
+fn with_a_long_clip(song: &Song) -> Result<(Song, String), String> {
+    let mut tracks = song
+        .records()
+        .of(Kind::Track)
+        .filter(|(id, _)| *id != Id::MAIN);
+    let track = tracks.next().ok_or("it has a track")?.0;
+    let name = song.records().name(track).ok_or("it has a name")?;
+    let mut song = song.clone();
+    let clip = song.new_id(Kind::Clip);
+    let beats = Ticks::from_quarters;
+    let fields = [
+        ("in", track.into()),
+        ("name", "Long".into()),
+        ("at", beats(4_000.0).into()),
+        ("for", beats(256.0).into()),
+        ("loop", beats(256.0).into()),
+        ("from", beats(0.0).into()),
+    ];
+    let mut steps = vec![Step::make(clip, fields)];
+    for n in 0..5_000i64 {
+        let fields = [
+            ("in", clip.into()),
+            ("at", beats((n / 5) as f64 / 4.0).into()),
+            ("len", beats(0.25).into()),
+            ("pitch", (30 + n % 5 * 12).into()),
+            ("vel", 90i64.into()),
+        ];
+        steps.push(Step::make(song.new_id(Kind::Note), fields));
+    }
+    edit(&mut song, steps)?;
+    Ok((song, format!("{name}/Long")))
+}
+
+/// A clip that the next step of the same edit moves up.
+fn made_and_shaped(song: &Song) -> Result<Json, String> {
+    let mut tracks = song
+        .records()
+        .of(Kind::Track)
+        .filter(|(id, _)| *id != Id::MAIN);
+    let track = tracks.next().ok_or("it has a track")?.0;
+    let name = song.records().name(track).ok_or("it has a name")?;
+    Ok(json!([
+        {"add": "clip", "to": name, "name": "Answer", "at": "900|1", "for": "4 bars", "notes": "1|1 C2 1\n2|1 E2 1\n3|1 G2 1"},
+        {"shape": format!("{name}/Answer"), "with": "octave up"}
+    ]))
 }
 
 /// `Bass/Filter`: the first filter that has its name to itself on its track. Agents write names, and those cost more to find
@@ -403,6 +472,7 @@ fn main() -> Result<(), String> {
         for (edit, times, steps) in [
             ("one set", 40, set),
             ("a new bass", 40, bass()),
+            ("a clip added and shaped", 40, made_and_shaped(&song)?),
             ("the largest edit", 10, whole),
             ("the same with 1,000 notes", 10, some.clone()),
             ("only 2,500 notes", 10, notes),
@@ -415,6 +485,12 @@ fn main() -> Result<(), String> {
             );
             println!("    {}", parts(&song, times, &steps)?);
         }
+        let (long, clip) = with_a_long_clip(&song)?;
+        let up = json!([{"shape": clip, "with": "transpose", "amount": "+5 st"}]);
+        let [middle, worst] = agents(&long, 10, &up)?;
+        println!(
+            "{what}, an agent's note tool on 5,000 notes: {middle:.2} ms in the middle, {worst:.2} at worst"
+        );
     }
     Ok(())
 }

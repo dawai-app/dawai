@@ -51,7 +51,20 @@ impl Dawai for Pretend {
         true
     }
 
-    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
+    fn render(
+        &mut self,
+        _: song::Records,
+        _: crate::ToHear,
+        _: crate::Listens,
+    ) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }
 
