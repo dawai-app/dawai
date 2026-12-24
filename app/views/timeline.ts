@@ -150,14 +150,16 @@ export abstract class Zooming extends Stretch {
 
 const EMPTY = 8; // bars after the last with music, and how many more come each time the playhead reaches the last of them
 
+type Sung = Pick<Song, "bars" | "time" | "loop">;
+
 /** The song's own. There's one, which the window keeps. */
 export class Timeline extends Zooming {
-  #song: Pick<Song, "bars" | "time">;
+  #song: Sung;
   #playing: boolean | undefined;
   #last = 0;
   #away = 0;
 
-  constructor(song: Pick<Song, "bars" | "time">, playhead = 0) {
+  constructor(song: Sung, playhead = 0) {
     super((view) => barsIn(song, view), playhead, true);
     this.#song = song;
     this.#measure(playhead);
@@ -172,9 +174,9 @@ export class Timeline extends Zooming {
   }
 
   /** The song may have changed. The view stays where it was, unless it shows all of it. */
-  set song(song: Pick<Song, "bars" | "time">) {
-    const { bars, time } = this.#song;
-    if (song.bars === bars && song.time === time) return;
+  set song(song: Sung) {
+    const { bars, time, loop } = this.#song;
+    if (song.bars === bars && song.time === time && song.loop === loop) return;
     this.#song = song;
     this.use((view) => barsIn(song, view));
     this.#measure(this.playhead);
@@ -203,7 +205,9 @@ export class Timeline extends Zooming {
 
   #measure(playhead: number) {
     const usual = Math.max(0, this.#song.bars) + EMPTY, past = barAt(this.#song, playhead) - usual;
-    this.#last = usual + (past < 0 ? 0 : EMPTY * (1 + Math.floor(past / EMPTY)));
+    // Bars that go round can be anywhere, and are always in it.
+    const { now, waiting } = this.#song.loop ?? {}, round = Math.max(0, ...[now, waiting].map((b) => (b ? barAt(this.#song, b.to) - 1 - usual : 0)));
+    this.#last = usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));
     this.endAt(startOf(this.#song, this.#last + 1));
   }
 }

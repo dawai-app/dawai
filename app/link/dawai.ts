@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type PlaceNow, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type NextBar, type NodeInfo, type Next, type Place, type PlaceNow, type Playing, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -26,6 +26,9 @@ export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { 
 /** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit; together?: string; undone?: { by: number; who: string }; redone?: number }
 
+/** Someone turned the loop on or off, or chose other bars for it while it was on. `after`: the last change before that. */
+export interface Looped { id: number; who: string; on: boolean; from: number; to: number; after: number }
+
 /** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
 export interface Known {
   state: State;
@@ -36,6 +39,9 @@ export interface Known {
   takes: ReadonlySet<string>;
   people: readonly Someone[];
   waiting: readonly Waiting[];
+  loop?: Looping; // nothing from a dawai that can't loop
+  looped: readonly Looped[]; // since this window opened, newest first
+  bars: readonly NextBar[];
   playback: Playback;
   saving?: Saving; // nothing until this dawai has said it
   next: Next;
@@ -82,12 +88,12 @@ export class Dawai {
   #retry = RETRY;
   #broken = false; // since the connection broke, until the whole song is here again
   readonly #cancel = new Set<() => void>(); // what's to happen later
-  #from: { place: Place; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
+  #from: { place: Playing; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
 
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -330,6 +336,8 @@ export class Dawai {
       }
       case "people": return this.#tell({ people: m.people });
       case "waiting": return this.#tell({ waiting: m.waiting });
+      case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
+      case "bars": return this.#tell({ bars: m.bars });
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "saving": return this.#tell({ saving: m.saving });
       case "next": return this.#tell({ next: m.next });
@@ -367,7 +375,7 @@ export class Dawai {
     this.#jump = undefined;
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], loop: undefined, looped: [], bars: [], happened: [], last: undefined });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
   }
 
@@ -393,7 +401,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
@@ -406,7 +414,7 @@ export class Dawai {
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, loop: m.loop, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
@@ -433,22 +441,45 @@ export class Dawai {
 
   // Where the song is.
 
-  #at(place: Place, on = false) {
+  #at(place: Playing, on = false) {
     const now = this.#clock.now(), time = this.#known.music?.time;
     let off = 0;
     if (on && time) {
-      const was = this.#place().at, apart = Math.abs(time.seconds(was * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
-      if (apart < JUMP) off = was - place.at; // it slides there, so the playhead never jerks
+      const was = this.#place(), ahead = was.running - place.running, apart = Math.abs(time.seconds((place.at + ahead) * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
+      // It slides there, so the playhead never jerks. Not when the song went elsewhere, or back, between the two.
+      if (apart < JUMP && Math.abs(was.at - place.at - ahead) < 0.01) off = ahead;
     }
     this.#from = { place, since: now, off };
   }
 
-  #place(): Place {
+  #place(): Playing {
     const { place, since, off } = this.#from, { playback, music } = this.#known;
     if (!playback.playing || !music) return place;
-    const gone = this.#clock.now() - since, { time } = music;
-    const at = time.ticksAtSeconds(time.seconds(place.at * TICKS_PER_QUARTER) + gone / 1000) / TICKS_PER_QUARTER + off * Math.max(0, 1 - gone / CATCH_UP);
-    return { at, running: place.running + at - place.at };
+    const gone = this.#clock.now() - since, here = this.#after(place, gone / 1000, music.time), more = off * Math.max(0, 1 - gone / CATCH_UP), running = here.running + more, { back } = here;
+    return back && running >= back.running ? { at: back.at + running - back.running, running } : { ...here, at: here.at + more, running };
+  }
+
+  /** Where it is so many seconds after `place`. It goes back when it's time, also a few times if dawai says nothing for long. */
+  #after(place: Playing, seconds: number, time: Music["time"]): Playing {
+    const at = (beat: number) => time.seconds(beat * TICKS_PER_QUARTER), { now } = this.#known.loop ?? {};
+    for (let { at: from, running, back } = place; ;) {
+      const end = back && from + back.running - running, left = end === undefined ? Infinity : at(end) - at(from);
+      if (!back || seconds < left) {
+        const to = time.ticksAtSeconds(at(from) + seconds) / TICKS_PER_QUARTER;
+        return { at: to, running: running + to - from, ...(back && { back }) };
+      }
+      seconds -= left;
+      from = back.at;
+      running = back.running;
+      back = now?.on && now.from === from && now.to > from ? { at: from, running: running + now.to - from } : undefined;
+    }
+  }
+
+  /** With what this one says that's new. If the loop went off because the song went elsewhere, that isn't something someone did. */
+  #looped({ now }: Looping): readonly Looped[] {
+    const { loop, looped, last } = this.#known, was = loop?.now, on = !!now?.on, others = on && !!was?.on && (was.from !== now!.from || was.to !== now!.to), who = others ? now!.by : now?.switched_by;
+    if (!now || !who || (on === !!was?.on && !others)) return looped;
+    return [{ id: (looped[0]?.id ?? 0) + 1, who, on, from: now.from, to: now.to, after: last?.edit ?? 0 }, ...looped].slice(0, KEPT);
   }
 
   #tell(what: Partial<Known>) {

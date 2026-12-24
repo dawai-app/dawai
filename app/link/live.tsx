@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
-import { placedAt, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
+import { inWords } from "../views/loop.ts";
+import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -31,15 +32,17 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
 
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
-  const song = useMemo(() => songOf(known, coming, refused, who), [music, coming, refused, who, known.happened]);
+  const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
+  const song = useMemo(() => songOf(known, coming, refused, who, loop), [music, coming, refused, who, known.happened, known.looped, loop]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
+    ...(music && known.bars.length > 0 && { ahead: () => aheadOf(known.bars, music, dawai.beat(), dawai.running())! }),
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, silent, level]);
+  }), [dawai, playback.playing, silent, level, known.bars, music?.time]);
 
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
   // go before anyone can press them, and before what's below says anything new.
@@ -53,6 +56,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useArrivals(known, say);
+  useLooped(known, who, act, say, unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
@@ -110,14 +114,28 @@ function useArrivals({ state, people }: Known, say: (m: Said) => void) {
   }, [state, people]);
 }
 
+/** Says so when an agent makes some bars go round, or stops it, with a way back. */
+function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Person>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
+  const newest = looped[0], seen = useRef(newest), on = !!loop?.now?.on;
+  useEffect(() => {
+    if (newest === seen.current) return;
+    seen.current = newest;
+    const by = newest && (who.get(newest.who)?.shape === 0 ? undefined : who.get(newest.who)?.name ?? "An agent");
+    if (!newest || !by || !music) return unsay("looped"); // you did it yourself, or it's another song
+    const bars = inWords(music, newest);
+    say({ id: "looped", text: newest.on ? `${by} is looping ${bars}.` : `${by} stopped looping ${bars}.`, actions: [newest.on ? { name: "Stop looping", onPress: () => { unsay("looped"); act.switchLoop(false); } } : { name: "Loop again", onPress: () => { unsay("looped"); act.switchLoop(true); } }] });
+  }, [newest]);
+  useEffect(() => { if (seen.current && seen.current.on !== on) unsay("looped"); }, [on]); // it went off by itself, or on again
+}
+
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */
-function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<string, Person>) {
+function useComing(dawai: Dawai, { waiting, music, bars }: Known, who: ReadonlyMap<string, Person>) {
   const [coming, set] = useState<Change[]>([]), last = useRef<unknown[]>([]);
   useFrame(() => {
-    const beat = dawai.beat(), now = [waiting, who, music?.time, music && barAt(music, beat)];
+    const beat = dawai.beat(), now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars, dawai.running())];
     if (now.every((x, i) => x === last.current[i])) return;
     last.current = now;
-    set(music ? comingOf(waiting, who, music, beat, dawai.running()) : []);
+    set(music ? comingOf(waiting, who, music, beat, dawai.running(), bars) : []);
   });
   return coming;
 }

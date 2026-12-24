@@ -1,10 +1,10 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
+import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save", "address"];
+const TAKES = ["loop", "edit", "undo", "cancel", "play", "pause", "jump", "save", "address"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
 
 export class Pretend {
@@ -42,6 +42,8 @@ export class Pretend {
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false }];
   waiting: Whole["waiting"] = [];
+  loop: Looping = {};
+  bars: NextBar[] = [];
   saving: Whole["saving"] = { saving: "never" };
   next: Whole["next"] = {};
   #nodes: readonly NodeInfo[];
@@ -108,8 +110,8 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, saving, next } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, answers });
+    const { number, playback, people, waiting, loop, bars, saving, next } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, loop, bars, playback, saving, next, answers });
   }
 
   /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
@@ -137,9 +139,16 @@ export class Pretend {
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by }) };
       this.say({ is: "playback", playback: this.playback });
     }
+    if (m.is === "loop") { // at once, wherever the song is
+      const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
+      this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });
+    }
+    if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
     this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
   }
+
+  looping(loop: Looping) { this.say({ is: "loop", loop: (this.loop = loop) }); }
 
   /** Someone else does something. */
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}) }); }
