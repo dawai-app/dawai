@@ -14,6 +14,7 @@ use nodes as _;
 pub mod agents;
 mod first_song;
 pub mod folder;
+mod fresh;
 mod keeping;
 mod kept;
 pub mod launch;

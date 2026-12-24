@@ -207,7 +207,12 @@ fn a_call_nobody_waits_for_stops() {
     let mut desk = Desk::new();
     let ask = json!({"bars": "1", "aim": "-20"});
     let answer = desk.with_call(ask, tools::hear).unwrap();
-    let gone = answer(&|| Err(Refusal::new("Nobody is there any more", "Call `look` again")));
+    let gone = answer(&|| {
+        Err(Refusal::new(
+            "Nobody is there any more",
+            "Call `look` again",
+        ))
+    });
     // It may be done before it's asked whether anyone is there.
     if let Err(no) = gone {
         assert!(no.to_string().starts_with("Nobody is there"), "{no}");

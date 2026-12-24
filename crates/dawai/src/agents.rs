@@ -1,12 +1,14 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
+use crate::recordings::State;
 use crate::{OpenSong, Owner, RATE, Render, Rendering, What, YOU};
 use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{
-    Agents, Door, Find, Key, Listens, Playback, Push, Seen, Someone, Sound, ToHear, Within,
+    Agents, BroughtIn, Door, Find, Key, Listens, NotHere, Playback, Push, Recorder, Recording,
+    Seen, Someone, Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -143,11 +145,39 @@ impl tools::Dawai for OpenSong {
         self.edit(steps, ask)
     }
 
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: Ask,
+        new: &[&BroughtIn],
+    ) -> Result<Option<Asked>, Refused> {
+        self.edit_with(steps, ask, new)
+    }
+
+    fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
+        Ok(Box::new(self.fresh()?))
+    }
+
     fn is_loaded(&self, sample: Id) -> bool {
         self.has_loaded(sample)
     }
 
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn recording(&self, file: &str) -> Result<Recording, NotHere> {
+        match self.sound_of(file) {
+            Ok((rate, sound)) => Ok(Recording { rate, sound }),
+            Err(State::Loading | State::Loaded) => Err(NotHere::Loading),
+            Err(State::Missing) => Err(NotHere::Missing),
+            Err(State::CantBeRead(_)) => Err(NotHere::CantBeRead),
+            Err(State::DoesntFit(_)) => Err(NotHere::DoesntFit),
+        }
+    }
+
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.works()?.ask(job);
+        Ok(())
+    }
+
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         let what = match what {
             ToHear::Bars {
                 from,
@@ -160,6 +190,7 @@ impl tools::Dawai for OpenSong {
                 tracks,
                 only_these,
             },
+            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {
                 track,
                 pitch,
@@ -172,7 +203,7 @@ impl tools::Dawai for OpenSong {
                 long,
             },
         };
-        let render = self.to_hear(what);
+        let render = self.to_hear_in(song, what);
         // For an aim the same is played again with another push.
         let again = render.clone();
         self.renders()?.ask(move || match render.begin() {

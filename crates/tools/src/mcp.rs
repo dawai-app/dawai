@@ -6,6 +6,7 @@
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
 use crate::look::{self, News};
+use crate::slow::{self, Turn};
 use crate::{Agents, Ask, Bell, Call, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
@@ -191,12 +192,13 @@ impl Desk {
         mut fields: Map<String, Value>,
         is_there: IsThere,
     ) -> Result<String, Refusal> {
+        let until = Instant::now() + slow::MOST;
         words::check(tool, &mut fields)?;
         let me = fields.remove("me");
         let me = me.as_ref().and_then(Value::as_str);
         let is = TOOLS.iter().find(|(name, _)| *name == tool);
         let run = match is.expect("it's there").1 {
-            with_song @ (Tool::WithSong(_) | Tool::TakesLong(_)) => with_song,
+            with_song @ (Tool::WithSong(_) | Tool::TakesLong(_) | Tool::InTurns(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known, that's for another tool to say.
                 if let Some(me) = me
@@ -237,16 +239,28 @@ impl Desk {
             Some(seconds) => self.waits(&asker, &fields, seconds, is_there)?,
             None => String::new(),
         };
+        if let Tool::InTurns(run) = run {
+            let mut found = vec![];
+            loop {
+                let turn = self.calls(&asker, is_new, &fields, move |call| run(call, found))??;
+                match turn {
+                    Turn::Done(says) => return Ok(begins + &waited + &says),
+                    Turn::Waits(waits) => found = waits.wait(until, || self.goes_on(is_there))?,
+                }
+            }
+        }
         // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
         let answer = self.calls(&asker, is_new, &fields, move |call| match run {
             Tool::WithSong(run) => run(call).map(|said| Box::new(|_: _| Ok(said)) as Later),
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
                 .map(|said| Box::new(|_: _| Ok(said)) as Later),
+            Tool::InTurns(_) => unreachable!("it was done above"),
         })??;
         Ok(begins + &waited + &answer(&|| self.goes_on(is_there))?)
     }
 
+    /// Refuses once there's nobody to go on for.
     fn goes_on(&self, is_there: IsThere) -> Result<(), Refusal> {
         if self.bell.is_closing() {
             let fix = "Ask the person to open it again, and then call `look` with your name";
@@ -283,17 +297,8 @@ impl Desk {
         }
         while news == News::None {
             let woken = self.bell.wait(newest, until.min(Instant::now() + LOOKS));
-            if woken == Woken::Closing {
-                let fix = "Ask the person to open it again, and then call `look` with your name";
-                return Err(Refusal::new("dawai is closing", fix));
-            }
             // Nothing may count as told to an agent that has stopped listening.
-            if !is_there() {
-                return Err(Refusal::new(
-                    "Nobody is there any more",
-                    "Call `look` again",
-                ));
-            }
+            self.goes_on(is_there)?;
             if woken == Woken::Changed {
                 newest = self.bell.newest();
                 news = self.calls(asker, false, fields, look::news)?;

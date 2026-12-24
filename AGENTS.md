@@ -7,6 +7,8 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **The reviewer** runs `./check full` before merging, by the steps below.
 - **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
 
+**Docker's disk is small.** Never set `CARGO_INCREMENTAL`: it builds everything a second time. Run `cargo clean` when your branch is pushed and only waits for others.
+
 **Enough is enough.** dawai is half built, so most faults can be mended after a merge.
 - **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those on main when there's room at night, and what they find becomes a ticket.
 - **Planted faults:** five at most, and only where a fault would go unnoticed or be hard to undo. None for screens, words or simple modules.

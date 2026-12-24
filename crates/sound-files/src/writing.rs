@@ -1,7 +1,7 @@
 //! Writing. `hound` knows what a WAV looks like. What's here is that half a file never looks like a whole one.
 use hound::{SampleFormat, WavSpec, WavWriter};
 use std::fs::{self, File};
-use std::io::{self, BufWriter, ErrorKind};
+use std::io::{self, BufWriter, Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 
 /// The most that 24 bits can say, and one more.
@@ -136,6 +136,23 @@ impl NewWav {
         fs::rename(&self.part, &self.to)?;
         Ok(self.over)
     }
+}
+
+/// A whole WAV in [`Format::Float32`], for a sound that's in memory and goes to a place that names its files itself. It has
+/// the same rules as one that's written in pieces.
+pub fn float_wav(sound: &[[f32; 2]], rate: u32) -> io::Result<Vec<u8>> {
+    let format = Format::Float32;
+    if sound.len() as u64 > format.most_frames() {
+        return Err(io::Error::other("a WAV can't hold more than 4 GB"));
+    }
+    let mut bytes = Cursor::new(Vec::with_capacity(sound.len() * 8 + 128));
+    let mut wav = WavWriter::new(&mut bytes, format.spec(rate)).map_err(plain)?;
+    for x in sound.as_flattened() {
+        let x = if x.is_finite() { *x } else { 0.0 };
+        wav.write_sample(x).map_err(plain)?;
+    }
+    wav.finalize().map_err(plain)?;
+    Ok(bytes.into_inner())
 }
 
 impl Drop for NewWav {
