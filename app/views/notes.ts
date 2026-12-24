@@ -48,6 +48,9 @@ const END = 6, START = 5, BOTH = 16; // pixels. A note's last ones take its end,
 /** Where a clip's loop is along a line: it starts at `from`, `into` beats into its loop, which is `every` long. */
 export interface Loop { from: number; into: number; every: number }
 
+/** Those that start inside the loop. The rest are only hidden, until the loop is longer again: nothing here touches them. */
+export const reached = (notes: readonly Note[], every: number) => notes.filter((n) => n.at < every);
+
 /** The place in the loop of a beat on the line. */
 export function inLoop(beat: number, { from, into, every }: Loop) {
   const at = near((((beat - from + into) % every) + every) % every);

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent
 import { keyName, type Note } from "../look/index.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
-import { NAME, SHORTEST, chosenIn, copiedTo, edgeAt, inBox, inLoop, kept, moved, noteAt, ownBars, same, shown, spanOf, stretched, type Changed, type Chosen, type Draft, type Loop, type Spot } from "./notes.ts";
+import { NAME, SHORTEST, chosenIn, copiedTo, edgeAt, inBox, inLoop, kept, moved, noteAt, ownBars, reached, same, shown, spanOf, stretched, type Changed, type Chosen, type Draft, type Loop, type Spot } from "./notes.ts";
 import { clipAt, roomAt } from "./picked.ts";
 import type { TabPart } from "./slot.ts";
 import { near, nextLine, snapTo, stepLong } from "./snap.ts";
@@ -36,11 +36,11 @@ export function usePencil(given: Given) {
     const { part } = latest.current, c = part.inClip;
     if (!c || part.track.rows) return undefined;
     const sel = chosenIn(part.kept, c.id), loop: Loop = { from: c.from, into: c.into, every: c.clip.beats };
-    return { ...c, loop, sel, notes: shown(c.clip.notes, sel.drafts) };
+    return { ...c, loop, sel, notes: reached(shown(c.clip.notes, sel.drafts), loop.every) };
   };
   type Now = NonNullable<ReturnType<typeof now>>;
   /** What the clip has without the draft that's being dragged. */
-  const still = (c: Now) => shown(c.clip.notes, c.sel.drafts.filter((d) => d !== drag.current?.draft));
+  const still = (c: Now) => reached(shown(c.clip.notes, c.sel.drafts.filter((d) => d !== drag.current?.draft)), c.loop.every);
   const choose = (clip: string, ids: Iterable<string>, place?: Spot) => set({ clip, ids: new Set(ids), place });
   const drop = (draft?: Draft) => { if (draft) set({ drafts: all().drafts.filter((d) => d !== draft) }); };
   const shows = (draft: Draft, instead?: Draft) => put({ drafts: [...all().drafts.filter((d) => d !== instead), draft] });

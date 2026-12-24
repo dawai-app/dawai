@@ -554,6 +554,21 @@ test("Delete removes what's selected, Cmd+A selects all, and after Escape there'
   assert.deepEqual(faults, []);
 });
 
+test("notes past the end of a clip's loop are only hidden: Cmd+A and Delete leave them", async () => {
+  const { page, faults, click, id, notes } = await writing();
+  await click(0.6, 36);
+  await page.keyboard.press("Meta+a");
+  await page.evaluate((id) => (window as unknown as Its).pretend.by("a2", { set: id as never, field: "loop", now: 8 }), id);
+  const starts = await page.evaluate((id) => [...(window as unknown as Its).pretend.song.values()].flatMap((r) => (r.kind === "note" && r.in === id ? [{ id: r.id as string, at: r.at }] : [])), id);
+  const inside = starts.filter((n) => n.at < 8).map((n) => n.id);
+  assert.ok(inside.length > 0 && inside.length < notes.length);
+  await settled(page);
+  await page.keyboard.press("Delete");
+  await edits(page, 1);
+  assert.deepEqual((await asked(page))[0]!.map((s) => ("remove" in s ? s.remove : "")).sort(), inside.sort());
+  assert.deepEqual(faults, []);
+});
+
 test("in an open track the row keeps its clip while something is dragged, also when the playhead goes on", async () => {
   const { page, faults } = await gallery.open("view=Song&pretend&open=bass"), row = page.locator(".song-track.open"), shows = (name: string) => row.getByRole("group", { name: `${name}, notes` }).waitFor();
   await shows("Answer");
