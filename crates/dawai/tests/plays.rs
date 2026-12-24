@@ -357,10 +357,17 @@ fn a_new_signature_while_it_plays_moves_the_bars() {
     let signature = records.of(Kind::Signature).next().unwrap().0;
     open.play().unwrap();
     open.jump(Ticks(3 * 960)).unwrap();
-    let place = |open: &OpenSong| (open.sounding().place.bar, open.sounding().place.beat);
+    let place = |open: &OpenSong| {
+        (
+            open.sounding().place.bar,
+            open.sounding().place.beat.floor(),
+        )
+    };
     assert_eq!(place(&open), (1, 4.0));
     let step = Step::set(signature, "top", 3);
     open.edit(vec![step], person()).unwrap();
+    // It's told once it's heard.
+    played(&mut open, 2_400);
     assert_eq!(place(&open), (2, 1.0));
 }
 
