@@ -226,6 +226,7 @@ export function usePencil(given: Given) {
     if (part.track.rows) {
       const { beat, index } = under(e);
       if (c && beat >= c.from && beat < c.until) paint(e, c, beat, index);
+      else if (part.openTrack) outside(e, beat, rowOf(index));
       return;
     }
     const { beat, pitch } = under(e), hit = c && hitAt(c, beat, pitch), id = hit?.note.id;
@@ -280,15 +281,17 @@ export function usePencil(given: Given) {
 
   /** In an open track, outside the clip that's shown: another clip there is shown, and where there's none a click makes
    *  one with this note. */
-  function outside(e: Press<HTMLElement>, beat: number, pitch: number) {
+  function outside(e: Press<HTMLElement>, beat: number, pitch: number | undefined) {
     follow(e, { move: () => {}, over: (how) => {
       if (how !== "click") return;
       const { part } = latest.current, { track, song, inSong: { line }, showClip } = part, there = clipAt(track, beat), c = now();
       if (there) return there.waiting ? undefined : showClip?.(there.from);
       if (c?.sel.ids.size) return choose(c.id, []);
-      const room = roomAt(song, track, beat), step = stepOf(part.grid, line.beat);
-      if (!room) return;
-      const at = Math.max(0, near(snapTo(song, beat, step, true) - room.at)), long = Math.min(room.long - at, all().long ?? (step ? stepLong(song, room.at + at, step) : 0.25));
+      // On drums it's a hit in the box there, if there are boxes, and the row has a note of its own.
+      const room = roomAt(song, track, beat), drums = !!track.rows, step = drums ? boxOf(part.grid) : stepOf(part.grid, line.beat);
+      if (!room || pitch === undefined || (drums && (!step || (step !== "bar" && step * line.beat < BOX)))) return;
+      const at = Math.max(0, near(snapTo(song, beat, step, true) - room.at)), one = step ? stepLong(song, room.at + at, step) : 0.25;
+      const long = Math.min(room.long - at, drums ? Math.min(one, 0.25) : (all().long ?? one));
       if (line instanceof Zooming) line.following = false;
       void Promise.resolve(act().newClip(track.id, room, [{ at, long, pitch, loud: LOUD }])).then((made) => { if (made) latest.current.part.showClip?.(room.at); });
     } });

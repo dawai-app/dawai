@@ -731,3 +731,23 @@ test("on drums by keyboard: Enter puts a hit in the box, and Enter again takes i
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("on drums in an open track, a click where there's no clip makes a one-bar clip with this hit", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await page.getByRole("button", { name: "Drums", exact: true }).click();
+  const row = page.locator(".song-track.open");
+  await row.locator(".notes .area").waitFor();
+  // The four bars from beat 40 show. “Four floor” now ends at 46.
+  await page.evaluate(() => {
+    const { pretend } = window as unknown as Its, clip = [...pretend.song.values()].findLast((x) => "name" in x && x.name === "Four floor")!; // the one on the song
+    pretend.by("a2", { set: clip.id, field: "for", now: 46 });
+  });
+  await settled(page);
+  const box = (await row.locator(".notes .area").boundingBox())!, high = (await row.locator(".notes .strip-rows > div > div").first().boundingBox())!.height;
+  await acts(page);
+  await page.mouse.click(box.x + (13.05 / 16) * box.width, box.y + 2.5 * high); // the kick, at beat 53
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  const [[step]] = (await asked(page)) as unknown as [[{ do: string; notes: unknown[]; to: { at: number; for: number } }]];
+  assert.deepEqual([step.do, step.notes, step.to.at, step.to.for], ["put_clip", [{ at: 1, pitch: 36, len: 0.25, vel: 96 }], 52, 4]);
+  assert.deepEqual(faults, []);
+});
