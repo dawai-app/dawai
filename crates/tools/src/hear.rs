@@ -296,7 +296,8 @@ fn some_bars(
         None => {
             let listened: Vec<(Id, &str)> =
                 known.iter().map(|one| (one.id, &one.name[..])).collect();
-            along::stretches(records, names.bars(), &listened, (from, to), bars)
+            let span = (from, to);
+            along::stretches(records, names.bars(), &listened, only_these, span, bars)
         }
     };
     let among = Among {

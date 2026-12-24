@@ -2,7 +2,7 @@
 //! the final mix stretch by stretch while it's rendered, and `says` puts both in words.
 use super::in_time::{Fade, SHORTEST};
 use super::say;
-use crate::about::{few, time_in, timeline};
+use crate::about::{few, shortened, time_in, timeline};
 use crate::places::Bars;
 use measure::{Meter, Numbers, UnusableRate};
 use song::{Id, Kind, Records};
@@ -15,6 +15,8 @@ const BARS_EACH: i64 = 8;
 /// With more tracks than this, only the first few are named.
 const MOST_NAMED: usize = 6;
 const FIRST_NAMED: usize = 3;
+/// Longer names of sections and tracks are cut, so that all the lines fit in a reply.
+const LONGEST_NAME: usize = 40;
 
 /// Said under the numbers when there are these lines.
 pub const MEANS: &str = "Each stretch is measured by itself, so together they don't add up to the number for all of it.";
@@ -43,11 +45,13 @@ impl Stretches {
     }
 }
 
-/// `tracks` are those that are listened to, with their names, in the song's order.
+/// `tracks` are those that are listened to, with their names, in the song's order. `only_these` if the agent named them in
+/// `what`: then they're never said to be every track.
 pub fn stretches(
     records: &Records,
     bars: &Bars,
     tracks: &[(Id, &str)],
+    only_these: bool,
     (from, to): (Ticks, Ticks),
     (first, last): (i64, i64),
 ) -> Stretches {
@@ -57,7 +61,7 @@ pub fn stretches(
         .filter(|(at, _)| *at < to)
         .collect();
     sections.sort_by_key(|(at, id)| (*at, *id));
-    let name = |id: Id| records.name(id).unwrap_or_default().to_string();
+    let name = |id: Id| shortened(records.name(id).unwrap_or_default(), LONGEST_NAME);
     // Where each begins, and the section's name.
     let mut begins: Vec<(Ticks, Option<String>)> = vec![];
     if sections.is_empty() {
@@ -135,11 +139,11 @@ pub fn stretches(
         let playing: Vec<String> = clips
             .iter()
             .filter(|(_, spans)| has_one(spans))
-            .map(|(name, _)| name.to_string())
+            .map(|(name, _)| shortened(name, LONGEST_NAME))
             .collect();
         Stretch {
             head,
-            clips: clips_of(playing, tracks.len()),
+            clips: clips_of(playing, (!only_these).then_some(tracks.len())),
             end,
         }
     });
@@ -158,11 +162,12 @@ fn written(bars: &Bars, at: Ticks) -> String {
     }
 }
 
-fn clips_of(mut playing: Vec<String>, all: usize) -> String {
+/// `every` is how many tracks the song has, if all of them are listened to.
+fn clips_of(mut playing: Vec<String>, every: Option<usize>) -> String {
     if playing.is_empty() {
         return "No clips".into();
     }
-    if playing.len() == all && all > 1 {
+    if every == Some(playing.len()) && playing.len() > 1 {
         return "Clips of every track".into();
     }
     if playing.len() > MOST_NAMED {

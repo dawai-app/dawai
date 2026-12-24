@@ -19,6 +19,7 @@ fn lines(made: &Made, tracks: &[(Id, &str)], first: i64, last: i64) -> (Vec<Stri
         records,
         names.bars(),
         tracks,
+        false,
         (bar(first), bar(last + 1)),
         (first, last),
     );
@@ -112,9 +113,29 @@ fn more_sections_than_fit_are_counted() {
 #[test]
 fn many_tracks_are_counted_and_all_of_them_said_in_a_word() {
     let names = |n: usize| (1..=n).map(|n| format!("T{n}")).collect::<Vec<_>>();
-    assert_eq!(clips_of(names(2), 9), "Clips of T1 and T2");
-    assert_eq!(clips_of(names(6), 9), "Clips of T1, T2, T3, T4, T5 and T6");
-    assert_eq!(clips_of(names(8), 9), "Clips of T1, T2, T3 and 5 more");
-    assert_eq!(clips_of(names(8), 8), "Clips of every track");
-    assert_eq!(clips_of(names(1), 1), "Clips of T1");
+    assert_eq!(clips_of(names(2), Some(9)), "Clips of T1 and T2");
+    assert_eq!(
+        clips_of(names(6), Some(9)),
+        "Clips of T1, T2, T3, T4, T5 and T6"
+    );
+    assert_eq!(
+        clips_of(names(8), Some(9)),
+        "Clips of T1, T2, T3 and 5 more"
+    );
+    assert_eq!(clips_of(names(8), Some(8)), "Clips of every track");
+    assert_eq!(clips_of(names(1), Some(1)), "Clips of T1");
+    // Those named in `what` are never every track.
+    assert_eq!(clips_of(names(2), None), "Clips of T1 and T2");
+    assert_eq!(clips_of(names(8), None), "Clips of T1, T2, T3 and 5 more");
+}
+
+#[test]
+fn long_names_are_cut() {
+    let mut song = small();
+    let long = "a".repeat(200);
+    section(&mut song.made, &long, 32.0);
+    let (said, _) = lines(&song.made, &[(song.bass, &long)], 1, 16);
+    let cut = format!("{}…", "a".repeat(39));
+    assert_eq!(said[2], format!("9-16, {cut}: silent. No clips"));
+    assert!(said[0].ends_with(&format!(" Clips of {cut}")), "{said:?}");
 }
