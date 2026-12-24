@@ -1,6 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { SettingInfo } from "../link/messages.ts";
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
 import type { ClipActs } from "./picked.ts";
@@ -11,7 +12,10 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean; back?: WayBack }
+/** A setting something has moved, as dawai says it, with the way back. Without `held` its automation is off. With it, it has
+ *  none, and `held` is what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
+export interface WayBack { id: string; held?: string; since?: string }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
@@ -69,7 +73,7 @@ export interface FillActs {
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
 export interface Hand { who: Person; on: boolean; value: number; text: string }
 /** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy" | "levelBack">;
 
 export interface Track {
   id: string;
@@ -85,6 +89,9 @@ export interface Track {
   levelText: string;
   levelAt?: Setting["at"];
   levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
+  levelBack?: WayBack;
+  panBack?: WayBack;
+  muteBack?: WayBack;
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
@@ -106,7 +113,7 @@ export interface Track {
   fills: Fill[]; // in order of time
 }
 
-export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; back?: WayBack }
 /** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
  *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
  *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
@@ -127,6 +134,8 @@ export interface WouldKeep { says?: string; jumped?: boolean }
 export type NotKept = void | { place: number } | { refused: string; field?: "bars" | "from" };
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
+/** For a control's `back`. */
+export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
 export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
@@ -153,6 +162,7 @@ export interface Song {
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
   back?: string; // on "Back to the song" while that waits, such as "Back next bar"
+  off?: readonly string[]; // every setting whose automation is off, by name, such as "Lead cutoff". dawai doesn't say yet
   coming: Change[];
   happened: Event[];
   players: Player[];
@@ -162,7 +172,7 @@ export interface Song {
 }
 
 /** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
-export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly { id: string }[] }
+export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
@@ -246,7 +256,8 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   moveSection: (id: string, at: number) => void;
   removeSection: (id: string) => void;
   findSound: () => void;
-  giveBack: (macro: string) => void; // stop holding it
+  giveBack: (id: string) => void; // one setting, by its `WayBack.id`
+  allBack: () => void; // "Turn automation back on": everything that's off
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;

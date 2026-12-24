@@ -244,7 +244,7 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
@@ -282,6 +282,10 @@ export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
 export interface PlaysNow { is: "plays"; plays: Plays[] }
 export interface LoopNow { is: "loop"; loop: Looping }
+/** The tracks that are soloed, each with who did it, and the ones nothing is heard of because of it. Both are empty when
+ *  nothing is soloed. A soloed track that's removed doesn't count, and isn't in here, until it's back. */
+export interface Solo { tracks: { track: Id; by: string }[]; unheard: Id[] }
+export interface SoloNow { is: "solo"; solo: Solo }
 export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
@@ -307,7 +311,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

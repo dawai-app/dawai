@@ -357,6 +357,8 @@ impl<'a> Walk<'a> {
         for did in &noted.did {
             match did {
                 Did::Loop { .. } => {}
+                // Everything that played is kept, also what a solo kept from being heard.
+                Did::Solo { .. } => {}
                 Did::Track { track, now, .. } => {
                     self.cut(*track, at, Begins::Fresh);
                     if let Some(track) = self.tracks.get_mut(track) {

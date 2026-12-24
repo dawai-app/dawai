@@ -31,6 +31,9 @@ pub(crate) struct Line {
     pub shuts: bool,
     /// Nothing comes by it any more, because it would have closed a loop. What it gave last fades.
     pub cut: bool,
+    /// Which of its plan's gates it goes through, if it can be shut. While the next plan is being made, it's the one it had in
+    /// the plan before: a line that goes on, or that's left where it was, stays as open as it was.
+    pub gate: Option<usize>,
 }
 
 /// It has just come or is about to go.
@@ -368,6 +371,7 @@ impl Described {
                     taken[there] = true;
                     let now = &mut lines[there];
                     now.fade = line.fade;
+                    now.gate = line.gate;
                     if line.shift.is_some() || now.wait != line.wait {
                         // Something late has come or gone, so it goes to the new timing from where it is.
                         now.shift = Some(Shifts {

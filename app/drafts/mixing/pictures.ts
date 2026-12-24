@@ -19,8 +19,8 @@ async function look() {
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${folder}/${state}.png` });
     console.log(state, await problems(page));
-    if (state === "early" || state === "moved" || state === "held") {
-      await page.getByRole("slider", { name: state === "held" ? "Lead level" : "Perc level" }).first().focus();
+    if (state === "early" || state === "moved") {
+      await page.getByRole("slider", { name: "Perc level" }).first().focus();
       await page.screenshot({ path: `${folder}/${state}-value.png` });
     }
     if (!open[state]) continue;

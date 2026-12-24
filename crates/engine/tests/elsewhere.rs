@@ -218,7 +218,7 @@ fn begins<'a>(played: usize, plan: Plan, at: i64, to: i64, round: Round) -> Ask<
     let map = tempo(120.0);
     let course = Course::begin(Ticks(to), round, (at, Ticks(380)), &map, RATE as f64);
     let ask = move |remote: &mut Remote| {
-        remote.begin_again(plan.clone(), course).unwrap();
+        remote.begin_again(plan.clone(), course, &[]).unwrap();
     };
     (played, Box::new(ask))
 }
@@ -384,7 +384,7 @@ fn a_new_tempo_that_never_began_leaves_the_song_where_it_stopped() {
         let (plan, map) = (plan(60.0), tempo(60.0));
         let course = Course::begin(Ticks(0), None, (at, Ticks(400)), &map, RATE as f64);
         let ask = move |remote: &mut Remote| {
-            remote.begin_again(plan.clone(), course).unwrap();
+            remote.begin_again(plan.clone(), course, &[]).unwrap();
         };
         (played, Box::new(ask))
     };
