@@ -1,12 +1,12 @@
 # Does one kind of player fit all four jobs?
 
-**Yes, for notes.** For [#21](https://github.com/dawai-app/dawai/issues/21), by live playing's architect, 24 December 2026. One player for each job ran through the real runner, stage, plans and engine, and four fresh agents each wrote a working one on their first go.
+**Yes, for notes.** For [#21](https://github.com/dawai-app/dawai/issues/21), by live playing's architect, 24 December 2026. One player for each job, which I wrote, ran through the real runner, stage, plans and engine. Four fresh agents each wrote a working one on their first go, but theirs only ran in the runner.
 
-**Not shown here:** starting and stopping players, who wins over whom, and settings that a player moves. dawai doesn't have those yet, so #140 and #142 show them. Nobody has listened to it: everything was compared by numbers.
+**Not shown here:** an agent's own player with sound, starting and stopping players, who wins over whom, and settings that a player moves. dawai can't play players yet, so #140 and #142 show those. Nobody has listened to it: everything was compared by numbers.
 
 ## The four jobs
 
-Each player ran live for 32 bars. Each loop was asked for half a second ahead. The sound was then compared with the same loops written down beforehand.
+**I wrote these players myself.** The melody's stands in for an agent's. Each ran live for 32 bars. Each loop was asked for half a second ahead. The sound was then compared with the same loops written down beforehand.
 
 | Job | Does what was wished, bar by bar | Against the same notes written down |
 |---|---|---|
@@ -26,6 +26,8 @@ Each player ran live for 32 bars. Each loop was asked for half a second ahead. T
 Sonnet, one for each job. They got a [draft help page](experiments/four-players/page.txt) and what dawai would answer, and nothing else. [What they were asked, and how it's counted](experiments/four-players/wishes.md). [What they wrote](experiments/four-players/first-agents/).
 
 **All four had a player that did what was wished on their first go.** That shows it can work, not how often: it's one agent for each job.
+
+**Their players never went through the engine,** though #21 asked for one that does. The real runner ran them for a number of loops, and the notes they gave were judged against the wish. In the engine, any player's notes are just notes, so I expect no difference, but it isn't shown. Once #140 is in, player-1 has a fresh agent write one and play it.
 
 They were also asked what was unclear and what they missed. That question invites wishes, so none of these counted as a doubt, and the other eight agents didn't run.
 
