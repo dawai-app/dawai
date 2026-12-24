@@ -1034,6 +1034,12 @@ fn a_launch_that_a_person_goes_before_gives_nothing_back() {
     assert_eq!(plays.unwrap().plays, stage::OnTrack::Nothing { by: by.clone() });
     let news = stage.take_news();
     let told: Vec<_> = news.iter().map(|one| (&one.to, one.number, &one.what)).collect();
-    let what = Told::PersonsTrack { track, by };
+    let (does, rest) = (Act::Silence { track }, false);
+    let what = Told::PersonsTrack {
+        track,
+        by,
+        does,
+        rest,
+    };
     assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);
 }

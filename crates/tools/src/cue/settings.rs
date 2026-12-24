@@ -449,10 +449,26 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
         None => shown_name(records, node),
     };
     match what {
-        Told::PersonsTrack { track, by } => {
-            let (track, by) = (shown_name(records, *track), call.name_of(by));
+        Told::PersonsTrack {
+            track,
+            by,
+            does,
+            rest,
+        } => {
+            let (on, by) = (shown_name(records, *track), call.name_of(by));
+            let did = match does {
+                Act::Launch { clip } => {
+                    format!("launched {on}/{}", shown_name(records, *clip))
+                }
+                Act::Silence { .. } => "stopped that track".to_string(),
+                _ => "gave that track back to the song".to_string(),
+            };
+            let rest = match rest {
+                true => format!(" The rest of #{number} happened."),
+                false => String::new(),
+            };
             Some(format!(
-                "#{number} did nothing on {track}: {by} launched or stopped that track, or gave it back to the song, for the same moment, and a person goes first. The rest of #{number} happened."
+                "#{number} did nothing on {on}: {by} {did} for the same moment, and a person goes first.{rest}"
             ))
         }
         Told::KnobTaken { node, setting, by } => {

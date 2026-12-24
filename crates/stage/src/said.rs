@@ -221,8 +221,13 @@ pub enum Told {
     /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.
     OtherLoop { by: Who, bars: Option<String> },
     /// It would have launched, stopped or given back this track, and a person did one of those to it for the same moment.
-    /// On this track it did nothing at all, and the rest of it happened.
-    PersonsTrack { track: Id, by: Who },
+    /// On this track it did nothing at all. `does` is what the person did there, and `rest` whether this did anything else.
+    PersonsTrack {
+        track: Id,
+        by: Who,
+        does: Act,
+        rest: bool,
+    },
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.

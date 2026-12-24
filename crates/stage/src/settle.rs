@@ -36,13 +36,17 @@ struct Did {
 /// nothing, whichever was asked for first.
 #[derive(Default)]
 struct Persons {
-    tracks: BTreeMap<Id, Who>,
+    /// Who, and what they do there.
+    tracks: BTreeMap<Id, (Who, Act)>,
     /// Someone gives every track back to the song.
-    all: Option<Who>,
+    all: Option<(Who, Act)>,
 }
 
+/// A track, who of the people does something to it, and what.
+type Theirs = (Id, Who, Act);
+
 impl Persons {
-    fn has(&self, track: Id) -> Option<&Who> {
+    fn has(&self, track: Id) -> Option<&(Who, Act)> {
         self.tracks.get(&track).or(self.all.as_ref())
     }
 }
@@ -186,10 +190,11 @@ impl Stage {
             let acts = item.cue.iter().flat_map(|cue| &cue.acts);
             for act in acts {
                 match act {
-                    Act::Back { track: None } => persons.all = Some(item.who.clone()),
+                    Act::Back { track: None } => persons.all = Some((item.who.clone(), act.clone())),
                     act => {
                         for track in self.track_put_on(act) {
-                            persons.tracks.insert(track, item.who.clone());
+                            let theirs = (item.who.clone(), act.clone());
+                            persons.tracks.insert(track, theirs);
                         }
                     }
                 }
@@ -207,30 +212,29 @@ impl Stage {
         }
     }
 
-    /// What's left of an agent's act once the tracks are out that a person's cue is about at this moment. The agent is told
-    /// of each such track. Anything else is left as it is.
-    fn without_the_persons(&mut self, number: u64, item: &Item, act: Act, did: &Did) -> Vec<Act> {
+    /// What's left of an agent's act once the tracks are out that a person's cue is about at this moment, and those tracks
+    /// with who it was and what they do there. Anything else is left as it is.
+    fn without_the_persons(&self, item: &Item, act: Act, did: &Did) -> (Vec<Act>, Vec<Theirs>) {
         if item.person {
-            return vec![act];
+            return (vec![act], vec![]);
         }
         let tracks = match act {
             Act::Back { track: None } => self.on_tracks.away(),
             _ => self.track_put_on(&act).into_iter().collect(),
         };
-        let taken = |track: &Id| did.persons.has(*track).cloned().map(|by| (*track, by));
-        let taken: Vec<(Id, Who)> = tracks.iter().filter_map(taken).collect();
+        let taken = |track: &Id| {
+            let (by, does) = did.persons.has(*track)?.clone();
+            Some((*track, by, does))
+        };
+        let taken: Vec<Theirs> = tracks.iter().filter_map(taken).collect();
         if taken.is_empty() {
-            return vec![act];
+            return (vec![act], vec![]);
         }
-        let is_free = |track: &Id| taken.iter().all(|(one, _)| one != track);
+        let is_free = |track: &Id| taken.iter().all(|(one, ..)| one != track);
         let free = tracks.iter().copied().filter(is_free);
         // Only giving every track back has others left.
         let left = free.map(|track| Act::Back { track: Some(track) });
-        let left: Vec<Act> = left.collect();
-        for (track, by) in taken {
-            self.tell(&item.who, number, Told::PersonsTrack { track, by });
-        }
-        left
+        (left.collect(), taken)
     }
 
     /// Does what a cue asks for. A launch waits on if the change that makes its clip couldn't land. Says whether that was all.
@@ -241,6 +245,8 @@ impl Stage {
         };
         let acts = item.cue.as_mut().map(|cue| std::mem::take(&mut cue.acts));
         let (mut later, mut lacks) = (vec![], Lacks::default());
+        // The tracks it does nothing on, because a person's cue is about them, and whether it does anything else.
+        let (mut theirs, mut rest): (Vec<Theirs>, bool) = (vec![], false);
         for act in acts.into_iter().flatten() {
             did.ramps.asked(number, &item, &act);
             if let Act::Restart { node } = act {
@@ -249,9 +255,13 @@ impl Stage {
                     who: item.who.clone(),
                     node,
                 });
+                rest = true;
                 continue;
             }
-            for act in self.without_the_persons(number, &item, act, did) {
+            let (left, taken) = self.without_the_persons(&item, act, did);
+            rest |= !left.is_empty();
+            theirs.extend(taken);
+            for act in left {
                 let maker = match act {
                     Act::Launch { clip } => self.maker(clip),
                     _ => None,
@@ -266,6 +276,15 @@ impl Stage {
                     self.tell(&item.who, number, Told::ClipIsGone { clip });
                 }
             }
+        }
+        for (track, by, does) in theirs {
+            let told = Told::PersonsTrack {
+                track,
+                by,
+                does,
+                rest,
+            };
+            self.tell(&item.who, number, told);
         }
         if later.is_empty() {
             return true;

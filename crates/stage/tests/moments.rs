@@ -2208,12 +2208,24 @@ fn for_the_same_moment_a_persons_launch_wins_over_an_agents() {
         let landed = t.stage.play_to(SAMPLES + 1);
         assert_eq!(landed[0].cues.len(), 2);
         let (since, person) = (Ticks(BAR), by("person").who);
-        let fill = OnTrack::Clip { clip: fill, since, by: person.clone() };
+        let fill_clip = fill;
+        let fill = OnTrack::Clip {
+            clip: fill,
+            since,
+            by: person.clone(),
+        };
         assert_eq!(on(&t, t.track), fill, "{person_first}");
         assert_eq!(on(&t, tune), t.launched(other, since));
         let news = t.stage.take_news();
         let told: Vec<_> = news.iter().map(|one| (&one.to, one.number, &one.what)).collect();
-        let what = Told::PersonsTrack { track: t.track, by: person };
+        let does = Act::Launch { clip: fill_clip };
+        let (track, rest) = (t.track, true);
+        let what = Told::PersonsTrack {
+            track,
+            by: person,
+            does,
+            rest,
+        };
         assert_eq!(told, [(&by("agent").who, agents.number, &what)]);
     }
 }
