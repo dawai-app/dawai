@@ -1,7 +1,7 @@
 //! What the log says, held against what was really there: each moment is written down here as it comes, in a simple way.
 use song::random::{Dice, allowed};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
-use stage::{Act, Ask, Did, Entry, Loops, OnTrack, Press, Stage, What, When};
+use stage::{Act, Ask, Did, Entry, Loops, Noted, OnTrack, Press, Stage, What, When};
 use std::collections::BTreeMap;
 use time::{Next, Ticks};
 
@@ -102,7 +102,7 @@ impl Jam {
             "p1" => Ask::person(by(who)),
             _ => Ask::agent(by(who)).at(when),
         };
-        match self.dice.whole(1, 12) {
+        match self.dice.whole(1, 14) {
             1..=4 => {
                 let dice = &mut self.dice;
                 let steps = self.stage.make_steps(|song| allowed(song, dice));
@@ -132,6 +132,23 @@ impl Jam {
                     false => Loops::These { from, to },
                 };
                 let _ = self.stage.cue("it", vec![Act::Loop(loops)], ask);
+            }
+            12 | 13 => {
+                let act = match self.dice.whole(0, 2) {
+                    0 => Act::Stop,
+                    1 => Act::Play { from: None },
+                    _ => Act::Play {
+                        from: Some(Ticks(self.dice.whole(0, 30) * 960)),
+                    },
+                };
+                let mut acts = vec![act];
+                if self.dice.one_in(2) {
+                    acts.push(Act::Loop(Loops::These {
+                        from: Ticks(BAR),
+                        to: Ticks(3 * BAR),
+                    }));
+                }
+                let _ = self.stage.cue("it", acts, ask);
             }
             10 => {
                 let to = Ticks(self.dice.whole(0, 30) * 960);
@@ -392,4 +409,43 @@ fn it_goes_back_ten_minutes_and_lets_go_of_what_is_older() {
     let then = stage.then().back_to(&stage, Ticks(begins.0 + 2 * 1_920));
     assert_eq!(then.unwrap().tracks.len(), 1);
     assert!(stage.then().back_to(&stage, Ticks(0)).is_none());
+}
+
+#[test]
+fn a_cue_that_stops_the_song_is_one_entry_and_so_is_one_that_starts_it() {
+    let (mut stage, _) = with_clips();
+    presses(&mut stage, Press::Play, Stage::play);
+    stage.play_to(100);
+    let stop = stage.cue("stop", vec![Act::Stop], Ask::agent(by("a1")));
+    let stop = stop.unwrap().number;
+    stage.play_to(2 * SAMPLES);
+    let after: Vec<&Noted> = stage.log_since(stop).filter_map(|one| one.noted).collect();
+    let [landing] = after[..] else {
+        panic!("{after:?}");
+    };
+    assert_eq!(
+        (&landing.what, &landing.cues[..]),
+        (&What::Landing, &[stop][..])
+    );
+    assert!(
+        matches!(landing.did[..], [Did::Course { was, now }] if was.is_playing && !now.is_playing)
+    );
+    let before = landing.number;
+
+    // At once, and two things that each move the song.
+    let (from, to) = (Ticks(4 * BAR), Ticks(5 * BAR));
+    let acts = vec![
+        Act::Play { from: Some(from) },
+        Act::Loop(Loops::These { from, to }),
+    ];
+    let play = stage.cue("play", acts, Ask::agent(by("a1"))).unwrap();
+    let after = stage.log_since(before).filter_map(|one| one.noted);
+    let after: Vec<&Noted> = after.collect();
+    let [asked] = after[..] else {
+        panic!("{after:?}");
+    };
+    assert_eq!(
+        (asked.number, &asked.cues[..]),
+        (play.number, &[play.number][..])
+    );
 }
