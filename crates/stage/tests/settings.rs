@@ -306,12 +306,28 @@ fn a_hands_edit_that_has_to_wait_is_heard_until_it_lands() {
     assert_eq!(list(&stage), still("tone", 900.0));
     stage.play_to(3 * SAMPLES);
     assert_eq!(list(&stage), still("tone", 900.0));
+
+    // The hand comes back before that. Once it gives up, and once it ends where it was, which is no edit.
+    stage.turns(node, "tone", 700.0.into(), &hand());
+    stage.gives_up(node, "tone");
+    assert_eq!(list(&stage), still("tone", 900.0));
+    stage.turns(node, "tone", 900.0.into(), &hand());
+    let same = vec![Step::set(node, "set.tone", 900.0)];
+    assert_eq!(stage.edit(same, Ask::person(by("p1"))).unwrap(), None);
+    assert_eq!(list(&stage), still("tone", 900.0));
+    stage.turns(node, "tone", 800.0.into(), &hand());
+    let again = does(&mut stage, Step::set(node, "set.tone", 800.0));
+    assert_eq!(list(&stage), still("tone", 800.0));
+
     let landed = stage.loaded(&["kick.wav"]).unwrap();
-    assert_eq!(landed.edits, [agents.number, mine.number]);
-    assert_eq!(
-        (list(&stage), stage.is_at(node, "tone")),
-        (vec![], Some(900.0))
-    );
+    assert_eq!(landed.edits, [agents.number, mine.number, again]);
+    assert_eq!(list(&stage), []);
+    assert_eq!(stage.is_at(node, "tone"), Some(800.0));
+    // The hand holds nothing, so an agent's edit is heard.
+    let agents = vec![Step::set(node, "set.tone", 600.0)];
+    let agents = stage.edit(agents, Ask::agent(by("a1")).at(When::Now));
+    assert!(agents.unwrap().unwrap().landed.is_some());
+    assert_eq!(stage.is_at(node, "tone"), Some(600.0));
 }
 
 fn cue(stage: &mut Stage, acts: Vec<Act>) -> Asked {
