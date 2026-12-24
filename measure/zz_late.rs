@@ -36,6 +36,11 @@ fn runs(what: &str, song: &Song) {
         muted: false,
     };
     for scene in SCENES {
+        // ONLY=look runs the scenes with that in their name, and ONLY=200 that song.
+        let only = std::env::var("ONLY").unwrap_or_default();
+        if !format!("{what}, {scene}").contains(&only) {
+            continue;
+        }
         if scene == HELD_UP && what != "First song" {
             continue;
         }
