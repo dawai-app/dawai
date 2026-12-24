@@ -101,6 +101,7 @@ impl OpenSong {
         self.turn = old.turn + 1;
         self.renders = old.renders.take();
         self.works = old.works.take();
+        self.reads_files = old.reads_files.take();
         self.keeping = old.keeping.take();
         self.exports = old.exports.take();
         self.cant_play = old.cant_play;

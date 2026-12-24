@@ -1,7 +1,7 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use crate::bring_in::{Importer, Places};
+use crate::bring_in::Importer;
 use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
@@ -16,11 +16,11 @@ use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
-use tools::{BroughtIn, NoImporter};
+use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, place_in_plan, song_id};
 
 mod another;
@@ -111,8 +111,10 @@ pub struct OpenSong {
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
     fresh: Option<Fresh>,
-    /// From where agents may bring files in.
-    pub(crate) places: Places,
+    /// Reads the files that agents bring in. The Mac can ask the person first, and then this waits until they answer.
+    reads_files: Option<Renders>,
+    /// The person's home folder, for a file that begins with `~/`.
+    pub(crate) home: Option<PathBuf>,
     /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
@@ -317,7 +319,8 @@ impl OpenSong {
             exports: None,
             samples: None,
             fresh: None,
-            places: Places::so_far(),
+            reads_files: None,
+            home: std::env::home_dir(),
             reader: None,
             looked: None,
             arrived: vec![],
@@ -557,14 +560,11 @@ impl OpenSong {
         Ok(fresh)
     }
 
-    /// For bringing in files that an agent names, on another thread.
-    pub(crate) fn importer(&mut self) -> Result<Importer, NoImporter> {
-        if self.places.are_none() {
-            return Err(NoImporter::NotYet);
-        }
-        let fresh = self.fresh().map_err(|_| NoImporter::NotInAFolder)?;
-        let places = self.places.clone();
-        Ok(Importer { fresh, places })
+    /// For bringing in files that an agent names, on another thread. Not for a song that's in no folder.
+    pub(crate) fn importer(&mut self) -> Option<Importer> {
+        let fresh = self.fresh().ok()?;
+        let home = self.home.clone();
+        Some(Importer { fresh, home })
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -1507,6 +1507,16 @@ impl OpenSong {
         let works = Renders::start("slow edits")?;
         self.works = Some(works.clone());
         Ok(works)
+    }
+
+    /// Nothing ever waits for this one: not hits, not another song, and not quitting.
+    pub(crate) fn reads_files(&mut self) -> Result<Renders, String> {
+        if let Some(reads) = &self.reads_files {
+            return Ok(reads.clone());
+        }
+        let reads = Renders::start("files for edits")?;
+        self.reads_files = Some(reads.clone());
+        Ok(reads)
     }
 
     /// The sound of a recording, by its file, or how far it is with it.
