@@ -12,7 +12,7 @@ trap 'rm -f crates/dawai/tests/zz_*.rs crates/engine/examples/zz_*.rs; git check
 # Both at once, so that every mistake comes in one go.
 cargo build --release -p engine --example zz_slide --example speed --keep-going
 cp target/release/examples/zz_slide $out/slide; cp target/release/examples/speed $out/speed-a2ed9248
-cargo test --release -p dawai --test zz_late --test zz_limiter --no-run --keep-going --message-format=json > $out/built.json
+cargo test --release -p dawai --test zz_late --test zz_limiter --no-run --no-fail-fast --message-format=json > $out/built.json
 python3 - $out <<'PY'
 import json, shutil, sys
 for line in open(sys.argv[1] + "/built.json"):
