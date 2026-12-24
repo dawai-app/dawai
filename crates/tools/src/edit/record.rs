@@ -26,7 +26,7 @@ const FAINT: f64 = -60.0; // dB
 
 /// What a step asks for.
 pub(crate) struct ToRecord {
-    step: usize,
+    pub step: usize,
     name: String,
     /// None of them is the whole song.
     tracks: Vec<Id>,
@@ -457,6 +457,7 @@ fn take(
             all.push(sample);
         }
         let pace = Pace {
+            times: 1.0,
             done: all.len() as f64 / f64::from(rate),
             all: samples as f64 / f64::from(rate),
             took: began.elapsed(),

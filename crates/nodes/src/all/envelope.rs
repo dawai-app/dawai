@@ -2,15 +2,15 @@ use kit::*;
 
 node! {
     id: "envelope", name: "Envelope",
-    about: "Rises and falls with each note.",
+    about: "Rises and falls with each note. At its top, a setting has moved as far as its connection says.",
     takes: [notes],
     gives: Control(fast),
     settings: {
         attack:  Ms(0.1..10000.0)    = 5.0,   "How long it takes to rise.";
-        decay:   Ms(1.0..20000.0)    = 300.0, "How long it would then take to fall all the way.";
+        decay:   Ms(1.0..20000.0)    = 300.0, "How long it would then take to fall all the way. On a level you hear less of it: the first 20 dB go in about a sixth of this time.";
         sustain: Percent(0.0..100.0) = 0.0,   "Where it stops falling until the note is let go.";
         release: Ms(1.0..20000.0)    = 200.0, "How long it takes to fall from the top once the note is let go.";
-        depth:   Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
+        depth:   Percent(0.0..100.0) = 100.0, "How much of the movement comes through. To make one source silent until it's played, set its level to off and connect this to it: by +48 dB, it reaches -12 dB.";
     }
     test_with: { sustain: 50.0 }
 }

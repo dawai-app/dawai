@@ -45,7 +45,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 ### Values, places and notes
 
-- Values take the units in [node-files.md](node-files.md#the-description): `400 Hz`, `1.2 kHz`, `-6 dB`, `off`, `35 %`, `120 ms`, `2 beats`, `4:1`, `C2`. A plain number is in the setting's own unit.
+- Values take the units in [node-files.md](node-files.md#the-description): `400 Hz`, `1.2 kHz`, `-6 dB`, `off`, `35 %`, `120 ms`, `2 beats`, `4:1`, `C2`. A plain number is in the setting's own unit. A setting in Hz takes a note too, such as `A2`, and is kept in Hz. Replies show the note beside a value within 3 cents of one: `43.6535 Hz (F1)`. A curve's points don't.
 - A place is `bar|beat`, both from 1. On the timeline a bar is the song's. In a clip, bars count from the clip's start.
 - **A beat is the signature's bottom number in places, note lengths, `loop`, `for` and `over`.** In 7/8, a note of length 1 is an eighth. **In a setting it's always a quarter note:** an LFO's `2 beats` is the same in any signature.
 - A timeline clip keeps the signature the song has where it starts. A grid clip has its own, or the song's first if it has none.
@@ -92,10 +92,10 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool`, `sample` and `help` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
-- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
+- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
 
 ## `edit`
 
@@ -110,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -134,7 +134,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
 | `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
-| `shape` | `with`, `amount`, `bars` | A note tool |
+| `shape` | `with`, `amount`, `bars`, `set` | A note tool, on the notes of a clip or only those in `bars`. `with` is its id or name, `amount` its main setting if it has one, and `set` any of its settings by their ids. What isn't given is where it starts. `{"shape": "bass/riff", "with": "swing", "amount": "60 %", "set": {"grid": "1/16"}}`. If a note lands on another, one is taken out, and the reply says how many |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
 
 - **A new thing's name works in later steps.**
@@ -252,8 +252,10 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `what` | Tracks, clips, a row, or a node for the sound coming out of it, heard together. Without it, the whole mix |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
+| `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
 | `against` | `song`, or a change's number, for the song just before it |
+| `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. With `against`, each line is `before → after`, or `(same)`.
 
@@ -271,6 +273,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
+- **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
 - **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
@@ -335,8 +338,6 @@ Whether one kind of player does all four of its jobs is [still to be tried](http
 | A node, a sound, a note tool | Nothing. `find` has it from its description |
 | A measurement | A line in what `hear` returns |
 | Something a person can do | A step or an action, never a tool. It has a help page, and a fresh agent tries it |
-
-**Coming later:** `hear` with `aim`, for reaching a loudness target. The mixing epic adds it.
 
 ## The five jobs
 

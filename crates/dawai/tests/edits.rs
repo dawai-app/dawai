@@ -6,6 +6,8 @@ use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
 use tools::{Call, edit, find, look, undo};
 
+#[path = "edits/help.rs"]
+mod help;
 #[path = "edits/slices.rs"]
 mod slices;
 
@@ -975,10 +977,6 @@ fn what_is_refused_says_what_to_do() {
             json!({"copy": "bass"}),
             "dawai can't copy yet. Add another one like it",
         ),
-        (
-            json!({"shape": "bass/line"}),
-            "dawai can't shape yet. An edit can",
-        ),
     ] {
         let no = desk.refuses(json!([step]));
         assert!(
@@ -1026,7 +1024,7 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
 
 /// What `find` lists, by id.
 fn listed(desk: &Desk) -> Vec<String> {
-    let list = find(desk.records(), json!({"for": []}).as_object().unwrap()).unwrap();
+    let list = find(desk.records(), json!({"kind": "node"}).as_object().unwrap()).unwrap();
     let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
     let ids = lines.filter_map(|line| Some(line.split_once(':')?.0.into()));
     ids.collect()
@@ -1243,6 +1241,36 @@ fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
     desk.does(json!([{"curve": "bass.level", "are": "1|1 off\n3|1 0 dB"}]));
     let shown = desk.call("Juniper", look, json!({"at": ["bass.level"]}));
     assert!(shown.unwrap().contains("1|1 off"));
+}
+
+/// A musician tunes a kick to a note, and what a reply shows of it is taken back as the same.
+#[test]
+fn a_setting_in_hz_takes_a_note() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let says = desk.does(json!([{"set": {"drums/body.tune": "F1", "bass/filter.cutoff": "Gb3"}}]));
+    let lines = [
+        "Drums/Body.tune is 43.6535 Hz (F1). It was 50 Hz",
+        "Bass/Filter.cutoff is 184.997 Hz (F#3). It was 300 Hz",
+    ];
+    for line in lines {
+        assert!(says.contains(line), "{says}");
+    }
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"set": {"drums/body.tune": "43.6535 Hz (F1)"}}]));
+    assert!(says.contains("was 43.6535 Hz (F1) already"), "{says}");
+    assert!(before == *desk.records());
+    let no = desk.refuses(json!([{"set": {"drums/body.tune": "C-1"}}]));
+    assert!(no.contains("It can be from 20 Hz to 2 kHz"), "{no}");
+    // The points stay as `edit` takes them.
+    desk.does(json!([{"curve": "bass/filter.cutoff", "are": "1|1 a4\n3|1 1 kHz hold"}]));
+    let shown = desk.call("Juniper", look, json!({"at": ["bass/filter.cutoff"]}));
+    let shown = shown.unwrap().replace('\u{a0}', " ");
+    assert!(
+        shown.ends_with("\n1|1 440 Hz line\n3|1 1 kHz hold"),
+        "{shown}"
+    );
 }
 
 #[test]
@@ -1462,7 +1490,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, eq, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),
@@ -1553,4 +1581,93 @@ fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_move
     assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
     let line = "Bass/Compressor has no trigger now, so it follows its own sound";
     assert!(says.lines().any(|one| one == line), "{says}");
+}
+
+/// An agent is told to use the names a reply gives, so every reply has to give the same one.
+#[test]
+fn a_setting_is_called_the_same_wherever_it_changed() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.call("Robin", look, json!({})).unwrap();
+    for (say, cutoff) in [(None, "500 Hz"), (Some("brighter"), "700 Hz")] {
+        let mut theirs = json!({"steps": [{"set": {"bass/filter.cutoff": cutoff}}]});
+        if let Some(say) = say {
+            theirs["say"] = say.into();
+        }
+        desk.call("Robin", edit, theirs).unwrap();
+    }
+    let clip = json!({"say": "longer", "steps": [{"set": {"bass/line.for": "8 bars", "bass.level": "-3 dB"}}]});
+    desk.call("Robin", edit, clip).unwrap();
+    let says = desk.call("Juniper", look, json!({})).unwrap();
+    // The first is told as it was then, though the second came after it.
+    for line in [
+        ": Bass/Filter.cutoff: 300 Hz → 500 Hz\n",
+        ": brighter. Bass/Filter.cutoff: 500 Hz → 700 Hz\n",
+        "Bass/Line.for: 4 bars → 8 bars",
+        "Bass.level: 0 dB → -3 dB",
+    ] {
+        assert!(says.contains(line), "no {line} in {says}");
+    }
+    desk.does(json!([{"set": {"Bass/Filter.cutoff": "900 Hz"}}]));
+    let says = desk.undoes(None);
+    assert!(
+        says.ends_with("\nBass/Filter.cutoff: 900 Hz → 700 Hz"),
+        "{says}"
+    );
+    // The song's own words are for people, and stay.
+    let last = desk.song.stage().song().since(0).next_back().unwrap();
+    assert_eq!(last.lines, ["Bass Cutoff: 900\u{a0}Hz → 700\u{a0}Hz"]);
+}
+
+/// With the first of them gone, the second line could be taken for either.
+#[test]
+fn two_that_changed_alike_keep_the_songs_words_once_one_is_gone() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [
+            {"is": "saw"},
+            {"is": "filter", "name": "One", "set": {"cutoff": "300 Hz"}},
+            {"is": "filter", "name": "Two", "set": {"cutoff": "300 Hz"}}]}
+    ]));
+    desk.call("Robin", look, json!({})).unwrap();
+    desk.call("Marlow", look, json!({})).unwrap();
+    let both = json!({"say": "open", "steps": [{"set": {"bass/one.cutoff": "500 Hz", "bass/two.cutoff": "500 Hz"}}]});
+    desk.call("Robin", edit, both).unwrap();
+    let says = desk.call("Marlow", look, json!({})).unwrap();
+    let line = "open. Bass/One.cutoff: 300 Hz → 500 Hz; Bass/Two.cutoff: 300 Hz → 500 Hz";
+    assert!(says.contains(line), "{says}");
+    let gone = json!({"steps": [{"remove": "bass/one"}]});
+    desk.call("Robin", edit, gone).unwrap();
+    let says = desk.call("Juniper", look, json!({})).unwrap();
+    let line = "open. Bass One Cutoff: 300 Hz → 500 Hz; Bass Two Cutoff: 300 Hz → 500 Hz";
+    assert!(says.contains(line), "{says}");
+}
+
+#[test]
+fn a_node_can_be_added_switched_off() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [
+            {"is": "saw"}, {"is": "filter", "name": "Dull", "set": {"on": "off"}}]},
+        {"add": "node", "is": "filter", "to": "lead", "set": {"on": "off", "cutoff": "400 Hz"}}
+    ]));
+    for name in ["lead/filter", "lead/dull"] {
+        let says = desk.call("Juniper", look, json!({"at": [name]})).unwrap();
+        assert!(says.contains(", switched off"), "{says}");
+    }
+}
+
+#[test]
+fn a_name_in_set_wins_over_the_one_beside_it() {
+    let mut desk = Desk::new();
+    let says = desk.does(json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "set": {"name": "Reed"}, "inside": [{"is": "saw"}]}
+    ]));
+    assert!(
+        says.contains("Lead/Reed") && !says.contains("Lead/Voice"),
+        "{says}"
+    );
 }

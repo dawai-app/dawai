@@ -4,6 +4,7 @@ use super::files;
 use super::from_song;
 use super::notes::Diff;
 use super::record;
+use super::shape::Shape;
 use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
@@ -21,6 +22,7 @@ pub enum Act {
         clip: Id,
         diff: Diff,
     },
+    Shape(Shape),
     Add(NewClip),
     Curve(curve::Diff),
     /// A sample, into slices.
@@ -124,7 +126,7 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
-            Act::Cut(_) | Act::Recorded(_) | Act::Imported(_) | Act::Said(_) => {}
+            Act::Cut(_) | Act::Recorded(_) | Act::Imported(_) | Act::Said(_) | Act::Shape(_) => {}
         }
         Ok(self)
     }
@@ -161,6 +163,16 @@ impl Act {
                 let mut line = says + &never_heard(reading, *clip);
                 if !diff.is_nothing() {
                     line.push_str(&silent(*clip));
+                }
+                vec![line]
+            }
+            Act::Shape(shape) if song.get(shape.clip).is_none() => vec![],
+            Act::Shape(shape) => {
+                let name = reading.names.name(shape.clip);
+                let mut line = format!("{name}: {}", shape.written());
+                line.push_str(&never_heard(reading, shape.clip));
+                if !shape.did_nothing() {
+                    line.push_str(&silent(shape.clip));
                 }
                 vec![line]
             }

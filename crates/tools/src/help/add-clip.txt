@@ -1,0 +1,8 @@
+Put a new clip on a track, at a place in the song
+also: create pattern phrase loop repeat
+
+This one is two bars long and goes round twice:
+
+{"add": "clip", "to": "bass", "name": "Ending", "at": "17|1", "loop": "2 bars", "for": "4 bars", "notes": "1|1 C2 4 v90\n2|1 G1 4 v90"}
+
+With only `loop` or only `for`, it plays once. To move it or make it longer later, see `set`.

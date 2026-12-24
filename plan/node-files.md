@@ -29,8 +29,8 @@ node! {
     takes: [],
     gives: Control,
     settings: {
-        shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
-        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts.";
+        shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
+        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts. For a slower movement, draw a curve along the song. A Free LFO can go slower too, but begins again when the song starts or loops.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }
@@ -212,7 +212,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 | Unit | Written | A cable moves it by | Scale |
 |---|---|---|---|
-| `Hz` | 800 Hz, 1.2 kHz | semitones: `+7 st` | by octaves |
+| `Hz` | 800 Hz, 1.2 kHz. A note is read too: F1 | semitones: `+7 st` | by octaves |
 | `Semitones` | +7 st | semitones | even |
 | `Db` | -6 dB | dB | even |
 | `Level` | -6 dB, and its lowest is "off" | dB | even |
