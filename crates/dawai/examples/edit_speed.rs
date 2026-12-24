@@ -279,7 +279,7 @@ fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
     ))
 }
 
-/// A jam of so many bars: how long it takes to ask for each of these, and to do the longest that isn't refused, three times.
+/// A jam of so many bars: how long it takes to ask for each of these, and to do the longest that isn't refused, five times.
 fn says_keeps(what: &str, song: &Song, played: i64, all: &[usize]) -> Result<(), String> {
     let (open, long) = took(|| a_jam(song, played));
     let mut open = open?;
@@ -296,9 +296,12 @@ fn says_keeps(what: &str, song: &Song, played: i64, all: &[usize]) -> Result<(),
         }
     }
     let longest = longest.ok_or("none of them can be kept")?;
-    for nth in ["first", "second", "third"] {
+    for nth in ["first", "second", "third", "fourth", "fifth"] {
         println!("{what}, the {nth} keep of {}", keeps(&mut open, longest)?);
     }
+    // The log now has five keeps, five changes and five undos to walk back over.
+    let (said, _) = asks_to_keep(&mut open, longest);
+    println!("{what}, after those, to ask for {said}");
     Ok(())
 }
 
