@@ -66,7 +66,7 @@ export function noteActs({ dawai, ask, change, tell, say, notice }: With): NoteA
       }
       if (o.is === "refused") {
         const why = changers(o.why.causes), others = o.why.why === "changed_since" || o.why.why === "gone_since";
-        if (!given.some(there)) {
+        if (given.length && !given.some(there)) { // none given, as in empty bars: nothing has gone
           quiet = true;
           say({ id: "no notes", text: removedText(why, tool.name) });
           return { is: "no notes" };

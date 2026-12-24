@@ -176,3 +176,12 @@ test("refused because someone changed a note: it says who, and the next let-go i
   assert.deepEqual(await gone.letGo({ percent: 60 }), { is: "no notes" });
   assert.equal(said.at(-1)!.text, "Moss removed these notes, so Swing was closed.");
 });
+
+test("a panel on bars with no notes says what dawai said, not that notes were removed", async () => {
+  const { pretend, act, said, clip } = await start();
+  const panel = act.shaping(clip, SWING, { from: 1000, until: 1001 });
+  pretend.refusal = { wrong: "there are no notes there" };
+  assert.deepEqual(await panel.letGo({ percent: 60 }), { is: "not taken" });
+  assert.equal(said.length, 1);
+  assert.doesNotMatch(said[0]!.text, /removed/);
+});
