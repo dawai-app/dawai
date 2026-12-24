@@ -233,6 +233,8 @@ pub struct NewExport {
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
     pub by: Who,
+    /// What they're called, which the next song may not know.
+    pub by_name: String,
     /// Puts what came of it into words. The song it's about can be gone by then.
     pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
 }
@@ -250,6 +252,7 @@ pub trait Exporting: Send {
     fn name(&self) -> String;
     /// Who asked for it.
     fn by(&self) -> Who;
+    fn by_name(&self) -> String;
     fn how(&self) -> HowItIs;
     /// One that's going is stopped within a moment. One that's done stays as it is.
     fn cancel(&self);
