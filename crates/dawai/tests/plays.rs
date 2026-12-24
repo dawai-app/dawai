@@ -1385,7 +1385,10 @@ fn a_restart_does_not_say_that_a_node_runs_which_failed_and_was_started_once_mor
     open.edit(vec![well], person()).unwrap();
     starts_again(&mut open, "bass/broken", None).unwrap();
     played(&mut open, 100_000);
-    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    let all = is_told(&mut open);
+    let once_more: Vec<_> = all.iter().map(|one| one.once_more.clone()).collect();
+    assert_eq!(once_more, [vec![broken], vec![]]);
+    let went: Vec<_> = all.into_iter().map(|one| one.went).collect();
     let why = Some(tools::WhyFailed::NotSound);
     let first = vec![(broken, why), (other, None)];
     assert_eq!(went, [first, vec![(broken, None)]]);
@@ -1415,6 +1418,27 @@ fn a_restart_that_lands_with_the_next_play_still_says_how_it_went() {
     assert_eq!(open.how_are_you().off, []);
     played(&mut open, 100_000);
     assert_eq!(is_told(&mut open), [], "it's said once");
+}
+
+/// The same after Shift Space, which leaves no player. The next one begins with every node anew, so nothing is off by then.
+#[test]
+fn a_restart_that_lands_with_play_after_a_silence_says_there_was_nothing_to_do() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
+    open.silence();
+    open.jump(Ticks(4 * 3_840)).unwrap();
+    assert_eq!(is_told(&mut open), []);
+    open.play().unwrap();
+    assert!(open.stage().waiting().is_empty(), "it landed with Play");
+    played(&mut open, 20_000);
+    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    assert_eq!(went, [vec![]]);
+    assert_eq!(open.how_are_you().off, []);
 }
 
 #[test]

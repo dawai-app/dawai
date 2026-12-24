@@ -102,8 +102,7 @@ impl Tries {
                 (song_id(*node), failed.map(|failed| why(failed.why)))
             };
             let mut went: Vec<_> = one.nodes.iter().map(how).collect();
-            let failed = std::mem::take(&mut one.failed).into_iter();
-            went.extend(failed.map(|(node, why)| (node, Some(why))));
+            went.extend(one.failed.iter().map(|(node, why)| (*node, Some(*why))));
             went.sort_by_key(|(node, _)| *node);
             let has_failed = |(_, why): &(Id, Option<WhyFailed>)| why.is_some();
             if one.is_told {
@@ -114,20 +113,19 @@ impl Tries {
                     continue;
                 }
             } else if given - since < long && !went.iter().all(has_failed) {
-                let taken = went
-                    .into_iter()
-                    .filter(|(id, _)| !one.nodes.iter().any(|node| song_id(*node) == *id));
-                one.failed = taken.filter_map(|(id, why)| Some((id, why?))).collect();
                 continue;
             }
             one.is_told = true;
             (one.nodes).retain(|node| !off.iter().any(|failed| failed.node == *node));
+            let once_more = std::mem::take(&mut one.failed).into_iter();
+            let once_more = once_more.map(|(node, _)| node).collect();
             let (number, node, at) = (one.number, one.asked, one.at);
             let tried = Tried {
                 number,
                 node,
                 at,
                 went,
+                once_more,
             };
             tell.push((one.who.clone(), tried));
         }
@@ -158,28 +156,28 @@ impl OpenSong {
             self.look_at_tries();
         }
         for one in &landed.restarts {
-            let Some(heard) = &mut self.heard else {
-                return;
-            };
             let sound = self.stage.sound();
             let is_it = |id: Id| {
                 id == one.node
                     || one.node.kind() == Kind::Track && sound.track_of(id) == Some(one.node)
             };
-            let off = heard.remote.off();
+            // With no player nothing is off: the next one begins with every node anew.
+            let off = self.heard.as_mut();
+            let off = off.map_or(vec![], |heard| heard.remote.off());
             let off_now = off.iter().map(|failed| failed.node);
             let nodes: BTreeSet<NodeId> = off_now.filter(|node| is_it(song_id(*node))).collect();
             let at = landed.at.song;
-            if nodes.is_empty() {
+            let Some(heard) = self.heard.as_mut().filter(|_| !nodes.is_empty()) else {
                 let nothing = Tried {
                     number: one.number,
                     node: one.node,
                     at,
                     went: vec![],
+                    once_more: vec![],
                 };
                 self.tries.tell(one.who.clone(), nothing, &self.you.who);
                 continue;
-            }
+            };
             heard.anew.extend(&nodes);
             // From now on it's this try that says how it goes.
             let told = self.tries.all.iter_mut().filter(|one| one.is_told);
