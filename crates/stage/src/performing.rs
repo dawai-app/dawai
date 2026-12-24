@@ -49,6 +49,11 @@ impl OnTrack {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OnTracks(BTreeMap<Id, (OnTrack, Ticks)>);
 
+fn is_on(sound: &Records, clip: Id, track: Id) -> bool {
+    let clip = sound.get(clip);
+    clip.is_some_and(|clip| clip.owner() == Some(track))
+}
+
 impl OnTracks {
     pub fn set(&mut self, track: Id, plays: OnTrack, told_at: Ticks) {
         match plays {
@@ -75,13 +80,24 @@ impl OnTracks {
         all.any(|(plays, _)| plays.clip() == Some(clip))
     }
 
+    /// The clips that go round, and the running tick each was launched on. One that isn't on its track any more doesn't.
+    pub fn launched(&self, sound: &Records) -> impl Iterator<Item = (Id, Ticks)> {
+        self.0
+            .iter()
+            .filter_map(move |(track, (plays, _))| match plays {
+                OnTrack::Clip { clip, since, .. } if is_on(sound, *clip, *track) => {
+                    Some((*clip, *since))
+                }
+                _ => None,
+            })
+    }
+
     fn line(&self, track: Id, sound: &Records) -> TrackPlays {
         let plays = self.of(track).clone();
-        let is_on_it = |clip| sound.get(clip).is_some_and(|r| r.owner() == Some(track));
         TrackPlays {
             track,
             told_at: self.0.get(&track).map(|(_, at)| *at),
-            is_gone: plays.clip().is_some_and(|clip| !is_on_it(clip)),
+            is_gone: plays.clip().is_some_and(|clip| !is_on(sound, clip, track)),
             plays,
         }
     }

@@ -34,13 +34,14 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 ## When changes land
 
-**Asked for.** A person's edits land now, an agent's on the next bar. Either can ask for `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the end of that clip's loop) or `bar 33`.
+**Asked for.** A person's edits land now, an agent's on the next bar. Either can ask for `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the top of the round, below) or `bar 33`.
 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
 - Asking for a bar that has already gone by is refused, and the reply offers the next one. While some bars go round and it's one of them, it lands the next time round.
 - An edit that touches nothing sounding, or is made while playback is paused, lands at once. **"Nothing sounding" means nothing it touches is heard between now and its moment,** as things stand when it's asked for: names, colours, orders, and clips that don't play before then, with their notes and curves. If one part of an edit can be heard, all of it waits. So does what isn't certain: nodes, cables, tempo, the arrangement's curves, and a clip that a waiting cue is about.
-- **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is that clip's next loop end if it still plays there, and otherwise keeps its bar lines to go.
+- **`loop` is the next time the longest thing that's going round comes back to its start:** the bars that loop, or a launched clip that repeats, whatever the change touches. With nothing going round it's `4 bars`, so it's never refused. The looping bars' start counts if the song is right on it. A clip launched right then has to come back first. If two are equally long, the looping bars count, and then the clip that was launched first. It's worked out again when what's launched or what loops changes, too.
+- **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is the next start of what goes round then, and otherwise keeps its bar lines to go.
 - **While the song goes round a stretch that never reaches it,** `bar 33` has no moment, and the list says so. If there's no bar line in the stretch at all, going back counts as one.
 - **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
 - **A person's Play, Pause or jump takes out every `play` and `stop` that agents have waiting,** and those agents are told. So does another loop with a loop of theirs: see [looping some bars](#looping-some-bars). Otherwise the music would stop or jump a bar later, because of something asked before. Edits and launches go on waiting.
@@ -93,7 +94,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
   - An edit that waits for a recording stays, because it may be heard before its undo.
   - A change can't land before what it builds on is there: a node it sets, a node it runs a cable to, or the removal of what it puts back. So it counts as landing with the last of those.
   - If a rule could still refuse an undo, such as a clip going back to where another is now, or if an older waiting change is still to move the same clip, nobody knows yet when it lands. So what it undoes stays in the list.
-  - When a new signature or tempo lands, every moment is worked out again. The bars are somewhere else after a new signature, and a new tempo can move the end of a loop. So if one lands before an undo, what was undone may still come first, and stays in the list.
+  - When a new signature or tempo lands, every moment is worked out again. The bars are somewhere else after a new signature, and with a new tempo `loop` is looked up again. So if one lands before an undo, what was undone may still come first, and stays in the list.
 - **What has nothing left to do isn't in the list either,** although it still lands at its moment. Its values were heard early, such as after a person's Redo, or someone has changed the same things since. If any part is still to come, it's listed.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
