@@ -150,7 +150,11 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
     let mut saving = song.saving();
     let mut told_where = Instant::now();
     let wakes = |song: &OpenSong, windows: &Windows| {
-        song.moves_by_itself() || song.is_reading() || windows.may_ring()
+        song.needs_waking()
+            || song.is_reading()
+            || windows.may_ring()
+            || windows.owes_places()
+            || windows.wait_for_the_disk()
     };
     while let Some(work) = next(asked, more, wakes(song, windows)) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
@@ -159,7 +163,10 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         match work {
             None => {}
             Some(Work::Job(job)) => job(song),
-            Some(Work::Window(heard)) => windows.heard(heard, song),
+            Some(Work::Window(heard)) => {
+                windows.heard(heard, song);
+                song.has_window(windows.is_anyone_there());
+            }
             Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
@@ -173,12 +180,15 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         if news {
             windows.look(song);
             let newest = song.stage().song().since(0).next_back();
-            bell.rings(newest.map_or(0, |change| change.number));
+            // Another song can have changes with the same numbers.
+            bell.rings(song.run() << 40 | newest.map_or(0, |change| change.number));
         }
+        // After what's new was handed to the disk, and never waiting for it.
+        windows.tell_who_waits(song);
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
         let is_time = song.moves_by_hand() || told_where.elapsed() >= Windows::EVERY;
-        // After a pause something can still ring.
-        let changes = song.stage().is_playing() || windows.may_ring();
+        // After a pause something can still ring, and a jump or an edit can put a setting elsewhere.
+        let changes = song.stage().is_playing() || windows.may_ring() || windows.owes_places();
         if is_time && windows.want_places() && changes {
             windows.tell_place(song);
             told_where = Instant::now();
@@ -197,10 +207,13 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
 /// disk doesn't keep the music going. Windows hear how it went before they hear that dawai stops, because after that they
 /// only have what they were told to go by.
 fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
+    song.all_let_go();
     song.save_soon();
     song.close_speakers();
     let went = song.close();
+    song.stop_exports();
     windows.look(song);
+    windows.tell_who_waits(song);
     windows.stop(GOODBYE);
     let _ = told.send(went); // whoever asked can have given up
 }
@@ -214,6 +227,7 @@ fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Wo
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
             Work::Stop(told) => {
                 song.close_speakers();
+                song.stop_exports();
                 windows.stop(GOODBYE);
                 let _ = told.send(Ok(())); // whoever asked can have given up
                 return;

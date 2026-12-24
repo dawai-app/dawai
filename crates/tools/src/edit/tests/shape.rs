@@ -112,7 +112,7 @@ fn it_says_why_it_cant_and_what_can_be_done() {
     let all: Vec<String> = note_tools().iter().map(|tool| tool.called()).collect();
     let all = all.join(", ");
     for (step, says) in [
-        (json!({"with": "swing"}), format!("There's no note tool called \"swing\". There are: {all}")),
+        (json!({"with": "strum"}), format!("There's no note tool called \"strum\". There are: {all}")),
         (json!({}), "This step needs \"with\". Use {\"shape\": \"bass/Line\", \"with\": \"octave up\"}".into()),
         (
             json!({"with": "transpose", "set": {"grid": "1/16"}}),
@@ -236,6 +236,10 @@ fn what_find_shows_of_every_tool_is_an_edit_that_works() {
         let example = example.lines().next().unwrap();
         let step: Json = serde_json::from_str(example).expect("it's JSON");
         desk.does(json!([{"set": {"bass/answer.name": "Line"}}]));
+        // Notes that every tool changes.
+        desk.does(
+            json!([{"notes": "bass/line", "are": "1|1.26 C2 .25\n1|2.26 D2 .25\n1|3.26 E2 .25"}]),
+        );
         let says = desk.does(json!([step]));
         assert!(says.contains(" changed 3 notes"), "{example}: {says}");
     }

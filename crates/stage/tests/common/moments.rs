@@ -1,12 +1,23 @@
 //! When something should land and whether it can be heard before then, worked out a second time: by walking through the
 //! song from one beat line to the next, as "When changes land" in plan/core.md says.
-use song::{Fact, Id, Kind, Record, Records, Song, Step, Value};
-use stage::{Stage, When};
+use song::{Fact, Id, Kind, Record, Records, Song, Value};
+use stage::{OnTrack, Stage, When};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, SignatureChange, TempoChange, Ticks, TimeMap};
 
-type Launched = BTreeMap<Id, (Id, Ticks)>;
+/// What each track plays that doesn't follow the timeline.
+pub type Launched = BTreeMap<Id, OnTrack>;
+
+/// The running tick this clip was launched on, if that's what the track was told to play.
+fn since(on: &OnTrack, clip: Id) -> Option<i64> {
+    match on {
+        OnTrack::Clip {
+            clip: its, since, ..
+        } if *its == clip => Some(since.0),
+        _ => None,
+    }
+}
 
 /// The tempos and signatures of a song.
 pub fn time_map(song: &Records) -> TimeMap {
@@ -42,13 +53,13 @@ struct Leg {
 }
 
 impl Course {
-    pub fn new(stage: &Stage, round: Option<(Ticks, Ticks)>) -> Course {
-        let now = stage.now();
+    pub fn new(stage: &Stage) -> Course {
+        let (now, round) = (stage.now(), stage.course().goes_round());
         let round = round.map(|(from, to)| (from.0, to.0));
         Course {
             running: now.running.0,
             song: now.song.0,
-            round: round.filter(|(_, to)| now.song.0 < *to),
+            round,
             map: stage.time_map().clone(),
         }
     }
@@ -115,37 +126,46 @@ impl Course {
         })
     }
 
-    /// The end of the loop of the longest of these clips that's playing.
-    fn end_of_loop(&self, clips: &[Id], sound: &Records, launched: &Launched) -> Option<i64> {
-        let mut longest: Option<(i64, i64)> = None;
-        for clip in clips {
-            let Some(record) = sound.get(*clip) else {
+    /// The next time the song is right at a bar that has gone by. After a whole time round it's all the same.
+    pub fn comes_round(&self, bar: i64) -> Option<Ticks> {
+        let start = self.start_of(bar);
+        let mut legs = self.legs().take(2);
+        let leg = legs.find(|leg| (leg.from..leg.to).contains(&start))?;
+        Some(Ticks(leg.running + (start - leg.from)))
+    }
+
+    /// The start of the longest of everything that goes round, the next time it comes. Of equally long ones it's the first here:
+    /// the bars that loop, and then what was launched first.
+    fn top_of_the_round(&self, sound: &Records, launched: &Launched) -> Option<i64> {
+        let bars = self.round.map(|(from, to)| {
+            let mut legs = self.legs().take(2);
+            let leg = legs.find(|leg| (leg.from..leg.to).contains(&from));
+            let leg = leg.expect("it goes back to there");
+            (to - from, leg.running + (from - leg.from))
+        });
+        let mut clips = vec![];
+        for (track, on) in launched {
+            let OnTrack::Clip { clip, since, .. } = on else {
+                continue;
+            };
+            let there = sound.get(*clip).filter(|r| r.owner() == Some(*track));
+            let Some(record) = there else {
                 continue;
             };
             let time = |field| record.get(field).and_then(Value::time).map_or(0, |t| t.0);
-            let long = time("loop");
-            let began = launched.values().find(|(playing, _)| playing == clip);
-            let (played, rest) = match began {
-                Some((_, began)) => (self.running - began.0, i64::MAX),
-                None if launched.contains_key(&record.owner().unwrap()) => continue,
-                None if record.get("at").is_none() => continue,
-                None => {
-                    let left = self.round.map_or(i64::MAX, |(_, to)| to - self.song);
-                    let played = self.song - time("at");
-                    (played, (time("for") - played).min(left))
-                }
-            };
-            if played < 0 || rest <= 0 {
-                continue;
-            }
-            // The first loop end from here on that isn't where the clip began.
-            let times = (time("from") + played.max(1) + long - 1) / long;
-            let left = (times * long - time("from") - played).min(rest);
-            if longest.is_none_or(|(l, _)| long >= l) {
-                longest = Some((long, self.running + left));
-            }
+            let (long, first) = (time("loop"), since.0 - time("from"));
+            // The start it was launched on has been.
+            let from = self.running.max(since.0 + 1);
+            let times = (from - first + long - 1) / long;
+            clips.push((*since, *clip, (long, first + times * long)));
         }
-        longest.map(|(_, at)| at)
+        clips.sort();
+        let mut all: Vec<_> = bars.into_iter().collect();
+        all.extend(clips.into_iter().map(|(.., clip)| clip));
+        let longest = all.iter().map(|(long, _)| *long).max()?;
+        all.into_iter()
+            .find(|one| one.0 == longest)
+            .map(|one| one.1)
     }
 
     /// When something should land, if it was asked for here or has `bars` to go. `Err` if it has to be refused.
@@ -153,24 +173,26 @@ impl Course {
         &self,
         asked: When,
         bars: Option<usize>,
-        clips: &[Id],
         sound: &Records,
         launched: &Launched,
     ) -> Result<Option<Ticks>, ()> {
         let nth = |n: usize| self.lines(Line::Bar).nth(n - 1).unwrap();
+        let four_bars = || match bars {
+            Some(bars) => nth(bars),
+            None => self.first(Line::Bars(NonZeroU32::new(4).unwrap())),
+        };
         let at = match asked {
             When::Now => self.running,
             When::Beat => self.first(Line::Beat),
             When::Bar => nth(bars.unwrap_or(1)),
-            When::FourBars => match bars {
-                Some(bars) => nth(bars),
-                None => self.first(Line::Bars(NonZeroU32::new(4).unwrap())),
-            },
+            When::FourBars => four_bars(),
             When::Loop => {
-                let end = self.end_of_loop(clips, sound, launched);
-                end.or(bars.map(nth)).ok_or(())?
+                let top = self.top_of_the_round(sound, launched);
+                top.unwrap_or_else(four_bars)
             }
-            When::AtBar(bar) if bars.is_none() && self.is_past(bar) => return Err(()),
+            When::AtBar(bar) if bars.is_none() && self.is_past(bar) => {
+                return self.comes_round(bar).map(Some).ok_or(());
+            }
             When::AtBar(bar) => return Ok(self.reaches(bar).map(Ticks)),
         };
         Ok(Some(Ticks(at)))
@@ -198,27 +220,6 @@ fn clip_of(id: Id, look: &dyn Fn(Id) -> Vec<Record>) -> BTreeSet<Id> {
         }
         _ => BTreeSet::new(),
     }
-}
-
-/// The clips an edit is about, as the song was before it. A step can turn out to change nothing, and still count.
-pub fn clips(steps: &[Step], facts: &[Fact], before: &Records) -> Vec<Id> {
-    let look = |id| -> Vec<Record> { before.get(id).cloned().into_iter().collect() };
-    let asked = steps.iter().flat_map(|step| match step {
-        Step::Make { fields, .. } => {
-            let mut holder = fields.iter().filter(|(name, _)| name == "in");
-            vec![holder.find_map(|(_, value)| value.id())]
-        }
-        Step::Set { id, field, to } => {
-            let into = to.as_ref().filter(|_| field == "in");
-            vec![Some(*id), into.and_then(Value::id)]
-        }
-        Step::Remove(_) => vec![],
-    });
-    let gone = facts.iter().filter(|fact| matches!(fact, Fact::Gone(..)));
-    let all = asked.flatten().chain(gone.map(Fact::id));
-    let all = all.flat_map(|id| clip_of(id, &look));
-    let there = all.filter(|id| before.get(*id).is_some());
-    there.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 /// Whether nobody hears any of this before its moment. `cued` are the clips that waiting cues are about.
@@ -249,7 +250,7 @@ pub fn is_silent(
             let end = at.saturating_add(time(&r, "for").unwrap());
             played.iter().any(|(from, to)| at < *to && *from < end)
         });
-        let playing = launched.values().any(|(playing, _)| *playing == clip);
+        let playing = launched.values().any(|on| since(on, clip).is_some());
         moment.is_none() || on_timeline || playing || cued.contains(&clip)
     };
     facts.iter().all(|fact| {

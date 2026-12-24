@@ -355,6 +355,7 @@ dependencies = [
  "coreaudio-rs",
  "engine",
  "kit",
+ "libc",
  "nodes",
  "objc2-core-audio",
  "rtrb",
@@ -729,6 +730,7 @@ dependencies = [
 name = "stage"
 version = "0.0.0"
 dependencies = [
+ "nodes",
  "note-tools",
  "song",
  "time",

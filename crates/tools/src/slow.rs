@@ -32,23 +32,45 @@ pub(crate) struct Waits {
     _wanted: Arc<()>,
 }
 
-/// Has something worked out, after what was asked for before. It isn't begun if nobody waits for it by then.
+/// Has something worked out, after what was asked for before. It isn't begun if nobody waits for it by then, and it can ask
+/// all along whether anybody still does.
 pub(crate) fn work(
     call: &mut Call,
     found: Vec<Found>,
     busy: Refusal,
-    work: impl FnOnce() -> Result<Found, Refusal> + Send + 'static,
+    work: impl FnOnce(&dyn Fn() -> bool) -> Result<Found, Refusal> + Send + 'static,
 ) -> Result<Waits, Refusal> {
+    let (job, waits) = job(found, busy, work);
+    call.dawai.works(job).map_err(cant_begin)?;
+    Ok(waits)
+}
+
+/// The same for what reads a person's own files. That can wait for the person, and then only other files wait with it.
+pub(crate) fn read_files(
+    call: &mut Call,
+    found: Vec<Found>,
+    busy: Refusal,
+    work: impl FnOnce(&dyn Fn() -> bool) -> Result<Found, Refusal> + Send + 'static,
+) -> Result<Waits, Refusal> {
+    let (job, waits) = job(found, busy, work);
+    call.dawai.reads_files(job).map_err(cant_begin)?;
+    Ok(waits)
+}
+
+fn job(
+    found: Vec<Found>,
+    busy: Refusal,
+    work: impl FnOnce(&dyn Fn() -> bool) -> Result<Found, Refusal> + Send + 'static,
+) -> (Box<dyn FnOnce() + Send>, Waits) {
     let (tell, waits) = waits(found, busy);
     let is_wanted = Arc::downgrade(&waits._wanted);
     let job = move || {
-        if is_wanted.strong_count() > 0 {
-            let _ = tell.send(work()); // whoever asked can be gone
+        let is_wanted = || is_wanted.strong_count() > 0;
+        if is_wanted() {
+            let _ = tell.send(work(&is_wanted)); // whoever asked can be gone
         }
     };
-    let asked = call.dawai.works(Box::new(job));
-    asked.map_err(cant_begin)?;
-    Ok(waits)
+    (Box::new(job), waits)
 }
 
 /// The same with some of the song, rendered. It can ask all along whether anybody still waits for it.

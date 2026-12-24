@@ -1,7 +1,9 @@
 {
   "is": "hello",
   "version": 1,
-  "run": "7c1f9e",
+  "run": "7c1f9e.1",
+  "started": "7c1f9e",
+  "opened_by": "Moss",
   "window": "w1",
   "you": "p1",
   "takes": ["edit", "undo", "cancel", "play", "pause", "jump"]

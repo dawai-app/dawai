@@ -517,6 +517,79 @@ fn loops_come_from_wavs_and_aiffs() {
     assert_eq!(of(&aiff(16, 1, &sound, 500, &[])), None);
 }
 
+#[test]
+fn the_note_comes_from_wavs_and_aiffs() {
+    let of = |bytes: &[u8]| SoundFile::open(&Scratch::new(bytes).0).unwrap().note;
+    let with = |note: u32, above: u32| {
+        let mut about = [0u32; 9];
+        (about[3], about[4]) = (note, above);
+        let about: Vec<u8> = about.into_iter().flat_map(u32::to_le_bytes).collect();
+        of(&wav(PLAIN, &plain(500, 2), &part(b"smpl", &about)))
+    };
+    assert_eq!(with(57, 0), Some(57.0));
+    assert_eq!(with(57, 0x8000_0000), Some(57.5));
+    for not_said in [0, 128, u32::MAX] {
+        assert_eq!(with(not_said, 0), None);
+    }
+    // One that ends before its note is only without it.
+    let short = part(b"smpl", &[0; 14]);
+    assert_eq!(of(&wav(PLAIN, &plain(500, 2), &short)), None);
+    assert_eq!(of(&wav(PLAIN, &plain(500, 2), &[])), None);
+
+    // An AIFF says it whether or not there's a loop. This one is a third of a semitone off, and that's left out.
+    let instrument = |note: u8| {
+        let mut about = [0; 20];
+        (about[0], about[1]) = (note, 33);
+        of(&aiff(16, 1, &[0; 1_000], 500, &part_big(b"INST", &about)))
+    };
+    assert_eq!(instrument(57), Some(57.0));
+    assert_eq!(instrument(0), None);
+}
+
+#[test]
+fn a_film_is_one_and_a_cover_isnt() {
+    let of = |bytes: &[u8]| SoundFile::open(&Scratch::new(bytes).0).unwrap();
+    let mut bytes = std::fs::read(made("aac.m4a")).unwrap();
+    let sound = of(&bytes);
+    assert!(!sound.is_film);
+    assert_eq!(sound.bytes, bytes.len() as u64);
+    // What's about the whole file comes last, so another track goes behind it: the same as the first, but of pictures.
+    let place = |name: &[u8]| bytes.windows(4).position(|four| four == name).unwrap();
+    let (movie, track, kind) = (place(b"moov") - 4, place(b"trak") - 4, place(b"soun"));
+    let long = u32::from_be_bytes(bytes[track..track + 4].try_into().unwrap()) as usize;
+    let mut pictures = bytes[track..track + long].to_vec();
+    pictures[kind - track..][..4].copy_from_slice(b"vide");
+    bytes.extend(pictures);
+    let whole = (bytes.len() - movie) as u32;
+    bytes[movie..movie + 4].copy_from_slice(&whole.to_be_bytes());
+    assert!(of(&bytes).is_film);
+}
+
+/// Every kind, because each begins to read in another place.
+#[test]
+fn an_open_file_is_read_without_going_back_to_its_path() {
+    let wav = wav(PLAIN, &plain(3_000, 2), &[]);
+    let packed = [
+        "mono-24.flac",
+        "stereo.mp3",
+        "no-length.mp3",
+        "apple-aac.m4a",
+        "lossless.m4a",
+    ];
+    let packed = packed.map(|name| std::fs::read(made(name)).unwrap());
+    for bytes in packed.iter().chain([&wav]) {
+        let right = read(bytes).unwrap();
+        let scratch = Scratch::new(bytes);
+        let mut file = std::fs::File::open(&scratch.0).unwrap();
+        std::fs::remove_file(&scratch.0).unwrap();
+        // Wherever someone else left it.
+        std::io::copy(&mut file, &mut std::io::sink()).unwrap();
+        let found = SoundFile::of(file, |_| ControlFlow::Continue(())).unwrap();
+        let sound = found.read(|_| ControlFlow::Continue(())).unwrap();
+        assert!(sound[..] == right[..], "{} bytes", bytes.len());
+    }
+}
+
 /// Recorders and streams write 0 or the most there can be for a length they don't know.
 #[test]
 fn a_wav_with_no_length_goes_to_the_end_of_the_file() {
@@ -585,6 +658,53 @@ fn a_name_means_nothing() {
     );
 }
 
+/// It begins like an M4A and has no track, as those from an iPhone.
+fn photo() -> Vec<u8> {
+    let part = |name: &[u8], has: &[u8]| {
+        let size = (8 + has.len() as u32).to_be_bytes();
+        [&size[..], name, has].concat()
+    };
+    [
+        part(b"ftyp", b"heic\0\0\0\0mif1heic"),
+        part(b"meta", &part(b"hdlr", b"\0\0\0\0\0\0\0\0pict")),
+        part(b"mdat", &[0x5a; 4_000]),
+    ]
+    .concat()
+}
+
+/// It has a track, but only of pictures.
+#[test]
+fn a_film_without_sound_isnt_a_sound_file() {
+    let mut bytes = std::fs::read(made("aac.m4a")).unwrap();
+    let kind = bytes.windows(4).position(|four| four == b"soun").unwrap();
+    bytes[kind..kind + 4].copy_from_slice(b"vide");
+    assert!(said(&bytes).starts_with("This isn't a sound file"));
+}
+
+/// Nothing says how long this one is, so all of it is gone through first.
+#[test]
+fn counting_how_long_it_is_can_be_stopped() {
+    let open = || std::fs::File::open(made("no-length.mp3")).unwrap();
+    let mut asked = 0;
+    let whole = SoundFile::of(open(), |_| {
+        asked += 1;
+        ControlFlow::Continue(())
+    });
+    assert!(whole.is_ok());
+    assert!(asked > 2, "it was asked {asked} times");
+    let mut told = vec![];
+    let stopped = SoundFile::of(open(), |frames| {
+        told.push(frames);
+        match told.len() {
+            2 => ControlFlow::Break(()),
+            _ => ControlFlow::Continue(()),
+        }
+    });
+    assert!(matches!(stopped, Err(Unreadable::Stopped)));
+    assert_eq!(told.len(), 2);
+    assert!(told[1] > told[0]);
+}
+
 #[test]
 fn what_cannot_be_read_says_why() {
     let cut = &wav(PLAIN, &plain(44_100, 2), &[])[..100_000];
@@ -595,6 +715,12 @@ fn what_cannot_be_read_says_why() {
     let mut flac = std::fs::read(made("stereo-16.flac")).unwrap();
     let middle = flac.len() / 2;
     flac[middle] ^= 16;
+    // The first two bytes of this look like an MP3's.
+    let text = format!(
+        "\u{feff}{}",
+        "Frogs and other friends of mine. ".repeat(3_000)
+    );
+    let long: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let letters: Vec<u8> = "\u{feff}Frogs"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
@@ -617,6 +743,8 @@ fn what_cannot_be_read_says_why() {
         (&odd, "This is a WAV, but of a sort dawai can't read"),
         (&flac, "This file is damaged"),
         (&letters, "This isn't a sound file"),
+        (&long, "This isn't a sound file"),
+        (&photo(), "This isn't a sound file"),
         (b"RIFF", "This isn't a sound file"),
         (b"\xff\xfb\x90\x00", "This isn't a sound file"),
     ] {

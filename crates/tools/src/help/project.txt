@@ -1,0 +1,18 @@
+See which songs there are, open, make or copy one, and export this one
+also: file save saving version variation start over blank switch list export wav bounce mixdown render
+
+project {"me": "your name", "do": "list"}
+
+A copy is the way to try something very different without touching the song as it is. It has the song and its recordings, but nothing from before can be undone in it:
+
+project {"me": "your name", "do": "copy", "name": "Rain 2"}
+
+`new` makes an empty song, and `open` takes a name from the list. Each of the three opens for everyone, paused, so do it only if the person asked for it or agreed. If someone is here, `"anyway": true` says that they did.
+
+dawai saves by itself, so there's nothing to save.
+
+To give the person a file of the song, export it. With `bars` you get just those, cut so that they loop:
+
+project {"me": "your name", "do": "export", "bars": "1-4"}
+
+A long song takes a while. If the reply says it's still going, `list` shows when it's done. Tell the person where the file is, and what the reply says about silent bars or going over 0 dB.

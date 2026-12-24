@@ -1,0 +1,39 @@
+Play the song, stop it, go to another place in it, loop bars, launch clips, or take back what's waiting
+also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live repeat round bars
+
+Music that you start is silent until the person has pressed Play in dawai's window, and again after they pause. Then only they can turn the sound on, so if they should hear it, ask them to press Play. While it plays silently, that button says "Hear it": then the sound lasts until the music stops, whoever stops it, and what you start after that is silent again. From their Play until their pause, what you start is heard at once, also after a stop of your own. So `hear` what's new before you start the music with it. When another song is opened, by anyone, it's silent there until the person presses Play. The reply to `play` says each time whether it's heard.
+
+cue {"me": "your name", "do": [{"play": "2|1"}]}
+cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
+
+An `edit` and a `cue` with the same `when` happen together, the edit first. So something new can be there just as the song gets to it.
+
+Some bars can go round while you work on them. This loops two bars, and later lets the song go on:
+
+cue {"me": "your name", "do": [{"loop": "bars 1-2"}]}
+cue {"me": "your name", "do": [{"loop": "off"}], "when": "4 bars"}
+
+There's one loop for everyone. It isn't saved in the song, and `hear` and an export don't have it. Clips launched from the grid keep their own length.
+
+A clip in the grid is launched by its name, or a whole row at once. This starts a row called Loops, and four bars later silences one track:
+
+cue {"me": "your name", "do": [{"launch": "Loops"}]}
+cue {"me": "your name", "do": [{"stop": "bass"}], "when": "4 bars"}
+
+To bring a part in at the top of the round, so that it stays in step with the others, use `loop`:
+
+cue {"me": "your name", "do": [{"launch": "bass/Idea"}], "when": "loop"}
+
+That's when the longest thing that goes round starts again: a launched clip, or the bars that loop. If nothing goes round, it's the same as `4 bars`. For a small change to a one-bar clip, `bar` is quicker.
+
+What's launched goes on until something else is launched on its track. This lets every track play the song again:
+
+cue {"me": "your name", "do": [{"back": true}]}
+
+That leaves every setting where it is. To move a setting slowly, or turn its automation back on, see `ramp`.
+
+`{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
+
+Stopping a track is for playing live, and isn't saved in the song. To silence it in the song itself, turn on its mute:
+
+{"set": {"bass.mute": "on"}}

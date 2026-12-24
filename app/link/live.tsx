@@ -1,13 +1,14 @@
 // The window on a real song: what dawai says, given to the views, and what a person does, given to dawai.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
-import { placedAt, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
+import { inWords } from "../views/loop.ts";
+import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { comingOf, peopleOf, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -15,30 +16,50 @@ import { place } from "./units.ts";
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
 const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", fault: "fault", other: "other" } as const)[known.state];
 
+/** Only what dawai says about a song has a name in curly quotes, and that says by itself what to do. */
+const ABOUT_A_SONG = /“.+”/;
+
 /** `stuck`: dawai ended before it had a song, and why. `again`: how to try again. Both are for whoever hands out this window to know. */
 export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
-  const gesture = useGesture();
+  const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
-  }), [dawai, takes, say, gesture]);
+  }), [dawai, known.songs, takes, say, gesture]);
 
-  const who = useMemo(() => peopleOf(known), [known.people, known.you]);
+  const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
-  const song = useMemo(() => songOf(known, coming, refused, who), [music, coming, refused, who, known.happened]);
+  const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
+  const song = useMemo(() => songOf(known, coming, refused, who, loop), [music, coming, refused, who, known.happened, known.looped, loop]);
+  const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
+  const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
+  newest.current = known;
   const now = useMemo<Now>(() => ({
-    playing: playback.playing, beat: dawai.beat,
+    playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
+    ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, level]);
+  }), [dawai, playback.playing, playback.would_be_heard, silent, level]);
 
+  // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
+  // go before anyone can press them, and before what's below says anything new.
+  useLayoutEffect(() => {
+    if (!known.songs) return;
+    setSaid([]);
+    setRefused(new Map());
+    const called = music?.name;
+    say({ id: "another song", text: `${known.openedBy ? `${known.openedBy} opened “${called}”` : `“${called}” is open now`}. The song before it is saved.` });
+  }, [known.songs]);
   useHeardLater(known, who, say, unsay);
+  useSilent(known, silent, say, unsay);
+  useStopped(known, who, act, say, unsay);
   useArrivals(known, say);
+  useLooped(known, who, act, say, unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
@@ -46,9 +67,10 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
   const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
-  if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={again} />;
+  if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
-  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
+  return <Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={known.songs ? undefined : first} />;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
@@ -59,30 +81,31 @@ function NotYet({ there, quit }: { there: boolean; quit?: string }) {
   return at ? <Reaching now={at < 2 ? "opening" : there ? "slow" : "away"} quit={quit} /> : null;
 }
 
-/** Another number after each press or key is let go, and when what's down now will be. */
-function useGesture() {
-  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<void>; go: () => void } | undefined }));
+/** Another number after each press or key is let go, when what's down now will be, and whether it went down in the song before. */
+function useGesture(dawai: Dawai) {
+  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<"back" | undefined>; go: (how?: "back") => void; back?: "back"; songs: number } | undefined }));
   useEffect(() => {
     const down = (e: Event) => {
       if (e.type === "pointerdown") hand.pointer = true;
+      if (hand.pointer && hand.down && (e as KeyboardEvent).key === "Escape") hand.down.back = "back"; // see `useDial`: it's as it was, and stays so until the button is let go
       if (hand.down) return;
       hand.n++; // a double-click comes after its button is let go, and isn't part of the next press
-      let go!: () => void;
-      hand.down = { until: new Promise((r) => { go = r; }), go };
+      let go!: (how?: "back") => void;
+      hand.down = { until: new Promise<"back" | undefined>((r) => { go = r; }), go, songs: dawai.known().songs };
     };
     const up = (e: Event) => {
       if (e.type === "keyup" && hand.pointer) return; // such as Shift during a drag
       hand.pointer = false;
       hand.n++;
-      hand.down?.go();
+      hand.down?.go(hand.down.back);
       hand.down = undefined;
     };
     const downs = ["pointerdown", "keydown"], ups = ["pointerup", "pointercancel", "keyup", "blur"];
     downs.forEach((e) => addEventListener(e, down, true)); // before whatever it's on, which may keep it to itself
     ups.forEach((e) => addEventListener(e, up));
     return () => { downs.forEach((e) => removeEventListener(e, down, true)); ups.forEach((e) => removeEventListener(e, up)); };
-  }, [hand]);
-  return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until }), [hand]);
+  }, [hand, dawai]);
+  return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until, before: () => !!hand.down && hand.down.songs !== dawai.songs }), [hand, dawai]);
 }
 
 /** Says who has come since the first song. dawai adds an agent when it first asks for something. */
@@ -90,21 +113,55 @@ function useArrivals({ state, people }: Known, say: (m: Said) => void) {
   const known = useRef<ReadonlySet<string>>(undefined);
   useEffect(() => {
     if (state !== "on") return;
-    if (known.current) for (const p of people) if (!p.person && !known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
-    known.current = new Set(people.map((p) => p.id));
+    const here = people.filter((p) => p.is); // in another song they're here still, and are no news
+    if (known.current) for (const p of here) if (!known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
+    known.current = new Set(here.map((p) => p.id));
   }, [state, people]);
 }
 
+/** Says so when an agent makes some bars go round, or stops it, with a way back. */
+function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Person>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
+  const newest = looped[0], seen = useRef(newest), on = !!loop?.now?.on;
+  useEffect(() => {
+    if (newest === seen.current) return;
+    seen.current = newest;
+    const by = newest && (who.get(newest.who)?.shape === 0 ? undefined : who.get(newest.who)?.name ?? "An agent");
+    if (!newest || !by || !music) return unsay("looped"); // you did it yourself, or it's another song
+    const bars = inWords(music, newest);
+    say({ id: "looped", text: newest.on ? `${by} is looping ${bars}.` : `${by} stopped looping ${bars}.`, actions: [newest.on ? { name: "Stop looping", onPress: () => { unsay("looped"); act.switchLoop(false); } } : { name: "Loop again", onPress: () => { unsay("looped"); act.switchLoop(true); } }] });
+  }, [newest]);
+  useEffect(() => { if (seen.current && seen.current.on !== on) unsay("looped"); }, [on]); // it went off by itself, or on again
+}
+
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */
-function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<string, Person>) {
+function useComing(dawai: Dawai, { waiting, music, bars }: Known, who: ReadonlyMap<string, Person>) {
   const [coming, set] = useState<Change[]>([]), last = useRef<unknown[]>([]);
   useFrame(() => {
-    const beat = dawai.beat(), now = [waiting, who, music?.time, music && barAt(music, beat)];
+    const beat = dawai.beat(), now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars, dawai.running())];
     if (now.every((x, i) => x === last.current[i])) return;
     last.current = now;
-    set(music ? comingOf(waiting, who, music, beat, dawai.running()) : []);
+    set(music ? comingOf(waiting, who, music, beat, dawai.running(), bars) : []);
   });
   return coming;
+}
+
+/** Says so once each time an agent's Play begins with the sound off. `who`: the agent, while it's so. */
+function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => void, unsay: (id: string) => void) {
+  const name = useRef(who);
+  name.current = who;
+  const on = who !== undefined, there = state === "on";
+  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Hear it”.` }); else unsay("silent"); }, [on]);
+  useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
+}
+
+/** Says so while nothing plays and an agent can start it again with sound. It stays until that's over, or it's answered. */
+function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
+  const on = !!playback.would_be_heard, there = state === "on", by = useRef<string>(undefined);
+  by.current = who.get(playback.stopped_by ?? "")?.name;
+  useEffect(() => {
+    if (!on || !there) return unsay("stopped"); // while the connection is broken nobody would hear of "Stay quiet"
+    say({ id: "stopped", stays: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
+  }, [on, there]);
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */

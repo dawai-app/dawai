@@ -1,10 +1,10 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
+import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save", "address"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "jump", "save", "address"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
 
 export class Pretend {
@@ -17,6 +17,9 @@ export class Pretend {
   /** It can't be reached. */
   down = false;
   secret = "secret";
+  /** The dawai it is, if `run` alone doesn't say: it stays when another song is opened. */
+  started: string | undefined;
+  openedBy: string | undefined;
   /** In the address for agents. */
   key = "k3y-nobody-sees";
   /** The old one was damaged. */
@@ -37,10 +40,14 @@ export class Pretend {
   refusal: Pick<Refused, "wrong" | "fix" | "why"> | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
-  people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false }];
+  people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
   waiting: Whole["waiting"] = [];
+  loop: Looping = {};
+  bars: NextBar[] = [];
   saving: Whole["saving"] = { saving: "never" };
   next: Whole["next"] = {};
+  /** What a hand holds. As it knows no curves, only for as long as that's on it. */
+  moved: Whole["moved"] = [];
   #nodes: readonly NodeInfo[];
   #all: Hears | undefined;
   #place: Hears | undefined;
@@ -66,13 +73,14 @@ export class Pretend {
 
   say(...all: FromDawai[]) { for (const m of all) this.#all?.heard(JSON.stringify(m)); }
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, moving } satisfies PlaceNow)); }
 
   /** The connection breaks. What it heard before still counts. */
   cut(down = false) {
     this.down = down;
     const [a, b] = [this.#all, this.#place];
     this.#all = this.#place = undefined;
+    this.#letsGo();
     a?.closed();
     b?.closed();
   }
@@ -82,7 +90,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0;
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = [];
     this.cut();
   }
 
@@ -100,15 +108,17 @@ export class Pretend {
   #greet({ back, secret }: WindowHello) {
     if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
-    this.say({ is: "hello", version: this.version, run: this.run, window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes] });
+    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes] });
     if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, saving, next } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, answers });
+    const { number, playback, people, waiting, loop, bars, saving, next, moved } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, loop, bars, playback, saving, next, moved, answers });
   }
 
+  /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
+  get changes() { return this.heard.filter((m) => m.is === "edit" || (m.is === "let_go" && "now" in m)); }
   /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
   get unanswered() { return this.#waits.length; }
   /** Answers the oldest requests, or all. */
@@ -119,10 +129,19 @@ export class Pretend {
     this.refusal = undefined;
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
-    if (m.is === "edit") {
-      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.steps, ids, m.group);
+    if (m.is === "turn") {
+      const { set, field, now } = m;
+      this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
+      this.say({ is: "moved", moved: this.moved });
+    }
+    if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
+    if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
+    if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
+      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
-      return this.say({ is: "change", change, answer: { ask: m.ask, ids } });
+      this.say({ is: "change", change, answer: { ask: m.ask, ids } });
+      if (m.is === "let_go") this.say({ is: "moved", moved: this.moved });
+      return;
     }
     if (m.is === "undo") {
       const change = this.#undo(m.number);
@@ -130,12 +149,24 @@ export class Pretend {
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
     if (m.is === "play" || m.is === "pause" || m.is === "jump") {
-      const { place, unheard } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard };
+      const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
     }
+    if (m.is === "loop") { // at once, wherever the song is
+      const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
+      this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });
+    }
+    if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
     this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
+  }
+
+  looping(loop: Looping) { this.say({ is: "loop", loop: (this.loop = loop) }); }
+  /** The connection of a window with a hand on something has broken. */
+  #letsGo() {
+    const all = this.moved.splice(0);
+    for (const { set, field, now } of all) this.#edit("p1", [{ set, field, now }], {});
   }
 
   /** Someone else does something. */

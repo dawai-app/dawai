@@ -19,7 +19,7 @@ pub use messages::{Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Kind, Step};
-use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -44,21 +44,39 @@ impl std::fmt::Debug for Address {
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
     fn stage(&self) -> &Stage;
+    /// Another number for each song that's opened in place of the one before. Then every window is sent away, and comes back to
+    /// the new one.
+    fn run(&self) -> u64 {
+        0
+    }
+    /// The name of whoever opened this one in place of the one before.
+    fn opened_by(&self) -> Option<&str> {
+        None
+    }
     fn new_id(&mut self, kind: Kind) -> Id;
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// A person's hand has moved a setting to this. It's heard at once, and is no edit yet. The group in `ask` is the drag. If
+    /// another one has the setting, this one takes it.
+    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused>;
+    /// The hand is off, and what it did becomes one edit. If another drag has taken the setting since, nothing happens.
+    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// The hand is off, and it's to be as if this drag had never been.
+    fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     fn play(&mut self) -> Result<(), String>;
     fn pause(&mut self) -> Result<(), String>;
     fn jump(&mut self, to: Ticks) -> Result<(), String>;
+    /// At a moment, as the stage does.
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;
     fn playback(&self) -> Playback;
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
-    /// Comes back once everything that's done is really on disk, or says why it isn't. It never waits long.
-    fn save(&mut self) -> Result<(), String>;
+    /// The last change that's really on the disk.
+    fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
     /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.

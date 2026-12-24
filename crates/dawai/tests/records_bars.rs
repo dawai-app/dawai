@@ -149,6 +149,7 @@ impl Desk {
             to: Ticks(2 * BAR),
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         })
     }
 
@@ -183,7 +184,6 @@ impl Desk {
 
     /// Closed, and opened again after this was done to its folder.
     fn after(mut self, does: impl FnOnce(&PathBuf)) -> Desk {
-        self.song.save().unwrap();
         self.song.close().unwrap();
         let Desk {
             song,
@@ -510,8 +510,8 @@ fn each_refusal_says_what_to_do_instead() {
             ),
         ),
         (
-            json!({"add": "sample", "name": "A", "file": "~/a.wav"}),
-            "dawai can't bring in a file yet. Record some bars of the song with \"render\", or build the sound from nodes".into(),
+            json!({"add": "sample", "name": "A", "file": "a.wav"}),
+            "\"a.wav\" doesn't say where the file is. Use its whole path, from / or ~/".into(),
         ),
         (
             json!({"add": "sample", "name": "A", "render": "bass"}),

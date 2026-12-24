@@ -60,6 +60,8 @@ fn read_with(
     let room = Room {
         stage: &made.stage,
         is_playing,
+        is_silent: false,
+        would_be_heard: false,
         while_playing,
         at: made.stage.now().song,
         here: &["me".into(), "Marlow".into()],
@@ -336,6 +338,8 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
         let room = Room {
             stage: &desk.song.made.stage,
             is_playing: false,
+            is_silent: false,
+            would_be_heard: false,
             while_playing: true,
             at: desk.song.made.stage.now().song,
             here: &[],
@@ -376,6 +380,8 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
     let room = Room {
         stage: &made.stage,
         is_playing: false,
+        is_silent: false,
+        would_be_heard: false,
         while_playing: true,
         at: made.stage.now().song,
         here: &[],
@@ -716,7 +722,7 @@ fn random_songs_are_read(usual: u64) {
             // Some are refused, and that's fine here.
             let _ = made.stage.edit(steps, Ask::person(by("Robin")));
         }
-        let mut seen = Seen::up_to(0);
+        let mut seen = Seen::kept(0, 0);
         read_song(&made, &mut seen, false, &[], None).unwrap();
         let records = made.song().records();
         for (id, _) in records.iter() {
@@ -846,4 +852,62 @@ fn an_undo_has_the_numbers_of_what_it_undid() {
     ] {
         assert!(said.contains(&line), "{line}\n\n{said}");
     }
+}
+
+#[test]
+fn a_track_says_what_it_plays_instead_of_the_timeline() {
+    let mut song = small();
+    let (bass, idea, stage) = (song.bass, song.idea, &mut song.made.stage);
+    stage.play();
+    let by = who("Marlow");
+    let since = stage.now().running;
+    stage.plays_on(
+        bass,
+        stage::OnTrack::Clip {
+            clip: idea,
+            since,
+            by: by.clone(),
+        },
+    );
+    stage.play_to(2 * 96_000 + 1);
+    let looks = |song: &Small, at: &[&str]| {
+        read_song(&song.made, &mut Seen::default(), true, at, None).unwrap()
+    };
+    let says = "): plays Idea from the grid since bar 1, by Marlow. ";
+    let outline = looks(&song, &[]);
+    assert!(
+        outline.contains(says) && !outline.contains("Nothing in the grid"),
+        "{outline}"
+    );
+    assert!(
+        outline.contains("Bass doesn't play the timeline now."),
+        "{outline}"
+    );
+    assert!(looks(&song, &["bass"]).contains(says));
+    assert!(looks(&song, &["bass/idea"]).contains("in Row 1, playing since bar 1"));
+    song.made
+        .stage
+        .plays_on(bass, stage::OnTrack::Nothing { by });
+    assert!(looks(&song, &["bass"]).contains("stopped since bar 3, by Marlow"));
+}
+
+#[test]
+fn a_setting_that_was_moved_says_where_it_is_and_who_moved_it() {
+    let mut desk = desk();
+    desk.playing = true;
+    let filter = desk.song.filter;
+    let value = 400.0.into();
+    let left = stage::Taker::Left { value };
+    let stage = &mut desk.song.made.stage;
+    assert!(stage.takes(filter, "cutoff", left, &who("Marlow")));
+    let said = desk.look(&["bass/filter"]);
+    let says = "400 Hz now [a player of Marlow left it there at bar 1; the song has 1000 Hz";
+    assert!(said.contains(says), "{said}");
+    let said = desk.look(&[]);
+    let says = "Moved live, so not as the song has it now: Bass/Filter.cutoff.";
+    assert!(said.contains(says), "{said}");
+    // In a try it's the song by itself.
+    desk.while_playing = false;
+    let said = desk.look(&["bass/filter"]);
+    assert!(!said.contains("Marlow"), "{said}");
 }

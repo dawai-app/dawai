@@ -9,7 +9,7 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string; moved?: boolean; words?: boolean }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
@@ -33,9 +33,11 @@ export interface Track {
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
   levelText: string;
+  levelAt?: Setting["at"];
   muted?: boolean;
   soloed?: boolean;
   hushed?: boolean; // silent because another track is soloed
+  silent?: boolean; // the song plays with the sound off
   clipped?: boolean;
   trigger?: string; // the track its compressor listens to
   listens?: number; // which of its nodes that is. Without it, the last
@@ -48,8 +50,16 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which. `refused`: why it couldn't be cancelled
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `refused`: why it couldn't be cancelled
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
+/** Bars that go round, in beats: from the start of the first to the end of the last. */
+export interface Band { from: number; to: number }
+/** There's one loop for everyone, and it isn't in the song. `now`: it stays while it's off. `by`: whoever turned it on, if it's
+ *  on and that wasn't you. `waiting`: another one that starts soon. Cancelled by its `id`, as any change that waits. */
+export interface Looping { now?: Band & { on: boolean; by?: Person }; waiting?: Band & { id: string; by?: Person } }
+/** A bar as it'll be heard. `goes`: it doesn't follow the one before, because the song goes back there. `waits`: and that only
+ *  happens if what's waiting lands. */
+export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
@@ -62,6 +72,7 @@ export interface Song {
   sections: { name: string; bar: number; bars: number }[];
   tracks: Track[];
   macros: Macro[];
+  loop?: Looping;
   coming: Change[];
   happened: Event[];
   players: Player[];
@@ -74,7 +85,10 @@ export interface Said extends Message { kept?: boolean }
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
   playing: boolean;
+  silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
+  agentsHeard?: boolean; // nothing plays, and if an agent starts it, it's heard
   beat: () => number; // in the song
+  ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
 }
@@ -96,7 +110,11 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 export interface Act {
   cannot?: ReadonlySet<string>;
   play: () => void;
+  stayQuiet: () => void; // what an agent starts is silent again
   seek: (beat: number) => void;
+  loop: (from: number, to: number) => void; // these bars go round, by where they start and end
+  switchLoop: (on: boolean) => void;
+  removeLoop: () => void;
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
   backToSong: () => void;
@@ -157,7 +175,7 @@ export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");
 
 /** Why a track can't be heard, whatever is playing on it. */
-export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
+export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : t.silent ? "sound off" : undefined);
 
 /** The clip the timeline has at a beat, unless it's still waiting to land. */
 export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
@@ -168,7 +186,11 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
   return seen.reduce<Placed | undefined>((best, p) => (!best || far(p) < far(best) || (far(p) === far(best) && p.from > best.from) ? p : best), undefined);
 }
 
-export const sounding = (t: Track, beat: number) => {
+/** The clip that's heard. */
+export const sounding = (t: Track, beat: number) => (t.silent ? undefined : runs(t, beat));
+
+/** The clip that would be heard if the sound was on. */
+export const runs = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
   return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
 };

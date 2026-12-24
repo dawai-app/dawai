@@ -177,6 +177,7 @@ fn it_says_which_notes_sound_in_some_bars() {
     // A loop of a beat, from beat 1 to 5, and then a clip that's cut in the middle of its note.
     let (long, short) = (note(0, 700, 40, 90), note(720, 120, 41, 80));
     let mut plays = vec![Pattern {
+        counts: Clock::Song,
         from: Ticks(960),
         to: Some(Ticks(4_800)),
         round: Ticks(960),
@@ -184,6 +185,7 @@ fn it_says_which_notes_sound_in_some_bars() {
         notes: [long, short].into(),
     }];
     plays.push(Pattern {
+        counts: Clock::Song,
         from: Ticks(5_760),
         to: Some(Ticks(9_600)),
         round: Ticks(9_600),

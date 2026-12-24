@@ -1,10 +1,12 @@
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
-use crate::{Landed, News, Place, Told, Waiting, When};
+use crate::performing::OnTracks;
+use crate::taken::Taken;
+use crate::{Act, Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
-use time::{Ticks, TimeMap};
+use time::{Course, Next, Ticks, TimeMap};
 
 /// How long what has landed is kept out of tidying the history, in seconds of playing.
 const KEPT: f64 = 600.0;
@@ -40,8 +42,8 @@ pub struct Stage {
     /// Edits that were cancelled and what cancelled them: they left the queue, and neither ever landed. Kept while
     /// anything older is waiting.
     pub(crate) never_landed: BTreeSet<u64>,
-    /// The clip each track plays from the grid, and the running tick it began on.
-    pub(crate) launched: BTreeMap<Id, (Id, Ticks)>,
+    pub(crate) on_tracks: OnTracks,
+    pub(crate) taken: Taken,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
     recent: VecDeque<(i64, u64)>,
     news: Vec<News>,
@@ -51,6 +53,8 @@ pub struct Stage {
     pub(crate) begun_again: usize,
     /// How often it has been finished.
     lists: u64,
+    /// How many samples it is ahead of what's heard.
+    ahead: i64,
 }
 
 /// One thing in the queue: an edit or a cue.
@@ -59,12 +63,16 @@ pub(crate) struct Item {
     pub who: Who,
     pub person: bool,
     pub asked: When,
-    /// The bar it asked for went by while its recording was loading, so it's for the next bar instead.
+    /// The bar it asked for went by while its recording was loading, or doesn't come round any more, so it's for the next bar
+    /// instead.
     pub missed: bool,
-    /// What a cue is called. An edit has none: the song has its title.
-    pub cue: Option<String>,
+    /// The bar it asked for had gone by, and comes round again.
+    pub next_time: bool,
+    /// The stage made this cue itself, to take the song back into the loop.
+    pub own: bool,
+    /// Only a cue has this.
+    pub cue: Option<Cue>,
     pub tracks: Vec<Id>,
-    pub clips: Vec<Id>,
     /// The running tick it lands on. `None` if the song never gets there.
     pub moment: Option<Ticks>,
     /// Its moment has come, and it lands as soon as it can.
@@ -73,6 +81,71 @@ pub(crate) struct Item {
     pub held: bool,
     /// What it lacked when the list was last worked out.
     pub lacks: Lacks,
+}
+
+/// What a cue is called, and what it does, in this order and all at its moment. An edit has its title in the song.
+#[derive(Clone, Debug)]
+pub(crate) struct Cue {
+    pub title: String,
+    pub acts: Vec<Act>,
+    /// The settings a hand was on when it was asked for, or took since. It gives none of these back.
+    pub spares: BTreeSet<(Id, String)>,
+    /// What the numbers its ramps go to are in. That's asked for by the song as it was then, and a node can be swapped since.
+    pub units: BTreeMap<(Id, String), &'static str>,
+}
+
+impl Item {
+    /// One that's about nothing yet, and has no moment.
+    pub fn new(who: Who) -> Item {
+        Item {
+            who,
+            person: false,
+            asked: When::Now,
+            missed: false,
+            next_time: false,
+            own: false,
+            cue: None,
+            tracks: vec![],
+            moment: None,
+            due: false,
+            held: false,
+            lacks: Lacks::default(),
+        }
+    }
+
+    /// What it does, if it's a cue.
+    pub fn acts(&self) -> impl Iterator<Item = &Act> {
+        self.cue.iter().flat_map(|cue| &cue.acts)
+    }
+
+    /// The clips it launches.
+    pub fn launches(&self) -> impl Iterator<Item = Id> {
+        self.acts().filter_map(|act| match act {
+            Act::Launch { clip } => Some(*clip),
+            _ => None,
+        })
+    }
+
+    /// Whether it changes what a track plays, and so when the longest comes back to its start.
+    pub fn changes_loops(&self) -> bool {
+        self.acts().any(|act| {
+            matches!(
+                act,
+                Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. }
+            )
+        })
+    }
+
+    /// Whether the song can be somewhere else after it than it would be: by a jump, or by what goes round.
+    pub fn jumps(&self) -> bool {
+        let jumps = |act: &Act| matches!(act, Act::Play { from: Some(_) } | Act::Loop(_));
+        self.acts().any(jumps)
+    }
+
+    /// The same, or it stops.
+    pub fn turns(&self) -> bool {
+        self.jumps() || self.acts().any(|act| matches!(act, Act::Stop))
+    }
 }
 
 impl Stage {
@@ -84,12 +157,14 @@ impl Stage {
             song,
             queue: BTreeMap::new(),
             never_landed: BTreeSet::new(),
-            launched: BTreeMap::new(),
+            on_tracks: OnTracks::default(),
+            taken: Taken::default(),
             recent: VecDeque::new(),
             news: vec![],
             unlisted: BTreeSet::new(),
             begun_again: 0,
             lists: 0,
+            ahead: 0,
         }
     }
 
@@ -118,14 +193,36 @@ impl Stage {
         self.clock.now()
     }
 
+    /// The running tick of the next thing that's due, as things are now.
+    pub fn next_moment(&self) -> Option<Ticks> {
+        let waiting = self.queue.values().filter(|item| !item.due);
+        waiting.filter_map(|item| item.moment).min()
+    }
+
+    /// How many samples have been played.
+    pub fn played(&self) -> i64 {
+        self.clock.played()
+    }
+
     /// The bars and tempos that are sounding.
     pub fn time_map(&self) -> &TimeMap {
         self.clock.map()
     }
 
-    /// How long until then, in seconds of playing.
+    /// Where the song is on every sample, by [`time_map`](Self::time_map). Whatever plays the song follows this.
+    pub fn course(&self) -> &Course {
+        self.clock.course()
+    }
+
+    /// How long until that's heard, in seconds of playing.
     pub fn seconds_until(&self, place: Place) -> f64 {
-        (place.sample - self.clock.played()) as f64 / self.clock.rate()
+        (place.sample - self.clock.played() + self.ahead) as f64 / self.clock.rate()
+    }
+
+    /// What's heard now is this many samples behind what has been played here. Nothing else depends on it than how long
+    /// people and agents are told it is until something is heard.
+    pub fn is_ahead_by(&mut self, samples: i64) {
+        self.ahead = samples;
     }
 
     pub fn is_playing(&self) -> bool {
@@ -144,31 +241,60 @@ impl Stage {
         self.work_out_again(&before, self.now().running);
     }
 
+    /// Lands what's due before anything more is played, because its moment is right here. It's for whoever starts to play, and
+    /// is asked until it says nothing.
+    pub fn land_whats_due_here(&mut self) -> Option<Landed> {
+        let now = self.now();
+        if !self.is_playing() {
+            return None;
+        }
+        for item in self.queue.values_mut() {
+            item.due |= item.moment.is_some_and(|moment| moment <= now.running);
+        }
+        self.settle_what_is_due(false)
+    }
+
     /// What's waiting goes on waiting.
     pub fn pause(&mut self) {
         self.clock.playing = false;
     }
 
-    /// Goes to another place in the song, before anything more is played.
+    /// Goes to another place in the song, before anything more is played. If that's outside the loop, the loop goes off.
     pub fn jump(&mut self, to: Ticks) {
-        self.change_course(to, self.clock.round());
-    }
-
-    /// Goes round from the first to the second again and again, once the song gets there. Starting after it never does.
-    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
-        self.change_course(self.now().song, round);
-    }
-
-    fn change_course(&mut self, to: Ticks, round: Option<(Ticks, Ticks)>) {
         let before = self.clock.clone();
-        self.clock.jump(to, round);
+        self.clock.goes_to(to);
         self.work_out_again(&before, self.now().running);
+    }
+
+    /// Whatever played the song stopped before all it was given was heard, because it's paused or something else plays from
+    /// now on. This is the first tick nobody heard, so the running clock and the song go back there, together. What has landed
+    /// stays landed, and what's waiting gets its moment again. How many samples have been played only goes on.
+    ///
+    /// Both go back by as much, so the one is as far from the other as before. That's how a clip that was launched stays in
+    /// step. Only if the song was heard to a place outside the loop, it goes to the loop's start. The loop can have come on in
+    /// between, or the song was just about to go back.
+    pub fn was_heard_to(&mut self, next: Next) {
+        let now = self.now();
+        if (now.song, now.running) == (next.tick, next.running) {
+            return;
+        }
+        let at = self.clock.inside(next.tick);
+        (self.clock).begin(at, self.clock.band(), next.running);
+        // The moments are the same as before, so nobody has to be told of those.
+        let before = self.clock.clone();
+        self.work_out_again(&before, next.running);
     }
 
     /// Plays up to this many samples in all, not including the last, and lands everything whose moment is in there.
     /// Does nothing while paused.
     pub fn play_to(&mut self, sample: i64) -> Vec<Landed> {
-        self.run(sample).0
+        self.run(sample, usize::MAX).0
+    }
+
+    /// The same, but it stops where the first thing lands, so that this can be heard on its own moment. If it says nothing, it
+    /// has got there.
+    pub fn play_to_next(&mut self, sample: i64) -> Option<Landed> {
+        self.run(sample, 1).0.pop()
     }
 
     /// What would land if it played on up to this many samples in all, and exactly where, as things are now. Nothing
@@ -179,31 +305,39 @@ impl Stage {
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
-        let (landed, done) = self.run(sample);
+        let (on_tracks, taken) = (self.on_tracks.clone(), self.taken.clone());
+        // A cue the stage makes itself on the way gets the same number again when it's really made.
+        let number = self.song.next_number();
+        let (landed, done) = self.run(sample, usize::MAX);
+        self.song.give_back(number);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
         (self.queue, self.clock) = (queue, clock);
+        (self.on_tracks, self.taken) = (on_tracks, taken);
         (self.recent, self.news) = (recent, news);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);
         landed
     }
 
-    fn run(&mut self, sample: i64) -> (Vec<Landed>, Vec<Done>) {
+    /// Up to this many samples, or until things have landed at this many moments. If the song stops on the way, it stands
+    /// still there.
+    fn run(&mut self, sample: i64, moments: usize) -> (Vec<Landed>, Vec<Done>) {
         let (mut landed, mut done) = (vec![], vec![]);
-        if !self.is_playing() {
-            return (landed, done);
-        }
         loop {
-            // A new tempo can land on the way, so the end is worked out each time.
+            // A cue can stop it on the way.
+            if !self.is_playing() || landed.len() == moments {
+                return (landed, done);
+            }
+            // A jump or a new tempo can land there too, so the end is worked out each time.
             let end = self.clock.first_tick(sample);
             let waiting = self.queue.values().filter(|item| !item.due);
             let next = waiting.filter_map(|item| item.moment).min();
             let Some(at) = next.filter(|at| *at < end) else {
                 break;
             };
-            let place = self.clock.place(at);
+            let place = self.will_be_at(at);
             self.clock.played_to(place.sample);
             for item in self.queue.values_mut() {
                 item.due |= item.moment.is_some_and(|moment| moment <= at);
@@ -211,6 +345,9 @@ impl Stage {
             let (now, more) = self.settle(place, false);
             landed.extend(now);
             done.extend(more);
+            if landed.len() == moments {
+                return (landed, done);
+            }
         }
         self.clock.played_to(sample);
         (landed, done)
@@ -235,6 +372,7 @@ impl Stage {
                 self.landing.forget_old(*number);
                 lacks = self.landing.lacks(*number).files;
             }
+            // A launch waits for what makes its clip, and gets its moment by its own `when`.
             let waited = item.due && !lacks.is_empty();
             for file in files {
                 lacks.remove(*file);
@@ -250,11 +388,12 @@ impl Stage {
         let now = self.now().running;
         for number in late {
             let item = &self.queue[&number];
-            let (moment, missed) = self.work_out_late(item.asked, &item.clips);
+            let (moment, missed) = self.work_out_late(item.asked);
+            let next_time = !missed && self.has_gone_by(item.asked);
             let (from, to) = (None, moment.map(|at| self.clock.place(at)));
             let who = item.who.clone();
             let item = self.queue.get_mut(&number).expect("it's in the queue");
-            (item.moment, item.missed) = (moment, missed);
+            (item.moment, item.missed, item.next_time) = (moment, missed, next_time);
             item.due = moment.is_some_and(|at| at <= now);
             (item.held, item.lacks) = (false, Lacks::default());
             self.unlisted.remove(&number);
@@ -266,7 +405,9 @@ impl Stage {
     /// A recording can't be heard any more, or has to be loaded again.
     pub fn not_loaded(&mut self, file: &str) {
         self.landing.loaded.remove(file);
-        let held = self.queue.iter().filter(|(_, item)| item.due);
+        // A cue that's held is asked again whenever anything lands.
+        let held = self.queue.iter();
+        let held = held.filter(|(_, item)| item.due && item.cue.is_none());
         for number in held.map(|(number, _)| *number).collect::<Vec<_>>() {
             self.ask_what_it_lacks(number, false);
         }
@@ -302,14 +443,6 @@ impl Stage {
         !self.unlisted.is_empty()
     }
 
-    /// Which clip of the grid a track plays, and the running tick it began on. Nothing for the timeline.
-    pub fn plays_from_grid(&mut self, track: Id, clip: Option<(Id, Ticks)>) {
-        match clip {
-            Some(clip) => self.launched.insert(track, clip),
-            None => self.launched.remove(&track),
-        };
-    }
-
     /// How often everything that held edits wait for has been worked out. When it's one more, there's a new whole list.
     pub fn lists(&self) -> u64 {
         self.lists
@@ -326,7 +459,7 @@ impl Stage {
 
     pub(crate) fn line(&self, number: u64, files: &BTreeMap<u64, BTreeSet<Arc<str>>>) -> Waiting {
         let item = &self.queue[&number];
-        let title = item.cue.clone();
+        let title = item.cue.as_ref().map(|cue| cue.title.clone());
         let title = title.unwrap_or_else(|| self.change(number).shown_title().into());
         let moment = item.moment.filter(|_| !item.due);
         // What lands with one that's held can put another recording in the place of its own.
@@ -342,8 +475,9 @@ impl Stage {
             title,
             tracks: item.tracks.clone(),
             is_cue: item.cue.is_some(),
+            acts: item.cue.as_ref().map_or(vec![], |cue| cue.acts.clone()),
             asked: item.asked,
-            lands: moment.map(|at| self.clock.place(at)),
+            lands: moment.map(|at| self.will_be_at(at)),
             held: item.due,
             // Whatever is held needs something.
             worked_out: !item.due || !needs.is_empty() || !loading.is_empty(),
@@ -373,6 +507,19 @@ impl Stage {
         }
         let played = self.clock.played();
         self.recent.extend(numbers.into_iter().map(|n| (played, n)));
+    }
+
+    /// The waiting change that makes this clip, if it isn't there yet.
+    pub fn maker(&self, clip: Id) -> Option<u64> {
+        if self.sound().get(clip).is_some() || self.song.records().get(clip).is_none() {
+            return None;
+        }
+        // Undoing its removal makes it too, so the newest is what it is now.
+        let waiting = self.queue.iter().rev();
+        let mut edits = waiting.filter(|(_, item)| item.cue.is_none());
+        let makes = |fact: &song::Fact| matches!(fact, song::Fact::Made(made, _) if *made == clip);
+        let maker = edits.find(|(number, _)| self.change(**number).facts.iter().any(makes));
+        maker.map(|(number, _)| *number)
     }
 
     pub(crate) fn tell(&mut self, to: &Who, number: u64, what: Told) {

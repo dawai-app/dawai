@@ -18,10 +18,6 @@ mod tests;
 /// These go by the bar they start at, such as `section@33`.
 const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 
-/// Whether a clip in the grid can be launched, and so heard. Until it can (`cue`), a name it shares with clips on the
-/// timeline doesn't mean that one, and whatever is said about it says that nobody hears it.
-const CLIPS_LAUNCH: bool = false;
-
 /// These mean something of their own in one tool or another, so an agent can't call anything by them that goes by its name
 /// alone. What's on a track is always written with its track, so there it's only [`ON_EVERY_TRACK`].
 const DAWAIS_WORDS: [(&str, &str); 14] = [
@@ -67,14 +63,14 @@ pub enum Of {
     Signature,
 }
 
-/// The clip in the grid that this is, or belongs to, while those can't be heard. `record` is what there is of each.
-pub fn unheard_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Option<Id> {
+/// The clip in the grid that this is, or belongs to. It's only heard once it's launched. `record` is what there is of each.
+pub fn grid_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Option<Id> {
     let mut at = id;
     while at.kind() != Kind::Clip {
         at = record(at)?.owner()?;
     }
     let in_grid = record(at)?.get("row").is_some();
-    Some(at).filter(|_| in_grid && !CLIPS_LAUNCH)
+    Some(at).filter(|_| in_grid)
 }
 
 /// By the track something is on, or nothing if it goes by its name alone, and the name in small letters.
@@ -343,13 +339,7 @@ impl<'a> Names<'a> {
             None => id.kind().info().name,
         };
         let place = match id.kind() {
-            Kind::Clip => {
-                let place = self.clip_place(id);
-                match unheard_clip(|id| self.records.get(id), id) {
-                    Some(_) => format!(" {place}, not heard until clips can be launched"),
-                    None => format!(" {place}"),
-                }
-            }
+            Kind::Clip => format!(" {}", self.clip_place(id)),
             Kind::Node => match self.records.get(id).and_then(Record::owner) {
                 Some(of) if of.kind() == Kind::Node => {
                     format!(" in {}", shown_name(self.records, of))
@@ -411,13 +401,8 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// Of several with one name.
+    /// Of several with one name. Among clips it's the one in the grid.
     fn the_one(&self, ids: &[Id]) -> Option<Id> {
-        self.the_one_if(ids, CLIPS_LAUNCH)
-    }
-
-    /// Among clips it's the one in the grid, if they can be launched.
-    fn the_one_if(&self, ids: &[Id], clips_launch: bool) -> Option<Id> {
         if let [one] = ids {
             return Some(*one);
         }
@@ -428,7 +413,7 @@ impl<'a> Names<'a> {
         let mut grid = ids.iter().filter(in_grid);
         let one = grid.next().filter(|_| grid.next().is_none());
         let clips = ids.iter().all(|id| id.kind() == Kind::Clip);
-        one.copied().filter(|_| clips && clips_launch)
+        one.copied().filter(|_| clips)
     }
 
     /// `break/3`: the third slice.
@@ -553,6 +538,17 @@ impl<'a> Names<'a> {
         all.find(is_free).expect("the numbers never run out")
     }
 
+    /// The same for what goes by its name alone, such as a sample. A name that means something in dawai gets a number too. It
+    /// can't have marks in it.
+    pub fn free_alone(&self, name: &str) -> String {
+        let is_free = |name: &String| self.can_call(None, None, name).is_ok();
+        // There's room for a number after it: a name has 200 characters at most.
+        let short: String = name.chars().take(190).collect();
+        let more = (2..).map(|n| format!("{} {n}", short.trim_end()));
+        let mut all = std::iter::once(name.to_string()).chain(more);
+        all.find(is_free).expect("the numbers never run out")
+    }
+
     fn has_part(&self, id: Id, name: &str) -> bool {
         self.part_called(id, name).is_some()
     }
@@ -562,6 +558,37 @@ impl<'a> Names<'a> {
         let parts = self.parts(id).into_iter();
         let mut parts = parts.filter(|(name, _)| *name == wanted);
         parts.next().map(|(_, thing)| thing)
+    }
+
+    /// Whether something that goes by its name alone has this one: a track, a macro, a row, a sample or a player.
+    pub fn is_called(&self, name: &str) -> bool {
+        !self.called(None, name).is_empty()
+    }
+
+    /// The row with this name, where only a row makes sense. Then it doesn't matter what else has it, such as a section.
+    pub fn row_called(&self, name: &str) -> Option<Id> {
+        let id = plain(name).parse::<Id>().ok();
+        if id.is_some_and(|id| id != Id::MAIN && self.records.get(id).is_some()) {
+            return None;
+        }
+        let all = self.called(None, name).iter();
+        let mut rows = all.filter(|id| id.kind() == Kind::Row);
+        let one = rows.next().filter(|_| rows.next().is_none());
+        one.copied()
+    }
+
+    /// What to call a row where only a row makes sense. Two with the same name go by their ids.
+    pub fn row(&self, row: Id) -> String {
+        let name = self.records.name(row).map(str::to_string);
+        let name = name.filter(|name| self.row_called(name) == Some(row));
+        name.unwrap_or_else(|| self.name(row))
+    }
+
+    /// `Row 1`, or the first number that's free.
+    pub fn free_row(&self) -> String {
+        let mut all = (1..).map(|n| format!("Row {n}"));
+        let free = all.find(|name| !self.is_called(name));
+        free.expect("the numbers never run out")
     }
 
     /// The part of something that comes after the dot.

@@ -1,15 +1,17 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::recordings::State;
-use crate::{OpenSong, Owner, RATE, Render, Rendering, What, YOU};
-use song::{Id, Records, Song, Step, Who};
-use stage::{Ask, Asked, Refused, Stage};
+use crate::shelf::Ready;
+use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
+use song::{By, Id, Records, Song, Step, Who};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Door, Find, Key, Listens, NotHere, Playback, Push, Recorder, Recording,
-    Seen, Someone, Sound, ToHear, Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
+    Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -71,6 +73,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         }
     };
     let agents = Agents::new(read.as_deref(), move |text| kept.write(text))?;
+    let names = agents.names();
 
     let port = listener.local_addr();
     let port = port
@@ -92,7 +95,10 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
-    song.ask(move |song| song.lets_agents_in(Ok(at)))?;
+    song.ask(move |song| {
+        song.names(&names);
+        song.lets_agents_in(Ok(at));
+    })?;
     Ok(said)
 }
 
@@ -111,31 +117,56 @@ impl tools::Dawai for OpenSong {
 
     /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
-        let people = link::Dawai::people(self).iter();
-        let named = |one: &link::Someone| match one.id.as_str() {
-            YOU => "the person".into(),
-            _ => one.name.clone(),
-        };
+        // Without those whose name nobody knows: an agent that comes back gets its own again.
+        let named = link::Dawai::people(self).iter();
+        let people = named.filter_map(|one| self.known.get(&Who::new(&one.id)));
         let people = people.map(|one| Someone {
-            who: Who::new(&one.id),
-            name: named(one),
-            before: vec![],
-            is_person: one.is_person,
+            who: one.who.clone(),
+            name: match one.who.id() {
+                YOU => "the person".into(),
+                _ => one.name.clone(),
+            },
+            before: one.before.clone(),
+            is_person: one.who.is_person(),
         });
         people.collect()
     }
 
     /// The windows hear of it like of anything else that's new, once this is done.
     fn joins(&mut self, who: &Who, name: &str) {
-        self.joins(link::Someone {
-            id: who.id().into(),
-            name: name.into(),
-            is_person: false,
-        });
+        self.joins(who, name);
+    }
+
+    fn called(&mut self, who: &Who) {
+        self.called(who);
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
+    }
+
+    fn is_wanted(&self) -> bool {
+        self.is_wanted()
+    }
+
+    fn is_wanted_after_a_stop(&self) -> bool {
+        self.is_wanted_after_a_stop()
+    }
+
+    fn no_sound(&self) -> Option<String> {
+        self.no_sound()
+    }
+
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.cue(title, acts, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        self.cancel(number, by)
+    }
+
+    fn told(&mut self, who: &Who) -> Vec<(u64, stage::Told)> {
+        self.told(who)
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
@@ -157,6 +188,15 @@ impl tools::Dawai for OpenSong {
 
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
         Ok(Box::new(self.fresh()?))
+    }
+
+    fn importer(&mut self) -> Option<Box<dyn tools::Importer>> {
+        Some(Box::new(self.importer()?))
+    }
+
+    fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.reads_files()?.ask(job);
+        Ok(())
     }
 
     fn is_loaded(&self, sample: Id) -> bool {
@@ -185,11 +225,13 @@ impl tools::Dawai for OpenSong {
                 to,
                 tracks,
                 only_these,
+                launched,
             } => What::Bars {
                 from,
                 to,
                 tracks,
                 only_these,
+                launched,
             },
             ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {
@@ -214,14 +256,53 @@ impl tools::Dawai for OpenSong {
         Ok(())
     }
 
-    /// Once people are kept with the song (#60), an agent it knows starts from the number that's kept there. Until then one
-    /// that comes back after dawai has started again has to look before it can edit.
+    /// An agent the song knows goes on from the number that was kept with it. If there's none, it has to look before it can
+    /// edit.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        if let Some((listed, forgotten)) = seen.to_keep() {
+            self.known.has_seen(who, listed + 1, forgotten);
+        }
         self.seen.insert(who.clone(), seen);
+    }
+
+    fn run(&self) -> u64 {
+        self.run()
+    }
+
+    fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
+        self.other_song(who)
+    }
+
+    fn is_person_here(&self) -> bool {
+        self.is_seen()
+    }
+
+    fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
+        self.songs(copies)
+    }
+
+    fn exporter(&mut self, bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
+        self.exporter(bars)
+    }
+
+    fn exports(&self) -> Vec<Box<dyn Exporting>> {
+        self.being_exported()
+    }
+
+    fn saved(&mut self) -> Saved {
+        self.saved()
+    }
+
+    fn opens(&mut self, other: Other, by: &Who, name: &str) -> Closing {
+        match other.song.downcast::<Ready>() {
+            Ok(ready) => self.opens(*ready, by, name),
+            // It never came from here.
+            Err(_) => Box::new(|| vec!["There was a fault in dawai, so it isn't open.".into()]),
+        }
     }
 }
 
@@ -271,7 +352,7 @@ impl Sound for Heard {
 
 impl Sound for Rendering {
     fn rate(&self) -> u32 {
-        RATE
+        Rendering::rate(self)
     }
 
     fn samples(&self) -> usize {

@@ -4,12 +4,12 @@ import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
 import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
-import type { Stuck } from "../link/socket.ts";
+import { STUCK } from "./stuck.ts";
 import { NODES, boxed, large, recordings, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
-const { song, bass, filter } = small(), AGENTS = ["Moss", "Pico", "Fern", "Otter", "Juniper"];
+const { song, bass, filter } = small(), AGENTS = [ask.get("called") ?? "Moss", "Pico", "Fern", "Otter", "Juniper"];
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
@@ -18,21 +18,19 @@ const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, 
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
 const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again." }; // in crates/dawai, main.rs and ports.rs
-/** What start says when dawai ended before it had a song. */
-const STUCK: Record<string, Stuck> = {
-  last: { wrong: "“Rain song” is damaged: its last lines can't be read. The song's folder hasn't been changed", first: true },
-  nostart: { wrong: "Another dawai has this song open. Quit that one first", first: false },
-};
 /** Ten seconds never go by, so it stays lost, however long it's looked at. */
 const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
 
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
+  silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
+  quiet: (p) => { p.playback = { ...p.playback, playing: false, turn: 3, would_be_heard: true, stopped_by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent stopped what you heard
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },
   lost: (p) => p.cut(true),
+  loops: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, place: { at: 9, running: 41, back: { at: 8, running: 48 } } }; p.bars = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ bar: i % 2 ? 4 : 3, long: 4, running: 40 + i * 4, ...(i % 2 === 0 && { goes: true as const }) })); p.looping({ now: { from: 8, to: 16, on: true, by: "a2", switched_by: "a2" } }); p.say({ is: "bars", bars: p.bars }, { is: "playback", playback: p.playback }); }, // an agent loops bars 3 and 4
   saves: (p) => saving(p, { saving: "yes" }),
   failing: (p) => saving(p, FULL),
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
@@ -44,7 +42,7 @@ export function Pretending() {
   const [dawai] = useState(() => {
     const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
-    p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
+    p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
     p.delay = 30;
     if (scene === "never" || STUCK[scene ?? ""]) p.down = true;

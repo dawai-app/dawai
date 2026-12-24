@@ -28,6 +28,10 @@ const MOST: usize = 50;
 pub struct Room<'a> {
     pub stage: &'a Stage,
     pub is_playing: bool,
+    /// It plays with the sound off, because the person hasn't asked to hear it.
+    pub is_silent: bool,
+    /// Nothing plays, and if an agent starts it the person hears it.
+    pub would_be_heard: bool,
     pub at: Ticks,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
     /// song is all there is.
@@ -108,6 +112,8 @@ fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Ref
     let room = Room {
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
+        is_silent: playback.is_playing && !call.dawai.is_wanted(),
+        would_be_heard: call.would_be_heard(),
         at: playback.at,
         while_playing: WHILE_PLAYING,
         here: call.here,

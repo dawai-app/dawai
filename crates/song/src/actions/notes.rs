@@ -133,13 +133,20 @@ impl SongDraft<'_> {
                     *other,
                 );
             }
-            if let Some(other) = other_row(records, track, &settings, to) {
-                return refuse(
-                    "another row is on that note already",
-                    "Move that one first, or choose another note",
-                    Why::InTheWay,
-                    other,
-                );
+            if let Some((other, is_there, has_one_note)) =
+                other_drum(records, track, &settings, (from, to))
+            {
+                let along = "another drum is on the same note, so its hits would go along";
+                let (wrong, fix) = match (is_there, has_one_note) {
+                    (true, _) => (
+                        "another drum is on that note already",
+                        "Move that one first, or choose another note",
+                    ),
+                    (_, true) => (along, "Name that one's settings too, to move both"),
+                    // Naming it would put all of its notes on this one.
+                    _ => (along, "Change which notes that one plays first"),
+                };
+                return refuse(wrong, fix, Why::InTheWay, other);
             }
             if to == from {
                 return Ok(());
@@ -214,19 +221,35 @@ impl SongDraft<'_> {
     }
 }
 
-/// A line of the same list, in any box on this track, that's on this note and isn't one of these.
-fn other_row(records: &Records, track: Id, rows: &[(Id, String)], to: i64) -> Option<Id> {
-    let list = |id: Id| records.value(id, "list");
-    let is_there = |(id, field): &(Id, String)| {
-        let all = records.of(Kind::Entry).map(|(other, _)| other);
-        let mut others = all.filter(|other| {
-            !rows.iter().any(|(row, _)| row == other)
-                && list(*other) == list(*id)
-                && records.value(*other, field) == Some(to.into())
+/// Another drum on this track that these hits would come to, or that would lose its own with them, whether it's the first, and
+/// whether it has only one note. It's
+/// anything of the same kind as what moves: a line of such a list, or a node of that type, with its note in the same settings. If
+/// those are a lowest and a highest note, it has all between them. One that has both notes anyway, such as a layer over the whole
+/// kit, goes on as it did.
+fn other_drum(
+    records: &Records,
+    track: Id,
+    moving: &[(Id, String)],
+    (from, to): (i64, i64),
+) -> Option<(Id, bool, bool)> {
+    let ids: BTreeSet<Id> = moving.iter().map(|(id, _)| *id).collect();
+    let like = |id: Id| records.value(id, "list").or(records.value(id, "is"));
+    ids.iter().find_map(|id| {
+        let fields = moving.iter().filter(|(of, _)| of == id);
+        let fields: Vec<&String> = fields.map(|(_, field)| field).collect();
+        let others = records.of(id.kind()).map(|(other, _)| other);
+        let mut others = others.filter(|other| {
+            !ids.contains(other)
+                && like(*other) == like(*id)
                 && records.track_of(*other) == Some(track)
         });
-        others.next()
-    };
-    let mut rows = rows.iter().filter(|(id, _)| id.kind() == Kind::Entry);
-    rows.find_map(is_there)
+        others.find_map(|other| {
+            let notes = fields.iter();
+            let notes = notes.filter_map(|field| records.value(other, field)?.whole());
+            let notes: BTreeSet<i64> = notes.collect();
+            let all = *notes.first()?..=*notes.last()?;
+            let (is_there, goes_along) = (all.contains(&to), all.contains(&from));
+            (is_there != goes_along).then_some((other, is_there, notes.len() == 1))
+        })
+    })
 }

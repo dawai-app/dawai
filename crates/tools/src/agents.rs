@@ -13,6 +13,9 @@ use std::time::{Duration, Instant};
 /// An agent that called within this time is here.
 const HERE: Duration = Duration::from_secs(10 * 60);
 
+/// How long a `hear` still says that the agent's newest edit was refused.
+const UNHEARD: Duration = Duration::from_secs(2 * 60);
+
 /// The longest name, in characters.
 const LONGEST: usize = 40;
 
@@ -49,6 +52,18 @@ struct Agent {
     before: Vec<String>,
     /// When it last called, if that was since dawai started.
     called: Option<Instant>,
+    edits: Edits,
+}
+
+/// What's known about an agent's edits since dawai started, so that `hear` can say what it left out. They're numbered in
+/// the order they came, and may end in another.
+#[derive(Clone, Default)]
+struct Edits {
+    asked: u64,
+    working: Vec<u64>,
+    /// The number of the newest that has ended, and when it was refused, if it was.
+    ended: u64,
+    refused: Option<Instant>,
 }
 
 /// The one that's asking.
@@ -81,6 +96,18 @@ impl Agents {
     /// Whether any agent ever connected.
     pub fn any(&self) -> bool {
         !self.all().is_empty()
+    }
+
+    /// What each of them is called, and was before. For a song that knows only their ids.
+    pub fn names(&self) -> Vec<Someone> {
+        let all = self.all();
+        let named = all.iter().map(|agent| Someone {
+            who: agent.who.clone(),
+            name: agent.name.clone(),
+            before: agent.before.clone(),
+            is_person: false,
+        });
+        named.collect()
     }
 
     /// Those that called in the last ten minutes, with the name dawai's own list has.
@@ -119,6 +146,7 @@ impl Agents {
             name,
             before: vec![],
             called: Some(now),
+            edits: Edits::default(),
         };
         let asker = agent.asker();
         let new = all.iter().cloned().chain([agent]).collect();
@@ -142,6 +170,48 @@ impl Agents {
             format!("No agent has the name {me:?}"),
             "Pass the name `look` gave you. To take this one, call `look` with it as `me`",
         ))
+    }
+
+    /// An edit of this agent's has come. Gives its number, for `ends_edit`.
+    pub(crate) fn begins_edit(&self, who: &Who) -> u64 {
+        let mut all = self.all();
+        let agent = all.iter_mut().find(|agent| agent.who == *who);
+        agent.map_or(0, |agent| {
+            agent.edits.asked += 1;
+            agent.edits.working.push(agent.edits.asked);
+            agent.edits.asked
+        })
+    }
+
+    /// That edit has ended, and `refused` says when if it was refused.
+    pub(crate) fn ends_edit(&self, who: &Who, number: u64, refused: Option<Instant>) {
+        let mut all = self.all();
+        let Some(agent) = all.iter_mut().find(|agent| agent.who == *who) else {
+            return;
+        };
+        let edits = &mut agent.edits;
+        edits.working.retain(|working| *working != number);
+        if number > edits.ended {
+            edits.ended = number;
+            edits.refused = refused;
+        }
+    }
+
+    /// What a `hear` that answers now says first, if an edit of this agent's isn't in it.
+    pub(crate) fn unheard(&self, who: &Who, now: Instant) -> Option<&'static str> {
+        let all = self.all();
+        let edits = &all.iter().find(|agent| agent.who == *who)?.edits;
+        let newer_is_working = edits.working.iter().any(|number| *number > edits.ended);
+        let was_refused = edits
+            .refused
+            .is_some_and(|then| now.saturating_duration_since(then) <= UNHEARD);
+        if was_refused && !newer_is_working {
+            Some("Your last edit was refused, so it isn't in this.")
+        } else if !edits.working.is_empty() {
+            Some("An edit of yours isn't done yet, so it isn't in this.")
+        } else {
+            None
+        }
     }
 
     /// Finds the one with this name and notes that it called. Gives how long ago it called before this. One that's in the
@@ -205,6 +275,7 @@ impl Agents {
                 name: song.name.clone(),
                 before: song.before.clone(),
                 called: None,
+                edits: Edits::default(),
             }),
         }
         self.save(all, new)
@@ -319,6 +390,7 @@ fn read(saved: &str) -> Result<Vec<Agent>, String> {
                 .map(|name| Some(name.as_str()?.into()))
                 .collect::<Option<_>>()?,
             called: None,
+            edits: Edits::default(),
         })
     });
     read.collect::<Option<_>>()

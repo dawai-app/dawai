@@ -1,0 +1,499 @@
+//! Files made of a song, in the folder `Exports`. They're people's files, so this is mostly about what's never touched.
+mod common;
+
+use common::{Place, until};
+use dawai::{
+    Export, Exported, Exports, HowItIs, Moves, OpenSong, RATE, Render, Renders, ToExport, What,
+    test_song,
+};
+use song::{By, Id, Kind, Part, Step, Value, Who};
+use sound_files::{Format, SoundFile};
+use stage::Ask;
+use std::fs;
+use std::ops::ControlFlow;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::sleep;
+use std::time::Duration;
+use time::Ticks;
+
+const BAR: i64 = 4 * 960;
+
+fn open() -> OpenSong {
+    OpenSong::new(test_song(1).unwrap(), Moves::Steps)
+}
+
+fn bars(from: i64, to: i64) -> What {
+    What::Bars {
+        from: Ticks((from - 1) * BAR),
+        to: Ticks(to * BAR),
+        tracks: vec![],
+        only_these: false,
+        launched: vec![],
+    }
+}
+
+/// Where each of these bars ends, in seconds from where the first begins.
+fn ends(open: &OpenSong, from: i64, to: i64) -> Vec<f64> {
+    let time = open.stage().time_map();
+    let at = |bar: i64| time.seconds(Ticks((bar - 1) * BAR)).0;
+    (from..=to).map(|bar| at(bar + 1) - at(from)).collect()
+}
+
+struct Desk {
+    open: OpenSong,
+    place: Place,
+    /// Where someone's renders go. Exports wait for these.
+    first: Renders,
+    exports: Exports,
+}
+
+/// What became of one, if it was made.
+type Made = Receiver<Exported>;
+
+impl Desk {
+    fn new() -> Desk {
+        let first = Renders::start("renders").unwrap();
+        let place = Place::new();
+        fs::create_dir(place.at("Songs")).unwrap();
+        Desk {
+            open: open(),
+            place,
+            exports: Exports::start(first.clone()).unwrap(),
+            first,
+        }
+    }
+
+    /// The real place, as `folders::ours` gives it.
+    fn songs(&self) -> PathBuf {
+        self.place.at("Songs").canonicalize().unwrap()
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.songs().join("Exports")
+    }
+
+    fn begin(
+        &self,
+        name: &str,
+        render: Render,
+        format: Format,
+        bars: Vec<f64>,
+    ) -> Result<(Export, Made), String> {
+        let (tell, told) = channel();
+        let export = self.exports.begin(ToExport {
+            render,
+            songs: self.songs(),
+            name: name.into(),
+            format,
+            bars,
+            by: Who::new("a1"),
+            by_name: "Juniper".into(),
+            says: Box::new(move |made| {
+                let _ = tell.send(made.clone());
+                "made".into()
+            }),
+        })?;
+        Ok((export, told))
+    }
+
+    /// The first bar, which is quickly made.
+    fn short(&self, name: &str) -> (Export, Made) {
+        let render = self.open.to_hear(bars(1, 1));
+        let ends = ends(&self.open, 1, 1);
+        self.begin(name, render, Format::Float32, ends).unwrap()
+    }
+
+    /// So many bars that it's still going when the test does something.
+    fn long(&self, name: &str) -> (Export, Made) {
+        let render = self.open.to_hear(bars(1, 200));
+        let ends = ends(&self.open, 1, 200);
+        self.begin(name, render, Format::Float32, ends).unwrap()
+    }
+
+    /// A render that someone waits for, which goes on until it's let go.
+    fn hold(&self) -> Sender<()> {
+        let (go, wait) = channel();
+        self.first.ask(move || {
+            let _ = wait.recv();
+        });
+        go
+    }
+
+    /// Every file in `Exports`, hidden ones too.
+    fn files(&self) -> Vec<String> {
+        let all = fs::read_dir(self.folder()).unwrap();
+        let mut all: Vec<String> = all
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        all.sort();
+        all
+    }
+}
+
+fn ended(export: &Export) -> HowItIs {
+    until("it ended", || {
+        !matches!(export.how(), HowItIs::Waiting | HowItIs::Going { .. })
+    });
+    export.how()
+}
+
+fn is_under_way(export: &Export) {
+    until(
+        "some of it is made",
+        || matches!(export.how(), HowItIs::Going { done } if done > 0.0),
+    );
+}
+
+fn done(export: &Export, made: &Made) -> Exported {
+    assert_eq!(ended(export), HowItIs::Done("made".into()));
+    let made = made.recv().unwrap();
+    assert_eq!(made.file, export.file());
+    assert_eq!(made.off, []);
+    made
+}
+
+fn read(path: &Path) -> Vec<[f32; 2]> {
+    let found = SoundFile::open(path).unwrap();
+    assert_eq!(found.rate, RATE);
+    found
+        .read(|_| ControlFlow::Continue(()))
+        .unwrap()
+        .into_vec()
+}
+
+fn to_hear(open: &OpenSong, what: What) -> Vec<[f32; 2]> {
+    let mut sound = vec![];
+    let went = open
+        .to_hear(what)
+        .run(|piece| sound.extend_from_slice(piece));
+    assert_eq!(went.unwrap().off, []);
+    sound
+}
+
+#[test]
+fn a_file_with_the_name_is_left_as_it_is() {
+    let desk = Desk::new();
+    fs::create_dir(desk.folder()).unwrap();
+    // To a Mac it's the same name, whatever the capitals.
+    fs::write(desk.folder().join("song.WAV"), "someone's").unwrap();
+    let (export, made) = desk.short("Song");
+    let made = done(&export, &made);
+    assert_eq!(made.file, desk.folder().join("Song 2.wav"));
+    assert_eq!(made.silent, Vec::<usize>::new());
+    assert_eq!(
+        fs::read(desk.folder().join("song.WAV")).unwrap(),
+        b"someone's"
+    );
+    assert_eq!(desk.files(), ["Song 2.wav", "song.WAV"]);
+}
+
+#[test]
+fn two_that_ask_for_one_name_get_one_each() {
+    let desk = Desk::new();
+    let held = desk.hold();
+    let (first, one) = desk.short("Song");
+    let (second, two) = desk.short("Song");
+    drop(held);
+    assert_eq!(done(&first, &one).file, desk.folder().join("Song.wav"));
+    assert_eq!(done(&second, &two).file, desk.folder().join("Song 2.wav"));
+    assert_eq!(desk.files(), ["Song 2.wav", "Song.wav"]);
+}
+
+#[test]
+fn a_file_that_turns_up_before_it_starts_is_left_as_it_is() {
+    let desk = Desk::new();
+    let held = desk.hold();
+    let (export, made) = desk.short("Song");
+    fs::write(desk.folder().join("Song.wav"), "someone's").unwrap();
+    drop(held);
+    assert_eq!(done(&export, &made).file, desk.folder().join("Song 2.wav"));
+    assert_eq!(
+        fs::read(desk.folder().join("Song.wav")).unwrap(),
+        b"someone's"
+    );
+}
+
+#[test]
+fn a_file_that_turns_up_while_it_is_made_is_left_as_it_is() {
+    let desk = Desk::new();
+    let render = desk.open.to_hear(bars(1, 8));
+    let ends = ends(&desk.open, 1, 8);
+    let (export, made) = desk.begin("Song", render, Format::Float32, ends).unwrap();
+    is_under_way(&export);
+    let held = desk.hold();
+    assert!(matches!(export.how(), HowItIs::Going { .. }), "too late");
+    fs::write(desk.folder().join("Song.wav"), "someone's").unwrap();
+    drop(held);
+    assert_eq!(done(&export, &made).file, desk.folder().join("Song 2.wav"));
+    assert_eq!(
+        fs::read(desk.folder().join("Song.wav")).unwrap(),
+        b"someone's"
+    );
+    assert_eq!(desk.files(), ["Song 2.wav", "Song.wav"]);
+}
+
+#[test]
+fn a_name_that_leads_out_of_the_folder_is_refused() {
+    let desk = Desk::new();
+    let outside = desk.place.at("x").display().to_string();
+    for name in ["../x", &outside, "a/b", ".x", ""] {
+        let render = desk.open.to_hear(bars(1, 1));
+        let why = desk.begin(name, render, Format::Int24, vec![]).err();
+        let why = why.expect("it's refused");
+        assert!(why.contains("isn't a name for a file"), "{why}");
+    }
+    assert_eq!(fs::read_dir(desk.songs()).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(desk.place.at("")).unwrap().count(), 1);
+}
+
+#[test]
+fn nothing_is_written_if_exports_is_a_link_or_a_file() {
+    let desk = Desk::new();
+    let elsewhere = desk.place.at("Elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    for (is_link, leads_to) in [(true, elsewhere.clone()), (true, desk.place.at("Nowhere"))]
+        .into_iter()
+        .chain([(false, PathBuf::new())])
+    {
+        let folder = desk.folder();
+        if is_link {
+            symlink(&leads_to, &folder).unwrap();
+        } else {
+            fs::write(&folder, "someone's").unwrap();
+        }
+        let render = desk.open.to_hear(bars(1, 1));
+        let why = desk.begin("Song", render, Format::Int24, vec![]);
+        let why = why.err().expect("it's refused");
+        assert!(why.contains("isn't a folder"), "{why}");
+        if is_link {
+            assert_eq!(fs::read_link(&folder).unwrap(), leads_to);
+        } else {
+            assert_eq!(fs::read(&folder).unwrap(), b"someone's");
+        }
+        fs::remove_file(&folder).unwrap();
+    }
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    assert!(!desk.place.at("Nowhere").exists());
+    assert!(desk.exports.list().is_empty());
+}
+
+#[test]
+fn one_that_is_cancelled_halfway_leaves_nothing() {
+    for stops in [false, true] {
+        let desk = Desk::new();
+        fs::create_dir(desk.folder()).unwrap();
+        fs::write(desk.folder().join("Old.wav"), "someone's").unwrap();
+        let (export, _made) = desk.long("Song");
+        is_under_way(&export);
+        // It stands still from here, so it can't be over before it's cancelled.
+        let held = desk.hold();
+        assert_eq!(desk.files().len(), 2, "half of it is there");
+        if stops {
+            desk.exports.stop();
+            // By now it's gone.
+            assert_eq!(desk.files(), ["Old.wav"]);
+            let render = desk.open.to_hear(bars(1, 1));
+            assert!(desk.begin("More", render, Format::Int24, vec![]).is_err());
+        } else {
+            export.cancel();
+        }
+        assert_eq!(ended(&export), HowItIs::Cancelled);
+        assert_eq!(desk.files(), ["Old.wav"]);
+        assert_eq!(
+            fs::read(desk.folder().join("Old.wav")).unwrap(),
+            b"someone's"
+        );
+        drop(held);
+    }
+}
+
+/// Only time shows that something stands still.
+#[test]
+#[ignore = "it waits for time to pass"]
+fn it_waits_for_a_render_that_someone_waits_for_in_full() {
+    let desk = Desk::new();
+    let (alone, made) = desk.short("Alone");
+    let alone = done(&alone, &made).file;
+
+    let held = desk.hold();
+    let (export, made) = desk.short("Song");
+    sleep(Duration::from_millis(100));
+    assert_eq!(desk.files(), ["Alone.wav"], "it hasn't begun");
+    drop(held);
+    let file = done(&export, &made).file;
+    assert!(fs::read(&file).unwrap() == fs::read(&alone).unwrap());
+
+    // And one that has begun stands still.
+    let (export, _made) = desk.long("Long");
+    is_under_way(&export);
+    let held = desk.hold();
+    // At most the piece it's at is still made.
+    sleep(Duration::from_millis(50));
+    let before = export.how();
+    sleep(Duration::from_millis(100));
+    assert_eq!(export.how(), before);
+    export.cancel();
+    drop(held);
+    assert_eq!(ended(&export), HowItIs::Cancelled);
+}
+
+#[test]
+fn only_ten_can_be_unfinished() {
+    let desk = Desk::new();
+    let held = desk.hold();
+    let all: Vec<(Export, Made)> = (0..10).map(|_| desk.short("Song")).collect();
+    let render = desk.open.to_hear(bars(1, 1));
+    let why = desk.begin("Song", render, Format::Int24, vec![]).err();
+    assert_eq!(
+        why.unwrap(),
+        "10 files are being exported already. Wait until one is done, or cancel one"
+    );
+    all[3].0.cancel();
+    assert_eq!(all[3].0.how(), HowItIs::Cancelled);
+    let (more, _made) = desk.short("Song");
+    // The cancelled one's name is free again.
+    assert_eq!(more.file(), desk.folder().join("Song 4.wav"));
+    for (export, _) in &all {
+        export.cancel();
+    }
+    more.cancel();
+    drop(held);
+    until("only the newest are kept", || {
+        desk.exports.list().len() == 5
+    });
+    assert_eq!(desk.files(), Vec::<String>::new());
+}
+
+#[test]
+fn the_whole_song_is_what_is_heard_of_it() {
+    let desk = Desk::new();
+    let heard = to_hear(&desk.open, What::Song);
+    let render = desk.open.to_hear(What::Song);
+    let ends = ends(&desk.open, 1, 2);
+    let (export, made) = desk.begin("Song", render, Format::Float32, ends).unwrap();
+    let made = done(&export, &made);
+    assert_eq!(made.seconds, heard.len() as f64 / f64::from(RATE));
+    assert_eq!(
+        (made.over, made.silent, made.still_sounding),
+        (0, vec![], false)
+    );
+    assert!(read(&made.file) == heard);
+}
+
+/// The tempo glides from the start to 200 at bar 3.
+fn glides(desk: &mut Desk) {
+    let tempo = desk.open.stage().song().records().of(Kind::Tempo).next();
+    let tempo = tempo.unwrap().0;
+    let faster = desk.open.make_steps(|song| song.new_id(Kind::Tempo));
+    let fields: [(&str, Value); 3] = [
+        ("at", Ticks(2 * BAR).into()),
+        ("bpm", 200.0.into()),
+        ("then", "hold".into()),
+    ];
+    let steps = vec![Step::set(tempo, "then", "line"), Step::make(faster, fields)];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    desk.open.edit(steps, Ask::person(by)).unwrap();
+}
+
+#[test]
+fn bars_over_a_gliding_tempo_last_from_their_first_line_to_their_last() {
+    let mut desk = Desk::new();
+    glides(&mut desk);
+    let time = desk.open.stage().time_map();
+    let sample = |bar: i64| {
+        let at = time.seconds(Ticks((bar - 1) * BAR));
+        at.nearest_sample(RATE.into()) as usize
+    };
+    let long = sample(4) - sample(2);
+    let render = desk.open.to_hear(bars(2, 3));
+    let bar_ends = ends(&desk.open, 2, 3);
+    let (export, made) = desk
+        .begin("Bars", render, Format::Float32, bar_ends)
+        .unwrap();
+    let made = done(&export, &made);
+    assert_eq!(read(&made.file).len(), long);
+    assert_eq!(made.seconds, long as f64 / f64::from(RATE));
+
+    // Long after the last note there's nothing.
+    let render = desk.open.to_hear(bars(40, 40));
+    let bar_ends = ends(&desk.open, 40, 40);
+    let (export, made) = desk
+        .begin("Far", render, Format::Float32, bar_ends)
+        .unwrap();
+    assert_eq!(done(&export, &made).silent, [0]);
+}
+
+#[test]
+fn in_24_bits_it_says_how_many_moments_were_over() {
+    let mut desk = Desk::new();
+    let records = desk.open.stage().song().records();
+    let named = records.of(Kind::Track).map(|(id, _)| id).chain([Id::MAIN]);
+    let steps: Vec<Step> = named
+        .map(|at| records.own_node(at, Part::Level).expect("it has a level"))
+        .map(|level| Step::set(level, "set.level", 6.0))
+        .collect();
+    let by = By::new(&Who::new("p1"), 0, 1);
+    desk.open.edit(steps, Ask::person(by)).unwrap();
+    // Master has a limiter, so nothing goes over through it. This adds a way round it, and turns up the saws, which are
+    // at -14 dB.
+    let records = desk.open.stage().song().records();
+    let is_saw = |id: &Id| records.value(*id, "is") == Some("saw".into());
+    let saws = records.of(Kind::Node).map(|(id, _)| id).filter(is_saw);
+    let steps: Vec<Step> = saws.map(|saw| Step::set(saw, "set.level", 6.0)).collect();
+    assert_eq!(steps.len(), 2);
+    let by = By::new(&Who::new("p1"), 0, 1);
+    desk.open.edit(steps, Ask::person(by)).unwrap();
+    let records = desk.open.stage().song().records();
+    let own = |part| records.own_node(Id::MAIN, part).expect("Master has it");
+    let (level, out) = (own(Part::Level), own(Part::Out));
+    let cable = desk.open.make_steps(|song| song.new_id(Kind::Cable));
+    let ends: [(&str, Value); 3] = [
+        ("from", level.into()),
+        ("to", out.into()),
+        ("into", "sound".into()),
+    ];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    let round = vec![Step::make(cable, ends)];
+    desk.open.edit(round, Ask::person(by)).unwrap();
+
+    let heard = to_hear(&desk.open, bars(1, 1));
+    let over = heard.iter().filter(|x| x.iter().any(|x| x.abs() > 1.0));
+    let over = over.count() as u64;
+    assert!(over > 0, "it isn't loud enough to try this");
+    let render = desk.open.to_hear(bars(1, 1));
+    let (export, made) = desk.begin("Loud", render, Format::Int24, vec![]).unwrap();
+    let made = done(&export, &made);
+    assert_eq!(made.over, over);
+    assert_eq!(read(&made.file).len(), heard.len());
+}
+
+#[test]
+fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
+    let mut desk = Desk::new();
+    glides(&mut desk);
+    let time = desk.open.stage().time_map();
+    let sample = |bar: i64| {
+        let at = time.seconds(Ticks((bar - 1) * BAR));
+        at.nearest_sample(44_100.0) as usize
+    };
+    let long = sample(4) - sample(2);
+    let render = desk.open.to_hear(bars(2, 3)).at_rate(44_100);
+    let bar_ends = ends(&desk.open, 2, 3);
+    let (export, made) = desk.begin("Bars", render, Format::Int16, bar_ends).unwrap();
+    let made = done(&export, &made);
+    let found = SoundFile::open(&made.file).unwrap();
+    assert_eq!(found.rate, 44_100);
+    let read = found.read(|_| ControlFlow::Continue(())).unwrap();
+    assert_eq!(read.into_vec().len(), long);
+    assert_eq!(made.seconds, long as f64 / 44_100.0);
+
+    // The whole song stops when its sound has died away, which is the same moment at both.
+    let seconds = [RATE, 44_100].map(|rate| {
+        let render = desk.open.to_hear(What::Song).at_rate(rate);
+        let (export, made) = desk.begin("Song", render, Format::Float32, vec![]).unwrap();
+        done(&export, &made).seconds
+    });
+    assert!((seconds[0] - seconds[1]).abs() < 0.05, "{seconds:?}");
+}

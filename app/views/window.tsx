@@ -5,6 +5,7 @@ import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Tools } from "./buttons.tsx";
 import type { Grid } from "./grid.tsx";
+import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
 import { type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { zoomKey } from "./scroll.ts";
@@ -72,8 +73,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
-  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
-  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble]);
+  const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
+  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent })) } : live.song), [live.song, trouble, silent]);
+  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
@@ -117,10 +119,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       if (to) setView(to);
       else if (view === "Song" && zoomKey(key, line)) {}
       else if (trouble) return; // the rest changes something
-      else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
+      else if (e.repeat && [" ", "m", "s", "l"].includes(key)) {} // held down: once is enough
       else if (key === " ") act.play();
       else if (key === "m" && selected) act.mute(selected);
       else if (key === "s" && selected) act.solo(selected);
+      else if (key === "l") pressLoop(song, act, now.beat());
       else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
       else return;
       e.preventDefault();
@@ -148,7 +151,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       removeEventListener("keydown", back);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble, view, line]);
+  }, [act, selected, trouble, view, line, song, now]);
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {

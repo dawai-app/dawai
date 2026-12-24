@@ -3,19 +3,20 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, curve, from_draft, lists, record, remove, shape, slices, swap, values,
+    Making, Wanted, connect, curve, files, from_draft, lists, record, remove, shape, slices, swap,
+    values,
 };
 use crate::Refusal;
-use crate::about::{few, info, time_in, timeline};
+use crate::about::{few, in_order, info, inside, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
-use serde_json::{Map, Value as Json};
-use song::{Id, Kind, Record};
+use serde_json::{Map, Value as Json, json};
+use song::{ClipAt, Id, Kind, NewNote, Record, RowAt};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro or a clip, and add a sample";
+pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, and add a sample";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -38,12 +39,15 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 
 pub type Fields = Map<String, Json>;
 
-/// What this step needs first, if it isn't there yet: the hits of a sample, or a recording.
+/// What this step needs first, if it isn't there yet: the hits of a sample, a recording or a sound file.
 pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let Some(fields) = step.as_object() else {
         return Ok(None);
     };
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
+    if files::asks_for_one(step).is_some() {
+        return Ok(files::wants(draft, fields));
+    }
     if word == Some("add") && fields["add"] == "sample" {
         return record::wants(draft, fields);
     }
@@ -83,6 +87,10 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
+            "row" => add::row(draft, fields).map(said),
+            "sample" if files::asks_for_one(step).is_some() => {
+                files::add(draft, fields).map(|act| vec![act])
+            }
             "sample" => record::add(draft, fields).map(|act| vec![act]),
             other => Err(not_yet(&format!("add {}", with_article(other)))),
         },
@@ -317,32 +325,26 @@ fn notes(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
 }
 
 fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
-    let later = [
-        (
-            "row",
-            "put a clip in the grid",
-            "Use \"at\" and \"for\", which put it on the timeline",
-        ),
-        (
-            "signature",
-            "give a clip a signature of its own",
-            "Leave \"signature\" out",
-        ),
-        (
-            "over",
-            "replace what's in the way",
-            "Choose an empty place, or remove that clip first",
-        ),
-    ];
-    for (name, what, fix) in later {
-        if fields.get(name).is_some_and(|value| !value.is_null()) {
-            return Err(Refusal::new(format!("dawai can't {what} yet"), fix));
-        }
+    let is_given = |name: &str| fields.get(name).is_some_and(|value| !value.is_null());
+    if is_given("over") {
+        let wrong = "dawai can't replace what's in the way yet";
+        let fix = "Choose an empty place, or remove that clip first";
+        return Err(Refusal::new(wrong, fix));
     }
     only(
         fields,
         "add",
-        &["add", "to", "name", "at", "loop", "for", "notes"],
+        &[
+            "add",
+            "to",
+            "name",
+            "at",
+            "loop",
+            "for",
+            "row",
+            "signature",
+            "notes",
+        ],
     )?;
     let names = &reading.names;
     let to = needed(fields, "to", CLIP)?;
@@ -361,7 +363,61 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         }
         None => names.free(track, "Clip"),
     };
-    let at = names.bars().read_place(needed(fields, "at", CLIP)?)?;
+    let place = match (is_given("at"), is_given("row"), is_given("for")) {
+        (false, true, false) => in_the_grid(reading, fields, track)?,
+        (true, false, _) => on_the_timeline(reading, fields, track)?,
+        (_, true, _) => {
+            let wrong = "A clip is either on the timeline or in the grid";
+            let fix = "Use \"at\" and \"for\", or only \"row\"";
+            return Err(Refusal::new(wrong, fix));
+        }
+        (false, false, _) => {
+            let fix = "Use \"at\": \"17|1\" for the timeline, or \"row\": \"Row 1\" for the grid";
+            return Err(Refusal::new("A new clip needs a place", fix));
+        }
+    };
+    let rows = Rows::of_track(reading.song, track);
+    let notes = maybe(fields, "notes")?.unwrap_or_default();
+    let notes = notes::of_new(notes, &place.bars, &rows)?.into_iter();
+    let notes = notes.map(|note| NewNote {
+        at: note.at,
+        pitch: note.pitch,
+        len: note.length,
+        vel: note.velocity,
+    });
+    if let ClipAt::Song { at, long, .. } = &place.to {
+        in_the_way(reading, track, *at, long.unwrap_or(place.round))?;
+    }
+    Ok(Act::Add(NewClip {
+        is: song::NewClip {
+            name,
+            repeats: place.round,
+            from: Ticks(0),
+            notes: notes.collect(),
+            curves: vec![],
+            signature: place.signature,
+            to: place.to,
+        },
+        id: None,
+        in_a_new_row: false,
+    }))
+}
+
+/// Where a new clip goes, and what counts there.
+struct NewPlace {
+    to: ClipAt,
+    round: Ticks,
+    signature: Option<(i64, i64)>,
+    bars: Bars,
+}
+
+fn on_the_timeline(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace, Refusal> {
+    if maybe(fields, "signature")?.is_some() {
+        let wrong = "A clip on the timeline counts in the song's signature";
+        return Err(Refusal::new(wrong, "Leave \"signature\" out"));
+    }
+    let at = needed(fields, "at", CLIP)?;
+    let at = reading.names.bars().read_place(at)?;
     let bars = Bars::of_clip_at(reading.song, at);
     let length = |name| -> Result<Option<Ticks>, Refusal> {
         let length = maybe(fields, name)?.map(|text| bars.read_length(text));
@@ -372,22 +428,107 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         let wrong = "A new clip needs \"loop\", \"for\" or both";
         return Err(Refusal::new(wrong, CLIP));
     };
-    let rows = Rows::of_track(reading.song, track);
-    let notes = maybe(fields, "notes")?.unwrap_or_default();
-    let notes = notes::of_new(notes, &bars, &rows)?;
-    in_the_way(reading, track, at, long)?;
-    Ok(Act::Add(NewClip {
-        id: None,
-        track,
-        name,
-        at,
+    let long = Some(long);
+    Ok(NewPlace {
+        to: ClipAt::Song { track, at, long },
         round,
-        long,
-        notes,
-    }))
+        signature: None,
+        bars,
+    })
 }
 
-/// The song has this rule too, but it only looks once all steps are done. This says which clip, and where it is.
+/// Its bars are counted in its own signature, or in the one the song starts with.
+fn in_the_grid(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace, Refusal> {
+    let row = match &fields["row"] {
+        Json::Bool(true) => RowAt::Free(reading.names.free_row()),
+        Json::String(name) => RowAt::In(row_called(reading, track, name)?),
+        _ => {
+            let wrong = "\"row\" takes the name of a row, or true";
+            let fix = "Use \"row\": \"Row 1\", or \"row\": true for the first one that's free";
+            return Err(Refusal::new(wrong, fix));
+        }
+    };
+    let signature = maybe(fields, "signature")?;
+    let signature = signature.map(values::of_a_clip).transpose()?;
+    let bars = match signature {
+        Some((top, bottom)) => Bars::counted(top, bottom),
+        None => Bars::of_clip_at(reading.song, Ticks(0)),
+    };
+    let Some(round) = maybe(fields, "loop")? else {
+        let wrong = "A clip in the grid needs \"loop\", such as \"4 bars\"";
+        let fix = "It goes round until something else is launched";
+        return Err(Refusal::new(wrong, fix));
+    };
+    Ok(NewPlace {
+        to: ClipAt::Grid { track, row },
+        round: bars.read_length(round)?,
+        signature,
+        bars,
+    })
+}
+
+/// The row of this name, if the track has no clip there. One that isn't there isn't made, or a slip would make another.
+fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
+    let names = &reading.names;
+    let found = match names.row_called(name) {
+        Some(row) => Ok(Thing {
+            id: row,
+            part: None,
+        }),
+        None => names.find(name),
+    };
+    let row = match found {
+        Ok(thing) if thing.part.is_none() && thing.id.kind() == Kind::Row => thing.id,
+        Ok(thing) => {
+            let kind = match thing.id.kind() {
+                Kind::Node if track_of(reading.song, thing.id).is_none() => "macro",
+                kind => kind.info().name,
+            };
+            let kind = with_article(kind);
+            let wrong = format!(
+                "{} is {kind}, and \"row\" takes a row of the grid",
+                names.name(thing.id)
+            );
+            let fix = "Use {\"add\": \"row\", \"name\": \"Row 1\"} to make one";
+            return Err(Refusal::new(wrong, fix));
+        }
+        // It could be two things.
+        Err(no) if names.is_called(name) => return Err(no),
+        Err(_) => {
+            let name: String = name.trim().chars().take(40).collect();
+            let add = json!({"add": "row", "name": name});
+            let rows = in_order(reading.song, Kind::Row).into_iter();
+            let rows: Vec<String> = rows.map(|row| names.row(row)).collect();
+            let or = match rows.is_empty() {
+                true => String::new(),
+                false => format!(". Or use one there is: {}", few(&rows)),
+            };
+            return Err(Refusal::new(
+                format!("There's no row \"{name}\""),
+                format!("Add it first, in the same edit: {add}{or}"),
+            ));
+        }
+    };
+    let clips = inside(reading.song, track, Kind::Clip);
+    let is_there =
+        |clip: &Id| reading.song.value(*clip, "row").and_then(|row| row.id()) == Some(row);
+    let there = clips.into_iter().find(is_there);
+    match there {
+        None => Ok(row),
+        Some(clip) => Err(Refusal::new(
+            format!(
+                "{} already has a clip in {}: {}",
+                names.name(track),
+                names.row(row),
+                names.with_id(clip)
+            ),
+            "Use another row, or \"row\": true for the first one that's free",
+        )),
+    }
+}
+
+/// A new clip needs this check: `put_clip` makes room for it, and would cut or remove what's there. For any other the song
+/// has the rule too, but it only looks once all steps are done. This says which clip, and where it is.
 fn in_the_way(reading: &Reading, track: Id, at: Ticks, long: Ticks) -> Result<(), Refusal> {
     let end = Ticks(at.0.saturating_add(long.0));
     let clips = timeline(reading.song, track).into_iter();

@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test file uses some of it
 use link::{Address, Dawai, Door, Heard, Playback, Saving, Someone, Windows};
 use song::{By, Id, Kind, Song, Step, Who};
-use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -24,9 +24,12 @@ pub struct Program {
     playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
+    /// The last change that's on its disk.
+    pub saved: u64,
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
+    pub run: u64,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -34,6 +37,7 @@ pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
         id: id.into(),
         name: name.into(),
         is_person,
+        has_called: false,
     }
 }
 
@@ -41,12 +45,32 @@ impl Dawai for Program {
     fn stage(&self) -> &Stage {
         &self.stage
     }
+    fn run(&self) -> u64 {
+        self.run
+    }
+    fn opened_by(&self) -> Option<&str> {
+        (self.run > 0).then_some("Moss")
+    }
     fn new_id(&mut self, kind: Kind) -> Id {
         self.stage.make_steps(|song| song.new_id(kind))
     }
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.playback.unheard |= self.stage.is_playing();
         self.stage.edit(steps, ask)
+    }
+    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
+        if let Step::Set { id, field, to } = to {
+            let setting = field.strip_prefix("set.").unwrap();
+            assert!(self.stage.turns(id, setting, to.unwrap(), &ask.by.who));
+        }
+        Ok(())
+    }
+    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.stage.edit(vec![to], ask)
+    }
+    fn gives_up(&mut self, node: Id, field: &str, _: Ask) {
+        let setting = field.strip_prefix("set.").unwrap();
+        self.stage.gives_up(node, setting);
     }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
@@ -73,13 +97,16 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.cue(title, acts, ask)
+    }
     fn playback(&self) -> Playback {
         let now = self.stage.now();
         Playback {
             is_playing: self.stage.is_playing(),
             at: now.song,
             running: now.running,
-            ..self.playback
+            ..self.playback.clone()
         }
     }
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
@@ -88,12 +115,8 @@ impl Dawai for Program {
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
-    fn save(&mut self) -> Result<(), String> {
-        match &self.saving {
-            Saving::Yes => Ok(()),
-            Saving::Never => Err("nobody saves it".into()),
-            Saving::Failing(why) => Err(why.clone()),
-        }
+    fn saved(&self) -> u64 {
+        self.saved
     }
     fn people(&self) -> &[Someone] {
         &self.people
@@ -137,9 +160,11 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 saving: Saving::Yes,
+                saved: u64::MAX,
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                run: 0,
             };
             let mut is_right = true;
             for work in asked {
@@ -159,6 +184,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.look(&program);
+                    windows.tell_who_waits(&program);
                 }
             }
         });

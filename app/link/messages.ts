@@ -10,6 +10,8 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
+//   Only `save` is different: its answer waits for the disk, for a second at most, and later requests are answered before it.
+//   A window that comes back can get that answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Thing, Value } from "./records.ts";
@@ -22,7 +24,7 @@ export const VERSION = 1;
 // The window to dawai.
 
 /** `secret`: from the line in running.json. `back`: this window was connected before. It says to which `run` of
- *  dawai, what it was called there, and the last answer it got. */
+ *  dawai, what it was called there, and the last request it got an answer to. */
 export interface WindowHello { is: "hello"; version: number; secret: string; back?: { run: string; window: string; answered: number } }
 
 /** A new thing's name until it has an id. The window makes it up, and it's only good within one request. */
@@ -36,14 +38,25 @@ export type Step = { make: Thing<Kind, Ref> } | { set: Ref; field: string; now?:
  *  window makes it up, and dawai keeps those of different windows apart. */
 export interface Asks {
   edit: { steps: Step[]; group?: string };
+  /** A hand moves a setting that's a number. It's heard at once, and is no edit yet. Each drag has a `group` of its own. If
+   *  another drag takes the setting, what still comes of this one does nothing. */
+  turn: Turned & { now: number };
+  /** The hand is off, and this is one edit. `back`: it's to be as if the hand had never been there, and there's no edit. If the
+   *  connection breaks before this, dawai does it by itself with the last value. If the drag then goes on, one undo takes back
+   *  all of it, because it's the same `group`. */
+  let_go: Turned & ({ now: number } | { back: true });
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
   play: object;
   pause: object;
   jump: { at: number };
+  /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
+   *  while nothing plays. `off` keeps the bars, for `on`. */
+  loop: { from: number; to: number } | { set: "on" | "off" | "remove" };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
+export interface Turned { set: Id; field: string; group: string }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
 export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
@@ -51,10 +64,11 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 // dawai to the window.
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
- *  `run` is new each time dawai starts. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
+ *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
@@ -89,7 +103,9 @@ export interface NodeInfo {
 }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
 
-export interface Someone { id: string; name: string; person: boolean }
+/** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
+ *  in what's happened, and isn't shown as here. */
+export interface Someone { id: string; name: string; person: boolean; is?: "here" }
 
 /** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
  *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
@@ -101,6 +117,7 @@ export interface Waiting {
   cue: boolean; // not an edit
   asked: string; // `now`, `beat`, `bar`, `4 bars`, `loop` or `bar 33`
   lands?: Place; // not if its moment isn't known, or has come
+  not_while_looping?: true; // it's for a bar that the song doesn't get to while some bars go round
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
@@ -110,15 +127,33 @@ export interface Waiting {
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
+/** `back`: while some bars go round, the song goes back to there once this much has been played in all. */
+export interface Playing extends Place { back?: Place }
+
+/** The bars that go round, or did, in quarter notes: the start of the first one, and the end of the last. There's one loop for
+ *  everyone, and it isn't in the song. `by` chose them. `switched_by` last turned it on or off, or nobody: it went off because the
+ *  song went elsewhere. `waiting`: another one that starts later. Then it's in what's waiting too, by its `number`. */
+export interface Looping {
+  now?: { from: number; to: number; on: boolean; by: string; switched_by?: string };
+  waiting?: { number: number; from: number; to: number; who: string; lands?: Place };
+}
+/** One of the next 8 bars as they'll be heard, with everything that's waiting. The one that's playing isn't in it, unless it begins
+ *  right here. There are fewer if the song stops before. `long`: all of the bar, in quarter notes, though less of it is heard if the song goes elsewhere before its
+ *  end. `goes`: it doesn't follow the one before, because the song goes back right there, or elsewhere. `waits`: and that only
+ *  happens because of something that's still waiting. */
+export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
- *  `heard`: it comes out of the speakers. It's false while only an agent pressed Play. */
-export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean }
+ *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it: neither by
+ *  Play since they last paused, nor by "Hear it" since it last started. And `by`: who started it last, or turned its sound on, if that's known. While
+ *  nothing plays, `would_be_heard`: if an agent starts it, it's heard, because the person had pressed Play. And `stopped_by`: the
+ *  agent that stopped it, if that's known. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
 export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
@@ -126,9 +161,17 @@ export interface Changed { is: "change"; change: Edit; together?: string; answer
  *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }
 
-/** Each of these is sent whole when anything in it changes. */
+/** A setting that isn't as the song has it: a hand holds it at `now`. `on`: the hand is on it. `back`: what it goes by once
+ *  it's given back, a curve or the value in the song. */
+export interface Moved { set: Id; field: string; now: Value; by: string; does: "hand"; on: boolean; back: "curve" | "song" }
+
+/** Each of these is sent whole when anything in it changes. `moved` comes after the changes that go with it, so no value is
+ *  shown that nobody heard. If nothing in the song changed, it comes before the answer, like the others. */
+export interface MovedNow { is: "moved"; moved: Moved[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
+export interface LoopNow { is: "loop"; loop: Looping }
+export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
 export interface NextNow { is: "next"; next: Next }
@@ -150,7 +193,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
@@ -158,7 +201,9 @@ export type FromWindow = WindowHello | Ask;
 export interface HelloAgain { is: "hello"; version: number; secret: string; window: string }
 /** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
- *  right, where 1 is the most a sound device can play. A track that isn't there is silent. After a pause it only comes while
- *  something is heard, and once each time that falls silent. */
-export interface PlaceNow { is: "place"; turn: number; place: Place; levels: Record<string, [number, number]> }
+ *  right, where 1 is the most a sound device can play. A track that isn't there is silent. `moving`:
+ *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
+ *  unit. Those a hand has are in `moved` instead. After a pause it only comes while something is heard, once each time that
+ *  falls silent, and when something in `moving` is elsewhere than the window knows. */
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; moving: Record<string, Record<string, number>> }
 export type Droppable = PlaceNow;

@@ -106,6 +106,17 @@ impl Held {
         (text.into(), result["isError"].as_bool().unwrap())
     }
 
+    /// A `hear` of this agent's, with something done before what it plays is there.
+    fn hears(&self, me: &str, do_this: impl FnOnce(&Held)) -> (String, bool) {
+        thread::scope(|scope| {
+            let call = scope.spawn(|| call(&self.desk, "hear", json!({"me": me, "bars": "1"})));
+            let job = self.job();
+            do_this(self);
+            job();
+            call.join().unwrap()
+        })
+    }
+
     fn records(&self) -> Records {
         let stand = self.stand.lock().unwrap();
         stand.stage.song().records().clone()
@@ -316,6 +327,25 @@ impl crate::Recorder for Counts {
     }
 }
 
+/// A second of sound, whatever the file.
+impl crate::Importer for Counts {
+    fn bring_in(
+        &self,
+        file: &str,
+        is_wanted: &dyn Fn() -> bool,
+    ) -> Result<crate::Imported, crate::NotImported> {
+        assert!(is_wanted());
+        let new = crate::Recorder::keep(self, burst(&[12_000])).unwrap();
+        Ok(crate::Imported {
+            new,
+            source: file.rsplit('/').next().unwrap().into(),
+            channels: 2,
+            note: None,
+            loops: None,
+        })
+    }
+}
+
 impl crate::Holds for Counted {
     fn stays(&self, _: bool) {}
 }
@@ -445,4 +475,79 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
         job();
     });
     assert_eq!(held.held(), 0);
+}
+
+fn brought_in() -> Value {
+    let file = |name: &str| json!({"add": "sample", "file": format!("/Loops/{name}")});
+    json!([file("kick.wav"), file("snare.wav"), {"set": {"song.aim": "-11 LUFS"}}])
+}
+
+/// Both files are read in one go, so there's one wait.
+#[test]
+fn others_go_on_while_files_are_read() {
+    let held = Held::new();
+    let (says, is_error, _) = held.meanwhile(brought_in(), None, |held| {
+        let steps = json!([{"set": {"song.tempo": 124}}]);
+        let (says, is_error) = held.edit(steps, &|| true);
+        assert!(!is_error, "{says}");
+    });
+    assert!(!is_error, "{says}");
+    for name in ["kick", "snare"] {
+        assert!(says.contains(&format!("\nAdded {name} (")), "{says}");
+    }
+}
+
+#[test]
+fn a_bar_that_goes_by_while_files_are_read_leaves_none_of_them() {
+    let held = Held::new();
+    held.stand.lock().unwrap().stage.play();
+    let (says, is_error, before) = held.meanwhile(brought_in(), Some("bar 3"), |held| {
+        held.stand.lock().unwrap().stage.play_to(5 * 4 * 24_000);
+    });
+    let expected = "Bar 3 went by while 2 sound files were being read. Ask for a later bar, or leave `when` out. Nothing was changed.";
+    assert_eq!((says.as_str(), is_error), (expected, true));
+    assert!(before == held.records());
+    assert_eq!(held.held(), 0);
+}
+
+#[test]
+fn an_edit_that_was_slow_never_lands_in_another_song() {
+    let held = Held::new();
+    let cut = json!([{"set": {"break.slices": "hits"}}]);
+    let (text, is_error, _) = held.meanwhile(cut, None, |held| {
+        held.stand.lock().unwrap().opens_another();
+    });
+    assert!(is_error && text.starts_with(OPENED), "{text}");
+    let stand = held.stand.lock().unwrap();
+    assert_eq!(stand.stage.song().since(0).count(), 0);
+}
+
+#[test]
+fn hear_says_that_a_refused_edit_isnt_in_it() {
+    let refused = "Your last edit was refused, so it isn't in this.\n\n";
+    let held = Held::new();
+    let me = held.me();
+    look(&held.desk, json!({"me": "Marlow"}));
+    let is_said = |who: &str, do_this: &dyn Fn(&Held)| {
+        let (says, is_error) = held.hears(who, do_this);
+        assert!(!is_error, "{says}");
+        says.starts_with(refused)
+    };
+    let refuses = |held: &Held| {
+        let (says, is_error) = held.edit(json!([{"set": {"song.tempo": "fast"}}]), &|| true);
+        assert!(is_error, "{says}");
+    };
+    let accepts = |held: &Held| {
+        let (says, is_error) = held.edit(json!([{"set": {"song.aim": "-12 LUFS"}}]), &|| true);
+        assert!(!is_error, "{says}");
+    };
+    // Refused while it was being played.
+    assert!(is_said(&me, &refuses));
+    assert!(is_said(&me, &|_| {}));
+    assert!(!is_said("Marlow", &|_| {}));
+    assert!(!is_said(&me, &accepts));
+    // Refused before anything looks at who's asking.
+    let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "stepz": []}));
+    assert!(is_error, "{says}");
+    assert!(is_said(&me, &|_| {}));
 }

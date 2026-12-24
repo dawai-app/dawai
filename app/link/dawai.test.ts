@@ -53,8 +53,9 @@ test("it says hello, takes the song, and then each change", async () => {
 
 test("every example dawai can say is taken in", async () => {
   const { pretend, dawai } = await start(), known = () => dawai.known();
-  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback"].map((f) => example<FromDawai>(`dawai-${f}`)));
+  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
   assert.deepEqual([known().people.length, known().playback.turn, known().next, known().music!.tracks[0]!.placed.length], [2, 4, { undo: 409 }, 2]);
+  assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars.map((b) => b.bar)], [64, 415, [20, 17]]);
   assert.deepEqual(known().happened.map((h) => [h.change.edit, h.undone?.by]), [[415, 416], [414, undefined]], "an undo marks what it undid");
   const was = known();
   pretend.say({ is: "something new" } as unknown as FromDawai);
@@ -97,6 +98,51 @@ test("a drag sends its newest value, once the last one is answered", async () =>
   assert.deepEqual(await Promise.all(all.map(outcome)), ["done", "done", "done", "done"]);
   assert.ok(asks().every((a) => a.is === "edit" && a.group === "drag 1"));
   assert.deepEqual(asks().map((a) => a.ask), [1, 2]);
+});
+
+/** A hand on a filter, until it lets go. */
+function hand() {
+  let off!: (how?: "back") => void;
+  const until = new Promise<"back" | undefined>((r) => { off = r; });
+  return { until, off };
+}
+const FILTER = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
+const cutoff = (now: number) => ({ set: FILTER, field: "set.cutoff", now });
+const shownAt = (dawai: Dawai) => dawai.song.is(FILTER, "node")?.set?.cutoff;
+
+test("a hand on a knob is heard while it moves, and is one edit once it lets go", async () => {
+  const { pretend, dawai, asks } = await start(), { until, off } = hand(), was = pretend.number;
+  const all = [500, 600, 700].map((x) => dawai.turn(cutoff(x), "turn 1", until));
+  assert.deepEqual([asks().map((a) => a.is), pretend.number, shownAt(dawai)], [["turn", "turn", "turn"], was, 700]);
+  off();
+  assert.deepEqual(await Promise.all(all.map(outcome)), ["done", "done", "done"]);
+  assert.deepEqual([asks().at(-1), pretend.number, shownAt(dawai)], [{ is: "let_go", ask: 4, set: FILTER, field: "set.cutoff", group: "turn 1", now: 700 }, was + 1, 700]);
+});
+
+test("a hand that gives up leaves the knob as it was, and no edit", async () => {
+  const { pretend, dawai } = await start(), { until, off } = hand(), was = [pretend.number, shownAt(dawai)];
+  const done = dawai.turn(cutoff(700), "turn 1", until);
+  off("back");
+  assert.deepEqual([await outcome(done), pretend.number, shownAt(dawai)], ["done", ...was]);
+});
+
+test("the connection breaks under a hand: what it did isn't lost, and it goes on", async () => {
+  const { pretend, time, dawai } = await start(), { until, off } = hand(), was = pretend.number;
+  void dawai.turn(cutoff(700), "turn 1", until);
+  pretend.cut();
+  await time.pass(300);
+  assert.deepEqual([pretend.number, shownAt(dawai)], [was + 1, 700], "dawai let go by itself");
+  const done = dawai.turn(cutoff(800), "turn 1", until);
+  off();
+  assert.deepEqual([await outcome(done), pretend.number, shownAt(dawai)], ["done", was + 2, 800]);
+});
+
+test("a hand that lets go while dawai is away: nobody says that nothing changed", async () => {
+  const { pretend, time, dawai } = await start(), { until, off } = hand(), done = dawai.turn(cutoff(700), "turn 1", until);
+  pretend.cut(true);
+  await time.pass(1000);
+  off();
+  assert.equal(await outcome(done), "unknown");
 });
 
 test("edits go in the order they were made, also after a drag that waits", async () => {
@@ -375,6 +421,23 @@ test("a save that isn't answered yet doesn't hold up an undo", async () => {
   assert.deepEqual(turns(), [50, "save", "undo"]);
 });
 
+test("a save on a slow disk is answered after what was asked later, also when the connection breaks in between", async () => {
+  const { pretend, time, dawai } = await start({ holding: true });
+  const saved = dawai.ask("save", {}), edit = dawai.edit(set(50));
+  pretend.say({ is: "answer", ask: 2 });
+  assert.deepEqual([await outcome(edit), await outcome(saved)], ["done", "waiting"]);
+  pretend.say({ is: "answer", ask: 1 });
+  assert.equal(await outcome(saved), "done");
+  const again = dawai.ask("save", {}), last = dawai.edit(set(60));
+  pretend.say({ is: "answer", ask: 4 });
+  pretend.cut();
+  await time.pass(300);
+  assert.equal((pretend.heard.findLast((m) => m.is === "hello") as WindowHello).back!.answered, 4);
+  assert.deepEqual([await outcome(last), await outcome(again)], ["done", "waiting"], "it can still come");
+  pretend.say({ is: "answer", ask: 3 }, { is: "answer", ask: 3 });
+  assert.equal(await outcome(again), "done");
+});
+
 test("something else that waits to be sent then wasn't made", async () => {
   const { pretend, time, dawai, turns, shown } = await start({ holding: true });
   void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1"); const other = dawai.edit(set(70));
@@ -446,6 +509,14 @@ test("it stops on purpose: stopped. It stays away: only probably", async () => {
   b.pretend.run = "another";
   await b.time.pass(2000);
   assert.deepEqual([b.state(), b.dawai.known().restarted], ["on", 1], "now it's certain, so it's said");
+});
+
+test("another song is opened: it's shown, what was asked for in the last one is gone, and dawai hasn't restarted", async () => {
+  const { pretend, time, dawai, shown, state } = await start({ holding: true, started: "run 1", openedBy: "Moss" }), old = dawai.edit(set(50));
+  pretend.restart(SONG);
+  await time.pass(300);
+  const { songs, openedBy, restarted } = dawai.known();
+  assert.deepEqual([await outcome(old), state(), shown(), songs, openedBy, restarted], ["gone", "on", [44], 1, "Moss", 0]);
 });
 
 test("dawai can't be reached, however that shows, and the tries get fewer", async () => {
@@ -618,6 +689,26 @@ test("how loud each track is: until the last thing has rung out, and nothing old
   assert.equal(dawai.loud("t10"), 0);
 });
 
+test("where a ramp or a curve has a setting: a hand's value counts before it, and nothing old after a break", async () => {
+  const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, at = () => dawai.moving(n, "cutoff"), says = () => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } });
+  assert.equal(at(), undefined);
+  says();
+  assert.equal(at(), 812.3, "also while it's paused");
+  // The two connections can be out of step: what's told on the second is from before the hand came.
+  const by = { set: n, field: "set.cutoff", by: "p1", does: "hand", on: true, back: "curve" } as const;
+  pretend.say({ is: "moved", moved: [{ ...by, now: 500 }] });
+  says();
+  assert.equal(at(), undefined);
+  pretend.say({ is: "moved", moved: [] });
+  assert.equal(at(), 812.3);
+  pretend.holding = true;
+  void dawai.edit([{ set: n, field: "set.cutoff", now: 900 }]);
+  assert.equal(at(), undefined, "nor over a request that has no answer yet");
+  pretend.cut();
+  await time.pass(1);
+  assert.equal(at(), undefined);
+});
+
 test("the tempo changes while it plays: it goes on from where it is", async () => {
   const { pretend, time, dawai } = await start();
   await dawai.ask("play", {});
@@ -634,4 +725,36 @@ test("a change with its answer names the new things, as in the example", async (
   void dawai.edit([CLIP, note("?note", "?1")]);
   pretend.say({ ...changed, answer: { ask: 1, ids: { "?1": "c60", "?note": "x61" } } });
   assert.deepEqual(dawai.known().music!.tracks[0]!.placed.map((p) => [p.clip.id, p.clip.notes.length]), [["c32", 0], ["c60", 1]]);
+});
+
+test("some bars go round: the place goes back on time, also when dawai says nothing for long, and goes on once it's off", async () => {
+  const { pretend, time, dawai } = await start(), { music } = dawai.known(), beats = (n: number) => (music!.time.seconds(n * 960) - music!.time.seconds(0)) * 1000;
+  pretend.looping({ now: { from: 8, to: 12, on: true, by: "p1", switched_by: "p1" } });
+  pretend.playback = { ...pretend.playback, playing: true, turn: 2, place: { at: 10, running: 30, back: { at: 8, running: 32 } } };
+  pretend.say({ is: "playback", playback: pretend.playback });
+  const near = (at: number, running: number, why: string) => assert.ok(Math.abs(dawai.beat() - at) < 0.01 && Math.abs(dawai.running() - running) < 0.01, `${why}: ${dawai.beat()}, ${dawai.running()}`);
+  near(10, 30, "at first");
+  await time.pass(beats(1)); near(11, 31, "on the way");
+  await time.pass(beats(2)); near(9, 33, "gone back");
+  await time.pass(beats(8)); near(9, 41, "and twice more");
+  pretend.place(9.05, 41.05); // a little further than the window thinks
+  near(9, 41, "it slides there");
+  await time.pass(1000);
+  pretend.looping({ now: { ...pretend.loop.now!, on: false } });
+  pretend.place(11, 43);
+  await time.pass(1000 + beats(4));
+  assert.ok(dawai.beat() > 15, `on past its end: ${dawai.beat()}`);
+});
+
+test("who loops what is known: what someone did is told once, and that it went off by itself isn't", async () => {
+  const { pretend, dawai } = await start(), now = { from: 8, to: 12, on: true, by: "a2", switched_by: "a2" }, told = () => dawai.known().looped.map((l) => [l.who, l.on, l.from]);
+  pretend.looping({ now });
+  pretend.looping({ now, waiting: { number: 9, from: 0, to: 4, who: "p1" } });
+  assert.deepEqual(told(), [["a2", true, 8]]);
+  pretend.looping({ now: { ...now, from: 0, to: 4, by: "p1" } });
+  pretend.looping({ now: { from: 0, to: 4, by: "p1", on: false } }); // the song went elsewhere
+  assert.deepEqual(told(), [["p1", true, 0], ["a2", true, 8]]);
+  pretend.looping({ now: { from: 0, to: 4, by: "p1", on: true, switched_by: "a2" } });
+  pretend.looping({ now: { from: 0, to: 4, by: "p1", on: false, switched_by: "a2" } });
+  assert.deepEqual(told().slice(0, 2), [["a2", false, 0], ["a2", true, 0]]);
 });

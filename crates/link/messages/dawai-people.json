@@ -2,7 +2,7 @@
   "is": "people",
   "people": [
     {"id": "p1", "name": "Anna", "person": true},
-    {"id": "a2", "name": "Moss", "person": false},
+    {"id": "a2", "name": "Moss", "person": false, "is": "here"},
     {"id": "a3", "name": "Pico", "person": false}
   ]
 }

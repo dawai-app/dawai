@@ -58,6 +58,19 @@ fn is_same(ours: &Song, theirs: &Song) {
     }
 }
 
+/// Everyone who has worked on it gets a name, if they haven't got one.
+fn name_everyone(song: &Song, people: &mut People) {
+    for change in song.since(0) {
+        let who = &change.by.who;
+        let name = format!("{who} by name");
+        match who.is_person() {
+            true => people.person(who, &name),
+            false => people.agent(who, &name),
+        }
+        .unwrap();
+    }
+}
+
 /// Undoing any one change does the same to both, or is refused for the same reason.
 fn undoes_the_same(ours: &Song, theirs: &Song) {
     for change in ours.since(0) {
@@ -197,8 +210,9 @@ impl Work {
                     given: steps.aside(),
                 };
                 steps.disk().says.saved = steps.saved();
+                name_everyone(&self.song, &mut steps.people);
                 result = result.and_then(|()| match step {
-                    0 => steps.add(&self.song),
+                    0 => steps.write_people().and_then(|()| steps.add(&self.song)),
                     1 if whole => steps.write_song(),
                     2 if more => steps.set_aside(),
                     _ => Ok(()),
@@ -252,6 +266,11 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     is_same(work.after(last), &song);
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
+    // Nobody's change is there without their name.
+    for change in song.since(0) {
+        let person = steps.people.get(&change.by.who).unwrap();
+        assert_ne!(person.name, person.who.id());
+    }
     // Nothing from before its history can be undone, or made again.
     for id in &work.gone {
         let refusal = song.edit(vec![make(*id, "name=Gone at=0q")], by("person"));
@@ -544,10 +563,12 @@ fn a_crash_anywhere_leaves_the_song_whole() {
     println!("{} crashes", count.crashes);
 }
 
+/// Song 7 was made before it was saved, and song 8 wasn't. It doesn't begin at song 1, because that has a player with 100,000
+/// letters of code and takes five times as long as these. checks/deep/song-saving has every song from 1 on.
 #[test]
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]
 fn a_crash_anywhere_leaves_the_song_whole_in_full() {
-    sessions(997, 1..3, |_, _| 0..0);
+    sessions(997, 7..9, |_, _| 0..0);
 }
 
 /// The disk says no when a change is in the history and has to be made certain. It's tried again, and a crash is still no

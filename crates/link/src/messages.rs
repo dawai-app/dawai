@@ -6,7 +6,7 @@ use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
-use stage::{Refused, Waiting};
+use stage::{Act, IsSet, Looping, Loops, NextBar, Refused, SettingTaken, Taker, Waiting};
 use time::Ticks;
 
 /// Someone who works on the song. `id` is permanent, and is who a change is by.
@@ -15,6 +15,8 @@ pub struct Someone {
     pub id: String,
     pub name: String,
     pub is_person: bool,
+    /// An agent that has used dawai since dawai was started.
+    pub has_called: bool,
 }
 
 pub fn no(other_version: bool) -> Vec<u8> {
@@ -33,15 +35,27 @@ pub fn no(other_version: bool) -> Vec<u8> {
 }
 
 /// `until`: the last request that got here, for a window that was connected before.
-pub fn hello(run: &str, window: &str, you: &str, takes: &[&str], until: Option<u64>) -> Vec<u8> {
+/// `run` is new for each song that's opened, and `started` for each time dawai starts. `opened_by`: who opened
+/// this song in place of another.
+pub fn hello(
+    (run, started, opened_by): (&str, &str, Option<&str>),
+    window: &str,
+    you: &str,
+    takes: &[&str],
+    until: Option<u64>,
+) -> Vec<u8> {
     let mut hello = json!({
         "is": "hello",
         "version": VERSION,
         "run": run,
+        "started": started,
         "window": window,
         "you": you,
         "takes": takes,
     });
+    if let Some(name) = opened_by {
+        hello["opened_by"] = name.into();
+    }
     if let Some(until) = until {
         hello["back"] = json!({ "until": until });
     }
@@ -71,9 +85,12 @@ pub fn whole(number: u64, song: &Song, now: &Now) -> Vec<u8> {
     for (name, what) in [
         ("people", &now.people),
         ("waiting", &now.waiting),
+        ("loop", &now.loops),
+        ("bars", &now.bars),
         ("playback", &now.playback),
         ("saving", &now.saving),
         ("next", &now.next),
+        ("moved", &now.moved),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -114,17 +131,29 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
 pub struct Now {
     pub people: Json,
     pub waiting: Json,
+    pub loops: Json,
+    pub bars: Json,
     pub playback: Json,
     pub saving: Json,
     pub next: Json,
+    pub moved: Json,
 }
 
 impl Now {
-    /// A message for each thing that's different from before.
+    /// The settings that something else sets than the song. It isn't one of the others, because it comes after the changes that go
+    /// with it.
+    pub fn moved_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let is_new = self.moved != before.moved;
+        is_new.then(|| text(&json!({"is": "moved", "moved": self.moved})))
+    }
+
+    /// A message for each thing that's different from before, but for the settings that are moved.
     pub fn since(&self, before: &Now) -> Vec<Vec<u8>> {
         let all = [
             ("people", &self.people, &before.people),
             ("waiting", &self.waiting, &before.waiting),
+            ("loop", &self.loops, &before.loops),
+            ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
             ("next", &self.next, &before.next),
@@ -136,13 +165,76 @@ impl Now {
 }
 
 pub fn people(all: &[Someone]) -> Json {
-    let each = all
-        .iter()
-        .map(|one| json!({"id": one.id, "name": one.name, "person": one.is_person}));
+    let each = all.iter().map(|one| {
+        let mut line = json!({"id": one.id, "name": one.name, "person": one.is_person});
+        // "working" and "quiet" can join later. Without it, the agent is from an earlier time.
+        if one.has_called {
+            line["is"] = "here".into();
+        }
+        line
+    });
     each.collect()
 }
 
-pub fn waiting(all: &[Waiting]) -> Json {
+/// The loop there is, and the one that's waiting to start. `band` gives the whole bars of that.
+pub fn loops(
+    now: Option<&Looping>,
+    waiting: &[Waiting],
+    band: impl Fn(Loops) -> Option<(Ticks, Ticks)>,
+) -> Json {
+    let mut said = json!({});
+    if let Some(now) = now {
+        said["now"] = json!({
+            "from": now.from.quarters(),
+            "to": now.to.quarters(),
+            "on": now.is_on,
+            "by": now.by.id(),
+        });
+        if let Some(by) = &now.switched_by {
+            said["now"]["switched_by"] = by.id().into();
+        }
+    }
+    let next = waiting.iter().find_map(|one| {
+        let loops = one.acts.iter().find_map(|act| match act {
+            Act::Loop(loops) if loops.starts() => Some(*loops),
+            _ => None,
+        });
+        Some((one, band(loops?)?))
+    });
+    if let Some((one, (from, to))) = next {
+        said["waiting"] = json!({
+            "number": one.number,
+            "from": from.quarters(),
+            "to": to.quarters(),
+            "who": one.who.id(),
+        });
+        if let Some(at) = one.lands {
+            said["waiting"]["lands"] = place(at.song, at.running);
+        }
+    }
+    said
+}
+
+/// The next bars as they'll be heard.
+pub fn bars(all: &[NextBar]) -> Json {
+    let each = all.iter().map(|one| {
+        let mut bar = json!({
+            "bar": one.bar,
+            "long": one.long.quarters(),
+            "running": one.running.quarters(),
+        });
+        for (name, is) in [("goes", one.goes), ("waits", one.waits)] {
+            if is {
+                bar[name] = true.into();
+            }
+        }
+        bar
+    });
+    each.collect()
+}
+
+/// `goes_round`: some bars do, so what's for a bar outside them never comes until that's over.
+pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
     let each = all.iter().map(|one| {
         let mut line = json!({
             "number": one.number,
@@ -157,6 +249,8 @@ pub fn waiting(all: &[Waiting]) -> Json {
         });
         if let Some(at) = one.lands {
             line["lands"] = place(at.song, at.running);
+        } else if goes_round && !one.held {
+            line["not_while_looping"] = true.into();
         }
         if !one.worked_out {
             line["worked_out"] = false.into();
@@ -166,14 +260,53 @@ pub fn waiting(all: &[Waiting]) -> Json {
     each.collect()
 }
 
+/// The settings that hands hold.
+pub fn moved(all: &[SettingTaken]) -> Json {
+    let each = all.iter().filter_map(|one| {
+        let (Taker::Hand { .. }, IsSet::Still(value)) = (&one.line.by, &one.is) else {
+            return None;
+        };
+        let now = match value {
+            Value::Number(x) => json!(x),
+            Value::Whole(n) => json!(n),
+            Value::Switch(on) => json!(on),
+            Value::Text(text) => json!(&**text),
+            Value::Time(_) | Value::Id(_) => return None, // no setting that can be moved holds these
+        };
+        Some(json!({
+            "set": one.node.to_string(),
+            "field": format!("set.{}", one.setting),
+            "now": now,
+            "by": one.line.who.id(),
+            "does": "hand",
+            "on": one.is_moving,
+            "back": if one.has_curve { "curve" } else { "song" },
+        }))
+    });
+    each.collect()
+}
+
 pub fn playback(now: &Playback) -> Json {
-    json!({
+    let mut said = json!({
         "playing": now.is_playing,
         "turn": now.turn,
-        "place": place(now.at, now.running),
+        "place": where_it_is(now),
         "unheard": now.unheard,
         "heard": now.is_heard,
-    })
+    });
+    if now.is_playing {
+        said["silent"] = now.silent.into();
+        if let Some(by) = &now.by {
+            said["by"] = by.id().into();
+        }
+    }
+    if now.would_be_heard {
+        said["would_be_heard"] = true.into();
+        if let Some(who) = &now.stopped_by {
+            said["stopped_by"] = who.id().into();
+        }
+    }
+    said
 }
 
 pub fn saving(now: &Saving) -> Json {
@@ -195,9 +328,27 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(now: &Playback, levels: &Map<String, Json>) -> Vec<u8> {
-    let place = place(now.at, now.running);
-    text(&json!({"is": "place", "turn": now.turn, "place": place, "levels": levels}))
+pub fn place_now(
+    now: &Playback,
+    levels: &Map<String, Json>,
+    moving: &Map<String, Json>,
+) -> Vec<u8> {
+    let place = where_it_is(now);
+    text(
+        &json!({"is": "place", "turn": now.turn, "place": place, "levels": levels, "moving": moving}),
+    )
+}
+
+/// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
+pub fn moving(all: &[(Id, String, f32)]) -> Map<String, Json> {
+    let mut nodes = Map::new();
+    for (node, setting, is) in all {
+        // As short as it's written, and not with the digits it gets by being made longer.
+        let is: f64 = is.to_string().parse().unwrap_or(f64::from(*is));
+        let node = nodes.entry(node.to_string()).or_insert_with(|| json!({}));
+        node[setting] = is.into();
+    }
+    nodes
 }
 
 /// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.
@@ -208,6 +359,15 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
     heard
         .map(|(id, sides)| (id.to_string(), json!(sides)))
         .collect()
+}
+
+/// The place, and when the song goes back from there, and to where.
+fn where_it_is(now: &Playback) -> Json {
+    let mut said = place(now.at, now.running);
+    if let Some((running, to)) = now.back {
+        said["back"] = place(to, running);
+    }
+    said
 }
 
 /// In quarter notes.
@@ -267,6 +427,8 @@ impl Answer {
         let refusal = match why {
             Refused::Song(refusal) => whole_refusal(ask, refusal, new),
             Refused::Stage { wrong, fix } => plain(ask, wrong, Some(fix)),
+            // A person's own loop always goes before.
+            Refused::PersonsLoop { .. } => plain(ask, &why.to_string(), None),
         };
         Answer::no(ask, refusal)
     }
@@ -579,25 +741,42 @@ mod tests {
             id: id.into(),
             name: name.into(),
             is_person,
+            has_called: id == "a2",
         });
         let place = Playback {
             is_playing: true,
             turn: 4,
             at: Ticks::from_quarters(82.3125),
             running: Ticks::from_quarters(122.8125),
+            back: None,
             unheard: true,
-            is_heard: true,
+            is_heard: false,
+            silent: true,
+            by: Some(Who::new("a2")),
+            would_be_heard: false,
+            stopped_by: None,
+        };
+        let stopped = Playback {
+            is_playing: false,
+            turn: 5,
+            unheard: false,
+            by: None,
+            would_be_heard: true,
+            stopped_by: Some(Who::new("a2")),
+            ..place.clone()
         };
         let later = Playback {
             at: Ticks::from_quarters(83.104),
             running: Ticks::from_quarters(123.604),
-            ..place
+            back: Some((Ticks::from_quarters(136.5), Ticks::from_quarters(64.0))),
+            ..place.clone()
         };
         // The example's places aren't on a whole tick.
         assert_eq!(
             shape(&json(place_now(
                 &later,
-                &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])])
+                &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
+                &moving(&[(Id::new(Kind::Node, 5), "cutoff".into(), 812.3)])
             ))),
             shape(&example("dawai-place"))
         );
@@ -612,14 +791,63 @@ mod tests {
             fix: "Undo it instead".into(),
         };
         let now = |now: Now| json(now.since(&Now::default()).remove(0));
+        let quarters = Ticks::from_quarters;
+        let looping = Looping {
+            from: quarters(64.0),
+            to: quarters(80.0),
+            is_on: true,
+            by: Who::new("p1"),
+            switched_by: Some(Who::new("a2")),
+        };
+        let chosen = (quarters(16.0), quarters(32.0));
+        let starts = Waiting {
+            number: 415,
+            who: Who::new("a2"),
+            title: "loop bars 5-8".into(),
+            tracks: vec![],
+            is_cue: true,
+            acts: vec![Act::Loop(Loops::These {
+                from: chosen.0,
+                to: chosen.1,
+            })],
+            asked: When::Bar,
+            lands: Some(Place {
+                song: quarters(64.0),
+                running: quarters(136.5),
+                sample: 0,
+            }),
+            held: false,
+            worked_out: true,
+            needs: vec![],
+            loading: vec![],
+        };
+        let next_bar = |bar, running, goes| NextBar {
+            bar,
+            long: quarters(4.0),
+            running: quarters(running),
+            goes,
+            waits: false,
+        };
         for (name, written) in [
             (
                 "dawai-hello",
-                json(hello("7c1f9e", "w1", "p1", &takes, None)),
+                json(hello(
+                    ("7c1f9e.1", "7c1f9e", Some("Moss")),
+                    "w1",
+                    "p1",
+                    &takes,
+                    None,
+                )),
             ),
             (
                 "dawai-hello-back",
-                json(hello("7c1f9e", "w1", "p1", &takes, Some(7))),
+                json(hello(
+                    ("7c1f9e.1", "7c1f9e", None),
+                    "w1",
+                    "p1",
+                    &takes,
+                    Some(7),
+                )),
             ),
             (
                 "dawai-fault",
@@ -646,6 +874,20 @@ mod tests {
                 }),
             ),
             (
+                "dawai-loop",
+                now(Now {
+                    loops: loops(Some(&looping), &[starts], |_| Some(chosen)),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-bars",
+                now(Now {
+                    bars: bars(&[next_bar(20, 132.5, false), next_bar(17, 136.5, true)]),
+                    ..Now::default()
+                }),
+            ),
+            (
                 "dawai-saving",
                 now(Now {
                     saving: saving(&Saving::Failing(
@@ -658,6 +900,13 @@ mod tests {
                 "dawai-playback",
                 now(Now {
                     playback: playback(&place),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-playback-stopped",
+                now(Now {
+                    playback: playback(&stopped),
                     ..Now::default()
                 }),
             ),
@@ -682,6 +931,45 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_setting_is_the_example() {
+        let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
+        let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+        let (track, mut steps) = stage.make_steps(|song| song.new_track("Bass", 1, 1.0));
+        let [node, curve, point] = [Kind::Node, Kind::Curve, Kind::Point]
+            .map(|kind| stage.make_steps(|song| song.new_id(kind)));
+        let fields: [(&str, Value); 5] = [
+            ("in", track.into()),
+            ("is", "filter".into()),
+            ("name", "Filter".into()),
+            ("on", true.into()),
+            ("set.cutoff", 200.0.into()),
+        ];
+        steps.push(Step::make(node, fields));
+        steps.push(Step::make(
+            curve,
+            [("node", node.into()), ("setting", "cutoff".into())],
+        ));
+        let fields: [(&str, Value); 4] = [
+            ("in", curve.into()),
+            ("at", Ticks(0).into()),
+            ("value", 100.0.into()),
+            ("then", "line".into()),
+        ];
+        steps.push(Step::make(point, fields));
+        stage.edit(steps, person()).unwrap();
+        let turn = Step::set(node, "set.cutoff", 950.0);
+        stage.edit(vec![turn], person()).unwrap();
+        let now = Now {
+            moved: moved(&stage.settings()),
+            ..Now::default()
+        };
+        let mut written = json(now.moved_since(&Now::default()).unwrap());
+        assert_eq!(written["moved"][0]["set"], node.to_string());
+        written["moved"][0]["set"] = "n21".into();
+        assert_eq!(numbers(&written), numbers(&example("dawai-moved")));
+    }
+
+    #[test]
     fn the_list_of_what_waits_is_the_example() {
         let line = |number, title: &str, asked, lands: Option<(f64, f64)>| Waiting {
             worked_out: true,
@@ -690,6 +978,7 @@ mod tests {
             title: title.into(),
             tracks: vec!["t10".parse().unwrap()],
             is_cue: false,
+            acts: vec![],
             asked,
             lands: lands.map(|(at, running)| Place {
                 song: Ticks::from_quarters(at),
@@ -716,7 +1005,7 @@ mod tests {
             worked_out: false,
             ..first.clone()
         };
-        let line = &waiting(&[first.clone(), not_yet]);
+        let line = &waiting(&[first.clone(), not_yet], false);
         assert_eq!(line[0].get("worked_out"), None);
         assert_eq!(line[1]["worked_out"], false);
         let mut example = example("dawai-waiting");
@@ -725,7 +1014,7 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("makes");
-        let written = numbers(&waiting(&[first, second]));
+        let written = numbers(&waiting(&[first, second], true));
         assert_eq!(written, numbers(&example["waiting"]));
     }
 
@@ -768,9 +1057,12 @@ mod tests {
         let now = Now {
             people: example["people"].clone(),
             waiting: example["waiting"].clone(),
+            loops: example["loop"].clone(),
+            bars: example["bars"].clone(),
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
             next: example["next"].clone(),
+            moved: example["moved"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

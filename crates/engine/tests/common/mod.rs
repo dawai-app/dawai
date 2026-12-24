@@ -487,6 +487,23 @@ pub fn breaks_at(tick: i64, how: f32) -> Set {
     curve(&[(-1_000_000, 0.0), (tick, how)], Then::Hold)
 }
 
+/// Random numbers that are the same each time.
+pub struct Luck(u64);
+
+impl Luck {
+    /// Each seed from 1 on gives others.
+    pub fn of(seed: u64) -> Luck {
+        Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed))
+    }
+
+    pub fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        ((self.0 >> 20) % n as u64) as i64
+    }
+}
+
 /// A plan being written.
 #[derive(Clone, Default)]
 pub struct Write {
@@ -571,7 +588,17 @@ pub fn change<'a>(played: usize, plan: Plan, when: When) -> Ask<'a> {
 /// Plays a plan and asks these things on the way, in order. What nodes delay is still in the sound. It fails if the player
 /// reserves or frees anything.
 pub fn play_on(plan: Plan, start: Start, asks: &[Ask], samples: usize) -> Vec<[f32; 2]> {
-    let (mut player, mut remote) = Player::new(Ready::new(plan, RATE).unwrap(), start).unwrap();
+    play_on_at(RATE, plan, start, asks, samples)
+}
+
+pub fn play_on_at(
+    rate: u32,
+    plan: Plan,
+    start: Start,
+    asks: &[Ask],
+    samples: usize,
+) -> Vec<[f32; 2]> {
+    let (mut player, mut remote) = Player::new(Ready::new(plan, rate).unwrap(), start).unwrap();
     let mut sound = vec![[0.0; 2]; samples];
     let mut played = 0;
     let fill = |player: &mut Player, sound: &mut [[f32; 2]]| {
@@ -648,6 +675,7 @@ pub fn around(still: f32, then: Then, patterns: &[Around]) -> Set {
         _ => unreachable!(),
     };
     let pattern = |&(from, to, round, into, all): &Around| CurvePattern {
+        counts: Clock::Song,
         from: Ticks(from),
         to: to.map(Ticks),
         round: Ticks(round),

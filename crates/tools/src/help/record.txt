@@ -1,16 +1,18 @@
 Record bars of the song, cut the recording into slices, and play them
-also: resample resampling sample render bounce chop chopped slice cut hits rearrange
+also: resample resampling sample sampler break render bounce chop chopped slice cut hits rearrange
 
 In one edit, this records two bars of the bass, cuts them into eight equal slices, and plays two of those on a new track:
 
 {"add": "sample", "name": "Chop", "render": ["bass"], "bars": "1-2"}
 {"set": {"chop.slices": "8 equal"}}
 {"add": "track", "name": "Pieces"}
-{"add": "node", "is": "notes", "name": "Cuts", "to": "pieces", "set": {"until": "The end"}, "inside": [{"is": "sampler", "set": {"samples": [{"sample": "chop/3", "lowest": "C2", "highest": "C2", "follow": "off"}, {"sample": "chop/6", "lowest": "D2", "highest": "D2", "follow": "off"}]}}]}
-{"add": "clip", "to": "pieces", "name": "New order", "at": "9|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 D2 1\n1|2.5 C2 1"}
+{"add": "node", "is": "notes", "name": "Cuts", "to": "pieces", "set": {"until": "The end"}, "inside": [{"is": "sampler", "set": {"samples": [{"slices": "chop", "from": "C2"}]}}]}
+{"add": "clip", "to": "pieces", "name": "New order", "at": "9|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 F2 1\n1|2.5 D2 1"}
 
-`"render": "main"` records the whole song, as it leaves Master. Only what you name is in it, and the song itself goes on undisturbed.
+`"render": "main"` records the whole song, as it leaves Master. Only what you name is in it, and the song itself goes on undisturbed. The tracks you recorded play on too, unless you mute them.
 
 A track is recorded with its effects, and with its part of an effect it's sent to. What still rings after the last bar isn't in it: to keep that, take in one bar more.
 
-With `"hits"`, only the reply says how many slices there are. So play them in a second edit.
+`"from": "C2"` gives each slice a note of its own, from C2 up. With the box's `play` at `Mono`, each new slice cuts off the last, as in a chopped break. With `Poly` they overlap.
+
+With `"hits"`, only the reply says how many slices there are and which notes they're on. So write the clip in a second edit.
