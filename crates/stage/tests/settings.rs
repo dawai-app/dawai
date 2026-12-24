@@ -1009,3 +1009,31 @@ fn a_ramp_waits_for_play_and_giving_back_does_not() {
     stage.play_to(3 * SAMPLES);
     assert_eq!(is(&stage, filter), 4_000.0);
 }
+
+/// On a track that a person stops for the same moment, an agent's launch does nothing at all: it gives back none of the
+/// track's settings either.
+#[test]
+fn a_launch_that_a_person_goes_before_gives_nothing_back() {
+    let (mut stage, filter, clip) = with_a_clip();
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+    stage.play_to(2 * SAMPLES + 100);
+    let before = list(&stage);
+    assert!(!before.is_empty());
+    let track = stage.song().records().get(clip).unwrap().owner().unwrap();
+    let launch = cue(&mut stage, vec![Act::Launch { clip }]);
+    let theirs = Ask::person(by("p1")).at(When::Bar);
+    let stop = vec![Act::Silence { track }];
+    stage.cue("stop", stop, theirs).unwrap();
+    stage.take_news();
+    let landed = stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(landed[0].settings, []);
+    assert_eq!(list(&stage), before);
+    let plays = stage.tracks().into_iter().find(|one| one.track == track);
+    let by = Who::new("p1");
+    assert_eq!(plays.unwrap().plays, stage::OnTrack::Nothing { by: by.clone() });
+    let news = stage.take_news();
+    let told: Vec<_> = news.iter().map(|one| (&one.to, one.number, &one.what)).collect();
+    let what = Told::PersonsTrack { track, by };
+    assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);
+}

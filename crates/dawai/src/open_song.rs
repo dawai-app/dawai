@@ -692,7 +692,15 @@ impl OpenSong {
             jumped.map_err(cant)?;
         }
         // It waits for the song to play, and lands with its first sample.
-        let asked = self.cue(title, acts, ask.at(When::Now))?;
+        let asked = match self.cue(title, acts, ask.at(When::Now)) {
+            Ok(asked) => asked,
+            Err(refused) => {
+                if line != stands {
+                    let _ = self.pressed(by, Press::Jump, |open| open.jump(stands));
+                }
+                return Err(refused);
+            }
+        };
         let started = self.pressed(by.clone(), Press::Play, Self::play_aloud);
         if let Err(why) = started {
             // Or it would be launched by whoever starts the song next.
@@ -1474,6 +1482,16 @@ impl OpenSong {
             let next = heard.next();
             self.start_from(to, next)?;
             self.turn += 1;
+            // What waits for this very place, such as a launch for the bar that begins here, has to be in the player from
+            // its first sample: this one can't be told in time, so it's made again with that in it.
+            let mut came = false;
+            while let Some(landed) = self.stage.land_whats_due_here() {
+                self.has_landed(Some(&landed));
+                came = true;
+            }
+            if came && self.stage.is_playing() {
+                self.start(to, next.running)?;
+            }
             self.wake();
             return Ok(());
         }

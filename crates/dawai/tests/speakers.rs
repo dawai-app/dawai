@@ -1436,3 +1436,86 @@ fn a_persons_launch_is_refused_whole_if_the_song_cant_play() {
     assert_eq!(open.sounding().at, Ticks(4_500));
     assert!(open.stage().waiting().is_empty());
 }
+
+/// The same song with that clip written on the bass's timeline from the second bar on, in place of what was there.
+fn written_from_bar_two() -> Song {
+    let (mut song, clip) = with_a_clip_to_launch();
+    let records = song.records();
+    let track = records.get(clip).unwrap().owner().unwrap();
+    let own = records.naming_of(track, Kind::Clip).find(|one| *one != clip);
+    let mut steps = vec![Step::Remove(clip)];
+    steps.extend(own.map(|own| Step::set(own, "for", song::Value::Time(Ticks(3_840)))));
+    song.edit(steps, by()).unwrap();
+    let note = song::NewNote {
+        at: Ticks(0),
+        pitch: 52,
+        len: Ticks(900),
+        vel: 110,
+    };
+    let new = song::NewClip {
+        name: "Idea".into(),
+        repeats: Ticks(960),
+        from: Ticks(0),
+        notes: vec![note],
+        curves: vec![],
+        signature: None,
+        to: song::ClipAt::Song {
+            track,
+            at: Ticks(3_840),
+            long: Some(Ticks(200 * 960)),
+        },
+    };
+    let mut draft = song.draft();
+    draft.put_clip(new).unwrap();
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, by()).unwrap();
+    song
+}
+
+/// A launch waits for bar 2, and a person jumps there while the device is changing, so the player that plays can't be told
+/// in time and another is made. Nothing of what the track played before is in it: it sounds like the clip written there.
+#[test]
+fn a_jump_onto_a_waiting_launch_with_a_player_that_cant_follow_has_only_the_new_clip() {
+    let (launched, clip) = with_a_clip_to_launch();
+    let heard = [Some(clip), None].map(|launch| {
+        let song = match launch {
+            Some(_) => launched.clone(),
+            None => written_from_bar_two(),
+        };
+        let device = Pretend::with(1, RATE);
+        device.world().settles = true;
+        let mut open = OpenSong::new(song, speakers(&device, LOUD));
+        for _ in 0..2 {
+            assert!(silent(&ask(&device, 12_000)));
+        }
+        open.play_aloud().unwrap();
+        ask(&device, 9_600);
+        open.wake();
+        if let Some(clip) = launch {
+            let ask = Ask::agent(agent()).at(When::AtBar(2));
+            let asked = open.cue("launch", vec![Act::Launch { clip }], ask).unwrap();
+            assert!(asked.landed.is_none());
+        }
+        // Another device at another rate, which the song hasn't looked at yet.
+        let tried = device.tried();
+        device.switch(2, 44_100);
+        until("the other one runs", || device.tried() > tried && device.is_playing());
+        open.jump(Ticks(3_840)).unwrap();
+        assert!(open.has_everything_landed());
+        until("it plays there", || {
+            open.wake();
+            let now = open.how_are_you().device.and_then(|state| state.device());
+            now.is_some_and(|now| now.rate == 44_100)
+        });
+        let mut sound = vec![];
+        for _ in 0..10 {
+            sound.extend(ask(&device, 4_410));
+            open.wake();
+        }
+        sound
+    });
+    assert!(!silent(&heard[0]));
+    let differs = heard[0].iter().zip(&heard[1]).position(|(a, b)| a != b);
+    assert_eq!(differs, None, "what's launched and what's written");
+}

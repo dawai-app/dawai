@@ -2155,3 +2155,110 @@ fn what_a_cue_does_besides_a_launch_that_waits_is_told_when_it_happens() {
         );
     }
 }
+
+/// A second track with a clip in the same row, and one more clip for the first track.
+fn with_a_row(t: &mut Tried) -> (Id, Id, Id) {
+    let (tune, mut steps) = t.stage.make_steps(|song| song.new_track("Tune", 2, 2.0));
+    let row = t.stage.song().records().value(t.beat, "row").unwrap();
+    let [other, fill] = [0, 1].map(|_| t.stage.make_steps(|song| song.new_id(Kind::Clip)));
+    let grid = |track: Id, name: &str| {
+        let own = [("in", track.into()), ("name", name.into())];
+        let place = [("loop", time(BAR)), ("from", time(0)), ("row", row.clone())];
+        own.into_iter().chain(place)
+    };
+    let more = t.stage.make_steps(|song| song.new_id(Kind::Row));
+    steps.extend([
+        Step::make(more, [("name", "Two".into()), ("order", 2.0.into())]),
+        Step::make(other, grid(tune, "Other")),
+    ]);
+    let second = [("loop", time(BAR)), ("from", time(0)), ("row", more.into())];
+    let own = [("in", t.track.into()), ("name", "Fill".into())];
+    steps.push(Step::make(fill, own.into_iter().chain(second)));
+    let made = t.stage.edit(steps, person()).unwrap().unwrap();
+    assert!(made.landed.is_some());
+    (tune, other, fill)
+}
+
+fn on(t: &Tried, track: Id) -> OnTrack {
+    let all = t.stage.tracks();
+    all.into_iter().find(|one| one.track == track).unwrap().plays
+}
+
+/// Whoever asked first. Only on the track both are about: the rest of the agent's row launches.
+#[test]
+fn for_the_same_moment_a_persons_launch_wins_over_an_agents() {
+    for person_first in [true, false] {
+        let mut t = tried();
+        let (tune, other, fill) = with_a_row(&mut t);
+        t.stage.play_to(100);
+        let row = [Act::Launch { clip: t.beat }, Act::Launch { clip: other }];
+        let theirs = [Act::Launch { clip: fill }];
+        let agents = match person_first {
+            true => {
+                cued(&mut t, &theirs, person().at(When::Bar));
+                cued(&mut t, &row, agent(When::Bar))
+            }
+            false => {
+                let agents = cued(&mut t, &row, agent(When::Bar));
+                cued(&mut t, &theirs, person().at(When::Bar));
+                agents
+            }
+        };
+        t.stage.take_news();
+        let landed = t.stage.play_to(SAMPLES + 1);
+        assert_eq!(landed[0].cues.len(), 2);
+        let (since, person) = (Ticks(BAR), by("person").who);
+        let fill = OnTrack::Clip { clip: fill, since, by: person.clone() };
+        assert_eq!(on(&t, t.track), fill, "{person_first}");
+        assert_eq!(on(&t, tune), t.launched(other, since));
+        let news = t.stage.take_news();
+        let told: Vec<_> = news.iter().map(|one| (&one.to, one.number, &one.what)).collect();
+        let what = Told::PersonsTrack { track: t.track, by: person };
+        assert_eq!(told, [(&by("agent").who, agents.number, &what)]);
+    }
+}
+
+/// The same for their stop and their way back, and an agent that gives every track back leaves theirs.
+#[test]
+fn a_persons_stop_or_way_back_wins_too_and_an_agents_way_back_for_all_leaves_theirs() {
+    let mut t = tried();
+    let (tune, other, fill) = with_a_row(&mut t);
+    t.stage.play_to(100);
+    let track = t.track;
+    cued(&mut t, &[Act::Launch { clip: t.beat }], agent(When::Bar));
+    cued(&mut t, &[Act::Silence { track }], person().at(When::Bar));
+    t.stage.play_to(SAMPLES + 1);
+    let person = by("person").who;
+    assert_eq!(on(&t, track), OnTrack::Nothing { by: person.clone() });
+
+    // Theirs goes back to the song, so nothing of the agent's is launched on it.
+    cued(&mut t, &[Act::Launch { clip: t.beat }, Act::Launch { clip: other }], agent(When::Bar));
+    cued(&mut t, &[Act::Back { track: Some(track) }], person().at(When::Bar));
+    t.stage.play_to(2 * SAMPLES + 1);
+    assert_eq!(on(&t, track), OnTrack::Timeline);
+    assert_eq!(on(&t, tune), t.launched(other, Ticks(2 * BAR)));
+
+    // The agent gives everything back, and the person launches on one track.
+    cued(&mut t, &[Act::Back { track: None }], agent(When::Bar));
+    cued(&mut t, &[Act::Launch { clip: fill }], person().at(When::Bar));
+    t.stage.take_news();
+    t.stage.play_to(3 * SAMPLES + 1);
+    let since = Ticks(3 * BAR);
+    assert_eq!(on(&t, track), OnTrack::Clip { clip: fill, since, by: person });
+    assert_eq!(on(&t, tune), OnTrack::Timeline);
+    // It wasn't away, so the agent's had nothing to do with it and there's nothing to tell.
+    assert_eq!(t.stage.take_news().len(), 0);
+
+    // A person gives every track back: no launch of an agent's counts then.
+    cued(&mut t, &[Act::Launch { clip: other }], agent(When::Bar));
+    cued(&mut t, &[Act::Back { track: None }], person().at(When::Bar));
+    t.stage.play_to(4 * SAMPLES + 1);
+    assert_eq!((on(&t, track), on(&t, tune)), (OnTrack::Timeline, OnTrack::Timeline));
+
+    // At another moment the latest wins, as before.
+    cued(&mut t, &[Act::Launch { clip: fill }], person().at(When::Bar));
+    t.stage.play_to(5 * SAMPLES + 1);
+    cued(&mut t, &[Act::Launch { clip: t.beat }], agent(When::Bar));
+    t.stage.play_to(6 * SAMPLES + 1);
+    assert_eq!(on(&t, track), t.launched(t.beat, Ticks(6 * BAR)));
+}
