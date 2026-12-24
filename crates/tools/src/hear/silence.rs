@@ -99,7 +99,7 @@ pub fn held_up(names: &Names, track: Id) -> Option<String> {
         let state = match from == track {
             true => None, // its own mute is another reason
             false if is_muted(names, from) => Some("that's muted"),
-            false if is_off(names, from) => Some("its level is off"),
+            false if is_off(names, from) => Some("that has its level off"),
             false => None,
         };
         let on = names.records.goes_to(from);
