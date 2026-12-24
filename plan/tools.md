@@ -268,7 +268,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles | which recording plays |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
-- The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted.
+- The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted. A note still held from before the first bar counts as beginning there.
 - A track with notes of its own that others go into isn't compared for clashes, and the reply says so.
 - What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
