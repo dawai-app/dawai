@@ -1,6 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { SettingInfo } from "../link/messages.ts";
 import type { TimeMap } from "../time/map.ts";
 import type { NoteActs } from "./notes.ts";
 import type { ClipActs } from "./picked.ts";
@@ -156,7 +157,7 @@ export interface Song {
 }
 
 /** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
-export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly { id: string }[] }
+export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
