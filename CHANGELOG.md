@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Keep turns the last bars, as they were heard, into clips in the song. ([#932](https://github.com/dawai-app/dawai/pull/932))
 - Stutter fills, and fills from the keyboard. You can set automation by hand and with keys. ([#927](https://github.com/dawai-app/dawai/pull/927))
 - New sounds: Metal noise and an FM pair. You can draw automation, and the automation notes are clearer. ([#926](https://github.com/dawai-app/dawai/pull/926))
 - A group of edits can be started again in one change, and a cut clip's second part no longer plays what is still waiting. ([#920](https://github.com/dawai-app/dawai/pull/920))
