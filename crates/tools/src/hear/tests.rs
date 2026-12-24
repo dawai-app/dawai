@@ -66,6 +66,9 @@ impl Sound for Tone {
     fn pitches(&self) -> Vec<Vec<i64>> {
         self.pitches.clone()
     }
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+        vec![]
+    }
 }
 
 impl Dawai for Pretend {
@@ -148,7 +151,7 @@ fn hears(dawai: &mut Pretend, fields: Json) -> Result<String, String> {
         dawai,
     };
     let answer = hear(&mut call).map_err(|no| no.to_string())?;
-    answer().map_err(|no| no.to_string())
+    answer(&|| Ok(())).map_err(|no| no.to_string())
 }
 
 fn last(dawai: &Pretend) -> u64 {
@@ -170,11 +173,15 @@ fn the_whole_mix_and_every_track() {
         "{said}"
     );
     assert!(lines[1].contains(numbers), "{said}");
-    assert_eq!(lines[2..4], ["", "Each track by itself, after its level:"]);
-    assert!(lines[4].starts_with("Bass: loudness ") && lines[4].ends_with(", 3 notes C2 to C3"));
-    assert_eq!(lines[5], "Pads: silent. It has no clip in these bars");
-    assert!(lines[6].starts_with("Reverb: loudness ") && lines[6].ends_with(", 1 note C4"));
-    assert_eq!(lines[7..], ["", &*say::means_for_bars()]);
+    let apart = "Not compared for clashes, as other tracks go into it: Reverb.";
+    assert_eq!(
+        lines[2..5],
+        [apart, "", "Each track by itself, after its level:"]
+    );
+    assert!(lines[5].starts_with("Bass: loudness ") && lines[5].ends_with(", 3 notes C2 to C3"));
+    assert_eq!(lines[6], "Pads: silent. It has no clip in these bars");
+    assert!(lines[7].starts_with("Reverb: loudness ") && lines[7].ends_with(", 1 note C4"));
+    assert_eq!(lines[8..], ["", &*say::means_for_bars()]);
 
     let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
     let Some(ToHear::Bars {
@@ -341,7 +348,7 @@ fn whatever_goes_wrong_is_said() {
 #[test]
 fn too_long_says_how_many_bars_would_do() {
     let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
-    let says = |bars, fits| too_long(bars, &ends, fits).to_string();
+    let says = |bars, fits| too_long(bars, &ends, fits, false).to_string();
     assert_eq!(
         says((1, 128), 81.0),
         "Bars 1-128 would take too long. hear can do about 40 bars of this song at once. Use \"bars\": \"1-40\"."
@@ -396,7 +403,7 @@ fn a_note_ends_by_the_tempo_that_waits_to_land() {
     let fields = json!({"what": ["bass"], "note": format!("C2 {beats}")});
     let said = hears(&mut dawai, fields).unwrap();
     assert!(
-        said.contains(" in, and rings for 250 ms after the note ends."),
+        said.contains(" rings for 250 ms after the note ends."),
         "{said}"
     );
 }

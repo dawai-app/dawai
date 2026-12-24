@@ -133,7 +133,7 @@ impl Making<'_> {
     fn found_now(&self) -> impl Iterator<Item = &Found> {
         let hits = self.found.iter().filter_map(|one| match one {
             AnyFound::Hits(one) => Some(one),
-            AnyFound::Recorded(_) => None,
+            AnyFound::Recorded(_) | AnyFound::Files(_) => None,
         });
         hits.filter(|one| one.step == self.step)
     }
@@ -198,10 +198,10 @@ pub(crate) fn look_for(
         return Err(too_late(&found, bar).unwrap_or_else(|| Refusal::new(wrong, fix)));
     }
     // One that this edit brings in isn't known anywhere else yet.
-    let mut new = found.iter().filter_map(AnyFound::recorded);
-    let new = new.find(|one| one.new.file == file);
+    let mut new = found.iter().flat_map(AnyFound::new);
+    let new = new.find(|one| one.file == file);
     let recording = match new {
-        Some(one) => Ok(one.new.recording.clone()),
+        Some(one) => Ok(one.recording.clone()),
         None => call.dawai.recording(&file),
     };
     let recording = recording.map_err(|why| no(not_here(&name, why)))?;
@@ -215,7 +215,7 @@ pub(crate) fn look_for(
         "Try again, or use \"8 equal\"",
     );
     let is_in_song = call.dawai.stage().song().records().get(sample).is_some();
-    let work = move || {
+    let work = move |_: &dyn Fn() -> bool| {
         let hits = Hits::find(&recording).map_err(|why| {
             let wrong = format!("The hits of {name} can't be found: {why}");
             no(Refusal::new(wrong, format!("Use {}", slices::WAYS)))

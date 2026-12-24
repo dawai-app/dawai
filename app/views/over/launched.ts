@@ -1,5 +1,6 @@
 // What's playing instead of the timeline, from the playhead on.
 import { colours, letters, trackPaint } from "../../look/index.ts";
+import { unheard } from "../model.ts";
 import { over } from "../slot.ts";
 
 export default over({
@@ -9,7 +10,7 @@ export default over({
   moving: (c, w, h, { track: t, now, line }) => {
     const name = t.launched === "stopped" ? "Stopped" : `${t.clips[t.launched as number]?.name ?? ""}, from Clips`;
     c.font = `${letters.strong} 12px ${letters.font}`;
-    const wide = c.measureText(name).width + 18, left = Math.min(Math.max(0, line.x(now.beat())) + 6, w - wide), silent = t.launched === "stopped" || t.muted || t.hushed;
+    const wide = c.measureText(name).width + 18, left = Math.min(Math.max(0, line.x(now.beat())) + 6, w - wide), silent = t.launched === "stopped" || !!unheard(t);
     c.fillStyle = silent ? colours.raised : trackPaint(t.colour).colour;
     c.beginPath();
     c.roundRect(left, h / 2 - 12, wide, 24, 3);

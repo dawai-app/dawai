@@ -19,7 +19,7 @@ export function Lane({ part, over }: { part: LanePart; over: Slots["over"] }) {
   const { placed, colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted;
   const runs = useMemo(() => placed.map((p): Run => ({ notes: says(p.clip) ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows]);
   const label = useMemo(() => placed.map((p) => [p.clip.name, says(p.clip), p.waiting && "waiting to land"].filter(Boolean).join(": ")).join(", ") || "empty", [placed]);
-  const lit = () => { const here = faded || t.hushed ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
+  const lit = () => { const here = faded || t.hushed || t.silent ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
   return (
     <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, colour, faded, line.bars(), lit(), ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : runs, area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
@@ -69,7 +69,7 @@ export function Lane({ part, over }: { part: LanePart; over: Slots["over"] }) {
           drawings.still(c, w, h);
         }}
         moves={() => [now.beat(), ...line.moves(), ...drawings.moves()]}
-        over={(c, w, h) => { drawings.moving(c, w, h); drawPlayhead(c, line.x(now.beat()), 0, h); }} />
+        over={(c, w, h) => { drawings.moving(c, w, h); drawPlayhead(c, line.x(now.beat()), 0, h, t.silent); }} />
   );
 }
 

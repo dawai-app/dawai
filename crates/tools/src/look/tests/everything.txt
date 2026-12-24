@@ -46,7 +46,7 @@ The song is called All of it
   4/4 from 1|1 (g2)
   row Row 1 (r71)
 
-break (a11), a sample: a.wav, 1.500 s, 44100 Hz, 2 channels
+break (a11), a sample: from my break.wav, 1.500 s, 44100 Hz, 2 channels
   slice 1 (i13) starts at 0 seconds
   slice 2 (i12) starts at 1 second
 
@@ -75,7 +75,7 @@ Bass/Hall (n65), Feed: level 0 dB
 Bass/Saw (n57), Saw in Voice: tune 0 st [Drums moves it, -7 st at full]
 Bass/Long (c70), a clip on Bass at 5|1, for 7 bars. It goes round every 4 bars. It counts in 4/4. It has no notes
 
-Bass/Line (c72), a clip on Bass in Row 1, where clips can't be launched yet. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 5 notes:
+Bass/Line (c72), a clip on Bass in Row 1, not playing. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 5 notes:
 1|1 C2 1 v96
 2|1 D2 1 v96
 3|1 E2 1 v96
@@ -93,7 +93,7 @@ Group (t32): level -3 dB, pan 10 %, colour 5
 
 ---
 
-Bass/Line (c72), a clip on Bass in Row 1, where clips can't be launched yet. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 1 of its 5 notes in bars 2:
+Bass/Line (c72), a clip on Bass in Row 1, not playing. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 1 of its 5 notes in bars 2:
 2|1 D2 1 v96
 
 Bass/Filter.cutoff is automated in Bass/Line (v78):

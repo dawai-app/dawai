@@ -1,0 +1,11 @@
+Read the song: all of it in short, or some of it in full
+also: see show read outline changed follow wait
+
+Without `at` you get the outline. With it you get settings, connections, curves and notes, written the way `edit` takes them.
+
+look {"me": "your name", "at": ["bass"]}
+look {"me": "your name", "at": ["bass/filter.cutoff", "drums/kick"]}
+
+`bars` shows only some of a clip. They're the clip's own, counted from its start:
+
+look {"me": "your name", "at": ["bass/Answer"], "bars": "1"}

@@ -51,7 +51,7 @@
     {
       "id": "sampler",
       "name": "Sampler",
-      "about": "Plays recordings at the pitch of the note.",
+      "about": "Plays recordings, whole or chopped into slices, at the pitch of the note.",
       "inputs": [],
       "notes": true,
       "gives": "sound",
@@ -78,7 +78,7 @@
           {
             "id": "sample",
             "name": "Sample",
-            "help": "The recording.",
+            "help": "The recording. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump.",
             "unit": "sample",
             "moves": "never",
             "fast": false,

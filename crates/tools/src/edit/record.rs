@@ -5,8 +5,8 @@ use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by};
 use crate::about::{capital, few, inside, nothing_plays, shown_name};
 use crate::hear::{
-    MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, not_loaded, numbers_waiting,
-    track_for, what_fits, written,
+    MOST, MOST_BARS, Pace, Stopped, Why, bar_ends, busy, cant_play, held_up, not_loaded,
+    numbers_waiting, track_for, what_fits, written,
 };
 use crate::look::values::Reading;
 use crate::names::Names;
@@ -63,10 +63,6 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
     let reading = making.reading();
     let names = &reading.names;
     names.can_call(None, None, name)?;
-    if is_given("file") {
-        let fix = "Record some bars of the song with \"render\", or build the sound from nodes";
-        return Err(Refusal::new("dawai can't bring in a file yet", fix));
-    }
     if is_given("tail") {
         let fix = "Leave it out: the recording ends at the last bar line";
         return Err(Refusal::new("dawai can't use \"tail\" yet", fix));
@@ -82,7 +78,8 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             "\"render\" needs \"bars\": which bars of the timeline to record, such as \"17-18\"";
         return Err(Refusal::new(wrong, format!("Use {EXAMPLE}")));
     };
-    if making.step > 0 {
+    // One that's only tried is refused for what it would take, wherever it stands.
+    if making.step > 0 && !making.is_tried {
         let earlier = making.found.iter();
         let earlier = earlier.filter_map(Found::recorded).next().is_some();
         return Err(match earlier {
@@ -208,6 +205,8 @@ struct Track {
     name: String,
     why: Why,
     goes_nowhere: bool,
+    /// Why nothing of it arrives, though it plays.
+    held_up: Option<String>,
 }
 
 /// Has it recorded, unless it's clear at once that it can't be.
@@ -252,6 +251,7 @@ pub(crate) fn record(
             name: names.name(track),
             why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
+            held_up: held_up(&names, track),
         })
         .collect();
     let ends = bar_ends(&names, from, bars);
@@ -339,14 +339,13 @@ pub(crate) fn record(
             return Err(no(Refusal::new(wrong, fix)));
         }
         if taken.peak == 0.0 {
-            return Err(no(silent(&known, &taken.pitches, &which)));
+            return Err(no(silent(&known, &taken, &which)));
         }
         let mut says = says;
         for ((track, sounds), pitches) in known.iter().zip(&taken.each).zip(&taken.pitches) {
             if track.goes_nowhere {
                 says.push(format!("{} goes nowhere, so it isn't in it", track.name));
-            } else if !sounds {
-                let why = why(track, pitches);
+            } else if let Some(why) = why(track, *sounds, pitches) {
                 says.push(format!("Nothing is heard from {} in it. {why}", track.name));
             }
         }
@@ -384,16 +383,19 @@ fn has_effects(records: &Records) -> bool {
     })
 }
 
-/// `It's muted`: why nothing is heard from a track.
-fn why(track: &Track, pitches: &[i64]) -> String {
-    let says = track.why.says(pitches);
+/// `It's muted`: why nothing is heard from a track. `None` if it is heard.
+fn why(track: &Track, sounds: bool, pitches: &[i64]) -> Option<String> {
+    if sounds {
+        return track.held_up.clone();
+    }
+    let says = track.why.reason(pitches);
     let rest = says.strip_prefix("silent").unwrap_or(&says);
     let rest = rest.strip_prefix(", and ").or(rest.strip_prefix(". "));
-    capital(rest.unwrap_or(&says))
+    Some(capital(rest.unwrap_or(&says)))
 }
 
 /// For when nothing at all arrived.
-fn silent(known: &[Track], pitches: &[Vec<i64>], bars: &str) -> Refusal {
+fn silent(known: &[Track], taken: &Taken, bars: &str) -> Refusal {
     let heard: Vec<&Track> = known.iter().filter(|track| !track.goes_nowhere).collect();
     let names: Vec<String> = heard.iter().map(|track| track.name.clone()).collect();
     if names.is_empty() {
@@ -402,12 +404,16 @@ fn silent(known: &[Track], pitches: &[Vec<i64>], bars: &str) -> Refusal {
             "Use bars where something plays",
         );
     }
-    let reasons = known.iter().zip(pitches);
-    let reasons = reasons.filter(|(track, _)| !track.goes_nowhere);
+    let reasons = known.iter().zip(&taken.each).zip(&taken.pitches);
+    let reasons = reasons.filter(|((track, _), _)| !track.goes_nowhere);
     let reasons: Vec<String> = reasons
-        .map(|(track, pitches)| match heard.len() {
-            1 => why(track, pitches),
-            _ => format!("{}: {}", track.name, why(track, pitches)),
+        .map(|((track, sounds), pitches)| {
+            let why = why(track, *sounds, pitches);
+            let why = why.unwrap_or_else(|| "It isn't clear why".into());
+            match heard.len() {
+                1 => why,
+                _ => format!("{}: {why}", track.name),
+            }
         })
         .collect();
     let wrong = format!("Nothing is heard from {} in {bars}", few(&names));
@@ -461,6 +467,7 @@ fn take(
             all.push(sample);
         }
         let pace = Pace {
+            times: 1.0,
             done: all.len() as f64 / f64::from(rate),
             all: samples as f64 / f64::from(rate),
             took: began.elapsed(),

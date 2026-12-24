@@ -16,6 +16,7 @@ mod callback;
 #[cfg(target_os = "macos")]
 mod core_audio;
 mod counts;
+mod disk;
 mod gives_way;
 mod keep;
 mod keeper;
@@ -27,6 +28,7 @@ pub use callback::{Callback, Out};
 #[cfg(target_os = "macos")]
 pub use core_audio::CoreAudio;
 pub use counts::{Counts, Longest, Numbers};
+pub use disk::free_on_disk;
 pub use gives_way::gives_way;
 pub use keep::{Began, Kept, Progress};
 pub use keeper::{Device, Devices, Keeper, State};

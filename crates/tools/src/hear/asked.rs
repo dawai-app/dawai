@@ -21,6 +21,8 @@ pub struct Bars {
     pub bars: (i64, i64),
     /// None of them means the whole mix.
     pub tracks: Vec<Id>,
+    /// The loudness to find the limiter's push for, in LUFS.
+    pub aim: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -35,6 +37,19 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
     let what = fields.get("what").and_then(Value::as_array);
     let what = what.into_iter().flatten().filter_map(Value::as_str);
     let what: Vec<&str> = what.collect();
+    if let Some(with) = text("aim").and_then(|_| match text("note") {
+        Some(_) => Some("note"),
+        None => (!what.is_empty()).then_some("what"),
+    }) {
+        let wrong = format!(r#""aim" is for the whole mix, so it can't go with "{with}""#);
+        return Err(Refusal::new(wrong, "Leave one of them out"));
+    }
+    if let (Some(_), None, Some(bars)) = (text("aim"), text("bars"), whole_song(names)) {
+        let wrong =
+            r#""aim" needs "bars", because a part of the song needs another push than all of it"#;
+        let fix = format!(r#"The whole song is "bars": "{bars}""#);
+        return Err(Refusal::new(wrong, fix));
+    }
     match (text("bars"), text("note")) {
         (None, None) => Err(Refusal::new(
             "hear needs to know what to play",
@@ -64,6 +79,7 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
                 to,
                 bars,
                 tracks,
+                aim: text("aim").map(|aim| loudness(names, aim)).transpose()?,
             }))
         }
         (None, Some(note)) => {
@@ -89,6 +105,43 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
     }
 }
 
+/// The bars from the first to the end of the last clip, such as `1-96`. Nothing for an empty timeline.
+fn whole_song(names: &Names) -> Option<String> {
+    let records = names.records;
+    let clips = records.of(Kind::Clip);
+    let ends = clips.filter_map(|(id, _)| {
+        let time = |field| time_in(records, id, field);
+        Some(time("at")?.0 + time("for")?.0)
+    });
+    let end = ends.max()?;
+    Some(written(1, names.bars().bar(Ticks(end - 1))))
+}
+
+/// `-9 LUFS`, a plain `-9`, or `song` for the song's aim. It takes what `song.aim` takes.
+fn loudness(names: &Names, text: &str) -> Result<f64, Refusal> {
+    let words = text.trim().to_lowercase().replace('\u{a0}', " ");
+    let song = names.records;
+    if words == "song" {
+        let aim = song.value(Id::SONG, "aim").and_then(|aim| aim.number());
+        return aim.ok_or_else(|| {
+            let fix =
+                r#"Give one here, such as "-9 LUFS", or set it: {"set": {"song.aim": "-9 LUFS"}}"#;
+            Refusal::new("The song has no aim", fix)
+        });
+    }
+    let number = words.strip_suffix("lufs").unwrap_or(&words).trim();
+    let number = number.parse::<f64>().ok();
+    let Some(number) = number.filter(|x| x.is_finite()) else {
+        let wrong = format!(r#""{}" isn't a loudness"#, text.trim());
+        let fix = r#"Use "aim": "-9 LUFS", or "song" for the song's aim"#;
+        return Err(Refusal::new(wrong, fix));
+    };
+    if let Some(refusal) = crate::edit::aim_refused(song, text) {
+        return Err(refusal);
+    }
+    Ok(number)
+}
+
 /// A whole track. For anything else it says which track to use.
 fn track(names: &Names, name: &str) -> Result<Id, Refusal> {
     let cant = |what: &str| format!("hear can't take {what} yet");
@@ -104,7 +157,7 @@ pub fn track_for(
     bars: Option<&str>,
     cant: &dyn Fn(&str) -> String,
 ) -> Result<Id, Refusal> {
-    let thing = names.find(name)?;
+    let thing = names.find_one_of(name, &[Kind::Track])?;
     let id = thing.id;
     if id.kind() == Kind::Track && thing.part.is_none() {
         return Ok(id);
@@ -173,6 +226,7 @@ mod tests {
                 to: bar(5),
                 bars: (3, 4),
                 tracks,
+                aim: None,
             })
         };
         assert_eq!(read(json!({"bars": "3-4"})), Ok(some(vec![])));

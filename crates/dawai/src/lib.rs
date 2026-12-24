@@ -5,6 +5,7 @@
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
 //! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
 //! - [`songs`] is which song dawai opens when it starts, and where.
+//! - [`Shelf`] is for opening another one while it runs.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -12,6 +13,7 @@
 use nodes as _;
 
 pub mod agents;
+mod bring_in;
 mod first_song;
 pub mod folder;
 mod fresh;
@@ -25,16 +27,19 @@ mod owner;
 pub mod ports;
 pub mod recordings;
 mod render;
+mod shelf;
 pub mod songs;
 mod test_song;
 
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;
-pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
+pub use open_song::{Health, Late, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
-pub use render::{Push, Reach, Render, Rendered, Rendering, Renders, What};
+pub use render::{Render, Rendered, Rendering, Renders, What};
+pub use shelf::Shelf;
 pub use test_song::test_song;
+pub use tools::{Find, Push, Reach};
 
 /// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
 pub fn windows(run: String) -> link::Windows {

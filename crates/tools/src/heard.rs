@@ -1,8 +1,9 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
-use crate::names::{Names, unheard_clip};
+use crate::names::{Names, grid_clip};
+use crate::performed::{covered, is_or_will_be};
 use crate::{Call, Dawai, Refusal};
 use song::{By, Fact, Id, Record, Records};
-use stage::{Ask, Asked, When};
+use stage::{Ask, Asked, Stage, When};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -30,14 +31,15 @@ fn line(dawai: &dyn Dawai, asked: &Asked, while_playing: bool) -> String {
     }
     let song = dawai.stage().song();
     let facts = song.change(number).map(|change| change.facts.as_slice());
-    if is_unheard(song.records(), facts.unwrap_or_default()) {
+    if is_unheard(dawai.stage(), facts.unwrap_or_default()) {
         return format!("#{number} is in the song.");
     }
     format!("#{number} is in the song. It's heard the next time Play is pressed.")
 }
 
 /// Whether all of it is in clips that nobody can hear, so that the next Play makes no difference.
-fn is_unheard(records: &Records, facts: &[Fact]) -> bool {
+fn is_unheard(stage: &Stage, facts: &[Fact]) -> bool {
+    let records: &Records = stage.song().records();
     let gone = |id: Id| -> Option<&Record> {
         facts.iter().find_map(|fact| match fact {
             Fact::Gone(gone, record) if *gone == id => Some(record),
@@ -49,17 +51,28 @@ fn is_unheard(records: &Records, facts: &[Fact]) -> bool {
     let moved = |fact: &Fact| matches!(fact, Fact::Set { field, .. } if field.to_string() == "row");
     let mut facts = facts.iter().peekable();
     facts.peek().is_some()
-        && facts.all(|fact| !moved(fact) && unheard_clip(record, fact.id()).is_some())
+        && facts.all(|fact| {
+            let clip = grid_clip(record, fact.id()).filter(|clip| !is_or_will_be(stage, *clip));
+            !moved(fact) && clip.is_some()
+        })
 }
 
-/// The clips in the grid that a change is about, as nobody can hear those yet. One line, however many there are. One that's
-/// gone since isn't in it.
-pub fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
+/// What a change is about that nobody hears yet, a line for each reason.
+pub fn silent(dawai: &dyn Dawai, number: u64) -> Vec<String> {
+    let mut lines = covered(dawai.stage(), number);
+    lines.extend(silent_clips(dawai, number));
+    lines
+}
+
+/// The clips in the grid that a change is about and that aren't playing, or about to. One line, however many there are. One that's gone
+/// since isn't in it.
+fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
     let song = dawai.stage().song();
     let records = song.records();
     let mut clips: Vec<Id> = vec![];
     for fact in &song.change(number)?.facts {
-        let clip = unheard_clip(|id| records.get(id), fact.id());
+        let clip = grid_clip(|id| records.get(id), fact.id());
+        let clip = clip.filter(|clip| !is_or_will_be(dawai.stage(), *clip));
         clips.extend(clip.filter(|clip| !clips.contains(clip)));
     }
     let names = Names::new(records);
@@ -67,15 +80,16 @@ pub fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
     Some(match clips.len() - 1 {
         0 => {
             let place = names.clip_place(clips[0]);
-            format!("{first} is {place}, so it isn't heard until clips can be launched")
+            format!("{first} is {place}, so it isn't heard until it's launched")
         }
         more => format!(
-            "{first} and {more} more are in the grid, so they aren't heard until clips can be launched"
+            "{first} and {more} more are in the grid, so they aren't heard until they're launched"
         ),
     })
 }
 
-fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
+/// `#417 lands at bar 13, in 1.42 s.`, whether it's heard then or not.
+pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
     let number = asked.number;
     let Some(waiting) = &asked.waiting else {
         return format!("#{number} is in the song now.");

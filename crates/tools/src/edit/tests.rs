@@ -1,3 +1,4 @@
+use super::step::{WORDS, with_article};
 use super::*;
 use crate::look::look;
 use crate::names::Names;
@@ -6,13 +7,17 @@ use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
+use time::Ticks;
 
+mod files;
 mod shape;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
 struct Pretend {
     song: Small,
     seen: Option<Seen>,
+    /// Without one no file can come in.
+    reads: Option<files::Reads>,
 }
 
 impl Dawai for Pretend {
@@ -59,8 +64,18 @@ impl Dawai for Pretend {
         Err(crate::NotHere::Missing)
     }
 
-    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
-        Err("nothing slow is done here".into())
+    /// At once, so it's there when the edit looks for it.
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        job();
+        Ok(())
+    }
+
+    fn importer(&mut self) -> Result<Box<dyn crate::Importer>, crate::NoImporter> {
+        let reads = self.reads.clone().ok_or(crate::NoImporter::NotYet)?;
+        match reads.none {
+            Some(none) => Err(none),
+            None => Ok(Box::new(reads)),
+        }
     }
 
     fn render(
@@ -84,7 +99,33 @@ impl Dawai for Pretend {
 fn desk() -> Pretend {
     let song = small();
     let seen = Some(Seen::from_now(song.made.song()));
-    Pretend { song, seen }
+    Pretend {
+        song,
+        seen,
+        reads: None,
+    }
+}
+
+/// A song with nothing in it but the final mix.
+fn empty() -> Pretend {
+    let mut desk = desk();
+    let records = desk.song.made.song().records();
+    let all = [Kind::Track, Kind::Row].map(|kind| records.of(kind).map(|(id, _)| id).collect());
+    let all = all.into_iter().flat_map(|all: Vec<Id>| all);
+    let all = all.filter(|id| *id != Id::MAIN).map(Step::Remove).collect();
+    desk.song.made.edit(all, "Robin");
+    desk.seen = Some(Seen::from_now(desk.song.made.song()));
+    desk
+}
+
+/// Without the ids in brackets.
+fn no_ids(text: &str) -> String {
+    let mut parts = text.split(" (");
+    let first = parts.next().unwrap_or_default().to_string();
+    parts.fold(first, |all, part| match part.split_once(')') {
+        Some((id, rest)) if id.parse::<Id>().is_ok() => all + rest,
+        _ => all + " (" + part,
+    })
 }
 
 type Tool = fn(&mut Call) -> Result<String, Refusal>;
@@ -266,6 +307,156 @@ fn a_new_clip_can_be_used_by_its_name_in_a_later_step() {
     assert!(clip.contains("3|1 G4 4 v96"), "{clip}");
 }
 
+/// The first song an agent would jam in: it has nothing yet.
+#[test]
+fn a_row_with_a_clip_for_each_track_is_one_edit() {
+    let mut desk = empty();
+    let says = desk.does(json!([
+        {"add": "row"},
+        {"add": "row", "name": "Verse"},
+        {"add": "track", "name": "Low"},
+        {"add": "node", "is": "notes", "to": "low", "inside": [{"is": "saw"}]},
+        {"add": "track", "name": "High"},
+        {"add": "node", "is": "notes", "to": "high", "inside": [{"is": "saw"}]},
+        {"add": "clip", "to": "low", "name": "Round", "row": "Row 1", "loop": "4 bars", "notes": "1|1 C2 1\n4|4 G1 1"},
+        {"add": "clip", "to": "high", "name": "Seven", "row": "row 1", "loop": "2 bars", "signature": "7/8",
+         "notes": "2|1 C5 .5"},
+        {"set": {"low/round.loop": "2 bars"}},
+    ]));
+    let says = no_ids(&says);
+    let unheard = "It isn't heard until it's launched";
+    for line in [
+        "Added the row Row 1".into(),
+        "Added the row Verse".into(),
+        format!(
+            "Added High/Seven in Row 1. It goes round every 2 bars, and has 1 note. It counts in 7/8. {unheard}"
+        ),
+    ] {
+        assert!(says.lines().any(|one| one == line), "{line}\n\n{says}");
+    }
+    assert_eq!(says.matches("isn't heard").count(), 2, "{says}");
+    let song = desk.song.made.song();
+    let clip = |name: &str| {
+        let mut all = song.records().of(Kind::Clip).map(|(id, _)| id);
+        all.find(|id| song.records().name(*id) == Some(name))
+            .unwrap()
+    };
+    let time = |id, field| {
+        song.records()
+            .value(id, field)
+            .and_then(|value| value.time())
+    };
+    // Bars of 7/8 are 3.5 quarter notes, for its loop and for its notes.
+    let seven = clip("Seven");
+    assert_eq!(time(seven, "loop"), Some(Ticks::from_quarters(7.0)));
+    let note = song.records().naming_of(seven, Kind::Note).next().unwrap();
+    assert_eq!(time(note, "at"), Some(Ticks::from_quarters(3.5)));
+    let row = |id| song.records().value(id, "row");
+    assert_eq!(row(seven), row(clip("Round")));
+    // One undo takes back all of it.
+    let last = song.since(0).next_back().unwrap().number;
+    desk.song
+        .made
+        .stage
+        .undo(last, Ask::agent(by("me")))
+        .unwrap();
+    let records = desk.song.made.song().records();
+    assert_eq!(
+        records.of(Kind::Row).count() + records.of(Kind::Clip).count(),
+        0
+    );
+}
+
+/// In First song a section, a row and the final mix are called Main.
+#[test]
+fn a_rows_name_means_the_row_where_only_a_row_is_asked_for() {
+    let mut desk = desk();
+    let records = desk.song.made.song().records();
+    let row = records.of(Kind::Row).next().unwrap().0;
+    desk.song
+        .made
+        .edit(vec![Step::set(row, "name", "Main")], "Robin");
+    let clip = |to: &str, row: &str| json!([{"add": "clip", "to": to, "name": "Round", "row": row, "loop": "1 bar"}]);
+    let no = desk.refuses(clip("pads", "Verse"));
+    assert!(no.contains("Or use one there is: Main. "), "{no}");
+    let no = desk.refuses(clip("bass", "Main"));
+    assert!(no.contains("already has a clip in Main: "), "{no}");
+    let says = no_ids(&desk.does(clip("pads", "main")));
+    assert!(
+        says.contains("Added Pads/Round in Main. It goes round every bar, and"),
+        "{says}"
+    );
+}
+
+#[test]
+fn a_clip_goes_in_the_first_row_where_its_track_has_none() {
+    let mut desk = empty();
+    let in_any = |to: &str, name: &str| json!({"add": "clip", "to": to, "name": name, "row": true, "loop": "1 bar"});
+    let says = desk.does(json!([
+        {"add": "track", "name": "Low"},
+        {"add": "node", "is": "notes", "to": "low", "inside": [{"is": "saw"}]},
+        {"add": "track", "name": "High"},
+        {"add": "node", "is": "notes", "to": "high", "inside": [{"is": "saw"}]},
+        in_any("low", "A"),
+        in_any("high", "B"),
+        in_any("low", "C"),
+    ]));
+    let says = no_ids(&says);
+    for line in [
+        "Low/A in Row 1, which is new. It",
+        "High/B in Row 1. It",
+        "Low/C in Row 2, which is new. It",
+    ] {
+        assert!(says.contains(line), "{line}\n\n{says}");
+    }
+    let says = no_ids(&desk.does(json!([in_any("high", "D"), {"remove": "Row 1"}])));
+    assert!(says.contains("High/D in Row 2. It"), "{says}");
+    assert!(
+        says.ends_with("Removed Row 1, and with it 2 clips"),
+        "{says}"
+    );
+}
+
+#[test]
+fn a_clip_that_has_no_place_in_the_grid_is_refused() {
+    let mut desk = desk();
+    let clip = |more: Json| {
+        let mut step = json!({"add": "clip", "to": "bass", "row": "Row 1", "loop": "1 bar"});
+        for (name, value) in more.as_object().unwrap() {
+            step[name] = value.clone();
+        }
+        step
+    };
+    let idea = desk.song.idea;
+    for (step, says) in [
+        (clip(json!({"at": "17|1"})), "A clip is either on the timeline or in the grid. Use \"at\" and \"for\", or only \"row\"".to_string()),
+        (clip(json!({"for": "4 bars"})), "A clip is either on the timeline or in the grid. ".into()),
+        (clip(json!({"row": null})), "A new clip needs a place. Use \"at\": \"17|1\" for the timeline, or \"row\": \"Row 1\" for the grid".into()),
+        (clip(json!({"row": true, "loop": null})), "A clip in the grid needs \"loop\", such as \"4 bars\". ".into()),
+        (clip(json!({"row": 1})), "\"row\" takes the name of a row, or true. ".into()),
+        (
+            clip(json!({"row": "Verze"})),
+            "There's no row \"Verze\". Add it first, in the same edit: {\"add\":\"row\",\"name\":\"Verze\"}. Or use one there is: Row 1. ".into(),
+        ),
+        (clip(json!({"row": "pads"})), "Pads is a track, and \"row\" takes a row of the grid. ".into()),
+        (clip(json!({"row": "energy"})), "Energy is a macro, and \"row\"".into()),
+        (
+            clip(json!({})),
+            format!("Bass already has a clip in Row 1: Bass/Idea ({idea}). Use another row, or \"row\": true for the first one that's free"),
+        ),
+        (clip(json!({"row": true, "signature": "7/5"})), "\"7/5\" isn't a signature. ".into()),
+        (
+            json!({"add": "clip", "to": "bass", "at": "17|1", "for": "1 bar", "signature": "7/8"}),
+            "A clip on the timeline counts in the song's signature. Leave \"signature\" out".into(),
+        ),
+        (json!({"add": "row", "name": "Pads"}), "There's already a track called Pads".into()),
+        (json!({"add": "row", "at": "1|1"}), "An \"add\" step has no \"at\". ".into()),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.starts_with(&says), "{says}\n{no}");
+    }
+}
+
 #[test]
 fn a_clip_goes_away_and_another_takes_its_place() {
     let mut desk = desk();
@@ -390,7 +581,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, and add a sample. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "section", "name": "Drop"}), format!("dawai can't add a section yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
@@ -436,7 +627,6 @@ fn a_refusal_says_what_to_do_instead() {
         json!({"notes": "bass/answer", "are": "1|1 C2 1", "also": "1|2 C2 1"}),
         json!({"notes": "bass/answer", "are": "1|1 C2 1\n1|1 C2 2"}),
         json!({"notes": "bass/answer", "are": "kick |x...|x...|"}),
-        json!({"add": "clip", "to": "bass", "row": "Row 1", "loop": "1 bar"}),
         json!({"add": "clip", "to": "bass", "at": "17|1"}),
         json!({"add": "clip", "to": "bass", "at": "17|1", "for": "1 bar", "sound": "x"}),
     ] {
@@ -508,7 +698,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
         dawai: desk,
     };
     let steps = std::slice::from_ref(step);
-    match in_song(&mut call, |song| put_together(song, steps, &[])).unwrap() {
+    match in_song(&mut call, |song| put_together(song, steps, &[], false)).unwrap() {
         Put::Whole(whole) => whole.steps,
         Put::Wants(_) => panic!("nothing here is slow"),
     }
@@ -672,7 +862,7 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
         {"notes": "bass/idea", "also": "1|2 C2 .5"},
         {"set": {"bass/idea.loop": "2 bars", "bass.level": -3}},
     ]));
-    let silent = ". It's in Row 1, so it isn't heard until clips can be launched";
+    let silent = ". It's in Row 1, so it isn't heard until it's launched";
     assert_eq!(said.matches(silent).count(), 1, "{said}");
     let first = said.lines().next().unwrap();
     assert!(
@@ -688,6 +878,43 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
     ] {
         let said = desk.does(steps);
         assert!(!said.contains("launched"), "{said}");
+    }
+}
+
+/// Nobody hears the timeline's clip while its track plays something else.
+#[test]
+fn a_change_to_what_a_launched_clip_covers_says_that_nobody_hears_it() {
+    let mut desk = desk();
+    let (bass, idea) = (desk.song.bass, desk.song.idea);
+    let edits = |desk: &mut Pretend, beat: &str| {
+        let more = format!("{beat} C2 .5");
+        desk.does(json!([{"notes": "bass/answer", "also": more}]))
+    };
+    let by = crate::test_song::who("Fern");
+    for (beat, plays, says) in [
+        (
+            "1|2",
+            stage::OnTrack::Clip {
+                clip: idea,
+                since: time::Ticks(0),
+                by: by.clone(),
+            },
+            Some("Bass plays Idea from the grid now"),
+        ),
+        (
+            "1|3",
+            stage::OnTrack::Nothing { by },
+            Some("Bass is stopped now"),
+        ),
+        ("1|4", stage::OnTrack::Timeline, None),
+    ] {
+        desk.song.made.stage.plays_on(bass, plays);
+        let said = edits(&mut desk, beat);
+        let ends = ", so this isn't heard until it's given back: cue {\"back\": \"Bass\"}";
+        match says {
+            Some(says) => assert!(said.contains(&format!("{says}{ends}")), "{said}"),
+            None => assert!(!said.contains("isn't heard"), "{said}"),
+        }
     }
 }
 
@@ -735,4 +962,76 @@ fn what_an_agent_says_it_did_goes_in_as_one_line_or_not_at_all() {
     let no = reply.unwrap_err();
     assert!(no.starts_with("`say` has 201 characters"), "{no}");
     assert_eq!(still, title);
+}
+
+/// So that whoever adds a step is told to write its page.
+#[test]
+fn every_step_there_is_has_a_page() {
+    let word = |step: &Json| WORDS.into_iter().find(|word| step.get(word).is_some());
+    let mut examples: Vec<Json> = vec![];
+    for page in crate::pages() {
+        for example in page.examples() {
+            if let crate::Example::Edit(steps) = example {
+                let steps = steps.iter().map(|step| serde_json::from_str(step).unwrap());
+                examples.extend::<Vec<Json>>(steps.collect());
+            }
+        }
+    }
+    let kinds = [
+        "track",
+        "clip",
+        "node",
+        "macro",
+        "sample",
+        "player",
+        "row",
+        "section",
+        "tempo",
+        "signature",
+    ];
+    let others = WORDS.into_iter().filter(|word| *word != "add");
+    let steps = others
+        .map(|word| (word, None))
+        .chain(kinds.map(|kind| ("add", Some(kind))));
+    for (does, kind) in steps {
+        let step = json!({does: kind.unwrap_or("bass")});
+        let said = desk().call(crate::edit, json!({"steps": [step]}));
+        let not_yet = match kind {
+            Some(kind) => format!("dawai can't add {} yet", with_article(kind)),
+            None => format!("dawai can't {does} yet"),
+        };
+        if said.is_err_and(|no| no.contains(&not_yet)) {
+            continue;
+        }
+        let has_it = examples.iter().any(|example| {
+            let same_kind = kind.is_none_or(|kind| example["add"] == kind);
+            word(example) == Some(does) && same_kind
+        });
+        assert!(has_it, "no page has an example with {step}");
+    }
+}
+
+/// An agent wrote `shape` on a tone, whose wave is what has one.
+#[test]
+fn a_setting_that_isnt_there_says_which_was_meant() {
+    assert_eq!(stage::meant("tone", "shape"), ["wave"]);
+    assert!(stage::meant("tone", "zzz").is_empty());
+    let step = json!({"add": "node", "is": "filter", "name": "Edge", "to": "bass", "set": {"cutof": "1 kHz"}});
+    let said = desk()
+        .call(crate::edit, json!({"steps": [step]}))
+        .unwrap_err();
+    let meant = "has no \"cutof\". Perhaps you mean cutoff or resonance. It has ";
+    assert!(said.contains(meant), "{said}");
+}
+
+#[test]
+fn the_same_note_twice_says_what_to_do_instead() {
+    let step = json!({"notes": "bass/Answer", "are": "1|1 C4 2\n1|1 C4 1"});
+    let said = desk()
+        .call(crate::edit, json!({"steps": [step]}))
+        .unwrap_err();
+    assert!(
+        said.contains("and a clip can only have one. Write it once, with the longer length."),
+        "{said}"
+    );
 }
