@@ -104,9 +104,8 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
                 let tool = || tools.iter().find(|tool| tool.id == item.id);
                 let text = match (item.is, item.record) {
                     (_, Some(id)) => Some(as_look_says(song, id)),
-                    (Is::Node(_), _) => {
-                        node().map(|node| in_full(song, node, &holds) + &also_found(asked, &found.also))
-                    }
+                    (Is::Node(_), _) => node()
+                        .map(|node| in_full(song, node, &holds) + &also_found(asked, &found.also)),
                     (Is::NoteTool, _) => tool().map(tool_in_full),
                     (Is::Help, _) => Some(page_in_full(item)),
                     (Is::Sample, None) => None,

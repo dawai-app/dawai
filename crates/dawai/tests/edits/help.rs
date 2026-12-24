@@ -1,6 +1,37 @@
 //! Every example in the pages of help, tried as an agent would.
 use super::*;
+use dawai::memory::Memory;
+use dawai::recordings::{Reader, find_in};
+use song::saving;
+use std::fs;
+use std::path::PathBuf;
 use tools::{Example, Page};
+
+/// A song in a folder of its own, for the pages that record: nothing is recorded in a song that isn't saved anywhere.
+/// The folder is removed at the end.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn desk(page: &str) -> (Folder, Desk) {
+        let name = format!("help-{}-{}", std::process::id(), page.replace(' ', "-"));
+        let folder = Folder(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
+        let _ = fs::remove_dir_all(&folder.0);
+        fs::create_dir_all(&folder.0).unwrap();
+        let opened = saving::make(&folder.0.join("Song.dawai"), translator::nodes()).unwrap();
+        let memory = Memory::new(1 << 30);
+        let reader = Reader::start(memory, find_in(opened.samples.clone())).unwrap();
+        let song = OpenSong::opened(opened, Moves::Steps).read_by(reader);
+        let mut desk = Desk { song };
+        desk.call("Juniper", look, json!({})).unwrap();
+        (folder, desk)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 /// What every page's examples start from.
 fn song() -> Json {
@@ -68,7 +99,13 @@ fn every_example_works(has_calls: bool) {
     let mut wrong = vec![];
     let mut tried = 0;
     for page in chosen {
-        let mut desk = Desk::new();
+        let (_folder, mut desk) = match page.text.contains("\"render\"") {
+            true => {
+                let (folder, desk) = Folder::desk(&page.name);
+                (Some(folder), desk)
+            }
+            false => (None, Desk::new()),
+        };
         desk.does(song());
         for example in page.examples() {
             tried += 1;
