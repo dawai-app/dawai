@@ -1,13 +1,15 @@
 // Every setting a line can move, with its lines: `Track.automation` and `Song.shared`. A list, a setting and a line are the
 // very same objects as before while nothing in them changed.
-import { SHARED, type Automates, type Node, type Point, type Track } from "../views/model.ts";
+import { SHARED, type Automates, type Fill, type Node, type Point, type Track } from "../views/model.ts";
 import type { Held, Of } from "./held.ts";
 import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import { fillsOf, type At } from "./fills.ts";
 import { asNumber, place, written } from "./units.ts";
 
 /** A setting's name in a list: "Filter: Cutoff", or only "Level" for a track's own. `box`: what its box is called. */
 export const settingName = (own: boolean | undefined, box: string, setting: string) => (own ? setting : `${box}: ${setting}`);
 
+const FOR_GOOD = 1e6; // beats: where a fill that's never let go is said to end
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 const same = <T>(a: readonly T[] | undefined, b: readonly T[]) => !!a && a.length === b.length && b.every((x, i) => x === a[i]);
 const sameLines = (a?: ReadonlyMap<string, unknown>, b?: ReadonlyMap<string, unknown>) => a === b || (!!a && !!b && a.size === b.size && [...b].every(([k, v]) => a.get(k) === v));
@@ -33,6 +35,8 @@ export class Curves {
   readonly #lines = new Map<Ref, { info: SettingInfo; points: readonly Point[] }>();
   /** By `Automates.id`: whose setting that is, and what it's called. One that has gone stays, and names a node that isn't there. */
   readonly #at = new Map<string, { node: Ref; setting: SettingInfo; name: string }>();
+  readonly #stutters = new Map<string, { node: Ref; name: string }>();
+  readonly #fills = new Map<string, Fill[]>();
   #names: readonly string[] = [];
   #waiting: ReadonlySet<Ref> = new Set();
 
@@ -52,6 +56,8 @@ export class Curves {
   }
 
   at(id: string) { return this.#at.get(id); }
+  /** The Stutter that a track's fills are of: the last in its sound. */
+  stutter(track: string) { return this.#stutters.get(track); }
 
   /** A hand on a setting: its lane, and where the hand has it. */
   hand({ set, field, now }: Moved) {
@@ -79,10 +85,12 @@ export class Curves {
     const own = ["level", "mute"].flatMap((is) => boxes.filter((n) => n.own && n.is === is));
     const sends = boxes.filter((n) => n.is === "feed"), rest = boxes.filter((n) => !n.own && n.is !== "feed" && n.is !== "macro");
     const name = apart(), out: Automates[] = [];
+    this.#stutters.delete(t.id);
     for (const n of own) out.push(...this.#of(n, "Track", (s) => name(s)));
     for (const n of rest) {
       const box = name(called.get(n.id) ?? this.#nameOf(n));
       out.push(...this.#of(n, box, (s) => name(settingName(false, box, s))));
+      if (n.is === "stutter") this.#stutters.set(t.id, { node: n.id, name: box });
     }
     for (const n of sends) {
       const to = held.naming(n.id, "cable").find((w) => w.from === n.id), target = to && held.is(to.to, "track");
@@ -90,6 +98,22 @@ export class Curves {
       out.push(...this.#of(n, "Sends", (s) => name(settingName(false, box, s))));
     }
     return this.#kept(was, out);
+  }
+
+  /** A track's fills, after `track`. The very same list as before while they're the same. */
+  fills(track: string) {
+    const at = this.#stutters.get(track), n = at && this.#held.is(at.node, "node"), was = this.#fills.get(track);
+    const info = (id: string) => n && this.#nodes.get(n.is)?.settings.find((s) => s.id === id);
+    const points = <T,>(setting: string, read: (value: unknown) => T): At<T>[] => {
+      // Fills belong to the song, never to a clip.
+      const curve = n && this.#held.naming(n.id, "curve").find((c) => c.node === n.id && c.setting === setting && !c.in);
+      return curve ? this.#held.naming(curve.id, "point").sort(byTime).map((p) => ({ at: p.at, value: read(p.value) })) : [];
+    };
+    const slice = info("slice");
+    const now = n && slice ? fillsOf(points("hold", (v) => v === true), points("slice", Number), { hold: n.set?.hold === true, slice: Number(n.set?.slice ?? slice.start) }, FOR_GOOD, (x) => written(slice, x, this.#names)) : [];
+    if (was && JSON.stringify(was) === JSON.stringify(now)) return was;
+    this.#fills.set(track, now);
+    return now;
   }
 
   /** The macros, then Master. */

@@ -1,7 +1,7 @@
 // The corners of a line of automation, as the lanes draw it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { corners, inLoop, partner, places, repeated, room, said, under, valueAt, yOf } from "../views/automation.ts";
+import { corners, inLoop, partner, places, repeated, room, said, onto, stroked, under, valueAt, yOf } from "../views/automation.ts";
 import type { Point } from "../views/model.ts";
 
 const point = (at: number, value: number, then: "line" | "hold" = "line"): Point => ({ id: `p${at} ${value}`, at, value, then, text: `${value}` });
@@ -47,4 +47,15 @@ test("sideways a point stops at the neighbours that stay, at the start and at th
   assert.deepEqual(room(line, new Set([line[1]!.id])), [-3, 2], "one by itself can land on a neighbour");
   assert.deepEqual(room(line, new Set([line[0]!.id, line[1]!.id])), [-1, 2 - 1 / 960], "several stop a tick short");
   assert.deepEqual(room(line, new Set([line[2]!.id]), 8), [-2, 2 - 1 / 960]);
+});
+
+test("a stroke has one value at each moment, and going back over it takes the new one", () => {
+  let line = stroked(new Map(), undefined, { at: 1, value: 0.1 });
+  for (const [from, at, value] of [[1, 2, 0.2], [2, 3, 0.3], [3, 4, 0.4], [4, 2.5, 0.9]] as const) line = stroked(line, from, { at, value });
+  assert.deepEqual([...line].sort(([a], [b]) => a - b), [[1, 0.1], [2, 0.2], [2.5, 0.9], [4, 0.4]]);
+});
+
+test("a point put where another is, at another height, lands on it", () => {
+  const all = [{ id: "a", at: 4, value: 0.2, text: "", then: "line" as const }, { id: "b", at: 8, value: 0.6, text: "", then: "line" as const }];
+  assert.deepEqual([onto(all, 8, 0.2, "a"), onto(all, 8, 0.6, "a"), onto(all, 6, 0.2, "a"), onto(all, 4, 0.9, "a")], [true, false, false, false]);
 });

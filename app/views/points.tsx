@@ -1,31 +1,35 @@
-// Pressing and dragging the points of a line of automation: selecting, adding, moving and removing them.
+// Pressing and dragging the points of a line of automation: selecting, adding, moving and removing them, drawing with Option,
+// and the keys.
 //
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer, as in the note editor.
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
 import { ActionsAt, keyName, type MenuItem } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import { PAD, inLoop, partner, room, under, type Repeats } from "./automation.ts";
+import { PAD, inLoop, onto, partner, room, stroked, under, type Repeats } from "./automation.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { clipBars } from "./kept.ts";
-import type { Automates, Clip, LineOf, Point, Song } from "./model.ts";
+import type { Automates, Clip, LineOf, Point, Song, Stroke } from "./model.ts";
 import type { TabPart } from "./slot.ts";
-import { near, snapTo } from "./snap.ts";
+import { near, nextLine, snapTo } from "./snap.ts";
 import { Zooming, type Stretch } from "./timeline.ts";
 
 const STILL = 6; // pixels. Moved less than this to the side, a point keeps its time
 const TICK = 1 / TICKS_PER_QUARTER;
 const NEW = "?new";
+const NUDGE = 0.05; // of the knob's way: what Option+Up and Down move by
 
 /** What's shown in place of the song's points until dawai has answered. */
-export interface Draft { moved: ReadonlyMap<string, { at: number; value: number }>; added?: Point }
+export interface Draft { moved: ReadonlyMap<string, { at: number; value: number }>; added?: Point; stroke?: Stroke }
 
 export function drafted(points: readonly Point[], draft: Draft | undefined): readonly Point[] {
   if (!draft) return points;
   const all = points.map((p) => (draft.moved.has(p.id) ? { ...p, ...draft.moved.get(p.id)! } : p));
   if (draft.added) all.push(draft.added);
-  return all.sort((a, b) => a.at - b.at);
+  const { stroke } = draft;
+  const drawn = stroke?.points.map((p, i): Point => ({ id: `${NEW}${i}`, text: "", then: "line", ...p })) ?? [];
+  return [...(stroke ? all.filter((p) => p.at < stroke.from || p.at > stroke.until) : all), ...drawn].sort((a, b) => a.at - b.at);
 }
 
 /** The bars the Grid goes by for a clip below Clips and Sound: its own, from its start. */
@@ -54,13 +58,19 @@ export function usePoints(given: Given) {
     return new Set([...all].filter((id) => there.has(id)));
   };
   const pick = (ids: Iterable<string>) => latest.current.part.kept.set(`picked ${key}`, new Set(ids));
+  /** Changes are asked one after another, so each is about what the one before left. */
+  const changes = useRef<Promise<unknown>>(Promise.resolve()), asking = useRef(0);
   /** Asks for something. It's an edit, so the view stops following the playhead. The draft stays until the answer. */
   const land = async (shown: Draft | undefined, what: () => unknown) => {
     const { line, part, onEdit } = latest.current, { kept } = part;
     onEdit();
     if (line instanceof Zooming) line.following = false;
     kept.set(`draft ${key}`, shown);
-    try { await what(); } finally { if (kept.get(`draft ${key}`, undefined) === shown) kept.set(`draft ${key}`, undefined); }
+    asking.current++;
+    try { await (changes.current = changes.current.then(what)); } finally {
+      asking.current--;
+      if (kept.get(`draft ${key}`, undefined) === shown) kept.set(`draft ${key}`, undefined);
+    }
   };
 
   /** Where the pointer is, in the lane and along what's drawn. */
@@ -82,8 +92,7 @@ export function usePoints(given: Given) {
     const { part, clip } = latest.current;
     return snapTo(part.openTrack || !clip ? part.song : ownBars(part.song, clip.of), beat, free ? 0 : stepOf(part.grid, per));
   };
-  /** The one that's put at `at` lands on another, at another height. */
-  const jumps = (at: number, value: number | undefined, not: string) => points().some((p) => p.id !== not && Math.abs(p.at - at) < TICK / 2 && (value === undefined || Math.abs(p.value - value) > 1e-6));
+  const jumps = (at: number, value: number | undefined, not: string) => onto(points(), at, value, not);
 
   /** Follows the pointer for one drag, which `move` turns into the draft. */
   function follows(e: Press<HTMLElement>, move: (m: PointerEvent) => Draft, over: (how: "done" | "dropped" | "click", shown: Draft | undefined) => void) {
@@ -120,9 +129,34 @@ export function usePoints(given: Given) {
     });
   }
 
+  /** Freehand: the line follows the pointer, off the Grid. In a clip it stays in the repeat it started in. */
+  function draw(e: Press<HTMLElement>) {
+    const { clip } = latest.current, start = where(e);
+    if (clip && (start.beat < clip.from || start.beat >= clip.until)) return;
+    const origin = clip ? start.beat - inLoop(start.beat, clip) : 0;
+    let drawn = new Map<number, number>(), was: number | undefined;
+    const to = (m: { clientX: number; clientY: number }): Draft => {
+      // Not past the clip's ends, where its loop's other beats are not what's under the pointer.
+      const w = where(m), at = near(Math.max(0, clip ? Math.max(clip.from - origin, Math.min(w.beat - origin, clip.every, clip.until - origin)) : w.beat));
+      drawn = stroked(drawn, was, { at, value: heightAt(w.y, w.h) });
+      was = at;
+      const points = [...drawn].map(([at, value]) => ({ at, value })).sort((a, b) => a.at - b.at);
+      return { moved: new Map(), stroke: { from: points[0]!.at, until: points.at(-1)!.at, points } };
+    };
+    to(e);
+    follows(e, to, (how, shown) => {
+      const stroke = shown?.stroke;
+      if (how !== "done" || !stroke) return;
+      // One that only went up or down has no length, so it draws nothing.
+      if (stroke.until > stroke.from) void land(shown, () => latest.current.part.act.drawLine(of, stroke));
+      else latest.current.part.kept.set(`draft ${key}`, undefined);
+    });
+  }
+
   function press(e: Press<HTMLElement>) {
     if (e.button || e.ctrlKey || stop.current) return; // with Control it's a right-click on a Mac
     e.currentTarget.focus({ preventScroll: true });
+    if (e.altKey) { presses.current = [presses.current[1], undefined]; pick([]); return draw(e); }
     const hit = hitAt(e), was = picked();
     presses.current = [presses.current[1], hit?.id];
     if (!hit) {
@@ -183,9 +217,66 @@ export function usePoints(given: Given) {
     if (!picked().has(hit.id)) pick([hit.id]);
     open({ x: e.clientX, y: e.clientY });
   }
+  /** As they're seen. Keys go on from these, also before dawai has answered. */
+  const seen = () => drafted(points(), draft());
+  const reveal = (at: number) => { const { line, clip } = latest.current; if (line instanceof Zooming) line.reveal(at + (clip ? clip.from - clip.into : 0)); };
+  /** To the point before or after. With nothing selected, the one nearest the playhead. */
+  function go(way: 1 | -1, more: boolean) {
+    const { part, line, clip } = latest.current, all = seen().filter((p) => !clip || p.at < clip.every); // past the loop's end none is drawn
+    const was = picked(), chosen = all.filter((p) => was.has(p.id));
+    if (!all.length) return;
+    let to: Point | undefined;
+    if (chosen.length) to = all[all.indexOf(chosen.at(way)!) + way] ?? chosen.at(way)!;
+    else {
+      const [first, last] = line.view, now = (clip ? part.inClip : part.inSong)!.at(), here = now >= first && now < last ? now : first, at = clip ? inLoop(here, clip) : here;
+      to = all.reduce((best, p) => (Math.abs(p.at - at) < Math.abs(best.at - at) ? p : best));
+    }
+    pick(more ? [...was, to.id] : [to.id]);
+    reveal(to.at);
+  }
+  /** Moves what's selected: sideways a step of the Grid, up and down a small step of the knob. */
+  function nudge(along: number, up: number) {
+    const all = seen(), was = picked(), chosen = all.filter((p) => was.has(p.id)), { part, line, clip, a } = latest.current;
+    if (!chosen.length) return;
+    // What goes sideways takes the other end of its jump along.
+    const moving = new Set(chosen.flatMap((p) => (along ? [p.id, partner(all, p.id)?.id ?? p.id] : [p.id])));
+    let by = 0;
+    if (along) {
+      const first = chosen[0]!, origin = clip ? clip.from - clip.into : 0, timed = part.openTrack || !clip ? part.song : ownBars(part.song, clip.of);
+      // Pixels to a beat, as `where` has it: below Clips the lane is its own width.
+      const [from, to] = line.view, per = part.openTrack ? line.beat : latest.current.box.current!.clientWidth / (to - from);
+      const [down, most] = room(all, moving, clip?.every), step = stepOf(part.grid, per);
+      by = Math.max(down, Math.min(most, near(nextLine(timed, origin + first.at, step, along as 1 | -1) - origin - first.at)));
+    }
+    /** A small step, or for what has fewer values, as far as the next. */
+    const higher = (value: number) => {
+      for (let h = value + up * NUDGE; ; h += up * NUDGE) {
+        const to = rounded(Math.max(0, Math.min(1, h)));
+        if (to !== value || h <= 0 || h >= 1 || !a.steps) return to;
+      }
+    };
+    const moves = all.flatMap((p) => {
+      if (!moving.has(p.id)) return [];
+      const to = { id: p.id, at: near(p.at + by), value: up ? higher(p.value) : p.value };
+      return to.at !== p.at || to.value !== p.value ? [to] : [];
+    });
+    if (!moves.length) return;
+    reveal(moves[0]!.at);
+    // One that's moved by itself onto another makes a jump with it, as a dragged one does.
+    const [one] = moves, jump = moves.length === 1 && !partner(all, one!.id) && jumps(one!.at, one!.value, one!.id);
+    const shown: Draft = { moved: new Map([...(draft()?.moved ?? []), ...moves.map((m) => [m.id, { at: m.at, value: m.value }] as const)]) };
+    void land(shown, () => latest.current.part.act.movePoints(of, moves, jump));
+  }
   function keys(e: KeyboardEvent) {
-    const name = keyName(e);
-    if (name === "⌫") { if (!stop.current && !e.repeat) remove([...picked()]); }
+    const name = keyName(e), arrow = /^([⌥⇧]?)([←→↑↓])$/.exec(name);
+    if (arrow) {
+      const along = arrow[2] === "←" ? -1 : arrow[2] === "→" ? 1 : 0, up = arrow[2] === "↑" ? 1 : arrow[2] === "↓" ? -1 : 0;
+      // A key that's held down doesn't ask again while a request has no answer.
+      if (stop.current) return;
+      if (arrow[1] === "⌥") { if (!(e.repeat && asking.current)) nudge(along, up); }
+      else if (along) go(along as 1 | -1, arrow[1] === "⇧");
+      else return;
+    } else if (name === "⌫") { if (!stop.current && !e.repeat) remove([...picked()]); }
     else if (name === "ESCAPE" && picked().size) pick([]);
     else return;
     e.preventDefault();
