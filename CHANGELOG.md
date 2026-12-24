@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Keep waits when the song can go back before the cut, and the first part of players is in. ([#972](https://github.com/dawai-app/dawai/pull/972))
 - Solo is in the stage, a new Pluck sound is in, and the knobs have clearer panels. Note tools have panels in the window. ([#963](https://github.com/dawai-app/dawai/pull/963))
 - Each section shows how loud it is, and Keep is quicker. Typed values also work on automation lanes and points. ([#961](https://github.com/dawai-app/dawai/pull/961))
 - Typed values: a setting can be given in its own unit, and the list of units is in one place. ([#945](https://github.com/dawai-app/dawai/pull/945))
