@@ -137,15 +137,21 @@ struct Walk {
     /// It's never before this one: nothing from before a new tempo is played after it.
     first: i64,
     spt: i64,
+    round: Option<(i64, i64)>,
+    /// How many samples late this time round began, because a new tempo came right where the song went back. All of its
+    /// ticks are, and the next time round isn't.
+    late: i64,
 }
 
 impl Walk {
-    fn new(spt: i64) -> Walk {
+    fn new(spt: i64, round: Option<(i64, i64)>) -> Walk {
         Walk {
             tick: 0,
             exact: 0.0,
             first: 0,
             spt,
+            round,
+            late: 0,
         }
     }
 
@@ -155,14 +161,25 @@ impl Walk {
 
     /// The sample a tick is on by this tempo, also one that's long gone.
     fn on(&self, tick: i64) -> i64 {
-        (self.exact + ((tick - self.tick) * self.spt) as f64).round() as i64
+        let exact = self.exact + ((tick - self.tick) * self.spt) as f64;
+        let within = self.round.is_none_or(|(_, to)| tick < to);
+        exact.round() as i64 + if within { self.late } else { 0 }
+    }
+
+    /// The song goes back, if it's there. Says on which sample.
+    fn goes_back(&mut self) -> Option<i64> {
+        let (from, _) = self.round.filter(|(_, to)| *to == self.tick)?;
+        let sample = self.sample();
+        self.late = sample - self.exact.round() as i64;
+        (self.tick, self.first) = (from, sample);
+        Some(sample)
     }
 
     /// Another tempo from this sample on. The song is on the same part of a tick.
     fn turns(&mut self, at: i64, spt: i64) {
         if spt != self.spt {
             self.exact = at as f64 + (self.exact - at as f64) * spt as f64 / self.spt as f64;
-            (self.first, self.spt) = (at, spt);
+            (self.first, self.spt, self.late) = (at, spt, 0);
         }
     }
 
@@ -191,7 +208,7 @@ fn model(
     };
     let mut now = first.clone();
     let mut plans = plans.iter().peekable();
-    let mut walk = Walk::new(first.spt);
+    let mut walk = Walk::new(first.spt, round);
     // What makes a tick a running one, and the first tick since the song last went back.
     let (mut off, mut pass) = (0, 0);
     // A tick further than what's compared, or a plan after the last tick would be missed. The longest has 45 samples.
@@ -241,7 +258,7 @@ fn model(
                 .filter(|v| v.over.is_none())
                 .for_each(|v| v.over = Some(s));
             (t, off, pass) = (from, off + to - from, from);
-            (walk.tick, walk.first) = (from, s);
+            walk.goes_back();
             for n in now
                 .notes
                 .iter()
@@ -277,7 +294,7 @@ fn tidy(notes: &mut Vec<Note>, play: i64) {
 
 /// The samples on which it goes back.
 fn backs(first: &Song, plans: &[Taken], (from, to): (i64, i64), all: i64) -> Vec<i64> {
-    let mut walk = Walk::new(first.spt);
+    let mut walk = Walk::new(first.spt, Some((from, to)));
     let mut plans = plans.iter().peekable();
     let mut backs = vec![];
     while walk.sample() < all {
@@ -285,10 +302,7 @@ fn backs(first: &Song, plans: &[Taken], (from, to): (i64, i64), all: i64) -> Vec
             walk.turns(plan.at, plan.song.spt);
             continue;
         }
-        if walk.tick == to {
-            backs.push(walk.sample());
-            (walk.tick, walk.first) = (from, walk.sample());
-        }
+        backs.extend(walk.goes_back());
         walk.goes_on();
     }
     backs
