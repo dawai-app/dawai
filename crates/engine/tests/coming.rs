@@ -97,3 +97,40 @@ fn is_whole_or_silent(by: By, at: i64, late: &str, mix: &str) {
 fn silent(sound: &[[f32; 2]]) -> bool {
     sound.iter().all(|x| *x == [0.0; 2])
 }
+
+/// It sounds by itself, so nothing but the plan says when it begins.
+#[test]
+fn something_new_that_sounds_by_itself_is_silent_until_the_moment() {
+    let build = |there: bool, late: &str| {
+        let mut w = Write::default();
+        let silent = w.node("in", &[]);
+        let beside = w.node(late, &[]);
+        w.track();
+        let all = w.node("in", &[]);
+        w.chain(&[silent, beside, all]);
+        if there {
+            w.track();
+            let tone = w.node("test_octave", &[]);
+            let slow = w.node(late, &[]);
+            w.chain(&[tone, slow, all]);
+        }
+        w.plan(tempo(120.0), all)
+    };
+    for late in ["in", "test_later"] {
+        let (player, _) = Player::new(Ready::new(build(true, late), RATE).unwrap(), START).unwrap();
+        for at in [16_000, 16_031, 16_045] {
+            for (played, when) in [
+                (14_000, When::At(at)),
+                (15_900, When::At(at)),
+                (at as usize + 40, When::At(at)),
+            ] {
+                let asks = [change(played, build(true, late), when)];
+                let heard = play_on(build(false, late), START, &asks, 24_000);
+                // It comes with the block that has the moment in it.
+                let first = played.max(at as usize) + player.late();
+                assert!(silent(&heard[..first - first % 32]), "{late} {at} {played}");
+                assert!(!silent(&heard[first..first + 64]), "{late} {at} {played}");
+            }
+        }
+    }
+}

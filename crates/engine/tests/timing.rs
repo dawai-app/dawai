@@ -73,7 +73,8 @@ fn what_is_too_far_to_slide_fades_over_in_20_ms() {
     let [none, late] = [None, Some("test_later")].map(|beside| play(beside, &[]));
     let heard = play(None, &[(8_000, Some("test_later"))]);
     assert!(heard[..8_000] == none[..8_000]);
-    let there = 8_000 + 960 + 32;
+    // What waited for nothing has kept nothing, so there has to be enough to fade to first: 375 samples, or 12 blocks.
+    let there = 8_000 + 384 + 960 + 32;
     assert!(heard[there..] == late[there..]);
     // Not at once: from sample to sample it goes at most as far as the fade does, and a little for the line itself.
     let steps = heard[8_000..there].windows(2);
