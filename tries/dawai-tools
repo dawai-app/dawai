@@ -3,7 +3,7 @@
 dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
 dawai-tools copy                packs the calls made since the last copy, and says how to print them
 dawai-tools part <copy> <part>  prints one part of a copy, as often as you like"""
-import base64, gzip, hashlib, http.client, json, os, shutil, subprocess, sys, time
+import base64, gzip, hashlib, http.client, json, os, shutil, socket, struct, subprocess, sys, time
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().with_name("dawai")
@@ -13,6 +13,9 @@ PART = 8000  # characters
 PLAYS = HERE / "plays"  # there if the song plays. Then each call moves it on by the same amount, so that a replay gets the same bars
 MADE = PROGRAM.with_name("made")  # what an earlier agent did, for a song that ends in "-made"
 BEGINS, STEP = 960_000, 96_000  # samples: 20 seconds, and 2
+WAITS = HERE / "waits"  # there if the person presses Play between two of their messages, for a jam. It says "pressed" once they have
+GAP = 120  # seconds without a call: the person has read the answer and written again
+PRESSES, PASSES = "the person presses Play", "time passes"  # as they are in the log
 
 
 class NoAnswer(Exception): pass
@@ -20,7 +23,7 @@ class NoAnswer(Exception): pass
 
 def start(song="test"):
     kept = ["--songs", HERE / "songs"]  # since #475. The small test songs aren't saved
-    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
+    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "fresh": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
              "small": ["--song", HERE / "songs/Small song.dawai"]}  # the same music as "test", but saved, so that dawai can record it
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
@@ -44,6 +47,8 @@ def start(song="test"):
             if song.endswith("-playing"):
                 goes_on(BEGINS, {"do": "play"})
                 PLAYS.touch()
+            if song == "fresh":
+                WAITS.touch()
             return "Ready.", 0
     raise NoAnswer("dawai didn't start. " + (HERE / "wrong").read_text()[:500])
 
@@ -76,6 +81,51 @@ def goes_on(samples, *first):
     for what in (*first, {"do": "go on", "samples": samples}):
         if not json.loads(ask(what)).get("ok"):
             raise NoAnswer("dawai's song didn't play on.")
+
+
+def person_presses_play():
+    """The way the window does it, so that dawai knows it's the person's and not an agent's. The window's secret goes nowhere else."""
+    running = json.loads((HERE / "data/running.json").read_text())
+    with socket.create_connection(("127.0.0.1", running["window_port"]), timeout=30) as line, line.makefile("rb") as says:
+        key = base64.b64encode(os.urandom(16)).decode()
+        line.sendall(f"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
+        if b" 101 " not in says.readline():
+            raise NoAnswer("dawai's window door is shut.")
+        while says.readline().strip():
+            pass
+
+        def tell(what):
+            text, mask = json.dumps(what).encode(), os.urandom(4)
+            size = bytes([0x80 | len(text)]) if len(text) < 126 else b"\xfe" + struct.pack(">H", len(text))
+            line.sendall(b"\x81" + size + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(text)))
+
+        def hear(what):
+            while True:
+                size = says.read(2)[1] & 127
+                size = struct.unpack(">H", says.read(2))[0] if size == 126 else struct.unpack(">Q", says.read(8))[0] if size == 127 else size
+                text = says.read(size)
+                if text.startswith(b"{") and (said := json.loads(text)).get("is") in (what, "refused", "no"):
+                    if said["is"] != what:
+                        raise NoAnswer("dawai refused the person's Play.")
+                    return
+        tell({"is": "hello", "version": 1, "secret": running["window_secret"]})
+        hear("hello")
+        tell({"is": "play", "ask": 1})
+        hear("answer")
+
+
+def between_messages(what):
+    """What happens while the agent waits for the person: they press Play, once, and the music goes round for a while."""
+    if what == PRESSES:
+        person_presses_play()
+        PLAYS.touch()
+    goes_on(STEP * (4 if what == PRESSES else 16))  # one round of four bars at 120 bpm, or four
+
+
+def write_down(tool, fields, code, said):
+    entry = {"tool": tool, "fields": fields, "code": code, "said": short(lasting(said))}
+    with LOG.open("a") as log:
+        print(json.dumps(entry | {"line": short(json.dumps(entry))}, ensure_ascii=False), file=log)
 
 
 def send(method, params, version=None, id=1):
@@ -117,6 +167,11 @@ def call(tool, text):
     except (ValueError, TypeError) as e:
         return f"That isn't a JSON object, so nothing was sent: {e}", 2
     try:
+        if WAITS.exists() and LOG.exists() and time.time() - LOG.stat().st_mtime >= GAP and '"tool": "edit"' in LOG.read_text():
+            what = PASSES if WAITS.read_text() else PRESSES
+            WAITS.write_text("pressed")
+            between_messages(what)
+            write_down(what, {}, 0, "")
         if PLAYS.exists():
             goes_on(STEP)
         answer = send("tools/call", {"name": tool, "arguments": fields}, connect()["protocolVersion"])
@@ -126,9 +181,7 @@ def call(tool, text):
         said, code = str(e), 2
     if tool == "cue" and code == 0 and any(word in step for step in fields.get("do", []) if type(step) is dict for word in ("play", "launch")):
         PLAYS.touch()  # the agent started the song. From now on each call moves it on, or its next edits would wait for ever
-    entry = {"tool": tool, "fields": fields, "code": code, "said": short(lasting(said))}
-    with LOG.open("a") as log:
-        print(json.dumps(entry | {"line": short(json.dumps(entry))}, ensure_ascii=False), file=log)
+    write_down(tool, fields, code, said)
     return said, code
 
 
