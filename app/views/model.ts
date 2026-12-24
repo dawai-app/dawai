@@ -184,6 +184,8 @@ export interface Act extends ClipActs, TrackActs {
   setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
   addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
   removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
+  removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;

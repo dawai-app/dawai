@@ -9,6 +9,7 @@ use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
 use time::Ticks;
 
+mod copy;
 mod files;
 mod shape;
 
@@ -577,7 +578,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, and add a sample. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, and clear bars. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "section", "name": "Drop"}), format!("dawai can't add a section yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
@@ -595,7 +596,7 @@ fn a_refusal_says_what_to_do_instead() {
             json!({"add": "clip", "to": "bass", "at": "2|1", "for": "1 bar"}),
             format!(
                 "Bass/Answer ({}) is in the way: it goes from 1|1 to 9|1. Choose another place or a shorter \"for\", \
-                 or remove that clip first. Nothing was changed.",
+                 or remove that clip first, or say \"over\": true to put it there and cut what's in the way. Nothing was changed.",
                 desk.song.answer
             ),
         ),
