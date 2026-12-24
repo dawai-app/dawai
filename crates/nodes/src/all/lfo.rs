@@ -8,8 +8,8 @@ node! {
     takes: [],
     gives: Control,
     settings: {
-        shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
-        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts.";
+        shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
+        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts. For a slower movement, draw a curve along the song. A Free LFO can go slower too, but begins again when the song starts or loops.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }
