@@ -60,7 +60,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **A click in the row** chooses the place there, a whole bar, and never jumps. On a section's name it chooses that section. Only the bar numbers below jump.
 - **Double-click, or Enter at the place:** on a section's name, or in the bar where one starts, it renames that one. On any other bar it adds one there, also inside another section, which then ends there. Cmd+R renames too. Delete removes only the name.
 - **Typing the name** is as everywhere else: Enter or a click elsewhere keeps it, and Escape doesn't. A new section starts with an empty name and isn't in the song until its name is kept. With no name, nothing is added, and a rename keeps the old name.
-- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo]. Until the core can do that from the window (#685), it goes back to where it was, and a notice says: "“Drop” already starts at bar 17, so “Verse” stays where it was." No Undo, because nothing changed.
+- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo].
 - With no sections the row says "Double-click to name a part of the song".
 
 ## Tempo, signature and key
@@ -129,9 +129,10 @@ The same one in an open track and below Clips and Sound.
 
 ## Copying between Song and Clips
 
-- **Put in the song:** at the next bar line, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **Put in the song:** at the next bar line, or right at the playhead if it's on one, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **The clip's player isn't copied,** either way round, and the notice adds "Its player, Hat variations, wasn't copied." or "Its 2 players weren't copied."
 - **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "Moss changed “Rolling” since, …". If the clip is gone: "Moss removed “Rolling”, so there's nothing to change."
-- **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it].
+- **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it]. With several selected: "Copied 3 clips to Clips.", and Show it goes to the first. While the clip shown in an open track is one from Clips playing over the song, the button is off: "This clip is in Clips already."
 - Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
 - **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
 
