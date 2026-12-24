@@ -27,9 +27,9 @@ pub enum ClipAt {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RowAt {
     In(Id),
-    /// The first where the track has no clip, or a new one with this name if there's none.
+    /// The first where the track has no clip, or a new one if there's none, as in [`RowAt::New`].
     Free(String),
-    /// A new one at the end, with this name.
+    /// A new one at the end, with this name, or the next free one if it's taken.
     New(String),
 }
 
@@ -415,7 +415,8 @@ impl SongDraft<'_> {
             }
             RowAt::New(name) => name,
         };
-        self.add_row(name)
+        let name = self.records().free_name(Id::SONG, name);
+        self.add_row(&name)
     }
 
     /// A clip again, without its players and the curves that have no place on this track.

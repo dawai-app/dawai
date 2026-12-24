@@ -1,7 +1,7 @@
 //! A small dawai with a stage and nothing that plays, on a thread of its own, and windows that connect to it.
 #![allow(dead_code)] // each test file uses some of it
 use link::{Address, Dawai, Door, Heard, Playback, Saving, Someone, Windows};
-use song::{By, Id, Kind, Song, Step, Who};
+use song::{By, Id, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
@@ -50,8 +50,8 @@ impl Dawai for Program {
     fn opened_by(&self) -> Option<&str> {
         (self.run > 0).then_some("Moss")
     }
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.stage.make_steps(make)
     }
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.playback.unheard |= self.stage.is_playing();

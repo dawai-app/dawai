@@ -530,12 +530,11 @@ impl<'a> Names<'a> {
         Err(Refusal::new(wrong, fix))
     }
 
-    /// `Clip`, or the next that's free on a track: `Clip 2`.
+    /// `Clip`, or the next that's free on a track: `Clip 2`. The same as [`Records::free_name`].
     pub fn free(&self, on: Id, name: &str) -> String {
         let is_free = |name: &String| self.called(Some(on), name).is_empty();
-        let more = (2..).map(|n| format!("{name} {n}"));
-        let mut all = std::iter::once(name.to_string()).chain(more);
-        all.find(is_free).expect("the numbers never run out")
+        let free = song::numbered(name).find(is_free);
+        free.expect("the numbers never run out")
     }
 
     /// The same for what goes by its name alone, such as a sample. A name that means something in dawai gets a number too. It
