@@ -58,7 +58,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **A click in the row** chooses the place there, a whole bar, and never jumps. On a section's name it chooses that section. Only the bar numbers below jump.
 - **Double-click, or Enter at the place:** on a section's name, or in the bar where one starts, it renames that one. On any other bar it adds one there, also inside another section, which then ends there. Cmd+R renames too. Delete removes only the name.
 - **Typing the name** is as everywhere else: Enter or a click elsewhere keeps it, and Escape doesn't. A new section starts with an empty name and isn't in the song until its name is kept. With no name, nothing is added, and a rename keeps the old name.
-- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo]. Until the core can do that from the window (#685), it goes back to where it was, and a notice says: "“Drop” already starts at bar 17, so “Verse” stays where it was." No Undo, because nothing changed.
+- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo].
 - With no sections the row says "Double-click to name a part of the song".
 
 ## Tempo, signature and key
@@ -247,7 +247,7 @@ Answered on 23 December 2026.
 
 In `app/drafts/arranging/`, with the real controls:
 
-1. **The timeline: drawn, and partly built.** Zoom, scroll, following, the empty bars and the Grid menu are the real ones, from `app/views` (#151). In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
+1. **The timeline: drawn, and partly built.** Zoom, scroll, following, the empty bars and the Grid menu are the real ones, from `app/views` (#151). In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars and paste don't yet. Sections are built, in the real window, and no longer drawn here.
 2. **The note editor: drawn.** Same page, with `?open=bass` or `?open=kick` in Song, and `?view=Clips&open=bass` below Clips. Add `&agent=waiting` or `&agent=landed`. Adding, moving, stretching, selecting, painting, velocity, the tools and the keys work. Copy, paste and a new clip from an empty place don't yet.
 3. **Automation, recording and fills: drawn.** Same page, with `?open=bass&auto=` and `usual`, `clip`, `held`, `recording`, `recorded`, `ramp`, `player`, `waiting` or `empty`. Below Clips, add `&view=Clips&tab=Automation` or `&tab=Fills`. Points, jumps, freehand, typing a value, fills and the keys work. Real recording doesn't: it's a picture. A slice that isn't one of the four rows isn't drawn.
 4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. The mock-up changes the tempo at each key you type; the real one waits for Enter. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.

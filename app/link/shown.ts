@@ -100,7 +100,7 @@ export class Shown {
 
   /** Each lasts until the next, and the last one until the song ends. */
   #sections(time: TimeMap, bars: number): Song["sections"] {
-    const all = this.#held.all("section").sort(byTime).map(({ at, name }) => ({ name, bar: time.barAt(ticks(at)) - 1 }));
+    const all = this.#held.all("section").sort(byTime).map(({ id, at, name }) => ({ id, name, at, bar: time.barAt(ticks(at)) - 1 }));
     return all.map((s, i) => ({ ...s, bars: Math.max(0, (all[i + 1]?.bar ?? bars) - s.bar) }));
   }
 
