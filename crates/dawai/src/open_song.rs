@@ -557,7 +557,8 @@ impl OpenSong {
             self.has_landed(Some(&landed));
         }
         if !self.stage.is_playing() {
-            // A cue that waited for this has stopped it right away.
+            // A cue that waited for this has stopped it right away. What an agent starts after this is silent.
+            self.is_wanted = false;
             return Ok(());
         }
         let now = self.stage.now();
