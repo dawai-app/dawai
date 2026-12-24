@@ -101,7 +101,7 @@ export interface Song {
   tempos: { id: string; at: number; bpm: number; glides: boolean }[]; // in order of time, `at` in quarter notes. The first is at 0
   signatures: { id: string; at: number; top: number; bottom: number }[]; // the same
   key?: string; // as the song keeps it, such as "Db major"
-  sections: { name: string; bar: number; bars: number }[];
+  sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
   master?: Master;
   macros: Macro[];
@@ -145,6 +145,7 @@ export interface Act extends ClipActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
+  silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
@@ -175,6 +176,10 @@ export interface Act extends ClipActs {
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
+  renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;
+  moveSection: (id: string, at: number) => void;
+  removeSection: (id: string) => void;
   findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says

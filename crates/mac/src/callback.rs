@@ -260,7 +260,7 @@ impl Callback {
         for piece in to.chunks_mut(PIECE * channels).filter(|_| song_plays) {
             let sound = &mut self.sound[..piece.len() / channels];
             let heard = &mut self.heard[..sound.len()];
-            let begun = voice.begun();
+            let (begun, since_play) = (voice.begun(), voice.since_play());
             voice.fill(self.rate, sound, heard, &mut self.spare[..]);
             song = loudest(sound.as_flattened(), song);
             for (n, sides) in heard.iter_mut().enumerate() {
@@ -271,7 +271,8 @@ impl Callback {
                 let whole = sides.map(held);
                 let level = self.level * voice.ease.next(self.device, self.eases, whole);
                 *sides = whole.map(|x| x * level);
-                self.counts.after_play(begun + n as i64, self.rate, *sides);
+                self.counts
+                    .after_play(since_play + n as i64, self.rate, *sides);
             }
             would = loudest(heard.as_flattened(), would);
             voice.keep(begun, heard, began);

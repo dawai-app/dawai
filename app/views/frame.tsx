@@ -27,7 +27,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
     <header className="topbar">
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
       {!none && <Times song={song} now={now} act={act} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
@@ -134,7 +134,7 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
 
 const AHEAD = 8; // bars
 /** A ramp that's under way. It can only be stopped where it is. */
-const running = (c: Change) => !!c.long && c.bar <= 0;
+const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 
 export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
 
@@ -149,7 +149,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     return () => watch.disconnect();
   }, []);
   // Paused, the end of the second line says that what waits needs Play. It's measured, so labels can make room.
-  const paused = !now.playing && song.coming.some((c) => !running(c)), note = useRef<HTMLSpanElement>(null);
+  const paused = !now.playing && song.coming.some((c) => !running(c) && !c.when), note = useRef<HTMLSpanElement>(null);
   const [noteWide, measureNote] = useState(0);
   useLayoutEffect(() => { measureNote(note.current ? note.current.offsetWidth + 14 : 0); });
   // Two lines of labels. A person's own get their places first, then agents' in what's left. What doesn't fit is counted at

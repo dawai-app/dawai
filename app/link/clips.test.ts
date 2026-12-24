@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { clipsOf, landing, pasting, roomAt } from "../views/picked.ts";
+import { clipsOf, landing, pasting, roomAt, trimmed } from "../views/picked.ts";
 import { nextLine, snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
@@ -87,4 +87,49 @@ test("a move says which automation it left out, though that's gone by then, and 
   said[0]!.actions![0]!.onPress();
   await settled();
   assert.deepEqual([asked().at(-1), said.length], [{ is: "undo", number: pretend.number - 1 }, 0]);
+});
+
+test("a trimmed edge: the notes stay where they are in the song, whichever way round the loop it goes", async () => {
+  const { tracks, clip } = await start(), was = clipsOf(tracks()).find((c) => c.id === clip)!; // beats 4 to 20, 6 into a loop of 8
+  const edges = (c: ReturnType<typeof trimmed>) => [c.is.from, c.is.beats, c.is.into];
+  const later = trimmed(was, "start", 9);
+  assert.deepEqual(edges(later), [9, 11, 3]);
+  assert.deepEqual(edges(trimmed(later, "start", 4)), edges(trimmed(was, "start", 4)));
+  assert.deepEqual(edges(trimmed(later, "start", 4)), [4, 16, 6]);
+  assert.deepEqual(edges(trimmed(was, "start", -5)), [0, 20, 2]); // out past the loop's beginning, and not before the song's
+  assert.deepEqual([edges(trimmed(was, "end", 0)), edges(trimmed(was, "start", 99))], [[4, 0.125, 6], [19.875, 0.125, 5.875]]);
+});
+
+test("a split says which players stay with the first part, and one outside every clip asks for nothing", async () => {
+  const { act, said, asked, clip, pretend } = await start();
+  assert.equal(await act.splitClips([clip], 4), undefined); // its start isn't inside it
+  assert.deepEqual([asked().length, said.map((m) => m.text)], [0, ["“Rolling” can only be split somewhere inside it. Put the place or the playhead there."]]);
+  const split = async (players: string[]) => {
+    said.length = 0;
+    const made = players.map((name, i) => ({ made: { id: `y${pretend.number}${i}`, kind: "player", name, on: clip, code: "", seed: 1, by: "a2" } }));
+    pretend.acts = { did: made as never, ids: { "?part0": "c9000" }, outcome: { left_out: made.map((m) => m.made.id as never) } };
+    return [await act.splitClips([clip], 8), said.map((m) => m.text)];
+  };
+  assert.deepEqual(await split([]), [["c9000"], []]);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "split_clip", as: "?part0", id: clip, at: 8 }] });
+  assert.deepEqual((await split(["Hat variations"]))[1], ["Split “Rolling”. Its player, Hat variations, stays with the first part."]);
+  assert.deepEqual((await split(["Hats", "Fills"]))[1], ["Split “Rolling”. Its 2 players stay with the first part."]);
+  assert.equal(said[0]!.actions![0]!.name, "Undo");
+});
+
+test("a paste with fewer tracks says what was left out, a lost trim says who, and a refused copy of bars says it didn't happen", async () => {
+  const { act, said, pretend, bass, lead, clip, other } = await start(), copied = act.takeClips([clip, other])!;
+  const all = pasting(copied, [bass], undefined, 40);
+  pretend.acts = { did: [], ids: { "?clip0": "c9000" } };
+  await act.pasteClips(all, copied.song, { of: 2, below: "Bass" });
+  assert.deepEqual(said.map((m) => m.text), ["Pasted 1 of 2 clips. There’s no track below “Bass” for the rest."]);
+  assert.equal(said[0]!.actions![0]!.name, "Undo");
+  said.length = 0;
+  pretend.refusal = { wrong: "There's no room", why: "not_allowed" };
+  assert.equal(await act.copyBars({ tracks: [bass, lead], from: 0, to: 16 }, 16), false);
+  said.length = 0;
+  pretend.by("a2", { remove: clip as never });
+  await settled();
+  act.lostClip(clip, "Rolling", "trimmed");
+  assert.deepEqual(said.map((m) => m.text), ["Moss removed “Rolling”, so it wasn’t trimmed."]);
 });

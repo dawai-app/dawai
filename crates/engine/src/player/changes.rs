@@ -40,7 +40,10 @@ impl Player {
 
     /// Another plan takes over somewhere in the block that comes next, or soon after it. Until then the one before is heard.
     pub(super) fn take_over(&mut self, mut swap: Box<Swap>) {
-        let at = swap.at.map_or(self.played, |at| at.max(self.played));
+        let mut at = swap.at.map_or(self.played, |at| at.max(self.played));
+        if swap.timing.begins {
+            at = at.max(self.way.may_begin());
+        }
         // If it comes late, this is where notes that have gone by since then are still played from.
         let longest = latest(self.ready.rate as f64) + self.ready.late as i64;
         let oldest = at - longest;
@@ -85,7 +88,7 @@ impl Player {
             let old = &swap.places[same.unwrap_or(0)];
             for (i, place) in places.iter_mut().enumerate() {
                 let ahead = self.played - *late as i64 + (i * BLOCK) as i64;
-                *place = self.way.block_until(ahead, self.stops).unwrap_or_else(|| {
+                *place = self.way.block_until(ahead).unwrap_or_else(|| {
                     let last = || old[old.len() - 1].standing();
                     old.get(i + 1).copied().unwrap_or_else(last)
                 });
@@ -107,7 +110,7 @@ impl Player {
                 };
                 let block = |before: i64| {
                     let ahead = self.played - late - before;
-                    self.way.block_until(ahead, self.stops)
+                    self.way.block_until(ahead)
                 };
                 newest.moves(by, scores, block, time, now.rate as f64);
             }
@@ -125,7 +128,7 @@ impl Player {
             let before = places[last];
             places.rotate_left(1);
             let ahead = self.played - *late as i64 + (last * BLOCK) as i64;
-            let next = self.way.block_until(ahead, self.stops);
+            let next = self.way.block_until(ahead);
             places[last] = next.unwrap_or_else(|| before.standing());
         }
     }

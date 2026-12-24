@@ -53,7 +53,8 @@ async function readable(page: Page) {
     // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
     const off = [...document.querySelectorAll("[inert]")];
     off.forEach((e) => e.removeAttribute("inert"));
-    const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
+    // Of one that the window's edge cuts through, axe can't always say why it can't tell.
+    const hidden = (f: { key: string; n: Fault }) => /outsideViewport|bgOverlap|bscur/.test(f.key) || (!f.key && f.n.element.getBoundingClientRect().bottom > innerHeight);
     const first = await run(), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
     // brought to the middle in turn, unless it could already be judged beside an earlier one.
