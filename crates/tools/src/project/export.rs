@@ -21,6 +21,9 @@ const MOST_EXPORTS: usize = 1_900;
 /// How often it looks how far an export is.
 const LOOKS: Duration = Duration::from_millis(20);
 
+/// How long `cancel` waits for an export to stop.
+const STOPS: Duration = Duration::from_secs(2);
+
 /// What the song's thread hands over.
 struct Ready {
     exporter: Box<dyn Exporter>,
@@ -136,7 +139,11 @@ fn ready(call: &mut Call, name: Option<String>) -> Result<Ready, Refusal> {
     }
     let from = stretch.map_or(Ticks(0), |(from, _)| from);
     let (first, last) = some.unwrap_or_else(|| (1, names.bars().bar(Ticks(clips_end - 1))));
-    let ends = bar_ends(&names, from, (first, last));
+    // A whole song with more bars than `bar_ends` counts gets no line about silent ones: it would be about some of them.
+    let ends = match last - first < MOST_BARS {
+        true => bar_ends(&names, from, (first, last)),
+        false => vec![],
+    };
     let name = name.unwrap_or_else(|| song_name(&shown_name(&records, Id::SONG)));
     let waiting = hear::waiting(call.dawai.stage()).trim().to_string();
     let exporter = call.dawai.exporter(stretch).map_err(|why| {
@@ -350,6 +357,7 @@ pub(super) fn cancel(turns: &Turns) -> Result<String, Refusal> {
     let asked = name.to_string();
     let export = turns.turn(move |call| mine(call, &asked))??;
     export.cancel();
+    let until = turns.until.min(Instant::now() + STOPS);
     loop {
         match export.how() {
             HowItIs::Waiting | HowItIs::Going { .. } => {}
@@ -358,7 +366,7 @@ pub(super) fn cancel(turns: &Turns) -> Result<String, Refusal> {
             HowItIs::Failed(_) | HowItIs::Cancelled => return Ok(cancelled(&export.name())),
         }
         turns.goes_on()?;
-        if Instant::now() >= turns.until {
+        if Instant::now() >= until {
             return Ok(format!("{} is being cancelled.", export.name()));
         }
         sleep(LOOKS);
