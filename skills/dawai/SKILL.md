@@ -97,7 +97,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 
 - **A Notes box plays the notes on its track.** What makes sound from notes goes inside it, and so does what should happen to each note by itself, such as an envelope on a filter. Effects for the whole track go after the box.
 - **Start quiet:** -18 to -12 dB for a sound that plays chords. Sources add up, and so do notes.
-- **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle. Add both first, then a `level` `after` each, with its `pan` to one side.
+- **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle, where they wobble against each other. To spread them, add both first, then a `level` `after` each, with its `pan` to one side: at 50 % most of the wobble is left, at 100 % none. For all of it, keep them in the middle and pan a quieter second pair.
 - The reply gives the order sound goes in. Read it: is that what you meant?
 - **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
 - If the wrong thing was built, `undo` it, or `swap` the part for another of the same sort: what fits is kept, and the reply says what isn't.
