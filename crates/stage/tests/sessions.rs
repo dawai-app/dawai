@@ -1566,8 +1566,10 @@ impl Session {
                 assert!(at_once || self.stage.is_playing());
                 let clips = plain(self.stage.sound());
                 self.does(&who, &acts, landed.at.running, &clips);
-                // What else goes round now, so what waits for `loop` can have another moment.
-                if !landed.afresh.is_empty() && landed.edits.is_empty() {
+                // What else goes round now, so what waits for `loop` can have another moment. A track also begins afresh when its
+                // player stops, and then the same clip still goes round.
+                let players = matches!(acts[..], [Act::StartPlayer { .. } | Act::EndPlayer { .. }]);
+                if !landed.afresh.is_empty() && landed.edits.is_empty() && !players {
                     self.moved_right(&was);
                 }
                 if who == self.people[0] {

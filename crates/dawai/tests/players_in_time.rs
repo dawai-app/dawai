@@ -162,7 +162,8 @@ fn a_stuck_try_never_holds_up_what_plays_in_full() {
     let (device, mut open) = open(song, &players);
     plays(&device, &mut open, 1.5, |_| {});
     let (tell, told) = channel();
-    for _ in 0..4 {
+    // Together they take longer than a loop is asked for ahead.
+    for _ in 0..12 {
         let tell = tell.clone();
         let never_ends = ToRun {
             to: To::Clip(vec![]),
@@ -189,7 +190,7 @@ fn a_stuck_try_never_holds_up_what_plays_in_full() {
         assert!(matches!(one.plays, LoopPlays::Given(_)), "{one:?}");
     });
     let went: Vec<_> = told.try_iter().flatten().collect();
-    assert_eq!(went.len(), 8);
+    assert_eq!(went.len(), 24);
     let all_stuck = went
         .iter()
         .all(|went| matches!(went, Err(Stopped::OutOfTime { .. })));

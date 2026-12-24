@@ -912,6 +912,5 @@ fn what_the_tracks_play_is_worked_out_once_for_ten_loops_that_begin_together() {
     let mut worked_out: Vec<_> = second.map(|(_, ask)| ask.tracks.clone()).collect();
     assert_eq!(worked_out.len(), 10);
     worked_out.dedup_by(|one, other| std::sync::Arc::ptr_eq(one, other));
-
     assert_eq!(worked_out.len(), 1);
 }
