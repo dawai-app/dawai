@@ -55,7 +55,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 ### When
 
-Without `when`, a change lands on the next bar. The moments are in [core.md](core.md#when-changes-land). **Every reply to `edit`, `cue` and `undo` starts with the change's number and when it will be heard:** `#415 lands at bar 33, in 1.97 s.` Nothing in a try has a number. `loop` means the longest clip it touches that's playing, and is refused if there's none.
+Without `when`, a change lands on the next bar. The moments are in [core.md](core.md#when-changes-land). **Every reply to `edit`, `cue` and `undo` starts with the change's number and when it will be heard:** `#415 lands at bar 33, in 1.97 s.` Nothing in a try has a number. `loop` is the next time the longest thing that's going round comes back to its start: the bars that loop, or a launched clip. With nothing going round it's `4 bars`.
 
 ## `look`
 

@@ -1,8 +1,9 @@
 //! Which moment something lands on, and working that out again.
 use crate::clock::Clock;
 use crate::stage::Item;
-use crate::{OnTrack, Place, Refused, Stage, Told, When};
+use crate::{Refused, Stage, Told, When};
 use song::{Id, Kind, Value};
+use std::cmp::Reverse;
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, Ticks, TimeMap};
 
@@ -12,7 +13,7 @@ const FOUR: NonZeroU32 = NonZeroU32::MIN.saturating_add(3);
 
 impl Stage {
     /// The moment something asked for now lands on. `None` if the song never gets there, because it's going round.
-    pub(crate) fn work_out(&self, asked: When, clips: &[Id]) -> Result<Option<Ticks>, Refused> {
+    pub(crate) fn work_out(&self, asked: When) -> Result<Option<Ticks>, Refused> {
         let now = self.now();
         let line = |line| Ok(Some(self.clock.next_line(line, now.running)));
         match asked {
@@ -20,13 +21,10 @@ impl Stage {
             When::Beat => line(Line::Beat),
             When::Bar => line(Line::Bar),
             When::FourBars => line(Line::Bars(FOUR)),
-            When::Loop => {
-                let end = self.end_of_loop(&self.clock, clips, now);
-                end.map(Some).ok_or_else(|| {
-                    let wrong = "None of the clips this touches is playing";
-                    Refused::stage(wrong, "Ask for bar instead of loop")
-                })
-            }
+            When::Loop => match self.top_of_the_round(&self.clock, now.running) {
+                Some(top) => Ok(Some(top)),
+                None => line(Line::Bars(FOUR)),
+            },
             When::AtBar(bar) => {
                 let start = BarBeat { bar, beat: 1.0 };
                 let start = self.clock.map().ticks_at_bar_beat(start);
@@ -53,9 +51,9 @@ impl Stage {
 
     /// The moment for something whose own has gone by while its recording was loading, and whether the bar it asked
     /// for has gone by too, so that it's the next bar.
-    pub(crate) fn work_out_late(&self, asked: When, clips: &[Id]) -> (Option<Ticks>, bool) {
+    pub(crate) fn work_out_late(&self, asked: When) -> (Option<Ticks>, bool) {
         let next_bar = || Some(self.clock.next_line(Line::Bar, self.now().running));
-        match self.work_out(asked, clips) {
+        match self.work_out(asked) {
             Ok(moment) => (moment, false),
             Err(_) => (next_bar(), true),
         }
@@ -67,41 +65,33 @@ impl Stage {
         start.is_some_and(|start| self.now().song > start)
     }
 
-    /// Where the longest of these clips that's playing next comes to the end of its loop.
-    fn end_of_loop(&self, clock: &Clock, clips: &[Id], now: Place) -> Option<Ticks> {
-        let ends = clips.iter().filter_map(|clip| {
-            let record = self.sound().get(*clip)?;
+    /// When the longest thing that's going round next comes back to its start. It's the same for whatever asks, so that what
+    /// comes in by it is in step with the rest. `None` if nothing goes round.
+    ///
+    /// If two are equally long it's the looping bars, then the clip that was launched first, then the one with the lower id.
+    fn top_of_the_round(&self, clock: &Clock, running: Ticks) -> Option<Ticks> {
+        let clips = self.on_tracks.launched(self.sound());
+        let clips = clips.filter_map(|(clip, since)| {
+            let record = self.sound().get(clip)?;
             let time = |field| record.get(field).and_then(Value::time).map(|t| t.0);
             let (long, into) = (time("loop")?, time("from").unwrap_or(0));
-            // How much is left of a loop, once this much of the clip has been played.
-            let left = |played: i64| match (into + played).rem_euclid(long) {
+            // A pause can take the clock back to before it was launched.
+            let played = (running.0 - since.0).max(0);
+            // One that was launched right here has to come back first.
+            let left = match (into + played).rem_euclid(long) {
                 0 if played > 0 => 0,
                 done => long - done,
             };
-            match self.on_tracks.of(record.owner()?) {
-                OnTrack::Clip {
-                    clip: launched,
-                    since,
-                    ..
-                } if launched == clip => {
-                    let played = now.running.0 - since.0;
-                    return (played >= 0).then(|| (long, Ticks(now.running.0 + left(played))));
-                }
-                // The timeline runs on silently underneath.
-                OnTrack::Clip { .. } | OnTrack::Nothing { .. } => return None,
-                OnTrack::Timeline => {}
-            }
-            let played = now.song.0 - time("at")?;
-            let rest = time("for")? - played;
-            if played < 0 || rest <= 0 {
-                return None;
-            }
-            // Going round starts it again, so that's an end too.
-            let end = Ticks(now.running.0 + left(played).min(rest));
-            let round = clock.next_round(now.running);
-            Some((long, round.map_or(end, |round| round.min(end))))
+            Some((long, since, clip, Ticks(since.0 + played + left)))
         });
-        ends.max_by_key(|(long, _)| *long).map(|(_, end)| end)
+        let clip = clips.min_by_key(|(long, since, clip, _)| (Reverse(*long), *since, *clip));
+        // Only what goes round now, not bars that the song still has to go to. Their start counts if the song is right on it.
+        let bars = clock.course().goes_round();
+        let bars = bars.filter(|(from, to)| clip.is_none_or(|(long, ..)| to.0 - from.0 >= long));
+        match bars {
+            Some((from, _)) => comes_round(clock, from, running),
+            None => clip.map(|(.., top)| top),
+        }
     }
 
     /// Gives everything that's waiting its moment again, after the song's course has changed at this running tick.
@@ -155,8 +145,8 @@ impl Stage {
             When::Beat => clock.next_line(Line::Beat, running),
             When::Bar | When::FourBars => after(bars_to_go()),
             When::Loop => {
-                let end = self.end_of_loop(clock, &item.clips, clock.place(running));
-                end.unwrap_or_else(|| after(bars_to_go()))
+                let top = self.top_of_the_round(clock, running);
+                top.unwrap_or_else(|| after(bars_to_go()))
             }
             When::AtBar(_) => {
                 let Some(start) = start_of(clock.map(), asked) else {
@@ -195,7 +185,7 @@ fn comes_round(clock: &Clock, start: Ticks, running: Ticks) -> Option<Ticks> {
 }
 
 /// Whether every moment is worked out again when a change of this lands. A new signature moves the bars, and with a new
-/// tempo the end of a loop is looked up in the clip as it sounds then.
+/// tempo the length of a launched clip's loop is looked up as it sounds then.
 pub(crate) fn moves_moments(id: Id) -> bool {
     matches!(id.kind(), Kind::Tempo | Kind::Signature)
 }

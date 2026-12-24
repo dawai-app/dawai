@@ -20,6 +20,12 @@ A clip in the grid is launched by its name, or a whole row at once. This starts 
 cue {"me": "your name", "do": [{"launch": "Loops"}]}
 cue {"me": "your name", "do": [{"stop": "bass"}], "when": "4 bars"}
 
+To bring a part in at the top of the round, so that it stays in step with the others, use `loop`:
+
+cue {"me": "your name", "do": [{"launch": "bass/Idea"}], "when": "loop"}
+
+That's when the longest thing that goes round starts again: a launched clip, or the bars that loop. If nothing goes round, it's the same as `4 bars`. For a small change to a one-bar clip, `bar` is quicker.
+
 What's launched goes on until something else is launched on its track. This lets every track play the song again:
 
 cue {"me": "your name", "do": [{"back": true}]}
