@@ -174,7 +174,8 @@ fn each_slice(
         let wrong = format!("\"{text}\" can't be \"from\" in {}", small(of));
         Refusal::new(wrong, fix)
     })?;
-    let first = first.number().unwrap_or(0.0).round() as i64;
+    // A note is kept as a whole number.
+    let first = first.whole().unwrap_or_default();
     let top = match highest.holds {
         Hold::Number { high, .. } => high as i64,
         _ => 127,
