@@ -1,6 +1,6 @@
 //! Where the loops of a clip begin, by what its track plays and where the song goes.
 use crate::{OnTrack, Stage};
-use song::{Id, Value};
+use song::{Id, Records, Value};
 use time::Ticks;
 
 /// One time round of a clip while it plays. When the song goes back or elsewhere it's another, also in the same place.
@@ -47,12 +47,36 @@ impl Plays {
     }
 }
 
+/// Whether the loop of this clip is too short for a player, in this copy of the song.
+pub fn is_too_short(song: &Records, clip: Id) -> bool {
+    let long = song.value(clip, "loop").and_then(|long| long.time());
+    long.is_some_and(|long| long.0 < SHORTEST)
+}
+
 impl Stage {
     /// Nothing if its track plays something else, or if its loop is too short for a player.
     fn plays_clip(&self, clip: Id) -> Option<Plays> {
+        self.plays_at_any_length(clip)
+            .filter(|plays| plays.long >= SHORTEST)
+    }
+
+    /// Whether what's written plays on this clip now only because its loop is too short for a player.
+    pub(super) fn is_too_short_now(&self, clip: Id) -> bool {
+        let Some(plays) = self.plays_at_any_length(clip) else {
+            return false;
+        };
+        let now = self.now();
+        let at = match plays.is_launched {
+            true => now.running.0,
+            false => now.song.0,
+        };
+        plays.long < SHORTEST && plays.is_on(at)
+    }
+
+    fn plays_at_any_length(&self, clip: Id) -> Option<Plays> {
         let record = self.sound().get(clip)?;
         let time = |field| record.get(field).and_then(Value::time).map(|at| at.0);
-        let long = time("loop").filter(|long| *long >= SHORTEST)?;
+        let long = time("loop").filter(|long| *long > 0)?;
         let into = time("from").unwrap_or(0).rem_euclid(long);
         let (is_launched, from, to) = match self.on_tracks.of(record.owner()?) {
             OnTrack::Timeline => (false, time("at")?, time("at")? + time("for")?),

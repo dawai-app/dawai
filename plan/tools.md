@@ -66,7 +66,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a ramp ends or a player fails. The reply says which, or that nobody changed anything |
 
-The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends when someone else changes something or a ramp of the agent's own ends. `players`, `log` and `try` come with what they're about, and are refused until then.
+The first version has `at`, with `waiting` in it, `players`, `bars` and `wait`, which ends when someone else changes something, or when a ramp or player of the agent's own ends. `log` and `try` come with what they're about, and are refused until then.
 
 **Without `at` it gives an outline,** in this order:
 
@@ -248,13 +248,13 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `automation_on: "bass/filter.cutoff"`, `automation_on: "bass"`, `automation_on: true` | Turns automation back on for a setting, a track's settings, or all that a hand, a ramp or a player had moved. Ramps on them end, and running players leave them alone until they're started again |
 | `back: "energy"` | A moved setting that has no automation goes back to its value in the song. If it has some, the refusal says to use `automation_on`, and the other way round |
 | `ramp: "energy", to: "90 %", over: "16 bars"` | From where it is now. Any setting that can be moved |
-| `start`, `stop` with a player's name | |
+| `start`, `stop` with a player's name | A start waits for Play, and for what the first loop gives. A stop is heard at once. It doesn't take back a start that lands later: the reply names it, and says how to take it back |
 | `solo: "bass"`, `unsolo: "bass"`, `unsolo: true` | |
 | `cancel: 415` | One edit or cue of the agent's own that's still waiting. The rest of its group stays |
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed gets one more try, from nothing. With a track, everything on it that failed |
 
-**So far it takes `play`, `stop` for the song, a track or a ramp, `loop`, `launch`, `back`, `automation_on`, `ramp`, `cancel` and `restart`.** Anything else is refused as not there yet.
+**So far it takes `play`, `stop` for the song, a track, a ramp or a player, `start`, `loop`, `launch`, `back`, `automation_on`, `ramp`, `cancel` and `restart`.** Anything else is refused as not there yet.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
 - **The reply to a `loop` says whether the song jumps,** by where it is when it lands. It also says if other bars go round until then, and whose waiting loop it took the place of. A jump to a place outside says that the bars stop looping with it. If someone else's loop takes the place of an agent's, that agent is told in its next reply. `look` has a line on the loop right after where the song is.
@@ -361,7 +361,7 @@ To play a track with nothing written, give it an empty clip.
 - **Odd notes don't stop a player.** What can be played is played: pitch and velocity are rounded, velocity above 127 is 127, velocity between 0 and 1 is 1, and a note from before the loop plays the part that's inside it. What can't be heard is left out: velocity or length of 0 or below, a pitch outside 0 to 127, and a start at the loop's end or later. The reply says how many were changed or left out, and why, except for velocity that's only rounded. A part that's missing or isn't a number is an error.
 - **`set` is** `{"bass/filter.cutoff": "400 Hz"}`, or points: `[{at: 0, value: "400 Hz", then: "line"}]`. What a setting is set to by a player comes after a hand and a ramp, and before any curve. **Once a player has moved a setting, its automation is off,** and the value stays where it was when the player leaves it out, is late or stops. `automation_on` returns it, and so does launching a clip that has automation for it.
 - **`tracks` has the notes in every track's clip** for the whole of this loop, or its first 256 beats if it's longer, by name, before any player changes them. Capitals don't matter, in `tracks` or in what's returned. A name that isn't a track is an error that lists them. So is using a name that two tracks have. Going through all the tracks leaves those out, and they play as if the player weren't there.
-- **It's tried for two loops when it's added or changed.** The reply says how many notes each track got, if both came out the same, and if a track that has notes got none.
+- **It's tried for two loops when it's added or changed.** The reply shows each loop's notes on a clip, and how many each track got on the song. It says if both came out the same, and if a track that has notes got none. It also says that the player still has to be started, and how.
 - To change it: `{"set": {"restless.code": "..."}}`. The new code takes over at the next loop, and `n` goes on.
 - It can't reach files, the network or the clock, so there's no `Date`. A loop can use 50 ms of processor time and 16 MB of memory, on top of what it's given. It can give back 5,000 notes, all tracks together, and 1 MB. **When it's started, its first run decides:** if that fails, or runs out of time or memory, it isn't started. **Once it runs, a loop that isn't ready in time, or runs out of its 50 ms, is late:** the written notes play for that loop, and three in a row stops it ([which ones count](core.md#performing)). An error in its code, running out of memory or too many notes stops it at once. Then the next player's notes or the written ones play again.
 

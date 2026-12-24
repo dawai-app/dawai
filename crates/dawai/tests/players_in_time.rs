@@ -3,10 +3,11 @@
 use common::Pretend;
 use dawai::{Moves, OpenSong, test_song};
 use mac::{Out, Speakers};
-use players::Helper;
+use players::{Ask as ToRun, Helper, Stopped, To};
 use song::{By, Id, Kind, Song, Step, Value, Who};
-use stage::{Act, Ask, Ended, PlayerIs, When};
+use stage::{Act, Ask, Ended, LoopPlays, PlayerIs, When};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -86,8 +87,8 @@ fn open(song: Song, players: &[Id]) -> (Pretend, OpenSong) {
     (device, open)
 }
 
-/// Plays for so long by the real clock.
-fn plays(device: &Pretend, open: &mut OpenSong, seconds: f64) {
+/// Plays for so long by the real clock, and looks a hundred times a second.
+fn plays(device: &Pretend, open: &mut OpenSong, seconds: f64, mut looks: impl FnMut(&OpenSong)) {
     let began = Instant::now();
     let mut asked = 0;
     while began.elapsed().as_secs_f64() < seconds {
@@ -97,6 +98,7 @@ fn plays(device: &Pretend, open: &mut OpenSong, seconds: f64) {
             asked += 480;
         }
         open.wake();
+        looks(open);
         thread::sleep(Duration::from_millis(5));
     }
 }
@@ -131,7 +133,7 @@ fn a_stuck_one_goes_and_two_good_ones_stay_on_a_busy_computer_in_full() {
     let (song, players) = a_song(&[STUCK, SAME, SAME]);
     let (device, mut open) = open(song, &players);
     let busy = Busy::new();
-    plays(&device, &mut open, 12.0);
+    plays(&device, &mut open, 12.0, |_| {});
     drop(busy);
     let stuck = open.stage().player(players[0]);
     let PlayerIs::Ended { how, at } = &stuck else {
@@ -150,4 +152,48 @@ fn a_stuck_one_goes_and_two_good_ones_stay_on_a_busy_computer_in_full() {
         };
         assert!(one.n > 10, "{one:?}");
     }
+}
+
+/// An agent can try code that never ends as often as it likes.
+#[test]
+#[ignore = "./check full runs it"]
+fn a_stuck_try_never_holds_up_what_plays_in_full() {
+    let (song, players) = a_song(&[SAME]);
+    let (device, mut open) = open(song, &players);
+    plays(&device, &mut open, 1.5, |_| {});
+    let (tell, told) = channel();
+    // Together they take longer than a loop is asked for ahead.
+    for _ in 0..12 {
+        let tell = tell.clone();
+        let never_ends = ToRun {
+            to: To::Clip(vec![]),
+            code: "function loop() { [].reverse.call({length: 2**53-1}) }".into(),
+            seed: 1,
+            n: 1,
+            bar: 1,
+            beats: 4.0,
+            key: "C".into(),
+            tracks: Default::default(),
+        };
+        let tells = Box::new(move |went| tell.send(went).unwrap());
+        tools::Dawai::tries_players(&mut open, vec![never_ends; 2], tells).unwrap();
+    }
+    let player = players[0];
+    plays(&device, &mut open, 4.0, |open| {
+        let is = open.stage().player(player);
+        let PlayerIs::Running {
+            in_loop: Some(one), ..
+        } = &is
+        else {
+            panic!("{is:?}")
+        };
+        assert!(matches!(one.plays, LoopPlays::Given(_)), "{one:?}");
+    });
+    let went: Vec<_> = told.try_iter().flatten().collect();
+    // How many of them are through by now depends on how busy the computer is.
+    assert!(!went.is_empty());
+    let all_stuck = went
+        .iter()
+        .all(|went| matches!(went, Err(Stopped::OutOfTime { .. })));
+    assert!(all_stuck, "{went:?}");
 }

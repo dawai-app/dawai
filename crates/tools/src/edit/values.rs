@@ -110,6 +110,7 @@ fn is_fixed(id: Id, field: &str) -> bool {
         Kind::Clip | Kind::Note => field == "in",
         Kind::Node => !["name", "on", "x", "y"].contains(&field),
         Kind::Sample => !["name", "source", "root", "beats"].contains(&field),
+        Kind::Player => !["name", "code"].contains(&field),
         _ => true,
     }
 }

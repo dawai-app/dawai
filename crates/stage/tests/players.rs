@@ -734,7 +734,11 @@ fn on_a_tiny_loop_whats_written_plays_and_nothing_is_asked_for() {
         t.stage.loop_came(1, hat(1).unwrap());
         t.stage.play_to(1_000);
         assert_eq!(!t.asked().is_empty(), is_asked, "{long}");
-        assert!(matches!(t.is(0), PlayerIs::Running { .. }));
+        let is = t.is(0);
+        let PlayerIs::Running { too_short, .. } = is else {
+            panic!("{is:?}")
+        };
+        assert_eq!(too_short, !is_asked, "{long}");
     }
 }
 
@@ -781,6 +785,34 @@ fn one_that_runs_goes_on_if_starting_it_again_goes_wrong() {
     );
 }
 
+/// Its second loop begins too soon after the start to be asked for in time, so the track waits for it.
+#[test]
+fn a_loop_its_track_waits_for_stops_it_if_that_fails_also_if_its_to_start_again() {
+    let mut t = tried();
+    t.stage.play();
+    t.stage.play_to(SAMPLES - 16_000);
+    t.starts(0, When::Now);
+    let first = t.asked();
+    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    let mut asked = first.into_iter().chain(t.asked());
+    let (second, ..) = asked.find(|(_, n, _)| *n == 2).unwrap();
+    t.stage.play_to(SAMPLES + 1_000);
+    assert_eq!(t.in_loop(0), Some((2, false)));
+    t.starts(0, When::Bar);
+    t.stage.loop_came(second, error());
+    let is = t.is(0);
+    assert!(
+        matches!(
+            is,
+            PlayerIs::Ended {
+                how: Ended::Failed { n: 2, .. },
+                ..
+            }
+        ),
+        "{is:?}"
+    );
+}
+
 /// Beside a loop of a million beats this one comes round a million times.
 #[test]
 fn of_a_very_long_loop_its_given_what_the_tracks_play_in_the_first_256_beats() {
@@ -817,4 +849,68 @@ fn of_a_very_long_loop_its_given_what_the_tracks_play_in_the_first_256_beats() {
     let asks = t.stage.loops_to_run();
     let (_, given) = &asks[0].1.tracks[1];
     assert_eq!((given.len(), given[255].at), (256, 255.0));
+}
+
+/// Loops with the same beginning share what the tracks play, and an edit can land after one of them began and before the other is
+/// come across.
+#[test]
+fn a_loop_come_across_after_an_edit_landed_is_given_what_the_tracks_play_then() {
+    let mut t = tried();
+    let kick = t.stage.sound().of(Kind::Note).next().unwrap().0;
+    // Its loops begin an eighth before each bar.
+    let ask = Ask::person(by("person")).at(When::Now);
+    let steps = vec![Step::set(t.clip, "from", time(480))];
+    t.stage.edit(steps, ask).unwrap();
+    t.stage.play();
+    t.starts(0, When::Now);
+    let first = t.asked();
+    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    // Nobody asks until the second loop, the edit and the other player are all less than half a second away.
+    t.stage.play_to(SAMPLES * 4 / 5);
+    let steps = vec![Step::set(kick, "pitch", 40i64)];
+    let ask = Ask::agent(by("agent")).at(When::Beat);
+    t.stage.edit(steps, ask).unwrap();
+    t.starts(1, When::Beat);
+    let asks = t.stage.loops_to_run();
+    let given = |code: &str, n: u64| {
+        let one = asks.iter().map(|(_, ask)| ask);
+        let one = one.filter(|ask| ask.code.ends_with(code) && ask.n == n);
+        let one = Vec::from_iter(one);
+        assert_eq!(one.len(), 1, "{asks:?}");
+        one[0].tracks[0].1[0].pitch
+    };
+    assert_eq!((given("// 1", 2), given("// 2", 1)), (36.0, 40.0));
+}
+
+#[test]
+fn what_the_tracks_play_is_worked_out_once_for_ten_loops_that_begin_together() {
+    let mut song = Song::new(all_nodes());
+    let mut starts = vec![];
+    for n in 0..10 {
+        let (track, mut steps) = song.new_track("Drums", 1, f64::from(n));
+        let (clip, player) = (song.new_id(Kind::Clip), song.new_id(Kind::Player));
+        let of_clip = [
+            ("in", track.into()),
+            ("name", "Beat".into()),
+            ("loop", time(960)),
+            ("from", time(0)),
+            ("at", time(0)),
+            ("for", time(BARS * BAR)),
+        ];
+        steps.push(Step::make(clip, of_clip));
+        steps.push(a_player(player, clip, "function loop() { return [] }"));
+        song.edit(steps, by("person")).unwrap();
+        starts.push(Act::StartPlayer { player });
+    }
+    let mut stage = Stage::new(song, 48_000.0);
+    stage.play();
+    let ask = Ask::agent(by("agent")).at(When::Now);
+    stage.cue("all", starts, ask).unwrap();
+    let asks = stage.loops_to_run();
+    // Their first loops are asked for one by one, as each is started. The second ones are come across in one look.
+    let second = asks.iter().filter(|(_, ask)| ask.n == 2);
+    let mut worked_out: Vec<_> = second.map(|(_, ask)| ask.tracks.clone()).collect();
+    assert_eq!(worked_out.len(), 10);
+    worked_out.dedup_by(|one, other| std::sync::Arc::ptr_eq(one, other));
+    assert_eq!(worked_out.len(), 1);
 }

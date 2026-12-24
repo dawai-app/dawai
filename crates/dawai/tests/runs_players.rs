@@ -35,7 +35,7 @@ fn dawai_runs_a_player_and_one_that_never_ends_doesnt_stop_the_next() {
                 bar: 1,
                 beats: 4.0,
                 key: "C".into(),
-                tracks: vec![],
+                tracks: Default::default(),
             },
         );
         runner.wait(LONG).expect("an answer").went

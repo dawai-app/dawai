@@ -1566,8 +1566,10 @@ impl Session {
                 assert!(at_once || self.stage.is_playing());
                 let clips = plain(self.stage.sound());
                 self.does(&who, &acts, landed.at.running, &clips);
-                // What else goes round now, so what waits for `loop` can have another moment.
-                if !landed.afresh.is_empty() && landed.edits.is_empty() {
+                // What else goes round now, so what waits for `loop` can have another moment. A track also begins afresh when its
+                // player stops, and then the same clip still goes round.
+                let players = matches!(acts[..], [Act::StartPlayer { .. } | Act::EndPlayer { .. }]);
+                if !landed.afresh.is_empty() && landed.edits.is_empty() && !players {
                     self.moved_right(&was);
                 }
                 if who == self.people[0] {
@@ -1873,8 +1875,11 @@ impl Session {
 
     /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
-        // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between.
-        if self.players.is_some() {
+        // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between. So here the
+        // players are stopped first, and if one is still to start it isn't looked at.
+        let starts = |act: &Act| matches!(act, Act::StartPlayer { .. });
+        let waiting = self.stage.waiting();
+        if waiting.iter().any(|line| line.acts.iter().any(starts)) {
             return;
         }
         let unheard = self.stage.unheard();
@@ -1885,6 +1890,21 @@ impl Session {
             return;
         }
         let mut ahead = Stage::clone(&self.stage);
+        let runs =
+            |is: &PlayerIs| matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. });
+        let running = { ahead.players().into_iter() }.filter(|(_, is)| runs(is));
+        let running: Vec<Id> = running.map(|(player, _)| player).collect();
+        // One that a waiting edit takes out can't be stopped.
+        let is_there = |player: &Id| self.stage.song().records().get(*player).is_some();
+        if !running.iter().all(is_there) {
+            return;
+        }
+        let stops = running.into_iter();
+        let stops: Vec<Act> = stops.map(|player| Act::EndPlayer { player }).collect();
+        if !stops.is_empty() {
+            let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
+            ahead.cue("stop", stops, ask).unwrap();
+        }
         let ends = |ahead: &Stage| {
             let lands = ahead.waiting().into_iter().filter_map(|w| w.lands);
             lands.map(|at| at.sample).max()

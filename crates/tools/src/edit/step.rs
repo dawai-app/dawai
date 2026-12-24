@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, record, remove, shape,
-    slices, swap, values,
+    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, players, record, remove,
+    shape, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
@@ -17,7 +17,7 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample, copy a clip, bars or a \
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample or a player, copy a clip, bars or a \
 track, clear bars, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
@@ -69,7 +69,8 @@ pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
 }
 
 /// Does it to the song that's being put together, and gives what the reply says of it.
-pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
+/// `by` is what the agent is called.
+pub fn step(draft: &mut Making, step: &Json, by: &str) -> Result<Vec<Act>, Refusal> {
     let none = Map::new();
     let fields = step.as_object().unwrap_or(&none);
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
@@ -87,6 +88,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
             "row" => add::row(draft, fields).map(said),
+            "player" => players::add(draft, fields, by).map(said),
             "section" => add::section(draft, fields).map(said),
             "sample" if files::asks_for_one(step).is_some() => {
                 files::add(draft, fields).map(|act| vec![act])
