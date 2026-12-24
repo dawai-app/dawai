@@ -16,8 +16,10 @@ ALONE = {
 # These take longest, so they start first. When one of them comes last, everything has to wait for it. If this isn't true any
 # more, nothing is missed and it only takes longer: `most` says which took longest.
 FIRST = [
+    "measure, tests/hits.rs",
     "song, tests/saving.rs",
     "dawai, tests/together.rs",
+    "engine, tests/random_settings.rs",
     "song, tests/sessions.rs",
     "stage, tests/sessions.rs",
     "nodes, src/lib.rs",
