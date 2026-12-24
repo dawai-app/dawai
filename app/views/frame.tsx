@@ -32,7 +32,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!none && <Times song={song} now={now} act={act} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away.length > 0 && !off && <Button title={upToThree(away)} onPress={act.backToSong}>Back to the song</Button>}
+      {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={act.backToSong}>{song.back ?? "Back to the song"}</Button>}
       {!off && <LoopButton song={song} now={now} act={act} />}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
       {unheard && !off && <NotHeard playing={now.playing} />}

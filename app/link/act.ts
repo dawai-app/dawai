@@ -1,6 +1,8 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Curved, Said, Song } from "../views/model.ts";
+import { fillActs } from "./fills.ts";
+import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
@@ -19,7 +21,7 @@ import { asNumber, atPlace, signs, written } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "startSound", "ramp", "panels"];
+const NOT_YET = ["solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "startSound", "ramp", "tools"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -217,7 +219,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
-    ...noteActs({ dawai, change, tell, notice }),
+    ...noteActs({ dawai, change, tell, say, notice }),
+    ...pointActs({ dawai, change, tell, notice }),
+    ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     play: () => {
       if (!here()) return;

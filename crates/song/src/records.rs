@@ -219,6 +219,18 @@ impl Records {
         }
     }
 
+    /// Only its tempos and signatures, which name nothing else. For going back through how the bars were, without a copy of the
+    /// whole song.
+    pub fn only_the_bars(&self) -> Records {
+        let mut records = Records::empty(self.nodes.clone());
+        for kind in [Kind::Tempo, Kind::Signature] {
+            for (id, record) in self.of(kind) {
+                records.insert(id, record.clone());
+            }
+        }
+        records
+    }
+
     /// An opened song: exactly these records, if they're valid together. Nothing is added.
     pub(crate) fn from_saved(
         nodes: Arc<Nodes>,
@@ -721,6 +733,40 @@ impl Records {
         for fact in facts.into_iter().rev() {
             self.put(&fact.reversed());
         }
+    }
+
+    /// Puts back the second of these, and then the first, which was done before it. Gives the facts that do both in one go,
+    /// with only what's different in the end. What the second is about comes first.
+    pub(crate) fn as_one(&mut self, first: Vec<Fact>, second: Vec<Fact>) -> Vec<Fact> {
+        let mut seen = HashSet::new();
+        let ids = second.iter().chain(&first).map(Fact::id);
+        let ids = ids.filter(|id| seen.insert(*id));
+        let after: Vec<_> = ids.map(|id| (id, self.get(id).cloned())).collect();
+        self.put_back(second);
+        self.put_back(first);
+        let mut facts = vec![];
+        for (id, after) in after {
+            match (self.get(id), after) {
+                (None, None) => {}
+                (None, Some(made)) => facts.push(Fact::Made(id, made)),
+                (Some(gone), None) => facts.push(Fact::Gone(id, gone.clone())),
+                (Some(before), Some(after)) => {
+                    let new = after.fields().map(|(field, _)| field);
+                    let new = new.filter(|field| before.at(*field).is_none());
+                    let fields = before.fields().map(|(field, _)| field).chain(new);
+                    let sets = fields.map(|field| Fact::Set {
+                        id,
+                        field,
+                        was: before.at(field).cloned(),
+                        now: after.at(field).cloned(),
+                    });
+                    let differs =
+                        |set: &Fact| !matches!(set, Fact::Set { was, now, .. } if was == now);
+                    facts.extend(sets.filter(differs));
+                }
+            }
+        }
+        facts
     }
 
     /// Checks the whole song from nothing, instead of only what changed.

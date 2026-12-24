@@ -5,7 +5,7 @@ import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setti
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { asNumber, noteNames, place, written } from "./units.ts";
 
@@ -42,6 +42,11 @@ export class Shown {
     this.#curves = new Curves(held, this.#nodes, (n) => nameOf(n, this.#nodes.get(n.is)));
     held.changes(); // it all has to be made anyway
   }
+
+  /** Whose setting a lane is, by its id. */
+  lane(id: string) { return this.#curves.at(id); }
+  stutter(track: string) { return this.#curves.stutter(track); }
+  hand(moved: Moved) { return this.#curves.hand(moved); }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
   music(waiting: ReadonlySet<Ref> = NONE): Music {
@@ -126,7 +131,7 @@ export class Shown {
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), ...(levelBy && { levelBy }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
-      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: was?.fills ?? [],
+      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
 

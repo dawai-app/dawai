@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../look/index.ts";
 import { side } from "../link/shown.ts";
-import { NOTE_TOOLS } from "../link/songs.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
@@ -98,7 +97,7 @@ const tempos = [{ id: "b1", at: 0, bpm: 122, glides: false }], signatures = [{ i
 /** Where the bars and seconds are, for these changes. */
 const timed = (s: Pick<Song, "tempos" | "signatures">) => new TimeMap(s.signatures.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })), s.tempos.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })));
 const base: Song = {
-  noteTools: NOTE_TOOLS, shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
+  shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
   sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars], i) => ({ id: `s${i}`, name: name as string, at: (bar as number) * 4, bar: bar as number, bars: bars as number })),
   macros: [
     { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"] },
@@ -267,6 +266,16 @@ function stated(): Song {
       { ...usual[1]!, rows: rowsOf(...names, "High tom", "Percussion", "Hand clap, big room"), clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
     ] };
   }
+  if (state === "rows") { // more boxes than fit beside a level: eight on a muted track, and ones that hide a failed box, a missing recording and both
+    const more = (t: Track, names: string[], states: Record<string, string> = {}) => [...t.nodes, ...names.map((name) => ({ ...n(name, s("Amount", 0.5, "50 %")), ...(states[name] && { state: states[name] }) }))];
+    const [hats, perc, chords, lead] = [usual[1]!, usual[2]!, usual[4]!, usual[5]!];
+    return { ...base, tracks: change(usual, {
+      hats: { nodes: more(hats, ["Saturator", "Chorus", "Auto filter", "Stereo width", "Compressor", "Limiter"]), muted: true },
+      perc: { nodes: more(perc, ["Compressor", "Delay", "Bit crusher", "Reverb wash", "Limiter", "Tape"], { Tape: "Sample missing" }) },
+      chords: { nodes: [chords.nodes[0]!, ...more({ ...chords, nodes: [] }, ["Ensemble", "Tape wobble", "Ring mod", "Stereo width"], { "Ring mod": "Failed, switched off", "Stereo width": "Sample missing" }), ...chords.nodes.slice(1)] },
+      lead: { nodes: more(lead, ["Chorus", "Phaser", "Delay", "Reverb wash", "Limiter", "Stutter", "Tremolo"], { Stutter: "Failed, switched off" }) },
+    }), macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [...m.moves, { track: "perc", node: 7 }] } : m)) };
+  }
   if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another
     const box = (name: string): Node => ({ ...n(name), holds: true, ...(name !== "Clap" && { apart: true }) }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state, off: state === "Off" }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
     return { ...base, tracks: change(usual, { perc: { nodes: [box("Clap"), inside("Clap", sampler, "Sample missing"), inside("Clap", filter), box("Tom"), inside("Tom", sampler), inside("Tom", filter, "Off"), box("Shaker"), inside("Shaker", sampler), usual[2]!.nodes[1]!], controls: [{ ...n("Envelope", s("Decay", 0.4, "325 ms")), moves: { node: 2, setting: 0 } }] } }),
@@ -405,7 +414,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {},
+      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;
@@ -451,7 +460,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

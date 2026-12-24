@@ -1,10 +1,10 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Event, type Looping, type Song } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Event, type Hand, type Looping, type Song } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
-import type { Known } from "./dawai.ts";
-import { playingOf } from "./plays.ts";
+import type { Dawai, Known } from "./dawai.ts";
+import { backOf, playingOf } from "./plays.ts";
 import type { NextBar, Waiting } from "./messages.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
@@ -111,11 +111,16 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
   return [...events, ...until(-Infinity)];
 }
 
+/** The settings that hands have moved, by their lanes. `read`: see `Dawai.hand`. */
+export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>, read: Dawai["hand"]): ReadonlyMap<string, Hand> {
+  return new Map(moved.flatMap((m) => { const at = read(m); return at ? [[at.id, { who: who.get(m.by) ?? SOMEONE, on: m.on, value: at.value, text: at.text }]] : []; }));
+}
+
 /** All of it. */
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
-  const music = known.music ?? NO_MUSIC;
+  const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   return {
-    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], noteTools: known.noteTools, happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }),
+    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

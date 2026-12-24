@@ -179,13 +179,26 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
       return triplet || Math.abs(n.at - i * unit) > unit * 0.42 ? n : { ...n, at: near(i % 2 ? (i - 1 + 2 * to) * unit : i * unit) };
     }, before.current));
   };
+  /** Puts moved notes down. Where two land on one place the longer stays, and it says how many went. */
+  const settle = (next: N[], did: string) => {
+    const kept = next.filter((n, i) => !next.some((k, j) => j !== i && k.pitch === n.pitch && Math.abs(k.at - n.at) < 0.0005 && (k.long > n.long || (k.long === n.long && j < i)))), gone = next.length - kept.length;
+    change(kept);
+    say(gone ? `${did} ${some.length} note${some.length === 1 ? "" : "s"}. ${gone === 1 ? "1 landed on another and was" : `${gone} landed on others and were`} removed.` : undefined);
+    undoable(gone > 0);
+  };
+  const reverse = () => { const long = (n: N) => Math.max(0.25, n.long), from = chosen.length ? Math.min(...some.map((n) => n.at)) : 0, to = chosen.length ? Math.max(...some.map((n) => n.at + long(n))) : loop; settle(each((n) => ({ ...n, at: Math.max(0, near(from + to - n.at - long(n))) })), "Reversed"); };
+  const snapped = () => { const s = stepLong(step(), bars, clip.at); settle(each((n) => ({ ...n, at: near(Math.round(n.at / s) * s) % loop })), "Snapped"); };
   const shift = (by: number) => { if (some.some((n) => n.pitch + by > 127 || n.pitch + by < 0)) return undoable(false), say(`Some notes would be too ${by > 0 ? "high" : "low"}. Nothing was changed.`); change(each((n) => ({ ...n, pitch: n.pitch + by }))); if (top.current !== undefined) top.current = clamp(top.current + by, 20, 127); };
-  const about = chosen.length ? `${chosen.length} selected notes` : "every note";
+  const none = !notes.length, about = chosen.length ? `${chosen.length} selected notes` : "every note";
   const tools = (
     <>
       <Popover small button="Swing" label="Swing"><Heading>Swing</Heading><Knob name="Amount" value={(swing - 0.5) / 0.2} text={`${Math.round(swing * 100)} %`} start={0} onTurn={(v) => swung(0.5 + v * 0.2)} /><Choices label="Which notes" options={["1/8", "1/16"] as const} value={of} onChoose={(v) => swung(swing, v)} /><p className="dim">Moves the second of each pair later. 50 % is straight. Triplets stay. On {about}.</p></Popover>
       <Popover small button="Humanise" label="Humanise"><Heading>Humanise</Heading><Knob name="How much" value={loose} text={`${Math.round(loose * 100)} %`} start={0.2} onTurn={setLoose} /><p className="dim">Moves timing and velocity a little, by chance. On {about}.</p><Button small onPress={() => { before.current ??= notes; setNotes(each((n) => ({ ...n, at: Math.max(0, near(n.at + (Math.random() - 0.5) * loose * 0.2)), loud: clamp(n.loud + (Math.random() - 0.5) * loose, 0.05, 1) }), before.current)); }}>Try again</Button></Popover>
       {!drums && <Popover small button="Transpose" label="Transpose"><Heading>Transpose</Heading><Field label="By" unit="semitones" value={semis} onChange={setSemis} onEnter={() => shift(Number(semis) || 0)} /><p className="dim">On {about}. Enter moves them.</p></Popover>}
+      <Button small disabled={none} onPress={reverse}>Reverse</Button>
+      {!drums && <Button small disabled={none} onPress={() => shift(12)}>Octave up</Button>}
+      {!drums && <Button small disabled={none} onPress={() => shift(-12)}>Octave down</Button>}
+      <Button small disabled={none || grid.by === "off"} title={grid.by === "off" ? "The grid is off" : undefined} onPress={snapped}>Snap to grid</Button>
       <Button small>Turn into a sample</Button>
     </>
   );

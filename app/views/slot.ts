@@ -93,7 +93,6 @@ export interface Tools extends Listed { name: string; buttons: (p: ToolPart) => 
 export interface ToolButton {
   id: string; // stays the same while its form is open
   name: string;
-  about?: string; // what it does, said when it's pointed at
   off?: string; // why it can't be used now, such as "The grid is off"
   cannot?: string; // the same, for what dawai can't do yet: `notYet` in model.ts
   /** What it does at once. */
@@ -102,7 +101,6 @@ export interface ToolButton {
   Form?: (p: ToolPart & { close: () => void }) => ReactNode;
 }
 export interface ToolPart extends Part {
-  step: () => string; // what the Grid menu says is in use now, such as "1/16 T". Asked when a button is pressed
   clip?: Clip; // the one being looked at
   stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins
   notes?: readonly string[]; // the selected notes' ids

@@ -2,12 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { chosenIn, copiedTo, edgeAt, inBox, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
+import { barFoot, barHigh, barsOf, chosenIn, copiedTo, loudAt, pastedAt, spanOf, edgeAt, inBox, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
 import { Kept } from "../views/kept.ts";
 import { snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
-import { wentText } from "./notes.ts";
 import { Dawai } from "./dawai.ts";
 import type { Ask } from "./messages.ts";
 import { Pretend } from "./pretend.ts";
@@ -79,28 +78,15 @@ test("copies that would start past the loop's end are left out, and a box takes 
   assert.deepEqual(inBox([n("a", 0)], box, 0, 0, 16), []); // the first time round is outside it
 });
 
-test("a note tool is sent with the selected notes, a stretch or neither, and the notice counts the notes that went", async () => {
-  const { pretend, act, said, asked, clip, first, second } = await start(), snap = { id: "snap", name: "Snap to grid" };
-  pretend.acts = { did: [] };
-  await act.shape(clip, snap, { grid: "1/16" }, { notes: [first] });
-  pretend.acts = { did: [] };
-  await act.shape(clip, { id: "reverse", name: "Reverse" }, {}, { from: 0, until: 2 });
-  assert.equal(said.length, 0); // none went
-  const gone = pretend.song.get(second as never)!;
-  pretend.acts = { did: [{ gone }] };
-  await act.shape(clip, snap, { grid: "1/8" }, { notes: [first] }); // the chosen one landed on one that wasn't
-  assert.deepEqual(asked(), [
-    [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/16" }, notes: [first] }],
-    [{ do: "shape", in: clip, tool: "reverse", from: 0, until: 2 }],
-    [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/8" }, notes: [first] }],
-  ]);
-  assert.deepEqual(said.map((m) => [m.text, m.actions?.map((a) => a.name)]), [["Snapped 1 note. 1 landed on another and was removed.", ["Undo"]]]);
-  assert.equal(wentText("unheard_of", 16, 2), "Changed 16 notes. 2 landed on others and were removed.");
-});
-
-test("a note tool that's refused says why", async () => {
-  const { pretend, act, said, clip } = await start();
-  pretend.refusal = { wrong: "2 notes would be too high", fix: "Move them down first" };
-  await act.shape(clip, { id: "octave_up", name: "Octave up" }, {});
-  assert.deepEqual(said.map((m) => m.text), ["“Rolling” wasn’t changed. 2 notes would be too high. Move them down first."]);
+test("at one start a selected note's bar shows, then the highest. A paste leaves out and cuts short what's past the end", () => {
+  const n = (id: string, at: number, pitch: number, long = 1) => ({ id, at, pitch, long, loud: 1 });
+  const chord = [n("a", 0, 40), n("b", 0, 43), n("c", 0, 47), n("d", 2, 30)];
+  assert.deepEqual(barsOf(chord, new Set()).map((x) => x.id), ["c", "d"]);
+  assert.deepEqual(barsOf(chord, new Set(["a", "b"])).map((x) => x.id), ["b", "d"]);
+  assert.deepEqual([loudAt(barFoot - barHigh(0.5)), loudAt(-40), loudAt(99)], [0.5, 1, 1 / 127]);
+  // Copied from 4/4 they're in beats, so in 7/8 they land on the same ones. Three of five have no room.
+  const copied = copiedTo([n("e", 5, 36), n("f", 5.5, 36), n("g", 6.5, 36), n("h", 7, 36), n("i", 8, 36)], 0, Infinity);
+  assert.deepEqual(spanOf(copied), [0, 4]);
+  assert.deepEqual(pastedAt(copied, 2, 3.5).map((x) => [x.at, x.long, x.id]), [[2, 1, undefined], [2.5, 1, undefined]]);
+  assert.deepEqual(pastedAt(copied, 2.75, 3.5).map((x) => [x.at, x.long]), [[2.75, 0.75], [3.25, 0.25]]);
 });

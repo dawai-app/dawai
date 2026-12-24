@@ -29,7 +29,7 @@ pub fn restart(
     records: &Records,
     names: &Names,
 ) -> Result<Action, Refusal> {
-    let thing = names.find(name)?;
+    let thing = names.find_one_of(name, &[Kind::Track, Kind::Node])?;
     let (id, called) = (thing.id, names.name(thing.id));
     let is_track = id.kind() == Kind::Track;
     if thing.part.is_some() || !is_track && id.kind() != Kind::Node {
@@ -156,11 +156,14 @@ impl Waits {
         let mut any = false;
         for tried in went {
             if tried.went.is_empty() {
-                says.push(format!("{} was running again already.", name(tried.node)));
+                // It begins a sentence here.
+                let what = nothing_to_do(tried.node, &name(tried.node));
+                says.push(what.replacen("what had", "What had", 1));
             }
             for (node, why) in &tried.went {
                 let name = name(*node);
-                any |= why.is_some();
+                let once_more = tried.once_more.contains(node);
+                any |= why.is_some() && !once_more;
                 says.push(match why {
                     None if is_alone && *node == tried.node => {
                         "It runs, and hasn't failed again so far.".into()
@@ -171,6 +174,9 @@ impl Waits {
                     }
                     Some(why) => format!("{name} failed again at once: {}.", why.says()),
                 });
+                if once_more {
+                    says.push(ONCE_MORE.into());
+                }
             }
         }
         if any {
@@ -188,24 +194,36 @@ impl Waits {
     }
 }
 
+/// A restart found nothing that was off. A track itself never fails, only what's on it.
+fn nothing_to_do(asked: Id, name: &str) -> String {
+    match asked.kind() {
+        Kind::Track => format!("what had failed on {name} was running again already."),
+        _ => format!("{name} was running again already."),
+    }
+}
+
 /// For whoever has read that something failed again.
 const DONT: &str = "Don't start it again as it is: change its settings, or swap it for another.";
+
+/// Whoever did that may be somebody else, so it has no number.
+const ONCE_MORE: &str = "It was started once more after that: `look` says how it is now.";
 
 /// What an agent is told of an earlier restart, a line for each node.
 pub fn told(records: &Records, tried: &Tried) -> Vec<String> {
     let names = Names::new(records);
     let number = tried.number;
     if tried.went.is_empty() {
-        let name = names.name(tried.node);
-        return vec![format!(
-            "#{number} did nothing: {name} was running again already."
-        )];
+        let what = nothing_to_do(tried.node, &names.name(tried.node));
+        return vec![format!("#{number} did nothing: {what}")];
     }
     let at = Bars::of_song(records).place(tried.at);
     let each = tried.went.iter().map(|(node, why)| {
         let name = names.name(*node);
         let how = match why {
             None => "it runs.".into(),
+            Some(why) if tried.once_more.contains(node) => {
+                format!("failed again: {}. {ONCE_MORE}", why.says())
+            }
             Some(why) => format!("failed again: {}. It's switched off. {DONT}", why.says()),
         };
         let and = if why.is_none() { ", and " } else { " and " };
@@ -234,6 +252,7 @@ mod tests {
             node,
             at: time::Ticks(0),
             went: vec![(node, why)],
+            once_more: vec![],
         };
         tell.send(tried(Some(WhyFailed::Stopped))).unwrap();
         let says = waits(Some(told)).ends(&|| Ok(())).unwrap();

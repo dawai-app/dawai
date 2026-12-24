@@ -22,7 +22,7 @@ const Buttons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) =>
 
 const Some = ({ p, buttons }: { p: ToolPart; buttons: Slots["tools"][number]["buttons"] }) => buttons(p).map((b) => (b.Form
   ? <Guard key={b.id} small name={b.name}><Opens p={p} name={b.name} off={b.off} Form={b.Form} /></Guard>
-  : <Button key={b.id} small disabled={!!b.off} title={b.off ?? b.about} cannot={b.cannot} onPress={b.press}>{b.name}</Button>));
+  : <Button key={b.id} small disabled={!!b.off} title={b.off} cannot={b.cannot} onPress={b.press}>{b.name}</Button>));
 
 /** `buttons` is asked again whenever the song changes, and may answer with a new function each time. To React that would be
  *  another form, and what was typed would be gone. So it's always this one, which calls it. */

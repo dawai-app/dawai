@@ -23,6 +23,23 @@ export interface Control extends Node { moves: { node: number; setting: number }
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
 
+/** One line: a setting's, by `Automates.id`, in the song or in the clip with this id. */
+export interface LineOf { id: string; clip?: string }
+/** What's drawn by hand: from `from` to `until`, in the order of its beats. */
+export interface Stroke { from: number; until: number; points: readonly { at: number; value: number }[] }
+/** What a person does to the points of a line. Heights are a knob's, 0 to 1. Without one, a point goes where the knob is.
+ *  `jump`: one put where another is makes a jump with it. */
+export interface PointActs {
+  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<unknown>;
+  movePoints: (line: LineOf, moves: { id: string; at: number; value: number }[], jump?: boolean) => Promise<unknown>;
+  removePoints: (line: LineOf, ids: readonly string[]) => Promise<unknown>;
+  /** A freehand stroke, in place of what's from its first beat to its last. dawai makes few points of its many. */
+  drawLine: (line: LineOf, stroke: Stroke) => Promise<unknown>;
+  setThen: (line: LineOf, ids: readonly string[], then: Point["then"]) => Promise<unknown>;
+  /** What the setting would be at a height: a whole number or a choice has steps. */
+  heightAt: (id: string, height: number) => { value: number; text: string };
+}
+
 export type Curved = "level" | "pan" | "mute";
 /** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
 export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
@@ -31,6 +48,20 @@ export const SHARED = "Shared by the whole song";
 /** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
  *  `clips`: by the clip's id. */
 export interface Automates { id: string; name: string; group: string; steps?: true; song?: readonly Point[]; clips?: ReadonlyMap<string, readonly Point[]> }
+/** The rows of the Fills tab: how long each repeat is, in beats. */
+export const RATES = [{ name: "1/4", beats: 1 }, { name: "1/8", beats: 0.5 }, { name: "1/16", beats: 0.25 }, { name: "1/32", beats: 0.125 }] as const;
+/** A stretch of the song where a track's Stutter holds. `rate`: its row in `RATES`. `fresh`: it grabs again, though it touches
+ *  the one before. `says`: how long its slices are, if that's on no row. */
+export interface Fill { from: number; beats: number; rate: 0 | 1 | 2 | 3; fresh?: boolean; says?: string }
+/** What a person does to fills. `track`: by its id. The first on a track adds a Stutter to it. */
+export interface FillActs {
+  putFill: (track: string, fill: Pick<Fill, "from" | "beats" | "rate">) => Promise<unknown>;
+  changeFill: (track: string, was: Fill, now: Fill) => Promise<unknown>;
+  cutFill: (track: string, at: number) => Promise<unknown>;
+  removeFill: (track: string, fill: Fill) => Promise<unknown>;
+}
+/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
+export interface Hand { who: Person; on: boolean; value: number; text: string }
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
 
@@ -66,7 +97,7 @@ export interface Track {
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
   automation?: readonly Automates[]; // every setting of its own that can be automated, with a line or not
-  fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
+  fills: Fill[]; // in order of time
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
@@ -115,15 +146,13 @@ export interface Song {
   macros: Macro[];
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   coming: Change[];
   happened: Event[];
   players: Player[];
   people: Person[];
-  noteTools?: readonly NoteTool[]; // as dawai lists them
+  hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
 }
-
-/** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
-export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly { id: string }[] }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
@@ -165,7 +194,7 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, NoteActs, TrackActs {
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again

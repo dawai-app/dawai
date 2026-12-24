@@ -169,12 +169,12 @@ fn an_agents_play_is_never_heard_by_itself() {
     assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
-/// Their Play lasts until they pause, and their "Hear it" until it stops. A walk through every order of three of these.
+/// Their Play or "Hear it" lasts until they pause. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
-    let (mut wants, mut lasts, mut whose) = (false, false, None);
+    let (mut wants, mut whose) = (false, None);
     for walk in 0..5 * 5 * 5 {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
@@ -185,7 +185,6 @@ fn whether_its_heard_is_only_up_to_the_person() {
             match what {
                 0 => {
                     link::Dawai::play(&mut open, by()).unwrap();
-                    lasts = !was_playing || wants && lasts;
                     (wants, whose) = (true, Some("p1"));
                 }
                 1 => {
@@ -198,10 +197,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                         whose = Some("agent");
                     }
                 }
-                3 => {
-                    cue(Act::Stop);
-                    wants &= lasts;
-                }
+                3 => cue(Act::Stop),
                 _ => link::Dawai::jump(&mut open, Ticks(960), by()).unwrap(),
             }
             let now = link::Dawai::playback(&open);
@@ -308,9 +304,9 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     assert!(silent(&ask(&device, 20_000)));
 }
 
-/// They only asked for that one time.
+/// "Hear it", for what an agent had started, counts as their Play (the owner, 24 December 2026).
 #[test]
-fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
+fn hear_it_and_play_both_last_until_the_person_pauses() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
     let cue = |open: &mut OpenSong, act| {
@@ -326,7 +322,11 @@ fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
         cue(&mut open, Act::Stop);
         ask(&device, RATE as usize * 10); // what still rings
         cue(&mut open, Act::Play { from: None });
-        assert_eq!(silent(&ask(&device, 20_000)), plays_first);
+        assert!(!silent(&ask(&device, 20_000)), "{plays_first}");
+        link::Dawai::pause(&mut open, by()).unwrap();
+        ask(&device, RATE as usize * 10);
+        cue(&mut open, Act::Play { from: None });
+        assert!(silent(&ask(&device, 20_000)), "after their pause");
         link::Dawai::pause(&mut open, by()).unwrap();
         ask(&device, RATE as usize * 10);
     }
@@ -1575,4 +1575,108 @@ fn a_persons_launch_is_refused_whole_if_the_song_cant_play() {
     assert!(!open.sounding().is_playing);
     assert_eq!(open.sounding().at, Ticks(4_500));
     assert!(open.stage().waiting().is_empty());
+}
+
+/// The same song with that clip written on the bass's timeline from the second bar on, in place of what was there.
+fn written_from_bar_two() -> Song {
+    let (mut song, clip) = with_a_clip_to_launch();
+    let records = song.records();
+    let track = records.get(clip).unwrap().owner().unwrap();
+    let own = records
+        .naming_of(track, Kind::Clip)
+        .find(|one| *one != clip);
+    let mut steps = vec![Step::Remove(clip)];
+    steps.extend(own.map(|own| Step::set(own, "for", song::Value::Time(Ticks(3_840)))));
+    song.edit(steps, by()).unwrap();
+    let note = song::NewNote {
+        at: Ticks(0),
+        pitch: 52,
+        len: Ticks(900),
+        vel: 110,
+    };
+    let new = song::NewClip {
+        name: "Idea".into(),
+        repeats: Ticks(960),
+        from: Ticks(0),
+        notes: vec![note],
+        curves: vec![],
+        signature: None,
+        to: song::ClipAt::Song {
+            track,
+            at: Ticks(3_840),
+            long: Some(Ticks(200 * 960)),
+        },
+    };
+    let mut draft = song.draft();
+    draft.put_clip(new).unwrap();
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, by()).unwrap();
+    song
+}
+
+/// This song plays, someone else's cue waits for bar 2, and a person jumps to `to` while the device is changing, so the
+/// player that plays can't be told in time and another is made. Gives what's heard then, and where the song says it is.
+fn jumps_while_it_changes(song: Song, waits: Option<Act>, to: Ticks) -> (Vec<[f32; 2]>, Ticks) {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let mut open = OpenSong::new(song, speakers(&device, LOUD));
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
+    open.play_aloud().unwrap();
+    ask(&device, 9_600);
+    open.wake();
+    if let Some(act) = waits {
+        let ask = Ask::agent(agent()).at(When::AtBar(2));
+        assert!(open.cue("it", vec![act], ask).unwrap().landed.is_none());
+    }
+    // Another device at another rate, which the song hasn't looked at yet.
+    let tried = device.tried();
+    device.switch(2, 44_100);
+    until("the other one runs", || {
+        device.tried() > tried && device.is_playing()
+    });
+    open.jump(to).unwrap();
+    assert!(open.has_everything_landed());
+    until("it plays there", || {
+        open.wake();
+        let now = open.how_are_you().device.and_then(|state| state.device());
+        now.is_some_and(|now| now.rate == 44_100)
+    });
+    let mut sound = vec![];
+    for _ in 0..10 {
+        sound.extend(ask(&device, 4_410));
+        open.wake();
+    }
+    assert!(!silent(&sound));
+    (sound, open.sounding().at)
+}
+
+#[track_caller]
+fn sound_alike(a: (Vec<[f32; 2]>, Ticks), b: (Vec<[f32; 2]>, Ticks)) {
+    let differs = a.0.iter().zip(&b.0).position(|(a, b)| a != b);
+    assert_eq!((differs, a.1), (None, b.1));
+}
+
+/// Nothing of what the track played before is heard: it sounds like the clip written there.
+#[test]
+fn a_jump_onto_a_waiting_launch_with_a_player_that_cant_follow_has_only_the_new_clip() {
+    let (launched, clip) = with_a_clip_to_launch();
+    let there = Ticks(3_840);
+    let heard = jumps_while_it_changes(launched, Some(Act::Launch { clip }), there);
+    sound_alike(
+        heard,
+        jumps_while_it_changes(written_from_bar_two(), None, there),
+    );
+}
+
+/// What waits for that bar takes the song elsewhere, and that's where it's heard from.
+#[test]
+fn a_jump_onto_a_waiting_jump_with_a_player_that_cant_follow_goes_on_from_there() {
+    let song = || test_song(1).unwrap();
+    let there = Ticks(3_840 + 1_920);
+    let plays = Act::Play { from: Some(there) };
+    let heard = jumps_while_it_changes(song(), Some(plays), Ticks(3_840));
+    sound_alike(heard, jumps_while_it_changes(song(), None, there));
 }
