@@ -1105,9 +1105,20 @@ impl Session {
             self.when.push((self.played, undo));
             self.when.push((self.played, waiting.number));
             // A cut that only waited for it lands, if it's a person's or was asked for right now. Everything else that was held
-            // gets a new moment.
-            let at_once =
-                |n: &u64| self.change(*n).by.who == self.people[0] || self.now.contains(n);
+            // gets a new moment, which can be this one, right on a line. While the song is paused there are none.
+            let course = self.course();
+            let is_now = |w: &Waiting| {
+                let moment = |asked| course.moment(asked, None, &before, &self.launched);
+                // A bar that has gone by becomes the next one.
+                let moment = moment(w.asked).or_else(|()| moment(When::Bar));
+                matches!(moment, Ok(Some(at)) if at == self.stage.now().running)
+            };
+            let at_once = |n: &u64| {
+                !self.stage.is_playing()
+                    || self.change(*n).by.who == self.people[0]
+                    || self.now.contains(n)
+                    || held.iter().any(|w| w.number == *n && is_now(w))
+            };
             let is_cut = |n: &u64| {
                 let mut facts = self.change(*n).facts.iter();
                 facts.any(|f| matches!(f, Fact::Made(id, _) if self.parts.contains_key(id)))
@@ -1115,8 +1126,17 @@ impl Session {
             let edits: Vec<u64> = { cancelled.landed.iter() }
                 .flat_map(|l| l.edits.clone())
                 .collect();
-            let cut = edits.iter().any(|n| at_once(n) && is_cut(n));
-            let late = { held.iter() }.find(|w| edits.contains(&w.number) && !at_once(&w.number));
+            let cut = edits.iter().any(is_cut);
+            // What a person's that lands was waiting for comes with it.
+            let brought = |n: &u64| {
+                let persons = |w: &&Waiting| self.change(w.number).by.who == self.people[0];
+                let landed = held
+                    .iter()
+                    .filter(|w| !w.is_cue && edits.contains(&w.number));
+                landed.filter(persons).any(|w| w.needs.contains(n))
+            };
+            let late = { held.iter() }
+                .find(|w| edits.contains(&w.number) && !at_once(&w.number) && !brought(&w.number));
             assert!(self.missed_some || late.is_none(), "off the bar: {late:?}");
             assert!(
                 self.missed_some || cut || *self.stage.sound() == before,
