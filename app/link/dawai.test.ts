@@ -53,8 +53,9 @@ test("it says hello, takes the song, and then each change", async () => {
 
 test("every example dawai can say is taken in", async () => {
   const { pretend, dawai } = await start(), known = () => dawai.known();
-  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback"].map((f) => example<FromDawai>(`dawai-${f}`)));
+  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback", "loop", "bars"].map((f) => example<FromDawai>(`dawai-${f}`)));
   assert.deepEqual([known().people.length, known().playback.turn, known().next, known().music!.tracks[0]!.placed.length], [2, 4, { undo: 409 }, 2]);
+  assert.deepEqual([known().loop?.now?.from, known().loop?.waiting?.number, known().bars.map((b) => b.bar)], [64, 415, [20, 17]]);
   assert.deepEqual(known().happened.map((h) => [h.change.edit, h.undone?.by]), [[415, 416], [414, undefined]], "an undo marks what it undid");
   const was = known();
   pretend.say({ is: "something new" } as unknown as FromDawai);
@@ -704,4 +705,36 @@ test("a change with its answer names the new things, as in the example", async (
   void dawai.edit([CLIP, note("?note", "?1")]);
   pretend.say({ ...changed, answer: { ask: 1, ids: { "?1": "c60", "?note": "x61" } } });
   assert.deepEqual(dawai.known().music!.tracks[0]!.placed.map((p) => [p.clip.id, p.clip.notes.length]), [["c32", 0], ["c60", 1]]);
+});
+
+test("some bars go round: the place goes back on time, also when dawai says nothing for long, and goes on once it's off", async () => {
+  const { pretend, time, dawai } = await start(), { music } = dawai.known(), beats = (n: number) => (music!.time.seconds(n * 960) - music!.time.seconds(0)) * 1000;
+  pretend.looping({ now: { from: 8, to: 12, on: true, by: "p1", switched_by: "p1" } });
+  pretend.playback = { ...pretend.playback, playing: true, turn: 2, place: { at: 10, running: 30, back: { at: 8, running: 32 } } };
+  pretend.say({ is: "playback", playback: pretend.playback });
+  const near = (at: number, running: number, why: string) => assert.ok(Math.abs(dawai.beat() - at) < 0.01 && Math.abs(dawai.running() - running) < 0.01, `${why}: ${dawai.beat()}, ${dawai.running()}`);
+  near(10, 30, "at first");
+  await time.pass(beats(1)); near(11, 31, "on the way");
+  await time.pass(beats(2)); near(9, 33, "gone back");
+  await time.pass(beats(8)); near(9, 41, "and twice more");
+  pretend.place(9.05, 41.05); // a little further than the window thinks
+  near(9, 41, "it slides there");
+  await time.pass(1000);
+  pretend.looping({ now: { ...pretend.loop.now!, on: false } });
+  pretend.place(11, 43);
+  await time.pass(1000 + beats(4));
+  assert.ok(dawai.beat() > 15, `on past its end: ${dawai.beat()}`);
+});
+
+test("who loops what is known: what someone did is told once, and that it went off by itself isn't", async () => {
+  const { pretend, dawai } = await start(), now = { from: 8, to: 12, on: true, by: "a2", switched_by: "a2" }, told = () => dawai.known().looped.map((l) => [l.who, l.on, l.from]);
+  pretend.looping({ now });
+  pretend.looping({ now, waiting: { number: 9, from: 0, to: 4, who: "p1" } });
+  assert.deepEqual(told(), [["a2", true, 8]]);
+  pretend.looping({ now: { ...now, from: 0, to: 4, by: "p1" } });
+  pretend.looping({ now: { from: 0, to: 4, by: "p1", on: false } }); // the song went elsewhere
+  assert.deepEqual(told(), [["p1", true, 0], ["a2", true, 8]]);
+  pretend.looping({ now: { from: 0, to: 4, by: "p1", on: true, switched_by: "a2" } });
+  pretend.looping({ now: { from: 0, to: 4, by: "p1", on: false, switched_by: "a2" } });
+  assert.deepEqual(told().slice(0, 2), [["a2", false, 0], ["a2", true, 0]]);
 });

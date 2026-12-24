@@ -10,6 +10,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Cmd .", does: "Stop everything agents are doing" },
     { keys: "M", does: "Mute the selected track" },
     { keys: "S", does: "Solo the selected track" },
+    { keys: "L", does: "Loop on or off" },
     { keys: "Cmd T", does: "Add a track" },
     { keys: "K", does: "Go to the macros" },
     { keys: "/", does: "Find a sound" },
@@ -43,6 +44,9 @@ export const keys: Record<string, Key[]> = {
     { keys: "Left, Right", does: "Go a bar back or on. With Shift, a beat" },
     { keys: "Page Up, Page Down", does: "The next section, the one before" },
     { keys: "Home, End", does: "The first bar, the last" },
+    { keys: "Option Left, Right", does: "Move the loop a bar" },
+    { keys: "Shift Option Left, Right", does: "Move its end" },
+    { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
   "Clips, notes, points, fills and sections": [
     { keys: "Arrows", does: "Move the place" },
