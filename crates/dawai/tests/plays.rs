@@ -71,11 +71,12 @@ fn own(open: &OpenSong, name: &str, part: Part) -> Id {
     records.own_node(track, part).unwrap()
 }
 
-/// The stage is ahead of what's heard, by no more than it has to be: a block, and what the nodes delay.
+/// The stage is ahead of what's heard, by no more than it has to be: a block, what the nodes delay, and the 6 ms
+/// that a plan is taken before its moment.
 #[track_caller]
 fn is_in_step(open: &OpenSong) {
     let ahead = open.stage().now().song.0 - open.sounding().at.0;
-    let most = if open.sounding().is_playing { 20 } else { 0 };
+    let most = if open.sounding().is_playing { 55 } else { 0 };
     assert!((0..=most).contains(&ahead), "{ahead} ticks ahead");
 }
 
@@ -226,7 +227,10 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     let song = open.stage().song().clone();
     let heard = played(&mut open, to_bar - 1_000 + 20_000);
     let (before, after) = heard.split_at(to_bar - 1_000);
-    assert!(before == played(&mut same, to_bar - 1_000));
+    // The level is there by the bar, so it slides just before that.
+    let left = played(&mut same, to_bar - 1_000);
+    let slides = before.len() - 320;
+    assert!(before[..slides] == left[..slides]);
     let mut new = a_new_one_with(&song);
     new.jump(to).unwrap();
     new.play().unwrap();
@@ -401,6 +405,55 @@ fn each_moment_gets_its_own_plan() {
     }
     assert_eq!(landed.len(), 3);
     assert_eq!(open.how_are_you().late, Default::default());
+}
+
+/// An edit for now lands at each distance before a bar on which a note begins that an edit there lets be heard. The note is
+/// just as it would have been, and nothing is late but what was for now.
+#[test]
+fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
+    for limited in [true, false] {
+        let play = |left: Option<i64>| {
+            let mut open = open(1);
+            let (limiter, _) = open.stage().song().records().final_mix_louder().unwrap();
+            let bass = own(&open, "Bass", Part::Level);
+            let [mute, tune] = [Part::Mute, Part::Level].map(|part| own(&open, "Tune", part));
+            let steps = vec![
+                Step::set(limiter, "on", limited),
+                Step::set(bass, "set.level", -60.0),
+                Step::set(mute, "set.mute", true),
+            ];
+            open.edit(steps, person()).unwrap();
+            open.jump(Ticks(3 * 960)).unwrap();
+            open.play().unwrap();
+            let mut sound = played(&mut open, 1_000);
+            let louder = Step::set(bass, "set.level", 0.0);
+            open.edit(vec![louder], agent().at(When::Bar)).unwrap();
+            let map = open.stage().time_map();
+            let bar = map.seconds(Ticks(3_840)).0 - map.seconds(Ticks(3 * 960)).0;
+            let bar = (bar * f64::from(RATE)).round() as i64;
+            // Nobody hears this one, because its track is muted.
+            if let Some(left) = left {
+                let ahead = open.stage().played() - 1_000;
+                sound.extend(played(&mut open, (bar - left - ahead - 1_000) as usize));
+                let quieter = Step::set(tune, "set.level", -9.0);
+                open.edit(vec![quieter], person()).unwrap();
+            }
+            let more = 30_000 - sound.len();
+            sound.extend(played(&mut open, more));
+            assert_eq!(open.how_are_you().late, Default::default(), "{left:?}");
+            assert!(open.has_everything_landed());
+            (sound, bar as usize)
+        };
+        let (whole, bar) = play(None);
+        assert!(loudest(&whole[..bar - 320]) == 0.0);
+        assert!(loudest(&whole[bar..bar + 4_000]) > 0.05);
+        for left in (0..1_440)
+            .step_by(96)
+            .chain([1, 351, 352, 353, 495, 496, 497])
+        {
+            assert!(play(Some(left)).0 == whole, "{left} samples before the bar");
+        }
+    }
 }
 
 /// The bars and the sound change together, and the same player goes on.
