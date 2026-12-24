@@ -111,21 +111,21 @@
 .broken span { color: var(--alarm); }
 
 /* Song */
-.song { flex: 1; scroll-padding-top: 42px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
+.song { flex: 1; scroll-padding-top: 52px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
 .pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
 .timeline { position: relative; }
 .timeline canvas { position: absolute; inset: 0; }
-.ruler { position: sticky; top: 0; z-index: 3; height: 42px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
+.ruler { position: sticky; top: 0; z-index: 3; height: 52px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
 .corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
 .corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */
 .ruler-place { position: relative; min-width: 0; }
-.ruler-strip { position: relative; z-index: 1; height: 38px; cursor: pointer; }
-.sections-drawn, .sections-row { position: absolute; left: 0; right: 0; top: 0; height: 19px; } /* drawn under the ruler's canvas, and taken over it */
+.ruler-strip { position: relative; z-index: 1; height: 48px; cursor: pointer; }
+.sections-drawn, .sections-row { position: absolute; left: 0; right: 0; top: 0; height: 24px; } /* drawn under the ruler's canvas, and taken over it */
 .sections-drawn canvas { position: absolute; inset: 0; }
 .sections-row { z-index: 2; }
 .section-name { position: absolute; top: 0; z-index: 4; }
 .section-name .rename { width: 140px; }
-.way-back { position: absolute; z-index: 3; right: 0; top: 18px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
+.way-back { position: absolute; z-index: 3; right: 0; top: 23px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
 .way-back.left { right: auto; left: 0; }
 .way-back .button:focus-visible { outline-offset: -2px; } /* or it would cover the section's name */
 .way-back .button::before, .way-back .button::after { width: 5px; height: 5px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; }

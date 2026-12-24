@@ -241,10 +241,10 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   });
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "11.1");
   const box = (await ruler.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
+  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 34); // on the bar numbers: the sections' row above them doesn't jump
   await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("37.")); // of 72: the song's 64, and 8 empty ones
   assert.equal(await at.textContent(), "37.1");
-  await page.mouse.click(box.x + box.width - 5, box.y + 10);
+  await page.mouse.click(box.x + box.width - 5, box.y + 34);
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "72.1"); // an empty one. Then 8 more come
   await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuemax") === "80");
   await ruler.focus();
@@ -295,7 +295,7 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Whole song" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
   const ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!, name = page.getByRole("button", { name: "Bass", exact: true }), side = (await name.boundingBox())!;
   /** The bar that's drawn a good way along the ruler. */
-  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 10); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
+  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 34); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
   assert.equal(await whole.count(), 0);
   const was = await bar();
   await page.keyboard.down("Meta");

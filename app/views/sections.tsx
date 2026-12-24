@@ -163,7 +163,7 @@ function drawSections(c: CanvasRenderingContext2D, w: number, h: number, song: S
   c.font = `${letters.strong} 12px ${letters.font}`;
   if (!sections.length) {
     c.fillStyle = colours.dim;
-    c.fillText(EMPTY, 6, 14);
+    c.fillText(EMPTY, 6, 16);
   }
   sections.forEach((s, i) => {
     const until = sections[i + 1]?.at ?? (s.at < end ? end : line.end), l = line.x(s.at), r = line.x(until);
@@ -173,7 +173,7 @@ function drawSections(c: CanvasRenderingContext2D, w: number, h: number, song: S
     // It starts out of view: its name waits at the edge.
     const from = Math.max(0, l), name = fitted(c, s.name, r - from - 10);
     c.fillStyle = colours.ink;
-    if (name) c.fillText(name, from + 6, 14);
+    if (name) c.fillText(name, from + 6, 16);
     drawn.push({ id: s.id, edge: l, from, to: name ? Math.min(r, from + 10 + c.measureText(name).width) : from });
     if (at?.id === s.id) drawSelected(c, { x: l, y: 0, w: Math.max(4, r - l - 1), h });
   });

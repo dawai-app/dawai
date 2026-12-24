@@ -7,7 +7,8 @@ import { settled, theGallery } from "./open.ts";
 import { frames, pretend, says, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
-const BARS = 32; // the song's 24, and 8 empty ones
+const BARS = 40; // the song's 32, and 8 empty ones
+const SONG = ["Break 96", "Drop 32", "Intro 0"]; // bars 25, 9 and 1
 
 async function open(ask = "pretend", bars = BARS) {
   const { page, faults } = await gallery.open(`view=Song&${ask}`), row = page.getByRole("slider", { name: "Sections" }), box = (await row.boundingBox())!;
@@ -16,6 +17,7 @@ async function open(ask = "pretend", bars = BARS) {
   const drag = async (from: number, to: number) => { await page.mouse.move(at(from), y); await page.mouse.down(); await page.mouse.move(at(to), y, { steps: 4 }); await page.mouse.up(); };
   return { page, faults, row, at, y, reads, drag };
 }
+const named = (...more: string[]) => [...SONG, ...more].sort();
 /** What was just done has been asked for, answered and drawn. */
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const sections = (page: Page) => page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].flatMap((x) => (x.kind === "section" ? [`${x.name} ${x.at}`] : [])).sort());
@@ -25,17 +27,17 @@ const changes = (page: Page) => page.evaluate(() => (window as unknown as Its).p
 test("add, rename, drag, undo and delete, and no clip moves", async () => {
   const { page, faults, row, at, y, reads, drag } = await open(), was = await clips(page), position = await page.getByRole("timer", { name: "Position" }).textContent();
   const added = page.getByRole("textbox", { name: "Name of the new section" }), renaming = page.getByRole("textbox", { name: "Name of section" });
-  await page.mouse.dblclick(at(9.5), y);
+  await page.mouse.dblclick(at(13.5), y);
   await added.press("Escape");
-  await page.mouse.dblclick(at(9.5), y);
+  await page.mouse.dblclick(at(13.5), y);
   await added.press("Enter"); // no name
   await answered(page);
   assert.equal(await changes(page), 0, "nothing is in the song until it has a name");
-  await page.mouse.dblclick(at(9.5), y);
-  await added.fill("Drop");
+  await page.mouse.dblclick(at(13.5), y);
+  await added.fill("Build");
   await added.press("Enter");
   await answered(page);
-  assert.deepEqual(await sections(page), ["Drop 32", "Intro 0"]);
+  assert.deepEqual(await sections(page), named("Build 48"));
   assert.equal(await page.getByRole("timer", { name: "Position" }).textContent(), position, "a click here doesn't jump");
 
   await row.press("Enter"); // the keyboard is still on its bar
@@ -47,24 +49,24 @@ test("add, rename, drag, undo and delete, and no clip moves", async () => {
   assert.equal(await changes(page), 1);
   await row.press("Alt+ArrowRight");
   await answered(page);
-  assert.deepEqual(await sections(page), ["Drop 36", "Intro 0"]);
+  assert.deepEqual(await sections(page), named("Build 52"));
 
-  await drag(10.1, 17.1);
+  await drag(14.1, 17.1);
   await answered(page);
-  assert.deepEqual(await sections(page), ["Drop 64", "Intro 0"]);
+  assert.deepEqual(await sections(page), named("Build 64"));
   const made = await changes(page);
   await page.mouse.move(at(17.1), y); await page.mouse.down(); await page.mouse.move(at(21), y, { steps: 3 }); await page.keyboard.press("Escape"); await page.mouse.up();
   await answered(page);
   assert.equal(await changes(page), made, "Escape drops the drag");
   await page.keyboard.press("Control+z");
   await answered(page);
-  assert.deepEqual(await sections(page), ["Drop 36", "Intro 0"]);
+  assert.deepEqual(await sections(page), named("Build 52"));
 
-  await page.mouse.click(at(10.1), y);
-  await reads("Bar 10, Drop");
+  await page.mouse.click(at(14.1), y);
+  await reads("Bar 14, Build");
   await row.press("Delete");
   await answered(page);
-  assert.deepEqual(await sections(page), ["Intro 0"]);
+  assert.deepEqual(await sections(page), SONG);
   assert.equal(await clips(page), was);
   assert.deepEqual(faults, []);
   await gallery.done(page);
@@ -72,20 +74,21 @@ test("add, rename, drag, undo and delete, and no clip moves", async () => {
 
 test("onto another one it stays where it was, an agent's rename loses to what you type, and one off a bar line is drawn there", async () => {
   const { page, faults, row, at, y, reads, drag } = await open();
-  await pretend(page, (p) => p.by("a2", { make: { id: "?section", kind: "section", at: 34, name: "Half" } })); // two beats into bar 9
+  await pretend(page, (p) => p.by("a2", { make: { id: "?section", kind: "section", at: 50, name: "Half" } })); // two beats into bar 13
   await settled(page);
-  await page.mouse.click(at(9.25), y);
-  await reads("Bar 9, Intro");
-  await page.mouse.click(at(9.75), y);
-  await reads("Bar 9, Half");
+  // It's drawn where it starts, halfway through the bar: that's where its edge can be taken.
+  const takes = async (bar: number) => { await page.mouse.move(at(bar), y); return row.evaluate((e) => (e as HTMLElement).style.cursor); };
+  assert.deepEqual([await takes(13), await takes(13.5)], ["", "ew-resize"]);
+  await page.mouse.click(at(13.75), y);
+  await reads("Bar 13, Half");
 
-  await drag(9.75, 1.75); // onto the bar line where Intro starts
-  await says(page, "“Intro” already starts at bar 1, so “Half” stays where it was.");
+  await drag(13.75, 9.25); // onto the bar line where Drop starts
+  await says(page, "“Drop” already starts at bar 9, so “Half” stays where it was.");
   await answered(page);
   assert.equal(await changes(page), 0);
   assert.equal(await page.locator(".notice").getByRole("button", { name: "Undo" }).count(), 0);
 
-  await page.mouse.dblclick(at(2), y);
+  await page.mouse.dblclick(at(5.5), y);
   await page.getByRole("textbox", { name: "Name of the new section" }).fill("Verse"); // on a bar of its own: a new one
   await page.getByRole("textbox", { name: "Name of the new section" }).press("Escape");
   await page.mouse.dblclick(at(1.2), y);
@@ -96,11 +99,11 @@ test("onto another one it stays where it was, an agent's rename loses to what yo
   assert.equal(await field.inputValue(), "Opening");
   await field.press("Enter");
   await answered(page);
-  assert.deepEqual(await sections(page), ["Half 34", "Opening 0"]);
+  assert.deepEqual(await sections(page), ["Break 96", "Drop 32", "Half 50", "Opening 0"]);
 
   // Someone removes what's being dragged.
-  await page.mouse.move(at(9.75), y); await page.mouse.down(); await page.mouse.move(at(14), y, { steps: 3 });
-  await pretend(page, (p) => { const half = [...p.song.values()].find((x) => x.kind === "section" && x.at === 34)!; p.by("a2", { remove: half.id }); });
+  await page.mouse.move(at(13.75), y); await page.mouse.down(); await page.mouse.move(at(18), y, { steps: 3 });
+  await pretend(page, (p) => { const half = [...p.song.values()].find((x) => x.kind === "section" && x.at === 50)!; p.by("a2", { remove: half.id }); });
   await settled(page);
   await page.mouse.up();
   await answered(page);
@@ -111,12 +114,15 @@ test("onto another one it stays where it was, an agent's rename loses to what yo
 });
 
 test("with no sections and with many it can be read and reached", async () => {
-  for (const [ask, bars] of [["state=empty", 8], ["state=big", 308]] as const) {
-    const { page, faults, row, at, y } = await open(ask, bars);
-    if (ask === "state=big") await page.mouse.click(at(30), y);
-    else await row.focus();
+  const empty = await open();
+  await pretend(empty.page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "section" ? [{ remove: x.id }] : []))));
+  await empty.row.focus();
+  await empty.reads("Double-click to name a part of the song");
+  const many = await open("state=big", 308);
+  await many.page.mouse.click(many.at(30), many.y);
+  for (const { page, faults } of [empty, many]) {
     await settled(page);
-    assert.deepEqual(await problems(page), [], ask);
+    assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);
     await gallery.done(page);
   }

@@ -80,7 +80,7 @@ test("no picture is out of date after a change, whatever changed", { concurrency
       "paused": () => page.keyboard.press("Space"),
       "a jump within one beat": () => seek(40.7),
       ...(song && {
-        "a click on the ruler": () => ruler.click({ position: { x: 200, y: 10 } }),
+        "a click on the ruler": () => ruler.click({ position: { x: 200, y: 34 } }),
         "zoomed": () => wheel(0, -100, true),
         "scrolled": () => wheel(150, 0),
         "Follow": () => page.keyboard.press("f"),
