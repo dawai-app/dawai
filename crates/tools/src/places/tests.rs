@@ -105,6 +105,29 @@ fn a_clip_counts_in_the_signature_where_it_starts() {
     for (clip, signature) in [(early, "7/8"), (late, "4/4"), (grid, "7/8"), (own, "3/4")] {
         assert_eq!(Bars::of_clip(records, clip).signature(), signature);
     }
+    // Note tools count the same bars.
+    for clip in [early, late, grid, own] {
+        let next = Bars::of_clip(made.song().records(), clip).start_of(2);
+        let next = next.unwrap();
+        let note = made.make(
+            Kind::Note,
+            [
+                ("in", clip.into()),
+                ("at", Ticks(next.0 - 40).into()),
+                ("pitch", 60i64.into()),
+                ("len", Ticks(100).into()),
+                ("vel", 96i64.into()),
+            ],
+        );
+        let snap = stage::NoteTool::find("snap").unwrap();
+        let at = made.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let settings = [("grid", "1 bar".into())];
+            stage::shape(&mut draft, clip, &stage::Which::All, snap, &settings).unwrap();
+            draft.records().value(note, "at").and_then(|at| at.time())
+        });
+        assert_eq!(at, Some(next));
+    }
     // On the timeline a bar is the song's.
     assert_eq!(
         Bars::of_song(records).place(Ticks::from_quarters(18.0)),
