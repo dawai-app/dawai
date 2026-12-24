@@ -1104,6 +1104,8 @@ mod tests {
         let now = Now {
             people: example["people"].clone(),
             waiting: example["waiting"].clone(),
+            loops: example["loop"].clone(),
+            bars: example["bars"].clone(),
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
             next: example["next"].clone(),

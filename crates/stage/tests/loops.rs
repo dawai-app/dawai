@@ -426,8 +426,24 @@ fn the_next_bars_are_as_they_will_be_heard() {
     // A loop, and then off again, both still to come.
     let other = loops(&mut stage, bars(5, 6), agent(When::Bar));
     loops(&mut stage, Loops::Off, agent(When::FourBars));
-    let waits = [(5, 1, true, true), (6, 2, false, false), (5, 3, true, true)];
+    // The second lands on the line where bars 1 and 2 would have gone back. By then the first goes round, and is off again. It
+    // all comes just so.
+    let waits = [
+        (5, 1, true, true),
+        (6, 2, false, false),
+        (7, 3, false, false),
+    ];
     assert_eq!(next(&stage, 3), waits);
+    let mut plays = playing(1);
+    loops(&mut plays, bars(1, 2), person());
+    plays.play_to(100);
+    loops(&mut plays, bars(5, 6), agent(When::Bar));
+    loops(&mut plays, Loops::Off, agent(When::FourBars));
+    for (bar, line, ..) in waits {
+        plays.play_to(line * SAMPLES + 100);
+        assert_eq!(now(&plays).0.floor(), bar as f64);
+    }
+    assert!(!is_on(&plays));
     stage.cancel(other.number, by("agent")).unwrap();
     // The song stops at the next beat that's a bar.
     cue(&mut stage, Act::Stop, agent(When::AtBar(2)));

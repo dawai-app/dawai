@@ -742,14 +742,15 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
         .unwrap();
     assert!(said.contains(r#""heard":false"#), "{said}");
     assert!(silent(&ask(&device, 5_000)));
-    let muted = &window.hears("playback")["playback"];
+    let next = std::iter::from_fn(|| window.hear()).find(|one| one["is"] != "bars");
+    let muted = &next.expect("it plays")["playback"];
     assert_eq!(
         (&muted["playing"], &muted["silent"], muted.get("by")),
         (&true.into(), &true.into(), None)
     );
 
     let asked = window.asks(serde_json::json!({"is": "play"}));
-    let heard = &window.until(asked)[0]["playback"];
+    let heard = &window.plays(asked)["playback"];
     assert_eq!(
         (&heard["heard"], &heard["silent"], &heard["by"]),
         (&true.into(), &false.into(), &"p1".into())
