@@ -241,18 +241,24 @@ impl Stage {
         if let Some(Line {
             by: Taker::Ramp { cue, to, .. },
             who: ramps,
+            unit,
             ..
         }) = line
             && self.now().running < to.0
             && ramps != who
             && let Some(here) = self.is_at(node, id)
         {
-            let ended = Told::RampTaken {
-                node,
-                setting: id.to_string(),
-                by: who.clone(),
-                here: here.into(),
-                there: to.1,
+            let (setting, by) = (id.to_string(), who.clone());
+            // While its node is swapped for one that has this in another unit, the ramp moves nothing. It won't be back.
+            let ended = match self.unit(node, id) == Some(*unit) {
+                true => Told::RampTaken {
+                    node,
+                    setting,
+                    by,
+                    here: here.into(),
+                    there: to.1,
+                },
+                false => Told::KnobTaken { node, setting, by },
             };
             let (ramps, cue) = (ramps.clone(), *cue);
             self.tell(&ramps, cue, ended);

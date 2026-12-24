@@ -494,6 +494,22 @@ fn a_ramp_says_when_it_begins_and_where_it_arrives() {
 }
 
 #[test]
+fn stopping_a_ramp_that_is_not_there_never_says_it_was_stopped() {
+    let mut song = playing();
+    let stop = json!({"do": [{"stop": "bass/filter.cutoff"}], "when": "now"});
+    let says = "No ramp is moving Bass/Filter.cutoff, so nothing was done.";
+    assert_eq!(song.cues(stop.clone()), says);
+    // Also while something waits, and it's only known afterwards.
+    song.cues(json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}));
+    let said = song.cues(stop.clone());
+    let ends = " No ramp was moving Bass/Filter.cutoff.";
+    assert!(said.ends_with(ends), "{said}");
+    song.moves(on_its_way(), "me");
+    let said = song.cues(stop);
+    assert!(!said.contains("No ramp"), "{said}");
+}
+
+#[test]
 fn a_moved_setting_is_given_back_by_what_it_goes_back_to() {
     let now = |what: Value| json!({"do": [what], "when": "now"});
     let back = || now(json!({"back": "bass/filter.cutoff"}));

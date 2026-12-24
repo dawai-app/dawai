@@ -395,6 +395,26 @@ fn stopping_a_ramp_whose_node_is_swapped_leaves_no_number_of_the_new_one() {
     assert_eq!(ends(&stage), before);
 }
 
+/// Where it was is no number of the new node's.
+#[test]
+fn whoever_had_a_ramp_on_a_swapped_node_is_told_without_a_number() {
+    let (mut stage, node) = tried("delay");
+    stage.play_to(100);
+    let number = cue(&mut stage, vec![ramp_time(node, 400.0, 4)]).number;
+    stage.play_to(2 * SAMPLES);
+    does(&mut stage, Step::set(node, "is", "echo"));
+    stage.take_news();
+    assert!(stage.turns(node, "time", 1.0.into(), &hand()));
+    let told = stage.take_news();
+    let (setting, by) = ("time".to_string(), hand());
+    let taken = Told::KnobTaken { node, setting, by };
+    let told: Vec<_> = told
+        .into_iter()
+        .map(|news| (news.number, news.what))
+        .collect();
+    assert_eq!(told, [(number, taken)]);
+}
+
 /// Where the cutoff is, by the sum the sound is made with.
 fn is(stage: &Stage, filter: Id) -> f64 {
     stage.is_at(filter, "cutoff").unwrap().into()
