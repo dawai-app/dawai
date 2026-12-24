@@ -324,6 +324,39 @@ fn what_rings_out_after_a_stop_is_not_held_again_when_the_song_begins() {
     }
 }
 
+/// Somebody deletes the note in the pause. Its tail rings out all the same, wherever the song begins: also right where it stopped.
+#[test]
+fn a_tail_rings_out_after_a_stop_also_if_its_note_is_deleted() {
+    let with = |notes: &[Note]| plan(notes, "test_count_up", 2_000.0, false);
+    let held = || with(&[note(0, 900, 60, 100)]);
+    let stop = || -> Ask { (8_000, Box::new(|remote| remote.stop_at(10_000).unwrap())) };
+    let rings = play_on(held(), START, &[stop()], 60_000);
+    for to in [380, 400, 0] {
+        let again = begins(12_000, with(&[]), 16_000, to, None);
+        let heard = play_on(held(), START, &[stop(), again], 60_000);
+        let off = (0..60_000).find(|&i| (heard[i][1] - rings[i][1]).abs() > 1e-3);
+        assert_eq!(off, None, "{to}");
+    }
+}
+
+/// It stops shortly before it would go back. If it had gone on, it would be at the start of what goes round when it begins again,
+/// inside a block. Nothing between there and where it stopped is played.
+#[test]
+fn a_song_that_goes_round_stands_still_until_it_begins_again() {
+    let ticks: Vec<i64> = (0..600).collect();
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(200), Ticks(600))),
+    };
+    for at in [15_261, 15_301, 16_011] {
+        let stop: Ask = (13_000, Box::new(|remote| remote.stop_at(14_750).unwrap()));
+        let again = begins(14_900, pings(&ticks, false), at, 2_400, None);
+        let heard = play_on(pings(&ticks, false), start, &[stop, again], 20_000);
+        let last = *clicks(&heard).last().unwrap() - 10;
+        assert_eq!(last, 14_725, "{at}");
+    }
+}
+
 /// A block that has both in it would play on from the one to the other.
 #[test]
 fn it_begins_again_a_whole_block_after_it_stopped_at_the_earliest() {
