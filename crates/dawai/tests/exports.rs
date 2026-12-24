@@ -233,6 +233,20 @@ fn a_file_that_turns_up_while_it_is_made_is_left_as_it_is() {
 }
 
 #[test]
+fn a_name_that_leads_out_of_the_folder_is_refused() {
+    let desk = Desk::new();
+    let outside = desk.place.at("x").display().to_string();
+    for name in ["../x", &outside, "a/b", ".x", ""] {
+        let render = desk.open.to_hear(bars(1, 1));
+        let why = desk.begin(name, render, Format::Int24, vec![]).err();
+        let why = why.expect("it's refused");
+        assert!(why.contains("isn't a name for a file"), "{why}");
+    }
+    assert_eq!(fs::read_dir(desk.songs()).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(desk.place.at("")).unwrap().count(), 1);
+}
+
+#[test]
 fn nothing_is_written_if_exports_is_a_link_or_a_file() {
     let desk = Desk::new();
     let elsewhere = desk.place.at("Elsewhere");
