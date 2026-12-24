@@ -19,7 +19,7 @@ function useBack(more: { since?: string } = {}) {
 }
 /** Every place at once: with room for the words, and where an "A" stands for them. */
 function Off() {
-  const knob = useBack(), ramped = useBack({ since: "Moss's ramp" }), played = useBack({ since: "Pico's player" }), small = useBack({ since: "Moss's ramp" });
+  const knob = useBack(), ramped = useBack({ since: "Moss’s ramp" }), played = useBack({ since: "Pico’s player" }), small = useBack({ since: "Moss’s ramp" });
   const lying = useBack(), upright = useBack(), pan = useBack(), mute = useBack(), send = useBack();
   const [level, set] = useState(0.6), [at, turn] = useState(0.3), [amount, give] = useState(0.7), [muted, hush] = useState(false);
   return (<>

@@ -1,6 +1,6 @@
 // What a notice says when turning automation back on ended a ramp or stopped a player, or had to leave a knob alone.
 
-/** A ramp that ended, or with `player`, a setting's own player that stopped. `whose`: "Moss's", or "Your". */
+/** A ramp that ended, or with `player`, a setting's own player that stopped. `whose`: "Moss’s", or "Your". */
 export interface Ended { whose: string; name: string; player?: boolean }
 /** A setting that was left out, because somebody has hold of it. */
 export interface Left { who: string; name: string }
