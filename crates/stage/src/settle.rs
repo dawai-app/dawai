@@ -152,6 +152,9 @@ impl Stage {
             // The number its entry will have, so that what the stage makes itself after it gets the right one.
             self.song.new_number();
         }
+        if !nothing {
+            self.players.something_landed();
+        }
         // Last of all, by what's in the song now and where that is.
         self.players_go_on(&mut did.players);
         let nothing = nothing && did.players.is_nothing();

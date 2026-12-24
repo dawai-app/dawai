@@ -1,6 +1,7 @@
 //! What a player is given. To give it one more thing, add it to [`Ask`], [`Ask::lines`] and [`MAKE_GIVEN`].
 
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 use crate::Note;
 
@@ -20,7 +21,7 @@ pub struct Ask {
     /// Such as "F minor".
     pub key: String,
     /// Every track's name, and the notes it has for this loop.
-    pub tracks: Vec<(String, Vec<Note>)>,
+    pub tracks: Arc<Vec<(String, Vec<Note>)>>,
 }
 
 /// What the player plays.

@@ -172,7 +172,7 @@ fn a_stuck_try_never_holds_up_what_plays_in_full() {
             bar: 1,
             beats: 4.0,
             key: "C".into(),
-            tracks: vec![],
+            tracks: Default::default(),
         };
         let tells = Box::new(move |went| tell.send(went).unwrap());
         tools::Dawai::tries_players(&mut open, vec![never_ends; 2], tells).unwrap();

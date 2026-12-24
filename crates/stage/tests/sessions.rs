@@ -50,8 +50,8 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 573, in `FOUND`, has them.
-    let total = run(FOUND.into_iter().chain(seeds(60)));
+    // Two edits that each need the other are rare. 573, in `FOUND`, has them. A player that fails is rare too: 62 and 67 have one.
+    let total = run(FOUND.into_iter().chain(seeds(70)));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
@@ -1891,9 +1891,14 @@ impl Session {
         let runs =
             |is: &PlayerIs| matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. });
         let running = { ahead.players().into_iter() }.filter(|(_, is)| runs(is));
-        let stops: Vec<Act> = running
-            .map(|(player, _)| Act::EndPlayer { player })
-            .collect();
+        let running: Vec<Id> = running.map(|(player, _)| player).collect();
+        // One that a waiting edit takes out can't be stopped.
+        let is_there = |player: &Id| self.stage.song().records().get(*player).is_some();
+        if !running.iter().all(is_there) {
+            return;
+        }
+        let stops = running.into_iter();
+        let stops: Vec<Act> = stops.map(|player| Act::EndPlayer { player }).collect();
         if !stops.is_empty() {
             let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
             ahead.cue("stop", stops, ask).unwrap();

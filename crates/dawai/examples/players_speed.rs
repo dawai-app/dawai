@@ -1,5 +1,5 @@
-//! What players cost the song's thread in a large song: 200 tracks full of notes, ten players on loops of one beat and one on the
-//! shortest loop there is. First each call to the stage by itself, and then the whole program beside a pretend sound device that
+//! What players cost the song's thread in a large song: 200 tracks full of notes, ten players on loops of one beat, on the shortest
+//! loop there is, or on long ones. First each call to the stage by itself, and then the whole program beside a pretend sound device that
 //! plays by the real clock, with the players run in a helper.
 //! `cargo run --release -p dawai --example players_speed`
 use common::Pretend;
@@ -21,7 +21,7 @@ const BEAT: i64 = time::TICKS_PER_QUARTER;
 const SHORTEST: i64 = BEAT / 16;
 const TRACKS: usize = 200;
 /// By the song's clock in the first part, and by the real one in the second.
-const SECONDS: i64 = 15;
+const SECONDS: i64 = 10;
 const CODE: &str =
     "function loop({notes, tracks, random}) { return notes.filter(() => random() > 0.2) }";
 
@@ -233,6 +233,7 @@ fn main() -> Result<(), String> {
         ("nobody plays by code", vec![]),
         ("ten on loops of one beat", vec![BEAT; 10]),
         ("and one on the shortest loop", asked_for),
+        ("ten on the shortest loop", vec![SHORTEST; 10]),
         ("ten on loops of 256 beats", vec![256 * BEAT; 10]),
     ];
     for (what, loops) in all {

@@ -192,6 +192,8 @@ pub(crate) struct Players {
     looked: i64,
     /// The loops it comes across while it looks.
     pub expected: Vec<Expected>,
+    /// Only while it looks: what the tracks play, so that loops with the same beginning and length share it.
+    shared: Option<Vec<(Stretch, Tracks)>>,
     /// What turned when the song was moved by hand, until somebody asks.
     by_hand: Turned,
 }
@@ -209,6 +211,11 @@ pub(crate) struct LoopHeard {
     /// Nothing while what's written plays.
     pub notes: Option<Arc<[Note]>>,
 }
+
+/// Where a loop begins, by the running clock and in the song, and for how much of it the tracks are read.
+type Stretch = (i64, Ticks, i64);
+/// What each track plays there.
+type Tracks = Arc<Vec<(String, Vec<players::Note>)>>;
 
 /// By track.
 type Sounding = BTreeMap<Id, Loop>;

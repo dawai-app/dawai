@@ -364,7 +364,7 @@ impl Stage {
     /// Plays on, and takes all of it back.
     fn looks(&mut self, sample: i64, from_here: bool) -> (Vec<Landed>, Vec<Expected>) {
         let players = self.players.clone();
-        self.players.expected.clear();
+        self.players.begins_to_look();
         let queue = self.queue.clone();
         let (clock, recent) = (self.clock.clone(), self.recent.clone());
         let news = std::mem::take(&mut self.news);
