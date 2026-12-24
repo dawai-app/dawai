@@ -61,7 +61,8 @@ pub fn end<'a>(reading: &Reading<'a>, to: &str) -> Result<End<'a>, Refusal> {
         let wrong = format!("{} has no trigger", names.name(node));
         return Err(Refusal::new(wrong, format!("These do: {}", few(&all))));
     }
-    let Thing { id, part } = names.find(to)?;
+    // A macro goes by its name alone too, and its knob can be moved.
+    let Thing { id, part } = names.find_one_of(to, &[Kind::Track, Kind::Node])?;
     let name = match part {
         Some(Of::Setting(name)) => Some(name),
         // A macro's name alone is its knob.

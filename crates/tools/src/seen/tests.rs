@@ -239,3 +239,85 @@ fn what_was_forgotten_counts_as_seen_only_once_its_shown() {
     told.seen.has_listed_all(told.song.made.song());
     assert_eq!(both(&told), (None, None));
 }
+
+/// Someone cuts, moves, removes and undoes, and the agent looks now and then. A number is only fine if it means the slice
+/// that it meant at that look.
+#[test]
+fn a_number_is_fine_for_as_long_as_it_means_the_same_slice() {
+    let mut told = told();
+    let sample = [
+        ("name", "break".into()),
+        ("file", "a.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 1_000i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    let sample = told.song.made.make(Kind::Sample, sample);
+    // One to begin with, so that no undo takes the sample itself away.
+    let slice = [
+        ("in", sample.into()),
+        ("list", "slices".into()),
+        ("set.at", 5i64.into()),
+    ];
+    told.song.made.make(Kind::Entry, slice);
+    let mut dice = song::random::Dice::new(7);
+    let (mut saw, mut fine, mut moved) = (vec![], 0, 0);
+    for _ in 0..400 {
+        let now = crate::about::slices(told.song.made.song().records(), sample);
+        // Never two in one place.
+        let records = told.song.made.song().records();
+        let taken: Vec<_> = now.iter().map(|id| records.value(*id, "set.at")).collect();
+        let place: i64 = dice.whole(0, 40) * 10;
+        let is_free = !taken.contains(&Some(place.into()));
+        let one = dice.pick(now.iter().copied());
+        let made = &mut told.song.made;
+        match (dice.whole(1, 6), one) {
+            (1, Some(one)) => {
+                made.edit(vec![Step::Remove(one)], "Robin");
+            }
+            (2, Some(one)) if is_free => {
+                made.set(one, "set.at", place, "Robin");
+            }
+            (3, _) => {
+                let newest = newest(made.song());
+                let _ = made.stage.undo(newest, stage::Ask::person(by("Robin")));
+            }
+            (4, _) => {
+                told.seen.has_listed_all(made.song());
+                saw = now;
+            }
+            _ if is_free && now.len() < 12 => {
+                let slice = [
+                    ("in", sample.into()),
+                    ("list", "slices".into()),
+                    ("set.at", place.into()),
+                ];
+                made.make(Kind::Entry, slice);
+            }
+            _ => {}
+        }
+        let song = told.song.made.song();
+        if saw.is_empty() {
+            continue;
+        }
+        let now = crate::about::slices(song.records(), sample);
+        for (n, slice) in now.into_iter().enumerate() {
+            let one = Numbered {
+                sample,
+                number: n + 1,
+                slice,
+            };
+            let is_fine = told.seen.renumbered(song, &who("me"), one).is_empty();
+            assert_eq!(
+                is_fine,
+                saw.get(n) == Some(&slice),
+                "{one:?}, and it saw {saw:?}"
+            );
+            *if is_fine { &mut fine } else { &mut moved } += 1;
+        }
+    }
+    assert!(
+        fine > 50 && moved > 50,
+        "{fine} were fine, and {moved} weren't"
+    );
+}

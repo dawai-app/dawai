@@ -53,18 +53,10 @@ impl Why {
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
 fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
     let records = names.records;
-    if is_still(names, track, Part::Mute, "mute", |_, value| {
-        *value == Value::Switch(true)
-    }) {
+    if is_muted(names, track) {
         return "silent. It's muted".into();
     }
-    if is_still(names, track, Part::Level, "level", |holds, value| {
-        let lowest = match holds {
-            Hold::Number { low, .. } => *low,
-            _ => return false,
-        };
-        value.number().is_some_and(|level| level <= lowest)
-    }) {
+    if is_off(names, track) {
         return "silent. Its level is off".into();
     }
     let has_box = records.of(Kind::Node).any(|(id, _)| {
@@ -129,6 +121,55 @@ fn stops_before(records: &Records, track: Id, (from, to): (Ticks, Ticks)) -> boo
 fn unclear(names: &Names, track: Id) -> String {
     let name = names.name(track);
     format!("silent, and it isn't clear why. look {{\"at\": [\"{name}\"]}} shows all of it")
+}
+
+fn is_muted(names: &Names, track: Id) -> bool {
+    is_still(names, track, Part::Mute, "mute", |_, value| {
+        *value == Value::Switch(true)
+    })
+}
+
+fn is_off(names: &Names, track: Id) -> bool {
+    is_still(names, track, Part::Level, "level", |holds, value| {
+        let lowest = match holds {
+            Hold::Number { low, .. } => *low,
+            _ => return false,
+        };
+        value.number().is_some_and(|level| level <= lowest)
+    })
+}
+
+/// `It goes to Band, and that's muted`: why nothing of a track arrives at the final mix, though it plays. `None` if it
+/// arrives, or if it isn't certain that it doesn't.
+pub fn held_up(names: &Names, track: Id) -> Option<String> {
+    let (mut met, mut next, mut why) = (vec![track], 0, None);
+    while let Some(&from) = met.get(next) {
+        next += 1;
+        let state = match from == track {
+            true => None, // its own mute is another reason
+            false if is_muted(names, from) => Some("that's muted"),
+            false if is_off(names, from) => Some("that has its level off"),
+            false => None,
+        };
+        let on = names.records.goes_to(from);
+        let on = on
+            .into_iter()
+            .filter(|(_, after)| state.is_none() || !after);
+        let on: Vec<Id> = on.map(|(to, _)| to).collect();
+        if on.contains(&Id::MAIN) {
+            return None;
+        }
+        if on.is_empty() && from != track && why.is_none() {
+            let state = state.unwrap_or("that goes nowhere");
+            why = Some(format!("It goes to {}, and {state}", names.name(from)));
+        }
+        for to in on {
+            if !met.contains(&to) {
+                met.push(to);
+            }
+        }
+    }
+    why
 }
 
 /// Whether one of the track's own settings is like this, and nothing moves it.

@@ -19,7 +19,7 @@ use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
-pub(crate) use silence::Why;
+pub(crate) use silence::{Why, held_up};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::Stage;
 use std::collections::HashSet;
