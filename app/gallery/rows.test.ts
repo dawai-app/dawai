@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { evenBars } from "../look/grid.ts";
 import { heard } from "../look/heard.ts";
 import { nearest, type Clip, type Track } from "../views/model.ts";
-import { boxes, firstTop, many, openHigh, repeats, rowHigh, rowsOf } from "../views/rows.ts";
+import { boxes, firstTop, many, mostRows, openHigh, repeats, rowHigh, rowsOf } from "../views/rows.ts";
 
 const note = (at: number, pitch: number, long = 1) => ({ at, pitch, long, loud: 1 });
 const near = (list: number[]) => list.map((n) => Math.round(n * 1000) / 1000);
@@ -46,6 +46,9 @@ test("rows: how many, how high, and where it opens", () => {
   const drumsOf = (n: number) => rowsOf(kit(...Array(n).keys()), []);
   assert.deepEqual([2, 6, 7, 8, 9, 10, 16].map((n) => [openHigh(drumsOf(n)), rowHigh(drumsOf(n), openHigh(drumsOf(n)))]), [[88, 44], [264, 44], [266, 38], [264, 33], [270, 30], [255, 30], [255, 30]]);
   assert.deepEqual([2, 6, 20].map((n) => rowHigh(drumsOf(n), 250)), [48, 41, 30]);
+  assert.deepEqual([openHigh(drumsOf(3), 4), rowHigh(drumsOf(3), 176, 4), rowHigh(drumsOf(5), 176, 5)], [176, 44, 35], "as high as the largest clip needs, and more rows share it");
+  const clip = (notes: ReturnType<typeof note>[]): Clip => ({ name: "", beats: 4, notes }), most = (clips: (Clip | undefined)[], placed: Clip[], rows: Track["rows"] | null = drums) => mostRows({ rows: rows ?? undefined, clips, placed: placed.map((c) => ({ clip: c, from: 0, beats: 4 })) });
+  assert.deepEqual([most([], []), most([undefined, clip(well)], []), most([clip(stray)], [clip(well)]), most([], [clip(stray)]), most([clip(stray)], [], null)], [2, 2, 3, 3, 128]);
   const keys = (...pitches: number[]) => rowsOf(undefined, pitches.map((p) => note(0, p)));
   assert.deepEqual([openHigh(keys()), rowHigh(keys(), 500)], [216, 12]);
   assert.equal(firstTop(keys(), 216), (127 - 60) * 12 + 6 - 108, "middle C");

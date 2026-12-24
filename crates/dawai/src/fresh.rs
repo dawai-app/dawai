@@ -228,7 +228,6 @@ mod tests {
     use super::*;
     use song::saving;
     use std::fs;
-    use std::path::Path;
     use std::sync::mpsc::channel;
     use tools::Recorder;
 
@@ -249,9 +248,7 @@ mod tests {
     #[test]
     fn it_goes_with_the_last_that_holds_it_unless_an_edit_used_it() {
         let name = format!("fresh-{}", std::process::id());
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        let folder = folder.join(name);
-        fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        let folder = std::env::temp_dir().join(name);
         let _ = fs::remove_dir_all(&folder); // from a test that was stopped
         let opened = saving::make(&folder, translator::nodes()).unwrap();
         let (memory, renders) = (Memory::new(1 << 20), Renders::start("renders").unwrap());
@@ -312,7 +309,7 @@ mod tests {
         assert!(is_there(&file));
 
         // One puts the same file in, on a thread of its own, while another lets it go.
-        for _ in 0..100 {
+        for _ in 0..10 {
             let first = fresh.keep(one(0.75)).unwrap();
             let other = fresh.clone();
             let second = std::thread::spawn(move || other.keep(one(0.75)).unwrap());

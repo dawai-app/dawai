@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- A song's recordings are read when it opens, so samplers and grains make sound. Notes are spelled the way the key does, and a render waits for slow echoes. A few app fixes too: Space twice quickly plays and then pauses, and a button in the top bar gets the keyboard back after a break. ([#551](https://github.com/dawai-app/dawai/pull/551))
 - Agents can now draw how a setting changes over time, and swap a sound for another one. Swapping, copying and moving come to the song, and there are two new parts, Room and Drive, plus chopping a recording into slices. ([#532](https://github.com/dawai-app/dawai/pull/532))
 - Agents can now use macros, wait for a change by someone else, and call things by freer names. Edits are quicker, and the checks are shorter. ([#516](https://github.com/dawai-app/dawai/pull/516))
 - Agents can hear the song as numbers, and there are two new parts, Tone and Multiply. The waiting list now shows only changes that will sound different. ([#510](https://github.com/dawai-app/dawai/pull/510))

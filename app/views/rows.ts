@@ -18,14 +18,18 @@ export function rowsOf(rows: Track["rows"], notes: Note[]): Rows {
 
 export const many = ({ low, high }: Rows) => high - low + 1;
 
-/** How high the notes are in an open track. Nine drums show whole. With more, half a row says there's more. */
-export function openHigh(rows: Rows) {
-  const n = many(rows), row = Math.min(OPEN.row, Math.floor(OPEN.most / n));
+/** How many rows the largest of a track's clips has, on the timeline or not. */
+export const mostRows = ({ rows, clips, placed }: Pick<Track, "rows" | "clips" | "placed">) =>
+  Math.max(...[...new Set([undefined, ...clips, ...placed.map((p) => p.clip)])].map((c) => many(rowsOf(rows, c?.notes ?? []))));
+
+/** How high the notes are in an open track, with room for `n` rows. Nine drums show whole. With more, half a row says there's more. */
+export function openHigh(rows: Rows, n = many(rows)) {
+  const row = Math.min(OPEN.row, Math.floor(OPEN.most / n));
   return !rows.names ? OPEN.keys : row < HIGH.least ? OPEN.half * HIGH.least : n * row;
 }
 
-/** How high one row is, with so many pixels for all. Drums share them. When that gets too low they scroll. */
-export const rowHigh = (rows: Rows, tall: number) => (rows.names ? Math.max(HIGH.least, Math.min(HIGH.most, Math.floor(tall / many(rows)))) : HIGH.key);
+/** How high one row is, with so many pixels for `n` of them. Drums share them. When that gets too low they scroll. */
+export const rowHigh = (rows: Rows, tall: number, n = many(rows)) => (rows.names ? Math.max(HIGH.least, Math.min(HIGH.most, Math.floor(tall / n))) : HIGH.key);
 
 /** How far down it starts: with the clip's notes in the middle, or middle C when there are none. Drums start at the top. */
 export function firstTop({ notes, high, names }: Rows, tall: number) {

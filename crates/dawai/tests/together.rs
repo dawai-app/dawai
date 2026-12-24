@@ -138,7 +138,8 @@ fn loaded(dawai: &mut Dawai) -> usize {
 /// What the owner asked for (#391): a slice of the tune, chopped and mixed with a kick. It's the same after dawai was
 /// closed and opened again, and the recording is as loud as what it was made from.
 #[test]
-fn an_agent_records_the_tune_chops_it_and_plays_it_with_a_kick() {
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn an_agent_records_the_tune_chops_it_and_plays_it_with_a_kick_in_full() {
     let place = Place::new();
     let songs = ["--songs", "songs", "--first-song"];
     let mut dawai = Dawai::keeps(&place, "data", &songs);

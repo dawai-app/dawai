@@ -1,5 +1,8 @@
 //! Cutting a sample into slices. The samples are put in the song by hand: agents can't add one yet.
 use super::*;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+use tools::Dawai;
 
 const BREAK: [(&str, i64); 3] = [("rate", 48_000), ("frames", 96_001), ("channels", 1)];
 
@@ -406,12 +409,16 @@ fn what_is_heard_before_the_first_hit_has_a_slice() {
 
 #[test]
 fn of_too_many_hits_the_strongest_are_used() {
-    // Every fifth is quiet, and there are 80.
+    // Every fifth is quiet, and there are 80. They have room, because a quiet one close behind a loud one is missed.
+    const EACH: usize = 4_800;
     let many: Vec<(usize, f32)> = (0..80)
-        .map(|n| (n * 1_200, if n % 5 == 4 { 0.1 } else { 0.7 }))
+        .map(|n| (n * EACH, if n % 5 == 4 { 0.1 } else { 0.7 }))
         .collect();
     let mut desk = desk(None);
-    let mut sound = vec![[0.0; 2]; LONG];
+    let sample = desk.id(Kind::Sample, "Break");
+    let long = Step::set(sample, "frames", (80 * EACH) as i64);
+    desk.song.edit(vec![long], by("Juniper")).unwrap();
+    let mut sound = vec![[0.0; 2]; 80 * EACH];
     for (start, level) in &many {
         for i in 0..1_200 {
             // Short ones, so that each is clear of the one before.
@@ -427,14 +434,17 @@ fn of_too_many_hits_the_strongest_are_used() {
     );
     let frames = desk.frames();
     assert_eq!(frames.len(), 64);
-    let is_loud = |frame: &i64| (*frame + 150) / 1_200 % 5 != 4;
+    let is_loud = |frame: &i64| (*frame + 150) / EACH as i64 % 5 != 4;
     assert!(frames.iter().all(is_loud), "{frames:?}");
 }
 
 /// In the order 3, 1 and 4: each is as loud as its own drum, and nothing of another is in it.
 #[test]
 fn each_slice_plays_its_own_drum() {
-    let mut desk = with_drums(None, &FOUR, 0.0);
+    // Not one that begins with the recording: a note fades in over 1 ms, which would take the edge off that.
+    let [(_, loud), rest @ ..] = FOUR;
+    let four = [&[(480, loud)], &rest[..]].concat();
+    let mut desk = with_drums(None, &four, 0.0);
     desk.does(json!([
         {"set": {"break.slices": "hits"}},
         {"set": {"kit/sampler.samples": [line("break/3", "C2"), line("break/1", "D2"), line("break/4", "E2")]}},
@@ -473,4 +483,21 @@ fn hits_that_cannot_be_found_say_why() {
     let long = "Break is 11 minutes long, and dawai can find hits in 10 minutes at most. Use equal parts such as \"8 equal\", \
                 or a list of places such as [0, 0.75, 1.5].";
     assert!(no.starts_with(long), "{no}");
+}
+
+/// The song's thread asks for slow work and goes on at once, whatever that work takes.
+#[test]
+fn slow_work_does_not_hold_up_the_song() {
+    let mut desk = with_drums(None, &FOUR, 0.0);
+    let ((go, waits), (tell, told)) = (channel(), channel());
+    let job = move || {
+        let _ = waits.recv_timeout(Duration::from_secs(3)); // held up, but not for ever if this fails
+        tell.send(()).unwrap();
+    };
+    Dawai::works(&mut desk.song, Box::new(job)).unwrap();
+    desk.does(cut(json!("8 equal")));
+    assert_eq!(desk.slices().len(), 8);
+    assert!(told.try_recv().is_err(), "it was waited for");
+    go.send(()).unwrap();
+    told.recv_timeout(Duration::from_secs(20)).unwrap();
 }

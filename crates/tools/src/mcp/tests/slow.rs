@@ -1,7 +1,7 @@
 //! An edit that needs something slow first: what others can do meanwhile, and what may have changed once it's there. The
 //! slow part is held up until the test lets it go on.
 use super::*;
-use song::{Kind, Records};
+use song::{Kind, Records, Song};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
@@ -11,7 +11,7 @@ const RATE: u32 = 48_000;
 struct Held {
     desk: Desk,
     stand: Arc<Mutex<Stand>>,
-    slow: Receiver<Slow>,
+    slow: Mutex<Receiver<Slow>>,
     sample: Id,
 }
 
@@ -46,7 +46,7 @@ impl Held {
             let mut sample = None;
             stand
                 .stage
-                .make_steps(&mut |song| sample = Some(song.new_id(Kind::Sample)));
+                .make_steps(&mut |song: &mut Song| sample = Some(song.new_id(Kind::Sample)));
             let sample = sample.unwrap();
             let fields = [
                 ("name", "Break".into()),
@@ -63,12 +63,18 @@ impl Held {
         let held = Held {
             desk,
             stand,
-            slow,
+            slow: Mutex::new(slow),
             sample,
         };
         // The first look gives a name.
         held.edit(json!([{"set": {"song.aim": "-9 LUFS"}}]), &|| true);
         held
+    }
+
+    /// The slow part, as soon as it's asked for.
+    fn job(&self) -> Slow {
+        let slow = self.slow.lock().unwrap();
+        slow.recv_timeout(Duration::from_secs(20)).unwrap()
     }
 
     fn me(&self) -> String {
@@ -120,7 +126,7 @@ impl Held {
     ) -> (String, bool, Records) {
         thread::scope(|scope| {
             let call = scope.spawn(|| self.edit_at(steps, when, &|| true));
-            let job = self.slow.recv_timeout(Duration::from_secs(20)).unwrap();
+            let job = self.job();
             do_this(self);
             let before = self.records();
             job();
@@ -191,7 +197,7 @@ fn a_bar_that_goes_by_meanwhile_is_refused() {
         is_error && says.starts_with("Bar 3 has already gone by. "),
         "{says}"
     );
-    assert!(held.slow.try_recv().is_err());
+    assert!(held.slow.lock().unwrap().try_recv().is_err());
 }
 
 #[test]
@@ -204,7 +210,7 @@ fn nothing_changes_for_an_agent_that_has_left() {
         is_error && says.starts_with("Nobody is there any more. "),
         "{says}"
     );
-    held.slow.try_recv().unwrap()();
+    held.slow.lock().unwrap().try_recv().unwrap()();
     assert!(before == held.records());
 }
 
@@ -214,7 +220,7 @@ fn closing_doesnt_wait_until_they_are_found() {
     let before = held.records();
     thread::scope(|scope| {
         let call = scope.spawn(|| held.edit(hits(), &|| true));
-        let _job = held.slow.recv_timeout(Duration::from_secs(20)).unwrap();
+        let _job = held.job();
         held.desk.bell.closes();
         let (says, is_error) = call.join().unwrap();
         assert!(is_error && says.starts_with("dawai is closing. "), "{says}");
@@ -392,7 +398,7 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
     let before = held.records();
     let (says, is_error) = held.edit(recorded(), &|| false);
     assert!(is_error && says.starts_with("Nobody is there "), "{says}");
-    held.slow.try_recv().unwrap()();
+    held.slow.lock().unwrap().try_recv().unwrap()();
     assert_eq!(held.held(), 0);
     assert!(before == held.records());
 
@@ -400,7 +406,7 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
     let held = Held::new();
     thread::scope(|scope| {
         let call = scope.spawn(|| held.edit(recorded(), &|| true));
-        let job = held.slow.recv_timeout(Duration::from_secs(20)).unwrap();
+        let job = held.job();
         held.desk.bell.closes();
         let (says, is_error) = call.join().unwrap();
         assert!(is_error && says.starts_with("dawai is closing. "), "{says}");
