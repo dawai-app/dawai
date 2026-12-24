@@ -182,8 +182,13 @@ impl Jam {
         ticks.extend(self.was.iter().map(|one| Ticks(one.from.0 + 1)));
         ticks.retain(|at| *at <= then.at);
         ticks.sort();
-        for at in ticks.into_iter().rev() {
+        for (n, at) in ticks.into_iter().rev().enumerate() {
             then = then.back_to(&self.stage, at).expect("it's ten minutes");
+            // Now and then all the way from now, so that much is undone in one go.
+            if n % 16 == 15 {
+                then = self.stage.then().back_to(&self.stage, at).unwrap();
+            }
+            assert_eq!(then.refused, 0, "at {at:?}");
             let one = self.was.iter().rev().find(|one| one.from <= at).unwrap();
             // The stage also remembers what a track played that's gone, for when it's brought back.
             let mut tracks = then.tracks.clone();
