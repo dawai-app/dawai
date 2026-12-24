@@ -1492,6 +1492,42 @@ fn with_a_clip_in_the_grid() -> (Desk, Window, [String; 3]) {
     (desk, window, [track, clip, row].map(|id| id.to_string()))
 }
 
+#[test]
+fn a_window_is_told_what_is_soloed_by_whom_and_what_cant_be_heard_for_it() {
+    let (desk, mut window, [bass, ..]) = with_a_clip_in_the_grid();
+    let solo = |desk: &Desk, act: stage::Act| {
+        desk.does(move |dawai| {
+            let ask = Ask::agent(agent()).at(When::Now);
+            dawai.stage.cue("Solo", vec![act], ask).unwrap();
+        })
+    };
+    // A second track, which then can't be heard.
+    let add = json!({"do": "add_track", "as": "?kick"});
+    let ask = window.asks(json!({"is": "edit", "steps": [add]}));
+    let all = window.until(ask);
+    let kick = last(&all, "change")["answer"]["ids"]["?kick"].clone();
+    assert!(kick.is_string(), "{all:?}");
+    let track: Id = bass.parse().unwrap();
+    solo(&desk, stage::Act::Solo { track });
+    let ask = window.asks(json!({"is": "play"}));
+    let all = window.until(ask);
+    let told = &last(&all, "solo")["solo"];
+    let by = agent().who.id().to_string();
+    assert_eq!(told["tracks"], json!([{"track": bass, "by": by}]));
+    assert_eq!(told["unheard"], json!([kick]));
+    // One that connects now is told with the whole song.
+    let mut other = desk.window();
+    let (_, whole) = other.greet(SECRET, None);
+    assert_eq!(&whole["solo"], told);
+    solo(&desk, stage::Act::Unsolo { track: None });
+    let ask = window.asks(json!({"is": "play"}));
+    let all = window.until(ask);
+    assert_eq!(
+        last(&all, "solo")["solo"],
+        json!({"tracks": [], "unheard": []})
+    );
+}
+
 /// The newest message of one kind.
 fn last<'a>(all: &'a [Value], is: &str) -> &'a Value {
     let found = all.iter().rev().find(|one| one["is"] == is);

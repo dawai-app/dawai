@@ -4,7 +4,7 @@
 //! The edits themselves are the song's. What's kept here is everything else, and what was different in what's performed after each
 //! step, **with how it was before.** So any moment is found by walking back from now: `then` does that, and `steps` writes.
 use crate::{Act, Looping, OnTrack, Place, Stage};
-use song::{By, Change, Fact, Id};
+use song::{By, Change, Fact, Id, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use time::Ticks;
 
@@ -101,6 +101,11 @@ pub enum Did {
         was: Option<Looping>,
         now: Option<Looping>,
     },
+    /// Which tracks are soloed, each with who did it. One that's gone from the song is still in here.
+    Solo {
+        was: BTreeMap<Id, Who>,
+        now: BTreeMap<Id, Who>,
+    },
 }
 
 /// A button that a person pressed. What they do by a cue is a cue.
@@ -187,6 +192,7 @@ struct Known {
     looping: Option<Looping>,
     /// Those that don't follow the timeline.
     tracks: BTreeMap<Id, OnTrack>,
+    soloed: BTreeMap<Id, Who>,
     /// The cues that wait.
     cues: BTreeSet<u64>,
 }
@@ -243,6 +249,7 @@ impl Log {
                 course,
                 looping: None,
                 tracks: BTreeMap::new(),
+                soloed: BTreeMap::new(),
                 cues: BTreeSet::new(),
             },
             pressed: None,
