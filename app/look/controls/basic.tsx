@@ -273,7 +273,7 @@ export function BackButton({ name, words, back, home }: { name: string; words: s
     const span = at.current!, control = span.closest(home);
     return () => { if (span.contains(document.activeElement)) control?.querySelector<HTMLElement>("[role=slider]")?.focus(); };
   }, []);
-  return <span ref={at} className="way-back"><Button small kind="quiet" label={name} onPress={back.onBack}>{words}</Button></span>;
+  return <span ref={at} className="turn-back"><Button small kind="quiet" label={name} onPress={back.onBack}>{words}</Button></span>;
 }
 
 /** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with

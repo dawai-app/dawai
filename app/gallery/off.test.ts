@@ -20,7 +20,7 @@ test("every place at once: the words or the A, and each goes once it's given bac
   assert.equal(await focused(page), "slider Cutoff");
   assert.equal(await here.getByRole("button", { name: "Turn back on: Cutoff" }).count(), 0);
   // The level is 20 px shorter beside its A, and whole again once it's given back.
-  const level = here.getByRole("slider", { name: "Bass level" }), wide = async () => (await level.boundingBox())!.width;
+  const level = here.getByRole("slider", { name: "Sub level" }), wide = async () => (await level.boundingBox())!.width;
   assert.equal(await wide(), 108);
   await level.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Turn automation back on" }).click();
@@ -36,13 +36,13 @@ test("every place at once: the words or the A, and each goes once it's given bac
 
 test("the button under the big knobs: no knob moves, it brings everything back, and says what that ended", async () => {
   const { page, faults } = await gallery.open("view=Song&state=off"), knob = page.locator(".macros [role=slider]").first(), was = await knob.boundingBox();
-  assert.equal(await all(page).getAttribute("title"), "Bass cutoff, Bass level and 7 more");
+  assert.equal(await all(page).getAttribute("title"), "Kick mute, Hats pan and 7 more");
   assert.deepEqual(await problems(page), []);
   await all(page).press("Enter");
   await page.getByText("Automation is back on. 2 ramps and a player ended.").waitFor();
   await settled(page);
   assert.equal(await all(page).count(), 0);
-  assert.equal(await page.locator(".off-mark, .way-back").count(), 0);
+  assert.equal(await page.locator(".off-mark, .turn-back").count(), 0);
   assert.equal(await focused(page), "slider Energy");
   assert.deepEqual(await knob.boundingBox(), was);
   assert.deepEqual(faults, []);
@@ -78,6 +78,6 @@ test("the real window shows none of it until dawai says what's off", async () =>
   const { page } = await gallery.open("view=Song&pretend");
   await page.locator(".head").first().waitFor();
   await settled(page);
-  assert.equal(await page.locator(".autoback, .off-mark, .way-back").count(), 0);
+  assert.equal(await page.locator(".autoback, .off-mark, .turn-back").count(), 0);
   await gallery.done(page);
 });

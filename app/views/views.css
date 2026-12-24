@@ -174,7 +174,8 @@
 .song-track > .pair-row { height: 60px; }
 .song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
 .song-track.open > .pair-row { margin-bottom: 6px; }
-.song-track.selected .head::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+/* Not on the head itself: a check then can't tell whether the small "A" inside it is readable. */
+.song-track.selected .head .launches::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }

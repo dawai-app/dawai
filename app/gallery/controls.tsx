@@ -27,9 +27,9 @@ function Off() {
     <Item says="After a ramp"><Dial name="Space" size="large" first={0.4} back={ramped} /></Item>
     <Item says="While a player runs"><Dial name="Grain" first={0.5} movedBy={played && "Pico"} back={played} /></Item>
     <Item says="A small knob"><Dial name="Drive" size="small" first={0.5} back={small} /></Item>
-    <Item says="A level lying down"><div style={{ width: 128 }}><Level along="right" name="Bass level" value={level} text="−8.0 dB" meter={() => 0.2} back={lying} onTurn={set} /></div></Item>
-    <Item says="An upright level, as Master’s"><div style={{ width: 44 }}><Level name="Master level" value={level} text="0.0 dB" meter={() => 0.6} back={upright} onTurn={set} /></div></Item>
-    <Item says="A pan"><Amount name="Hats pan" value={at} text="40 left" showText={false} back={pan} onTurn={turn} /></Item>
+    <Item says="A level lying down"><div style={{ width: 128 }}><Level along="right" name="Sub level" value={level} text="−8.0 dB" meter={() => 0.2} back={lying} onTurn={set} /></div></Item>
+    <Item says="An upright level, as Master’s"><div style={{ width: 44 }}><Level name="Out level" value={level} text="0.0 dB" meter={() => 0.6} back={upright} onTurn={set} /></div></Item>
+    <Item says="A pan"><Amount name="Top pan" value={at} text="40 left" showText={false} back={pan} onTurn={turn} /></Item>
     <Item says="Mute"><Mute track="Kick" on={muted} back={mute} onPress={() => hush(!muted)} /></Item>
     <Item says="A send has room for the words"><Amount name="Echo send" value={amount} text="70 %" back={send} onTurn={give} /></Item>
   </>);
