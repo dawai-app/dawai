@@ -7,11 +7,14 @@ use common::{Dawai, Place, refused, until, with};
 use dawai::folder::{self, Folder};
 use dawai::songs::{self, Asked, Couldnt, LAST};
 use dawai::{FIRST, Moves, OpenSong, Owner, test_song};
-use link::Saving;
+use link::{Door, Saving};
 use serde_json::{Value, json};
+use song::saving::{self, testing::open_slowly};
 use song::{By, Id, Kind, Step, Who};
-use stage::Ask;
+use stage::{Ask, When};
 use std::fs;
+use std::net::{Ipv4Addr, TcpListener};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[path = "../../link/tests/common/window.rs"]
@@ -93,6 +96,55 @@ fn saving_at_the_end(window: &mut Window) -> Value {
     }
 }
 
+/// Nothing gets on the disk for a while. What's asked for after Cmd S is answered all the same, an edit for the next bar lands on
+/// it, and nobody hears that it's saved.
+#[test]
+fn a_slow_disk_doesnt_hold_up_the_song() {
+    let place = Place::new();
+    let folder = place.at("Song.dawai");
+    drop(saving::make_from(&folder, test_song(1).expect("a song")).expect("it's made"));
+    let holds = Arc::new(Mutex::new(()));
+    let opened = open_slowly(&folder, translator::nodes(), holds.clone()).expect("it opens");
+    let make = || OpenSong::opened(opened, Moves::Steps);
+    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let hears = owner.clone();
+    let (secret, pages) = ("secret".to_string(), vec![]);
+    link::open(listener, Door { secret, pages }, move |heard| {
+        hears.window(heard);
+    })
+    .expect("it opens");
+    let mut window = Window::at(port, None).expect("it's let in");
+    window.greet("secret", None);
+
+    let held = holds.lock().expect("nobody has it");
+    names(&mut window, "One");
+    let saved = window.asks(json!({"is": "save"}));
+    let steps = json!([{"set": "song", "field": "name", "now": "Two"}]);
+    let edit = window.asks(json!({"is": "edit", "steps": steps}));
+    let mut before = window.until(edit);
+    let bar = |song: &mut OpenSong| {
+        song.play().expect("in steps it can");
+        song.go_on(100, |_| {}).expect("it goes on");
+        let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(2));
+        let steps = vec![Step::set(Id::SONG, "name", "Three")];
+        song.edit(steps, ask).expect("it's right");
+        song.go_on(4 * 48_000, |_| {}).expect("it goes on");
+        let now = song.stage().sound().name(Id::SONG).map(String::from);
+        (now, song.how_are_you().is_saved)
+    };
+    assert_eq!(owner.ask(bar), Ok((Some("Three".into()), false)));
+    let paused = window.asks(json!({"is": "pause"}));
+    before.extend(window.until(paused));
+    // On a very busy Mac it can say by now that the disk is slow, but never that it's saved.
+    let said = |all: &[Value]| all.iter().any(|m| m["ask"] == saved && m["is"] == "answer");
+    assert!(!said(&before), "{before:?}");
+    drop(held);
+    until("it's saved", || save(&mut window) == "answer");
+    assert_eq!(owner.stop(), Ok(()));
+}
+
 /// The other way round: saving failed, and the last save of all goes well.
 #[test]
 fn once_its_closed_it_says_how_the_last_save_went() {
@@ -167,10 +219,19 @@ fn a_last_song_that_cant_be_opened_is_named() {
     fs::rename(place.at("Song.dawai"), place.at("Moved.dawai")).expect("it's ours");
     let why = start();
     assert!(why.contains("Song.dawai") && why.contains("moved"), "{why}");
+    // What a person reads comes last, on a line of its own.
+    let last_line = why.lines().last().expect("it says something");
+    assert!(
+        last_line.starts_with("dawai didn't start: “Song” can't be found."),
+        "{why}"
+    );
     fs::create_dir(place.at("Song.dawai")).expect("a folder");
     let why = start();
-    let names_it = why.contains("Song.dawai") && why.contains("open last");
-    assert!(names_it && why.contains("song.jsonl"), "{why}");
+    let where_it_is = place.at("Song.dawai").display().to_string();
+    assert!(
+        why.contains(&where_it_is) && why.contains("“Song” is damaged"),
+        "{why}"
+    );
     assert_eq!(fs::read_to_string(&last).expect("it's there"), said);
     fs::write(&last, "nonsense").expect("it's ours");
     let why = start();
@@ -180,6 +241,68 @@ fn a_last_song_that_cant_be_opened_is_named() {
     let first = [&SONGS[..], &["--first-song"]].concat();
     assert_eq!(opens(&place, &first), FIRST);
     assert_eq!(opens(&place, &SONGS), FIRST);
+}
+
+/// A person reads what chief-designer-1 settled, and whoever repairs it finds where it is and what's wrong. Nothing in the folder
+/// is another after it.
+#[test]
+fn each_reason_has_words_for_a_person_and_details() {
+    let words: Value = serde_json::from_str(include_str!("../cant-open.json")).expect("it's JSON");
+    let place = Place::new();
+    let asked = Asked::This(place.at("Rain song.dawai"));
+    let found = songs::open(&asked, &own(&place)).expect("it's made");
+    let folder = found.folder.clone();
+    let file = folder.join("song.jsonl");
+    let last = Asked::Last(place.at("songs"));
+    let says = |which: &str, exactly: &str| {
+        let all = || {
+            let files = fs::read_dir(&folder).into_iter().flatten();
+            let mut all: Vec<_> = files
+                .map(|file| file.expect("it's there").path())
+                .map(|path| (fs::read(&path).ok(), path))
+                .collect();
+            all.sort();
+            all
+        };
+        let before = all();
+        let Err(Couldnt::Last(why)) = songs::open(&last, &own(&place)) else {
+            panic!("{which}: it opened, or it isn't about the last song");
+        };
+        assert_eq!(why.said, words[which].as_str().expect("words"));
+        let details = why.details.expect("details");
+        assert!(details.contains(exactly), "{which}: {details}");
+        if which != "no_last" {
+            assert!(details.contains(&*folder.to_string_lossy()), "{details}");
+        }
+        assert!(
+            all() == before,
+            "{which}: something in its folder was changed"
+        );
+    };
+    says("in_use", "already open");
+    drop(found);
+    let right = fs::read_to_string(&file).expect("it's there");
+    for (from, to, which, exactly) in [
+        ("\"version\":1", "\"version\":2", "newer", "newer dawai"),
+        ("\"bpm\":", "\"beats\":", "newer", ": it has"),
+        (
+            "\"bpm\":",
+            "\"bpm\"",
+            "damaged",
+            "song.jsonl can't be read. Line ",
+        ),
+    ] {
+        let wrong = right.replacen(from, to, 1);
+        assert!(wrong != right, "{from}: {right}");
+        fs::write(&file, wrong).expect("it's ours");
+        says(which, exactly);
+    }
+    fs::remove_file(&file).expect("it's ours");
+    says("no_file", "there's no song.jsonl in it");
+    fs::remove_dir_all(&folder).expect("it's ours");
+    says("not_there", "there's nothing there");
+    fs::write(place.at("data").join(LAST), "nonsense").expect("it's ours");
+    says("no_last", LAST);
 }
 
 /// Then there's a fresh one beside it, and what's broken stays exactly as it was.
@@ -193,7 +316,7 @@ fn a_first_song_that_cant_be_opened_is_never_written_over() {
     fs::write(broken.join("song.jsonl"), "broken").expect("a file");
     // Nothing was ever open, and still it says so, and makes nothing.
     match songs::open(&last, &own(&place)) {
-        Err(Couldnt::Last(why)) => assert!(why.contains(FIRST), "{why}"),
+        Err(Couldnt::Last(why)) => assert!(why.said.contains(FIRST), "{why:?}"),
         other => panic!("{other:?}"),
     }
     for _ in 0..2 {
@@ -288,7 +411,8 @@ fn on_a_nearly_full_disk_whats_done_is_saved() {
     let file = place.at("Song.dawai").join("song.jsonl");
     let before = fs::read(&file).expect("it's there");
     rename(&mut song, "Kept");
-    assert_eq!(song.save(), Ok(()));
+    song.save_soon();
+    until("it's saved", || song.how_are_you().is_saved);
     assert_eq!(song.saving(), Saving::Yes);
     rename(&mut song, "Kept too");
     assert_eq!(song.close(), Ok(()));
@@ -324,14 +448,16 @@ fn our_first_song_is_only_made_again_if_its_the_one_thats_broken() {
     fs::write(place.at("songs"), "").expect("a file");
     let first = Asked::First(place.at("songs"));
     match songs::open(&first, &own(&place)) {
-        Err(Couldnt::Open(why)) => assert!(why.contains(&format!("{FIRST}.dawai")), "{why}"),
+        Err(Couldnt::Open(why)) => {
+            assert!(why.said.contains(&format!("{FIRST}.dawai")), "{why:?}");
+        }
         other => panic!("{other:?}"),
     }
     // One that's open already is fine, so there's no second one either.
     fs::remove_file(place.at("songs")).expect("it's ours");
     let open = songs::open(&first, &own(&place)).expect("it's made");
     match songs::open(&first, &own(&place)) {
-        Err(Couldnt::Open(why)) => assert!(why.contains("already open"), "{why}"),
+        Err(Couldnt::Open(why)) => assert!(why.said.contains("is open in another"), "{why:?}"),
         other => panic!("{other:?}"),
     }
     let all = fs::read_dir(place.at("songs")).expect("a folder");
@@ -400,8 +526,15 @@ fn when_saving_fails_the_window_is_told_and_the_song_stays_open() {
     let mut dawai = Dawai::keeps(&place, "data", &SONG);
     let (mut window, _) = connects(&place, "data", &dawai);
     fs::rename(&here, &away).expect("it's ours");
-    names(&mut window, "One");
-    let why = hears_saving(&mut window, "failing")["why"].take();
+    let steps = json!([{"set": "song", "field": "name", "now": "One"}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    // Who is here is written as soon as it opens, so that can fail before the edit does.
+    let mut before = window.until(ask).into_iter();
+    let failing = before.find(|m| m["is"] == "saving" && m["saving"]["saving"] == "failing");
+    let why = match failing {
+        Some(mut said) => said["saving"]["why"].take(),
+        None => hears_saving(&mut window, "failing")["why"].take(),
+    };
     assert!(why.is_string());
     assert_eq!(save(&mut window), "refused");
     let health = dawai.does(HOW);
@@ -464,7 +597,9 @@ fn songs_in_the_other_apps_folders_are_refused_and_nothing_is_made() {
         Asked::Last(place.at(".dawai")),
     ] {
         match songs::open(&asked, &own(&place)) {
-            Err(Couldnt::Open(why)) => assert!(why.contains("belongs to another app"), "{why}"),
+            Err(Couldnt::Open(why)) => {
+                assert!(why.said.contains("belongs to another app"), "{why:?}");
+            }
             other => panic!("{asked:?}: {other:?}"),
         }
     }

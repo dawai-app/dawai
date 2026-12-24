@@ -114,6 +114,16 @@ fn every_example_works(has_calls: bool, listens: bool) {
             if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
                 continue;
             }
+            // It needs a dawai with a folder of songs: together/songs.rs tries these.
+            if matches!(
+                example,
+                Example::Call {
+                    tool: "project",
+                    ..
+                }
+            ) {
+                continue;
+            }
             tried += 1;
             let said = match desk.tries(&example) {
                 Ok(said) if said.starts_with("It was all like that already") => said,
@@ -141,4 +151,22 @@ fn every_call_in_the_help_works() {
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]
 fn every_call_in_the_help_works_in_full() {
     every_example_works(true, true);
+}
+
+/// What agents put in the grid is there when the song is opened again.
+#[test]
+fn rows_and_their_clips_are_saved() {
+    let (folder, mut desk) = Folder::desk("rows");
+    desk.does(song());
+    desk.does(json!([
+        {"add": "row", "name": "Row 1"},
+        {"add": "clip", "to": "bass", "name": "Round", "row": "Row 1", "loop": "1 bar", "signature": "7/8",
+         "notes": "1|1 C2 1 v100"},
+        {"add": "clip", "to": "drums", "name": "Beat", "row": true, "loop": "1 bar", "notes": "1|1 C2 .25 v110"}
+    ]));
+    let before = desk.records().clone();
+    assert_eq!(before.of(song::Kind::Row).count(), 1);
+    desk.song.close().unwrap();
+    let opened = saving::open(&folder.0.join("Song.dawai"), translator::nodes()).unwrap();
+    assert!(*opened.song.records() == before);
 }

@@ -83,7 +83,7 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 - **With `at`, each thing is shown once,** also when it's asked for by itself and with its track.
 - **With `at`, a setting gives its value, what moves it, and the points of its curves,** in the arrangement and in clips. They're written as `edit` takes them. A node gives every setting and what moves it. A clip gives its notes. A track gives both. **A player gives its code, which loop it's in, and the notes it's playing in it.**
 
-**What an agent has seen** is kept as one number, the newest change that was listed for it, with every older one listed too. Beside it, each thing that a reply showed in full has a number of its own. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. A change that's listed with "and 4 more" counts as seen: the agent was told who and what, and that there's more. A node read by itself doesn't say where its sound comes from or goes to, so the cables for that count as seen with its track. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything. **Until that number is kept with the song** (#60), an agent that comes back after a restart has to look before it can edit, and what others changed before the restart counts as seen only once a reply has shown it.
+**What an agent has seen** is kept as one number, the newest change that was listed for it, with every older one listed too. Beside it, each thing that a reply showed in full has a number of its own. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. A change that's listed with "and 4 more" counts as seen: the agent was told who and what, and that there's more. A node read by itself doesn't say where its sound comes from or goes to, so the cables for that count as seen with its track. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything. It's kept in the song's `people.json`. **If it isn't known,** such as in a song saved before there was such a file, an agent that comes back after a restart has to look before it can edit, and what others changed before the restart counts as seen only once a reply has shown it. The song keeps up to which change that is, so from then on the agent goes on from its number again.
 
 **Something an agent wasn't told in time** comes first in its next reply, from any tool: its change moved or came forward, a cue lost to someone else's, a ramp ended, or a person renamed it. It also ends a `wait`.
 
@@ -110,14 +110,14 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip without `over`, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
 | Step | Also takes | |
 |---|---|---|
 | `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
-| `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way |
+| `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way. `row` is a row by its name, or `true` for the track's first empty one, or a new one if it has none. The reply says which. A name that isn't there is refused, so that a slip doesn't make a row. Without `signature` its bars are counted in the song's first one |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | See [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |
@@ -307,9 +307,19 @@ The first version has `change` and `when`.
 | `do` | Also takes | |
 |---|---|---|
 | `list` | | Songs, which one is open, and exports still going |
-| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true |
+| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
 | `export` | `name`, `what` (`mix` or `stems`), `bars`, `as` | `as` is such as `16-bit 44.1 kHz`. Without it, 24-bit 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
 | `cancel` | `name` | An export that's still going |
+
+`export` and its `cancel` come with [#184](https://github.com/dawai-app/dawai/issues/184).
+
+- **The song that's opened is open for everyone,** paused and silent until the person presses Play. Every window comes back to the new song by itself.
+- **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
+- **The song before is saved first.** If it can't be, it stays open, and the reply says why.
+- **If the song changes while it's being copied,** the copy isn't opened. The reply says that it's there and what it's called. Otherwise somebody's last change would seem to vanish.
+- **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.
+- **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
+- **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
 
 ## A player's code
 

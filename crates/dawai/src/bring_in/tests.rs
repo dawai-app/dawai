@@ -62,7 +62,6 @@ impl Desk {
     /// As when dawai is started again.
     fn opens(&mut self, limit: u64) {
         if let Some(mut song) = self.song.take() {
-            song.save().unwrap();
             song.close().unwrap();
         }
         let opened = saving::open(&self.home.join("Song"), translator::nodes()).unwrap();

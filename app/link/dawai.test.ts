@@ -375,6 +375,23 @@ test("a save that isn't answered yet doesn't hold up an undo", async () => {
   assert.deepEqual(turns(), [50, "save", "undo"]);
 });
 
+test("a save on a slow disk is answered after what was asked later, also when the connection breaks in between", async () => {
+  const { pretend, time, dawai } = await start({ holding: true });
+  const saved = dawai.ask("save", {}), edit = dawai.edit(set(50));
+  pretend.say({ is: "answer", ask: 2 });
+  assert.deepEqual([await outcome(edit), await outcome(saved)], ["done", "waiting"]);
+  pretend.say({ is: "answer", ask: 1 });
+  assert.equal(await outcome(saved), "done");
+  const again = dawai.ask("save", {}), last = dawai.edit(set(60));
+  pretend.say({ is: "answer", ask: 4 });
+  pretend.cut();
+  await time.pass(300);
+  assert.equal((pretend.heard.findLast((m) => m.is === "hello") as WindowHello).back!.answered, 4);
+  assert.deepEqual([await outcome(last), await outcome(again)], ["done", "waiting"], "it can still come");
+  pretend.say({ is: "answer", ask: 3 }, { is: "answer", ask: 3 });
+  assert.equal(await outcome(again), "done");
+});
+
 test("something else that waits to be sent then wasn't made", async () => {
   const { pretend, time, dawai, turns, shown } = await start({ holding: true });
   void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1"); const other = dawai.edit(set(70));
@@ -446,6 +463,14 @@ test("it stops on purpose: stopped. It stays away: only probably", async () => {
   b.pretend.run = "another";
   await b.time.pass(2000);
   assert.deepEqual([b.state(), b.dawai.known().restarted], ["on", 1], "now it's certain, so it's said");
+});
+
+test("another song is opened: it's shown, what was asked for in the last one is gone, and dawai hasn't restarted", async () => {
+  const { pretend, time, dawai, shown, state } = await start({ holding: true, started: "run 1", openedBy: "Moss" }), old = dawai.edit(set(50));
+  pretend.restart(SONG);
+  await time.pass(300);
+  const { songs, openedBy, restarted } = dawai.known();
+  assert.deepEqual([await outcome(old), state(), shown(), songs, openedBy, restarted], ["gone", "on", [44], 1, "Moss", 0]);
 });
 
 test("dawai can't be reached, however that shows, and the tries get fewer", async () => {

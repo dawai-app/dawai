@@ -238,6 +238,17 @@ impl SongDraft<'_> {
         Ok(id)
     }
 
+    /// A row of the Clips grid, after the last one.
+    pub fn add_row(&mut self, name: &str) -> Result<Id, Refusal> {
+        self.whole(|draft| {
+            let order = draft.order_at(Kind::Row, Order::Last, None)?;
+            let row = draft.new_id(Kind::Row);
+            let fields = [("name", name.into()), ("order", order.into())];
+            draft.step(Step::make(row, fields))?;
+            Ok(row)
+        })
+    }
+
     /// The first colour that no other track has. Once all are used, it goes round again.
     fn next_colour(&self) -> i64 {
         let colours = 1..=12;
