@@ -106,7 +106,7 @@ impl Stage {
             is_playing: self.is_playing(),
             at: self.now().song,
         });
-        // Whatever waits for the end of a loop goes by what plays now.
+        // Whatever waits for `loop` goes by what goes round now.
         let by_loop = |item: &Item| !item.due && item.asked == When::Loop;
         if !did.afresh.is_empty() && self.queue.values().any(by_loop) {
             let same = self.clock.clone();
