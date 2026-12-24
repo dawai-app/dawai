@@ -654,7 +654,7 @@ impl OpenSong {
     /// While the song plays it's on the next bar line, unless they say another moment. If it plays with the sound off, a launch
     /// turns the sound on at once, as "Hear it" does, and the clip still waits for its moment.
     ///
-    /// While nothing plays, a stop or a way back waits for the music and is there from its first sample. A launch starts the
+    /// While nothing plays, a stop or a way back happens at once. A launch starts the
     /// music from the start of the bar the song stands in, or of the bars that go round if that's later. That's a press of
     /// Play: it's heard, and it takes out what an agent's `play` and `stop` wait for. If the song can't play, nothing is
     /// launched.

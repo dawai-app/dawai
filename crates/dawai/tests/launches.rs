@@ -649,17 +649,18 @@ fn a_persons_launch_while_it_plays_comes_on_the_next_bar() {
     assert!(plays.iter().all(follows));
 }
 
-/// Nothing plays, so there's nothing to stop yet: it's there when the music starts.
+/// It doesn't start the music, and it's there when someone does.
 #[test]
-fn a_persons_stop_while_nothing_plays_is_there_from_the_first_sample() {
+fn a_persons_stop_while_nothing_plays_happens_at_once() {
     let song = a_song(8);
     let mut open = open(&song);
     let tracks = ["Bass", "Tune"].map(|name| track(&song, name));
     let stop = tracks.map(|track| Act::Silence { track });
     let asked = open.performs("stop every track", stop.into(), None, someone());
-    assert!(asked.unwrap().landed.is_none());
-    assert!(!open.sounding().is_playing);
+    assert!(asked.unwrap().landed.is_some());
+    assert!(!open.sounding().is_playing && open.has_everything_landed());
+    let stopped = |one: &stage::TrackPlays| matches!(one.plays, stage::OnTrack::Nothing { .. });
+    assert_eq!(open.stage().tracks().iter().filter(|one| stopped(one)).count(), 2);
     open.play().unwrap();
-    assert!(open.has_everything_landed());
     assert_eq!(played(&mut open, 20_000), vec![[0.0; 2]; 20_000]);
 }
