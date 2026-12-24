@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { chosenIn, edgeAt, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
+import { chosenIn, copiedTo, edgeAt, inBox, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
 import { Kept } from "../views/kept.ts";
 import { snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
@@ -68,4 +68,12 @@ test("what's chosen is of one clip", () => {
   const kept = new Kept();
   kept.put("notes", { clip: "c1", ids: new Set(["x1"]), drafts: [] });
   assert.deepEqual([[...chosenIn(kept, "c1").ids], [...chosenIn(kept, "c2").ids]], [["x1"], []]);
+});
+
+test("copies that would start past the loop's end are left out, and a box takes notes of the repeat where it began", () => {
+  const n = (id: string, at: number) => ({ id, at, long: 1, pitch: 40, loud: 1 });
+  assert.deepEqual(copiedTo([n("a", 2), n("b", 5)], 6, 8), [{ at: 6, long: 1, pitch: 40, loud: 1 }]);
+  const box = { from: 8.5, to: 11, low: 40, high: 40 }; // in the second time round a loop of 8
+  assert.deepEqual(inBox([n("a", 0), n("b", 2.5), n("c", 6)], box, 8, 0, 16), ["a", "b"]);
+  assert.deepEqual(inBox([n("a", 0)], box, 0, 0, 16), []); // the first time round is outside it
 });

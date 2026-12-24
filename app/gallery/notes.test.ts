@@ -574,7 +574,7 @@ test("in an open track the row keeps its clip while something is dragged, also w
   await shows("Answer");
   // The four bars from beat 40 show. “Answer” now ends at 46, and “Late” follows.
   const agent = (name: string) => page.evaluate((name) => {
-    const { pretend } = window as unknown as Its, all = [...pretend.song.values()], named = (n: string) => all.find((x) => "name" in x && x.name === n)!;
+    const { pretend } = window as unknown as Its, all = [...pretend.song.values()], named = (n: string) => all.findLast((x) => "name" in x && x.name === n)!; // the one on the song
     if (name !== "Late") return pretend.by("a2", { set: named("Bass").id, field: "name", now: name });
     pretend.by("a2", { set: named("Answer").id, field: "for", now: 14 }, { make: { id: "?c" as never, kind: "clip", in: named("Bass").id, name, loop: 8, from: 0, at: 48, for: 8 } });
   }, name);
@@ -594,5 +594,85 @@ test("in an open track the row keeps its clip while something is dragged, also w
   await shows("Late");
   assert.deepEqual(await asked(page), []);
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+/* ---- By keyboard, the box, copying and where there's no clip ---- */
+
+test("by keyboard: add a note, move it, make it longer, copy it and remove it", async () => {
+  const { page, faults, id } = await writing(), rows = page.locator(".editor .notes .rows"), said = page.locator(".editor [role=status]", { hasText: /./ });
+  await rows.focus();
+  await page.keyboard.press("ArrowRight"); // the first press only shows where it is
+  await said.filter({ hasText: "the place" }).waitFor();
+  assert.deepEqual(await asked(page), []);
+  /** Presses it, and waits for the request it makes. Gives back its steps. */
+  let n = 0;
+  const press = async (key: string, ...did: unknown[]) => {
+    await page.evaluate((did) => { (window as unknown as Its).pretend.acts = { did: did as never }; }, did);
+    await page.keyboard.press(key);
+    await edits(page, ++n);
+    return (await asked(page)).at(-1)!;
+  };
+  const [put] = (await press("Enter")) as unknown as [{ notes: { at: number; pitch: number; len: number }[] }];
+  const made = { id: "x900", kind: "note", in: id, at: put.notes[0]!.at, pitch: put.notes[0]!.pitch, len: put.notes[0]!.len, vel: 96 };
+  // The pretended program knows no music, so it's told what there is now.
+  await pretend(page, `(p) => p.by("a2", { make: ${JSON.stringify({ ...made, id: "?n" })} })` as never);
+  const ids = () => bassClip(page).then((c) => c.notes);
+  await settled(page);
+  assert.equal((await ids()).length, 13);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowLeft"); // back on it, so it's selected
+  await said.filter({ hasText: "selected" }).waitFor();
+  const moved = JSON.stringify(await press("Alt+ArrowUp"));
+  assert.match(moved, new RegExp(`"do":"move_notes".*"pitch":${made.pitch + 1}`));
+  assert.match(JSON.stringify(await press("Alt+Shift+ArrowRight")), /"field":"len"/);
+  assert.match(JSON.stringify(await press("Meta+d")), /"do":"put_notes"/);
+  await page.keyboard.press("Meta+a"); // the pretended copy isn't there to stay selected
+  assert.match(JSON.stringify(await press("Delete")), /"remove"/);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("Shift and a drag selects a box, and Option while dragging copies", async () => {
+  const { page, faults, drag, id } = await writing();
+  await page.keyboard.down("Shift");
+  await drag([0.2, 40], [2, 34]);
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  assert.deepEqual(await asked(page), []);
+  await page.keyboard.down("Alt");
+  await drag([0.6, 36], [4.6, 36]);
+  await acts(page);
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await edits(page, 1);
+  assert.deepEqual(await asked(page), [[{ do: "put_notes", in: id, notes: [{ at: 4.5, pitch: 36, len: 0.5, vel: 127 }, { at: 5.5, pitch: 36, len: 0.5, vel: 127 }] }]]);
+  assert.deepEqual(faults, []);
+});
+
+test("in an open track, a click on another clip's bars shows it, a click where there's none makes a one-bar clip, and Escape closes the track", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend&open=bass"), row = page.locator(".song-track.open"), shows = (name: string) => row.getByRole("group", { name: `${name}, notes` }).waitFor();
+  await shows("Answer");
+  // The four bars from beat 40 show. “Answer” now ends at 46, and “Late” goes from 48 to 52.
+  await page.evaluate(() => {
+    const { pretend } = window as unknown as Its, all = [...pretend.song.values()], named = (n: string) => all.findLast((x) => "name" in x && x.name === n)!; // the one on the song
+    pretend.by("a2", { set: named("Answer").id, field: "for", now: 14 }, { make: { id: "?c" as never, kind: "clip", in: named("Bass").id, name: "Late", loop: 4, from: 0, at: 48, for: 4 } });
+  });
+  await settled(page);
+  const box = (await row.locator(".notes .area").boundingBox())!, click = (beat: number) => page.mouse.click(box.x + ((beat - 40) / 16) * box.width, box.y + 60);
+  await pretend(page, (p) => { p.acts = { did: [] }; });
+  await click(53); // no clip there
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  const [[step]] = (await asked(page)) as unknown as [[{ do: string; name: string; loop: number; notes: { at: number }[]; to: { at: number; for: number } }]];
+  assert.deepEqual([step.do, step.loop, step.notes.map((n) => n.at), step.to.at, step.to.for], ["put_clip", 4, [1], 52, 4]);
+  assert.equal((await asked(page)).length, 1);
+  await click(49);
+  await shows("Late");
+  assert.equal((await asked(page)).length, 1);
+  assert.deepEqual(await problems(page), []);
+  await row.locator(".notes .rows").focus();
+  await page.keyboard.press("Escape");
+  await page.locator(".song-track.open").waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute("data-track-name")), true);
   assert.deepEqual(faults, []);
 });
