@@ -1026,45 +1026,47 @@ fn a_persons_keep_brings_the_change_along_that_waits_on_a_clip_it_cuts() {
     assert!(jam.open.stage().sound() == jam.song().records());
 }
 
+/// What gives a track a sampler with a recording that isn't there, so the change can't come yet.
+fn loads(song: &mut Song, track: Id) -> Vec<Step> {
+    let has = |id: &Id| song.records().value(*id, "is") == Some("notes".into());
+    let around = song
+        .records()
+        .naming_of(track, Kind::Node)
+        .find(has)
+        .unwrap();
+    let [sample, node, entry] =
+        [Kind::Sample, Kind::Node, Kind::Entry].map(|kind| song.new_id(kind));
+    let file: [(&str, Value); 5] = [
+        ("name", "Break".into()),
+        ("file", "break.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 48_000i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let sampler: [(&str, Value); 4] = [
+        ("in", around.into()),
+        ("is", "sampler".into()),
+        ("name", "Sampler".into()),
+        ("on", true.into()),
+    ];
+    let line: [(&str, Value); 6] = [
+        ("in", node.into()),
+        ("list", "samples".into()),
+        ("order", 0.0.into()),
+        ("set.sample", sample.into()),
+        ("set.lowest", 0i64.into()),
+        ("set.highest", 127i64.into()),
+    ];
+    vec![
+        Step::make(sample, file),
+        Step::make(node, sampler),
+        Step::make(entry, line),
+    ]
+}
+
 /// If it's instead of a first keep, neither is done while the change can't come.
 #[test]
 fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
-    let loads = |song: &mut Song, track: Id| {
-        let has = |id: &Id| song.records().value(*id, "is") == Some("notes".into());
-        let around = song
-            .records()
-            .naming_of(track, Kind::Node)
-            .find(has)
-            .unwrap();
-        let [sample, node, entry] =
-            [Kind::Sample, Kind::Node, Kind::Entry].map(|kind| song.new_id(kind));
-        let file: [(&str, Value); 5] = [
-            ("name", "Break".into()),
-            ("file", "break.wav".into()),
-            ("rate", 48_000i64.into()),
-            ("frames", 48_000i64.into()),
-            ("channels", 1i64.into()),
-        ];
-        let sampler: [(&str, Value); 4] = [
-            ("in", around.into()),
-            ("is", "sampler".into()),
-            ("name", "Sampler".into()),
-            ("on", true.into()),
-        ];
-        let line: [(&str, Value); 6] = [
-            ("in", node.into()),
-            ("list", "samples".into()),
-            ("order", 0.0.into()),
-            ("set.sample", sample.into()),
-            ("set.lowest", 0i64.into()),
-            ("set.highest", 127i64.into()),
-        ];
-        vec![
-            Step::make(sample, file),
-            Step::make(node, sampler),
-            Step::make(entry, line),
-        ]
-    };
     for can_come in [true, false] {
         let (mut jam, waits) = match can_come {
             true => a_keep_ahead_in_a_clip_that_waits(|_, _| vec![]),
@@ -1094,4 +1096,42 @@ fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
         assert_eq!(newest(&before.0), newest(&jam.song()));
         assert!(jam.open.stage().can_change(first).is_some());
     }
+}
+
+/// The same if it cuts nothing, but takes the place of a clip that the change makes. In another place nothing is in its way.
+#[test]
+fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
+    let makes = |song: &mut Song, track: Id| {
+        let mut steps = loads(song, track);
+        let clip = song.new_id(Kind::Clip);
+        let fields: [(&str, Value); 5] = [
+            ("in", track.into()),
+            ("name", "New".into()),
+            ("at", Value::Time(Ticks(30 * BAR))),
+            ("for", Value::Time(Ticks(2 * BAR))),
+            ("loop", Value::Time(Ticks(2 * BAR))),
+        ];
+        steps.push(Step::make(clip, fields));
+        steps
+    };
+    let (mut jam, waits) = a_keep_ahead_in_a_clip_that_waits(makes);
+    let first = jam.would(2, Some(20 * BAR)).unwrap();
+    let first = jam.keeps(&first);
+    let instead = |of, at| KeepPress::Instead {
+        of,
+        bars: WhichBars::Last(2),
+        at: Some(Ticks(at)),
+    };
+    let before = (jam.song(), jam.open.stage().sound().clone());
+    let did = jam.open.keep(&instead(first, 30 * BAR), person());
+    assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
+    assert!(before.0.records() == jam.song().records());
+    assert!(before.1 == *jam.open.stage().sound());
+    assert!(jam.open.stage().can_change(first).is_some());
+
+    let (_, made) = jam.open.keep(&instead(first, 40 * BAR), person()).unwrap();
+    assert_eq!(made.landed.unwrap().edits, [made.number]);
+    let waiting = jam.open.stage().waiting();
+    let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
+    assert_eq!(waiting, [waits]);
 }
