@@ -75,7 +75,7 @@ fn shelf<const V: usize>(rate: SampleRate, hz: Wide<V>, db: Wide<V>, side: f32) 
 - **No click:** a 50 Hz tone at a quarter of full level, with `low` going from 0 to 12 and then `low_cut` from 20 to 200 while it plays. No sample is more than 0.012 from the last. multiply.rs has such a test.
 
 **Must stay true**
-- One new file, `crates/nodes/src/all/eq.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `eq` there under Effects, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/eq.rs`. Nothing else is edited but one line of a test: in `crates/dawai/tests/edits.rs`, `a_swap_that_cant_be_says_what_to_do_instead` lists the effects, "compressor, …, filter, gate". Put `eq` there, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 

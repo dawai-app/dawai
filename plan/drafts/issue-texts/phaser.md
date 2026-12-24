@@ -31,7 +31,7 @@ Instruments lead: a phaser, the sweeping, hollow sound on the design's Bass.
 - **No click:** a 60 Hz tone at half of full level while `dips` goes from 1 to 6. No sample is more than 0.02 from the last.
 
 **Must stay true**
-- One new file, `crates/nodes/src/all/phaser.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `phaser` there under Effects, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/phaser.rs`. Nothing else is edited. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 

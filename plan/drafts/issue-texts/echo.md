@@ -57,7 +57,7 @@ It's never in a Notes box, so `clear` only has to clear the lines, the filters a
 - **It can't stick,** as Delay's own test: a steady 1 for a second with `feedback` at 120 and `time` at 0.03125, then nothing, with `feedback` at 90. Two seconds later it's under a thousandth.
 
 **Must stay true**
-- One new file, `crates/nodes/src/all/echo.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `echo` there under Effects, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/echo.rs`. Nothing else is edited but one line of a test: in `crates/dawai/tests/edits.rs`, `a_swap_that_cant_be_says_what_to_do_instead` lists the effects, "compressor, …, filter, gate". Put `echo` there, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 - What's far back stays there: nothing that rings is thrown away when `time` or the tempo moves.

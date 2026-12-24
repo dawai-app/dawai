@@ -38,7 +38,7 @@ Instruments lead: the metal in hi-hats, cymbals and cowbells: six square tones t
 - **As loud** within 3 dB with `tone` at 1,000, 3,000, 7,000 and 12,000. At the starting values its peaks stay under full level.
 
 **Must stay true**
-- One new file, `crates/nodes/src/all/metal_noise.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `metal_noise` there under sources, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/metal_noise.rs`. Nothing else is edited. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 

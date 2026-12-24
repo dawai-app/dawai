@@ -32,7 +32,7 @@ Both are the kit's `Sine`. A new voice begins both at 0. It never sets `io.finis
 - **The bite is gone when `bite_decay` says:** at 400 ms, from there on it's the plain sine, within a thousandth. At 200 ms it isn't yet.
 
 **Must stay true**
-- One new file, `crates/nodes/src/all/fm.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `fm` there under sources, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/fm.rs`. Nothing else is edited. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 

@@ -26,7 +26,7 @@ It needs no `State` of its own and no `clear`: see multiply.rs. Glides are alrea
 **Its own test,** one: with `follows` at Pitch, the notes 60, 72, 36 and 127 give 0, 0.2, -0.4 and 1. With Velocity it gives 0.8, which is how hard `Try` plays its note. `depth` at 50 gives half.
 
 **Must stay true**
-- One new file, `crates/nodes/src/all/touch.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `touch` there under Controls, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/touch.rs`. Nothing else is edited. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 
