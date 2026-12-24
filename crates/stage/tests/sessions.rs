@@ -599,7 +599,8 @@ impl Session {
             self.cued.remove(cue);
             count("a cue landed");
         }
-        self.performed(now);
+        let clips = plain(self.stage.sound());
+        self.performed(now, &clips);
         let earlier = self.landed.clone();
         for number in &now.edits {
             assert!(self.landed.insert(*number), "it lands once");
@@ -662,17 +663,18 @@ impl Session {
     }
 
     /// What each track plays by the cues that landed. The last of them wins.
-    fn performed(&mut self, now: &Landed) {
+    fn performed(&mut self, now: &Landed, clips: &Plain) {
         for cue in &now.cues {
             // One it made itself only turns on the loop there is.
             let Some((who, acts)) = self.acts.remove(cue) else {
                 continue;
             };
-            self.does(&who, &acts, now.at.running);
+            self.does(&who, &acts, now.at.running, clips);
         }
     }
 
-    fn does(&mut self, who: &Who, acts: &[Act], since: Ticks) {
+    /// `clips`: what was sounding then.
+    fn does(&mut self, who: &Who, acts: &[Act], since: Ticks, clips: &Plain) {
         let by = who.clone();
         for act in acts {
             match *act {
@@ -690,7 +692,6 @@ impl Session {
                     self.chosen = self.chosen.map(|(chosen, _)| (chosen, on));
                 }
                 Act::Launch { clip } => {
-                    let clips = plain(self.stage.sound());
                     if let Some(track) = clips.get(&clip).and_then(|clip| clip.get("in")?.id()) {
                         let by = by.clone();
                         let plays = OnTrack::Clip { clip, since, by };
@@ -1054,7 +1055,8 @@ impl Session {
         match asked.landed {
             Some(landed) if asked.waiting.is_none() => {
                 assert!(at_once || self.stage.is_playing());
-                self.does(&who, &acts, landed.at.running);
+                let clips = plain(self.stage.sound());
+                self.does(&who, &acts, landed.at.running, &clips);
                 // What else goes round now, so what waits for `loop` can have another moment.
                 if !landed.afresh.is_empty() && landed.edits.is_empty() {
                     self.moved_right(&was);
@@ -1393,7 +1395,9 @@ impl Session {
                 self.lands_once(*n);
             });
             self.cued.retain(|cue, _| !now.cues.contains(cue));
-            self.performed(now);
+            // As it was then: a later one can have removed a clip that this one launched, or put it on another track.
+            let clips = self.sounding(&self.landed).unwrap();
+            self.performed(now, &clips);
         }
         self.take_news();
         self.sounds_right();
