@@ -78,7 +78,7 @@ impl Dawai for Program {
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.stage.cancel(number, by)
     }
-    fn play(&mut self) -> Result<(), String> {
+    fn play(&mut self, _: By) -> Result<(), String> {
         if self.stage.is_playing() {
             return Err("it plays already".into());
         }
@@ -87,12 +87,12 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
-    fn pause(&mut self) -> Result<(), String> {
+    fn pause(&mut self, _: By) -> Result<(), String> {
         self.stage.pause();
         self.playback.turn += 1;
         Ok(())
     }
-    fn jump(&mut self, to: Ticks) -> Result<(), String> {
+    fn jump(&mut self, to: Ticks, _: By) -> Result<(), String> {
         self.stage.jump(to);
         self.playback.turn += 1;
         Ok(())

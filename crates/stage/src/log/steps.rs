@@ -45,24 +45,30 @@ impl Stage {
         self.is_doing(Some(by), What::Press(press));
     }
 
-    /// The same for what dawai does by itself in more than one go.
-    pub fn does_itself(&mut self) {
-        self.is_doing(None, What::Itself);
+    /// The same for what dawai does by itself in more than one go. Says whether it's to be ended with
+    /// [`Stage::press_is_over`]: during a press it's a part of that.
+    #[must_use]
+    pub fn does_itself(&mut self) -> bool {
+        self.is_doing(None, What::Itself)
     }
 
-    fn is_doing(&mut self, by: Option<By>, what: What) {
-        let before = self.log.known.course;
-        self.log.pressed.get_or_insert(Pressed {
+    fn is_doing(&mut self, by: Option<By>, what: What) -> bool {
+        if self.log.pressed.is_some() {
+            return false;
+        }
+        self.log.pressed = Some(Pressed {
             by,
             what,
-            before,
+            took_out: vec![],
+            before: self.log.known.course,
             number: None,
         });
+        true
     }
 
     /// If nothing is different by it, it's in no entry and took no number.
     pub fn press_is_over(&mut self) {
-        self.notes_the_press();
+        self.notes_the_press(true);
         let Some(pressed) = self.log.pressed.take() else {
             return;
         };
@@ -82,25 +88,60 @@ impl Stage {
         }
     }
 
-    /// What the press has done until now. More of it can come, and that's in the same entry if nothing else came between.
-    fn notes_the_press(&mut self) {
+    /// What the press has done until now. More of it can come, and that's in the same entry if nothing else came between. If
+    /// it has only taken cues out, that's kept for when it does more or is over, so it has one entry also if something lands
+    /// first.
+    fn notes_the_press(&mut self, is_over: bool) {
         let Some(mut pressed) = self.log.pressed.take() else {
             return;
         };
+        if pressed.number.is_none() {
+            let gone = self.cues_gone();
+            pressed.took_out.extend(gone);
+        }
         let newest = self.log.all.back().map(|noted| noted.number);
         if pressed.number.is_some() && pressed.number == newest {
             self.adds_to_the_last();
-        } else {
+        } else if is_over || self.has_moved() {
+            self.log.took_out = std::mem::take(&mut pressed.took_out);
             let number = self.notes(None, pressed.by.clone(), pressed.what.clone());
             pressed.number = number.or(pressed.number);
         }
         self.log.pressed = Some(pressed);
     }
 
+    /// The cues that are gone since the last step, without having landed.
+    fn cues_gone(&mut self) -> Vec<u64> {
+        let queue = &self.queue;
+        let gone = |number: &u64| !queue.contains_key(number);
+        let known = &mut self.log.known.cues;
+        let all: Vec<u64> = known.iter().copied().filter(gone).collect();
+        known.retain(|number| !gone(number));
+        all
+    }
+
+    /// Whether the song was started, stopped or moved since the last step, or the loop is another.
+    fn has_moved(&self) -> bool {
+        let (now, known) = (self.moves(), &self.log.known);
+        now.running < known.running
+            || !now.is_like(&known.course, now.running)
+            || self.looping() != known.looping
+    }
+
+    fn moves(&self) -> Moves {
+        let at = self.now();
+        Moves {
+            is_playing: self.is_playing(),
+            running: at.running,
+            song: at.song,
+            round: self.course().goes_round(),
+        }
+    }
+
     /// A step begins that has an entry of its own.
     pub(crate) fn step_begins(&mut self) {
         if !self.log.is_looking {
-            self.notes_the_press();
+            self.notes_the_press(false);
         }
     }
 
@@ -134,7 +175,9 @@ impl Stage {
             return None;
         }
         let (landed, cues) = std::mem::take(&mut self.log.landed);
-        let (did, took_out) = self.compares(number, &cues);
+        let (did, gone) = self.compares(number, &cues);
+        let mut took_out = std::mem::take(&mut self.log.took_out);
+        took_out.extend(gone);
         let is_nothing =
             landed.is_empty() && cues.is_empty() && did.is_empty() && took_out.is_empty();
         // An edit that waits is only in the song.
@@ -181,12 +224,7 @@ impl Stage {
     fn compares(&mut self, asked: Option<u64>, landed: &[u64]) -> (Vec<Did>, Vec<u64>) {
         let mut did = vec![];
         let at = self.now();
-        let now = Moves {
-            is_playing: self.is_playing(),
-            running: at.running,
-            song: at.song,
-            round: self.course().goes_round(),
-        };
+        let now = self.moves();
         let looping = self.looping();
         let known: &mut Known = &mut self.log.known;
         // The clock going back counts too, also when the song goes back with it: what landed there stays landed.

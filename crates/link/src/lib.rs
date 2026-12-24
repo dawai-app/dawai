@@ -64,9 +64,9 @@ pub trait Dawai {
     fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
-    fn play(&mut self) -> Result<(), String>;
-    fn pause(&mut self) -> Result<(), String>;
-    fn jump(&mut self, to: Ticks) -> Result<(), String>;
+    fn play(&mut self, by: song::By) -> Result<(), String>;
+    fn pause(&mut self, by: song::By) -> Result<(), String>;
+    fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
     /// At a moment, as the stage does.
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;
     fn playback(&self) -> Playback;

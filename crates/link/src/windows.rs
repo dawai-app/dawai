@@ -670,10 +670,10 @@ impl Windows {
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
             }
-            ("play", _) => plain(dawai.play()),
-            ("pause", _) => plain(dawai.pause()),
+            ("play", _) => plain(dawai.play(by)),
+            ("pause", _) => plain(dawai.pause(by)),
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
-                Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
+                Some(at) => plain(dawai.jump(Ticks::from_quarters(at), by)),
                 None => Answer::cannot(number, "it doesn't say where to"),
             },
             ("loop", _) => {

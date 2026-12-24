@@ -562,6 +562,27 @@ fn rename(song: &mut OpenSong, name: &str) {
     song.edit(steps, ask).expect("it's allowed");
 }
 
+/// A press takes a number from the count that edits have, but nothing in the song is different.
+#[test]
+fn play_and_pause_leave_a_saved_song_saved() {
+    let place = Place::new();
+    let asked = Asked::This(place.at("Song.dawai"));
+    let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
+    let mut song = OpenSong::opened(opened, Moves::Steps);
+    rename(&mut song, "Mine");
+    until("it's saved", || {
+        song.save_soon();
+        link::Dawai::saved(&song) == song.stage().song().since(0).next_back().unwrap().number
+    });
+    let saved = link::Dawai::saved(&song);
+    let by = || By::new(&Who::new("p1"), 0, 1);
+    link::Dawai::play(&mut song, by()).unwrap();
+    link::Dawai::pause(&mut song, by()).unwrap();
+    assert!(song.stage().log_since(saved).count() > 0);
+    let newest = song.stage().song().since(0).next_back().unwrap().number;
+    assert_eq!(link::Dawai::saved(&song), newest);
+}
+
 /// A fault in the thread that has the song. What was done before is kept, and what may be half done isn't.
 #[test]
 fn after_a_fault_nothing_more_is_saved_and_it_opens_as_it_was_before() {
