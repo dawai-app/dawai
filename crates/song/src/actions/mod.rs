@@ -27,7 +27,9 @@ pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped};
 
-use crate::{Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Why, lookup};
+use crate::{
+    Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Who, Why, lookup,
+};
 
 /// An edit that's being put together. The song is as it would be after the steps so far, and is put back when this ends, so
 /// nothing has changed until the steps are given to [`Song::edit`]. Ids that were given out are used up.
@@ -35,6 +37,8 @@ use crate::{Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value
 /// Whether the song is valid is only looked at then, once for all of it. On the way it may not be.
 pub struct SongDraft<'a> {
     song: &'a mut Song,
+    /// What was taken back before it began. That isn't part of the edit, and is put back too.
+    back: Vec<Fact>,
     steps: Vec<Step>,
     facts: Vec<Fact>,
     /// Each box that was put round a node, and that node.
@@ -101,8 +105,20 @@ fn order_of(records: &Records, id: Id) -> f64 {
 
 impl Song {
     pub fn draft(&mut self) -> SongDraft<'_> {
+        self.draft_after(vec![])
+    }
+
+    /// The same for [`edit_again`](Song::edit_again): it begins from the song without anything this person's group has done, and
+    /// what the edit does is told against that. Refused if that can't be taken back.
+    pub fn draft_again(&mut self, who: &Who, group: &str) -> Result<SongDraft<'_>, Refusal> {
+        let (back, _) = self.take_back(who, group)?;
+        Ok(self.draft_after(back))
+    }
+
+    fn draft_after(&mut self, back: Vec<Fact>) -> SongDraft<'_> {
         SongDraft {
             song: self,
+            back,
             steps: vec![],
             facts: vec![],
             boxes: vec![],
@@ -120,6 +136,8 @@ impl Drop for SongDraft<'_> {
         self.song
             .records_mut()
             .put_back(std::mem::take(&mut self.facts));
+        let back = std::mem::take(&mut self.back);
+        self.song.records_mut().put_back(back);
     }
 }
 

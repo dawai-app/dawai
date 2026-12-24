@@ -1002,6 +1002,54 @@ fn a_person_waits_for_no_recording_that_a_later_edit_takes_away_again() {
     assert_eq!(removes.landed.unwrap().edits, together);
 }
 
+/// Either of two changes would let a held one land. Which of them is named doesn't hang on a change of a level that waits
+/// beside them: when that lands, nobody works the list out again (#853).
+#[test]
+fn a_change_of_a_level_does_not_decide_what_a_held_one_waits_for() {
+    let mut t = tried();
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    let (old, make) = sample(&mut t, "old.wav");
+    t.stage.loaded(&["old.wav"]);
+    let made = vec![make, Step::make(tape, fields)];
+    t.stage.edit(made, person()).unwrap();
+    t.stage.play_to(100);
+    let ((one, make_one), (other, make_other)) =
+        (sample(&mut t, "one.wav"), sample(&mut t, "other.wav"));
+    let asks = |t: &mut Tried, steps, when| {
+        let asked = t.stage.edit(steps, agent(when)).unwrap().unwrap();
+        asked.number
+    };
+    let brings = asks(&mut t, vec![make_one, make_other], When::Bar);
+    let plays = |sample| vec![Step::set(tape, "set.reel", sample)];
+    let held = asks(&mut t, plays(old), When::Bar);
+    let level = vec![Step::set(tape, "set.level", -6.0)];
+    let level = asks(&mut t, level, When::AtBar(3));
+    let first = asks(&mut t, plays(one), When::Bar);
+    let second = asks(&mut t, plays(other), When::Bar);
+    // Without the recording it was for, it can only land with one that puts another there.
+    let gone = t.stage.edit(vec![Step::Remove(old)], person());
+    assert!(gone.unwrap().unwrap().landed.is_some());
+    assert_eq!(t.stage.play_to(SAMPLES + 1_000), []);
+    let needs = |stage: &mut Stage| {
+        finish(stage);
+        let all = stage.waiting();
+        let line = all.iter().find(|w| w.number == held).unwrap();
+        line.needs.clone()
+    };
+    // One works it out before the level lands, and the other after that.
+    let mut later = t.stage.clone();
+    let before = needs(&mut t.stage);
+    assert!(before == [brings, first] || before == [brings, second]);
+    assert_eq!(later.play_to(3 * SAMPLES)[0].edits, [level]);
+    assert_eq!(needs(&mut later), before);
+}
+
 #[test]
 fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     // As in session 17631, which `sessions.rs` keeps as well.

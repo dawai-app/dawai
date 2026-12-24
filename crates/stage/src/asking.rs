@@ -21,7 +21,13 @@ impl Stage {
         let set = if ask.person { set_by(&steps) } else { vec![] };
         self.step_begins();
         let (deed, group) = (ask.deed.as_ref(), ask.group.as_deref());
-        let number = self.song.edit_as(deed, group, steps, ask.by.clone())?;
+        let number = match group {
+            // The title is about what's different from just before then, and not about the steps.
+            Some(group) if ask.again && self.song.group(&ask.by.who, group).is_some() => {
+                self.song.edit_again(group, steps, ask.by.clone())?
+            }
+            _ => self.song.edit_as(deed, group, steps, ask.by.clone())?,
+        };
         let asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
         if number.is_some() {

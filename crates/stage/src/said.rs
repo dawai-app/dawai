@@ -17,6 +17,8 @@ pub struct Ask {
     /// The clips it cuts in two, each with the new clip that's its second part: [`song::Outcome::cut`]. What waits on such a clip
     /// has to land before the cut or with it, because the second part has it already.
     pub cuts: Vec<(Id, Id)>,
+    /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
+    pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
     pub deed: Option<Deed>,
 }
@@ -29,6 +31,7 @@ impl Ask {
             when: None,
             group: None,
             cuts: vec![],
+            again: false,
             deed: None,
         }
     }
@@ -57,6 +60,14 @@ impl Ask {
     pub fn cutting(self, cuts: &[(Id, Id)]) -> Ask {
         Ask {
             cuts: cuts.to_vec(),
+            ..self
+        }
+    }
+
+    /// Starts its group again: see [`Song::edit_again`](song::Song::edit_again).
+    pub fn again(self) -> Ask {
+        Ask {
+            again: true,
             ..self
         }
     }

@@ -326,6 +326,64 @@ fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
 }
 
 #[test]
+fn a_group_started_again_works_from_the_song_as_it_was_before_it() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut ask = |more: Value| {
+        let mut edit = json!({"is": "edit", "group": "panel 1"});
+        edit.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let ask = window.asks(edit);
+        window.until(ask)
+    };
+    let section =
+        |at: i64| json!([{"do": "put_mark", "kind": "section", "at": at, "name": "Verse"}]);
+    let sections = || {
+        desk.does(|dawai| {
+            let records = dawai.stage.song().records();
+            let all = records.of(Kind::Section);
+            let all = all.map(|(_, r)| r.get("at").and_then(song::Value::time).unwrap());
+            all.collect::<Vec<_>>()
+        })
+    };
+    ask(json!({"steps": section(4)}));
+    ask(json!({"steps": section(8), "again": true}));
+    let last = ask(json!({"steps": section(12), "again": true}));
+    assert_eq!(sections(), [Ticks::from_quarters(12.0)]);
+    let change = &last.last().unwrap()["change"];
+    assert_eq!(change["group"]["place"], 3);
+    assert_eq!(change["undoes"], json!([]));
+
+    // An agent moves it, so it can't be taken back. No step is to blame, and the window is told who is.
+    desk.does(|dawai| {
+        let records = dawai.stage.song().records();
+        let (id, _) = records.of(Kind::Section).next().unwrap();
+        let steps = vec![Step::set(id, "name", "Chorus")];
+        dawai.stage.edit(steps, Ask::person(agent())).unwrap();
+    });
+    let no = ask(json!({"steps": section(16), "again": true}));
+    let no = no.iter().find(|m| m["is"] == "refused").unwrap();
+    assert_eq!(no["why"], "changed_since");
+    assert_eq!(no["causes"][0]["who"], agent().who.id());
+    assert_eq!(no.get("step"), None);
+    assert_eq!(sections(), [Ticks::from_quarters(12.0)]);
+}
+
+#[test]
+fn only_a_group_can_be_started_again() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut edit = adds(1);
+    edit["again"] = true.into();
+    let ask = window.asks(edit);
+    let no = window.until(ask).pop().unwrap();
+    assert_eq!(no["is"], "refused", "{no}");
+}
+
+#[test]
 fn each_step_of_a_drag_says_how_far_it_went_in_all() {
     let desk = Desk::new();
     let mut window = desk.window();

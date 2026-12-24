@@ -1170,9 +1170,16 @@ impl Landing {
         let look = &self.looks[&number];
         let (found, newest) = (look.found.clone(), look.newest);
         let set = found.unwrap_or_else(|| {
-            let then = self.pending.range(..=newest).map(|(n, _)| *n).collect();
+            let then: BTreeSet<u64> = self.pending.range(..=newest).map(|(n, _)| *n).collect();
+            // When a simple one lands, nobody is asked again. So it mustn't decide which of two that help is named.
+            let mut but_simple = then.clone();
+            but_simple.retain(|n| *n == number || !self.is_simple(*n));
+            let mut set = self.needed(number, &but_simple, true);
+            if set.is_none() && but_simple.len() < then.len() {
+                set = self.needed(number, &then, true);
+            }
             // Everything waiting always fits, because that's the song.
-            let set = self.needed(number, &then, true).or_else(|| {
+            let set = set.or_else(|| {
                 let everything = self.pending.keys().copied().collect();
                 self.needed(number, &everything, true)
             });
