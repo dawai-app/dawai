@@ -515,6 +515,90 @@ fn what_rings_never_comes_back_louder() {
     }
 }
 
+/// The test song with an echo that never fades, or gets louder until the limiter holds it.
+fn with_a_howl() -> OpenSong {
+    let mut open = with_an_echo();
+    let is_echo = |r: &song::Record| r.get("is") == Some(&"echo".into());
+    let records = open.stage().song().records();
+    let echo = records.of(Kind::Node).find(|(_, r)| is_echo(r)).unwrap().0;
+    let howl = Step::set(echo, "set.feedback", 110.0);
+    open.edit(vec![howl], person()).unwrap();
+    open
+}
+
+/// The furthest from one sample to the next.
+fn steepest(sound: &[[f32; 2]]) -> f32 {
+    let steps = sound.windows(2).map(|w| (w[0][0] - w[1][0]).abs());
+    steps.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
+    let stop = || serde_json::json!({ "do": [{ "stop": true }], "when": "now" });
+    for (by_agent, plays) in [(false, true), (false, false), (true, false)] {
+        let mut open = with_a_howl();
+        open.play().unwrap();
+        let mut before = played(&mut open, 200_000);
+        if !plays {
+            // An agent's first stop lets it ring.
+            match by_agent {
+                true => drop(cues(&mut open, stop()).unwrap()),
+                false => open.pause().unwrap(),
+            }
+            played(&mut open, 100_000);
+            before = played(&mut open, 100_000);
+            assert!(loudest(&before) > 0.05, "it doesn't howl");
+        }
+        match by_agent {
+            true => assert!(cues(&mut open, stop()).unwrap().contains("is cut now")),
+            false => link::Dawai::silence(&mut open, by()).unwrap(),
+        }
+        assert!(!open.sounding().is_playing);
+        let after = played(&mut open, 50_000);
+        let last = &before[before.len() - 10_000..];
+        let all = [&last[last.len() - 1..], &after[..]].concat();
+        let most = steepest(last) + loudest(last) / 100.0;
+        assert!(steepest(&all) <= most, "a step: {} {most}", steepest(&all));
+        assert_eq!(loudest(&after[480..]), 0.0, "10 ms later it's silent");
+        // The next one begins like a song that has never played.
+        let mut new = with_a_howl();
+        new.jump(open.sounding().at).unwrap();
+        for each in [&mut open, &mut new] {
+            each.play().unwrap();
+        }
+        let [heard, should] = [&mut open, &mut new].map(|each| played(each, 20_000));
+        let apart = heard.iter().zip(&should).map(|(a, b)| (a[0] - b[0]).abs());
+        let apart = apart.fold(0.0, f32::max);
+        assert!(apart < 0.001, "{apart}");
+        is_in_step(&open);
+    }
+}
+
+/// Only a stop that's asked for once the song stands still cuts.
+#[test]
+fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
+    let stop = |when: &str| serde_json::json!({ "do": [{ "stop": true }], "when": when });
+    let rings = |stops: usize, when: &str, pauses: bool| {
+        let mut open = with_an_echo();
+        open.play().unwrap();
+        played(&mut open, 60_000);
+        for _ in 0..stops {
+            cues(&mut open, stop(when)).unwrap();
+        }
+        while open.stage().is_playing() {
+            played(&mut open, 512);
+        }
+        if pauses {
+            link::Dawai::pause(&mut open, by()).unwrap();
+        }
+        played(&mut open, 48_000)
+    };
+    let once = rings(1, "bar", false);
+    assert!(loudest(&once[24_000..]) > 0.001, "nothing rings");
+    assert!(rings(2, "bar", false) == once);
+    assert!(rings(1, "bar", true) == once);
+}
+
 /// It's heard some 10 ms after Play here, so the first of these pauses come before that.
 #[test]
 fn a_pause_right_after_play_stands_still_and_stays_so() {
@@ -1080,21 +1164,15 @@ mod broken {
     }
 }
 
-#[test]
-fn it_says_how_it_goes_and_what_it_cannot_know() {
-    let mut open = open(1);
-    let health = open.how_are_you();
-    assert!(!health.is_saved && health.off.is_empty());
-    let unknown = (health.dropouts, health.longest_wait, health.memory_reserved);
-    assert_eq!(unknown, (None, None, None), "only a sound device can tell");
-
-    let mute = own(&open, "Bass", Part::Mute);
+/// The first is a node of this sort on the bass, where the sound goes through. The second is the cable from it.
+fn with_a_broken_node(open: &mut OpenSong, is: &'static str) -> (Id, Id) {
+    let mute = own(open, "Bass", Part::Mute);
     let (broken, cable) =
         open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
     let track = open.stage().song().records().get(mute).unwrap().owner();
     let node: [(&str, Value); 4] = [
         ("in", track.unwrap().into()),
-        ("is", "test_broken".into()),
+        ("is", is.into()),
         ("name", "Broken".into()),
         ("on", true.into()),
     ];
@@ -1105,6 +1183,18 @@ fn it_says_how_it_goes_and_what_it_cannot_know() {
     ];
     let steps = vec![Step::make(broken, node), Step::make(cable, ends)];
     open.edit(steps, person()).unwrap();
+    (broken, cable)
+}
+
+#[test]
+fn it_says_how_it_goes_and_what_it_cannot_know() {
+    let mut open = open(1);
+    let health = open.how_are_you();
+    assert!(!health.is_saved && health.off.is_empty());
+    let unknown = (health.dropouts, health.longest_wait, health.memory_reserved);
+    assert_eq!(unknown, (None, None, None), "only a sound device can tell");
+
+    let (broken, _) = with_a_broken_node(&mut open, "test_broken");
     open.play().unwrap();
     assert!(
         loudest(&played(&mut open, 10_000)) > 0.0,
@@ -1116,6 +1206,184 @@ fn it_says_how_it_goes_and_what_it_cannot_know() {
     }
     let went = open.to_render().run(|_| {}).unwrap();
     assert_eq!(went.off, open.how_are_you().off);
+}
+
+fn looks(open: &mut OpenSong, at: serde_json::Value) -> String {
+    let mut call = tools::Call {
+        by: &Who::new("a1"),
+        name: "Juniper",
+        is_new: true,
+        fields: at.as_object().unwrap(),
+        here: &[],
+        dawai: open,
+    };
+    tools::look(&mut call).unwrap()
+}
+
+#[test]
+fn an_agent_reads_which_node_failed_until_that_is_over() {
+    use serde_json::json;
+    let mut open = open(1);
+    let (broken, cable) = with_a_broken_node(&mut open, "test_broken");
+    let line = "Failed while it played, and switched off: Bass/Broken.";
+    let why = "It failed while it played, and is switched off: what came out of it wasn't sound, or was far too loud";
+    assert!(!looks(&mut open, json!({})).contains("Failed while"));
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let says = looks(&mut open, json!({}));
+    assert!(says.contains(line), "{says}");
+    for at in ["bass", "bass/broken"] {
+        let says = looks(&mut open, json!({ "at": [at] }));
+        assert_eq!(says.matches(why).count(), 1, "{says}");
+    }
+    // Something else about the song changes, and it stays off.
+    let level = own(&open, "Bass", Part::Level);
+    let quieter = Step::set(level, "set.level", -6.0);
+    open.edit(vec![quieter], person()).unwrap();
+    played(&mut open, 10_000);
+    assert!(looks(&mut open, json!({})).contains(line));
+    // Switched off by somebody, it isn't off because it failed any more. Switched on again, it fails again.
+    for on in [false, true] {
+        let switch = Step::set(broken, "on", on);
+        open.edit(vec![switch], person()).unwrap();
+        played(&mut open, 10_000);
+        assert_eq!(looks(&mut open, json!({})).contains(line), on);
+    }
+    let gone = vec![Step::Remove(cable), Step::Remove(broken)];
+    open.edit(gone, person()).unwrap();
+    assert!(!looks(&mut open, json!({})).contains("Failed while"));
+    played(&mut open, 10_000);
+    assert_eq!(open.how_are_you().off, []);
+}
+
+/// Breaks as long as its switch is on, and lets the sound through if not.
+mod breaks_when_told {
+    use kit::*;
+    node! {
+        id: "test_fragile", name: "Fragile", about: "Only for tests.", takes: [sound], gives: Sound,
+        settings: { bad: Switch = true, "Whether it breaks."; }
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            if set.bad.at(0) {
+                io.sound = [Stereo::both(Wide::all(f32::NAN)); BLOCK];
+            }
+        }
+    }
+}
+
+fn starts_again(open: &mut OpenSong, node: &str, when: Option<&str>) -> Result<String, String> {
+    let when = when.unwrap_or("now");
+    let restart = serde_json::json!({ "do": [{ "restart": node }], "when": when });
+    cues(open, restart)
+}
+
+fn cues(open: &mut OpenSong, fields: serde_json::Value) -> Result<String, String> {
+    let mut call = tools::Call {
+        by: &Who::new("a1"),
+        name: "Juniper",
+        is_new: true,
+        fields: fields.as_object().unwrap(),
+        here: &[],
+        dawai: open,
+    };
+    tools::cue(&mut call).map_err(|no| no.to_string())
+}
+
+fn is_told(open: &mut OpenSong) -> Vec<tools::Tried> {
+    tools::Dawai::tried(open, &Who::new("a1"))
+}
+
+#[test]
+fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    let no = starts_again(&mut open, "bass/broken", None).unwrap_err();
+    assert!(no.contains("hasn't failed"), "{no}");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+
+    // It fails again at once.
+    let says = starts_again(&mut open, "bass/broken", None).unwrap();
+    assert!(says.contains("is done: start Bass/Broken again."), "{says}");
+    played(&mut open, 10_000);
+    let all = is_told(&mut open);
+    let why = Some(tools::WhyFailed::NotSound);
+    assert_eq!((all.len(), &all[0].went[..]), (1, &[(broken, why)][..]));
+    played(&mut open, 100_000);
+    assert_eq!(is_told(&mut open), [], "nothing starts it a second time");
+    assert_eq!(open.how_are_you().off.len(), 1);
+
+    // It's made well, which doesn't start it. Its track is named this time, and the next bar.
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    played(&mut open, 10_000);
+    assert_eq!(open.how_are_you().off.len(), 1);
+    for _ in 0..2 {
+        let says = starts_again(&mut open, "bass", Some("bar")).unwrap();
+        assert!(
+            says.contains(
+                "start what failed on Bass again. Your next reply after that says whether it runs."
+            ),
+            "{says}"
+        );
+    }
+    played(&mut open, 200_000);
+    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    // Both land on the same bar line and in the same plan, so both are about that one try.
+    assert_eq!(went, [vec![(broken, None)], vec![(broken, None)]]);
+    assert_eq!(open.how_are_you().off, []);
+    assert!(starts_again(&mut open, "bass", None).is_err());
+
+    // It breaks much later. That's told too, once.
+    let bad = Step::set(broken, "set.bad", true);
+    open.edit(vec![bad], person()).unwrap();
+    played(&mut open, 10_000);
+    assert_eq!(is_told(&mut open).len(), 1);
+    played(&mut open, 10_000);
+    assert_eq!(is_told(&mut open), []);
+}
+
+/// Doing it again would cut what it plays.
+#[test]
+fn a_node_that_runs_again_by_then_is_left_alone() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
+    starts_again(&mut open, "bass/broken", None).unwrap();
+    played(&mut open, 200_000);
+    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    // First the one that was for now. When the bar came there was nothing left to do.
+    assert_eq!(went, [vec![(broken, None)], vec![]]);
+}
+
+#[test]
+fn after_a_pause_play_gives_a_failed_node_another_try() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    assert_eq!(open.how_are_you().off.len(), 1);
+    open.pause().unwrap();
+    played(&mut open, 1_000);
+    let says = starts_again(&mut open, "bass/broken", None).unwrap();
+    let nothing =
+        "Nothing is playing, so nothing was done. Bass/Broken gets another try with the next play.";
+    assert_eq!(says, nothing);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    assert_eq!(open.how_are_you().off, []);
 }
 
 #[test]

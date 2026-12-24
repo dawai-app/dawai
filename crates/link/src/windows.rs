@@ -31,8 +31,8 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 9] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "jump", "loop", "save",
+const TAKES: [&str; 10] = [
+    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -698,6 +698,7 @@ impl Windows {
             }
             ("play", _) => plain(dawai.play(by)),
             ("pause", _) => plain(dawai.pause(by)),
+            ("silence", _) => plain(dawai.silence(by)),
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
                 Some(at) => plain(dawai.jump(Ticks::from_quarters(at), by)),
                 None => Answer::cannot(number, "it doesn't say where to"),

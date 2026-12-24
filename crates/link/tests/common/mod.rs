@@ -92,6 +92,10 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
+    fn silence(&mut self, by: By) -> Result<(), String> {
+        self.levels.clear();
+        self.pause(by)
+    }
     fn jump(&mut self, to: Ticks, _: By) -> Result<(), String> {
         self.stage.jump(to);
         self.playback.turn += 1;

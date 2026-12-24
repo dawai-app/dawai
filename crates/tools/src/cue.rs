@@ -6,7 +6,7 @@ use crate::about::{plain_spaces, title_of};
 use crate::names::Names;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
-use crate::{Call, Refusal, heard};
+use crate::{Call, Failed, Later, Refusal, heard};
 use serde_json::Value;
 use song::Id;
 use stage::{Act, Refused, Stage, Told};
@@ -14,15 +14,19 @@ use stage::{Act, Refused, Stage, Told};
 mod launching;
 pub(crate) use launching::nothing_in;
 mod looping;
+mod restarting;
+pub(crate) use restarting::how as how_to_restart;
 mod settings;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"}, {\"cancel\": 415} and {\"restart\": \"bass/phaser\"}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have. That lasts until the music stops.";
 const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, and dawai's window isn't open, or isn't ready yet. Ask the person to press \"Hear it\" there. That lasts until the music stops.";
+/// For a stop while the song stands still, when something may ring on from before. Nobody looks whether it does.
+const CUT: &str = "Whatever still rang is cut now.";
 const STAYS_SILENT: &str =
     "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
@@ -33,7 +37,7 @@ const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the p
 const WAITS_AND_IS_HEARD: &str = "Nothing is playing, so it waits for that. {\"play\": true} starts the song, and the person hears it at once.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 5] = ["start", "solo", "unsolo", "stop_agents", "restart"];
+const NOT_YET: [&str; 4] = ["start", "solo", "unsolo", "stop_agents"];
 
 enum Action {
     Does(Does),
@@ -48,19 +52,41 @@ struct Does {
 }
 
 pub fn cue(call: &mut Call) -> Result<String, Refusal> {
+    let mut waits = None;
+    let said = says(call, &mut waits)?;
+    Ok(match waits {
+        Some(waits) => format!("{said} {}", waits.now()),
+        None => said,
+    })
+}
+
+/// The same, and it waits for how a restart goes that lands at once. By then it doesn't have the song any more.
+pub(crate) fn in_time(call: &mut Call) -> Result<Later, Refusal> {
+    let mut waits = None;
+    let said = says(call, &mut waits)?;
+    let said = news(call) + &said;
+    Ok(Box::new(move |goes_on| match waits {
+        Some(waits) => Ok(format!("{said} {}", waits.ends(goes_on)?)),
+        None => Ok(said),
+    }))
+}
+
+/// `waits` is for what isn't known yet.
+fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String, Refusal> {
     let none = vec![];
     let all = call.fields.get("do").and_then(Value::as_array);
     let all = all.unwrap_or(&none);
     if all.is_empty() {
         return Err(Refusal::new("`do` is empty", TAKES));
     }
+    let failed = call.dawai.failed();
     let stage = call.dawai.stage();
     let records = stage.song().records();
     let bars = Bars::of_song(records);
     let names = Names::new(records);
     let mut does = vec![];
     for one in all {
-        match read(one, stage, &names, &bars)? {
+        match read(one, stage, &names, &bars, &failed)? {
             Action::Does(one) => does.push(one),
             Action::Cancels(number) if all.len() == 1 && !call.fields.contains_key("when") => {
                 return cancel(call, number);
@@ -73,12 +99,22 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
             }
         }
     }
+    let restarts = restarting::Before::new(&does, &failed, records, &names);
     let titles: Vec<&str> = does.iter().map(|one| one.title.as_str()).collect();
     let titles = titles.join(", then ");
     let rows: Vec<Id> = does.iter().filter_map(|one| one.row).collect();
-    let acts: Vec<Act> = does.into_iter().flat_map(|one| one.acts).collect();
+    let mut acts: Vec<Act> = does.into_iter().flat_map(|one| one.acts).collect();
     let ask = heard::ask(call, None)?;
     let was_playing = call.dawai.playback().is_playing;
+    let tries_with_play = !was_playing && !restarts.is_none();
+    if tries_with_play {
+        // Everything that failed begins anew with the next Play, whoever asks for it.
+        acts.retain(|act| !matches!(act, Act::Restart { .. }));
+        if acts.is_empty() {
+            let then = restarts.with_play();
+            return Ok(format!("Nothing is playing, so nothing was done. {then}"));
+        }
+    }
     let (will_play, turns) = goes(&acts, was_playing);
     let performs = |act: &Act| !matches!(act, Act::Play { .. } | Act::Stop | Act::Loop(_));
     let performs = acts.iter().any(performs);
@@ -106,6 +142,9 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
         return Ok(match was_playing {
             true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
             true => format!("It plays already, so nothing was done. {}", silent(call)),
+            false if call.dawai.lets_go() => {
+                format!("Nothing was playing. {CUT}")
+            }
             false => "Nothing is playing, so there was nothing to stop.".into(),
         });
     }
@@ -159,6 +198,19 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     for one in the_loop.says(call, &acts, &asked) {
         said += &format!(" {one}");
     }
+    if tries_with_play {
+        said += &format!(" {}", restarts.with_play());
+    } else if !restarts.is_none() {
+        match asked.waiting {
+            Some(_) => said += " Your next reply after that says whether it runs.",
+            None => *waits = Some(restarts.waits(call, asked.number)),
+        }
+    }
+    // The same as for a stop on its own.
+    let stops_again = !was_playing && !will_play && acts.contains(&Act::Stop);
+    if stops_again && call.dawai.lets_go() {
+        said += &format!(" {CUT}");
+    }
     if asked.waiting.is_none() && !was_playing && call.fields.contains_key("when") {
         said += " Nothing was playing, so it didn't wait.";
     }
@@ -202,7 +254,13 @@ fn does(acts: Vec<Act>, title: String) -> Result<Action, Refusal> {
     Ok(Action::Does(Does { acts, title, row }))
 }
 
-fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action, Refusal> {
+fn read(
+    one: &Value,
+    stage: &Stage,
+    names: &Names,
+    bars: &Bars,
+    failed: &[Failed],
+) -> Result<Action, Refusal> {
     let records = stage.song().records();
     let none = serde_json::Map::new();
     let one = one.as_object().unwrap_or(&none);
@@ -231,6 +289,7 @@ fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action
         }
         ("stop", Value::Bool(true)) => does(vec![Act::Stop], "stop the music".into()),
         ("loop", what) => looping::read(what, stage),
+        ("restart", Value::String(name)) => restarting::restart(name, failed, records, names),
         ("launch", Value::String(name)) => launching::launch(name, records, names),
         ("back", Value::Bool(true)) => {
             let title = "give every track back to the song".into();
@@ -280,7 +339,9 @@ fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action
             "`play` takes true or a place",
             "Use {\"play\": true} or {\"play\": \"17|1\"}",
         )),
-        ("stop" | "cancel", _) => Err(Refusal::new(format!("`{name}` can't be that"), TAKES)),
+        ("stop" | "cancel" | "restart", _) => {
+            Err(Refusal::new(format!("`{name}` can't be that"), TAKES))
+        }
         _ => {
             let name: String = name.chars().take(40).collect();
             Err(Refusal::new(format!("`cue` has no {name:?}"), TAKES))
@@ -350,6 +411,9 @@ fn in_words(call: &mut Call, number: Option<u64>, why: Refused) -> Refusal {
 pub fn news(call: &mut Call) -> String {
     let all = call.dawai.told(call.by);
     let mut says = vec![];
+    let tried = call.dawai.tried(call.by);
+    let records = call.dawai.stage().song().records();
+    says.extend(tried.iter().flat_map(|one| restarting::told(records, one)));
     let is_first = |(_, what): &&(u64, Told)| matches!(what, Told::PersonFirst);
     let numbers: Vec<u64> = all
         .iter()

@@ -34,6 +34,8 @@ pub(crate) struct Handed {
     /// Whether anyone may hear it, and how far that has got: from 0 to 1.
     aloud: Arc<AtomicBool>,
     loud: f32,
+    /// It was [`let go`](Hands::let_go), so it only fades.
+    gone: Arc<AtomicBool>,
 }
 
 impl Handed {
@@ -52,6 +54,7 @@ impl Handed {
             song_began: Arc::default(),
             aloud: Arc::new(AtomicBool::new(aloud)),
             loud: if aloud { 1.0 } else { 0.0 },
+            gone: Arc::default(),
         }
     }
 
@@ -85,6 +88,10 @@ impl Handed {
 
     fn has_begun(&self) -> bool {
         self.heard.load(Relaxed) > 0
+    }
+
+    fn is_gone(&self) -> bool {
+        self.gone.load(Relaxed)
     }
 }
 
@@ -130,6 +137,8 @@ pub struct Hands {
     old: Consumer<Box<Handed>>,
     /// How many have been handed over.
     count: u64,
+    /// Tells the last of them that it's gone. Nothing once it's been told.
+    last: Option<Arc<AtomicBool>>,
     /// For [`keep`](Hands::keep), there and back.
     keeps: Producer<Box<Keep>>,
     kept: Consumer<Box<Keep>>,
@@ -143,6 +152,7 @@ impl Hands {
     pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
         self.tidy();
         let handed = Box::new(Handed::new(self.count + 1, player, rate, aloud));
+        let gone = handed.gone.clone();
         let heard = Heard {
             number: handed.number,
             samples: handed.heard.clone(),
@@ -152,8 +162,20 @@ impl Hands {
         let full = |_| "the sound device hasn't kept up with what it was asked to play";
         self.next.push(handed).map_err(full)?;
         self.count += 1;
+        self.last = Some(gone);
         self.rest.now.store(false, Relaxed);
         Ok(heard)
+    }
+
+    /// What was handed over last fades to nothing in 5 ms, with everything that rings in it, and then comes back to be freed.
+    /// Nothing takes its place, as before the first one. Says whether there was one that hadn't been let go. Whoever has its
+    /// [`Heard`] drops that.
+    pub fn let_go(&mut self) -> bool {
+        let last = self.last.take();
+        if let Some(gone) = &last {
+            gone.store(true, Relaxed);
+        }
+        last.is_some()
     }
 
     /// The song stands still. What still rings goes on, and a minute after the last sound the device is closed.
@@ -241,6 +263,7 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         next: hand,
         old,
         count: 0,
+        last: None,
         keeps: keep,
         kept,
         rest: rest.clone(),
@@ -271,6 +294,18 @@ impl Voice {
                 Some(was) => self.give_back(was),
                 None => {}
             }
+        }
+        // One that was let go stays until it has faded, unless nobody hears it here anyway. The one before it
+        // fades first, because nothing is asked for once there's no player.
+        let is_over = |now: &mut Box<Handed>| {
+            let fades = playing && now.has_begun() && now.rate == rate && now.loud > 0.0;
+            now.is_gone() && !fades
+        };
+        if self.leaves.is_none()
+            && self.old.slots() > 0
+            && let Some(gone) = self.now.take_if(is_over)
+        {
+            self.give_back(gone);
         }
     }
 
@@ -350,8 +385,9 @@ impl Voice {
     ) {
         heard.fill([0.0; 2]);
         if let Some(now) = &mut self.now {
+            let stays = !now.is_gone();
             now.fill(sound);
-            now.add(sound, heard, true);
+            now.add(sound, heard, stays);
         }
         if let Some(mut left) = self.leaves.take() {
             if left.loud > 0.0 && left.rate == rate {
