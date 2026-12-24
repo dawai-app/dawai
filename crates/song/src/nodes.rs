@@ -5,6 +5,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
+/// What the input that only sets a node off is called.
+const TRIGGER: &str = "trigger";
+
 /// Which nodes exist. The song is handed this, and knows nothing else about them.
 #[derive(Debug, Default)]
 pub struct Nodes {
@@ -90,6 +93,8 @@ pub struct Setting {
     pub id: &'static str,
     /// Any [`Hold`] that doesn't depend on another field.
     pub holds: Hold,
+    /// How a line in a curve goes from one value to the next.
+    pub scale: Scale,
     /// What it is until someone sets it. Nothing, for a sample that isn't chosen yet.
     pub start: Option<Value>,
     /// What its numbers are in, as one plain word. The song only compares it with another: a value goes from one node to another
@@ -115,6 +120,18 @@ impl Setting {
             _ => self.written.write(x),
         }
     }
+}
+
+/// How a setting's values lie between the ends of its range.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scale {
+    /// Halfway from 1 to 100 is about 50. A whole number goes in steps.
+    #[default]
+    Evenly,
+    /// Halfway from 1 to 100 is 10. The range has to start above 0.
+    ByTimes,
+    /// There's nothing between two values: it can only be set. A choice, a switch or a pitch.
+    Never,
 }
 
 /// How a number is put in words, and read back from them. It's handed over, because the song doesn't know
@@ -290,15 +307,15 @@ impl Nodes {
 }
 
 impl NodeInfo {
-    /// Whether sound goes through it. That's its first input. What holds nodes has an input too, but sound only gets there
-    /// from inside it.
+    /// Whether sound goes through it. That's its first input, unless that only sets it off. What holds nodes has an input
+    /// too, but sound only gets there from inside it.
     pub fn takes_sound(&self) -> bool {
-        !self.holds_nodes && !self.inputs.is_empty()
+        !self.holds_nodes && self.inputs.first().is_some_and(|input| *input != TRIGGER)
     }
 
-    /// The input for what only sets it off, after the one for sound.
+    /// The input for what only sets it off. It can be all a node takes.
     pub(crate) fn trigger(&self) -> Option<&'static str> {
-        self.inputs.get(1).copied()
+        self.inputs.iter().copied().find(|input| *input == TRIGGER)
     }
 
     pub fn setting(&self, id: &str) -> Option<&Setting> {
@@ -341,6 +358,13 @@ impl Setting {
             if let Some(Hold::Number { low, high }) = hold {
                 (*low, *high) = (rounded(*low), rounded(*high));
             }
+        }
+        if let (Scale::ByTimes, Hold::Number { low, .. }) = (self.scale, &self.holds) {
+            assert!(
+                *low > 0.0,
+                "{} goes by times, so it can't start at 0",
+                self.id
+            );
         }
         if let Some(Value::Number(x)) = &mut self.start {
             *x = rounded(*x);

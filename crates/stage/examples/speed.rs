@@ -12,6 +12,7 @@ fn nodes() -> Arc<Nodes> {
             low: -60.0,
             high: 12.0,
         },
+        scale: Scale::Evenly,
         start: Some(0.0.into()),
         unit: "db",
         fast: false,
@@ -22,6 +23,7 @@ fn nodes() -> Arc<Nodes> {
     let reel = Setting {
         id: "reel",
         holds: Hold::Recording,
+        scale: Scale::Never,
         start: None,
         unit: "sample",
         ..level.clone()
