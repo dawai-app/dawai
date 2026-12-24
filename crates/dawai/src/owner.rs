@@ -150,7 +150,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
     let mut saving = song.saving();
     let mut told_where = Instant::now();
     let wakes = |song: &OpenSong, windows: &Windows| {
-        song.moves_by_itself()
+        song.needs_waking()
             || song.is_reading()
             || windows.may_ring()
             || windows.wait_for_the_disk()

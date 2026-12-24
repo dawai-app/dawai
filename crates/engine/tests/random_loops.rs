@@ -10,27 +10,19 @@ use common::*;
 use engine::*;
 use time::*;
 
-struct Luck(u64);
-
-impl Luck {
-    fn below(&mut self, n: i64) -> i64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        ((self.0 >> 20) % n as u64) as i64
-    }
-}
-
 #[derive(Clone, Debug)]
 struct Song {
     notes: Vec<Note>,
-    /// Samples a tick: 25, 50 or 20.
+    /// Samples a tick, one of [`TEMPOS`].
     spt: i64,
     more: usize,
     later: bool,
 }
 
 const LATER: i64 = 373;
+
+/// Samples a tick. They're odd, so that no part of a tick is ever right between two samples, where either is right.
+const TEMPOS: [i64; 3] = [25, 45, 21];
 
 fn build(s: &Song, play: i64, choke: bool) -> Plan {
     let mut w = Write::default();
@@ -137,6 +129,66 @@ impl Model {
     }
 }
 
+/// Where a walk over every tick is.
+struct Walk {
+    /// The next tick, and the exact sample it's on.
+    tick: i64,
+    exact: f64,
+    /// It's never before this one: nothing from before a new tempo is played after it.
+    first: i64,
+    spt: i64,
+    round: Option<(i64, i64)>,
+    /// How many samples late this time round began, because a new tempo came right where the song went back. All of its
+    /// ticks are, and the next time round isn't.
+    late: i64,
+}
+
+impl Walk {
+    fn new(spt: i64, round: Option<(i64, i64)>) -> Walk {
+        Walk {
+            tick: 0,
+            exact: 0.0,
+            first: 0,
+            spt,
+            round,
+            late: 0,
+        }
+    }
+
+    fn sample(&self) -> i64 {
+        self.on(self.tick).max(self.first)
+    }
+
+    /// The sample a tick is on by this tempo, also one that's long gone.
+    fn on(&self, tick: i64) -> i64 {
+        let exact = self.exact + ((tick - self.tick) * self.spt) as f64;
+        let within = self.round.is_none_or(|(_, to)| tick < to);
+        exact.round() as i64 + if within { self.late } else { 0 }
+    }
+
+    /// The song goes back, if it's there. Says on which sample.
+    fn goes_back(&mut self) -> Option<i64> {
+        let (from, _) = self.round.filter(|(_, to)| *to == self.tick)?;
+        let sample = self.sample();
+        self.late = sample - self.exact.round() as i64;
+        (self.tick, self.first) = (from, sample);
+        Some(sample)
+    }
+
+    /// Another tempo from this sample on. The song is on the same part of a tick.
+    fn turns(&mut self, at: i64, spt: i64) {
+        if spt != self.spt {
+            self.exact = at as f64 + (self.exact - at as f64) * spt as f64 / self.spt as f64;
+            (self.first, self.spt, self.late) = (at, spt, 0);
+        }
+    }
+
+    fn goes_on(&mut self) {
+        self.tick += 1;
+        self.exact += self.spt as f64;
+    }
+}
+
 /// Everything that should sound, from a walk over every tick.
 fn model(
     first: &Song,
@@ -156,21 +208,22 @@ fn model(
     };
     let mut now = first.clone();
     let mut plans = plans.iter().peekable();
-    // The next tick, the sample it's on, what makes it a running one, and the sample this pass began on.
-    let (mut t, mut s, mut off, mut pass) = (0, 0, 0, 0);
-    // A tick further than what's compared, or a plan after the last tick would be missed. The longest has 50 samples.
-    while s < all + 50 {
+    let mut walk = Walk::new(first.spt, round);
+    // What makes a tick a running one, and the first tick since the song last went back.
+    let (mut off, mut pass) = (0, 0);
+    // A tick further than what's compared, or a plan after the last tick would be missed. The longest has 45 samples.
+    while walk.sample() < all + 50 {
+        let (t, s) = (walk.tick, walk.sample());
         if let Some(plan) = plans.next_if(|p| p.at <= s) {
             let a = plan.at;
             m.sweep(a);
             let next = &plan.song;
             let longest = 2_400 + late(&now);
-            let asked = plan.asked.max(a - longest).max(pass);
-            let since = t - (s - asked.min(a)).div_euclid(now.spt);
-            if next.spt != now.spt {
-                (s, pass) = (a, a);
-            }
-            let ends = |n: &Note| s + (n.at.0 + n.long.0 - t) * next.spt;
+            let asked = plan.asked.max(a - longest).min(a);
+            let gone = (1..).take_while(|gone| t - gone >= pass && walk.on(t - gone) >= asked);
+            let since = t - gone.count() as i64;
+            walk.turns(a, next.spt);
+            let ends = |n: &Note| walk.on(n.at.0 + n.long.0);
             for v in m.voices.iter_mut().filter(|v| v.over.is_none()) {
                 for n in v.notes.iter_mut().filter(|n| n.2 > a) {
                     let same = next
@@ -195,7 +248,7 @@ fn model(
             now = next.clone();
             continue;
         }
-        let ends = |n: &Note, t: i64| s + (n.at.0 + n.long.0 - t) * now.spt;
+        let mut t = t;
         if let Some((from, to)) = round
             && t == to
         {
@@ -204,20 +257,20 @@ fn model(
                 .iter_mut()
                 .filter(|v| v.over.is_none())
                 .for_each(|v| v.over = Some(s));
-            (t, off, pass) = (from, off + to - from, s);
+            (t, off, pass) = (from, off + to - from, from);
+            walk.goes_back();
             for n in now
                 .notes
                 .iter()
                 .filter(|n| n.at.0 < t && n.at.0 + n.long.0 > t)
             {
-                m.begin(s, n.key, n.at.0 + off, ends(n, t), 0);
+                m.begin(s, n.key, n.at.0 + off, walk.on(n.at.0 + n.long.0), 0);
             }
         }
         for n in now.notes.iter().filter(|n| n.at.0 == t) {
-            m.begin(s, n.key, t + off, ends(n, t), 0);
+            m.begin(s, n.key, t + off, walk.on(t + n.long.0), 0);
         }
-        t += 1;
-        s += now.spt;
+        walk.goes_on();
     }
     m.sweep(all);
     m.voices
@@ -241,22 +294,16 @@ fn tidy(notes: &mut Vec<Note>, play: i64) {
 
 /// The samples on which it goes back.
 fn backs(first: &Song, plans: &[Taken], (from, to): (i64, i64), all: i64) -> Vec<i64> {
-    let (mut t, mut s, mut spt) = (0, 0, first.spt);
+    let mut walk = Walk::new(first.spt, Some((from, to)));
     let mut plans = plans.iter().peekable();
     let mut backs = vec![];
-    while s < all {
-        if let Some(plan) = plans.next_if(|p| p.at <= s) {
-            if plan.song.spt != spt {
-                (s, spt) = (plan.at, plan.song.spt);
-            }
+    while walk.sample() < all {
+        if let Some(plan) = plans.next_if(|p| p.at <= walk.sample()) {
+            walk.turns(plan.at, plan.song.spt);
             continue;
         }
-        if t == to {
-            backs.push(s);
-            t = from;
-        }
-        t += 1;
-        s += spt;
+        backs.extend(walk.goes_back());
+        walk.goes_on();
     }
     backs
 }
@@ -273,7 +320,7 @@ fn kinds(seed: u64) -> &'static str {
 
 /// Says how many moments it has compared, and how often a new tempo came right where the song went back.
 fn session(seed: u64) -> Result<(usize, usize), String> {
-    let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed + 1));
+    let mut luck = Luck::of(seed + 1);
     let has = |x: char| kinds(seed).contains(x);
     let loops = has('r') && luck.below(3) > 0;
     let round = loops.then(|| {
@@ -323,7 +370,7 @@ fn session(seed: u64) -> Result<(usize, usize), String> {
             }
             tidy(&mut song.notes, play);
             if has('t') && luck.below(4) == 0 {
-                song.spt = [25, 50, 20][luck.below(3) as usize];
+                song.spt = TEMPOS[luck.below(3) as usize];
             }
             if patches < 4 && has('p') && luck.below(3) == 0 {
                 patches += 1;
@@ -340,7 +387,7 @@ fn session(seed: u64) -> Result<(usize, usize), String> {
             let when = match luck.below(4) {
                 _ if has('t') && back.is_some() && luck.below(3) == 0 => {
                     // Another tempo, in the last tick before it goes back, right there or just after.
-                    let others = [25, 50, 20].into_iter().filter(|spt| *spt != song.spt);
+                    let others = TEMPOS.into_iter().filter(|spt| *spt != song.spt);
                     song.spt = others.collect::<Vec<_>>()[luck.below(2) as usize];
                     When::At(back.unwrap_or(0) + 5 - luck.below(35))
                 }
@@ -412,9 +459,10 @@ fn session(seed: u64) -> Result<(usize, usize), String> {
     }
     let backs = round.map_or(vec![], |round| backs(&first, &taken, round, all));
     let before = [&first].into_iter().chain(taken.iter().map(|t| &t.song));
-    // The new tempo counts from there on, so that's also where it goes back.
+    // In the last tick before it, or right there.
+    let near = |at: i64, spt: i64| backs.iter().any(|back| (0..=spt).contains(&(back - at)));
     let there = (taken.iter().zip(before))
-        .filter(|(plan, was)| plan.song.spt != was.spt && backs.contains(&plan.at));
+        .filter(|(plan, was)| plan.song.spt != was.spt && near(plan.at, plan.song.spt));
     Ok((seen, there.count()))
 }
 

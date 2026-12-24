@@ -71,6 +71,7 @@ impl OpenSong {
         self.works = old.works.take();
         self.keeping = old.keeping.take();
         self.cant_play = old.cant_play;
+        self.late = old.late;
         self.is_seen = old.is_seen;
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 

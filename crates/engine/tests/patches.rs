@@ -124,7 +124,8 @@ fn a_number_in_a_box_is_no_new_patch_and_held_notes_follow() {
         assert!((heard[at][0] - x).abs() < 0.01, "{} at {at}", heard[at][0]);
     };
     near(9_000, 20.0);
-    (1..=20).for_each(|i| near(9_600 + i * 960 + 900, 20.0 - i as f32));
+    // It gets to each as the next one comes.
+    (1..=20).for_each(|i| near(9_600 + i * 960 + 955, 20.0 - i as f32));
     // One semitone less each time. At once that would be a click.
     let jumps = heard[5_000..].windows(2).map(|w| (w[1][0] - w[0][0]).abs());
     assert!(jumps.fold(0.0, f32::max) < 0.02);
