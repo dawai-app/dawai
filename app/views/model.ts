@@ -36,6 +36,12 @@ export interface PointActs {
   /** A freehand stroke, in place of what's from its first beat to its last. dawai makes few points of its many. */
   drawLine: (line: LineOf, stroke: Stroke) => Promise<unknown>;
   setThen: (line: LineOf, ids: readonly string[], then: Point["then"]) => Promise<unknown>;
+  /** A point's value in the setting's own unit, for a field where it's typed. `lane`: by `Automates.id`. */
+  pointValue: (lane: string, id: string) => number | undefined;
+  /** What typed words stand for on a setting, by `Automates.id`, or what's wrong with them. */
+  readValue: (lane: string, text: string) => { value: number } | { wrong: string };
+  /** Moves a point to exactly that. */
+  typeValue: (line: LineOf, id: string, value: number) => Promise<unknown>;
   /** What the setting would be at a height: a whole number or a choice has steps. */
   heightAt: (id: string, height: number) => { value: number; text: string };
 }

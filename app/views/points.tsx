@@ -1,12 +1,14 @@
 // Pressing and dragging the points of a line of automation: selecting, adding, moving and removing them, drawing with Option,
 // and the keys.
+// A selected point's value can be typed too, in a panel at the point.
 //
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer, as in the note editor.
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
-import { ActionsAt, keyName, type MenuItem } from "../look/index.ts";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
+import { ActionsAt, PanelUnder, keyName, type MenuItem } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { PAD, inLoop, onto, partner, room, stroked, under, type Repeats } from "./automation.ts";
+import { position } from "./bars.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { clipBars } from "./kept.ts";
@@ -14,6 +16,7 @@ import type { Automates, Clip, LineOf, Point, Song, Stroke } from "./model.ts";
 import type { TabPart } from "./slot.ts";
 import { near, nextLine, snapTo } from "./snap.ts";
 import { Zooming, type Stretch } from "./timeline.ts";
+import { Typed, type Leaving } from "./typed.tsx";
 
 const STILL = 6; // pixels. Moved less than this to the side, a point keeps its time
 const TICK = 1 / TICKS_PER_QUARTER;
@@ -45,8 +48,10 @@ interface Given { part: TabPart; a: Automates; box: RefObject<HTMLElement | null
 export function usePoints(given: Given) {
   const latest = useRef(given), stop = useRef<() => void>(undefined), presses = useRef<[string?, string?]>([]);
   const [menu, open] = useState<{ x: number; y: number }>();
+  /** The point whose value is being typed, where it was on the screen, and the panel's anchor there. */
+  const [typing, type] = useState<{ id: string; x: number; y: number }>(), [anchor, setAnchor] = useState<HTMLDivElement | null>(null), leaving: Leaving = useRef(new Set<() => void>());
   latest.current = given;
-  const { a, clip } = given, key = `${a.id} ${clip?.id ?? ""}`, of: LineOf = { id: a.id, ...(clip && { clip: clip.id }) };
+  const { a, box, clip } = given, key = `${a.id} ${clip?.id ?? ""}`, of: LineOf = { id: a.id, ...(clip && { clip: clip.id }) };
   /** As they are now. */
   const points = (): readonly Point[] => {
     const { a, clip, part } = latest.current, now = [...(part.track.automation ?? []), ...(part.song.shared ?? [])].find((x) => x.id === a.id) ?? a;
@@ -267,6 +272,25 @@ export function usePoints(given: Given) {
     const shown: Draft = { moved: new Map([...(draft()?.moved ?? []), ...moves.map((m) => [m.id, { at: m.at, value: m.value }] as const)]) };
     void land(shown, () => latest.current.part.act.movePoints(of, moves, jump));
   }
+  /** Opens the field for a point's value, at the point, or at `at`. */
+  function write(id: string, at?: { x: number; y: number }) {
+    const { a, box, line, part, clip } = latest.current, p = points().find((x) => x.id === id);
+    if (!p || part.act.pointValue(a.id, id) === undefined) return;
+    if (!at) {
+      const origin = clip ? clip.from - clip.into : 0;
+      reveal(p.at);
+      const r = box.current!.getBoundingClientRect(), [from, to] = line.view, beat = origin + p.at;
+      const x = part.openTrack ? line.x(beat) : ((beat - from) * r.width) / (to - from);
+      at = { x: r.left + Math.max(0, Math.min(r.width, x)), y: r.top + PAD + (1 - p.value) * (r.height - 2 * PAD) };
+    }
+    type({ id, ...at });
+  }
+  function closed() {
+    leaving.current.forEach((leave) => leave());
+    type(undefined);
+    // Back to the lane, unless a press elsewhere took the keyboard.
+    requestAnimationFrame(() => { const at = document.activeElement; if (at === document.body || at?.closest(".point-value")) latest.current.box.current?.focus({ preventScroll: true }); });
+  }
   function keys(e: KeyboardEvent) {
     const name = keyName(e), arrow = /^([⌥⇧]?)([←→↑↓])$/.exec(name);
     if (arrow) {
@@ -277,20 +301,43 @@ export function usePoints(given: Given) {
       else if (along) go(along as 1 | -1, arrow[1] === "⇧");
       else return;
     } else if (name === "⌫") { if (!stop.current && !e.repeat) remove([...picked()]); }
+    else if (name === "↩" && picked().size === 1) write([...picked()][0]!);
     else if (name === "ESCAPE" && picked().size) pick([]);
     else return;
     e.preventDefault();
     e.stopPropagation();
   }
   // What's dragged goes when the lane does, or shows another line.
-  useEffect(() => () => stop.current?.(), [key]);
+  useEffect(() => () => { stop.current?.(); type(undefined); }, [key]);
 
   const chosen = points().filter((p) => picked().has(p.id));
   const then = (t: Point["then"], name: string): MenuItem => ({ name, ticked: chosen.every((p) => p.then === t), onPress: () => void land(undefined, () => latest.current.part.act.setThen(of, chosen.map((p) => p.id), t)) });
-  const items: MenuItem[] = [...(a.steps ? [] : [then("line", "Straight to the next"), then("hold", "Hold until the next")]), { name: "Delete", keys: "⌫", onPress: () => remove(chosen.map((p) => p.id)) }];
+  const one = chosen.length === 1 ? chosen[0] : undefined;
+  const items: MenuItem[] = [...(one ? [{ name: "Type a value…", keys: "↩", onPress: () => write(one.id, menu) }] : []), ...(a.steps ? [] : [then("line", "Straight to the next"), then("hold", "Hold until the next")]), { name: "Delete", keys: "⌫", onPress: () => remove(chosen.map((p) => p.id)) }];
+  // What's selected, for a screen reader.
+  const said = useSyncExternalStore(given.part.kept.watch, () => {
+    const all = points().filter((p) => picked().has(p.id)), { part, clip } = latest.current;
+    if (all.length !== 1) return all.length ? `${all.length} points selected` : "";
+    const [p] = all, timed = part.openTrack || !clip ? part.song : ownBars(part.song, clip.of);
+    return `${p!.text}, ${position(timed, (part.openTrack && clip ? clip.from - clip.into : 0) + p!.at)}, selected`;
+  });
+  const typed = typing && points().find((p) => p.id === typing.id), value = typed && given.part.act.pointValue(a.id, typed.id);
+  const panel = typing && typed && value !== undefined && <>
+    <div key={`${typing.x} ${typing.y}`} ref={setAnchor} className="point-under" style={{ left: typing.x, top: typing.y }} />
+    {anchor && <PanelUnder under={anchor} label="Point’s value" onClose={closed}>
+      <div className="point-value">
+        <Typed key={typed.id} label={a.name} shown value={value} as={typed.text} leaving={leaving} done={() => { type(undefined); box.current?.focus({ preventScroll: true }); }}
+          read={(text) => given.part.act.readValue(a.id, text)} onSend={(to) => void land(undefined, () => latest.current.part.act.typeValue(of, typed.id, to))} />
+      </div>
+    </PanelUnder>}
+  </>;
   return {
     draft, picked,
     on: { onPointerDown: press, onPointerMove: hover, onDoubleClick: twice, onContextMenu: context, onKeyDown: keys },
-    menu: menu && chosen.length ? <ActionsAt at={menu} label="Point" items={items} onClose={() => open(undefined)} /> : null,
+    menu: <>
+      {menu && chosen.length > 0 && <ActionsAt at={menu} label="Point" items={items} onClose={() => open(undefined)} />}
+      {panel}
+      <span className="spoken" role="status">{said}</span>
+    </>,
   };
 }
