@@ -57,6 +57,9 @@ fn what_the_reply_says_is_true_of_the_file() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
+    // The song it opens with has music in it.
+    fern.does("project", json!({"do": "new", "name": "Empty"}));
+    fern.does("look", json!({}));
     let why = fern.refused("project", json!({"do": "export"}));
     assert!(why.starts_with("There's nothing on the timeline"), "{why}");
     fern.does("edit", line(1));
@@ -81,10 +84,7 @@ fn what_the_reply_says_is_true_of_the_file() {
         format!("Exported Hook.wav: bars 1-2, 0:{seconds:02} long, 32-bit float 48 kHz.")
     );
     // The clip is one bar long.
-    assert!(
-        said.contains("Bar 2 is silent.") != said.contains("samples went over"),
-        "{said}"
-    );
+    assert!(said.contains("Bar 2 is silent."), "{said}");
     let list = fern.does("project", json!({"do": "list"}));
     assert!(list.ends_with(&format!("\n{first}")), "{list}");
 

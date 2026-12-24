@@ -4,7 +4,7 @@
 //! These are people's files, so nothing that's there is ever written over, and a file only has its name once it's whole.
 use crate::RATE;
 use crate::render::{Render, Renders};
-use song::{Id, Who, folders};
+use song::{Who, folders};
 use sound_files::{Format, NewWav};
 use std::collections::HashSet;
 use std::fs;

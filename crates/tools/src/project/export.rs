@@ -2,7 +2,7 @@
 //!
 //! The song's thread only reads what's asked, looks whether it can be done, and hands over a copy of the song. Everything
 //! else is done on the agent's own thread, and the file is made on another one that goes on by itself.
-use crate::about::{few, shown_name};
+use crate::about::few;
 use crate::hear::{self, MOST_BARS, bar_ends, not_loaded};
 use crate::mcp::Turns;
 use crate::names::Names;
@@ -144,7 +144,7 @@ fn ready(call: &mut Call, name: Option<String>) -> Result<Ready, Refusal> {
         true => bar_ends(&names, from, (first, last)),
         false => vec![],
     };
-    let name = name.unwrap_or_else(|| song_name(&shown_name(&records, Id::SONG)));
+    let name = name.unwrap_or_else(|| song_name(records.name(Id::SONG).unwrap_or_default()));
     let waiting = hear::waiting(call.dawai.stage()).trim().to_string();
     let exporter = call.dawai.exporter(stretch).map_err(|why| {
         let (wrong, fix) = why.split_once(". ").unwrap_or((&why, "Tell the person"));
@@ -411,4 +411,16 @@ fn is_done(name: &str) -> Refusal {
         format!("{name} is done already, so there's nothing to cancel"),
         "The file stays",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_song_gives_its_export_a_name_that_stays_in_the_folder() {
+        assert_eq!(song_name("../x: y"), "-x- y");
+        assert!(check_name(&song_name("../x: y")).is_ok());
+        assert_eq!(song_name(""), "Song");
+    }
 }
