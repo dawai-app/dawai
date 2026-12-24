@@ -18,9 +18,11 @@ const TRIES: Duration = Duration::from_millis(1_500);
 
 /// A Mac can become busier than it was, so not everything that would just fit is offered.
 const SPARE: f64 = 0.8;
+/// A sound that hasn't been heard for this long is over. The render counts it the same way.
+const QUIET: f64 = 2.0; // seconds
 
 #[derive(Debug, PartialEq)]
-pub enum Stopped {
+pub(crate) enum Stopped {
     /// Others were first, and what's left of the time isn't enough.
     Busy,
     /// Only about this many seconds of it can be done in one call.
@@ -101,7 +103,7 @@ pub struct Shape {
     pub loudest: f64,
     /// When it has died away. Nothing if it was never there.
     pub over: Option<f64>,
-    /// It was stopped, and could still be heard.
+    /// It was stopped, and this track could still be heard. What else is listened to doesn't count.
     pub still_sounds: bool,
     pub all: f64,
 }
@@ -186,6 +188,9 @@ pub fn all(
     let broken = sound.broken();
     let seconds = |at: usize| at as f64 / f64::from(rate);
     let over = comes_and_goes.over;
+    // The render stops once nothing at all is heard for a while. Something else, such as a hiss on Master, can go on longer.
+    let quiet = (f64::from(rate) * QUIET).ceil() as usize;
+    let still_sounds = over > 0 && done - over < quiet && sound.still_sounding();
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
         pitches,
@@ -194,7 +199,7 @@ pub fn all(
         last: Shape {
             loudest: seconds(comes_and_goes.loudest()),
             over: (over > 0).then(|| seconds(over)),
-            still_sounds: over > 0 && sound.still_sounding(),
+            still_sounds,
             all: seconds(done),
         },
         broken: match broken.is_empty() {
@@ -267,15 +272,15 @@ impl Fade {
 }
 
 /// How quickly it goes. This song on this Mac says best how long it takes: thirty tracks take far longer than three.
-struct Pace {
+pub(crate) struct Pace {
     /// In seconds of sound.
-    done: f64,
-    all: f64,
-    took: Duration,
+    pub done: f64,
+    pub all: f64,
+    pub took: Duration,
 }
 
 impl Pace {
-    fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
+    pub fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
         if self.took < TRIES || self.done >= self.all {
             return Ok(());
         }
@@ -431,6 +436,11 @@ mod tests {
             assert!((0.498..=0.5).contains(&over), "{shape:?}");
             assert_eq!((shape.still_sounds, shape.all), (true, 1.0));
         }
+        // Something else goes on, so it's still being listened to, but this one has been over for 3 seconds.
+        let mut sound = tone(24_000);
+        sound.resize(4 * 48_000, [0.0; 2]);
+        let (long, _) = shape(sound, 512);
+        assert_eq!((long.still_sounds, long.all), (false, 4.0));
         let (nothing, _) = shape(vec![[0.0005; 2]; 48_000], 512);
         assert_eq!((nothing.over, nothing.still_sounds), (None, false));
     }

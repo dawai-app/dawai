@@ -7,6 +7,8 @@ use serde_json::{Map, json};
 use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
 
+mod shape;
+
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
 struct Pretend {
     song: Small,
@@ -53,7 +55,20 @@ impl Dawai for Pretend {
         true
     }
 
-    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
+    fn render(
+        &mut self,
+        _: song::Records,
+        _: crate::ToHear,
+        _: crate::Listens,
+    ) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }
 
@@ -375,9 +390,9 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a track, a node, a macro or a clip. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
     for (step, says) in [
-        (json!({"add": "sample", "name": "Lead"}), format!("dawai can't add a sample yet. {there_is}")),
+        (json!({"add": "section", "name": "Drop"}), format!("dawai can't add a section yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
         (json!({"keep": "bass", "at": "17|1"}), format!("dawai can't keep yet. {there_is}")),
         (json!({}), format!("This step is empty. {there_is}")),
@@ -493,9 +508,10 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
         dawai: desk,
     };
     let steps = std::slice::from_ref(step);
-    in_song(&mut call, |song| put_together(song, steps))
-        .unwrap()
-        .steps
+    match in_song(&mut call, |song| put_together(song, steps, &[])).unwrap() {
+        Put::Whole(whole) => whole.steps,
+        Put::Wants(_) => panic!("nothing here is slow"),
+    }
 }
 
 /// Whatever `look` shows of a clip can be written back, and then nothing has changed.

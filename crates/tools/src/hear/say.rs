@@ -1,7 +1,7 @@
 //! What was measured, in words. It never says whether that's good.
 use super::in_time::{Broken, Shape};
 use crate::MOST;
-use crate::about::{counted, few};
+use crate::about::{IN_TUNE, counted, few};
 use measure::{Clash, Note, Numbers};
 use song::NoteNames;
 
@@ -123,8 +123,6 @@ pub fn shape(shape: &Shape, ends: f64, note: &Note) -> Option<String> {
 const STEADY: f64 = 1.15;
 /// If it starts this near its brightest, that's where it's brightest.
 const AS_BRIGHT: f64 = 0.98;
-/// This near a note it's that note, in cents.
-const IN_TUNE: f64 = 3.0;
 
 /// A line for the brightness and one for the pitch. Nothing for a silent note.
 pub fn moves(note: &Note, spelled: NoteNames) -> String {
