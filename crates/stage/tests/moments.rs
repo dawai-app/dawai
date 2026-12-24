@@ -1923,26 +1923,29 @@ fn a_launch_lands_on_its_tick_and_the_latest_of_two_wins() {
     assert_eq!(t.plays().0, OnTrack::Timeline);
 }
 
-/// It's as far back in the song as it has been playing, also after a jump and a pause.
+/// The running clock goes on over a jump, and a pause only stops it. A player that begins later counts from there.
 #[test]
-fn where_a_clip_began_follows_the_songs_course() {
+fn a_clip_plays_since_the_same_running_tick_wherever_the_song_goes() {
     let mut t = tried();
     t.stage.play_to(1_000);
     let beat = t.beat;
     cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
     t.stage.play_to(SAMPLES + 24_000);
-    let began = |t: &Tried| match t.stage.playing(t.stage.now())[&t.track] {
-        translator::Plays::Clip { began, .. } => began.0,
+    let since = |t: &Tried, player: i64| match t.stage.playing(Ticks(player))[&t.track] {
+        translator::Plays::Clip { since, .. } => since.0,
         other => panic!("{other:?}"),
     };
-    assert_eq!(began(&t), BAR);
+    assert_eq!(since(&t, 0), BAR);
     t.stage.jump(Ticks(0));
-    assert_eq!(began(&t), -960, "before the start of the song");
+    assert_eq!(since(&t, 0), BAR);
+    let now = t.stage.now().running.0;
+    assert_eq!(since(&t, now), -960, "before the player's start");
     t.stage.pause();
     t.stage.jump(Ticks(20 * BAR));
     t.stage.play();
     t.stage.play_to(SAMPLES + 48_000);
-    assert_eq!(began(&t), 20 * BAR - 960);
+    assert_eq!(since(&t, now), -960);
+    assert_eq!(t.stage.now().running.0, now + 960);
 }
 
 #[test]

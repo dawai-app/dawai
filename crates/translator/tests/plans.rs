@@ -132,7 +132,10 @@ fn a_track_can_play_a_clip_of_the_grid_or_nothing() {
     assert_eq!(of(&desk.plan()), timeline);
 
     let began = beats(12.0);
-    let launched = Plays::Clip { clip: grid, began };
+    let launched = Plays::Clip {
+        clip: grid,
+        since: began,
+    };
     desk.playing.insert(bass, launched);
     let round = (
         vec![(began, None, beats(2.0), beats(1.0), 40)],

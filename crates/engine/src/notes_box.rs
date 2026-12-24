@@ -350,9 +350,8 @@ impl NotesBox {
                 }
             }
             if let Event::Turns(turned) = &event {
-                let time = around.time.now;
                 voices.end_by(turned.sample, |note| {
-                    turned.ends(scores.now, note, time, rate)
+                    turned.ends(&scores, note, around.time, rate)
                 });
             }
             match &event {

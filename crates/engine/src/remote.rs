@@ -314,6 +314,11 @@ impl Remote {
             return Err("the player hasn't taken the plans before this one yet".into());
         }
         let (ready, described) = Ready::after(plan, self.rate, &mut self.described)?;
+        if let Some(track) = (ready.other_clock.iter()).find(|track| !afresh.contains(track)) {
+            return Err(format!(
+                "track {track} goes over to the other clock, so it has to begin afresh"
+            ));
+        }
         let ahead = blocks_ahead(SampleRate(self.rate as f32));
         let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
         let (number, time, late) = (self.count + 1, ready.time.clone(), ready.late);

@@ -115,6 +115,7 @@ fn voices(count: usize, more: bool) -> Plan {
         all.extend((0..60_000).map(|i| note(count + i, (1 + i as i64 / 8) * 10)));
     }
     let plays = Pattern {
+        counts: Clock::Song,
         from: Ticks(0),
         to: None,
         round: Ticks(1 << 40),
@@ -143,6 +144,11 @@ const ROUND: (i64, i64) = (960, 960 + 768);
 /// A drum track: 16 samplers, each in a box of its own for one key, in four choke groups. 48 hits on 16 ticks are still
 /// held where the loop begins, so they all begin again in the block where it goes round.
 fn drums() -> Plan {
+    drums_by(Clock::Song)
+}
+
+/// `Running`: as a launched clip, so nothing is let go where the song goes back, and no hit begins there again.
+fn drums_by(counts: Clock) -> Plan {
     let node = |id, is| plan::Node::new(NodeId(id), find(is).expect("it's in the program"));
     let mut cables = vec![];
     let mut cable = |from, to| {
@@ -195,9 +201,13 @@ fn drums() -> Plan {
         tracks: vec![Track {
             nodes,
             plays: vec![Pattern {
+                counts,
                 from: Ticks(0),
                 to: None,
-                round: Ticks(1 << 40),
+                round: match counts {
+                    Clock::Song => Ticks(1 << 40),
+                    Clock::Running => Ticks(4_000),
+                },
                 into: Ticks(0),
                 notes: hits.collect(),
             }],
@@ -229,6 +239,30 @@ fn slowest(plan: Plan, rounds: usize) -> Result<[f64; 3], String> {
     let mut each: Vec<_> = each.collect();
     each.sort_by(f64::total_cmp);
     Ok([each[0], each[rounds / 2], each[rounds - 1]])
+}
+
+/// Only the block in which the song goes back, every time round: the best, the middle one and the worst.
+fn goes_back(plan: Plan, rounds: i64) -> Result<[f64; 3], String> {
+    let start = Start {
+        at: Ticks(ROUND.0),
+        round: Some((Ticks(ROUND.0), Ticks(ROUND.1))),
+    };
+    let (mut player, _remote) = Player::new(Ready::new(plan, 48_000)?, start)?;
+    let mut sound = [[0.0; 2]; 32];
+    let (mut played, mut took) = (0, vec![]);
+    for round in 1..=rounds {
+        let back = (ROUND.1 - ROUND.0) * 25 * round;
+        while played <= back {
+            let began = Instant::now();
+            player.fill(&mut sound);
+            if back < played + 32 {
+                took.push(began.elapsed().as_secs_f64() * 1_000.0);
+            }
+            played += 32;
+        }
+    }
+    took.sort_by(f64::total_cmp);
+    Ok([took[0], took[took.len() / 2], took[took.len() - 1]])
 }
 
 /// 200 tracks of seven nodes, and three more in each that do nothing much.
@@ -296,6 +330,7 @@ fn changes(times: usize) -> Result<(), String> {
                 }
                 "one note" => {
                     track.plays = vec![Pattern {
+                        counts: Clock::Song,
                         from: Ticks(0),
                         to: None,
                         round: Ticks(1 << 40),
@@ -360,6 +395,16 @@ fn main() -> Result<(), String> {
         "The block where a drum track goes round, 48 hits held: {best:.3} ms at best, {middle:.3} in the middle, {worst:.3} at \
          worst. A block lasts 0.667 ms."
     );
+    for (what, counts) in [
+        ("on the timeline", Clock::Song),
+        ("launched", Clock::Running),
+    ] {
+        let [best, middle, worst] = goes_back(drums_by(counts), 400)?;
+        println!(
+            "The block where the song goes back, a drum track {what}: {best:.3} ms at best, {middle:.3} in the middle, \
+             {worst:.3} at worst."
+        );
+    }
     changes(50)?;
     let songs: [(&str, fn() -> Plan, _); 2] = [
         ("48 hits held", drums, ROUND),

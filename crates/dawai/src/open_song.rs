@@ -14,7 +14,7 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Act, Ask, Asked, Cancelled, Landed, Place, Refused, Stage, Told, Turn};
+use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
@@ -927,8 +927,8 @@ impl OpenSong {
         if heard.away.len() >= most || !heard.remote.has_room() {
             return news;
         }
-        let now = self.stage.now();
-        let (plan, clips) = (self.plan(now), self.clips(now));
+        let began = heard.since.1;
+        let (plan, clips) = (self.plan(began), self.clips());
         let sound = self.stage.sound();
         let Some(heard) = &mut self.heard else {
             return news;
@@ -1321,12 +1321,7 @@ impl OpenSong {
     /// A new player, with everything that has landed so far. It begins right with the song: what nodes delay is left off,
     /// as in a render. `running` is what the stage's running clock says then. The stage isn't there yet.
     fn start(&mut self, at: Ticks, running: Ticks) -> Result<(), String> {
-        let here = Place {
-            running,
-            song: at,
-            sample: self.stage.played(),
-        };
-        let (plan, clips) = (self.plan(here)?, self.clips(here));
+        let (plan, clips) = (self.plan(running)?, self.clips());
         let time = plan.time.clone();
         let rate = self.rate();
         // As the stage will have it once it's there too.
@@ -1469,15 +1464,15 @@ impl OpenSong {
         file.is_some_and(|file| self.recordings.has(file))
     }
 
-    /// What plays from here on. Where a launched clip began goes by where the song is, so after a jump it's another plan.
-    fn plan(&mut self, here: Place) -> Result<engine::Plan, String> {
-        let playing = self.stage.playing(here);
+    /// What plays from here on, for a player that began when the stage's running clock said `began`.
+    fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
+        let playing = self.stage.playing(began);
         (self.translator).plan(self.stage.sound(), &playing, &self.recordings)
     }
 
-    /// The clips that play, those on the timeline and those that were launched, and from where in the song to where.
-    fn clips(&self, here: Place) -> Vec<(Id, Ticks, Ticks)> {
-        let playing = self.stage.playing(here);
+    /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
+    fn clips(&self) -> Vec<(Id, Ticks, Ticks)> {
+        let playing = self.stage.playing(Ticks(0));
         let clips = self.stage.sound().of(Kind::Clip);
         let place = clips.filter_map(|(id, clip)| {
             let time = |field| clip.get(field).and_then(Value::time);
@@ -1487,7 +1482,9 @@ impl OpenSong {
                     let from = time("at")?;
                     Some((id, from, Ticks(from.0 + time("for")?.0)))
                 }
-                Plays::Clip { clip, began } if clip == id => Some((id, began, Ticks(i64::MAX))),
+                Plays::Clip { clip, .. } if clip == id => {
+                    Some((id, Ticks(i64::MIN), Ticks(i64::MAX)))
+                }
                 Plays::Clip { .. } | Plays::Nothing => None,
             }
         });

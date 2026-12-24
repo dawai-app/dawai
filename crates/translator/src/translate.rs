@@ -280,6 +280,7 @@ fn set_along<'a>(curves: impl Iterator<Item = &'a Along>, stored: f32) -> Option
         match curve.span {
             None => arrangement = Some(points),
             Some(span) => patterns.push(CurvePattern {
+                counts: span.counts,
                 from: span.from,
                 to: span.to,
                 round: span.round,

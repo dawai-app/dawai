@@ -675,6 +675,7 @@ pub fn around(still: f32, then: Then, patterns: &[Around]) -> Set {
         _ => unreachable!(),
     };
     let pattern = |&(from, to, round, into, all): &Around| CurvePattern {
+        counts: Clock::Song,
         from: Ticks(from),
         to: to.map(Ticks),
         round: Ticks(round),
