@@ -413,12 +413,12 @@ It plays notes, so it goes in a Notes box (notes).
             list.starts_with("Give a name to see its settings.\nSources:\n  "),
             "{list}"
         );
-        let two = said(&["zither", "delay"]);
-        let begins = "Nothing found for \"zither\" or \"delay\". This is all there is. ";
+        let two = said(&["trombone", "xylophone"]);
+        let begins = "Nothing found for \"trombone\" or \"xylophone\". This is all there is. ";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["", "  "]), list);
         assert_eq!(in_song(Made::new().song().records(), json!({})), list);
-        assert_eq!(said(&["saw", "zither"]).matches("Sources:").count(), 1);
+        assert_eq!(said(&["saw", "trombone"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, can_be_added(&node), "{}", node.id);
@@ -598,8 +598,8 @@ It plays notes, so it goes in a Notes box (notes).
         assert!(two.starts_with(&format!("{vibrato}\n{saw}")), "{two}");
         assert!(two.ends_with(&format!("\n{give}")) && two.matches(give).count() == 1);
         // The others are still answered when one finds nothing.
-        let two = said(&["zither", "vibrato"]);
-        assert!(two.starts_with("Nothing found for \"zither\". "), "{two}");
+        let two = said(&["trombone", "vibrato"]);
+        assert!(two.starts_with("Nothing found for \"trombone\". "), "{two}");
         assert!(two.ends_with(vibrato.trim_end()), "{two}");
     }
 
