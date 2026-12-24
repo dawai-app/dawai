@@ -106,8 +106,11 @@ pub struct OpenSong {
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// Each agent's cues that a person's Play, Pause or jump took out, until it's told.
     pub(crate) taken_out: HashMap<Who, Vec<u64>>,
-    /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
-    aloud: bool,
+    /// Whether the person wants to hear it: they pressed Play in the window, and haven't paused since. Nothing an agent does
+    /// changes it, and it's the only thing that says whether what plays is heard.
+    is_wanted: bool,
+    /// Who started what plays, or turned its sound on. Nobody, if it was started from outside.
+    started_by: Option<Who>,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     people: Vec<Someone>,
@@ -165,7 +168,7 @@ pub struct Off {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sounding {
     pub is_playing: bool,
-    /// It isn't, if it's muted: only a person's Play in the window is heard. Nor while it's paused, or in steps.
+    /// It isn't, if dawai is muted or the person hasn't asked to hear it. Nor while it's paused, or in steps.
     pub is_heard: bool,
     pub at: Ticks,
     pub place: BarBeat,
@@ -219,7 +222,8 @@ impl OpenSong {
             heard: None,
             seen: HashMap::new(),
             taken_out: HashMap::new(),
-            aloud: false,
+            is_wanted: false,
+            started_by: None,
             cant_play: None,
             // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
             people: vec![Someone {
@@ -292,11 +296,12 @@ impl OpenSong {
         Ok(asked)
     }
 
-    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's muted: see
-    /// [`play_aloud`](Self::play_aloud).
+    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's only heard if the
+    /// person wants to hear it: see [`play_aloud`](Self::play_aloud).
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         let was_playing = self.stage.is_playing();
         let before = self.stage.now().song;
+        let who = ask.by.who.clone();
         let cant = |why: String| Refused::Stage {
             wrong: why,
             fix: "Ask the person to look at the Mac's sound, and then try again".into(),
@@ -307,13 +312,14 @@ impl OpenSong {
         let asked = self.stage.cue(title, &[], acts, ask)?;
         self.has_landed(asked.landed.as_ref());
         if let Some(turn) = asked.landed.as_ref().and_then(|landed| landed.turn) {
-            // Whatever stopped it before, it's muted if somebody else than a person starts it.
-            self.aloud &= was_playing;
             if let Err(why) = self.follow(turn) {
                 if !was_playing {
                     self.stage.jump(before);
                 }
                 return Err(cant(why));
+            }
+            if !was_playing && turn.is_playing {
+                self.started_by = Some(who);
             }
         }
         self.hand_over_what_landed();
@@ -680,15 +686,20 @@ impl OpenSong {
 
     // What plays it.
 
-    /// Plays from where the song is. On a sound device it's muted: see [`play_aloud`](Self::play_aloud).
+    /// Plays from where the song is. Whether it's heard is up to the person: see [`play_aloud`](Self::play_aloud).
     pub fn play(&mut self) -> Result<(), String> {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play in the window: nothing an agent does alone is ever
-    /// heard. It lasts until the song is paused. If it plays muted already, its sound comes on and it goes on.
+    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. From then on an agent's Play
+    /// is heard too, until the person pauses. If it plays silently already, its sound comes on and it goes on.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
+    }
+
+    /// Whether the person wants to hear what plays, or what an agent starts next.
+    pub(crate) fn is_wanted(&self) -> bool {
+        self.is_wanted
     }
 
     fn can_play(&self) -> Result<(), String> {
@@ -705,15 +716,15 @@ impl OpenSong {
             },
         };
         match why {
-            Some(why) => Err(format!("it can't play: {why}")),
+            Some(why) => Err(format!("It can't play: {why}")),
             None => Ok(()),
         }
     }
 
     fn play_from_here(&mut self, aloud: bool) -> Result<(), String> {
         self.can_play()?;
-        // Whatever stopped it before, or kept it from starting, an agent's Play after that is muted.
-        self.aloud = aloud || self.aloud && self.stage.is_playing();
+        let was_wanted = self.is_wanted;
+        self.is_wanted |= aloud;
         if let Some(PlayedBy::Device(heard)) = self.heard.as_ref().map(|heard| &heard.by)
             && self.stage.is_playing()
             && aloud
@@ -722,16 +733,24 @@ impl OpenSong {
         }
         if !self.stage.is_playing() {
             let at = self.stage.now().song;
-            self.start(at)?;
+            if let Err(why) = self.start(at) {
+                // Or it would be heard whenever an agent gets it to play, which can be much later.
+                self.is_wanted = was_wanted;
+                return Err(why);
+            }
             // The player starts right on the tick, so the stage does too, and not a part of a tick before it.
             self.stage.jump(at);
             self.stage.play();
             self.turn += 1;
+            self.started_by = None;
+        }
+        if aloud {
+            self.started_by = Some(Who::new(YOU));
         }
         Ok(())
     }
 
-    /// The song stands still. What still rings goes on.
+    /// The person pauses, so nothing is heard until they press Play again. What still rings goes on.
     pub fn pause(&mut self) -> Result<(), String> {
         self.wake();
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
@@ -747,6 +766,8 @@ impl OpenSong {
                 self.stage.jump(at);
             }
         }
+        // Also if an agent had just stopped it.
+        self.is_wanted = false;
         Ok(())
     }
 
@@ -902,7 +923,9 @@ impl OpenSong {
         let (mut player, remote) = Player::new(Ready::new(plan, rate)?, Start::at(at))?;
         player.fill(&mut vec![[0.0; 2]; player.late()]);
         let by = match &mut self.moves {
-            Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, self.aloud)?),
+            Moves::Speakers(speakers) => {
+                PlayedBy::Device(speakers.play(player, rate, self.is_wanted)?)
+            }
             _ => PlayedBy::Steps(Box::new(player)),
         };
         self.heard = Some(Heard {
@@ -1131,6 +1154,8 @@ impl link::Dawai for OpenSong {
             running: self.stage.now().running,
             unheard: self.cant_be_heard(),
             is_heard: now.is_heard,
+            silent: now.is_playing && !self.is_wanted,
+            by: self.started_by.clone().filter(|_| now.is_playing),
         }
     }
 

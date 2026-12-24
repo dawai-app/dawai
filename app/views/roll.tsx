@@ -82,7 +82,7 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
               moves={() => [at(), top.current, ...line.moves()]}
               over={(c, w, box) => {
                 const h = Math.min(box, all), now = at(), { view } = line;
-                if (now >= from && now < until) {
+                if (now >= from && now < until && !track.silent) {
                   const through = (now - from + into) % every, loop = now - through;
                   const on = heard(rows.notes, every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
                     const start = Math.max(from, loop + n.at);
@@ -90,7 +90,7 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
                   });
                   drawNotes(c, on, notes(w), view, [low, high], { ...paint.editor, note: paint.colour }, tallest);
                 }
-                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h);
+                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h, track.silent);
               }} />
           </div>
         </div>

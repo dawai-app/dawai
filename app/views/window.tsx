@@ -71,8 +71,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
-  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
-  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: live.now.meter && (() => () => 0) } : live.now), [live.now, trouble]);
+  const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
+  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent })) } : live.song), [live.song, trouble, silent]);
+  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, beat: () => lastBeat.current, meter: live.now.meter && (() => () => 0) } : silent ? { ...live.now, meter: live.now.meter && (() => () => 0) } : live.now), [live.now, trouble, silent]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
