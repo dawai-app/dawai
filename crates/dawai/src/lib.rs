@@ -14,6 +14,8 @@ use nodes as _;
 pub mod agents;
 mod first_song;
 pub mod folder;
+mod fresh;
+mod keeping;
 mod kept;
 pub mod launch;
 pub mod memory;
@@ -27,6 +29,7 @@ pub mod songs;
 mod test_song;
 
 pub use first_song::{FIRST, first_song};
+pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;
 pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;

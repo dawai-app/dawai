@@ -50,6 +50,7 @@ export function mover(move: string | null): ((line: Timeline) => void) | undefin
   if (move === "zoom") return (line) => { const wide = all * (0.55 + 0.45 * Math.cos(++step / 20)), from = (all - wide) * 0.4; line.show(from, from + wide); };
   if (move === "scroll") return (line) => { const from = all * 0.25 * (1 + Math.sin(++step / 40)); line.show(from, from + all / 2); };
   if (move === "pitches") return () => { const e = document.querySelector(".notes .rows"); if (e) e.scrollTop = 700 + 300 * Math.sin(++step / 20); };
+  if (move === "pinch") return () => { const e = document.querySelector(".notes .area"); if (!e) return; const { left, width } = e.getBoundingClientRect(); e.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 * Math.cos(++step / 20), ctrlKey: true, bubbles: true, cancelable: true, clientX: left + width / 3 })); };
   if (move === "part") return (line) => line.show(130.3, 371.9);
   return undefined;
 }

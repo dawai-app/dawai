@@ -149,6 +149,7 @@ fn it_answers_every_line_and_a_wrong_one_changes_nothing() {
         "longest_wait": "not known",
         "memory_reserved": "not known",
         "sound": "not known",
+        "kept": null,
     });
     assert_eq!(dawai.does(r#"{"do":"how are you"}"#), how);
     dawai.does(r#"{"do":"pause"}"#);

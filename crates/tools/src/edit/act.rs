@@ -2,6 +2,7 @@
 use super::curve;
 use super::from_song;
 use super::notes::Diff;
+use super::record;
 use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
@@ -23,6 +24,8 @@ pub enum Act {
     Curve(curve::Diff),
     /// A sample, into slices.
     Cut(Cut),
+    /// Some bars of the song, into a new sample.
+    Recorded(record::Done),
     /// Something whose words were clear at once.
     Said(String),
 }
@@ -118,7 +121,7 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
-            Act::Cut(_) | Act::Said(_) => {}
+            Act::Cut(_) | Act::Recorded(_) | Act::Said(_) => {}
         }
         Ok(self)
     }
@@ -169,6 +172,7 @@ impl Act {
                 line.into_iter().collect()
             }
             Act::Cut(cut) => cut.lines(reading),
+            Act::Recorded(done) => done.lines(reading),
             Act::Said(says) => vec![says.clone()],
         }
     }

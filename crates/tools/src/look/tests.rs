@@ -299,7 +299,7 @@ fn what_others_changed_is_told_once() {
     let outline = desk.look(&[]);
     let says = format!(
         "Changed by others since you last looked:\n\
-         #{first} Robin: a darker bass. Bass Cutoff: 1000 Hz → 400 Hz\n\
+         #{first} Robin: a darker bass. Bass/Filter.cutoff: 1000 Hz → 400 Hz\n\
          #{second} Kim: renamed \"Answer\" on Bass to \"Hook\"\n\n"
     );
     assert!(outline.contains(&says), "{outline}");
@@ -330,7 +330,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     };
     let text = after_a_wait(&mut desk);
     let begins = "Changed by others since you last looked:\n#";
-    let ends = " Robin: changed Bass Cutoff from 1000 Hz to 400 Hz\n\nThe song has no samples.";
+    let ends = " Robin: Bass/Filter.cutoff: 1000 Hz → 400 Hz\n\nThe song has no samples.";
     assert!(text.starts_with(begins) && text.ends_with(ends), "{text}");
     assert_eq!(after_a_wait(&mut desk), "The song has no samples.");
     assert!(!desk.look(&[]).contains("Changed by others"));

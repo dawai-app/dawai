@@ -1,5 +1,8 @@
 //! Small questions about what's in a song, that several tools ask.
-use song::{Change, Id, Kind, NodeInfo, Record, Records, Song};
+use crate::look::values::Reading;
+use crate::names::{Names, Of};
+use crate::places::plain;
+use song::{Change, FromTo, Id, Kind, NodeInfo, Record, Records, Song};
 use stage::Found;
 use std::sync::LazyLock;
 use time::Ticks;
@@ -71,6 +74,34 @@ pub fn dawais_title(song: &Song, change: &Change) -> String {
     }
 }
 
+/// These lines of a change, with a setting called what `edit` takes: `Bass/Filter.cutoff: 400 Hz → 900 Hz`. The song's own
+/// words are for people: `Bass Cutoff`. Lines that say anything else stay as they are, and so do those about something that's
+/// gone.
+pub fn in_names_edit_takes(names: &Names, change: &Change, lines: Vec<String>) -> Vec<String> {
+    let all = song::from_to_lines(names.records, change);
+    let ends_in = |line: &str, values: &str| line.ends_with(&format!(": {values}"));
+    let renamed = lines.iter().enumerate().map(|(n, line)| {
+        let values = &all.iter().find(|one| ends_in(line, &one.values))?.values;
+        // Several can have the same values. They come in the same order, but only if none is missing is it clear which is which.
+        let same: Vec<&FromTo> = all.iter().filter(|one| one.values == *values).collect();
+        let is_same = |line: &&String| ends_in(line, values);
+        if lines.iter().filter(is_same).count() != same.len() {
+            return None;
+        }
+        let one = same[lines[..n].iter().filter(is_same).count()];
+        let part = match one.name {
+            _ if one.id.kind() == Kind::Cable => return None,
+            name if one.is_setting => Of::Setting(name),
+            "top" | "bottom" => Of::Signature,
+            name => Of::Field(name),
+        };
+        Some(format!("{}: {values}", names.part_of(one.id, part)))
+    });
+    let renamed: Vec<Option<String>> = renamed.collect();
+    let both = renamed.into_iter().zip(lines);
+    both.map(|(new, old)| new.unwrap_or(old)).collect()
+}
+
 /// dawai's own words keep a value and its unit on one line with a special space. An agent gets an ordinary one, as it
 /// writes them.
 pub fn plain_spaces(text: &str) -> String {
@@ -116,6 +147,29 @@ pub fn slices(records: &Records, sample: Id) -> Vec<Id> {
     let mut slices: Vec<Id> = inside(records, sample, Kind::Entry).collect();
     slices.sort_by_key(|id| records.value(*id, "set.at").and_then(|at| at.whole()));
     slices
+}
+
+/// For a sample that nothing plays, how to play it. `None` if something does, or if it's cut into slices: those have words of
+/// their own.
+pub fn nothing_plays(reading: &Reading, sample: Id) -> Option<String> {
+    let records = reading.song;
+    let mut by = [Kind::Entry, Kind::Node].into_iter();
+    if by.any(|kind| records.naming_of(sample, kind).next().is_some()) {
+        return None;
+    }
+    let mut tracks = in_order(records, Kind::Track).into_iter();
+    let track = tracks.find(|id| *id != Id::MAIN);
+    let to = track.map_or("bass".into(), |id| plain(&reading.names.name(id)));
+    let root = records.value(sample, "root").and_then(|root| root.number());
+    let root = reading
+        .names
+        .notes
+        .write(root.map_or(60, |root| root.round() as i64));
+    let name = plain(&reading.names.name(sample));
+    Some(format!(
+        "Nothing plays it yet. A sampler does: {{\"add\": \"node\", \"is\": \"sampler\", \"to\": \"{to}\", \"set\": \
+         {{\"samples\": [{{\"sample\": \"{name}\"}}]}}}}. On {root} it sounds as it was recorded"
+    ))
 }
 
 /// The lines of one of a node's lists, in their order.

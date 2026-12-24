@@ -6,14 +6,17 @@
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
-use crate::about::{few, in_order, info, inside, shown_name, track_of};
+use crate::about::{few, in_order, info, inside, plain_spaces, shown_name, track_of};
+use crate::edit::{self, Tried};
 use crate::look::values::Reading;
 use crate::names::Names;
 use crate::places::Bars;
 use crate::{Call, Dawai, Later, Refusal};
-use asked::{Asked, written};
-use in_time::{Among, Cut, Heard, Stopped};
-use silence::Why;
+use asked::Asked;
+pub(crate) use asked::{track_for, written};
+use in_time::{Among, Cut, Heard};
+pub(crate) use in_time::{Pace, Stopped};
+pub(crate) use silence::Why;
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::Stage;
 use std::collections::HashSet;
@@ -22,12 +25,13 @@ use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
 mod asked;
+mod boxes;
 mod in_time;
 mod recordings;
 mod say;
 mod silence;
 
-/// With every edit in it, also those that wait to land.
+/// What of a song.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToHear {
     /// Some of the timeline.
@@ -38,6 +42,12 @@ pub enum ToHear {
         tracks: Vec<Id>,
         /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them.
         only_these: bool,
+    },
+    /// The same stretch with only these tracks heard. After each of them comes what arrives at Master, before anything on it.
+    Arriving {
+        from: Ticks,
+        to: Ticks,
+        tracks: Vec<Id>,
     },
     /// One note through one track, and nothing else, until it has rung out. The track is listened to by itself too.
     Note {
@@ -71,7 +81,7 @@ pub trait Sound {
 pub type Listens = Box<dyn FnOnce(Result<&mut dyn Sound, String>) + Send>;
 
 /// The longest a whole call takes, so that it's under the 50 seconds an agent waits.
-const MOST: Duration = Duration::from_secs(45);
+pub(crate) const MOST: Duration = Duration::from_secs(45);
 /// If nothing has come by then, nothing will in time.
 const GIVES_UP: Duration = Duration::from_secs(48);
 
@@ -88,16 +98,65 @@ struct Track {
 
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
     let called = Instant::now();
-    let names = Names::new(call.dawai.stage().song().records());
-    match asked::read(&names, call.fields)? {
-        Asked::Bars(asked) => some_bars(call.dawai, asked, called),
-        Asked::Note(asked) => one_note(call.dawai, asked, called),
+    let tried = match call.fields.contains_key("steps") {
+        true => Some(edit::as_if(call).map_err(|no| Refusal {
+            wrong: plain_spaces(&no.wrong),
+            fix: plain_spaces(&no.fix),
+        })?),
+        false => None,
+    };
+    let song = Played::new(call.dawai, tried);
+    match asked::read(&Names::new(&song.records), call.fields)? {
+        Asked::Bars(asked) => some_bars(call.dawai, song, asked, called),
+        Asked::Note(asked) => one_note(call.dawai, song, asked, called),
     }
 }
 
-fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Result<Later, Refusal> {
+/// The song that's played: a copy, with every edit in it, also those that wait to land.
+struct Played {
+    records: Records,
+    /// What the reply says of steps that are only tried, after what waits to land.
+    tried: String,
+}
+
+impl Played {
+    fn new(dawai: &dyn Dawai, tried: Option<Tried>) -> Played {
+        let song = || dawai.stage().song().records().clone();
+        let Some(Tried { steps, song: then }) = tried else {
+            return Played {
+                records: song(),
+                tried: String::new(),
+            };
+        };
+        let says = match (&then, steps) {
+            (Some(_), 1) => " Your step is in it too, but not in the song.".into(),
+            (Some(_), n) => format!(" Your {n} steps are in it too, but not in the song."),
+            (None, 1) => " Your step changes nothing, so this is the song as it is.".into(),
+            (None, _) => " Your steps change nothing, so this is the song as it is.".into(),
+        };
+        Played {
+            records: then.unwrap_or_else(song),
+            tried: says,
+        }
+    }
+
+    /// What to call a track. One that's only tried is never said by its id: there's nothing with that id afterwards.
+    fn name(&self, names: &Names, stage: &Stage, track: Id) -> String {
+        match stage.song().records().get(track) {
+            Some(_) => names.name(track),
+            None => shown_name(&self.records, track),
+        }
+    }
+}
+
+fn some_bars(
+    dawai: &mut dyn Dawai,
+    song: Played,
+    asked: asked::Bars,
+    called: Instant,
+) -> Result<Later, Refusal> {
     let stage = dawai.stage();
-    let records = stage.song().records();
+    let records = &song.records;
     let names = Names::new(records);
     let only_these = !asked.tracks.is_empty();
     let tracks = match only_these {
@@ -113,7 +172,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         .iter()
         .map(|&track| Track {
             id: track,
-            name: names.name(track),
+            name: song.name(&names, stage, track),
             why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
             spelled: names.notes,
@@ -123,19 +182,12 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = first_line(stage, bars, &heard);
+    let first = first_line(stage, bars, &heard) + &song.tried;
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
-    // Where each of the bars ends, in seconds after the first begins: for how many there's time for.
-    // By the song with every edit in it, as it's rendered. What sounds now can have another tempo.
     let map = stage::time_map(records);
-    let second = |at: Ticks| map.seconds(at).0;
+    let ends = bar_ends(&names, from, bars);
     let (one, last) = bars;
-    let ends = (one..=last.min(one + MOST_BARS - 1)).filter_map(|bar| {
-        let end = names.bars().start_of(bar + 1)?;
-        Some(second(end) - second(from))
-    });
-    let ends: Vec<f64> = ends.collect();
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
     if last - one >= MOST_BARS {
         let some = written(one, one + 7);
@@ -169,7 +221,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         tracks,
         only_these,
     };
-    let measured = measured(dawai, to_hear, cut, Some(among), called)?;
+    let measured = measured(dawai, song.records, to_hear, cut, Some(among), None, called)?;
     Ok(Box::new(move || {
         let heard = measured(&|fits| too_long(bars, &ends, fits))?;
         Ok(reply(
@@ -181,6 +233,18 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
             &not_loaded,
         ))
     }))
+}
+
+/// Where each of the bars ends, in seconds after the first begins: for how many there's time for. By the song with every edit
+/// in it, as it's rendered. What sounds now can have another tempo.
+pub(crate) fn bar_ends(names: &Names, from: Ticks, (one, last): (i64, i64)) -> Vec<f64> {
+    let map = stage::time_map(names.records);
+    let second = |at: Ticks| map.seconds(at).0;
+    let ends = (one..=last.min(one + MOST_BARS - 1)).filter_map(|bar| {
+        let end = names.bars().start_of(bar + 1)?;
+        Some(second(end) - second(from))
+    });
+    ends.collect()
 }
 
 /// Which of these tracks are compared for clashes, as places in the list. One that another of them goes into, by itself or
@@ -252,12 +316,17 @@ impl Clashing {
     }
 }
 
-fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Result<Later, Refusal> {
+fn one_note(
+    dawai: &mut dyn Dawai,
+    song: Played,
+    asked: asked::Note,
+    called: Instant,
+) -> Result<Later, Refusal> {
     let stage = dawai.stage();
-    let records = stage.song().records();
+    let records = &song.records;
     let names = Names::new(records);
     let (track, note) = (asked.track, asked.note);
-    let name = names.name(track);
+    let name = song.name(&names, stage, track);
     let beats = match names.bars().beats(note.length) {
         one if one == "1" => "1 beat".into(),
         more => format!("{more} beats"),
@@ -271,6 +340,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
     }
     first += ".";
     first += &waiting(stage);
+    first += &song.tried;
     let master = names.name(Id::MAIN);
     let why = Why::new(&names, track, (Ticks(0), note.length));
     let why_silent = why.says(&[note.pitch]);
@@ -289,7 +359,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         start: false,
         end: false,
     };
-    let measured = measured(dawai, to_hear, cut, None, called)?;
+    let measured = measured(dawai, song.records, to_hear, cut, None, Some(ends), called)?;
     Ok(Box::new(move || {
         let too_long = |_| {
             let wrong = "That note would take too long";
@@ -307,7 +377,9 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             spelled,
             goes_nowhere,
         };
-        let shape = say::shape(&heard.last, ends);
+        let note = heard.note.unwrap_or_default();
+        let shape = say::shape(&heard.last, ends, &note);
+        let shape = shape.map(|shape| shape + &say::moves(&note, spelled));
         let mut after = String::new();
         if is_automated {
             after += &say::left_out(&alone_heard.name);
@@ -330,20 +402,22 @@ type Waits = Box<dyn FnOnce(&dyn Fn(f64) -> Refusal) -> Result<Heard, Refusal> +
 
 fn measured(
     dawai: &mut dyn Dawai,
+    song: Records,
     what: ToHear,
     cut: Cut,
     among: Option<Among>,
+    held: Option<f64>,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
     let listens: Listens = Box::new(move |sound| {
         let measured = match sound {
-            Ok(sound) => in_time::all(sound, cut, among.as_ref(), called, MOST),
+            Ok(sound) => in_time::all(sound, cut, among.as_ref(), held, called, MOST),
             Err(why) => Err(Stopped::CantPlay(why)),
         };
         let _ = tell.send(measured); // whoever asked can be gone
     });
-    dawai.render(what, listens).map_err(cant_play)?;
+    dawai.render(song, what, listens).map_err(cant_play)?;
     Ok(Box::new(move |too_long| {
         let left = GIVES_UP.saturating_sub(called.elapsed());
         let measured = told.recv_timeout(left).map_err(|gone| match gone {
@@ -359,20 +433,33 @@ fn measured(
 }
 
 /// For how many bars it's worked out where they end. More never fit.
-const MOST_BARS: i64 = 2_000;
+pub(crate) const MOST_BARS: i64 = 2_000;
 
-fn cant_play(why: String) -> Refusal {
+pub(crate) fn cant_play(why: String) -> Refusal {
     let wrong = format!("dawai couldn't play that: {why}");
     Refusal::new(wrong, "Try other bars, or ask the person to look at dawai")
 }
 
-fn busy() -> Refusal {
+pub(crate) fn busy() -> Refusal {
     let wrong = "dawai is still busy with something else it has to render";
     Refusal::new(wrong, "Try again in a moment")
 }
 
 /// `fits` is how many seconds of this there's time for.
-fn too_long((first, last): (i64, i64), ends: &[f64], fits: f64) -> Refusal {
+fn too_long(bars: (i64, i64), ends: &[f64], fits: f64) -> Refusal {
+    let (what, can, bars) = what_fits(bars, ends, fits);
+    Refusal::new(
+        format!("{what} would take too long"),
+        format!("hear can do about {can} of this song at once. Use \"bars\": \"{bars}\""),
+    )
+}
+
+/// `Bars 1-128`, `40 bars` for how many there's time for, and those: `1-40`.
+pub(crate) fn what_fits(
+    (first, last): (i64, i64),
+    ends: &[f64],
+    fits: f64,
+) -> (String, String, String) {
     let many = ends.iter().take_while(|end| **end <= fits).count().max(1) as i64;
     // It was too long, so all of it never fits.
     let many = many.min((last - first).max(1));
@@ -385,14 +472,11 @@ fn too_long((first, last): (i64, i64), ends: &[f64], fits: f64) -> Refusal {
         true => format!("Bar {first}"),
         false => format!("Bars {first}-{last}"),
     };
-    Refusal::new(
-        format!("{what} would take too long"),
-        format!("hear can do about {can} of this song at once. Use \"bars\": \"{bars}\""),
-    )
+    (what, can, bars)
 }
 
 /// The recordings these tracks use that dawai hasn't got ready. They're silent, and nothing in the song is wrong.
-fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String> {
+pub(crate) fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String> {
     let mut nodes = vec![];
     let mut holders = tracks.to_vec();
     while let Some(holder) = holders.pop() {
@@ -461,13 +545,17 @@ fn newest(song: &Song) -> Option<String> {
     Some(format!("#{}", newest.number))
 }
 
-/// ` #417 hasn't landed yet, and is in it.`, or nothing.
-fn waiting(stage: &Stage) -> String {
+/// Every edit that hasn't landed yet, such as `#417`.
+pub(crate) fn numbers_waiting(stage: &Stage) -> Vec<String> {
     let waiting = stage.waiting().into_iter().filter(|one| !one.is_cue);
     let mut waiting: Vec<u64> = waiting.map(|one| one.number).collect();
     waiting.sort_unstable();
-    let numbers: Vec<String> = waiting.iter().map(|number| format!("#{number}")).collect();
-    match &numbers[..] {
+    waiting.iter().map(|number| format!("#{number}")).collect()
+}
+
+/// ` #417 hasn't landed yet, and is in it.`, or nothing.
+fn waiting(stage: &Stage) -> String {
+    match &numbers_waiting(stage)[..] {
         [] => String::new(),
         [one] => format!(" {one} hasn't landed yet, and is in it."),
         some => format!(" {} haven't landed yet, and are in it.", few(some)),

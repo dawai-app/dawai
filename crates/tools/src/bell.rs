@@ -59,6 +59,10 @@ impl Bell {
         drop(done);
     }
 
+    pub(crate) fn is_closing(&self) -> bool {
+        self.state().is_closing
+    }
+
     pub(crate) fn newest(&self) -> u64 {
         self.state().newest
     }
