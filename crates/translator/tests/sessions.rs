@@ -11,7 +11,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use time::Ticks;
-use translator::{Playing, Plays, Recordings, Translator};
+use translator::{Performed, Plays, Recordings, Translator};
 
 mod common;
 
@@ -116,7 +116,7 @@ struct Session {
     dice: Dice,
     song: Song,
     translator: Translator,
-    playing: Playing,
+    performed: Performed,
     recordings: Recordings,
     /// What was done to the song since the translator was last told.
     untold: Vec<Fact>,
@@ -134,7 +134,7 @@ impl Session {
                 Song::new(translator::nodes())
             },
             translator: Translator::default(),
-            playing: Playing::new(),
+            performed: Performed::default(),
             recordings: Recordings::default(),
             untold: vec![],
             done: vec![],
@@ -194,7 +194,7 @@ impl Session {
     fn compare(&mut self) {
         let records = self.song.records();
         let told = |translator: &mut Translator| {
-            let plan = translator.plan(records, &self.playing, &self.recordings);
+            let plan = translator.plan(records, &self.performed, &self.recordings);
             told(&plan.unwrap())
         };
         let mut new = Translator::default();
@@ -221,7 +221,7 @@ impl Session {
                 Plays::Clip { clip, since }
             }
         };
-        self.playing.insert(track, plays);
+        self.performed.tracks.insert(track, plays);
     }
 
     /// Loads or forgets a file. What's in it needn't be as long as the song says.
@@ -247,12 +247,15 @@ impl Session {
         let records = self.song.records();
         let plan = self
             .translator
-            .plan(records, &self.playing, &self.recordings);
+            .plan(records, &self.performed, &self.recordings);
         let plan = plan.unwrap();
         let seen = told(&plan);
         let clips = |p: &Plays| matches!(p, Plays::Clip { .. });
         for (what, is_so) in [
-            ("a clip of the grid", self.playing.values().any(clips)),
+            (
+                "a clip of the grid",
+                self.performed.tracks.values().any(clips),
+            ),
             (
                 "a curve in a clip that plays",
                 seen.contains("CurvePattern {"),

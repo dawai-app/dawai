@@ -2,7 +2,7 @@
 //! as notes are, so they're never written out, however long they go on. All ticks in here are the song's, but for what's asked
 //! of a [`CurvePattern`]: that goes by the clock it counts.
 use crate::place::Spot;
-use crate::plan::{Curve, CurvePattern, Point, Then};
+use crate::plan::{Curve, CurvePattern, Point, Set, Then};
 use kit::describe::{Moves, Setting};
 use time::Ticks;
 
@@ -54,6 +54,20 @@ pub(crate) fn value(of: &Setting, curve: &Curve, end: Spot, place: f64) -> f32 {
             along(of, &round.points, end, place - began as f64)
         }
         None => along(of, &curve.points, end, place),
+    }
+}
+
+/// What a setting is set to just before this tick of the song, where the running clock says `running`: by the same sum as the
+/// sound. So whatever takes over there can begin right where it is. Nothing for a recording.
+pub fn value_before(of: &Setting, set: &Set, song: Ticks, running: Ticks) -> Option<f32> {
+    let at = Spot {
+        song,
+        running: running.0 - song.0,
+    };
+    match set {
+        Set::Still(value) => Some(*value),
+        Set::Curve(curve) => Some(value_until(of, curve, at)),
+        Set::Sample(_) => None,
     }
 }
 

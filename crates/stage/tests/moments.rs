@@ -1931,7 +1931,7 @@ fn a_clip_plays_since_the_same_running_tick_wherever_the_song_goes() {
     let beat = t.beat;
     cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
     t.stage.play_to(SAMPLES + 24_000);
-    let since = |t: &Tried, player: i64| match t.stage.playing(Ticks(player))[&t.track] {
+    let since = |t: &Tried, player: i64| match t.stage.performed(Ticks(player)).tracks[&t.track] {
         translator::Plays::Clip { since, .. } => since.0,
         other => panic!("{other:?}"),
     };

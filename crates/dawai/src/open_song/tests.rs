@@ -6,7 +6,7 @@ use song::random::{Dice, allowed};
 use song::{Fact, Who};
 use stage::When;
 use std::collections::BTreeMap;
-use translator::Playing;
+use translator::Performed;
 
 #[path = "../../../translator/tests/common/mod.rs"]
 mod common;
@@ -16,7 +16,7 @@ mod common;
 fn nothing_was_missed(open: &mut OpenSong, by: &str) {
     let kept = told(&open.plan(Ticks(0)).unwrap());
     let sound = open.stage.sound();
-    let new = Translator::default().plan(sound, &Playing::new(), &open.recordings);
+    let new = Translator::default().plan(sound, &Performed::default(), &open.recordings);
     assert!(kept == told(&new.unwrap()), "missed by {by}");
 }
 

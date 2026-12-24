@@ -65,6 +65,7 @@ mod spare;
 mod voices;
 mod wiring;
 
+pub use curve::value_before;
 pub use place::Start;
 pub use plan::{
     Cable, CableId, Clock, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Pattern,
