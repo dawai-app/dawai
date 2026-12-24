@@ -129,24 +129,21 @@ fn p1_in_an_old_song_is_whoever_has_it_open() {
     assert!(people.contains(r#"{"id":"p1","#), "{people}");
 }
 
-/// What a real dawai of 24 December 2026 (a2ed9248) left behind, the last before people had their own ids: the person named the song
-/// "Rain", an agent added a track, and the person named the song "Snow" and undid that. `tests/old` has its files as they were.
-/// The one before it (172e4a70) kept no people with a song, so there the names come from dawai's own list.
+/// What two real dawais of 24 December 2026 left behind, from before people had their own ids: the person named the song "Rain", an
+/// agent added a track, and the person named the song "Snow" and undid that. `tests/old` has their files as they were. 172e4a70 kept
+/// no people with a song, so there the agent's name comes from dawai's own list.
 #[test]
-fn a_song_of_an_older_dawai_is_still_yours_and_the_agents() {
-    let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/old");
-    for keeps_people in [true, false] {
+fn songs_of_older_dawais_are_still_yours_and_the_agents() {
+    for version in ["a2ed9248", "172e4a70"] {
         let place = Place::new();
+        let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/old");
         for folder in [BEN, "Song.dawai"] {
             fs::create_dir(place.at(folder)).expect("a folder");
-            for file in fs::read_dir(old.join(folder)).expect("it's there") {
-                let file = file.expect("a file");
+            let files = fs::read_dir(old.join(version).join(folder)).expect("it's there");
+            for file in files.map(|file| file.expect("a file")) {
                 let to = place.at(folder).join(file.file_name());
                 fs::copy(file.path(), to).expect("a copy");
             }
-        }
-        if !keeps_people {
-            fs::remove_file(place.at("Song.dawai/people.json")).expect("it had one");
         }
         let was = fs::read_to_string(history(&place)).expect("it's there");
         let edits = was.lines().skip(1).map(|line| {
@@ -154,7 +151,7 @@ fn a_song_of_an_older_dawai_is_still_yours_and_the_agents() {
             (line["edit"].clone(), line["who"].clone())
         });
         let edits: Vec<_> = edits.collect();
-        let [(rain, _), (track, _), _, (undo, _)] = &edits[..] else {
+        let [(rain, _), _, _, (undo, _)] = &edits[..] else {
             panic!("{was}")
         };
         assert!([0, 2, 3].iter().all(|n| edits[*n].1 == "p1"), "{was}");
@@ -177,8 +174,9 @@ fn a_song_of_an_older_dawai_is_still_yours_and_the_agents() {
         assert!(said.starts_with("You are Juniper, as before."), "{said}");
         let why = juniper.refused("undo", json!({"change": rain}));
         assert!(why.contains("the person's"), "{why}");
-        let said = juniper.does("undo", json!({}));
-        assert!(said.contains(&format!("#{track}")), "{said}");
+        assert!(super::has(&super::song(&dawai, &place), "Lead"));
+        juniper.does("undo", json!({}));
+        assert!(!super::has(&super::song(&dawai, &place), "Lead"));
         does(&mut window, json!({"is": "undo", "number": rain}));
         let (_, _, whole) = sits_down(&place, BEN, &dawai);
         assert!(!["Rain", "Snow"].iter().any(|one| name(&whole) == one));
