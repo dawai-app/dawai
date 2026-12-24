@@ -1,9 +1,9 @@
 //! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
-//! comes from what it says about itself, so a new one turns up by itself.
+//! comes from what it says about itself, so a new one turns up by itself. The pages of help are in `help.rs`.
 use crate::about::{counted, plain_spaces, slices};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
-use crate::{MOST, Refusal};
+use crate::{MOST, Refusal, pages};
 use serde_json::{Map, Value};
 use song::{Id, Part as TrackPart, Records};
 use stage::{About, AboutSetting, AboutTool, Added, Found, Is, Item, Sort, Things};
@@ -20,10 +20,12 @@ const LONGEST: usize = 80;
 /// The most lines one search gives, and settings that a line says it was found by.
 const LINES: usize = 10;
 const SETTINGS: usize = 5;
+/// And names of what else a node's name was found in.
+const ALSO: usize = 5;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
-const HEADINGS: [(Is, &str, &str); 5] = [
+const HEADINGS: [(Is, &str, &str); 6] = [
     (Is::Node(Sort::Source), "Sources:", "a source"),
     (Is::Node(Sort::Effect), "Effects:", "an effect"),
     (
@@ -36,10 +38,15 @@ const HEADINGS: [(Is, &str, &str); 5] = [
         "Note tools. Each changes the notes of a clip:",
         "a note tool",
     ),
+    (
+        Is::Help,
+        "Help. Each page says how something is done, with examples:",
+        "help",
+    ),
     (Is::Sample, "Samples in this song:", "a sample"),
 ];
 
-const GIVE_A_NAME: &str = "Give a name to see its settings.";
+const GIVE_A_NAME: &str = "Give a name to read it in full.";
 
 /// Some of the reply, which is there whole or not at all.
 struct Part {
@@ -61,7 +68,10 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
         return Err(Refusal::new(wrong, "Use a few words"));
     }
     let mut things = Things::of(song);
-    if let Some(kind) = fields.get("kind").and_then(Value::as_str) {
+    let help = pages().map(|page| Item::help(&page.name, page.about, page.also));
+    things.all.extend(help);
+    let kind = fields.get("kind").and_then(Value::as_str);
+    if let Some(kind) = kind {
         things.all.retain(|item| item.is.kind() == kind);
         if things.all.is_empty() {
             return Ok(format!("The song has no {kind}s."));
@@ -94,8 +104,10 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
                 let tool = || tools.iter().find(|tool| tool.id == item.id);
                 let text = match (item.is, item.record) {
                     (_, Some(id)) => Some(as_look_says(song, id)),
-                    (Is::Node(_), _) => node().map(|node| in_full(song, node, &holds)),
+                    (Is::Node(_), _) => node()
+                        .map(|node| in_full(song, node, &holds) + &also_found(asked, &found.also)),
                     (Is::NoteTool, _) => tool().map(tool_in_full),
+                    (Is::Help, _) => Some(page_in_full(item)),
                     (Is::Sample, None) => None,
                 };
                 let text = text.unwrap_or_else(|| line(song, item, true));
@@ -116,7 +128,9 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
         let others = parts.iter().map(|part| part.text.chars().count() + 1);
         // 100 are for the line that says how many more there are, and what goes between the parts.
         let room = ROOM.saturating_sub(others.sum()).max(ROOM / 2) - 100;
-        let text = list(song, &things, &not_found, room);
+        // Only their names, unless they're what was asked for.
+        let pages_in_lines = kind == Some("help") && searches.iter().all(|one| one.is_empty());
+        let text = list(song, &things, &not_found, room, pages_in_lines);
         let ask = String::new();
         parts.insert(0, Part { ask, text });
     } else if let Some(last) = last_by_words {
@@ -230,6 +244,22 @@ fn as_look_says(song: &Records, id: Id) -> String {
     plain_spaces(&text) + "\n"
 }
 
+fn page_in_full(item: &Item) -> String {
+    let page = pages().find(|page| page.name == item.id);
+    let text = page.map_or("", |page| page.text);
+    format!("{}, help. {}\n\n{text}\n", item.id, item.about)
+}
+
+/// What else has the word that was a node's exact name.
+fn also_found(asked: &str, items: &[&Item]) -> String {
+    if items.is_empty() {
+        return String::new();
+    }
+    let names = items.iter().take(ALSO).map(|item| item.id.as_str());
+    let names: Vec<_> = names.collect();
+    format!("Also found for {}: {}.\n", quoted(asked), names.join(", "))
+}
+
 /// `holds` is the name and the id of the node that others go in.
 fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String {
     let sort = called(Is::Node(node.sort));
@@ -324,8 +354,15 @@ fn setting_line(space: &str, setting: &AboutSetting) -> String {
     format!("{space}{id}: {range}. {start}. {help}{fast}\n")
 }
 
-/// Everything that can be used, in a line each, in this many characters.
-fn list(song: &Records, things: &Things, not_found: &[&str], room: usize) -> String {
+/// Everything that can be used, in this many characters: a line each, but the pages of help have only their names, on one
+/// line, unless `pages_in_lines`.
+fn list(
+    song: &Records,
+    things: &Things,
+    not_found: &[&str],
+    room: usize,
+    pages_in_lines: bool,
+) -> String {
     let mut text = String::new();
     if !not_found.is_empty() {
         let mut names: Vec<_> = not_found.iter().take(NAMES).map(|n| quoted(n)).collect();
@@ -349,15 +386,21 @@ fn list(song: &Records, things: &Things, not_found: &[&str], room: usize) -> Str
         }
         let _ = writeln!(text, "{heading}");
         length += heading.chars().count() + 1;
-        for (n, item) in some.iter().enumerate() {
-            let line = line(song, item, false);
+        let lines: Vec<String> = match is == Is::Help && !pages_in_lines {
+            true => {
+                let names: Vec<_> = some.iter().map(|item| item.id.as_str()).collect();
+                vec![format!("  {}\n", names.join(", "))]
+            }
+            false => some.iter().map(|item| line(song, item, false)).collect(),
+        };
+        for (n, line) in lines.iter().enumerate() {
             length += line.chars().count();
             if length > room {
                 let more = some.len() - n;
                 let _ = writeln!(text, "  and {more} more. Search for one by its name");
                 break;
             }
-            text += &line;
+            text += line;
         }
     }
     text
@@ -424,9 +467,21 @@ mod tests {
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. A sound can move it.
   level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.";
-        assert_eq!(said(&["filter", "saw"]), format!("{filter}\n\n{saw}"));
+        let also = "Also found for \"filter\": follow.";
+        assert_eq!(
+            said(&["filter", "saw"]),
+            format!("{filter}\n{also}\n\n{saw}")
+        );
         assert_eq!(said(&["SAW", " Saw "]), saw);
-        assert_eq!(said(&["Notes box"]), said(&["NOTES"]));
+        // The line after it says what was asked.
+        let node = |asked| {
+            said(&[asked])
+                .split_once("\nAlso found")
+                .unwrap()
+                .0
+                .to_string()
+        };
+        assert_eq!(node("Notes box"), node("NOTES"));
         assert!(said(&["notes"]).starts_with("notes, a source. "));
         let sampler = said(&["sampler"]);
         assert!(
@@ -443,7 +498,7 @@ It plays notes, so it goes in a Notes box (notes).
     fn whats_not_there_gives_one_list_of_what_is() {
         let list = said(&[]);
         assert!(
-            list.starts_with("Give a name to see its settings.\nSources:\n  "),
+            list.starts_with("Give a name to read it in full.\nSources:\n  "),
             "{list}"
         );
         let two = said(&["trombone", "xylophone"]);
@@ -472,6 +527,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let (_, listed) = list
             .split_once("\nNote tools. Each changes the notes of a clip:\n")
             .unwrap();
+        // The pages of help come after them.
+        let (listed, _) = listed.split_once("\nHelp. ").unwrap();
         let all = Found::every_tool();
         let all: Vec<_> = all
             .iter()
@@ -650,7 +707,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let vibrato = "Found for \"vibrato\":
   free_lfo, a control: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
 ";
-        let give = "Give a name to see its settings.";
+        let give = GIVE_A_NAME;
         assert_eq!(said(&["vibrato"]), format!("{vibrato}{give}"));
         let saw = said(&["saw"]);
         assert_eq!(
@@ -748,7 +805,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let nodes = in_song(song, json!({"kind": "node"}));
         let tools = in_song(song, json!({"kind": "note tool"}));
         let tools = tools.strip_prefix(GIVE_A_NAME).unwrap();
-        assert_eq!(format!("{nodes}{tools}"), empty);
+        let without_help = empty.split_once("\nHelp. ").unwrap().0;
+        assert_eq!(format!("{nodes}{tools}"), without_help);
         let breaks = in_song(song, json!({"for": ["breaks"]}));
         let says = format!(
             "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n{GIVE_A_NAME}"
@@ -791,7 +849,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let found = in_song(song, json!({"for": ["rain"]}));
         assert_eq!(found.matches(", a sample: 1 s\n").count(), 10);
         let ends =
-            "\n  and 390 more. Use other words to narrow it down\nGive a name to see its settings.";
+            "\n  and 390 more. Use other words to narrow it down\nGive a name to read it in full.";
         assert!(found.ends_with(ends), "{found}");
         // What's asked for besides the list is still there.
         for fields in [json!({}), json!({"for": ["", "saw"]})] {
@@ -827,6 +885,67 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
             refused(vec!["é".repeat(LONGEST + 1)]).unwrap_err(),
             "A search can't be longer than 80 characters. Use a few words."
         );
+    }
+
+    #[test]
+    fn every_question_finds_its_page_among_the_first_three() {
+        for (asked, page) in [
+            ("how do I sidechain the bass to the kick", "trigger"),
+            ("how do I automate a filter", "curve"),
+            ("how do I fade a track in", "curve"),
+            ("undo an older edit", "undo"),
+            ("why is my track silent", "hear"),
+            ("how do I change the tempo", "set"),
+            ("put several tracks through one effect", "send"),
+            ("move a clip", "set"),
+            ("try another sound on this track", "swap"),
+            ("how do I write chords", "write notes"),
+        ] {
+            let text = said(&[asked]);
+            let mut first = text.lines().skip(1).take(3);
+            let begins = format!("  {page}, help: ");
+            assert!(
+                first.any(|line| line.starts_with(&begins)),
+                "{asked}: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_page_by_its_name_or_in_the_list() {
+        let trigger = said(&["trigger"]);
+        let begins = "trigger, help. Let one sound turn another down, such as a kick and a bass\n\n{\"add\": ";
+        assert!(trigger.starts_with(begins), "{trigger}");
+        // Those words are only for finding it, and nothing comes after a page.
+        assert!(
+            !trigger.contains("also: ") && !trigger.contains("Also found"),
+            "{trigger}"
+        );
+        assert!(said(&["Write Notes"]).starts_with("write notes, help. "));
+        let song = Made::new();
+        let song = song.song().records();
+        let all = said(&[]);
+        assert!(all.contains("\n  add clip, add macro, add node, "), "{all}");
+        let pages = in_song(song, json!({"kind": "help"}));
+        assert!(
+            pages.contains("\n  trigger: Let one sound turn another down"),
+            "{pages}"
+        );
+        assert!(!pages.contains("Sources:"), "{pages}");
+    }
+
+    #[test]
+    fn after_a_nodes_exact_name_comes_what_else_has_the_word() {
+        let last = |asked: &str| said(&[asked]).lines().last().unwrap().to_string();
+        assert_eq!(last("kick"), "Also found for \"kick\": trigger.");
+        let notes = last("notes");
+        assert!(notes.starts_with("Also found for \"notes\": "), "{notes}");
+        assert!(notes.contains("write notes"), "{notes}");
+        assert_eq!(notes.matches(", ").count(), ALSO - 1, "{notes}");
+        // A node, and one of the small words too. A word only another node's setting has. A page.
+        for asked in ["in", "cutoff", "n12", "undo"] {
+            assert!(!said(&[asked]).contains("Also found"), "{asked}");
+        }
     }
 
     /// Or an agent couldn't ask for them, or would find them under no heading.

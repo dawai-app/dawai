@@ -4,8 +4,10 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look, undo};
+use tools::{Call, cue, edit, find, look, undo};
 
+#[path = "edits/help.rs"]
+mod help;
 #[path = "edits/slices.rs"]
 mod slices;
 

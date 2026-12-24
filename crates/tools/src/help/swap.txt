@@ -1,0 +1,12 @@
+Put another node in a node's place, or another instrument on a track
+also: replace exchange different other try sound
+
+The settings, connections and curves that fit are kept. A source can take a source's place, an effect an effect's, and a control a control's.
+
+{"swap": "bass/saw", "is": "tone"}
+
+For a whole track, everything that made its sound goes, and its clips and effects stay:
+
+{"swap": "bass", "is": "notes", "inside": [{"is": "tone"}, {"is": "filter", "set": {"cutoff": "600 Hz"}}]}
+
+A name that dawai chose changes too. The reply has the new one.

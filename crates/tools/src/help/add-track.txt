@@ -1,0 +1,7 @@
+Add a track, with something on it that makes sound
+also: new create part instrument
+
+What makes its sound comes in the same edit. The new track goes to Main by itself.
+
+{"add": "track", "name": "Lead"}
+{"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "tone"}, {"is": "filter"}]}
