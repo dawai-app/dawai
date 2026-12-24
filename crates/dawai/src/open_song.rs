@@ -14,7 +14,7 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
+use stage::{Act, Ask, Asked, Cancelled, Landed, News, Refused, Stage, Told, Turn};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
@@ -139,6 +139,8 @@ pub struct OpenSong {
     named: Vec<tools::Someone>,
     /// Each agent's cues that a person's Play, Pause or jump took out, until it's told.
     pub(crate) taken_out: HashMap<Who, Vec<u64>>,
+    /// The knobs that someone took hold of before a cue of this agent's got to them, until it's told.
+    pub(crate) knobs_taken: HashMap<Who, Vec<tools::KnobTaken>>,
     /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since,
     /// whoever stopped it. So it's never on while nothing plays, and what an agent starts is silent. It's the only thing that
     /// says whether what plays is heard.
@@ -325,6 +327,7 @@ impl OpenSong {
             known: People::default(),
             named: vec![],
             taken_out: HashMap::new(),
+            knobs_taken: HashMap::new(),
             is_wanted: false,
             started_by: None,
             cant_play: None,
@@ -451,6 +454,9 @@ impl OpenSong {
         let asked = self.stage.edit(steps, ask)?;
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
+        if is_person {
+            self.keep_the_news();
+        }
         if is_person && landed.is_none() {
             // Nothing sounds different in the song yet, but a curve can have moved a knob that the person has now.
             self.sounds_different(self.stage.now().running);
@@ -658,10 +664,44 @@ impl OpenSong {
     /// because each of those lands what's due first.
     fn a_person_went_first(&mut self) {
         self.stage.a_person_went_first();
-        // Nobody reads the rest yet. The list of what's waiting says where everything is.
-        for news in self.stage.take_news() {
-            if news.what == Told::PersonFirst {
-                self.taken_out.entry(news.to).or_default().push(news.number);
+        self.keep_the_news();
+    }
+
+    /// What agents have to be told in their next reply. Whatever a person does to the song's course or to a knob ends with this.
+    /// Nobody reads the rest yet: the list of what's waiting says where everything is.
+    fn keep_the_news(&mut self) {
+        for News { to, number, what } in self.stage.take_news() {
+            match what {
+                Told::PersonFirst => self.taken_out.entry(to).or_default().push(number),
+                Told::KnobTaken { node, setting, by } => {
+                    let ramp = None;
+                    let taken = tools::KnobTaken {
+                        number,
+                        node,
+                        setting,
+                        by,
+                        ramp,
+                    };
+                    self.knobs_taken.entry(to).or_default().push(taken);
+                }
+                Told::RampTaken {
+                    node,
+                    setting,
+                    by,
+                    here,
+                    there,
+                } => {
+                    let ramp = Some((here, there));
+                    let taken = tools::KnobTaken {
+                        number,
+                        node,
+                        setting,
+                        by,
+                        ramp,
+                    };
+                    self.knobs_taken.entry(to).or_default().push(taken);
+                }
+                _ => {}
             }
         }
     }
@@ -812,7 +852,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
-        if landed.facts.iter().any(can_be_heard) {
+        if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
             self.sounds_different(landed.at.running);
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.

@@ -53,8 +53,16 @@ impl Ask {
     }
 }
 
+/// How long something goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Long {
+    /// To that many bar lines further. How long that is, is worked out when it begins.
+    Bars(u32),
+    Ticks(Ticks),
+}
+
 /// One thing a cue does. It's data, so what's still to come can be shown, and taken back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     /// Plays from there, or else from where the song is. While it plays already, going there is a jump.
     Play { from: Option<Ticks> },
@@ -66,6 +74,21 @@ pub enum Act {
     Silence { track: Id },
     /// This track follows the timeline again, or every track if none is named.
     Back { track: Option<Id> },
+    /// This setting is the song's again: its curves move it, or else it's what's stored.
+    GiveBack { node: Id, setting: String },
+    /// The same for every setting that has a curve and isn't moved by it now, on this track or in the whole song. While a hand
+    /// is on one, it's left out.
+    AutomationOn { track: Option<Id> },
+    /// This setting goes evenly from where it is to there, in its own unit, and stays there. It begins after everything else that
+    /// happens at its moment.
+    Ramp {
+        node: Id,
+        setting: String,
+        to: f64,
+        over: Long,
+    },
+    /// The ramp on this setting ends where it is now.
+    EndRamp { node: Id, setting: String },
 }
 
 /// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
@@ -89,6 +112,8 @@ pub struct Landed {
     pub turn: Option<Turn>,
     /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
     pub afresh: Vec<Id>,
+    /// The settings that something else sets from here on: given back to the song, or on a ramp that begins or ends here.
+    pub settings: Vec<(Id, String)>,
 }
 
 /// What became of something that was asked for.
@@ -157,6 +182,16 @@ pub enum Told {
     PersonFirst,
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
+    /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
+    KnobTaken { node: Id, setting: String, by: Who },
+    /// Its ramp was on the way there, and someone took hold of the knob when it was here. It's over.
+    RampTaken {
+        node: Id,
+        setting: String,
+        by: Who,
+        here: f64,
+        there: f64,
+    },
 }
 
 /// What a cancelled edit or cue left behind.

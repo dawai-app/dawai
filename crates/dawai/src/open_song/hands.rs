@@ -41,6 +41,7 @@ impl OpenSong {
         let (node, setting, value) = (*node, setting.to_string(), value.clone());
         // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
         let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
+        self.keep_the_news();
         let group = ask.group.clone();
         let before = (self.hands.on).insert((node, setting.clone()), (to, ask));
         let before = before.and_then(|(_, ask)| ask.group);

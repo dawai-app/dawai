@@ -511,7 +511,12 @@ impl Session {
         let by = who.clone();
         for act in acts {
             match *act {
-                Act::Play { .. } | Act::Stop => {}
+                Act::Play { .. }
+                | Act::Stop
+                | Act::GiveBack { .. }
+                | Act::AutomationOn { .. }
+                | Act::Ramp { .. }
+                | Act::EndRamp { .. } => {}
                 Act::Launch { clip } => {
                     let clips = plain(self.stage.sound());
                     if let Some(track) = clips.get(&clip).and_then(|clip| clip.get("in")?.id()) {

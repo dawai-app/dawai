@@ -240,6 +240,16 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
             together(&names)
         ));
     }
+    let moved = reading.taken.iter();
+    let moved: Vec<String> = moved
+        .map(|line| reading.names.setting(line.node, &line.setting))
+        .collect();
+    if !moved.is_empty() {
+        lines.push(format!(
+            "Moved live, so not as the song has it now: {}.",
+            together(&moved)
+        ));
+    }
     if !room.here.is_empty() {
         let me = (room.name_of)(me);
         let here = room

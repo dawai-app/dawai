@@ -3,7 +3,8 @@ use crate::test_song::{Small, by, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{By, Id, Kind, Song, Step, Who};
-use stage::{Ask, Asked, Cancelled, OnTrack, Stage, When};
+use stage::{Ask, Asked, Cancelled, OnTrack, Stage, Taker, When};
+use time::Ticks;
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
 struct Pretend {
@@ -240,8 +241,12 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
             "Bass is a track. Launch one of its clips in the grid: Bass/Idea",
         ),
         (
-            json!({"do": [{"back": "bass/filter.cutoff"}]}),
-            "bass/filter.cutoff is a setting, and only tracks can be given back so far. ",
+            json!({"do": [{"automation_on": "bass/filter.cutoff"}]}),
+            "Bass/Filter.cutoff has no automation. To give it back its value in the song, use {\"back\": \"bass/filter.cutoff\"}",
+        ),
+        (
+            json!({"do": [{"automation_on": "row 1"}]}),
+            "`automation_on` takes a setting, a track or true. ",
         ),
         (
             json!({"do": [{"launch": "pads"}]}),
@@ -264,8 +269,24 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
             "`launch` takes the name of a clip or a row. ",
         ),
         (
-            json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}),
-            "`ramp` isn't there yet. ",
+            json!({"do": [{"ramp": "energy", "to": "90 %"}]}),
+            "`ramp` takes a setting, `to` and `over`. ",
+        ),
+        (
+            json!({"do": [{"ramp": "bass", "to": "90 %", "over": "16 bars"}]}),
+            "Bass isn't a setting. ",
+        ),
+        (
+            json!({"do": [{"ramp": "bass/filter.kind", "to": "High", "over": "16 bars"}]}),
+            "Bass/Filter.kind can't move slowly: there's nothing between its values. ",
+        ),
+        (
+            json!({"do": [{"ramp": "energy", "to": "loud", "over": "16 bars"}]}),
+            "Energy can't be \"loud\". ",
+        ),
+        (
+            json!({"do": [{"start": "restless"}]}),
+            "`start` isn't there yet. ",
         ),
         (
             json!({"do": [{"stop": "bass/filter"}]}),
@@ -379,4 +400,154 @@ fn a_launch_while_nothing_plays_waits_for_play() {
     let said = song.cues(json!({"do": [{"launch": "bass/idea"}, {"play": true}]}));
     let says = format!("is done. It plays from 1|1. {SILENT}");
     assert_eq!(after_number(&said), says);
+}
+
+impl Pretend {
+    /// Something sets the filter's cutoff in place of the song.
+    fn moves(&mut self, by: Taker, name: &str) {
+        let filter = self.song.filter;
+        assert!(
+            (self.song.made.stage).takes(filter, "cutoff", by, &who(name)),
+            "it has no cutoff"
+        );
+    }
+
+    /// Automation for the cutoff, all along the song.
+    fn is_automated(&mut self) {
+        let node = self.song.filter;
+        let made = &mut self.song.made;
+        let fields = [("node", node.into()), ("setting", "cutoff".into())];
+        let curve = made.make(Kind::Curve, fields);
+        let fields: [(&str, song::Value); 4] = [
+            ("in", curve.into()),
+            ("at", song::Value::Time(Ticks(0))),
+            ("value", 900.0.into()),
+            ("then", "hold".into()),
+        ];
+        made.make(Kind::Point, fields);
+    }
+}
+
+fn left(value: f64) -> Taker {
+    let value = value.into();
+    Taker::Left { value }
+}
+
+fn held() -> Taker {
+    Taker::Hand {
+        on: Some((600.0.into(), None)),
+        edits: vec![],
+    }
+}
+
+/// Of Fern's, halfway from 100 to 10,000.
+fn on_its_way() -> Taker {
+    Taker::Ramp {
+        cue: 7,
+        from: (Ticks(0), 100.0),
+        to: (Ticks(4 * 3_840), 10_000.0),
+    }
+}
+
+#[test]
+fn a_ramp_says_when_it_begins_and_where_it_arrives() {
+    let mut song = playing();
+    let said = song.cues(json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}));
+    let says =
+        "lands at bar 2, in 1.5 s: ramp Energy to 90 % over 16 bars. It gets there at bar 18.";
+    assert_eq!(after_number(&said), says);
+    let number = song.stage().waiting()[0].number;
+    let said = song.cues(json!({"do": [{"stop": "energy"}]}));
+    let says =
+        format!("The ramp on Energy hasn't begun yet. Take it back: {{\"cancel\": {number}}}");
+    assert_eq!(said, says);
+
+    // What it takes the setting from, and what's off from then on.
+    song.is_automated();
+    song.moves(on_its_way(), "Fern");
+    let ramp = json!({"ramp": "bass/filter.cutoff", "to": "2000 Hz", "over": "2 beats"});
+    let said = song.cues(json!({"do": [ramp]}));
+    let ends = "That ends Fern's ramp on Bass/Filter.cutoff. Its automation is off from then on, until {\"automation_on\": \"bass/filter.cutoff\"}.";
+    assert!(said.ends_with(ends), "{said}");
+    song.moves(held(), "Fern");
+    let said = song.cues(json!({"do": [ramp]}));
+    assert!(
+        said.starts_with("Fern has a hand on Bass/Filter.cutoff right now. "),
+        "{said}"
+    );
+
+    let said = paused().cues(json!({"do": [ramp]}));
+    assert!(said.ends_with(WAITS_FOR_PLAY), "{said}");
+}
+
+#[test]
+fn a_moved_setting_is_given_back_by_what_it_goes_back_to() {
+    let now = |what: Value| json!({"do": [what], "when": "now"});
+    let back = || now(json!({"back": "bass/filter.cutoff"}));
+    let on = || now(json!({"automation_on": "bass/filter.cutoff"}));
+    let mut song = playing();
+    let already = "Bass/Filter.cutoff is as the song has it already, so nothing was done.";
+    assert_eq!(song.cues(back()), already);
+    song.moves(left(400.0), "Fern");
+    // It has no automation, so that's what `back` is for, and turning all on leaves it.
+    let said = song.cues(now(json!({"automation_on": true})));
+    assert!(
+        said.starts_with("All automation is on already, so nothing was done."),
+        "{said}"
+    );
+    assert!(
+        said.contains("{\"back\": \"bass/filter.cutoff\"}"),
+        "{said}"
+    );
+    assert_eq!(song.stage().settings().len(), 1);
+    let said = song.cues(back());
+    let says = "is done: give Bass/Filter.cutoff back to the song.";
+    assert_eq!(after_number(&said), says);
+    assert_eq!(song.stage().settings(), []);
+
+    song.is_automated();
+    song.moves(left(400.0), "Fern");
+    let said = song.cues(back());
+    assert!(
+        said.starts_with("Bass/Filter.cutoff has automation"),
+        "{said}"
+    );
+    assert!(
+        said.ends_with("{\"automation_on\": \"bass/filter.cutoff\"}"),
+        "{said}"
+    );
+    // `back` for all tracks says what it doesn't do.
+    let said = song.cues(now(json!({"back": true})));
+    assert!(
+        said.contains("Every track plays the song already"),
+        "{said}"
+    );
+    assert_eq!(song.stage().settings().len(), 1);
+    let said = song.cues(on());
+    let says = "is done: turn the automation of Bass/Filter.cutoff back on.";
+    assert_eq!(after_number(&said), says);
+    let all = song.cues(now(json!({"automation_on": true})));
+    assert_eq!(all, "All automation is on already, so nothing was done.");
+
+    // Someone's hand isn't taken off a knob.
+    song.moves(held(), "Fern");
+    assert!(song.cues(on()).starts_with("Fern has a hand on "));
+    let said = song.cues(now(json!({"automation_on": true})));
+    let left = "Fern has a hand on Bass/Filter.cutoff right now, so that one stays with them.";
+    assert!(said.contains(left), "{said}");
+    assert_eq!(song.stage().settings().len(), 1);
+}
+
+/// An agent would otherwise take it for heard, and wonder why nothing sounds different.
+#[test]
+fn an_edit_of_a_moved_setting_says_it_is_not_heard() {
+    let mut song = playing();
+    song.moves(left(400.0), "Fern");
+    let number = song.turns("me");
+    let lines = crate::performed::moved(song.stage(), number, &|who| who.to_string());
+    let says = "Bass/Filter.cutoff was moved by Fern, so this isn't heard until it's given back: cue {\"back\": \"bass/filter.cutoff\"}";
+    assert_eq!(lines, [says]);
+    song.cues(json!({"do": [{"back": "bass/filter.cutoff"}]}));
+    let lines = crate::performed::moved(song.stage(), number, &|who| who.to_string());
+    assert!(lines.is_empty(), "{lines:?}");
 }
