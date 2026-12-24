@@ -87,18 +87,31 @@ fn cut<'a>(records: &'a Records, before: &'a [Was]) -> impl Iterator<Item = &'a 
 }
 
 pub fn in_the_way(reading: &Reading, name: &str, at: Ticks, end: Ticks) -> Refusal {
+    refused_by(reading, name, at, end, "a shorter \"for\"")
+}
+
+/// `smaller` is what else the agent can choose less of, besides another place.
+fn refused_by(reading: &Reading, name: &str, at: Ticks, end: Ticks, smaller: &str) -> Refusal {
     let [from, to] = [at, end].map(|at| reading.names.bars().place(at));
     let wrong = format!("{name} is in the way: it goes from {from} to {to}");
-    let fix = "Choose another place or a shorter \"for\", or remove that clip first, or say \"over\": true to put it there \
-               and cut what's in the way";
+    let fix = format!(
+        "Choose another place or {smaller}, or remove that clip first, or say \"over\": true to put it there and cut \
+         what's in the way"
+    );
     Refusal::new(wrong, fix)
 }
 
 /// Without `over` a step that cut, shortened or removed a clip is refused, and so the edit.
-fn nothing_was_cut(draft: &Making, before: &[Was]) -> Result<(), Refusal> {
+fn nothing_was_cut(draft: &Making, before: &[Was], smaller: &str) -> Result<(), Refusal> {
     let records = draft.records();
     match cut(records, before).min_by_key(|was| was.at) {
-        Some(was) => Err(in_the_way(&draft.reading(), &was.called, was.at, was.end)),
+        Some(was) => Err(refused_by(
+            &draft.reading(),
+            &was.called,
+            was.at,
+            was.end,
+            smaller,
+        )),
         None => Ok(()),
     }
 }
@@ -155,11 +168,8 @@ pub fn what_was_cut(reading: &Reading, before: &[Was], copies: &[Id]) -> Option<
     if all.len() > MOST_CUT {
         says.push(format!("{} more were cut too", all.len() - MOST_CUT));
     }
-    let last = says.pop()?;
-    Some(match says.is_empty() {
-        true => last,
-        false => format!("{}, and {last}", says.join(", ")),
-    })
+    // A sentence each: a clip's own sentence has commas and an "and" in it.
+    (!says.is_empty()).then(|| says.join(". "))
 }
 
 pub fn over(fields: &Fields) -> Result<bool, Refusal> {
@@ -276,7 +286,7 @@ fn clip(draft: &mut Making, fields: &Fields, source: Id) -> Result<Vec<Act>, Ref
         Ok(copy)
     })?;
     if !over {
-        nothing_was_cut(draft, &before)?;
+        nothing_was_cut(draft, &before, "a shorter \"for\"")?;
     }
     let cut = what_was_cut(&draft.reading(), &before, &[copy]);
     let done = Done::Clip {
@@ -475,7 +485,7 @@ fn bars(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     };
     let copies = from_draft(draft, |draft| draft.copy_bars(copy))?;
     if !over {
-        nothing_was_cut(draft, &before)?;
+        nothing_was_cut(draft, &before, "fewer bars")?;
     }
     let cut = what_was_cut(&draft.reading(), &before, &copies);
     let done = Done::Bars {
@@ -613,7 +623,7 @@ impl Done {
                 }
                 let track = track_of(song, *copy).unwrap_or(*copy);
                 let own = song.name(*copy).unwrap_or_default();
-                let said = format!("{}/{own}", names.name(track));
+                let said = names.on_track(track, own);
                 let tail = added_from(reading, *copy, *in_a_new_row);
                 let mut line = format!("Copied {from} as {said} ({copy}) {tail}{unheard}");
                 let is_twice = track_of(song, *source) == Some(track)

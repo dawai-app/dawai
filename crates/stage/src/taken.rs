@@ -8,7 +8,7 @@ use crate::{Act, Stage, Told};
 use song::{Hold, Id, Kind, Records, Setting, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
-use translator::IsSet;
+use translator::{IsSet, Translator};
 
 mod hand;
 mod ramp;
@@ -239,7 +239,9 @@ impl Stage {
     /// Every number that a ramp, a player or a curve has at another value than the song has stored, and where it is on this
     /// tick, by the same sum as [`Stage::is_at`]. So a hand can begin there. Those a hand has aren't here:
     /// [`Stage::settings`] says where they are.
-    pub fn moving(&self) -> Vec<(Id, String, f32)> {
+    ///
+    /// `translator` is the one for what sounds, and has been told of everything that has landed.
+    pub fn moving(&self, translator: &mut Translator) -> Vec<(Id, String, f32)> {
         let sound = self.sound();
         let mut all = BTreeMap::<(Id, &str), bool>::new();
         for (_, curve) in sound.of(Kind::Curve) {
@@ -263,7 +265,7 @@ impl Stage {
         let next = (Ticks(now.song.0 + 1), Ticks(now.running.0 + 1));
         let performed = self.performed(Ticks(0));
         let settings = all.keys().copied();
-        let values = translator::values_before(sound, &performed, settings, next);
+        let values = translator.values_before(sound, &performed, settings, next);
         let away = all.iter().zip(values).filter_map(|((one, taken), is)| {
             let ((node, id), is) = (*one, is?);
             // The song keeps the ends of a range in six digits.
