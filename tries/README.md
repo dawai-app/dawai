@@ -713,6 +713,69 @@ What dawai gives away about it: nothing by name. A kick or `noise` in its crackl
 
 **Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. `tries/brief synth` prints it.
 
+## The third round
+
+Written on 24 December 2026, before it, and before its build is there. epic-lead-6 has agreed to the plan. **It starts when three things are true:** #628 is in main (with #588 in it), the owner's Mac has been restarted, and coordinator-1 says so. The build is the first one with #628. All eight run on that one file, one helper after another, and nothing changes in between.
+
+**The requests:** the same seven as in the second round (synth, string, pad, bird, radio, reese, bell), with the same words, in an empty song. **The eighth is a new one, "the secret one".** Only the Player, epic-lead-6 and coordinator-1 know it. Its judging was written and sent to both of them before the round. It's put here once all eight have answered. In the second round it was put here at the start, and two leads knew it before the end.
+
+**The judging stays the same to the letter,** also where the second round showed that a limit is tight: the bell's loudest moment within 20 ms, and a bird's pieces under a second with 25 dB between them. Otherwise the rounds can't be compared.
+
+**Four questions from epic-lead-6, and how we answer them**
+
+| Question | How we count |
+|---|---|
+| Do they find the new modules by themselves? | For each agent: which of Delay, Width, Touch, EQ, Random and Follow it used, and how it got there: a search with `find`, the whole list, a help page, or the instructions. Also which it looked up and didn't use, and where one would have helped and wasn't looked for |
+| Do they ask `find` how to do something? | Each search is a name ("filter") or a question in their own words ("something for vibrato"). For each question: what came back, and whether the next step used it |
+| Are first edits still refused? | The first edit of each, beside one of six and two of eight. All refusals too, with the reply, and whether the next edit went in |
+| Does what they tell the person agree with our measurements? | Every claim about the sound that can be measured is checked. A number is right within 1 dB, or a tenth for times, pitches in Hz and widths. A direction, such as "darker", is right if we measure the same direction. We give how many of how many are right. **Counted apart: claims nobody could measure and that were made anyway,** such as having heard it, or that it sounds good |
+
+**To watch as well**
+- **`hear` with `steps`:** whether they try something out first, and whether they then say something about the song that was only true of the trial.
+- **What was missed in the second round and is there now:** something random (three missed it), wider and narrower (three), a tuned delay for the string, a filter that follows the note and harder notes that are brighter (Touch). Does the same request get it this time?
+- **Suddenly loud:** Delay howls with `feedback` over 100 %, some 30 dB louder. If one of the eight does that, epic-lead-1 hears it at once. We also look whether the agent warned the person, as the instructions ask.
+- **What they missed:** the instructions now say to name it at the end, more firmly than before. So whether they told the person can't be compared with the earlier rounds.
+
+### What has changed since the second round
+
+From 218ce6a8 to bf3e7c9c, read in the code and not run. What #628 and later changes bring is added when the build is there. **Modules and words changed together, so a better result can't be put down to one of them alone.** What an agent used, and what it says it missed, shows more than whether the sound got better.
+
+**New modules**
+- **Delay:** 1 to 500 ms, with feedback. With `follow` it's in tune with the note.
+- **Random:** new values on the beat, on each note, on a hit, or at an uneven pace.
+- **Follow:** how loud another sound is, to move anything with.
+- **Touch:** how hard or how high a note is played, to move anything with.
+- **Width** and **EQ.**
+
+**New in the tools**
+- **`find`** takes any words and gives the ten best for each. It has help pages: one for each tool, and one for each kind of step.
+- **`hear`** says how a note's pitch and brightness move, and how it dies away. With `steps` it tries an edit without making it. It can also say how far to turn something to reach a loudness.
+- **`edit`** can record bars of the song and cut them, move a whole part up or down, and swap a node for another.
+
+**New words in the instructions**
+- Ask `find` in your own words, and search for what something does before saying that dawai doesn't have it.
+- Name at the end what you missed.
+- To make it wide: two sources, and a Level after each, panned.
+- Try something out with `hear` first.
+- A warning about howling delays.
+- Compare one note, and not whole bars, to see how a sound moves.
+- Shorter: leaving room for a drum, and sharing an effect, are now in help pages.
+- **Still to come, says epic-lead-6:** where a new part goes, after tries 2 and 5.
+
+**Changed on our side:** nothing in the messages but dawai's own instructions, which are longer. The messages are now 18,882 to 19,025 characters, of 20,000.
+
+### What dawai gives away in the third round
+
+From searching the instructions, the tools, the help pages and the nodes' words at bf3e7c9c. It's searched again on the real build.
+- **String: more than before.** The word isn't there. But Delay's help says "tuned ringing", and that with `follow` "what rings is in tune with the note". An agent that knows how a string is imitated has the part now. One that doesn't isn't told.
+- **Pad:** how to make a sound wide is there in full, in the instructions and on a help page. Random says "drift".
+- **Radio:** Random says "irregular faults".
+- **Bell:** as before, FM and ring modulation are named and a bell isn't.
+- **Synth:** as before.
+- **Bird, reese:** nothing by name.
+
+**If something doesn't fit,** such as a message over 20,000 characters, epic-lead-6 decides before the first helper starts, and it's written here.
+
 ## How the open requests are judged
 
 Written on 23 December 2026, before the first of them. **None of this goes in a message,** and no message says how to build the sound.
