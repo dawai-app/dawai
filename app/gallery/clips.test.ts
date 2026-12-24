@@ -1,4 +1,4 @@
-// Clips in Song: dragging, copying and deleting them, their menu, and the keys.
+// Clips in Song: dragging, copying, trimming, splitting, renaming and deleting them, their menu, and the keys.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
@@ -37,6 +37,80 @@ test("a clip dragged to another track asks for nothing until it's let go, and th
   await page.mouse.up();
   await saying(page, "Chords, 13.1, “Answer” selected");
   assert.deepEqual(await asked(page), [[{ do: "move_clips", moves: [{ id: ids.answer, to: { in: ids.chords, at: 48 } }] }]]);
+  assert.deepEqual(faults, []);
+});
+
+test("an edge dragged asks for nothing until it's let go, and then once, with both edges. Escape asks for nothing", async () => {
+  const { page, faults, ids, x, y } = await open(), at = await y("Bass");
+  const drag = async (from: number, to: number) => { await page.mouse.move(from, at); await page.mouse.down(); await page.mouse.move(to, at, { steps: 6 }); };
+  const acts = () => pretend(page, (p) => { p.acts = { did: [] }; });
+  await drag(x(25) - 3, x(21) - 3);
+  await page.keyboard.press("Escape"); await page.mouse.up();
+  await drag(x(25) - 3, x(21) - 3);
+  await settled(page);
+  assert.deepEqual(await asked(page), []);
+  assert.deepEqual(await problems(page), []);
+  await acts();
+  await page.mouse.up();
+  await drag(x(9) + 3, x(11) + 3);
+  await settled(page);
+  assert.equal((await asked(page)).length, 1);
+  await acts();
+  await page.mouse.up();
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
+  const trim = (at: number, until: number) => [{ do: "trim_clip", id: ids.answer, at, until }];
+  assert.deepEqual(await asked(page), [trim(32, 80), trim(40, 96)]);
+  assert.deepEqual(faults, []);
+});
+
+test("by keyboard: ⌥⇧→ moves the end, ⌘E splits at the place and selects the second part, and outside the clip says so", async () => {
+  const { page, faults, ids } = await open();
+  await lane(page, "Bass").focus();
+  await page.keyboard.press("ArrowRight");
+  for (let i = 0; i < 8 && !/9\.1, “Answer”/.test((await spoken(page).textContent())!); i++) await page.keyboard.press("Meta+ArrowRight");
+  await saying(page, "Bass, 9.1, “Answer” selected");
+  await page.keyboard.press("Meta+e"); // at its start, which isn't inside it
+  await says(page, "“Answer” can only be split somewhere inside it. Put the place or the playhead there.");
+  assert.deepEqual(await asked(page), []);
+  await pretend(page, (p) => { p.acts = { did: [] }; });
+  await page.keyboard.press("Alt+Shift+ArrowRight");
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  await page.keyboard.press("ArrowRight");
+  await saying(page, "Bass, 10.1, “Answer” selected");
+  await page.evaluate((id) => {
+    const { pretend } = window as unknown as Its, clip = pretend.song.get(id as never) as object;
+    pretend.acts = { did: [{ made: { ...clip, id: "c9000", name: "Second", at: 36, for: 60 } } as never, { set: id as never, field: "for", now: 4 } as never], ids: { "?part0": "c9000" } };
+  }, ids.answer);
+  await page.keyboard.press("Meta+e");
+  await saying(page, "Bass, 10.1, “Second” selected");
+  assert.deepEqual(await asked(page), [[{ do: "trim_clip", id: ids.answer, at: 32, until: 100 }], [{ do: "split_clip", as: "?part0", id: ids.answer, at: 36 }]]);
+  assert.deepEqual(faults, []);
+});
+
+test("renaming from the menu: the field stands on the clip, a drag in it moves nothing, and Enter renames", async () => {
+  const { page, faults, ids, x, y } = await open(), field = page.getByRole("textbox", { name: "Clip name" });
+  await page.mouse.click(x(12), await y("Bass"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await field.waitFor();
+  const box = (await field.boundingBox())!;
+  assert.ok(Math.abs(box.x - x(9)) < 12, `the field is at ${box.x}, and the clip at ${x(9)}`);
+  assert.deepEqual(await problems(page), []);
+  await field.focus(); // `problems` took the keyboard
+  await page.mouse.move(box.x + 8, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 4 }); await page.mouse.up();
+  await page.mouse.dblclick(box.x + 8, box.y + box.height / 2);
+  await settled(page);
+  assert.deepEqual(await asked(page), []);
+  await field.fill("Hook");
+  await pretend(page, (p) => { p.acts = { did: [] }; });
+  await field.press("Enter");
+  await field.waitFor({ state: "detached" });
+  assert.deepEqual(await asked(page), [[{ set: ids.answer, field: "name", now: "Hook" }]]);
+  await page.waitForFunction(() => document.activeElement?.getAttribute("data-lane"));
+  await page.keyboard.press("Meta+r");
+  await field.waitFor();
+  await page.evaluate((id) => (window as unknown as Its).pretend.by("a2", { remove: id as never }), ids.answer);
+  await field.waitFor({ state: "detached" });
+  assert.equal((await asked(page)).length, 1);
   assert.deepEqual(faults, []);
 });
 
@@ -82,7 +156,7 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   if (!/Answer/.test((await spoken(page).textContent())!)) await page.keyboard.press("Meta+ArrowLeft");
   await saying(page, "Bass, 9.1, “Answer” selected");
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Duplicate", "Copy", "Delete"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Delete"]);
   assert.deepEqual(await problems(page), []);
   await page.getByRole("menuitem", { name: "Copy" }).click();
   await lane(page, "Bass").focus();
