@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../look/index.ts";
 import { side } from "../link/shown.ts";
+import { NOTE_TOOLS } from "../link/songs.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
@@ -97,7 +98,7 @@ const tempos = [{ id: "b1", at: 0, bpm: 122, glides: false }], signatures = [{ i
 /** Where the bars and seconds are, for these changes. */
 const timed = (s: Pick<Song, "tempos" | "signatures">) => new TimeMap(s.signatures.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })), s.tempos.map((x) => ({ ...x, at: x.at * TICKS_PER_QUARTER })));
 const base: Song = {
-  shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
+  noteTools: NOTE_TOOLS, shared, master: { level: 0.85, levelText: "0.0 dB" }, name: "Rain song", bars: 64, time: timed({ tempos, signatures }), tempos, signatures, key: "F minor", tracks: usual,
   sections: [["Intro", 0, 8], ["Build", 8, 8], ["Drop", 16, 16], ["Break", 32, 8], ["Drop 2", 40, 16], ["Outro", 56, 8]].map(([name, bar, bars], i) => ({ id: `s${i}`, name: name as string, at: (bar as number) * 4, bar: bar as number, bars: bars as number })),
   macros: [
     { id: "energy", name: "Energy", value: 0.35, text: "35 %", moves: [{ track: "hats", node: 1 }, { track: "chords", node: 1 }], movesMacros: ["dirt"] },
@@ -460,7 +461,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, loudNotes() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {}, putNotes() {}, changeNotes() {}, removeNotes() {}, shape() {}, loudNotes() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

@@ -32,6 +32,8 @@ export const NOTE_TOOLS: NoteTool[] = [
   tool("swing", [toolSetting("percent", "percent", { name: "Amount", low: 50, high: 70, start: 50 }), toolSetting("notes", "choice", { name: "Which notes", choices: ["1/8", "1/16"], start: "1/16" })], { main: "percent" }),
   tool("humanise", [toolSetting("timing", "percent", { low: 0, high: 100, start: 0 }), toolSetting("velocity", "percent", { low: 0, high: 100, start: 0 }), toolSetting("seed", "count", { low: 0, high: 999_999, start: 1 })], { main: "timing" }),
   tool("transpose", [toolSetting("semitones", "semitones", { low: -48, high: 48, start: 0 })], { pitch: true, main: "semitones" }),
+  tool("octave_up", [], { name: "Octave up", pitch: true }),
+  tool("octave_down", [], { name: "Octave down", pitch: true }),
   tool("reverse", []),
 ];
 

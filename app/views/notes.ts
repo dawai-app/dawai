@@ -15,7 +15,10 @@ export interface NoteActs {
   changeNotes: (clip: string, to: readonly Changed[]) => Promise<void> | void;
   removeNotes: (clip: string, ids: readonly string[]) => Promise<void> | void;
   loudNotes: (clip: string, to: readonly { id: string; loud: number }[]) => Promise<void> | void;
+  /** A note tool, on these notes, on those that start in a stretch, or on all. dawai works out what becomes of them. */
+  shape: (clip: string, tool: { id: string; name: string }, set: Readonly<Record<string, string>>, on?: On) => Promise<void> | void;
 }
+export type On = { notes: readonly string[] } | { from: number; until: number };
 
 /** Notes as they'd be, while nothing has been asked for or answered. `lifted`: the ones that aren't where they were. */
 export interface Draft { clip: string; lifted: ReadonlySet<string>; notes: readonly Note[] }
