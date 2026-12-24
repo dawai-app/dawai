@@ -27,6 +27,7 @@ pub enum Act {
     Shape(Shape),
     Add(NewClip),
     Curve(curve::Diff),
+    Stretch(curve::Stretch),
     /// A sample, into slices.
     Cut(Cut),
     /// Some bars of the song, into a new sample.
@@ -219,6 +220,10 @@ pub fn set_all(draft: &mut SongDraft, id: Id, fields: &Fields) -> Result<(), son
 impl Act {
     /// Does it to the song that's being put together.
     pub fn put(self, draft: &mut SongDraft) -> Result<Act, song::Refusal> {
+        // It keeps what it found, so it's taken whole.
+        if let Act::Stretch(stretch) = self {
+            return stretch.put(draft).map(Act::Stretch);
+        }
         match &self {
             Act::Set(changes) => {
                 // Sections move all at once, so two that change places don't remove each other.
@@ -263,7 +268,8 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
-            Act::Cut(_)
+            Act::Stretch(_)
+            | Act::Cut(_)
             | Act::Recorded(_)
             | Act::Imported(_)
             | Act::Copied(_)
@@ -354,6 +360,12 @@ impl Act {
                 let line = diff.line(reading);
                 let line =
                     line.map(|line| line + &diff.changed_clip().map_or(String::new(), silent));
+                line.into_iter().collect()
+            }
+            Act::Stretch(stretch) => {
+                let line = stretch.line(reading);
+                let line =
+                    line.map(|line| line + &stretch.changed_clip().map_or(String::new(), silent));
                 line.into_iter().collect()
             }
             Act::Cut(cut) => cut.lines(reading),

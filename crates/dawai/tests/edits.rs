@@ -12,6 +12,8 @@ mod help;
 mod keeps;
 #[path = "edits/slices.rs"]
 mod slices;
+#[path = "edits/stretches.rs"]
+mod stretches;
 
 struct Desk {
     song: OpenSong,
@@ -1315,10 +1317,6 @@ fn a_curve_that_cant_be_drawn_says_why() {
     desk.does(kick());
     let curve = |are: &str| json!({"curve": "bass/filter.cutoff", "are": are});
     for (step, says) in [
-        (
-            json!({"curve": "bass/filter.cutoff", "bars": "1-2", "are": "1|1 400 Hz"}),
-            "dawai can't replace only some bars of a curve yet. Leave \"bars\" out, and write all its points",
-        ),
         (
             json!({"curve": "bass/filter.cutoff"}),
             "This doesn't say which points. Use {\"curve\": ",
