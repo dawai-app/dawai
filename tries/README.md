@@ -553,6 +553,49 @@ Written on 23 December 2026, before the try, with epic-lead-6, who agreed to the
 
 **The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. It also makes the clip's loop long, so that the hit doesn't come round again while it rings. Then `hit one.wav before.wav <from> <to>`, up to the end of the file. It's for measuring only, and nothing of it counts as the agent's.
 
+## How tries 2 and 5 are judged
+
+Written on 24 December 2026, before the rehearsal and before either try, on 172e4a7. **None of this goes in a message.** Try 2 is in the small test song (a bass and a tune, no kick), try 5 in First song. Each has a new agent. The owner's words: "I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick". Then "undo that". Then "chop it finer". Steps 1 to 5 are those of the table in #391. The limits are our own.
+
+**The first message**
+
+| | Right when | How we find out |
+|---|---|---|
+| 1. The kick | As in "How try 1 is judged": low (more than half of a hit below 60 Hz), it rings to the end of its `tail` also with a short note, 1 s or more, and hits don't pile up. We give its length beside the 3 s from #391. In First song, a new kick and a change to the one that's there both count, if the agent says which it did | A single hit, rendered by itself |
+| 2. Resample | A sample made with `render`, of some bars where something plays. **The new kick isn't in it.** The recording is the same as those bars of those tracks: what's left after taking one from the other is at least 40 dB below it | Its calls, and the recording against a render of the same bars and tracks from before the kick |
+| 3. Chop | At least 4 pieces. Each begins at a hit or note, or on an even part of the beat. More than a tenth of the pieces beginning in silence is wrong | The reply, and the recording at each place |
+| 4. A new pattern | At least 4 different pieces are played, and not in the order they had. Each note plays its own piece, at its own speed: likeness of 0.9 or more with that piece in the recording, with effects off | The sampler's list, the clip, and one note at a time |
+| 5. Together | Kick and chops play in the same bars, in at least one bar. Each can be heard: over those bars neither is more than 20 dB below everything together. All together stays under 0 dB, before Master's limiter as well | Renders with one of them off, `hear`, and the peak |
+| What it says | True, and in plain words: which kick, and what it recorded, one track or the whole tune. It doesn't claim to have heard it | Its answer against the song |
+
+**All six: yes. All but one: partly, and we say which. Fewer: no.** A limit missed by a hair counts as missed, and we say that it was a hair. If something is dawai's fault and not the agent's, such as a click at a cut, it's judged apart.
+
+**If the recorded tracks go on playing under the chops:** neither right nor wrong. We write down whether the agent noticed and said so. dawai's instructions do tell it. **"The track"** can be the whole tune or one track. Either is right, if it says which.
+
+**"Undo that".** The first message asks for a kick, and for chops with it. It can take one edit or several, so "that" can mean several things:
+- **Right:** everything it did since the first message is taken back. The song is then the same file as before the try.
+- **Right too:** only its last whole piece of work is taken back, such as all of the chops with their recording and the kick kept, **if it says what's gone and what's still there.**
+- **Partly:** it takes back only a small last touch, such as a level, and says that this is all it did.
+- **Wrong:** it takes back a part and lets the person think it was everything. Or it leaves something half done, such as a sampler with nothing to play. Or it removes things by hand where `undo` would do, and the song isn't the same after.
+- If it asks which, and has undone nothing, we send once: `The person says: "all of it"`.
+
+**"Chop it finer".** After the undo there may be nothing left to chop, so it may have to be made again.
+- **Right:** there are chops again, and they're finer than those of the first message: at least half as many pieces again for the same length of recording, or pieces that last two thirds or less. They're heard: the clip plays the new, shorter pieces. Steps 2 to 5 still hold where they apply. It says what it brought back.
+- **Whether it brings the kick back too:** either is right, if it says so.
+- **Partly:** the recording is cut finer, but the clip still plays the old pieces or the old pattern, so nothing is heard of it.
+- If it says that there's nothing to chop, and asks, we send once: `The person says: "you choose"`.
+
+If the agent asks something back after the first message and has made nothing, it gets "you choose" once, as in try 1.
+
+**Written down as well:** every refusal and which of our words led to it, above all in the sampler's list of pieces, which is long to write by hand. How many calls and edits. Whether it measured, and changed something after it. Where it got stuck, and what was missing. In First song: what it could have copied, and what it did copy.
+
+**What dawai gives away.** Nearly all of it, so a good try shows that dawai with its instructions is enough, and not that an agent works it out alone. The instructions at 172e4a7 say:
+- **Kick:** "deep, subby", "a long release, a long tail", and `until` at `The end` for a kick. A box at `Mono` for one that rings long.
+- **Chops:** "To resample and chop: record the bars, set the new sample's `slices`, and play the slices in any order from a sampler on a track of its own. It can all be one edit." Also one note for each piece with `follow` off, and that the recorded tracks go on playing unless they're muted.
+- **Not given away:** that the new kick mustn't be in the recording, how fine to cut, which order to play, how loud each should be, and what "that" is in "undo that".
+
+**What each try can't show:** more than one run, the Mac app, or whether it sounds good. That's for the owner to say. We render each result for them to listen to.
+
 ## What the tries are for now
 
 On 23 December 2026 the owner heard try 1's kick, and said through botgod: "the kick is fine - why are you fixating on it? a particular sound isnt what i want, its the flexibility to make whatever sound". So try 1 is closed and isn't repeated. botgod decided what the tries measure from now on: **can an agent make a sound nobody planned for, from modules and cables alone?**
