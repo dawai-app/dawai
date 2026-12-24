@@ -400,8 +400,15 @@ fn when_saving_fails_the_window_is_told_and_the_song_stays_open() {
     let mut dawai = Dawai::keeps(&place, "data", &SONG);
     let (mut window, _) = connects(&place, "data", &dawai);
     fs::rename(&here, &away).expect("it's ours");
-    names(&mut window, "One");
-    let why = hears_saving(&mut window, "failing")["why"].take();
+    let steps = json!([{"set": "song", "field": "name", "now": "One"}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    // Who is here is written as soon as it opens, so that can fail before the edit does.
+    let mut before = window.until(ask).into_iter();
+    let failing = before.find(|m| m["is"] == "saving" && m["saving"]["saving"] == "failing");
+    let why = match failing {
+        Some(mut said) => said["saving"]["why"].take(),
+        None => hears_saving(&mut window, "failing")["why"].take(),
+    };
     assert!(why.is_string());
     assert_eq!(save(&mut window), "refused");
     let health = dawai.does(HOW);
