@@ -37,7 +37,7 @@ impl Desk {
     #[track_caller]
     fn hears(&mut self, fields: Json) -> String {
         let answer = self.with_call(fields, tools::hear).unwrap();
-        answer().unwrap_or_else(|no| panic!("{no}"))
+        answer(&|| Ok(())).unwrap_or_else(|no| panic!("{no}"))
     }
 
     #[track_caller]
@@ -182,8 +182,8 @@ fn two_who_ask_at_once_both_get_an_answer() {
     let mut desk = Desk::new();
     let first = desk.with_call(json!({"bars": "1-2"}), tools::hear).unwrap();
     let second = desk.with_call(json!({"bars": "1"}), tools::hear).unwrap();
-    let second = std::thread::spawn(move || second().unwrap());
-    let first = first().unwrap();
+    let second = std::thread::spawn(move || second(&|| Ok(())).unwrap());
+    let first = first(&|| Ok(())).unwrap();
     assert!(first.starts_with("Bars 1-2 of the song"));
     assert!(second.join().unwrap().starts_with("Bar 1 of the song"));
 }

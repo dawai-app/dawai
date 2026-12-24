@@ -7,7 +7,6 @@ engine = { path = "../engine" }
 kit = { path = "../kit" }
 link = { path = "../link" }
 mac = { path = "../mac" }
-measure = { path = "../measure" }
 nodes = { path = "../nodes" }
 players = { path = "../players" }
 serde_json = "1"

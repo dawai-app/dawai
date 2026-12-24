@@ -92,10 +92,10 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool` and `sample` |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool`, `sample` and `help` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
-- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
+- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
 
 ## `edit`
 
@@ -252,6 +252,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `what` | Tracks, clips, a row, or a node for the sound coming out of it, heard together. Without it, the whole mix |
 | `bars` | Of the timeline for tracks, of the clip for a clip. Without it, what's playing now for its next four bars, or a clip's whole loop. Tracks and clips together with `bars` are refused |
 | `note` | One note through one track: `C2 2 v100` |
+| `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
 | `against` | `song`, or a change's number, for the song just before it |
 | `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
@@ -337,8 +338,6 @@ Whether one kind of player does all four of its jobs is [still to be tried](http
 | A node, a sound, a note tool | Nothing. `find` has it from its description |
 | A measurement | A line in what `hear` returns |
 | Something a person can do | A step or an action, never a tool. It has a help page, and a fresh agent tries it |
-
-**Coming later:** `hear` with `aim`, for reaching a loudness target. The mixing epic adds it.
 
 ## The five jobs
 

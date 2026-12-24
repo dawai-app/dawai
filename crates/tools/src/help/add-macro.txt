@@ -1,0 +1,14 @@
+Add one knob that moves several settings, on any track
+also: new create together
+
+The more it's turned up, the more of each `by` is added, and at 100 % all of it.
+
+{"add": "macro", "name": "Bite"}
+{"connect": "bite", "to": "bass/filter.cutoff", "by": "+24 st"}
+{"connect": "bite", "to": "drums.level", "by": "+3 dB"}
+
+To turn it, or to draw how it goes:
+
+{"set": {"bite": "40 %"}}
+
+{"curve": "bite", "are": "1|1 0 %\n9|1 100 %"}

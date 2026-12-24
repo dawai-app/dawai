@@ -32,7 +32,7 @@ pub struct Shown {
 impl Seen {
     /// For an agent that's new here: everything so far counts as seen.
     pub fn from_now(song: &Song) -> Seen {
-        Seen::up_to(newest(song))
+        Seen::kept(newest(song), 0)
     }
 
     /// For one that was here before dawai was started again, when nothing of what it had seen was kept. None of what's there
@@ -43,10 +43,6 @@ impl Seen {
             say_forgotten: true,
             ..Seen::from_now(song)
         }
-    }
-
-    fn up_to(listed: u64) -> Seen {
-        Seen::kept(listed, 0)
     }
 
     /// For one that comes back, with the numbers that were kept. Every change after the first counts as not seen. Of those up to

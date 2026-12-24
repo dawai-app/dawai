@@ -21,7 +21,7 @@ fn must_move(said: &str, part: &str, to: &str) {
         said,
         format!(
             "in `node!`, `{part}` is in the wrong place. Move it {to}. After `gives`, the order is: runs, delays, \
-             only_sends, settings, list, shows, test_with. Only `settings` has to be there, as `settings: {{}}` if \
+             late_on_purpose, only_sends, settings, list, shows, test_with. Only `settings` has to be there, as `settings: {{}}` if \
              there are none"
         )
     );
@@ -67,6 +67,21 @@ fn a_part_in_the_wrong_place_is_told_where_to_go() {
         "above `only_sends`",
     );
     must_move(
+        said! { gives: Sound, late_on_purpose: true, delays: 3.0 ms, settings: {} },
+        "delays",
+        "above `late_on_purpose`",
+    );
+    must_move(
+        said! { gives: Sound, only_sends: true, late_on_purpose: true, settings: {} },
+        "late_on_purpose",
+        "above `only_sends`",
+    );
+    must_move(
+        said! { gives: Sound, settings: {} late_on_purpose: true },
+        "late_on_purpose",
+        "above `settings`",
+    );
+    must_move(
         said! { gives: Sound, settings: {} runs: Once },
         "runs",
         "above `settings`",
@@ -89,6 +104,8 @@ fn a_part_that_is_there_twice_is_named() {
     assert_eq!(runs, "`node!` has two of `runs`. Take one out");
     let delays = said! { gives: Sound, delays: 3.0 ms, delays: 3.0 ms, settings: {} };
     assert_eq!(delays, "`node!` has two of `delays`. Take one out");
+    let late = said! { gives: Sound, late_on_purpose: true, late_on_purpose: true, settings: {} };
+    assert_eq!(late, "`node!` has two of `late_on_purpose`. Take one out");
     let only_sends = said! { gives: Sound, only_sends: true, only_sends: true, settings: {} };
     assert_eq!(only_sends, "`node!` has two of `only_sends`. Take one out");
     let list = said! { gives: Sound, settings: {} list a: "A." {} list b: "B." {} };
