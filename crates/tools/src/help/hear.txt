@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: listen loud quiet loudness bright brightness wide clash silent silence balance
+also: listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves
 
 `what` picks tracks. Without it you get all of them, and the whole mix.
 
@@ -9,3 +9,8 @@ hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
 One note needs no clip. Give its pitch, its length in beats and its velocity. It's measured until it has rung out:
 
 hear {"me": "your name", "what": ["bass"], "note": "C2 2 v100"}
+
+Over several bars you get one number for all of them. To see how something moves along the song, such as a filter that opens, measure its first and its last bar:
+
+hear {"me": "your name", "what": ["bass"], "bars": "1"}
+hear {"me": "your name", "what": ["bass"], "bars": "8"}
