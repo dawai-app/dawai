@@ -6,7 +6,7 @@ use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
-use crate::{Exports, MOST, Render, Renders, What};
+use crate::{Exports, MOST, Render, Renders, What, You};
 use engine::{Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Someone};
@@ -27,9 +27,6 @@ mod another;
 mod hands;
 #[cfg(test)]
 mod tests;
-
-/// The id of the person at this Mac.
-pub const YOU: &str = "p1";
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
@@ -145,6 +142,8 @@ pub struct OpenSong {
     keeping: Option<Keeping>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
+    /// The person at this Mac.
+    pub(crate) you: You,
     /// Everyone who has worked on it, as it's saved with the song.
     pub(crate) known: People,
     /// Those dawai itself had a name for when this was opened, for a song that's opened later.
@@ -344,6 +343,7 @@ impl OpenSong {
             hands: hands::Hands::default(),
             keeping: None,
             seen: HashMap::new(),
+            you: You::nobody(),
             known: People::default(),
             named: vec![],
             news: HashMap::new(),
@@ -371,15 +371,22 @@ impl OpenSong {
     /// Whoever is at this Mac is always one of them.
     fn with(mut self, people: People) -> OpenSong {
         self.known = people;
-        let you = self.known.person(&Who::new(YOU), "You");
+        let you = self.known.person(&self.you.who, &self.you.name);
         you.expect("it's a person's id");
         self.tells_who_there_is();
         self
     }
 
-    /// A song from its folder. From here on everything that's done to it is saved there.
-    pub fn opened(opened: Opened, moves: Moves) -> OpenSong {
+    /// For a new one that isn't kept, but that a person has windows on.
+    pub fn of(mut self, you: You) -> OpenSong {
+        self.you = you;
+        self.with(People::default())
+    }
+
+    /// A song from its folder. From here on everything that's done to it is saved there. `you` is the person at this Mac.
+    pub fn opened(opened: Opened, moves: Moves, you: You) -> OpenSong {
         OpenSong {
+            you,
             saver: Some(opened.saver),
             samples: Some(opened.samples),
             notes: opened.notes,
@@ -427,14 +434,14 @@ impl OpenSong {
 
     /// Gives a name to those of whom the song only has the id, if dawai knows one. The person hears of the others.
     pub fn names(&mut self, known: &[tools::Someone]) {
-        let unnamed: Vec<Who> = self.known.unnamed().map(|one| one.who.clone()).collect();
-        for who in &unnamed {
+        for who in &self.unnamed() {
             if let Some(one) = known.iter().find(|one| one.who == *who) {
                 self.joins(who, &one.name);
             }
         }
         self.named = known.to_vec();
-        let left: Vec<&str> = self.known.unnamed().map(|one| one.who.id()).collect();
+        let left = self.unnamed();
+        let left: Vec<&str> = left.iter().map(Who::id).collect();
         if !left.is_empty() {
             self.notes.push(format!(
                 "Some changes in this song are by someone whose name dawai doesn't know: {}.",
@@ -443,16 +450,27 @@ impl OpenSong {
         }
     }
 
+    /// Those whose name nobody knows. What counts as the person's own needs no name.
+    fn unnamed(&self) -> Vec<Who> {
+        let unnamed = self.known.unnamed().map(|one| &one.who);
+        let others = unnamed.filter(|who| !who.counts_as(&self.you.who));
+        others.cloned().collect()
+    }
+
+    /// Whether this is the id that the person at this Mac had in songs from before they had their own.
+    pub(crate) fn is_you_before(&self, who: &Who) -> bool {
+        *who != self.you.who && who.counts_as(&self.you.who)
+    }
+
     fn tells_who_there_is(&mut self) {
-        let unnamed: HashSet<&Who> = self.known.unnamed().map(|one| &one.who).collect();
+        let unnamed = self.unnamed();
         let all = self.known.all().iter();
-        let named = all.filter(|one| !unnamed.contains(&one.who));
+        let named = all.filter(|one| !unnamed.contains(&one.who) && !self.is_you_before(&one.who));
         let people = named.map(|one| Someone {
             id: one.who.id().into(),
-            // Someone else's song has another name for them.
-            name: match one.who.id() {
-                YOU => "You".into(),
-                _ => one.name.clone(),
+            name: match one.who == self.you.who {
+                true => "You".into(),
+                false => one.name.clone(),
             },
             is_person: one.who.is_person(),
             has_called: self.called.contains(&one.who),
@@ -729,7 +747,7 @@ impl OpenSong {
                     | Told::RampTaken { .. }
                     | Told::RampDoesntFit { .. }
             );
-            if is_told && news.to != Who::new(YOU) {
+            if is_told && news.to != self.you.who {
                 let all = self.news.entry(news.to).or_default();
                 all.push((news.number, news.what));
             }
@@ -1161,7 +1179,7 @@ impl OpenSong {
             self.wake();
         }
         if aloud {
-            self.started_by = Some(Who::new(YOU));
+            self.started_by = Some(self.you.who.clone());
         }
         Ok(())
     }

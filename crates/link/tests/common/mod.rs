@@ -154,7 +154,7 @@ impl Desk {
         let (work, asked) = channel();
         thread::spawn(move || {
             let nodes = link::node_list(song.records().nodes());
-            let mut windows = Windows::new("run 1".into(), "p1", nodes);
+            let mut windows = Windows::new("run 1".into(), song::Who::new("p1"), nodes);
             let mut program = Program {
                 stage: Stage::new(song, 48_000.0),
                 playback: Playback::default(),

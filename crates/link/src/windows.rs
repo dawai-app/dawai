@@ -164,12 +164,12 @@ impl Window {
 }
 
 impl Windows {
-    /// `you` is the id of the person at this Mac. `nodes` is from [`node_list`](crate::node_list).
-    pub fn new(run: String, you: &str, nodes: Vec<u8>) -> Windows {
+    /// `you` is the person at this Mac. `nodes` is from [`node_list`](crate::node_list).
+    pub fn new(run: String, you: Who, nodes: Vec<u8>) -> Windows {
         Windows {
             started: run,
             song: 0,
-            you: Who::new(you),
+            you,
             nodes: Arc::new(nodes),
             number: 0,
             playback: Playback::default(),
@@ -213,7 +213,7 @@ impl Windows {
             // A name is never given to two windows.
             names: self.names,
             nodes: self.nodes.clone(),
-            ..Windows::new(self.started.clone(), self.you.id(), vec![])
+            ..Windows::new(self.started.clone(), self.you.clone(), vec![])
         };
         *self = blank;
     }
@@ -656,7 +656,8 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new).at_step(Some(step));
+                        return Answer::refused(number, &refused, &new, &self.you)
+                            .at_step(Some(step));
                     }
                 };
                 let mut asks = Ask::person(by);
@@ -680,18 +681,18 @@ impl Windows {
                             Refused::Song(refusal) => edit.step_behind(refusal),
                             _ => None,
                         };
-                        Answer::refused(number, &refused, &edit.new).at_step(step)
+                        Answer::refused(number, &refused, &edit.new, &self.you).at_step(step)
                     }
                 }
             }
             ("turn" | "let_go", _) => self.turned(window, number, what, &ask, by, dawai),
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
             },
             ("cancel", Some(which)) => match dawai.cancel(which, by) {
                 Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
-                Err(refused) => Answer::refused(number, &refused, &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
             },
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
@@ -723,7 +724,7 @@ impl Windows {
                 let title = dawai.stage().title_of(loops);
                 match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
-                    Err(refused) => Answer::refused(number, &refused, &nothing_new),
+                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
             (ADDRESS, _) => match dawai.address() {
@@ -784,13 +785,13 @@ impl Windows {
                     window.hands.insert(group, step);
                     Answer::done(number, None, &nothing_new)
                 }
-                Err(refused) => Answer::refused(number, &refused, &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
             };
         }
         window.hands.remove(&group);
         match dawai.lets_go(step, asks) {
             Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
-            Err(refused) => Answer::refused(number, &refused, &nothing_new),
+            Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
         }
     }
 
@@ -822,7 +823,7 @@ impl Windows {
                 if let (Some(window), Some(number)) = (window, number) {
                     let (wrong, fix) = (wrong.to_string(), fix.to_string());
                     let why = stage::Refused::Stage { wrong, fix };
-                    let answer = Answer::refused(number, &why, &MadeUp::new());
+                    let answer = Answer::refused(number, &why, &MadeUp::new(), &self.you);
                     self.keep(window, number, Said::Now(answer.clone()));
                     if let Some(to) = &self.windows[window].to {
                         let _ = to.say(Text::new(answer.text().into()));
