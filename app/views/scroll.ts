@@ -1,18 +1,19 @@
-// Scrolling in Song: one rule for the page, the timeline, and every tab and lane.
+// Scrolling and zooming in Song and in the note editor: one rule for the page, what's along the bars, and every tab and lane.
 import { useEffect, type RefObject } from "react";
-import type { Timeline } from "./timeline.ts";
+import type { Zooming } from "./timeline.ts";
 
-const PAUSE = 300; // milliseconds. After that it's another scroll
+export const PAUSE = 300; // milliseconds. After that it's another scroll
 
 type Way = "up" | "side" | "zoom"; // `up`: or down
 
 /** Decides once who a scroll belongs to, from what was under the pointer when it began. Something inside keeps it for as long
  *  as it can go that way, or takes it with `preventDefault`. After that, and otherwise, up and down is the page's, and
- *  sideways and zooming (Cmd, or a pinch) the timeline's. Those two keep it until it ends, whatever passes under the pointer. */
-export function useScrolling(ref: RefObject<HTMLElement | null>, line: Timeline, left: () => number, ready: boolean) {
+ *  sideways and zooming (Cmd, or a pinch) `line`'s. Those two keep it until it ends, whatever passes under the pointer.
+ *  Without a `line` it does nothing. */
+export function useScrolling(ref: RefObject<HTMLElement | null>, line: Zooming | undefined, left: () => number, ready: boolean) {
   useEffect(() => {
     const page = ref.current;
-    if (!page) return;
+    if (!page || !line) return;
     let way: Way = "up", last = -Infinity, owner: HTMLElement | "inside" | "line" | undefined, latched: HTMLElement | undefined, done: WheelEvent | undefined;
 
     const move = (e: WheelEvent) => {
@@ -72,6 +73,14 @@ export function useScrolling(ref: RefObject<HTMLElement | null>, line: Timeline,
       page.removeEventListener("wheel", then);
     };
   }, [line, ready]);
+}
+
+/** Zooms or follows if that's what the key is for, and says so. Not when a menu is open. */
+export function zoomKey(key: string, line: Zooming) {
+  const does = ({ "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() } as Record<string, () => void>)[key.toLowerCase()]; // caps lock may be on
+  if (!does || document.querySelector(":popover-open")) return false;
+  does();
+  return true;
 }
 
 const limit = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));

@@ -169,7 +169,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         tracks,
         only_these,
     };
-    let measured = measured(dawai, to_hear, cut, Some(among), called)?;
+    let measured = measured(dawai, to_hear, cut, Some(among), None, called)?;
     Ok(Box::new(move || {
         let heard = measured(&|fits| too_long(bars, &ends, fits))?;
         Ok(reply(
@@ -289,7 +289,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         start: false,
         end: false,
     };
-    let measured = measured(dawai, to_hear, cut, None, called)?;
+    let measured = measured(dawai, to_hear, cut, None, Some(ends), called)?;
     Ok(Box::new(move || {
         let too_long = |_| {
             let wrong = "That note would take too long";
@@ -307,7 +307,9 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             spelled,
             goes_nowhere,
         };
-        let shape = say::shape(&heard.last, ends);
+        let note = heard.note.unwrap_or_default();
+        let shape = say::shape(&heard.last, ends, &note);
+        let shape = shape.map(|shape| shape + &say::moves(&note, spelled));
         let mut after = String::new();
         if is_automated {
             after += &say::left_out(&alone_heard.name);
@@ -333,12 +335,13 @@ fn measured(
     what: ToHear,
     cut: Cut,
     among: Option<Among>,
+    held: Option<f64>,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
     let listens: Listens = Box::new(move |sound| {
         let measured = match sound {
-            Ok(sound) => in_time::all(sound, cut, among.as_ref(), called, MOST),
+            Ok(sound) => in_time::all(sound, cut, among.as_ref(), held, called, MOST),
             Err(why) => Err(Stopped::CantPlay(why)),
         };
         let _ = tell.send(measured); // whoever asked can be gone

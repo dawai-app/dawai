@@ -1,5 +1,6 @@
 // Where a beat is on the screen, and the other way round. Everything drawn along the song asks here, so it all lines up.
 import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { evenBars } from "../look/grid.ts";
 import type { BarStart } from "../look/index.ts";
 import { barAt, barsIn, startOf } from "./bars.ts";
 import type { Song } from "./model.ts";
@@ -61,37 +62,113 @@ export class Stretch {
   }
 }
 
-const EMPTY = 8; // bars after the last with music, and how many more come each time the playhead reaches the last of them
 const LEAST = 1; // beat across the whole width, zoomed all the way in
 
-/** The song's own: it can be zoomed and scrolled, and it follows the playhead. There's one, which the window keeps. */
-export class Timeline extends Stretch {
-  #song: Pick<Song, "bars" | "time">;
+/** One that can be zoomed and scrolled, from 0 to its end, and that can follow the playhead. */
+export abstract class Zooming extends Stretch {
   #playhead: number;
-  #playing: boolean | undefined;
-  #last = 0;
   #end = 0;
   #zoomed = false;
-  #away = 0;
   /** While playing, the view turns a page when the playhead leaves it. */
-  following = true;
+  following: boolean;
 
-  constructor(song: Pick<Song, "bars" | "time">, playhead = 0) {
-    super((view) => barsIn(song, view));
-    this.#song = song;
+  constructor(between: (view: View) => readonly BarStart[], playhead: number, following: boolean) {
+    super(between);
     this.#playhead = playhead;
-    this.#measure();
+    this.following = following;
   }
 
-  /** The last bar there is, empty ones too, and where it ends. */
-  get last() { return this.#last; }
+  /** Where it ends. */
   get end() { return this.#end; }
-  /** Whether it shows less than the whole song. */
+  /** Whether it shows less than all of it. */
   get zoomed() { return this.#zoomed; }
+  protected get playhead() { return this.#playhead; }
+  /** Where the bar with that beat starts. */
+  protected abstract barFrom(beat: number): number;
+
+  /** Once a frame: where the playhead is. */
+  step(playhead: number, playing: boolean) {
+    this.#playhead = playhead;
+    if (playing && this.following && !this.shows(playhead)) this.turn();
+  }
+
+  zoom(by: number, round = this.shows(this.#playhead) ? this.#playhead : (this.view[0] + this.view[1]) / 2) {
+    const [from, to] = this.view, long = Math.max(LEAST, (to - from) * by);
+    this.place(round - ((round - from) / (to - from)) * long, long);
+    if (!this.shows(this.#playhead)) this.following = false; // looking somewhere else
+  }
+
+  scroll(beats: number) {
+    const [from, to] = this.view;
+    this.place(from + beats, to - from);
+    if (this.view[0] !== from) this.following = false;
+  }
+
+  /** From its start to its end. */
+  whole() {
+    this.#zoomed = false;
+    super.show(0, this.#end);
+  }
+
+  follow() {
+    this.following = true;
+    this.turn();
+  }
+
+  /** So that a place the keyboard went to can be seen. */
+  reveal(beat: number) {
+    if (!this.shows(beat)) this.turn(beat);
+  }
+
+  override show(from: number, to: number) {
+    this.#zoomed = true;
+    super.show(from, to);
+  }
+
+  protected place(from: number, long: number) {
+    if (long >= this.#end - 0.001) return this.whole();
+    const most = Math.max(this.#end, this.view[1]); // an agent may have made it shorter than what's being looked at
+    const start = Math.max(0, Math.min(most - long, from));
+    this.show(start, start + long);
+  }
+
+  /** A page that starts with the bar the playhead is in. When that bar is longer than the page, the right part of it. */
+  protected turn(beat = this.#playhead) {
+    if (!this.#zoomed) return;
+    const long = this.view[1] - this.view[0], bar = this.barFrom(Math.max(0, beat));
+    this.place(bar + Math.floor(Math.max(0, beat - bar) / long) * long, long);
+  }
+
+  /** What's shown stays where it was, unless it's all of it. */
+  protected endAt(end: number) {
+    if (end === this.#end) return;
+    this.#end = end;
+    if (!this.#zoomed) this.whole();
+    this.tell();
+  }
+}
+
+const EMPTY = 8; // bars after the last with music, and how many more come each time the playhead reaches the last of them
+
+/** The song's own. There's one, which the window keeps. */
+export class Timeline extends Zooming {
+  #song: Pick<Song, "bars" | "time">;
+  #playing: boolean | undefined;
+  #last = 0;
+  #away = 0;
+
+  constructor(song: Pick<Song, "bars" | "time">, playhead = 0) {
+    super((view) => barsIn(song, view), playhead, true);
+    this.#song = song;
+    this.#measure(playhead);
+  }
+
+  /** The last bar there is, empty ones too. */
+  get last() { return this.#last; }
   /** The bar the playhead is in while it's out of view: below 0 when it's to the left. Otherwise 0. */
   get away() {
-    const [from, to] = this.view, at = this.#playhead;
-    return !this.#zoomed || (at >= from && at < to) ? 0 : barAt(this.#song, at) * (at < from ? -1 : 1);
+    const [from, to] = this.view, at = this.playhead;
+    return !this.zoomed || (at >= from && at < to) ? 0 : barAt(this.#song, at) * (at < from ? -1 : 1);
   }
 
   /** The song may have changed. The view stays where it was, unless it shows all of it. */
@@ -100,86 +177,72 @@ export class Timeline extends Stretch {
     if (song.bars === bars && song.time === time) return;
     this.#song = song;
     this.use((view) => barsIn(song, view));
-    this.#measure();
+    this.#measure(this.playhead);
     this.tell();
   }
 
-  /** Once a frame: where the playhead is. */
-  step(playhead: number, playing: boolean) {
+  override step(playhead: number, playing: boolean) {
     if (playing && this.#playing === false) this.following = true;
     this.#playing = playing;
-    this.#playhead = playhead;
-    this.#measure();
-    if (playing && this.following && !this.shows(playhead)) this.#turn();
+    this.#measure(playhead);
+    super.step(playhead, playing);
     if (this.away !== this.#away) { // it left the view, or reached another bar out there
       this.#away = this.away;
       this.tell();
     }
   }
 
-  zoom(by: number, round = this.shows(this.#playhead) ? this.#playhead : (this.view[0] + this.view[1]) / 2) {
-    const [from, to] = this.view, long = Math.max(LEAST, (to - from) * by);
-    this.#place(round - ((round - from) / (to - from)) * long, long);
-    if (!this.shows(this.#playhead)) this.following = false; // looking somewhere else
-  }
-
-  scroll(beats: number) {
-    const [from, to] = this.view;
-    this.#place(from + beats, to - from);
-    if (this.view[0] !== from) this.following = false;
-  }
-
-  /** The whole song, and the empty bars after it. */
-  whole() {
-    this.#zoomed = false;
-    super.show(0, this.#end);
-  }
-
-  follow() {
-    this.following = true;
-    this.#turn();
-  }
-
-  /** So that a place the keyboard went to can be seen. */
-  reveal(beat: number) {
-    if (!this.shows(beat)) this.#turn(beat);
-  }
-
   /** Four bars, from the one that beat is in. */
-  open(at = this.#playhead) {
+  open(at = this.playhead) {
     const bar = Math.max(1, barAt(this.#song, at)), from = startOf(this.#song, bar);
-    this.#place(from, startOf(this.#song, bar + 4) - from);
-    if (!this.shows(this.#playhead)) this.following = false;
+    this.place(from, startOf(this.#song, bar + 4) - from);
+    if (!this.shows(this.playhead)) this.following = false;
   }
 
-  override show(from: number, to: number) {
-    this.#zoomed = true;
-    super.show(from, to);
-  }
+  protected override barFrom(beat: number) { return startOf(this.#song, barAt(this.#song, beat)); }
 
-  #place(from: number, long: number) {
-    if (long >= this.#end - 0.001) return this.whole();
-    const most = Math.max(this.#end, this.view[1]); // an agent may have made the song shorter than what's being looked at
-    const start = Math.max(0, Math.min(most - long, from));
-    this.show(start, start + long);
-  }
-
-  /** A page that starts with the bar the playhead is in. When that bar is longer than the page, the right part of it. */
-  #turn(beat = this.#playhead) {
-    if (!this.#zoomed) return;
-    const long = this.view[1] - this.view[0], bar = startOf(this.#song, barAt(this.#song, Math.max(0, beat)));
-    this.#place(bar + Math.floor(Math.max(0, beat - bar) / long) * long, long);
-  }
-
-  #measure() {
-    const usual = Math.max(0, this.#song.bars) + EMPTY, past = barAt(this.#song, this.#playhead) - usual;
+  #measure(playhead: number) {
+    const usual = Math.max(0, this.#song.bars) + EMPTY, past = barAt(this.#song, playhead) - usual;
     this.#last = usual + (past < 0 ? 0 : EMPTY * (1 + Math.floor(past / EMPTY)));
-    const end = startOf(this.#song, this.#last + 1);
-    if (end === this.#end) return;
-    this.#end = end;
-    if (!this.#zoomed) this.whole();
+    this.endAt(startOf(this.#song, this.#last + 1));
+  }
+}
+
+/** How long a clip is, and its bars, which are all the same. */
+export interface ClipBars { long: number; bar: number; beat: number }
+
+/** A clip's own, below Clips and Sound: whole until a person zooms in. A short loop would turn the page all the time, so it
+ *  follows the playhead only when it's asked to. */
+export class ClipLine extends Zooming {
+  #is: ClipBars;
+
+  constructor(is: ClipBars, wide = 0) {
+    super((view) => evenBars(view, is.bar, is.beat), 0, false);
+    this.#is = is;
+    this.wide = wide;
+    this.endAt(is.long);
+  }
+
+  /** The clip may have changed. */
+  set clip(is: ClipBars) {
+    const { long, bar, beat } = this.#is;
+    if (is.long === long && is.bar === bar && is.beat === beat) return;
+    this.#is = is;
+    this.use((view) => evenBars(view, is.bar, is.beat));
+    this.endAt(is.long);
+    const [from, to] = this.view;
+    if (!from && to >= is.long) this.whole();
+    else if (from >= is.long) this.place(is.long - (to - from), to - from); // nothing of it was left in sight
     this.tell();
   }
+
+  /** Or stops following. */
+  override follow() {
+    if (this.following) this.following = false;
+    else super.follow();
+  }
+
+  protected override barFrom(beat: number) { return Math.floor(beat / this.#is.bar + 1e-9) * this.#is.bar; }
 }
 
 /** Something worked out from a stretch, such as whether it's zoomed. React looks again only when the answer changes. */

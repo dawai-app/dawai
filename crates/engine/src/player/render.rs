@@ -39,13 +39,15 @@ impl Render {
     /// where the song starts, and they fit each other. `places` are nodes that give sound and aren't in a Notes box. The
     /// cables in `shut` take no sound to the track they go to, from the very start.
     pub fn new(
-        ready: Ready,
+        mut ready: Ready,
         start: Start,
         places: &[NodeId],
         shut: &[CableId],
     ) -> Result<Render, String> {
         let found = places.iter().map(|&node| ready.gives(node));
         let found: Vec<(usize, usize)> = found.collect::<Result<_, _>>()?;
+        // Whoever wants to know how loud something is, listens to its sound.
+        ready.levels = [].into();
         let (mut player, remote) = Player::new(ready, start)?;
         for &cable in shut {
             let gates = &mut player.ready.gates;

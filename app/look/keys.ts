@@ -59,7 +59,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "Cmd A, C, X, V", does: "Select all, copy, cut, paste" },
     { keys: "Delete", does: "Remove" },
     { keys: "+, −, 0", does: "Zoom in, zoom out, show everything" },
-    { keys: "F", does: "Follow the playhead" },
+    { keys: "F", does: "Follow the playhead. Below Clips and Sound, F again stops it" },
   ],
   "Patches": [
     { keys: "A", does: "Add a node" },
