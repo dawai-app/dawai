@@ -1,9 +1,9 @@
 use super::*;
-use crate::test_song::{Small, small, who};
+use crate::test_song::{Small, by, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Value as Json, json};
 use song::{Kind, Part, Step, Who};
-use stage::{Ask, Asked, Refused, Stage};
+use stage::{Ask, Asked, Refused, Stage, When};
 
 /// Plays the same tone everywhere, at once and without any other thread.
 struct Pretend {
@@ -325,7 +325,7 @@ fn what_waits_to_land_is_named() {
     let level = dawai.song.made.own(dawai.song.bass, Part::Level);
     let mut numbers = vec![];
     for to in [-3.0, -6.0] {
-        let ask = Ask::agent(crate::test_song::by("Juniper"));
+        let ask = Ask::agent(by("Juniper"));
         let steps = vec![Step::set(level, "set.level", to)];
         numbers.push(dawai.edit(steps, ask).unwrap().unwrap().number);
         let said = hears(&mut dawai, json!({"bars": "2"})).unwrap();
@@ -425,7 +425,7 @@ fn a_note_ends_by_the_tempo_that_waits_to_land() {
     let bpm = records.value(tempo, "bpm").unwrap().number().unwrap();
     dawai.song.made.stage.play();
     dawai.song.made.stage.play_to(36_000);
-    let ask = Ask::agent(crate::test_song::by("Juniper"));
+    let ask = Ask::agent(by("Juniper"));
     let asked = dawai.edit(vec![Step::set(tempo, "bpm", bpm / 2.0)], ask);
     assert_eq!(asked.unwrap().unwrap().landed, None);
     // The pretend sound lasts half a second.
@@ -444,7 +444,7 @@ fn what_is_only_tried_is_said_after_what_waits() {
     dawai.song.made.stage.play();
     dawai.song.made.stage.play_to(36_000);
     let level = dawai.song.made.own(dawai.song.bass, Part::Level);
-    let ask = Ask::agent(crate::test_song::by("Juniper"));
+    let ask = Ask::agent(by("Juniper"));
     let steps = vec![Step::set(level, "set.level", -3.0)];
     let one = dawai.edit(steps, ask).unwrap().unwrap().number;
     let down = json!({"set": {"bass.level": "-9 dB"}});
@@ -533,4 +533,23 @@ fn a_row_says_that_the_timelines_automation_is_in_it() {
     let energy = json!({"curve": "Energy", "are": "1|1 20 %"});
     let said = hears(&mut dawai, json!({"what": ["Row 1"], "steps": [energy]})).unwrap();
     assert!(said.contains(": it sets Energy there."), "{said}");
+}
+
+#[test]
+fn bars_heard_while_something_is_launched_or_soloed_say_that_neither_is_in_them() {
+    let mut dawai = pretend();
+    let (bass, idea) = (dawai.song.bass, dawai.song.idea);
+    let ask = || Ask::agent(by("Fern")).at(When::Now);
+    let stage = &mut dawai.song.made.stage;
+    let solo = stage::Act::Solo { track: bass };
+    stage.cue("solo", vec![solo], ask()).unwrap();
+    let said = hears(&mut dawai, json!({"me": "Juniper"})).unwrap();
+    let line = "This is the song's timeline. It's measured as if nothing were soloed.";
+    assert!(said.contains(line), "{said}");
+    let launch = stage::Act::Launch { clip: idea };
+    let stage = &mut dawai.song.made.stage;
+    stage.cue("launch", vec![launch], ask()).unwrap();
+    let said = hears(&mut dawai, json!({"me": "Juniper"})).unwrap();
+    let line = "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed. To hear that:";
+    assert!(said.contains(line), "{said}");
 }

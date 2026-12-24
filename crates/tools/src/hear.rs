@@ -40,7 +40,7 @@ mod push;
 mod recordings;
 mod sample;
 mod say;
-mod silence;
+pub(crate) mod silence;
 
 /// What of a song.
 #[derive(Clone, Debug, PartialEq)]
@@ -445,14 +445,19 @@ fn automated(names: &Names, heard: &[Track], last: i64) -> String {
     )
 }
 
-/// For bars of the timeline while something else is what plays.
+/// For bars of the timeline while something else is what plays, or is heard.
 fn elsewhere(stage: &Stage, names: &Names) -> String {
     let away = away(stage);
-    if away.is_empty() {
-        return String::new();
-    }
-    let mut line =
-        "\nThis is the song's timeline. What's launched or stopped now isn't in it.".to_string();
+    let soloed = !stage.soloed().is_empty();
+    let but = match (away.is_empty(), soloed) {
+        (true, false) => return String::new(),
+        (true, true) => "It's measured as if nothing were soloed.",
+        (false, false) => "What's launched or stopped now isn't in it.",
+        (false, true) => {
+            "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed."
+        }
+    };
+    let mut line = format!("\nThis is the song's timeline. {but}");
     let clips = away.iter().filter_map(|on| match &on.plays {
         OnTrack::Clip { clip, .. } if !on.is_gone => Some(json!(names.name(*clip)).to_string()),
         _ => None,

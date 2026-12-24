@@ -7,6 +7,7 @@ use stage::{Ask, Asked, Cancelled, OnTrack, Stage, Taker, When};
 use time::Ticks;
 
 mod looping;
+mod soloing;
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
 struct Pretend {

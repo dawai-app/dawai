@@ -157,8 +157,9 @@ pub fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Re
 
 /// How things were before a cue, for saying what it changes and what it doesn't.
 pub struct Before {
-    /// The tracks that a `stop` or a `back` leaves as they are, in the order of the call. Nothing for `back` of all of them.
-    same: Vec<(Option<Id>, bool)>,
+    /// The tracks that a `stop`, a `back`, a `solo` or an `unsolo` leaves as they are, in the order of the call. Nothing for
+    /// `back` of all of them.
+    same: Vec<(Option<Id>, Same)>,
     /// How many of its acts are such.
     unchanged: usize,
     /// The clips it launches that were playing already.
@@ -168,6 +169,16 @@ pub struct Before {
     /// The waiting changes that make its clips, and when each lands by itself.
     makers: BTreeMap<u64, Option<i64>>,
     rows: Vec<Id>,
+}
+
+/// How a track is already.
+#[derive(Clone, PartialEq)]
+enum Same {
+    Stopped,
+    OnSong,
+    /// With who did it, if that was someone else.
+    Soloed(Option<String>),
+    NotSoloed,
 }
 
 /// The last thing a cue does to each track. A row has one launch for each of its tracks.
@@ -192,24 +203,46 @@ impl Before {
         let plays = |track: Id| away.iter().find(|line| line.track == track);
         let mut touched = vec![];
         let (mut same, mut unchanged) = (vec![], 0);
+        let soloed = stage.soloed();
+        // Tracks that an earlier part of the call has soloed or unsoloed.
+        let mut turned = vec![];
+        let is_soloed = |track: Id| soloed.iter().find(|(one, _)| *one == track);
         for act in acts {
             let is_same = match act {
                 Act::Silence { track } if !touched.contains(track) => {
                     let is = plays(*track)
                         .is_some_and(|line| matches!(line.plays, OnTrack::Nothing { .. }));
-                    is.then_some((Some(*track), true))
+                    is.then_some((Some(*track), Same::Stopped))
                 }
-                Act::Back { track: Some(track) } if !touched.contains(track) => {
-                    plays(*track).is_none().then_some((Some(*track), false))
-                }
+                Act::Back { track: Some(track) } if !touched.contains(track) => plays(*track)
+                    .is_none()
+                    .then_some((Some(*track), Same::OnSong)),
                 Act::Back { track: None } => {
-                    (away.is_empty() && touched.is_empty()).then_some((None, false))
+                    (away.is_empty() && touched.is_empty()).then_some((None, Same::OnSong))
+                }
+                Act::Solo { track }
+                    if !turned.contains(&Some(*track)) && !turned.contains(&None) =>
+                {
+                    is_soloed(*track).map(|(_, who)| {
+                        let other = (who != call.by).then(|| call.name_of(who));
+                        (Some(*track), Same::Soloed(other))
+                    })
+                }
+                // One whose track isn't there yet can be soloed without the stage saying so.
+                Act::Unsolo { track: Some(track) }
+                    if !turned.contains(&Some(*track)) && !turned.contains(&None) =>
+                {
+                    let is_there = stage.sound().get(*track).is_some();
+                    let is_not = is_there && is_soloed(*track).is_none();
+                    is_not.then_some((Some(*track), Same::NotSoloed))
                 }
                 _ => None,
             };
             match act {
                 Act::Silence { track } | Act::Back { track: Some(track) } => touched.push(*track),
                 Act::Launch { clip } => touched.extend(owner(records, *clip)),
+                Act::Solo { track } => turned.push(Some(*track)),
+                Act::Unsolo { track } => turned.push(*track),
                 _ => {}
             }
             if let Some(one) = is_same.filter(|_| is_sure) {
@@ -256,11 +289,14 @@ impl Before {
     /// `Bass is stopped already`, for each of them. `is` and `plays` are for how things are now, and `was` and `played` for how
     /// they were before the rest of the call.
     pub fn like_that(&self, records: &Records, is: &str, plays: &str) -> String {
-        let each = self.same.iter().map(|(track, stopped)| {
+        let each = self.same.iter().map(|(track, how)| {
             let name = track.map_or("Every track".into(), |track| shown_name(records, track));
-            match stopped {
-                true => format!("{name} {is} stopped already"),
-                false => format!("{name} {plays} the song already"),
+            match how {
+                Same::Stopped => format!("{name} {is} stopped already"),
+                Same::OnSong => format!("{name} {plays} the song already"),
+                Same::Soloed(None) => format!("{name} {is} soloed already"),
+                Same::Soloed(Some(by)) => format!("{name} {is} soloed already, by {by},"),
+                Same::NotSoloed => format!("{name} {is}n't soloed"),
             }
         });
         each.collect::<Vec<_>>().join(", and ")
