@@ -29,7 +29,7 @@ try {
   const wav = async (name: string) => { const r = await tell({ do: "render", to: join(home, name) }); if (!r.ok) throw new Error(JSON.stringify(r)); return readFileSync(join(home, name)); };
   const before = song(), sound = await wav("before.wav"), tracks = music().tracks as any[];
   console.log("tracks:", tracks.map((t) => t.name).join(", "), " first track's keys:", Object.keys(tracks[0]).join(" "));
-  const clips = tracks.flatMap((t) => (t.clips ?? []) as any[]).filter((c) => c.at !== undefined);
+  const clips = tracks.flatMap((t) => t.placed as any[]).map((p) => ({ id: p.clip.id, at: p.from, for: p.beats }));
   const end = Math.max(...clips.map((c) => c.at + c.for)), all = tracks.map((t) => t.id);
   const edit = async (what: string, steps: any[]) => { const o = await dawai.edit(steps); console.log(`\n${what}:`, JSON.stringify(o).slice(0, 900)); return o; };
 
