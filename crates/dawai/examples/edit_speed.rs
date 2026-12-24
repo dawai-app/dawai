@@ -7,7 +7,7 @@ use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
     By, ClipAt, CopyBars, CurveOf, Ends, Id, Kind, MovePoint, Part, PutPoints, ReplaceStretch,
-    RowAt, Song, SongDraft, Step, Timed, Value, Who,
+    RowAt, Song, SongDraft, Step, Value, Who,
 };
 use stage::{
     Act, Ask, Asked, CantKeep, KeepPress, NoteTool, Refused, Stage, ToKeep, When, Which, WhichBars,
@@ -233,8 +233,7 @@ fn a_jam(song: &Song, bars: i64, more: i64, sweeps: bool) -> Result<OpenSong, St
 
 fn sweeps_in(draft: &mut SongDraft, track: Id, clip: Id) -> Result<(), String> {
     let records = draft.records();
-    let mut filters = records.of(Kind::Node);
-    let filter = filters.find(|(id, node)| {
+    let filter = records.of(Kind::Node).find(|(id, node)| {
         node.get("is") == Some(&"filter".into()) && records.track_of(*id) == Some(track)
     });
     let of = CurveOf {
@@ -242,7 +241,7 @@ fn sweeps_in(draft: &mut SongDraft, track: Id, clip: Id) -> Result<(), String> {
         setting: "cutoff".into(),
         clip: Some(clip),
     };
-    let points = (0..8).map(|n| Timed {
+    let points = (0..8).map(|n| song::Timed {
         at: Ticks::from_quarters(f64::from(n) / 2.0),
         value: (300.0 + f64::from(n) * 100.0).into(),
         line: true,
