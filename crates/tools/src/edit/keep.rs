@@ -91,8 +91,8 @@ fn so_many(bars: usize) -> String {
 }
 
 /// For one that waits. Nothing else can make it wait.
-pub const NOT_YET: &str = "The kept bars aren't heard in that place yet. They cut a clip that a waiting change is on, so they come \
-                           together with it.";
+pub const NOT_YET: &str = "The kept bars aren't heard in that place yet. A change to what's there still waits, so they come together \
+                           with it.";
 
 /// So many bars of the song from this one on, as they're asked for.
 fn these(first: usize, bars: usize) -> String {

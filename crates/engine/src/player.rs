@@ -116,8 +116,7 @@ impl Player {
                 Ask::Shut(cable, shut, at) => {
                     let waiting = self.waiting.iter_mut().map(|swap| &mut swap.ready);
                     for ready in waiting.chain([&mut self.ready]) {
-                        if let Ok(i) = ready.gates.binary_search_by_key(&cable, |(id, _)| *id) {
-                            let gate = &mut ready.gates[i].1;
+                        if let Some(gate) = ready.gate(cable) {
                             match at {
                                 Some(at) => gate.shut_by(shut, at, self.played),
                                 None => gate.shut(shut),

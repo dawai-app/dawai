@@ -142,8 +142,15 @@ impl Stage {
                 "That isn't in the song",
                 "Name a node or a track that is",
             ),
+            Act::Solo { track } if *track == Id::MAIN => (
+                false,
+                "Master can't be soloed, because every track is heard through it",
+                "Solo the tracks you want to hear",
+            ),
             Act::Silence { track }
             | Act::Back { track: Some(track) }
+            | Act::Solo { track }
+            | Act::Unsolo { track: Some(track) }
             | Act::AutomationOn { track: Some(track) } => (
                 is_there(track, Kind::Track),
                 "That track isn't in the song",
@@ -152,6 +159,7 @@ impl Stage {
             // What it loops is looked at together with everything else.
             Act::Stop
             | Act::Back { track: None }
+            | Act::Unsolo { track: None }
             | Act::AutomationOn { track: None }
             | Act::Loop(_) => return Ok(()),
         };
@@ -181,9 +189,13 @@ impl Stage {
                     let clip = on.and_then(|on| on.id());
                     tracks.extend(clip.and_then(|clip| clip_owner(self.song.records(), clip)));
                 }
-                Act::Silence { track } | Act::Back { track: Some(track) } => {
+                Act::Silence { track }
+                | Act::Back { track: Some(track) }
+                | Act::Solo { track }
+                | Act::Unsolo { track: Some(track) } => {
                     tracks.insert(*track);
                 }
+                Act::Unsolo { track: None } => tracks.extend(self.soloed.keys()),
                 Act::Back { track: None } => tracks.extend(self.on_tracks.away()),
             }
         }

@@ -884,6 +884,9 @@ impl Session {
                 | Act::EndRamp { .. }
                 | Act::StartPlayer { .. }
                 | Act::EndPlayer { .. }
+                // No session here solos anything: those are in log.rs and solo.rs.
+                | Act::Solo { .. }
+                | Act::Unsolo { .. }
                 | Act::Restart { .. } => {}
                 Act::Loop(Loops::These { from, to }) => self.chosen = Some(((from, to), true)),
                 Act::Loop(Loops::Remove) => self.chosen = None,

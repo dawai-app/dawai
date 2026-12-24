@@ -448,9 +448,9 @@ impl Stage {
         let went = went.and_then(only_notes);
         let asked = &mut self.players.asked[place];
         asked.went = Some(went.clone());
-        let (player, n) = (asked.player, asked.n);
+        let (player, n, code) = (asked.player, asked.n, asked.code.clone());
         // New code can still wait for its moment. Until then the player plays what it had.
-        let is_heard = asked.code == self.code_of(player);
+        let is_heard = code == self.code_of(player);
         let mut turned = Turned::default();
         let is_first = self.players.starting.contains_key(&player) && n == 1;
         let now = self
