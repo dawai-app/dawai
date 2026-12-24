@@ -1,13 +1,20 @@
 // What a person does to a clip's notes, as requests to dawai. dawai works out which note gives way.
 import type { NoteActs } from "../views/notes.ts";
-import type { telling } from "./act.ts";
+import type { Notice, telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 
-interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling> }
+interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice }
 
-export function noteActs({ dawai, change, tell }: With): NoteActs {
+/** How the notice about notes that went starts, by tool. */
+const DID: Readonly<Record<string, string>> = { snap: "Snapped", swing: "Swung", humanise: "Humanised", transpose: "Transposed", octave_up: "Moved", octave_down: "Moved", reverse: "Reversed" };
+
+/** “Snapped 16 notes. 2 landed on others and were removed.” */
+export const wentText = (tool: string, given: number, went: number) =>
+  `${DID[tool] ?? "Changed"} ${given} ${given === 1 ? "note" : "notes"}. ${went === 1 ? "1 landed on another and was removed." : `${went} landed on others and were removed.`}`;
+
+export function noteActs({ dawai, change, tell, notice }: With): NoteActs {
   const { song } = dawai;
   /** Asks for it, and says so if it didn't happen. */
   const does = async (clip: string, steps: Step[]) => {
@@ -34,6 +41,16 @@ export function noteActs({ dawai, change, tell }: With): NoteActs {
     removeNotes: async (clip, ids) => {
       const steps = ids.filter((id) => song.is(id as Ref, "note")).map((id): Step => ({ remove: id as Id }));
       if (steps.length) await does(clip, steps);
+    },
+    shape: async (clip, tool, set, on) => {
+      const name = song.is(clip as Ref, "clip")?.name ?? "Clip";
+      const given = song.naming(clip as Ref, "note").filter((n) => n.in === clip && (!on || ("notes" in on ? on.notes.includes(n.id) : n.at >= on.from && n.at < on.until))).map((n) => n.id);
+      const which = on && ("notes" in on ? { notes: on.notes as Ref[] } : on);
+      const o = await change([{ do: "shape", in: clip as Ref, tool: tool.id, ...(Object.keys(set).length && { with: set }), ...which }]);
+      if (o.is !== "done") return void tell(o, { name, done: "changed", doing: "changing" });
+      // Counted for the notice's words and nothing else: dawai's answer doesn't say yet how many went.
+      const went = given.filter((id) => !song.is(id as Ref, "note")).length;
+      if (went) notice("notes went", wentText(tool.id, given.length, went), o.number);
     },
   };
 }

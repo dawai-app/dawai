@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Blank, Button } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
-import { GridMenu } from "../grid.tsx";
+import { GridMenu, inWords } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
 import { useKept } from "../kept.ts";
 import { NAME, NOTHING, reached, spanOf, type Chosen } from "../notes.ts";
@@ -42,7 +42,8 @@ function CopyToClips({ track, inClip, act }: TabPart) {
 function NoteTools(p: TabPart) {
   const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
   const mine = clip && chosen.clip === p.inClip!.id ? reached(clip.notes, clip.beats).filter((n) => chosen.ids.has(n.id!)) : [];
-  return <ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />;
+  const line = (p.inClip ?? p.inSong).line;
+  return <ToolButtons {...p} step={() => inWords(p.grid, line.beat, !!p.track.rows)} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />;
 }
 
 /** As high as the track's largest clip needs, and it stays so until the track is closed: whatever clip is in sight, and

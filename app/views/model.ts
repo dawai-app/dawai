@@ -119,7 +119,11 @@ export interface Song {
   happened: Event[];
   players: Player[];
   people: Person[];
+  noteTools?: readonly NoteTool[]; // as dawai lists them
 }
+
+/** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
+export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly { id: string }[] }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */

@@ -7,6 +7,7 @@ import { Kept } from "../views/kept.ts";
 import { snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
+import { wentText } from "./notes.ts";
 import { Dawai } from "./dawai.ts";
 import type { Ask } from "./messages.ts";
 import { Pretend } from "./pretend.ts";
@@ -76,4 +77,30 @@ test("copies that would start past the loop's end are left out, and a box takes 
   const box = { from: 8.5, to: 11, low: 40, high: 40 }; // in the second time round a loop of 8
   assert.deepEqual(inBox([n("a", 0), n("b", 2.5), n("c", 6)], box, 8, 0, 16), ["a", "b"]);
   assert.deepEqual(inBox([n("a", 0)], box, 0, 0, 16), []); // the first time round is outside it
+});
+
+test("a note tool is sent with the selected notes, a stretch or neither, and the notice counts the notes that went", async () => {
+  const { pretend, act, said, asked, clip, first, second } = await start(), snap = { id: "snap", name: "Snap to grid" };
+  pretend.acts = { did: [] };
+  await act.shape(clip, snap, { grid: "1/16" }, { notes: [first] });
+  pretend.acts = { did: [] };
+  await act.shape(clip, { id: "reverse", name: "Reverse" }, {}, { from: 0, until: 2 });
+  assert.equal(said.length, 0); // none went
+  const gone = pretend.song.get(second as never)!;
+  pretend.acts = { did: [{ gone }] };
+  await act.shape(clip, snap, { grid: "1/8" });
+  assert.deepEqual(asked(), [
+    [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/16" }, notes: [first] }],
+    [{ do: "shape", in: clip, tool: "reverse", from: 0, until: 2 }],
+    [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/8" } }],
+  ]);
+  assert.deepEqual(said.map((m) => [m.text, m.actions?.map((a) => a.name)]), [["Snapped 2 notes. 1 landed on another and was removed.", ["Undo"]]]);
+  assert.equal(wentText("unheard_of", 16, 2), "Changed 16 notes. 2 landed on others and were removed.");
+});
+
+test("a note tool that's refused says why", async () => {
+  const { pretend, act, said, clip } = await start();
+  pretend.refusal = { wrong: "2 notes would be too high", fix: "Move them down first" };
+  await act.shape(clip, { id: "octave_up", name: "Octave up" }, {});
+  assert.deepEqual(said.map((m) => m.text), ["“Rolling” wasn’t changed. 2 notes would be too high. Move them down first."]);
 });
