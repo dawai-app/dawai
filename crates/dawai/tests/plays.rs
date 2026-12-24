@@ -513,7 +513,7 @@ fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
             assert!(loudest(&before) > 0.05, "it doesn't howl");
         }
         match by_agent {
-            true => assert!(cues(&mut open, stop()).unwrap().contains("is cut")),
+            true => assert!(cues(&mut open, stop()).unwrap().contains("is cut now")),
             false => link::Dawai::silence(&mut open).unwrap(),
         }
         assert!(!open.sounding().is_playing);

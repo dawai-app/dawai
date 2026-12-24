@@ -271,18 +271,14 @@ fn a_stop_once_the_song_stands_still_cuts_what_rings() {
     song.cues(stop());
     assert!(song.rings, "the first one lets it ring");
     let said = song.cues(stop());
-    let says =
-        "Nothing is playing. Whatever still rang from before is cut. The song hasn't changed.";
+    let says = "Nothing was playing. Whatever still rang is cut now.";
     assert_eq!(said, says);
     let nothing = "Nothing is playing, so there was nothing to stop.";
     assert_eq!(song.cues(stop()), nothing);
     // Together with something else, too.
     song.rings = true;
     let said = song.cues(json!({"do": [{"stop": true}, {"stop": "bass"}]}));
-    assert!(
-        said.contains(" Whatever still rang from before is cut."),
-        "{said}"
-    );
+    assert!(said.contains(" Whatever still rang is cut now."), "{said}");
     // One that waits is for the song that plays, wherever that is by then.
     let mut song = playing();
     for _ in 0..2 {

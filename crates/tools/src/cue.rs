@@ -26,7 +26,7 @@ const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, 
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have. That lasts until the music stops.";
 const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, and dawai's window isn't open, or isn't ready yet. Ask the person to press \"Hear it\" there. That lasts until the music stops.";
 /// For a stop while the song stands still, when something may ring on from before. Nobody looks whether it does.
-const CUT: &str = "Whatever still rang from before is cut.";
+const CUT: &str = "Whatever still rang is cut now.";
 const STAYS_SILENT: &str =
     "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
@@ -143,7 +143,7 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
             true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
             true => format!("It plays already, so nothing was done. {}", silent(call)),
             false if call.dawai.lets_go() => {
-                format!("Nothing is playing. {CUT} The song hasn't changed.")
+                format!("Nothing was playing. {CUT}")
             }
             false => "Nothing is playing, so there was nothing to stop.".into(),
         });
