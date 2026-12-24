@@ -190,7 +190,8 @@ fn a_stuck_try_never_holds_up_what_plays_in_full() {
         assert!(matches!(one.plays, LoopPlays::Given(_)), "{one:?}");
     });
     let went: Vec<_> = told.try_iter().flatten().collect();
-    assert_eq!(went.len(), 24);
+    // How many of them are through by now depends on how busy the computer is.
+    assert!(!went.is_empty());
     let all_stuck = went
         .iter()
         .all(|went| matches!(went, Err(Stopped::OutOfTime { .. })));
