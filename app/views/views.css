@@ -59,7 +59,8 @@
 .landing.lasts .waiting-label { max-width: none; }
 .landing.on .waiting-label { clip-path: inset(0 2px 0 0); }
 .landing.on .waiting-label:focus-visible { clip-path: none; }
-.more { position: absolute; right: 6px; bottom: 2px; }
+.road-end { position: absolute; right: 6px; bottom: 2px; height: 24px; display: flex; align-items: center; gap: 10px; }
+.road-end .paused { padding: 0 4px; background: var(--well); color: var(--dim); font-size: var(--text-small); white-space: nowrap; } /* plain: it isn't a change */
 
 .no-song { height: 100vh; display: grid; place-content: center; }
 
@@ -67,6 +68,8 @@
 .side { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
 .side > .choices { margin-right: 14px; }
 .side > .scrolls { display: grid; align-content: start; gap: 14px; padding: 2px 14px 20px 2px; }
+.line > .buttons:has(> .waits) { margin-top: 0; } /* the second line of what's waiting */
+.waits { color: var(--dim); }
 
 /* the editor's lanes, in every view */
 .lane { position: relative; flex: 1; min-height: 0; background: var(--well); border-radius: var(--size-radius); overflow: hidden; }
@@ -127,6 +130,7 @@
 .head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .song-track.open .track-name::before { transform: rotate(45deg); }
 .head .launches { display: flex; gap: 3px; }
+.head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
 /* "Clip" would cover the handle on a level this short, so it goes above it, at the end of the name's place. */
 .head { anchor-scope: --name; }
 .head .track-name { anchor-name: --name; }
