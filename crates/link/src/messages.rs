@@ -5,7 +5,7 @@ use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
-use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
+use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{Refused, Waiting};
 use time::Ticks;
 
@@ -473,7 +473,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 mod tests {
     use super::*;
     use song::saving::text::Reader;
-    use song::{By, Kind, NodeInfo, Scale, Setting, Step, Who, Written};
+    use song::{By, Kind, NodeInfo, Scale, Setting, Step, Written};
     use stage::{Ask, Place, Stage, When};
     use std::collections::BTreeSet;
     use std::sync::Arc;
