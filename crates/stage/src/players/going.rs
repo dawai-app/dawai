@@ -83,9 +83,18 @@ impl Stage {
         if let Some(runs) = self.players.runs.remove(&player)
             && runs.now.is_some_and(|now| now.is.is_given())
         {
-            turned.afresh.extend(track);
+            self.begins_afresh(track, turned);
         }
         self.players.ended.insert(player, (how, self.now()));
+    }
+
+    /// What sounds on this track is let go here, and what's held plays the rest. Whoever makes the plans has to know, and so does
+    /// the log.
+    fn begins_afresh(&mut self, track: Option<Id>, turned: &mut Turned) {
+        turned.afresh.extend(track);
+        if let Some(track) = track {
+            self.notes_afresh(track);
+        }
     }
 
     /// Nobody stopped it, so whoever started it is told.
@@ -156,8 +165,11 @@ impl Stage {
         let runs = self.players.runs.keys();
         let played: Vec<Id> = runs.filter_map(|id| self.track_of_player(*id)).collect();
         let left = had.keys().filter(|track| !played.contains(track));
-        turned.afresh.extend(left.copied());
+        let left: Vec<Id> = left.copied().collect();
         self.players.sounding = has;
+        for track in left {
+            self.begins_afresh(Some(track), turned);
+        }
     }
 
     /// If another of its loops plays now, that has just begun.
@@ -384,12 +396,12 @@ impl Stage {
         let is = match (round, gave) {
             (Some(round), Some(gave)) => {
                 let (notes, afresh) = self.goes_over(player, round, &gave, starts.since, old);
-                turned.afresh.extend(track.filter(|_| afresh));
+                self.begins_afresh(track.filter(|_| afresh), turned);
                 Is::given(gave, notes)
             }
             // The other one's notes don't play on without it.
             _ => {
-                turned.afresh.extend(track.filter(|_| old.is_some()));
+                self.begins_afresh(track.filter(|_| old.is_some()), turned);
                 Is::Written
             }
         };
@@ -484,7 +496,9 @@ impl Stage {
         match went {
             _ if is_first => {}
             Err(why @ (Stopped::Failed { .. } | Stopped::TooManyNotes(_)))
-                if is_heard && self.players.runs.contains_key(&player) =>
+                if is_heard
+                    && self.players.runs.contains_key(&player)
+                    && !self.is_to_start_again(player) =>
             {
                 let why = why.to_string();
                 self.ends_by_itself(player, Ended::Failed { n, why }, &mut turned);
@@ -503,6 +517,13 @@ impl Stage {
         self.players_go_on(&mut turned);
         self.notes(None, None, What::Itself);
         self.lands_loops(turned)
+    }
+
+    /// Whether somebody has it start once more. Then what comes can be a loop of that, and says nothing about the one that runs. If
+    /// it's wrong, that's looked at when it's decided or begins.
+    fn is_to_start_again(&self, player: Id) -> bool {
+        let mut cues = self.queue.values();
+        self.players.starting.contains_key(&player) || cues.any(|cue| cue.starts_player(player))
     }
 
     fn lands_loops(&self, turned: Turned) -> Option<Landed> {
@@ -540,7 +561,7 @@ impl Stage {
                 let since = now.began.running;
                 let (notes, afresh) = self.goes_over(player, now.round, &gave, since, None);
                 let track = self.track_of_player(player).filter(|_| afresh);
-                turned.afresh.extend(track);
+                self.begins_afresh(track, turned);
                 Is::given(gave, notes)
             }
             Err(_) => Is::Written,

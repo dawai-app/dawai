@@ -50,8 +50,8 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 573, in `FOUND`, has them.
-    let total = run(FOUND.into_iter().chain(seeds(60)));
+    // Two edits that each need the other are rare. 573, in `FOUND`, has them. A player that fails is rare too: 62 and 67 have one.
+    let total = run(FOUND.into_iter().chain(seeds(70)));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
@@ -1084,6 +1084,7 @@ impl Session {
                 assert_eq!(then.refused, 0, "in one go was refused, at {at:?}");
                 assert_eq!((then.at, then.course), (right.at, right.course));
                 assert_eq!(then.tracks, right.tracks, "at {at:?}");
+                assert_eq!(then.players, right.players, "at {at:?}");
                 assert_eq!(plain(&then.sound), plain(&right.sound), "at {at:?}");
                 then.sound.check().unwrap();
             }
@@ -1175,6 +1176,16 @@ impl Session {
             _ => Act::StartPlayer { player },
         };
         self.cues_it(vec![act], ask.at(when), Some(player));
+    }
+
+    /// The last thing that waits can be hours away, with every loop of a player in between.
+    fn stops_players(&mut self) {
+        for (player, is) in self.stage.players() {
+            if matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. }) {
+                let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
+                self.cues_it(vec![Act::EndPlayer { player }], ask, None);
+            }
+        }
     }
 
     /// Some loops come at once, some later or never in time, and some go wrong.
@@ -1862,6 +1873,10 @@ impl Session {
 
     /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
     fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
+        // It plays on to the last thing that waits. That can be hours away, with every loop of a player in between.
+        if self.players.is_some() {
+            return;
+        }
         let unheard = self.stage.unheard();
         let hidden = self.stage.waiting().into_iter().map(|w| w.number);
         let hidden = hidden.filter(|n| unheard.comes_to_nothing(*n));
@@ -2076,6 +2091,7 @@ impl Session {
             if !self.stage.is_playing() {
                 self.stage.play(); // a cue stopped it
             }
+            self.stops_players();
             self.played = last.sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());

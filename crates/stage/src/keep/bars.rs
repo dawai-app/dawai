@@ -77,7 +77,7 @@ fn pieces(stage: &Stage, moment: Ticks, reach: i64) -> Vec<Piece> {
 
 impl Bars {
     pub fn heard(stage: &Stage, moment: Ticks) -> Bars {
-        let reach = stage.log_goes_back_to().0;
+        let reach = stage.loops_go_back_to().0;
         let pieces = pieces(stage, moment, reach);
         // By where they end: where they begin, and since when the song had gone straight on.
         let mut ends: BTreeMap<i64, (i64, i64)> = BTreeMap::new();

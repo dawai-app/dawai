@@ -8,6 +8,7 @@
 //! - `rounds` works out where a clip's loops begin.
 //! - `ahead` looks for those that come soon, and makes what their players are given.
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
+use crate::log::Ran;
 use crate::{Place, Stage};
 use players::{Ask, Gave, Stopped};
 use song::{Id, Kind, Who};
@@ -191,6 +192,20 @@ pub(crate) struct Players {
     by_hand: Turned,
 }
 
+/// A loop as the log needs it.
+pub(crate) struct LoopHeard {
+    pub track: Id,
+    pub clip: Id,
+    pub player: Id,
+    pub n: u64,
+    /// On the running clock.
+    pub begins: Ticks,
+    pub long: Ticks,
+    pub over: Ticks,
+    /// Nothing while what's written plays.
+    pub notes: Option<Arc<[Note]>>,
+}
+
 /// By track.
 type Sounding = BTreeMap<Id, Loop>;
 
@@ -326,6 +341,42 @@ impl Stage {
             }
         }
         all.into_iter()
+    }
+
+    /// Every player that somebody has started, for the log. One whose first run hasn't decided yet isn't here.
+    pub(crate) fn players_ran(&self) -> BTreeMap<Id, Ran> {
+        let ended = self.players.ended.iter();
+        let ended = ended.map(|(player, (how, _))| (*player, Ran::Ended(how.clone())));
+        let runs = self.players.runs.iter().map(|(player, runs)| {
+            let ran = Ran::Yes {
+                by: runs.by.clone(),
+                cue: runs.number,
+                is_late: !runs.row.is_empty(),
+            };
+            (*player, ran)
+        });
+        ended.chain(runs).collect()
+    }
+
+    /// The loop that each running player is in, for the log.
+    pub(crate) fn loops_heard(&self) -> impl Iterator<Item = LoopHeard> {
+        self.players.runs.iter().filter_map(|(player, runs)| {
+            let now = runs.now.as_ref()?;
+            let track = self.track_of_player(*player)?;
+            Some(LoopHeard {
+                track,
+                clip: self.clip_of(*player)?,
+                player: *player,
+                n: now.n,
+                begins: Ticks(now.round.from.0 + now.round.apart),
+                long: now.round.long,
+                over: *self.players.over.get(&track)?,
+                notes: match &now.is {
+                    Is::Given { notes, .. } => Some(notes.clone()),
+                    Is::Waits { .. } | Is::Written => None,
+                },
+            })
+        })
     }
 
     fn loops_now(&self) -> Sounding {
