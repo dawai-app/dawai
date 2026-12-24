@@ -4,7 +4,7 @@
 //! one edit from that. So what's asked first and what's then done are the same.
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
-use crate::{Ask, Asked, OnTrack, Refused, Stage, When, time_map};
+use crate::{OnTrack, Stage, time_map};
 use song::{Id, Kind, NewClip, Records, Refusal, SongDraft, Step};
 use std::collections::BTreeMap;
 use time::{Line, Ticks, TimeMap};
@@ -160,11 +160,12 @@ impl Stage {
             Ok(draft.steps().to_vec())
         })
     }
+}
 
-    /// Keeps it, right now. It changes nothing that's heard.
-    pub fn keep(&mut self, keep: &Keep, ask: Ask) -> Result<Option<Asked>, Refused> {
-        let steps = self.steps_to_keep(keep)?;
-        self.edit(steps, ask.at(When::Now))
+impl Keep {
+    /// Where it writes on this track: from and until.
+    pub fn writes_on(&self, track: Id) -> &[(Ticks, Ticks)] {
+        self.over.get(&track).map_or(&[], Vec::as_slice)
     }
 }
 

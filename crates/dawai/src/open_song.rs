@@ -14,7 +14,7 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn};
+use stage::{Act, Ask, Asked, Cancelled, Keep, Landed, Press, Refused, Stage, Told, Turn, When};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -596,6 +596,12 @@ impl OpenSong {
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         Ok(asked)
+    }
+
+    /// Makes clips of what was heard, as [`Stage::would_keep`] said it would. It lands at once, and nothing sounds different.
+    pub fn keep(&mut self, keep: &Keep, ask: Ask) -> Result<Option<Asked>, Refused> {
+        let steps = self.stage.steps_to_keep(keep)?;
+        self.edit(steps, ask.at(When::Now))
     }
 
     /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's only heard if the
