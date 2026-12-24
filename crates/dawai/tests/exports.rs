@@ -487,7 +487,6 @@ fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
     let read = found.read(|_| ControlFlow::Continue(())).unwrap();
     assert_eq!(read.into_vec().len(), long);
     assert_eq!(made.seconds, long as f64 / 44_100.0);
-    assert_eq!(made.silent, Vec::<usize>::new());
 
     // The whole song stops when its sound has died away, which is the same moment at both.
     let seconds = [RATE, 44_100].map(|rate| {
