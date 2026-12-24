@@ -72,7 +72,7 @@ test("add, rename, drag, undo and delete, and no clip moves", async () => {
   await gallery.done(page);
 });
 
-test("onto another one it stays where it was, an agent's rename loses to what you type, and one off a bar line is drawn there", async () => {
+test("onto another one it takes its place, an agent's rename loses to what you type, and one off a bar line is drawn there", async () => {
   const { page, faults, row, at, y, reads, drag } = await open();
   await pretend(page, (p) => p.by("a2", { make: { id: "?section", kind: "section", at: 50, name: "Half" } })); // two beats into bar 13
   await settled(page);
@@ -82,11 +82,19 @@ test("onto another one it stays where it was, an agent's rename loses to what yo
   await page.mouse.click(at(13.75), y);
   await reads("Bar 13, Half");
 
-  await drag(13.75, 9.25); // onto the bar line where Drop starts
-  await says(page, "“Drop” already starts at bar 9, so “Half” stays where it was.");
+  // Onto the bar line where Drop starts: it takes Drop's place, which dawai does.
+  await pretend(page, (p) => {
+    const all = [...p.song.values()], half = all.find((x) => x.kind === "section" && x.at === 50)!, drop = all.find((x) => x.kind === "section" && x.at === 32)!;
+    p.acts = { did: [{ gone: drop }, { set: half.id, field: "at", was: 50, now: 32 }] };
+  });
+  await drag(13.75, 9.25);
+  await says(page, "“Half” took the place of “Drop” at bar 9.");
   await answered(page);
-  assert.equal(await changes(page), 0);
-  assert.equal(await page.locator(".notice").getByRole("button", { name: "Undo" }).count(), 0);
+  assert.deepEqual(await sections(page), ["Break 96", "Half 32", "Intro 0"]);
+  assert.deepEqual(await page.evaluate(() => (window as unknown as Its).pretend.changes.map((m) => (m.is === "edit" ? m.steps.map((x) => ("do" in x ? x.do : "")) : []))), [["move_marks"]]);
+  await page.locator(".notice").getByRole("button", { name: "Undo" }).click();
+  await answered(page);
+  assert.deepEqual(await sections(page), ["Break 96", "Drop 32", "Half 50", "Intro 0"]);
 
   await page.mouse.dblclick(at(5.5), y);
   await page.getByRole("textbox", { name: "Name of the new section" }).fill("Verse"); // on a bar of its own: a new one
@@ -107,7 +115,7 @@ test("onto another one it stays where it was, an agent's rename loses to what yo
   await settled(page);
   await page.mouse.up();
   await answered(page);
-  assert.equal(await changes(page), 1);
+  assert.equal(await changes(page), 2); // the move and the name: nothing for the drag
   await row.press("Escape");
   assert.deepEqual(faults, []);
   await gallery.done(page);

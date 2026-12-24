@@ -186,10 +186,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     moveSection: (id, at) => {
       const s = section(id), { music } = dawai.known();
       if (!s || !music) return;
-      // The window can't yet take the other one's place (#685), and dawai would keep both.
+      const what = { name: s.name, done: "moved", doing: "moving" };
+      // Onto where another one starts, it takes that one's place.
       const there = music.sections.find((x) => x.id !== id && Math.abs(x.at - at) < 0.001);
-      if (there) return say({ id: "section there", text: `“${there.name}” already starts at bar ${barAt(music, at)}, so “${s.name}” stays where it was.` });
-      void edit({ name: s.name, done: "moved", doing: "moving" }, [{ set: s.id, field: "at", now: at }]);
+      if (!there) return void edit(what, [{ set: s.id, field: "at", now: at }]);
+      const text = `“${s.name}” took the place of “${there.name}” at bar ${barAt(music, at)}.`;
+      void change([{ do: "move_marks", moves: [{ id: s.id, at }] }]).then((o) => {
+        tell(o, what);
+        if (o.is !== "done") return;
+        const { number } = o, undo = number === undefined || !takes.has("undo") ? [] : [{ name: "Undo", onPress: () => { unsay?.("section there"); void ask("undo", { number }).then((u) => tell(u, { name: s.name, done: "undone", doing: "undoing" })); } }];
+        say({ id: "section there", text, actions: undo });
+      });
     },
     removeSection: (id) => { const s = section(id); if (s) void edit({ name: s.name, done: "removed", doing: "removing" }, [{ remove: s.id }]); },
     setTempo: (id, to) => mark(changed("Tempo"), "bpm" in to ? { set: id as Ref, field: "bpm", now: to.bpm } : { set: id as Ref, field: "then", now: to.glides ? "line" : "hold" }),

@@ -386,7 +386,7 @@ export function Views() {
       },
       addSection: (at, name) => resect((all) => [...all, { id: `s${at}+${name}`, name, at }]),
       renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
-      moveSection: (id, at) => resect((all) => (all.some((x) => x.id !== id && x.at === at) ? all : all.map((x) => (x.id === id ? { ...x, at } : x)))),
+      moveSection: (id, at) => resect((all) => all.flatMap((x) => (x.id === id ? [{ ...x, at }] : x.at === at ? [] : [x]))),
       removeSection: (id) => resect((all) => all.filter((x) => x.id !== id)),
       ramp: (id, to, bars) => {
         const m = songNow.current.macros.find((x) => x.id === id)!;
