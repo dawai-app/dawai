@@ -3,16 +3,26 @@ use super::in_time::{Broken, Shape};
 use super::push::{Aimed, Push, Reach};
 use crate::MOST;
 use crate::about::{IN_TUNE, counted, few};
-use measure::{Clash, Note, Numbers};
+use measure::{Clash, Note, Numbers, Swing};
 use song::NoteNames;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
 pub const MEANS: &str = "Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.";
 
-/// The same under some bars, where a note can tell more.
-pub fn means_for_bars() -> String {
+/// More of it, once it's said how a track moves.
+const MOVES: &str = " Moves is how many dB each of those six ranges goes down and comes back while a note is held; - is too quiet to tell. Movement slower than the notes doesn't show: measure one long `note` for that, such as \"C2 16\".";
+
+/// The same under some bars. If it isn't said how a track moves, it says how to see that.
+pub fn means_for_bars(all: &[Track]) -> String {
+    let hint = match all {
+        [track] if track.moves().is_some() => return format!("{MEANS}{MOVES}"),
+        // Others go into it, so no note of its own tells how it moves.
+        [track] if track.is_fed => return MEANS.into(),
+        [_] => "measure one long `note`, such as \"C2 16\"",
+        _ => "name one track in `what`, or measure one long `note`",
+    };
     let average = "Brightness is an average";
-    let more = format!("{average}: to see how it moves within a sound, use `note`");
+    let more = format!("{average}: to see how it moves within a sound, {hint}");
     MEANS.replace(average, &more)
 }
 
@@ -29,6 +39,10 @@ pub struct Track {
     pub on_kick: Option<usize>,
     /// Where each separate piece of it begins and ends, in seconds. None unless it's the only track listened to.
     pub pieces: Vec<(f64, f64)>,
+    /// How it moves while a note is held. None unless it's the only track listened to, and holds one for long enough.
+    pub swing: Option<Swing>,
+    /// Other tracks go into it.
+    pub is_fed: bool,
     /// How the song's key spells them.
     pub spelled: NoteNames,
     pub goes_nowhere: bool,
@@ -58,7 +72,7 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        format!("{text}{after}\n\n{}", means_for_bars())
+        format!("{text}{after}\n\n{}", means_for_bars(all))
     };
     let mut shown = all.len();
     while shown > 0 && whole(shown).chars().count() >= MOST {
@@ -79,7 +93,8 @@ pub fn note(
     let together = together(master, together_numbers);
     let shape = shape.map_or(String::new(), |shape| format!("\n{shape}"));
     let tracks = tracks(std::slice::from_ref(track));
-    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}")
+    let more = track.moves().map_or("", |_| MOVES);
+    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}{more}")
 }
 
 /// One that falls by less than this stays about as loud.
@@ -399,6 +414,7 @@ impl Track {
         let Some(mut line) = measured(numbers) else {
             return format!("{}: {}", self.name, self.why_silent);
         };
+        line += &self.moves().unwrap_or_default();
         if numbers.over > 0 {
             line += &format!(", {} over 0 dB", samples(numbers.over));
         }
@@ -415,6 +431,27 @@ impl Track {
             line += ", goes nowhere, so it isn't in the mix";
         }
         format!("{}: {line}", self.name)
+    }
+
+    /// `, moves 5.9 4.9 3.3 2 - - dB (the most about every 2.5 s)`. Nothing if that isn't known.
+    fn moves(&self) -> Option<String> {
+        let swing = self
+            .swing
+            .filter(|swing| swing.by.iter().any(Option::is_some))?;
+        let short = |by: f64| match by < 10.0 {
+            true => tenths(by),
+            false => whole(by),
+        };
+        let by = swing.by.map(|by| by.map_or("-".into(), short));
+        let often = swing.often.map(|often| match often.every {
+            _ if !often.even => " (the most at uneven times)".into(),
+            every if every < 0.5 => {
+                format!(" (the most about {} times a second)", tenths(1.0 / every))
+            }
+            every => format!(" (the most about every {} s)", tenths(every)),
+        });
+        let often = often.unwrap_or_default();
+        Some(format!(", moves {} dB{often}", by.join(" ")))
     }
 }
 
@@ -465,6 +502,7 @@ fn hertz(x: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use measure::Often;
 
     const DRUMS: Numbers = Numbers {
         loudness: Some(-17.94),
@@ -502,6 +540,8 @@ mod tests {
             notes: Some((48, 36, 42)),
             on_kick: None,
             pieces: vec![],
+            swing: None,
+            is_fed: false,
             spelled: NoteNames::default(),
             goes_nowhere: false,
         }
@@ -522,6 +562,73 @@ mod tests {
         track.numbers.over = 12;
         let more = ", 12 samples over 0 dB, goes nowhere, so it isn't in the mix";
         assert_eq!(track.line(), format!("{line}{more}"));
+    }
+
+    #[test]
+    fn a_track_by_itself_says_how_it_moves() {
+        let swings = |often| Track {
+            swing: Some(Swing {
+                by: [Some(5.92), Some(12.4), Some(1.96), Some(-0.0), None, None],
+                often,
+            }),
+            ..drums(DRUMS)
+        };
+        let even = |every| Some(Often { every, even: true });
+        let uneven = Some(Often {
+            every: 1.0,
+            even: false,
+        });
+        for (often, says) in [
+            (even(2.5), " (the most about every 2.5 s)"),
+            (even(0.2), " (the most about 5 times a second)"),
+            (uneven, " (the most at uneven times)"),
+            (None, ""),
+        ] {
+            let moves = format!("-9 -12, moves 5.9 12 2 0 - - dB{says}, 48 notes C2 to F#2");
+            assert!(swings(often).line().ends_with(&moves), "{moves}");
+        }
+        // What's too quiet everywhere, or silent, isn't said to move.
+        let mut quiet = swings(None);
+        quiet.swing = Some(Swing {
+            by: [None; 6],
+            often: None,
+        });
+        assert_eq!(quiet.line(), drums(DRUMS).line());
+    }
+
+    #[test]
+    fn under_the_numbers_it_says_what_moves_is_or_how_to_see_it() {
+        let track = drums(DRUMS);
+        let hint = |tracks: &[Track]| {
+            let says = means_for_bars(tracks);
+            let (_, after) = says.split_once("Brightness is an average").unwrap();
+            after.split(". Width").next().unwrap().to_string()
+        };
+        assert_eq!(
+            hint(std::slice::from_ref(&track)),
+            ": to see how it moves within a sound, measure one long `note`, such as \"C2 16\""
+        );
+        assert_eq!(
+            hint(&[track.clone(), track.clone()]),
+            ": to see how it moves within a sound, name one track in `what`, or measure one long `note`"
+        );
+        let fed = Track {
+            is_fed: true,
+            ..track.clone()
+        };
+        assert_eq!(means_for_bars(&[fed]), MEANS);
+        let moves = Track {
+            swing: Some(Swing {
+                by: [Some(1.0); 6],
+                often: None,
+            }),
+            ..track.clone()
+        };
+        let says = means_for_bars(std::slice::from_ref(&moves));
+        assert_eq!(says, format!("{MEANS}{MOVES}"));
+        // The same under one note.
+        assert!(note("", "Master", &moves, &DRUMS, None, "").ends_with(&says));
+        assert!(note("", "Master", &track, &DRUMS, None, "").ends_with(MEANS));
     }
 
     #[test]
@@ -740,7 +847,7 @@ mod tests {
             full.contains("\nTrack number 30: ") && !full.contains("don't fit"),
             "{full}"
         );
-        assert!(said.starts_with(first) && said.ends_with(&means_for_bars()));
+        assert!(said.starts_with(first) && said.ends_with(&means_for_bars(&some)));
         assert!(said.contains("\nTrack number 30: ") && !said.contains("don't fit"));
 
         let many: Vec<Track> = (1..=120).map(track).collect();
@@ -752,7 +859,7 @@ mod tests {
             "",
             &missing(&["break".into()]),
         );
-        assert!(said.chars().count() < MOST && said.ends_with(&means_for_bars()));
+        assert!(said.chars().count() < MOST && said.ends_with(&means_for_bars(&many)));
         let shown = said.matches("\nTrack number ").count();
         assert!(shown >= 30);
         let next = format!(

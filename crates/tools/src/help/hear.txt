@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part grid row launch jam
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
@@ -15,6 +15,10 @@ hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
 One note needs no clip. Give its pitch, its length in beats and its velocity. It's measured until it has rung out:
 
 hear {"me": "your name", "what": ["bass"], "note": "C2 2 v100"}
+
+One track by itself also gets `moves`: how far each of the six ranges of `balance` goes down and comes back while a note is held, such as with an LFO, or two tones that beat against each other. Measure it before and after a change: smaller numbers mean that it moves less. Movement slower than the notes doesn't show, and short notes give no `moves`. One long note does:
+
+hear {"me": "your name", "what": ["bass"], "note": "C2 16"}
 
 Over several bars you get one number for all of them. To see how something moves along the song, such as a filter that opens, measure its first and its last bar:
 
