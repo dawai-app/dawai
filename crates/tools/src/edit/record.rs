@@ -387,7 +387,7 @@ fn has_effects(records: &Records) -> bool {
 
 /// `It's muted`: why nothing is heard from a track.
 fn why(track: &Track, pitches: &[i64]) -> String {
-    let says = track.why.says(pitches);
+    let says = track.why.reason(pitches);
     let rest = says.strip_prefix("silent").unwrap_or(&says);
     let rest = rest.strip_prefix(", and ").or(rest.strip_prefix(". "));
     capital(rest.unwrap_or(&says))

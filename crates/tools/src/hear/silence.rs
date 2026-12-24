@@ -31,6 +31,11 @@ impl Why {
         }
     }
 
+    /// The reason alone, without what only helps whoever asked `hear`.
+    pub fn reason(&self, pitches: &[i64]) -> String {
+        self.says(pitches).replace(&format!(". {MAY_RING}"), "")
+    }
+
     pub fn says(&self, pitches: &[i64]) -> String {
         let [without, with] = &self.each;
         if pitches.is_empty() {

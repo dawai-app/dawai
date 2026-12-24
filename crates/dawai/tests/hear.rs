@@ -124,7 +124,8 @@ fn silence_says_why() {
     );
     assert_eq!(
         line(&said, "Bass"),
-        "Bass: silent. It has no clip in these bars"
+        "Bass: silent. It has no clip in these bars. If something from before should still ring there, start at the bar \
+         where it began: hear only starts a few seconds early"
     );
     let records = desk.song.stage().song().records();
     let tracks = records.of(Kind::Track).map(|(id, _)| id);

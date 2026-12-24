@@ -788,19 +788,14 @@ fn every_step_there_is_has_a_page() {
 /// An agent wrote `shape` on a tone, whose wave is what has one.
 #[test]
 fn a_setting_that_isnt_there_says_which_was_meant() {
-    let add = |set: Json| json!([{"add": "node", "is": "tone", "name": "High", "to": "bass", "set": set}]);
-    let mut desk = desk();
-    let mut said = |set| {
-        desk.call(crate::edit, json!({"steps": add(set)}))
-            .unwrap_err()
-    };
-    let shape = said(json!({"shape": "Sine"}));
-    assert!(
-        shape.contains("has no \"shape\". Perhaps you mean wave. It has "),
-        "{shape}"
-    );
-    let odd = said(json!({"zzz": 1}));
-    assert!(odd.contains("has no \"zzz\". It has "), "{odd}");
+    assert_eq!(stage::meant("tone", "shape"), ["wave"]);
+    assert!(stage::meant("tone", "zzz").is_empty());
+    let step = json!({"add": "node", "is": "filter", "name": "Edge", "to": "bass", "set": {"cutof": "1 kHz"}});
+    let said = desk()
+        .call(crate::edit, json!({"steps": [step]}))
+        .unwrap_err();
+    let meant = "has no \"cutof\". Perhaps you mean cutoff or resonance. It has ";
+    assert!(said.contains(meant), "{said}");
 }
 
 #[test]
