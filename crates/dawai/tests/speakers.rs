@@ -168,7 +168,7 @@ fn an_agents_play_is_never_heard_by_itself() {
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
-    let (mut wants, mut lasts, mut by) = (false, false, None);
+    let (mut wants, mut lasts, mut whose) = (false, false, None);
     for walk in 0..5 * 5 * 5 {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
@@ -180,7 +180,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                 0 => {
                     link::Dawai::play(&mut open, by()).unwrap();
                     lasts = !was_playing || wants && lasts;
-                    (wants, by) = (true, Some("p1"));
+                    (wants, whose) = (true, Some("p1"));
                 }
                 1 => {
                     link::Dawai::pause(&mut open, by()).unwrap();
@@ -189,7 +189,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                 2 => {
                     cue(Act::Play { from: None });
                     if !was_playing {
-                        by = Some("agent");
+                        whose = Some("agent");
                     }
                 }
                 3 => {
@@ -215,7 +215,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                 "{walk}: {what}"
             );
             let says = now.by.as_ref().map(Who::id);
-            assert_eq!(says, by.filter(|_| is_playing), "{walk}: {what}");
+            assert_eq!(says, whose.filter(|_| is_playing), "{walk}: {what}");
         }
         ask(&device, 128);
     }
