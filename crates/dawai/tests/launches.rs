@@ -582,14 +582,21 @@ fn a_persons_launch_starts_the_music_on_the_bar_line() {
     assert!(open.sounding().is_playing && open.has_everything_landed());
     assert_eq!(open.sounding().at, line);
     assert!(open.sounding().clips.contains(&clips[0]));
-    // One press of Play by them, and the jump to the line isn't a press of its own.
+    // It was told on the line, which is where it's kept from.
+    let bass = track(&song, "Bass");
+    let plays = open.stage().tracks();
+    let told = plays.iter().find(|one| one.track == bass).unwrap();
+    assert_eq!(told.told_at, Some(line));
+    // They went to the line and pressed Play.
     let noted = open.stage().log_since(0).filter_map(|entry| entry.noted);
     let presses = noted.filter_map(|noted| match noted.what {
         stage::What::Press(press) => Some((press, noted.by.clone().unwrap().who)),
         _ => None,
     });
     let presses: Vec<_> = presses.collect();
-    assert_eq!(presses, [(stage::Press::Play, Who::new("p1"))]);
+    let p1 = || Who::new("p1");
+    let both = [(stage::Press::Jump, p1()), (stage::Press::Play, p1())];
+    assert_eq!(presses, both);
 
     let mut twin = self::open(&written(&song, 0, line, Ticks(0)));
     twin.jump(line).unwrap();
