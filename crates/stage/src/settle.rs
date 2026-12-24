@@ -110,6 +110,9 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
+        let each = done.iter();
+        let each = each.map(|done| (done.numbers().collect(), done.facts.as_slice()));
+        self.note_what_landed(each.collect(), &cues);
         let performed = !did.afresh.is_empty() || !did.settings.is_empty();
         // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
         let moved = did.turned || did.goes_round || performed;

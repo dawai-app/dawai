@@ -1,6 +1,7 @@
 //! What a person or an agent can ask for: an edit, an undo, a cue, or taking back one that's waiting.
 use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
+use crate::log::What;
 use crate::stage::{Cue, Item};
 use crate::taken::{can_ramp, set_by};
 use crate::{Act, Ask, Asked, Cancelled, Landed, OnTrack, Refused, Stage, Told, When};
@@ -19,12 +20,16 @@ impl Stage {
         let clips = clips_in(self.song.records(), &steps);
         let moment = self.moment_of_edit(ask.moment(), &clips)?;
         let set = if ask.person { set_by(&steps) } else { vec![] };
+        self.step_begins();
         let number = match &ask.group {
             Some(group) => self.song.edit_group(group, steps, ask.by.clone())?,
             None => self.song.edit(steps, ask.by.clone())?,
         };
         let asked = number.map(|number| self.add_edit(number, &ask, clips, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
+        if number.is_some() {
+            self.notes(number, None, What::Edit);
+        }
         Ok(asked)
     }
 
@@ -32,8 +37,11 @@ impl Stage {
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let clips = self.clips_of_change(number);
         let moment = self.moment_of_edit(ask.moment(), &clips)?;
+        self.step_begins();
         let undo = self.song.undo(number, ask.by.clone())?;
-        Ok(self.add_edit(undo, &ask, clips, moment))
+        let asked = self.add_edit(undo, &ask, clips, moment);
+        self.notes(Some(undo), None, What::Edit);
+        Ok(asked)
     }
 
     /// Puts a cue in the queue: something to do that isn't an edit. At its moment all of it is done, after the edits that land
@@ -61,6 +69,7 @@ impl Stage {
             true => Some(self.now().running),
             false => self.work_out(asked, &clips)?,
         };
+        self.step_begins();
         self.takes_the_place(&acts, (&ask.by.who, ask.person), moment)?;
         let spares = self.hands_of_others(&ask.by.who);
         let come = self.is_playing() && moment.is_some_and(|at| at <= self.now().running);
@@ -70,17 +79,20 @@ impl Stage {
             next_time: self.has_gone_by(asked),
             cue: Some(Cue {
                 title: title.into(),
-                acts,
+                acts: acts.clone(),
                 spares,
             }),
             tracks,
             clips,
             moment,
             due: asked == When::Now || come || at_once,
-            ..Item::new(ask.by.who)
+            ..Item::new(ask.by.who.clone())
         };
         let number = self.song.new_number();
-        Ok(self.put_in_queue(number, item))
+        let asked = self.put_in_queue(number, item);
+        let title = title.into();
+        self.notes(Some(number), Some(ask.by), What::Cue { title, acts });
+        Ok(asked)
     }
 
     /// Whether it's about something that's in the song.
@@ -179,6 +191,7 @@ impl Stage {
                 self.tell(&item.who, number, Told::PersonFirst);
             }
         }
+        self.was_moved();
     }
 
     /// Takes back one thing that's still waiting, and nothing else, even if it's in a group. Nothing that can be heard
@@ -193,6 +206,8 @@ impl Stage {
         };
         let who = by.who.clone();
         let (mut undo, mut landed) = (None, None);
+        self.step_begins();
+        let asked_by = by.clone();
         if item.cue.is_some() {
             self.queue.remove(&number);
             landed = self.stays_outside();
@@ -233,6 +248,10 @@ impl Stage {
                 ..settled
             }),
             (landed, settled) => landed.or(settled),
+        };
+        match undo {
+            Some(_) => self.notes(undo, None, What::Edit),
+            None => self.notes(None, Some(asked_by), What::TookBack),
         };
         Ok(Cancelled { undo, landed })
     }
