@@ -1,5 +1,5 @@
 Draw how a setting changes along the song
-also: automate automation over time fade in out rise ramp slowly gradually build
+also: automate automation over time fade in out rise ramp slowly gradually build pitch bend slide glide
 
 A track's level and pan can have one too, and so can a macro:
 
@@ -12,6 +12,12 @@ For a jump, put `hold` on the point before it:
 Each `curve` replaces all the points that were there. While a setting has a curve, that decides what's heard, and not what you `set`. With `in`, it's drawn in a clip, in the clip's own bars:
 
 {"curve": "bass/filter.cutoff", "in": "bass/Answer", "are": "1|1 300 Hz\n2|1 900 Hz"}
+
+A curve on a sound's `tune` moves the pitch inside a note, for a slide, a bend or a fall. 0 st is the note as it's written. Here the G in the clip's second bar slides up to the Bb that comes next:
+
+{"curve": "bass/saw.tune", "in": "bass/Answer", "are": "2|1 0 st\n2|2 0 st\n2|3 3 st hold\n2|3.5 0 st"}
+
+Each sound in a Notes box has its own `tune`, so draw it for each of them. For a slide from every note to the next, set the box's `glide` instead: {"set": {"bass/voice.glide": "80 ms"}}
 
 For a change that's only for now, while someone listens, see `ramp`. An empty `are` takes a curve away:
 
