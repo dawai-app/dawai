@@ -233,9 +233,9 @@ fn a_node_that_failed_begins_anew_when_a_plan_names_it() {
         let mut w = Write::default();
         let points = [(-1_000_000, 0.0), (200, NOT_A_NUMBER), (300, 0.0)];
         let tone = w.node("test_breaks_sound", &[("how", curve(&points, Then::Hold))]);
-        let last = w.node("test_level", &[("x", Set::Still(level))]);
+        let last = w.node("level", &[("level", Set::Still(level))]);
         w.chain(&[tone, last]);
-        (w.plan(tempo(120.0), tone), tone)
+        (w.plan(tempo(120.0), last), tone)
     };
     let (first, tone) = build(0.0);
     let (mut player, mut remote) = Player::new(Ready::new(first, RATE).unwrap(), START).unwrap();
@@ -267,7 +267,8 @@ fn a_node_that_failed_begins_anew_when_a_plan_names_it() {
     let begins = sound.iter().position(|x| *x != 0.0).expect("it's back");
     assert!((1_500..=2_100).contains(&begins), "{begins}");
     let peak = |sound: &[f32]| sound.iter().fold(0.0, |most: f32, x| most.max(x.abs()));
-    assert!((0.99..=1.001).contains(&peak(&sound)), "{}", peak(&sound));
+    // That's 2 dB down.
+    assert!((0.79..=0.8).contains(&peak(&sound)), "{}", peak(&sound));
     // At 50 Hz it never goes further than this in a sample, unless something clicks or begins again.
     let step = sound.windows(2).position(|w| (w[1] - w[0]).abs() > 0.02);
     assert_eq!(step.map(|i| (i, &sound[i - 3..i + 5])), None);
