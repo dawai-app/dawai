@@ -144,6 +144,9 @@ pub struct OpenSong {
     cant_play: Option<u32>,
     /// The same for the windows, without those whose name nobody knows.
     people: Vec<Someone>,
+    /// The agents that were there when this was opened in place of another song. The windows go on listing them, but the
+    /// song doesn't know them until they do something in it.
+    visitors: Vec<Someone>,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
     /// How the last save went, once it's closed.
@@ -308,6 +311,7 @@ impl OpenSong {
             started_by: None,
             cant_play: None,
             people: vec![],
+            visitors: vec![],
             agents: Err("dawai is still starting. Try again in a moment.".into()),
             saver: None,
             closed: None,
@@ -402,7 +406,14 @@ impl OpenSong {
             },
             is_person: one.who.is_person(),
         });
-        self.people = people.collect();
+        let mut people: Vec<Someone> = people.collect();
+        for one in &self.visitors {
+            // A window tells them apart by their names.
+            if people.iter().all(|p| p.id != one.id && p.name != one.name) {
+                people.push(one.clone());
+            }
+        }
+        self.people = people;
     }
 
     /// For looking at the song, the copy that's sounding and what's waiting.
