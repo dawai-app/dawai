@@ -23,6 +23,7 @@ const NONE: ReadonlySet<Ref> = new Set();
 export class Shown {
   readonly #held: Held;
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
+  readonly #moving?: (node: Ref, setting: string) => number | undefined;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
   readonly #placed = new Map<Ref, Placed>();
@@ -30,8 +31,10 @@ export class Shown {
   #song: Music | undefined;
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
 
-  constructor(held: Held, nodes: readonly NodeInfo[]) {
+  /** `moving`: where something has a setting now, if that's elsewhere than the song says. */
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined) {
     this.#held = held;
+    this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
     held.changes(); // it all has to be made anyway
   }
@@ -107,7 +110,7 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), muted: mute?.set?.mute === true,
       trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
     };
   }
@@ -236,7 +239,7 @@ export class Shown {
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
     const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && this.#nodes.get(by.is)?.gives === "control"; }).map((w) => w.into));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }) }));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...this.#at(n.id, s), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }) }));
   }
 
   #reads(s: SettingInfo, set: Settings = {}) {
@@ -245,6 +248,12 @@ export class Shown {
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
     return { value: place(s, x), text: written(s, x) };
+  }
+
+  /** Asked for when a hand takes it, and never drawn: it's elsewhere on every frame. */
+  #at(node: Ref, s: SettingInfo) {
+    const moving = this.#moving;
+    return moving && { at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); } };
   }
 
   /** What a setting that holds one says. */

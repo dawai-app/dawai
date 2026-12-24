@@ -134,11 +134,17 @@ fn others_are_asked_first_and_told_after() {
     window.until(ask);
     let said = fern.refused("project", new(true));
     assert!(said.contains("is listening"), "{said}");
-    let ask = window.asks(json!({"is": "pause"}));
-    window.until(ask);
     assert!(!place.at("songs/Rain.dawai").exists());
+    // Once it's stopped the next play is heard, but not in another song: nobody has pressed Play there.
+    fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
+    let said = fern.does("look", json!({}));
+    assert!(said.contains("and the person would hear it"), "{said}");
 
-    fern.does("project", new(true));
+    let said = fern.does("project", new(true));
+    assert!(said.contains("silent until the person"), "{said}");
+    let said = fern.does("cue", json!({"do": [{"play": true}]}));
+    assert!(said.contains("with the sound off"), "{said}");
+    fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
     while window.hear().is_some() {}
     let said = moss.refused("edit", adds("Lost"));
     let told = format!("{} has opened another song, \"Rain\"", fern.name);

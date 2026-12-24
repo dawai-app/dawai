@@ -7,3 +7,6 @@ note-tools = { path = "../note-tools" }
 song = { path = "../song" }
 time = { path = "../time" }
 translator = { path = "../translator" }
+
+[dev-dependencies]
+nodes = { path = "../nodes" }

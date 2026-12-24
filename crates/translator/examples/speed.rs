@@ -3,7 +3,7 @@
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use std::time::Instant;
 use time::Ticks;
-use translator::{Playing, Recordings, Translator};
+use translator::{Performed, Recordings, Translator};
 
 use nodes as _;
 
@@ -89,10 +89,10 @@ fn main() -> Result<(), String> {
         song.records().len()
     );
 
-    let (playing, recordings) = (Playing::new(), Recordings::default());
+    let (performed, recordings) = (Performed::default(), Recordings::default());
     let time = |what: &str, song: &Song, translator: &mut Translator| {
         let start = Instant::now();
-        let plan = translator.plan(song.records(), &playing, &recordings);
+        let plan = translator.plan(song.records(), &performed, &recordings);
         println!("{what}: {:.2} ms", start.elapsed().as_secs_f64() * 1e3);
         plan.map(drop)
     };

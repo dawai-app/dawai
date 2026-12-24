@@ -18,7 +18,7 @@ use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::names::{Known, Numbered, Of, Thing};
-use crate::performed::covered;
+use crate::performed::{covered, moved};
 use crate::slow::{self, Turn};
 use crate::{BroughtIn, Call, Refusal, heard};
 use act::Act;
@@ -255,6 +255,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
         Refused::Song(no) => why_not(call, &whole, steps.len(), &no),
+        no @ Refused::PersonsLoop { .. } => only_a_loop(&no),
     })?;
     unseen::has_cut(call, &whole.cut);
     let first = match &asked {
@@ -270,10 +271,20 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             .collect();
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
-        lines.extend(asked.iter().flat_map(|asked| covered(stage, asked.number)));
+        if let Some(asked) = &asked {
+            lines.extend(covered(stage, asked.number));
+            lines.extend(moved(stage, asked.number, call.by, &|who| {
+                call.name_of(who)
+            }));
+        }
         lines
     });
     Ok(Turn::Done(plain_spaces(&short(first, &lines))))
+}
+
+/// Only a cue about looping gets this, so an edit or an undo never does.
+pub(crate) fn only_a_loop(no: &Refused) -> Refusal {
+    Refusal::new(&no.to_string(), "Try again once it has landed")
 }
 
 /// The bar this asks for, if the song has gone past it.
@@ -540,6 +551,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
+        would_be_heard: call.would_be_heard(),
         at: playback.at,
         while_playing: heard::WHILE_PLAYING,
         here: call.here,
