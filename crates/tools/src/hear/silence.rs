@@ -195,17 +195,17 @@ mod tests {
     #[test]
     fn something_sent_to_it_earlier_may_still_ring() {
         let mut small = small();
-        let tracks = small.made.song().records().of(Kind::Track);
-        let mut tracks = tracks.map(|(id, _)| id);
-        let reverb = tracks.find(|id| small.made.song().records().name(*id) == Some("Reverb"));
-        let reverb = reverb.unwrap();
+        let track = |small: &Small, name| {
+            let records = small.made.song().records();
+            let mut all = records.of(Kind::Track).map(|(id, _)| id);
+            all.find(|id| records.name(*id) == Some(name)).unwrap()
+        };
+        let reverb = track(&small, "Reverb");
         let unclear = "silent, and it isn't clear why. look {\"at\": [\"Reverb\"]} shows all of it";
         // Nothing sent to it has a clip yet.
         assert_eq!(reason(&small, reverb, (9, 12), 0), unclear);
-        let pads = small.made.song().records().of(Kind::Track);
-        let mut pads = pads.map(|(id, _)| id);
-        let pads = pads.find(|id| small.made.song().records().name(*id) == Some("Pads"));
-        small.made.clip(pads.unwrap(), "Held", 0.0, 4.0, 4.0);
+        let pads = track(&small, "Pads");
+        small.made.clip(pads, "Held", 0.0, 4.0, 4.0);
         let rings = format!("{unclear}. {MAY_RING}");
         assert_eq!(reason(&small, reverb, (9, 12), 0), rings);
         assert_eq!(reason(&small, reverb, (1, 1), 0), unclear);
