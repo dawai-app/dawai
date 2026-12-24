@@ -31,12 +31,10 @@ pub(crate) fn under_way(stage: &Stage, me: &Who) -> Ramps {
 }
 
 /// What became of the first of these to end: `your ramp on Bass/Filter.cutoff arrived`. Nothing while all of them go on. And
-/// those that are under way now. One that the agent put in the place of another goes on for this.
+/// those that are under way now. One that the agent put in the place of another, before that arrived, goes on for this.
 pub(crate) fn ended(call: &Call, before: &Ramps) -> (Option<String>, Ramps) {
     let stage = call.dawai.stage();
     let now = under_way(stage, call.by);
-    let goes_on = |ramp: &Ramp| now.iter().any(|one| (one.1, &one.2) == (ramp.1, &ramp.2));
-    let over = before.iter().filter(|ramp| !goes_on(ramp));
     let settings = stage.settings();
     // One that was ended on its way has no length any more, and one that never began or was taken isn't there.
     let arrived = |(cue, node, setting): &Ramp| {
@@ -48,6 +46,10 @@ pub(crate) fn ended(call: &Call, before: &Ramps) -> (Option<String>, Ramps) {
             has_length && (line.node, &line.setting) == (*node, setting)
         })
     };
+    // Another on the same setting can have taken its place, or still be waiting for when this one has arrived.
+    let has_another = |ramp: &Ramp| now.iter().any(|one| (one.1, &one.2) == (ramp.1, &ramp.2));
+    let over = before.difference(&now);
+    let over = over.filter(|ramp| arrived(ramp) || !has_another(ramp));
     let (there, on_the_way): (Vec<&Ramp>, Vec<&Ramp>) = over.partition(|ramp| arrived(ramp));
     let (which, how) = match on_the_way.is_empty() {
         true => (there, "arrived"),
@@ -60,7 +62,9 @@ pub(crate) fn ended(call: &Call, before: &Ramps) -> (Option<String>, Ramps) {
         // It's gone from the song, and its place with it.
         None => shown_name(records, *node),
     };
-    let which: Vec<String> = which.iter().map(name).collect();
+    // Two of them can have been for the same setting.
+    let which: BTreeSet<String> = which.iter().map(name).collect();
+    let which = Vec::from_iter(which);
     let said = match &which[..] {
         [] => None,
         [one] => Some(format!("your ramp on {one} {how}")),

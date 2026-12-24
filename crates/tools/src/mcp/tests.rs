@@ -744,9 +744,10 @@ fn a_wait_ends_when_a_ramp_of_its_own_does() {
                     "cutoff" => (filter, "cutoff", 2_000.0),
                     _ => (energy, "value", 90.0),
                 };
-                let who = match *whose {
-                    "Juniper" => juniper.clone(),
-                    other => crate::test_song::who(other),
+                let (who, when) = match *whose {
+                    "Juniper" => (juniper.clone(), When::Bar),
+                    "Juniper at bar 33" => (juniper.clone(), When::AtBar(33)),
+                    other => (crate::test_song::who(other), When::Bar),
                 };
                 let ramp = Act::Ramp {
                     node,
@@ -754,7 +755,7 @@ fn a_wait_ends_when_a_ramp_of_its_own_does() {
                     to,
                     over: Long::Bars(*bars),
                 };
-                let ask = Ask::agent(By::new(&who, 0, 1)).at(When::Bar);
+                let ask = Ask::agent(By::new(&who, 0, 1)).at(when);
                 stand.stage.cue("ramp", vec![ramp], ask).unwrap();
             }
         }
@@ -782,8 +783,24 @@ fn a_wait_ends_when_a_ramp_of_its_own_does() {
     let two = [("Juniper", "cutoff", 4), ("Juniper", "value", 4)];
     let text = waits(&two, 50.0, |stage, _| drop(stage.play_to(11 * SECOND)));
     assert!(
-        text.contains("until your ramps on Bass/Filter.cutoff and Energy arrived.")
-            || text.contains("until your ramps on Energy and Bass/Filter.cutoff arrived."),
+        text.contains("until your ramps on Bass/Filter.cutoff and Energy arrived."),
+        "{text}"
+    );
+    // The next one on the same setting is still waiting when the first arrives.
+    let next = [("Juniper", "cutoff", 4), ("Juniper at bar 33", "cutoff", 4)];
+    let text = waits(&next, 50.0, |stage, _| drop(stage.play_to(11 * SECOND)));
+    assert!(
+        text.contains("your ramp on Bass/Filter.cutoff arrived."),
+        "{text}"
+    );
+    // A person takes the setting from both, and it's named once.
+    let text = waits(&next, 50.0, |stage, [filter, _]| {
+        stage.play_to(6 * SECOND);
+        let robin = crate::test_song::who("Robin");
+        stage.turns(filter, "cutoff", 700.0.into(), &robin);
+    });
+    assert!(
+        text.contains("your ramp on Bass/Filter.cutoff ended on the way."),
         "{text}"
     );
     // A person takes one of them, and only that one is over.
