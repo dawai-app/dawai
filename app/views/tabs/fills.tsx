@@ -107,7 +107,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   function remove(f: Fill | undefined) {
     if (!f) return;
     pick(undefined);
-    void land(put(shown(), f).filter((x) => x !== f), () => latest.current.act.removeFill(latest.current.track.id, f));
+    const { id } = latest.current.track; // now: what's asked may wait, and by then another track can be shown
+    void land(put(shown(), f).filter((x) => x !== f), () => latest.current.act.removeFill(id, f));
   }
   /** Removes the fill, if the first of the two presses was on it already. */
   function twice(_: MouseEvent) {
@@ -135,7 +136,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
     pick(now.from);
     if (place()) stand({ at: now.from, rate: now.rate });
     reveal(now.from);
-    void land(put(shown(), now, was), () => latest.current.act.changeFill(latest.current.track.id, was, now));
+    const { id } = latest.current.track;
+    void land(put(shown(), now, was), () => latest.current.act.changeFill(id, was, now));
   }
   function arrow(mod: string, way: string) {
     const along = way === "←" ? -1 : way === "→" ? 1 : 0, up = way === "↑" ? -1 : way === "↓" ? 1 : 0; // the rows go down
@@ -161,7 +163,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
     if (chosen()) return;
     const now: Fill = { from: here.at, beats: atLeast(step(here.at), here.rate), rate: here.rate };
     pick(now.from);
-    void land(put(shown(), now), () => latest.current.act.putFill(latest.current.track.id, now));
+    const { id } = latest.current.track;
+    void land(put(shown(), now), () => latest.current.act.putFill(id, now));
   }
   function keys(e: KeyboardEvent) {
     const name = keyName(e), f = chosen(), arrows = /^([⌥⇧⌘]*)([←→↑↓])$/.exec(name);
@@ -174,7 +177,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
     else if (name === "⌘E" && f) { // where the pointer is, if that's inside it, and otherwise in the middle
       const x = pointer.current, inside = x !== undefined && x > f.from && x < f.from + f.beats;
       const cut = inside ? x : snapTo(latest.current.song, f.from + f.beats / 2, 0);
-      if (free && !e.repeat) void land(undefined, () => latest.current.act.cutFill(latest.current.track.id, cut));
+      const { id } = latest.current.track;
+      if (free && !e.repeat) void land(undefined, () => latest.current.act.cutFill(id, cut));
     } else return;
     e.preventDefault();
     e.stopPropagation();
