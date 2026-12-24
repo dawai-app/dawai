@@ -58,13 +58,13 @@ They were also asked what was unclear and what they missed. That question invite
 
 ## Is half a second ahead enough?
 
-**Yes, beside other builds.** Ten players for a minute, five on short clips and five on the whole song, often all from the same bar line. In Docker on the owner's Mac, with two builders at work beside it: a load of 22 to 27 on 10 processors. One run of each.
+**Yes, also beside other builds.** Ten players for a minute, five on short clips and five on the whole song, often all from the same bar line. In Docker on the owner's Mac. The first two runs had two builders at work beside them, with a load of 22 to 27 on 10 processors. One run of each.
 
 | | Loops | Late | Middle | 99 of 100 within | At most |
 |---|---|---|---|---|---|
 | Ten players | 158 | 0 | 4.4 ms | 17.2 ms | 24.1 ms |
 | And one that gets stuck every four bars | 158 | 0 | 7.3 ms | 224.7 ms | 225.7 ms |
-| Ten players, with nothing heavy beside them | CALM |
+| Ten players, with nothing heavy beside them | 158 | 0 | 3.4 ms | 14.4 ms | 15.4 ms |
 
 The time is from asking for a loop to having its notes. A stuck player holds up all that wait behind it, once: the 7 stuck ones were all stopped. #139 once saw that take 417 ms, so with a stuck one half a second is enough, but not by much.
 
@@ -82,4 +82,4 @@ One run of each.
 
 ## The program
 
-It isn't in main: `crates/dawai/examples/four_players.rs` on the branch `aaw/architect-6-players`, at COMMIT. dawai can't play players yet, so a loop's notes come in as an edit.
+It isn't in main: `crates/dawai/examples/four_players.rs` on the branch `aaw/architect-6-players`, at a94a701c. dawai can't play players yet, so a loop's notes come in as an edit.
