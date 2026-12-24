@@ -1023,7 +1023,11 @@ mod tests {
         other["version"] = VERSION.into();
         assert_eq!(json(no(true)), other);
         assert_eq!(
-            json(fault("a", "b")),
+            json(fault(&Fault {
+                wrong: "a",
+                fix: "b",
+                quiet: false,
+            })),
             json!({"is": "fault", "wrong": "A", "fix": "B"})
         );
     }
