@@ -268,6 +268,56 @@ test("when it's heard later isn't said any more once dawai has stopped, is lost 
   }
 });
 
+/** A ramp or a curve has moved it, and the knob still shows what's stored. One pixel or one key mustn't be a jump. */
+test("a hand that takes a moving knob or level begins where it is, and Escape goes back there", async () => {
+  const { page } = await open(), last = () => page.evaluate(() => { const m = (window as unknown as Its).pretend.heard.findLast((m) => m.is === "turn" || m.is === "let_go"); return m && "now" in m ? (m.now as number) : undefined; });
+  const moves = (now: number, level: number) => page.evaluate(([now, level]) => {
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()] as { id: string; is?: string; in?: string; name?: string; kind: string }[], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id;
+    p.place(0, 0, undefined, {}, { [all.find((x) => x.is === "macro" && x.name === "Energy")!.id]: { value: now! }, [all.find((x) => x.in === bass && x.is === "level")!.id]: { level: level! } });
+  }, [now, level]);
+  const drag = async (on: Locator, right: number, up: number) => { const b = (await on.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + right, y - up); await answered(page); };
+  const level = page.getByRole("slider", { name: "Bass level" }).first(), near = (is: number | undefined, to: number, by: number) => assert.ok(is !== undefined && Math.abs(is - to) <= by, `${is}, not ${to}`);
+  await moves(60, -50);
+  await page.mouse.move(0, 0);
+  // It goes on while the button is down and the hand still, and where it is then counts.
+  const b = (await knob(page).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await moves(70, -50);
+  await page.mouse.move(x, y - 1);
+  await answered(page);
+  near(await last(), 70, 1);
+  await page.mouse.move(x, y - 40);
+  await answered(page);
+  near(await last(), 95, 1); // 160 pixels from end to end
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await answered(page);
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), "35 %", "the song has what it had");
+  await moves(70, -50);
+  await knob(page).press("ArrowUp");
+  await answered(page);
+  near(await last(), 71, 0.1);
+  // Escape before any movement: nothing was turned, so nothing is asked for.
+  const turns = () => pretend(page, (p) => p.heard.filter((m) => m.is === "turn" || m.is === "let_go").length), before = await turns();
+  await moves(70, -50);
+  const l = (await level.boundingBox())!;
+  await page.mouse.move(l.x + l.width / 2, l.y + l.height / 2);
+  await page.mouse.down();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await answered(page);
+  assert.equal(await turns(), before);
+  await drag(level, 1, 0);
+  near(await last(), -50, 2);
+  await page.mouse.up();
+  await answered(page);
+  await moves(71, -50);
+  await level.press("ArrowRight");
+  await answered(page);
+  near(await last(), -49.3, 0.2);
+});
+
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {
   const { page } = await open("later"), button = page.getByRole("button", { name: "Not heard yet" });
   await says(page, "You’ll hear Moss’s change after you pause and press Play again.");

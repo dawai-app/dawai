@@ -102,7 +102,7 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
     <>
       {song.macros.map((m) => (
         <div key={m.id} ref={(e) => knobs(m.id, e)}>
-          <Knob name={m.name} size="large" value={m.value} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
+          <Knob name={m.name} size="large" value={m.value} at={m.at} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
             onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
             menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
