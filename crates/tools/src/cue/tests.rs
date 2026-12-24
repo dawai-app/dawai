@@ -747,3 +747,51 @@ fn an_agent_is_told_that_a_person_went_first_on_a_track() {
         assert!(said.ends_with(&ends), "{said}");
     }
 }
+
+/// A track never fails itself, only what's on it.
+#[test]
+fn a_restart_with_nothing_left_to_do_says_what_was_running() {
+    let song = small();
+    let records = song.made.stage.song().records();
+    let node = song.filter;
+    let track = records.track_of(node).unwrap();
+    let names = crate::names::Names::new(records);
+    let told = |node| {
+        let tried = crate::Tried {
+            number: 207,
+            node,
+            at: time::Ticks(0),
+            went: vec![],
+            once_more: vec![],
+        };
+        super::restarting::told(records, &tried)
+    };
+    let (on, one) = (names.name(track), names.name(node));
+    let of_track = format!("#207 did nothing: what had failed on {on} was running again already.");
+    let of_node = format!("#207 did nothing: {one} was running again already.");
+    assert_eq!([told(track), told(node)], [[of_track], [of_node]]);
+}
+
+/// By then it needn't be off any more, so nothing says that it is.
+#[test]
+fn a_node_that_was_started_once_more_is_not_said_to_be_off() {
+    let song = small();
+    let records = song.made.stage.song().records();
+    let mut tried = crate::Tried {
+        number: 207,
+        node: song.filter,
+        at: time::Ticks(0),
+        went: vec![(song.filter, Some(crate::WhyFailed::NotSound))],
+        once_more: vec![],
+    };
+    let says = super::restarting::told(records, &tried).concat();
+    assert!(says.contains("It's switched off."), "{says}");
+    tried.once_more = vec![song.filter];
+    let says = super::restarting::told(records, &tried).concat();
+    let ends = ". It was started once more after that: `look` says how it is now.";
+    assert!(says.starts_with("#207: ") && says.contains(" and failed again: "));
+    assert!(
+        says.ends_with(ends) && !says.contains("switched off"),
+        "{says}"
+    );
+}
