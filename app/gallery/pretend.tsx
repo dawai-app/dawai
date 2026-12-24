@@ -13,6 +13,10 @@ const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
 const { song, bass, filter } = small(), AGENTS = [ask.get("called") ?? "Moss", "Pico", "Fern", "Otter", "Juniper"];
 /** The small song, with a line for the bass's cutoff: two points, and a jump. */
 const drawn = (): Thing[] => [...song, { id: "v1", kind: "curve", node: filter, setting: "cutoff" }, ...[[8, 200], [32, 2000], [64, 2000], [64 + 1 / 960, 200]].map(([at, value], i): Thing => ({ id: `p${i + 1}`, kind: "point", in: "v1", at: at!, value: value!, then: i === 2 ? "hold" : "line" }))];
+/** The small song, with a Stutter on the bass and two fills that are one catch: 1/16 into 1/32. */
+const filled = (): Thing[] => [...song, { id: "n900", kind: "node", in: bass, is: "stutter", name: "Stutter", on: true, x: 900, y: 0 },
+  ...([["hold", [[0, false], [32, true], [40, false]]], ["slice", [[0, 0.25], [36, 0.125]]]] as const).flatMap(([setting, points], i): Thing[] => [
+    { id: `v${i + 90}`, kind: "curve", node: "n900", setting }, ...points.map(([at, value], j): Thing => ({ id: `p${90 + i * 10 + j}`, kind: "point", in: `v${i + 90}`, at, value, then: "hold" }))])];
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
@@ -44,7 +48,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "filled" ? filled() : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;

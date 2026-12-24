@@ -45,6 +45,7 @@ export class Shown {
 
   /** Whose setting a lane is, by its id. */
   lane(id: string) { return this.#curves.at(id); }
+  stutter(track: string) { return this.#curves.stutter(track); }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
   music(waiting: ReadonlySet<Ref> = NONE): Music {
@@ -129,7 +130,7 @@ export class Shown {
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), ...(levelBy && { levelBy }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
-      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: was?.fills ?? [],
+      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
 

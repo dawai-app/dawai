@@ -7,6 +7,7 @@ const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {})
 export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
+  node("stutter", [setting("hold", "switch", "never", { start: false }), setting("slice", "beats", "evenly", { low: 0.03125, high: 4, start: 0.25 })]),
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"] }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),

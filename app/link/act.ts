@@ -1,6 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Curved, Said, Song } from "../views/model.ts";
+import { fillActs } from "./fills.ts";
 import { pointActs } from "./points.ts";
 import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
@@ -218,6 +219,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
     ...pointActs({ dawai, change, tell, notice }),
+    ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     play: () => {
       if (!here()) return;

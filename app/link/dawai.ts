@@ -100,6 +100,7 @@ export class Dawai {
 
   /** Whose setting a lane of automation is, by its id. */
   lane(id: string) { return this.#shown?.lane(id); }
+  stutter(track: string) { return this.#shown?.stutter(track); }
 
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
