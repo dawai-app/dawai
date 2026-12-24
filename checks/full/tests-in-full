@@ -18,6 +18,9 @@ long = {file: tests for file, tests in long.items() if tests}
 
 # The long tests are in a program's own file, or in one that some program of the crate has as a part.
 programs = [each for each in built("--tests") if each.main in long or any(each.folder in file.parents and file.parent != each.folder / "tests" for file in long)]
+# What must run alone only counts when it has a long test itself: this step may run beside another. Should one be hidden in a
+# part of it, the count below is too small and says so.
+programs = [each for each in programs if each.main in long or not each.is_alone()]
 went = run_all(programs, AT_ONCE, "--ignored", "in_full")
 ran = sum(each.count("passed") for each in went)
 wanted = sum(long.values())
