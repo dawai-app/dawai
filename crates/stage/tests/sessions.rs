@@ -1049,10 +1049,12 @@ impl Session {
             if asked.landed.as_ref().is_some_and(changed) {
                 self.moved_right(&was);
             } else if asked.waiting.is_none() {
-                // It was like that already, so nothing else gets another moment.
+                // It was like that already, so nothing else gets another moment. At the end of the bars the song can go
+                // back now and not on, because it took the place of one that would have turned them off there.
                 for line in self.stage.waiting() {
                     let old = was.1.iter().find(|w| w.number == line.number).unwrap();
-                    assert_eq!(old.lands, line.lands);
+                    let moment = |line: &Waiting| line.lands.map(|at| (at.running, at.sample));
+                    assert_eq!(moment(old), moment(&line));
                 }
             }
         }
