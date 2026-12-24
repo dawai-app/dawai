@@ -191,3 +191,6 @@ fn notes_that_touch_are_found_as_often_as_before_in_full() {
         assert!(found >= least, "{plays:?}: {found}");
     }
 }
+
+#[path = "trial.rs"]
+mod trial;
