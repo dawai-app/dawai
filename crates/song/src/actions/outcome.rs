@@ -31,7 +31,8 @@ pub struct Outcome {
     /// Each track, node or clip that was copied, and its copy, if that's still there. Not what's in them.
     pub copied: Vec<(Id, Id)>,
     /// Each clip on the timeline that was cut in two, and the new clip that's its second part, if that's still there: by a
-    /// split, or because something was cleared or put in the middle of it. In the order they were cut.
+    /// split, or because something was cleared or put in the middle of it. In the order they were cut. With
+    /// [`SecondStays`](crate::SecondStays) it can be the first part that's new.
     pub cut: Vec<(Id, Id)>,
     /// What stayed with the first one when a track was copied: its players, and cables by which its controls or its
     /// sound move, trigger or feed something outside it. Of a clip that's copied or split: its players, and curves with no place
