@@ -30,9 +30,9 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
         .expect("it has one");
 
     let ask = window.asks(json!({"is": "play"}));
-    let playing = window.until(ask);
-    assert_eq!(playing[0]["playback"]["unheard"], false);
-    let turn = playing[0]["playback"]["turn"].as_u64().unwrap();
+    let playing = window.plays(ask);
+    assert_eq!(playing["playback"]["unheard"], false);
+    let turn = playing["playback"]["turn"].as_u64().unwrap();
     // A name can't be heard, so that isn't news about what's heard.
     let steps = json!([{"set": filter["id"], "field": "name", "now": "Dark"}]);
     let ask = window.asks(json!({"is": "edit", "steps": steps}));
@@ -52,16 +52,43 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     // The song goes on, and is where it was when it's paused.
     dawai.does(r#"{"do":"go on","samples":48000}"#);
     let ask = window.asks(json!({"is": "pause"}));
-    let paused = window.until(ask).remove(0);
+    let paused = window.plays(ask);
     assert_eq!(paused["playback"]["turn"], turn + 1);
     let at = paused["playback"]["place"]["at"].as_f64().unwrap();
     assert!((at - 91.0 / 60.0).abs() < 0.01, "{at}");
     let ask = window.asks(json!({"is": "play"}));
-    assert_eq!(window.until(ask)[0]["playback"]["unheard"], false);
+    assert_eq!(window.plays(ask)["playback"]["unheard"], false);
 
     dawai.stops("TERM");
     window.hears("stopping");
     assert_eq!(window.hear(), None);
+}
+
+/// The strip above the song counts down to these. At each bar line there's another one to come, also where the song goes back.
+#[test]
+fn while_it_plays_a_window_is_told_the_next_bars_at_every_bar() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    window.greet(&secret, None);
+    let ask = window.asks(json!({"is": "loop", "from": 0, "to": 8}));
+    window.until(ask);
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    let mut firsts = vec![];
+    for _ in 0..8 {
+        // A little over half a bar, at 91 beats a minute.
+        dawai.does(r#"{"do":"go on","samples":70000}"#);
+        let ask = window.asks(json!({"is": "loop", "from": 0, "to": 8}));
+        for said in window.until(ask).iter().filter(|m| m["is"] == "bars") {
+            let first = said["bars"][0]["bar"].as_i64().unwrap();
+            if firsts.last() != Some(&first) {
+                firsts.push(first);
+            }
+        }
+    }
+    assert_eq!(firsts, [2, 1, 2, 1, 2]);
 }
 
 /// The playhead moves by these. They have a connection of their own, so that a whole song never holds them up.
@@ -76,7 +103,7 @@ fn while_it_plays_a_window_is_told_where() {
     let name = &hello["window"];
     places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
     let ask = window.asks(json!({"is": "play"}));
-    let turn = window.until(ask)[0]["playback"]["turn"].clone();
+    let turn = window.plays(ask)["playback"]["turn"].clone();
     let first = places.hears("place");
     assert_eq!(
         (&first["turn"], &first["place"]["at"]),
@@ -95,7 +122,7 @@ fn while_it_plays_a_window_is_told_where() {
     assert!(is_loud(&moved), "{moved}");
     // Paused, `playback` says exactly where it is. Nothing more comes but how it falls silent, once.
     let ask = window.asks(json!({"is": "pause"}));
-    let paused = window.until(ask).remove(0);
+    let paused = window.plays(ask);
     assert_eq!(paused["playback"]["place"], moved["place"]);
     let still = &paused["playback"]["turn"];
     // A window only gets the newest place, so the next Play could take the place of this one if it isn't awaited.
@@ -108,7 +135,7 @@ fn while_it_plays_a_window_is_told_where() {
         window.until(ask); // so there's time for one to come
     }
     let ask = window.asks(json!({"is": "play"}));
-    let again = window.until(ask)[0]["playback"]["turn"].clone();
+    let again = window.plays(ask)["playback"]["turn"].clone();
     assert_ne!(&again, still);
     // On a slow computer it's silent before the pause, and more of those can still be on their way.
     let mut next = (0..100).map(|_| places.hears("place"));

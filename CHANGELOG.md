@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- After a new cut, the reply no longer suggests a line to send again when that line would undo trim or follow, or when no slices are left. ([#696](https://github.com/dawai-app/dawai/pull/696))
 - In a sampler, one line gives every slice of a recording its own note, going up from the note you name. ([#682](https://github.com/dawai-app/dawai/pull/682))
 - Agents can export the song, or some of its bars, as a WAV file. Launched clips play on evenly while the song goes round or jumps. Nobody has listened to launched clips going round yet, and no Mac app has opened an exported file. ([#677](https://github.com/dawai-app/dawai/pull/677))
 - Edits arrive on their beat, and a jump by hand cuts nothing. A buzzing bass no longer gives false hits when a sample is cut at its hits, and agents stay listed when another song opens. Nobody has listened to the timing change yet. ([#671](https://github.com/dawai-app/dawai/pull/671))

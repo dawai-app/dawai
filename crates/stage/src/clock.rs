@@ -1,4 +1,5 @@
 //! The running clock: how much has been played, and where in the song that is.
+use crate::looping::Kept;
 use song::{Id, Kind, Records, Value};
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,8 @@ pub(crate) struct Clock {
     /// Samples played so far.
     played: i64,
     pub playing: bool,
+    /// The bars that go round, or did. See `looping`.
+    pub kept: Option<Kept>,
 }
 
 impl Clock {
@@ -37,6 +40,7 @@ impl Clock {
             map,
             played: 0,
             playing: false,
+            kept: None,
         }
     }
 

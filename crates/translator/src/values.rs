@@ -5,8 +5,9 @@ use song::{Id, Kind, Record, Records, Value};
 use std::sync::Arc;
 use time::Ticks;
 
-/// A setting's value in its own unit, a switch as 0 or 1, or which choice. Nothing for a recording or some text.
-pub(crate) fn number(of: &Setting, value: &Value) -> Option<f32> {
+/// A setting's value in its own unit, a switch as 0 or 1, or which choice. Nothing for a recording or some text. It's kept in
+/// range, so the engine never refuses it.
+pub fn number(of: &Setting, value: &Value) -> Option<f32> {
     let x = match value {
         Value::Number(x) => *x as f32,
         Value::Whole(n) => *n as f32,

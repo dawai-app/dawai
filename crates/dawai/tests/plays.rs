@@ -2,7 +2,7 @@
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::{Act, Ask, When};
+use stage::{Act, Ask, Loops, When};
 use time::Ticks;
 
 const BEAT: Ticks = Ticks(960);
@@ -33,6 +33,13 @@ fn open_short(number: u32) -> OpenSong {
     let faster = Step::set(tempo.unwrap().0, "bpm", FAST);
     open.edit(vec![faster], person()).unwrap();
     open
+}
+
+/// A person has these bars go round from now on, out to whole ones, or nothing any more.
+fn goes_round(open: &mut OpenSong, bars: Option<(Ticks, Ticks)>) {
+    let loops = bars.map_or(Loops::Off, |(from, to)| Loops::These { from, to });
+    let now = person().at(When::Now);
+    open.cue("loop", vec![Act::Loop(loops)], now).unwrap();
 }
 
 fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
@@ -298,8 +305,11 @@ fn a_persons_hand_takes_out_what_an_agent_would_do() {
     played(&mut open, 3 * RATE as usize);
     assert!(open.sounding().is_playing);
     let who = Who::new("a1");
-    assert_eq!(tools::Dawai::taken_out(&mut open, &who), [stop]);
-    assert_eq!(tools::Dawai::taken_out(&mut open, &who), Vec::<u64>::new());
+    assert_eq!(
+        tools::Dawai::told(&mut open, &who),
+        [(stop, stage::Told::PersonFirst)]
+    );
+    assert_eq!(tools::Dawai::told(&mut open, &who), []);
 }
 
 /// The bar line is right where the stop would land.
@@ -587,7 +597,7 @@ fn however_often_another_stretch_goes_round_the_stage_and_the_sound_agree() {
         let here = open.stage().now().song.0;
         let from = (here - dice.whole(0, 900)).max(0);
         let round = (Ticks(from), Ticks(here + dice.whole(1, 600)));
-        open.go_round(Some(round).filter(|_| i % 3 > 0));
+        goes_round(&mut open, Some(round).filter(|_| i % 3 > 0));
         // Long enough for that to be heard.
         played(&mut open, dice.whole(1_500, 9_000) as usize);
         let heard = link::Dawai::playback(&open);
