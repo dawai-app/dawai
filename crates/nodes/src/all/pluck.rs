@@ -44,6 +44,8 @@ pub struct State<const V: usize> {
     /// Samples of the pluck so far, and how many it lasts.
     plucked: [f32; V],
     pluck: [f32; V],
+    /// How much of the pluck goes in: less than all of it for a note that was begun partway through.
+    strength: [f32; V],
     /// How far through its ring it is: 1 when it has ended.
     done: [f64; V],
     /// Voices that have nothing from the last block to slide from.
@@ -65,6 +67,7 @@ impl<const V: usize> Node<V> for State<V> {
             lag: Wide::ZERO,
             plucked: [0.0; V],
             pluck: [0.0; V],
+            strength: [0.0; V],
             done: [NEVER; V],
             new: Which::ALL,
         }
@@ -104,6 +107,7 @@ impl<const V: usize> Node<V> for State<V> {
                 // A song that starts partway through a note has the string as quiet as it would be by then.
                 let since_ms = io.note.since[v] * 1000.0;
                 self.done[v] = (since_ms / f64::from(ring_ms.0[v])).min(1.0);
+                self.strength[v] = (-FALL * self.done[v] as f32).exp();
                 self.plucked[v] = 0.0;
                 let pitch = io.note.pitch.at(0).0[v] + set.tune.at(0).0[v];
                 let first = Wide::<V>::all(pitch).to_hz().0[v];
@@ -134,7 +138,8 @@ impl<const V: usize> Node<V> for State<V> {
             for v in 0..V {
                 if self.plucked[v] < self.pluck[v] && self.done[v] < 1.0 {
                     let along = self.plucked[v] / self.pluck[v];
-                    put.0[v] = RAMP * (1.0 - 2.0 * along) + NOISE * noise.0[v];
+                    let pluck = RAMP * (1.0 - 2.0 * along) + NOISE * noise.0[v];
+                    put.0[v] = self.strength[v] * pluck;
                     self.plucked[v] += 1.0;
                     plucking.0[v] = true;
                 }
@@ -307,36 +312,53 @@ fn turning_tune_or_decay_while_it_rings_never_clicks() {
     }
 }
 
-/// `Try` plays every note as hard, so this runs it as the engine would.
-#[test]
-fn a_harder_note_is_brighter() {
+/// `Try` plays every note as hard, and can't say how far into one it is, so this runs it as the engine would.
+#[cfg(test)]
+fn by_hand(velocity: f32, since: f64) -> Vec<f32> {
     use kit::engine::Given;
     let def = kit::describe::find("pluck").unwrap();
-    let still = |s: &kit::describe::Setting| Given::still(s.gets(Wide::all(s.start)));
+    let still = |s: &kit::describe::Setting| {
+        let x = if s.id == "decay" { 20000.0 } else { s.start };
+        Given::still(s.gets(Wide::all(x)))
+    };
     let given: Vec<Given<1>> = def.settings.iter().map(still).collect();
+    let mut pluck = (def.one)(SampleRate(48_000.0));
+    let mut heard = vec![];
+    for block in 0..300 {
+        let mut io = Io::quiet();
+        io.note.pitch = Value::sliding(Wide::all(48.0), Wide::all(48.0));
+        io.note.velocity = Wide::all(velocity);
+        io.note.since = [since];
+        if block == 0 {
+            io.started = Which::ALL;
+        }
+        pluck.play(&given, &[], &mut io);
+        heard.extend(io.sound.iter().map(|s| s.left.0[0]));
+    }
+    heard
+}
+
+#[test]
+fn a_harder_note_is_brighter() {
     // How much the sound bends, for how loud it is: more, the more highs there are.
     let bright = |velocity: f32| {
-        let mut pluck = (def.one)(SampleRate(48_000.0));
-        let (mut last, mut bends, mut all) = ([0.0; 2], 0.0, 0.0);
-        for block in 0..300 {
-            let mut io = Io::quiet();
-            io.note.pitch = Value::sliding(Wide::all(48.0), Wide::all(48.0));
-            io.note.velocity = Wide::all(velocity);
-            if block == 0 {
-                io.started = Which::ALL;
-            }
-            pluck.play(&given, &[], &mut io);
-            for sound in io.sound {
-                let x = sound.left.0[0];
-                let bend = x - 2.0 * last[1] + last[0];
-                (bends, all) = (bends + bend * bend, all + x * x);
-                last = [last[1], x];
-            }
-        }
-        bends / all
+        let sound = by_hand(velocity, 0.0);
+        let bends = sound.windows(3).map(|w| (w[2] - 2.0 * w[1] + w[0]).powi(2));
+        bends.sum::<f32>() / sound.iter().map(|x| x * x).sum::<f32>()
     };
     let (soft, hard) = (bright(0.3), bright(1.0));
     assert!(hard > 1.5 * soft, "soft {soft}, hard {hard}");
+}
+
+#[test]
+fn a_note_begun_partway_is_as_quiet_as_it_would_be_by_then() {
+    let loud = |since: f64| {
+        let sound = by_hand(0.8, since);
+        sound.iter().map(|x| x * x).sum::<f32>().sqrt()
+    };
+    // Halfway through its ring it's 30 dB down.
+    let down = 20.0 * (loud(10.0) / loud(0.0)).log10();
+    assert!((down + 30.0).abs() < 0.5, "{down} dB");
 }
 
 /// It's fed by itself as it rings, so it's held to never getting louder than it began.
