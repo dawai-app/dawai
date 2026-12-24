@@ -38,7 +38,7 @@ Instruments lead: the saw can play several copies of itself, slightly apart, for
 
 **Must stay true**
 - Only `crates/nodes/src/all/saw.rs` changes, and tests that have the saw's own line or its list of settings in them, such as `a_node_by_its_id_or_its_name` in `crates/tools/src/find.rs`. The node uses only the kit.
-- **Songs made before sound the same,** the first song too. A copy of dawai with this saw in it may already be the owner's, so `tune` and `level` keep their ids, ranges and starting values.
+- **Songs made before sound the same,** the first song too. The owner has a copy of dawai with this saw in it, so `tune` and `level` keep their ids, ranges and starting values.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - List the three new ids, units, ranges and starting values in the pull request. Once the owner has a copy of dawai with them in it, they can never change.
 
