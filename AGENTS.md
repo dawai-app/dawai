@@ -18,11 +18,11 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
 - **Small finished changes share** a branch and check. One that breaks it comes out.
 
-**Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
+**Getting in.** Every change goes through a pull request. A reviewer merges it, never its builder, and nobody pushes to main.
 
-**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, for the next hourly group, with its number and commit. Nobody asks for a turn. Only something urgent gets a turn of its own, which epic-lead-1 gives. The changelog worker needs neither. That reviewer merges one group or turn at a time, like this:
+**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, for the next hourly group, with its number and commit. epic-lead-1 says who that is. Nobody asks for a turn. Only something urgent gets a turn of its own, which epic-lead-1 gives. The changelog worker needs neither. That reviewer merges one group or turn at a time, like this:
 1. Bring the branch up to date with main.
-2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, what broke it doesn't merge: its builder fixes it for a later group.
+2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, take out what broke it, for its builder to fix for a later group, and start again from 1.
 3. Check it has the yes it needs.
 4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
