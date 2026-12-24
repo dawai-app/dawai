@@ -268,13 +268,10 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
   const road = useRef<HTMLDivElement>(null), silences = canSilence(act, trouble, fault);
   const had = useMemo(() => !silences && !!road.current?.contains(document.activeElement), [silences]);
   useLayoutEffect(() => {
-    const message = had && trouble === "fault" ? road.current?.querySelector<HTMLElement>("[role=alert]") : undefined;
-    if (!message) return;
-    message.tabIndex = -1;
-    message.focus();
+    if (had && trouble === "fault") road.current?.focus();
   }, [had]);
   return (
-    <div className={"road" + (none ? " grows" : "")} ref={road}>
+    <div className={"road" + (none ? " grows" : "")} ref={road} {...(trouble === "fault" && { tabIndex: -1, "data-read": true })}>
       {trouble === "lost" && <Blank wide aloud title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
       {trouble === "away" && <Blank wide aloud title="Can’t reach dawai">This window keeps trying. If you still hear music, leave dawai open. {kept(saved, MAYBE, "If it has stopped, everything you and agents did is gone, because this song wasn’t saved.", "Your last changes weren’t saved. If dawai has stopped, they’re gone.")}</Blank>}
       {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>

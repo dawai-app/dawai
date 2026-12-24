@@ -198,7 +198,7 @@ test("in a fault the button, Space and Shift Space silence, once and until it's 
     await pretend(page, (p) => { p.holding = false; p.answer(); });
     await quiet.waitFor();
     await button.waitFor({ state: "detached" });
-    assert.equal(await page.evaluate(() => document.activeElement!.getAttribute("role")), "alert", "the keyboard is on the message");
+    assert.equal(await page.evaluate(() => document.activeElement!.matches(".road")), true, "the keyboard is on the message");
     await page.keyboard.press("Space");
     await frames(page);
     assert.equal(await silenced(page), 1);
