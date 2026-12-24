@@ -62,6 +62,7 @@ For example, two bars of a clip written again:
 
 - The names here are made up. Take the real ones from `look`. If several clips on a track have the same name, use the place, such as `bass@17`, or the id.
 - `say` is what the person reads in the log. Write what it does for the music, not which tool you used.
+- To move a whole part up or down, use a note tool and don't write the notes again: `{"shape": "bass/Verse", "with": "octave up"}`. `find` lists them. Leave drums alone: there, each note is another drum.
 - **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
