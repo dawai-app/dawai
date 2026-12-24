@@ -97,6 +97,9 @@ export class Dawai {
   readonly #cancel = new Set<() => void>(); // what's to happen later
   #from: { place: Playing; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
 
+  /** Whose setting a lane of automation is, by its id. */
+  lane(id: string) { return this.#shown?.lane(id); }
+
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;

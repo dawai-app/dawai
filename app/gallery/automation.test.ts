@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
+import { frames, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 
@@ -57,5 +58,89 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
   assert.deepEqual(await lanes(page), []);
   await page.getByText("No lane is open.").waitFor();
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+/** The bass, open, on a song whose cutoff has points at beats 8 and 32 and a jump at 64. */
+async function drawing() {
+  const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass"), lane = page.getByRole("application", { name: "Filter: Cutoff line" });
+  await lane.scrollIntoViewIfNeeded();
+  await settled(page);
+  const box = (await lane.boundingBox())!, strip = (await page.locator(".ruler-strip").boundingBox())!;
+  // The whole song is in sight: its 24 bars of clips, and 8 empty ones.
+  const x = (beat: number) => strip.x + (beat / 128) * strip.width, y = (value: number) => box.y + 8 + (1 - value) * (box.height - 16);
+  const hz = (f: number) => Math.log(f / 20) / Math.log(1000);
+  /** The next action changes nothing, as the program knows no curves. */
+  const ready = () => page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [] }; });
+  const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])));
+  const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
+  const drag = async (from: [number, number], to: [number, number]) => {
+    await ready();
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move(...to, { steps: 4 });
+    await frames(page);
+  };
+  return { page, faults, x, y, hz, asked, answered, drag, ready };
+}
+
+test("a drag asks for nothing until it's let go, then once, and Escape asks for nothing", async () => {
+  const { page, faults, x, y, hz, asked, answered, drag } = await drawing();
+  await drag([x(8), y(hz(200))], [x(16), y(hz(2000))]);
+  assert.deepEqual(await asked(), []);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await answered();
+  assert.deepEqual(await asked(), []);
+  await drag([x(8), y(hz(200))], [x(16), y(hz(2000))]);
+  await page.mouse.up();
+  await answered();
+  const [steps, ...more] = await asked(), [step] = steps as { do: string; moves: { id: string; at: number; value: number }[] }[];
+  assert.deepEqual([more, step!.do, step!.moves.map((m) => [m.id, m.at])], [[], "move_points", [["p1", 16]]]);
+  assert.ok(Math.abs(Math.log2(step!.moves[0]!.value / 2000)) < 0.2, `${step!.moves[0]!.value} is about 2 kHz`);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("a jump's upright goes sideways by one end, and a point dropped on another makes a jump", async () => {
+  const { page, faults, x, y, hz, asked, answered, drag } = await drawing();
+  await drag([x(64), y((hz(200) + hz(2000)) / 2)], [x(80), y(0.9)]);
+  await page.mouse.up();
+  await answered();
+  assert.deepEqual(await asked(), [[{ do: "move_points", moves: [{ id: "p3", at: 80, value: 2000 }] }]]);
+  await drag([x(8), y(hz(200))], [x(32), y(hz(200))]);
+  await page.mouse.up();
+  await answered();
+  assert.deepEqual((await asked())[1], [{ do: "move_points", moves: [{ id: "p1", at: 32, value: 200 }], jump: true }]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("a first click puts a point where the knob is, a point's menu makes it hold, and Delete removes it", async () => {
+  const { page, faults, x, hz, asked, answered, ready } = await drawing();
+  await page.getByRole("button", { name: "Add lane" }).click();
+  await choose(page, "Level");
+  const level = page.getByRole("application", { name: "Level line" });
+  await level.scrollIntoViewIfNeeded();
+  await ready();
+  const box = (await level.boundingBox())!;
+  await page.mouse.click(x(16), box.y + box.height - 12); // low down, far from the knob
+  await answered();
+  const [put] = (await asked())[0] as { do: string; points: unknown[] }[];
+  assert.deepEqual([put!.do, put!.points], ["put_points", [{ at: 16, value: 0, then: "line" }]]);
+  await page.getByRole("button", { name: "Close Level" }).click();
+  await page.getByRole("application", { name: "Filter: Cutoff line" }).scrollIntoViewIfNeeded();
+  await settled(page);
+  const lane = (await page.getByRole("application", { name: "Filter: Cutoff line" }).boundingBox())!, up = lane.y + 8 + (1 - hz(2000)) * (lane.height - 16);
+  await page.mouse.click(x(32), up, { button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Hold until the next" }).click();
+  await answered();
+  assert.deepEqual((await asked())[1], [{ set: "p2", field: "then", now: "hold" }]);
+  await ready();
+  await page.mouse.click(x(32), up);
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Delete");
+  await answered();
+  assert.deepEqual((await asked())[2], [{ do: "remove_points", ids: ["p2"] }]);
   assert.deepEqual(faults, []);
 });

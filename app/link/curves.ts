@@ -31,6 +31,8 @@ export class Curves {
   readonly #nameOf: (n: Of<"node">) => string;
   /** Each curve's points, and what they were read with. */
   readonly #lines = new Map<Ref, { info: SettingInfo; points: readonly Point[] }>();
+  /** By `Automates.id`: whose setting that is, and what it's called. One that has gone stays, and names a node that isn't there. */
+  readonly #at = new Map<string, { node: Ref; setting: SettingInfo; name: string }>();
   #names: readonly string[] = [];
   #waiting: ReadonlySet<Ref> = new Set();
 
@@ -48,6 +50,8 @@ export class Curves {
     this.#names = names;
     this.#waiting = waiting;
   }
+
+  at(id: string) { return this.#at.get(id); }
 
   /** Those of one track: its own, then each box's in the order Sound has them, then its sends. */
   track(t: Of<"track">, shown: { nodes: Node[]; controls: Track["controls"] }, was?: readonly Automates[]) {
@@ -121,7 +125,9 @@ export class Curves {
         if (c.in) (clips ??= new Map()).set(c.in, points);
         else song = points;
       }
-      return [{ id: `${n.id} ${s.id}`, name: name(s.name), group, ...(s.moves === "never" && { steps: true as const }), ...(song && { song }), ...(clips && { clips }) }];
+      const id = `${n.id} ${s.id}`, called = name(s.name);
+      this.#at.set(id, { node: n.id, setting: s, name: called });
+      return [{ id, name: called, group, ...(s.moves === "never" && { steps: true as const }), ...(song && { song }), ...(clips && { clips }) }];
     });
   }
 
