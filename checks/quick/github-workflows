@@ -1,12 +1,28 @@
 #!/usr/bin/env python3
 """Holds what runs on GitHub to what the chief architect asked for: it can only read, uses only GitHub's own actions at
-one exact commit, starts only by hand, always ends, and never passes without having checked. It reads the files line by line, so they're
-written plainly: whatever it doesn't know, it refuses."""
+one exact commit, starts only in the ways we know, always ends, and never passes without having checked. One job may write, and only a
+comment on a pull request: it has nothing of the change. It reads the files line by line, so they're written plainly: whatever
+it doesn't know, it refuses."""
 # affects: .github/**, checks/quick/github-workflows
 import re, sys
 from pathlib import Path
 
 KEYS = {"name", "run-name", "on", "permissions", "concurrency", "jobs"}
+# How a run may start, and all that each may say.
+STARTS = {
+    "workflow_dispatch": None,  # anything: it's one of us
+    "pull_request": [],
+    "merge_group": [],
+    "push": ["    branches:", "      - main", "    paths:", "      - Cargo.lock", '      - "**/Cargo.toml"', "      - app/package-lock.json"],
+}
+# Every `if` there may be, and how far in. GitHub counts what's skipped as passed, so the step that checks has none.
+IFS = {
+    "        if: github.event_name != 'pull_request'",
+    "        if: steps.what.outputs.todo == 'everything'",
+    "        if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && steps.kept.outputs.cache-hit != 'true'",
+}
+TELLS = "    if: always() && github.event_name == 'merge_group' && needs.check.result != 'success'"
+NAME = "    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}"
 wrong = []
 
 
@@ -36,23 +52,37 @@ def look(file):
     if others := [line for line in lines if re.match(r"\S", line) and line.split(":")[0] not in KEYS]:
         no(f"at the top there's only {', '.join(sorted(KEYS))}: {others[0]}")
     # Who can start it. A list, or anything else beside it, would be another way in.
-    starts = [line for line in block(lines, "on") or [] if not line.startswith("   ")]
-    if starts != ["  workflow_dispatch:"]:
-        no("`on` has only `workflow_dispatch`, so it starts by hand")
+    on = block(lines, "on") or []
+    starts = [line.strip().removesuffix(":") for line in on if not line.startswith("   ")]
+    if not starts or any(start not in STARTS for start in starts):
+        no(f"`on` has only {', '.join(STARTS)}, each on a line of its own")
+    for start in starts:
+        if STARTS.get(start) is not None and block(on, start, 2) != STARTS[start]:
+            no(f"`{start}` starts exactly as it's written in checks/quick/github-workflows")
     # A run that skipped something, or looked at other code, would still say that it passed.
-    if re.search(r"\b(continue-on-error|if|ref)\s*:", "\n".join(lines)):
-        no("no `if`, `continue-on-error` or `ref`: a run that passed has checked everything, on the commit it was started for")
+    if re.search(r"\b(continue-on-error|ref)[\"']?\s*:", "\n".join(lines)):
+        no("no `continue-on-error` or `ref`: a run that passed has checked everything, on the commit it was started for")
     # What it may do.
-    if len(re.findall(r"\bpermissions\b", "\n".join(lines))) != 1 or block(lines, "permissions") != ["  contents: read"]:
-        no("it has `permissions:` once, at the top, with only `contents: read`")
-    if re.search(r"\bsecrets\b|github\.token|GITHUB_TOKEN|\benvironment:", "\n".join(lines)):
+    jobs = block(lines, "jobs") or []
+    tell = block(jobs, "tell", 2) or []
+    rest = "\n".join(line for line in lines if line not in tell)
+    if len(re.findall(r"\bpermissions\b", rest)) != 1 or block(lines, "permissions") != ["  contents: read"]:
+        no("it has `permissions:` at the top, with only `contents: read`, and in no job but `tell`")
+    if re.search(r"\bsecrets\b|\btoken\b|GITHUB_TOKEN|\benvironment:|toJSON", rest, re.I):
         no("it uses no secrets, tokens or environments")
+    # The one that may write has nothing of the change: no copy of it, no action, and no other key.
+    if tell:
+        if len(re.findall(r"\bpermissions\b", "\n".join(tell))) != 1 or block(tell, "permissions", 4) != ["      pull-requests: write"]:
+            no("the job `tell` has only `pull-requests: write`")
+        if re.search(r"\buses\b|\bsecrets\b|\benvironment:|\bgit\b|\beval\b|toJSON", "\n".join(tell)):
+            no("the job `tell` takes in nothing of the change: no `uses`, `git`, `eval`, secrets or environment")
+        if [line for line in tell if re.match(r"    (if|needs):", line)] != ["    needs: check", TELLS]:
+            no("the job `tell` runs after `check`, and only when the queue's check didn't pass")
     if "  cancel-in-progress: true" not in (block(lines, "concurrency") or []):
         no("a new run stops the one before it: `concurrency` with `cancel-in-progress: true`")
     if re.search(r"\b(container|services):", "\n".join(lines)):
         no("it runs nothing from anywhere else: no `container` or `services`")
     # Every job ends, and none costs more than it has to.
-    jobs = block(lines, "jobs") or []
     names = [m[1] for line in jobs if (m := re.fullmatch(r"  ([\w-]+):", line))]
     if not names or len(names) != sum(re.match(r"  \S", line) is not None for line in jobs):
         no("each job begins with its name on a line of its own")
@@ -61,6 +91,20 @@ def look(file):
             no(f"the job `{name}` has no `timeout-minutes`")
         if "    runs-on: ubuntu-24.04-arm" not in (block(jobs, name, 2) or []):
             no(f"the job `{name}` runs on ubuntu-24.04-arm, which is like our Docker and costs least")
+    # What's skipped passes, for GitHub. So the job `queue`, which main asks for, always runs, and so does its step that checks.
+    for line in lines:
+        if re.search(r"(^|[\s\"'-])if[\"']?\s*:", line) and line not in IFS and not (line == TELLS and line in tell):
+            no(f"an `if` that checks/quick/github-workflows doesn't know: {line.strip()}")
+    if "merge_group" in starts or "pull_request" in starts:
+        check = block(jobs, "check", 2) or []
+        if [line for line in check if re.match(r"    (name|needs|strategy):", line)] != [NAME]:
+            no("the job `check` is called `queue` for a pull request and in the queue, and `check` otherwise, and waits for no other")
+        if set(names) != {"check", "tell"}:
+            no("there are only the jobs `check` and `tell`")
+        steps = re.split(r"\n(?=      - )", "\n".join(block(check, "steps", 4) or []))
+        checks = [step for step in steps if './check "$LEVEL"' in step]
+        if len(checks) != 1 or not checks[0].startswith("      - id: check\n") or re.search(r"\n        if:", checks[0]):
+            no("one step, `id: check`, runs `./check`, and it has no `if`")
     # Whose code it runs.
     for n, line in enumerate(lines):
         if not re.search(r"\buses\b", line):
@@ -68,6 +112,10 @@ def look(file):
         used = re.fullmatch(r"\s+(- )?uses: actions/(checkout|cache|upload-artifact)(/[\w-]+)?@[0-9a-f]{40} # v[\d.]+", line)
         if not used:
             no(f"only GitHub's own actions, at a whole commit, with the version after it: {line.strip()}")
+        elif used[2] == "cache" and used[3] not in ("/restore", "/save"):
+            no("`cache/restore` and `cache/save`, not `cache`, which would keep something for every branch")
+        elif used[3] == "/save" and not lines[n + 1].startswith("        if: github.ref == 'refs/heads/main' && "):
+            no("only main keeps anything for later runs")
         elif used[2] == "checkout":
             rest = lines[n + 1 :]
             until = next((i for i, line in enumerate(rest) if re.match(r"\s+- ", line)), len(rest))

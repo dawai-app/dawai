@@ -1,7 +1,12 @@
-# Runs dawai's own checks on GitHub, so that the Mac is free for building. What's checked is all in checks/.
-# AGENTS.md says when it's used and how it's started.
+# Runs dawai's own checks on GitHub. What's checked is all in checks/. AGENTS.md says how a change gets in and how to
+# start one by hand. It starts in four ways:
+# - by hand, with a level.
+# - for a change in the merge queue: `./check full`, on the very commit that becomes main if it passes.
+# - for a pull request: that only says that the queue will test it, and runs nothing of it. GitHub wants the check `queue`
+#   to have passed there too, before a change can go into the queue.
+# - after a change to what we build on is in main: a full check, which keeps what it built for every later run.
 name: checks
-run-name: check ${{ inputs.level }}
+run-name: check ${{ inputs.level || github.event_name }}
 on:
   workflow_dispatch:
     inputs:
@@ -13,26 +18,58 @@ on:
           - full
           - deep
           - first-build
+  pull_request:
+  merge_group:
+  push:
+    branches:
+      - main
+    paths:
+      - Cargo.lock
+      - "**/Cargo.toml"
+      - app/package-lock.json
 permissions:
   contents: read
 # A new run for a branch stops the one of the same kind before it.
 concurrency:
-  group: ${{ inputs.level }} ${{ github.ref }}
+  group: ${{ github.event_name }} ${{ inputs.level }} ${{ github.ref }}
   cancel-in-progress: true
 jobs:
   check:
+    # Main asks for `queue`. A run by hand has another name, so it can't stand for it.
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'queue' || 'check' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
+    outputs:
+      said: ${{ steps.check.outputs.said }}
     env:
-      LEVEL: ${{ inputs.level }}
+      LEVEL: ${{ inputs.level || 'full' }}
     steps:
       # All of it, with tags: some checks compare with main, and with the copies of it that songs came from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request'
         with:
           fetch-depth: 0
           persist-credentials: false
+      # What there is to do: nothing, a changelog line, or everything. In the queue, a change to CHANGELOG.md and to
+      # nothing else is a changelog line. When that isn't certain, it's everything.
+      - id: what
+        env:
+          BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          todo=everything
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            todo=nothing
+          elif [ "$GITHUB_EVENT_NAME" = merge_group ] && [ -n "$BASE" ]; then
+            changed="$(git diff --raw --no-renames --no-abbrev "$BASE" HEAD || echo unclear)"
+            one=$'^:100644 100644 [0-9a-f]+ [0-9a-f]+ M\tCHANGELOG\\.md$'
+            if [[ "$changed" =~ $one ]]; then todo=changelog; fi
+          fi
+          echo "To do: $todo, with $(nproc) processors"
+          echo "todo=$todo" >> "$GITHUB_OUTPUT"
       # What others wrote and we build on. Our own code is built each time.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: kept
+        if: steps.what.outputs.todo == 'everything'
         with:
           path: |
             ~/.cargo/registry
@@ -42,9 +79,75 @@ jobs:
           restore-keys: built-${{ runner.arch }}-
       # So that building counts as the first build that it is.
       - run: rm -rf target/built target/failed
+        if: steps.what.outputs.todo == 'everything'
       - run: .aaw/setup.sh
+        if: steps.what.outputs.todo == 'everything'
       # The browser that the app's checks open.
       - run: '[ "$LEVEL" = first-build ] || npx playwright install --with-deps chromium'
+        if: steps.what.outputs.todo == 'everything'
         working-directory: app
-      - run: |
-          if [ "$LEVEL" = first-build ]; then checks/first-build; else ./check "$LEVEL"; fi
+      # Never with an `if`: GitHub counts what's skipped as passed. Whatever this doesn't know, it fails.
+      - id: check
+        env:
+          TODO: ${{ steps.what.outputs.todo }}
+          FROM: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -o pipefail
+          case "$GITHUB_EVENT_NAME $TODO $LEVEL" in
+            "pull_request nothing full")
+              if [ "$FROM" != "$GITHUB_REPOSITORY" ]; then
+                echo "FAILED: this is from a copy of the repository. Only our own branches go into the queue."
+                exit 1
+              fi
+              echo "Nothing is tested here. The queue tests it, joined with main." ;;
+            "merge_group changelog full")
+              # A link that leads nowhere would fail every change after it.
+              checks/quick/links
+              echo "PASSED: only CHANGELOG.md changed, and its links are right." ;;
+            "merge_group everything full" | "push everything full" | "workflow_dispatch everything full" | "workflow_dispatch everything deep")
+              ./check "$LEVEL" | tee "$RUNNER_TEMP/said" || {
+                echo "said=$(grep '^FAILED: ' "$RUNNER_TEMP/said" | tail -n 1)" >> "$GITHUB_OUTPUT"
+                exit 1
+              } ;;
+            "workflow_dispatch everything first-build")
+              checks/first-build ;;
+            *)
+              echo "FAILED: nothing says what to check for $GITHUB_EVENT_NAME, $TODO, $LEVEL."
+              exit 1 ;;
+          esac
+      # Only main keeps anything, and every branch reads it. GitHub has room for 10 GB, and throws out the oldest.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.ref == 'refs/heads/main' && env.LEVEL == 'full' && steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cache/ms-playwright
+            target
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+  # Tells the pull request that the queue took it out. Its key may write to pull requests, so nothing of the change is here
+  # but the check's last line, which is only text: plain characters, in a block where GitHub links nothing and calls nobody.
+  tell:
+    needs: check
+    if: always() && github.event_name == 'merge_group' && needs.check.result != 'success'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.merge_group.head_ref }}
+          RESULT: ${{ needs.check.result }}
+          SAID: ${{ needs.check.outputs.said }}
+          LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [[ "$BRANCH" =~ ^refs/heads/gh-readonly-queue/main/pr-([0-9]+)-[0-9a-f]+$ ]]
+          number="${BASH_REMATCH[1]}"
+          said="$(printf %s "$SAID" | tr -cd 'A-Za-z0-9 ,.:/_-' | cut -c 1-300)"
+          if [ -z "$said" ] && [ "$RESULT" = cancelled ]; then
+            said="The run was stopped, by someone or because it took over 30 minutes."
+          elif [ -z "$said" ]; then
+            said="It failed before the check began, or the check broke off."
+          fi
+          printf -v body 'The queue: this change did not pass, so it is not in main.\n\n```\n%s\n```\n\nThe log: %s' "$said" "$LOG"
+          gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$body" --silent
