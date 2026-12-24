@@ -12,9 +12,19 @@ jobs:
   pieces:
     if: ${{ !startsWith(github.event.head_commit.message, 'Stop') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        parts:
+          - "0 5 9 13 17 21 25 29 33 37"
+          - "2 6 10 14 18 22 26 30 34 38"
+          - "3 7 11 15 19 23 27 31 35 39"
+          - "4 8 12 16 20 24 28 32 36"
+    env:
+      PARTS: ${{ matrix.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 trial/parts.py whole 1
+      - run: python3 trial/parts.py $PARTS
