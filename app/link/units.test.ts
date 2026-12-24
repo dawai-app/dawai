@@ -62,21 +62,21 @@ test("a key is written with ♭ and ♯, and each mode's menu has its own names"
   assert.deepEqual(noteMenu(undefined), keyNotes("major"));
 });
 
-// The cases of crates/kit/tests/units.rs.
-test("a value can be typed any way the core reads it", () => {
-  const at = (unit: SettingInfo["unit"], low = -1e6, high = 1e6, choices?: string[]): Scale => ({ unit, moves: "evenly", low, high, ...(choices && { choices }) });
-  const hz = at("hz", 1, 20000), pitch = at("pitch", 0, 127), ms = at("ms"), beats = at("beats"), semis = at("semitones");
-  for (const [s, text, value] of [
-    [hz, "400", 400], [hz, "400Hz", 400], [hz, " 1.23457kHz ", 1234.57], [hz, "2k", 2000], [semis, "-3", -3], [semis, "\u22123 semitones", -3], [at("level", -60, 6), "-60 dB", -60], [at("level", -60, 6), "OFF", -60],
-    [at("percent"), "35%", 35], [ms, "1.5 seconds", 1500], [ms, "1/4 s", 250], [at("ms", 0.1, 10), "0.1 ms", 0.1], [beats, "1/3 beats", 0.333333], [beats, "1/16 beats", 0.0625], [beats, "0.25", 0.25], [at("ratio", 1, 20), "4", 4],
-    [pitch, "60", 60], [pitch, "Db4", 61], [pitch, "D♭4", 61], [pitch, "bb3", 58], [pitch, "b3", 59], [pitch, "Cb4", 59], [pitch, "B#3", 60], [pitch, "F♯-1", 6],
-    [hz, "F1", 43.6535], [hz, "f#1", 46.2493], [hz, " Gb1 ", 46.2493], [hz, "A♭2", 103.826], [hz, "a4", 440], [hz, "43.6535 Hz (F1)", 43.6535], [hz, "1.76\u00a0kHz (A6)", 1760], [hz, "C-1", 8.1758],
-  ] as const) assert.deepEqual(read(s, text), { value }, `${s.unit} “${text}”`);
-  for (const [s, texts] of [
-    [hz, ["", "Hz", "400 dB", "400 Hz or so", "4 400 Hz", "1/0", "nan", "inf", "0x10", "off", "F", "H1", "(F1)", "400 Hz (or so)", "C100000", "1e3 Hz"]],
-    [semis, ["F1"]], [ms, ["120 ms (F1)"]], [at("db", -60, 0), ["off"]], [beats, ["2 bars", "1/16", "1/3"]], [at("ratio", 1, 20), ["4:2"]], [at("count", 1, 64), ["3 voices", "2.5"]],
-    [pitch, ["H2", "C", "C##4", "C999999999999", "C2000000000"]], [at("choice", 0, 0, ["Sine", "Saw"]), ["1", "Sin"]], [at("switch"), ["yes"]], [at("sample"), ["1"]], [at("text"), ["1"]],
-  ] as const) for (const text of texts) assert.ok("wrong" in read(s, text), `${s.unit} takes “${text}”`);
+// The texts in units.json's `read` lists, which the core's reader is held to as well.
+test("a typed value reads as it does in the core, and what the core refuses is refused", () => {
+  const all = JSON.parse(readFileSync(file, "utf8")) as (Scale & { read: { text: string; value: number | null }[] })[];
+  for (const line of all) {
+    // The range is the check's, not the reader's: wide open, but a level's lowest is what "off" reads as.
+    const s: Scale = line.choices ? line : { ...line, low: line.unit === "level" ? line.low : -1e9, high: 1e9 };
+    assert.ok(line.read.length, `${line.unit} has nothing to read`);
+    for (const { text, value } of line.read) {
+      const got = read(s, text);
+      if (value === null) assert.ok("wrong" in got, `${line.unit} takes “${text}”`);
+      else assert.deepEqual(got, { value }, `${line.unit} “${text}”`);
+    }
+  }
+  // Not in the list: a half of a count, words for a recording.
+  for (const [s, text] of [[{ unit: "count", moves: "evenly", low: 1, high: 64 }, "2.5"], [{ unit: "sample", moves: "never" }, "1"], [{ unit: "text", moves: "never" }, "1"]] as [Scale, string][]) assert.ok("wrong" in read(s, text), `${s.unit} takes “${text}”`);
 });
 
 test("what's read goes into the song as it was typed", () => {
