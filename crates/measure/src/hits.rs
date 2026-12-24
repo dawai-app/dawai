@@ -1,7 +1,10 @@
 //! Where each hit in a sound begins, so that it can be cut up there.
 //!
 //! First a rough look finds the moments when many frequencies get louder at once. Then a close look
-//! at the samples around each finds where it begins, or that nothing does.
+//! at the samples around each finds where it begins, or that nothing does. What's only the next wave
+//! of a low, buzzing sound is left out again: see `waves`.
+
+mod waves;
 
 use crate::{SILENT, UnusableRate, spectrum::Spectrum, usable};
 use std::{f64::consts::TAU, ops::Range};
@@ -84,17 +87,21 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
     }
     let windows = Windows::new(rate, sound);
     let mut begins: Vec<Begin> = Vec::new();
-    let tops: Vec<usize> = tops(&windows.jumps(), clear).collect();
+    let jumps = windows.jumps();
+    let tops: Vec<usize> = tops(&jumps, clear).collect();
     for &top in &tops {
         // The hit is somewhere in the window, or a little before it if it's a low one.
         let end = (top + 1) * PIECES_IN_STEP;
         let near = frame_of(end.saturating_sub(60), rate)..frame_of(end + 2, rate);
-        begins.extend(begins_near(rate, sound, near, loudest));
+        let found = begins_near(rate, sound, near, loudest);
+        begins.extend(
+            found.filter(|begin| !waves::is_a_wave(rate, sound, begin, jumps[top], loudest)),
+        );
     }
     begins.sort_by_key(|begin| begin.frame);
     begins
         .dedup_by(|next, kept| ((next.frame - kept.frame) as u64) * 1_000 < APART_MS * rate as u64);
-    let mut kept = windows.without_swells(begins);
+    let mut kept = windows.without_swells(sound, begins);
     // A kick can hide behind the hat just before it, or under a chord: its highs hardly show there.
     let close = APART_MS as usize * rate as usize / 1_000;
     for top in tops {
@@ -168,6 +175,8 @@ pub(crate) struct Begin {
     pub(crate) frame: usize,
     /// How many dB louder its first 2 ms are than any 2 ms of the 22 ms before it.
     stands_out: f64,
+    /// The look that found it: from this many Hz up.
+    hz: f64,
 }
 
 /// Where the sound begins among the frames `near`, or None when nothing rises there. What's before
@@ -248,6 +257,7 @@ fn begins_from(
         let begin = Begin {
             frame: frame_of(piece as usize, rate),
             stands_out: db(high / recent.fold(0.0, f64::max)),
+            hz,
         };
         // The one that rises more, or the earlier one if it's nearly as much: a kick before its hat.
         let better = best.as_ref().is_none_or(|(other, was)| {
@@ -429,7 +439,7 @@ impl Windows {
 
     /// Leaves out what only seems to be a hit because a sound swells in: the sound goes on growing
     /// by more than the hit stood out. A hit is always kept if it was louder shortly before.
-    fn without_swells(&self, begins: Vec<Begin>) -> Vec<Begin> {
+    fn without_swells(&self, sound: &[[f32; 2]], begins: Vec<Begin>) -> Vec<Begin> {
         let mut kept: Vec<Begin> = Vec::new();
         // From the end, because a hit stops the look ahead of the one before it, and a false one
         // mustn't.
@@ -444,7 +454,12 @@ impl Windows {
             let most = later.iter().copied().fold(self.all[first], f64::max);
             let recent = &self.all[first.saturating_sub(24)..(first + 1).saturating_sub(7)];
             let louder_before = recent.iter().any(|&all| all > self.all[first]);
-            if louder_before || begin.stands_out >= db(most / self.all[first]) {
+            let grows = || {
+                let next = kept.last().map(|next| next.frame);
+                begin.stands_out < db(most / self.all[first])
+                    || waves::still_grows(self.rate, sound, &begin, next)
+            };
+            if louder_before || !grows() {
                 kept.push(begin);
             }
         }
