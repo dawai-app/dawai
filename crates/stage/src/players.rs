@@ -357,7 +357,7 @@ impl Stage {
                 over: *self.players.over.get(&track)?,
                 notes: match &now.is {
                     Is::Given { notes, .. } => Some(notes.clone()),
-                    Is::Waits(_) | Is::Written => None,
+                    Is::Waits { .. } | Is::Written => None,
                 },
             })
         })
