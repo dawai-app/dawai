@@ -56,6 +56,11 @@
   "saving": {"saving": "yes"},
   "next": {},
   "moved": [],
+  "happened": [
+    {"change": {"edit": 409, "who": "a2", "date": 1797900000000, "bar": 1, "called": "opened the filter", "title": "changed Bass Cutoff from 300 Hz to 400 Hz", "undoes": []}},
+    {"change": {"edit": 414, "who": "p1", "date": 1798000002000, "bar": 21, "title": "changed Bass Cutoff from 900 Hz to 1.2 kHz", "group": {"first": 412}, "undoes": []}, "together": "changed Bass Cutoff from 400 Hz to 1.2 kHz"},
+    {"change": {"edit": 415, "who": "p1", "date": 1798000003000, "bar": 21, "title": "undid: changed Bass Cutoff from 400 Hz to 1.2 kHz", "undoes": [414]}}
+  ],
   "answers": [
     {"is": "answer", "ask": 5},
     {"is": "answer", "ask": 6, "number": 416, "ids": {"?note": "x70"}},
