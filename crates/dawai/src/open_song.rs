@@ -1326,8 +1326,8 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If this starts it, what an agent
-    /// starts later is heard too, until the person pauses. If it plays silently already, its sound comes on until it stops.
+    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If it plays silently
+    /// already, its sound comes on. Either way, what an agent starts later is heard too, until the person pauses.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
     }
