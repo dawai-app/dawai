@@ -1,5 +1,5 @@
 //! A song that's open, played on a clock that only moves when it's told to.
-use dawai::{Moves, OpenSong, RATE, first_song, test_song};
+use dawai::{Moves, OpenSong, RATE, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::{Act, Ask, Loops, When};
@@ -399,26 +399,52 @@ fn play_after_a_pause_cuts_nothing_that_rings() {
     is_in_step(&open);
 }
 
-/// First song has echoes. Over what rings on there's the song as if it had just been started there, and never more than the two
-/// together: nothing that has been let go comes back.
+/// A test song whose tune goes through an echo too, so that something rings for seconds.
+fn with_an_echo() -> OpenSong {
+    let mut open = open(1);
+    let mute = own(&open, "Tune", Part::Mute);
+    let records = open.stage().song().records();
+    let track = records.track_of(mute).unwrap();
+    let is_box =
+        |r: &song::Record| r.owner() == Some(track) && r.get("is") == Some(&"notes".into());
+    let voices = records.of(Kind::Node).find(|(_, r)| is_box(r)).unwrap().0;
+    let echo = open.make_steps(|song| song.new_id(Kind::Node));
+    let mut steps = vec![Step::make(
+        echo,
+        [
+            ("in", track.into()),
+            ("is", "echo".into()),
+            ("name", "Echo".into()),
+            ("on", true.into()),
+        ],
+    )];
+    for (from, to) in [(voices, echo), (echo, mute)] {
+        let cable = open.make_steps(|song| song.new_id(Kind::Cable));
+        let ends = [
+            ("from", from.into()),
+            ("to", to.into()),
+            ("into", "sound".into()),
+        ];
+        steps.push(Step::make(cable, ends));
+    }
+    open.edit(steps, person()).unwrap();
+    open
+}
+
+/// Over what rings on there's the song as if it had just been started there, and never more than the two together: nothing that
+/// has been let go comes back.
 #[test]
 fn what_rings_never_comes_back_louder() {
-    let open = || {
-        let mut song = Song::new(translator::nodes());
-        first_song(&mut song, "First song").unwrap();
-        OpenSong::new(song, Moves::Steps)
-    };
     const LONG: usize = 4_800;
     for (jumps, gap) in [(false, 100), (false, 24_000), (true, 0)] {
-        let [mut goes_on, mut stops, mut new] = [open(), open(), open()];
+        let [mut goes_on, mut stops, mut new] = [with_an_echo(), with_an_echo(), with_an_echo()];
         for each in [&mut goes_on, &mut stops] {
-            each.jump(Ticks(8 * 3_840)).unwrap();
             each.play().unwrap();
-            played(each, 100_000);
+            played(each, 60_000);
         }
         stops.pause().unwrap();
         let at = match jumps {
-            true => Ticks(4 * 3_840),
+            true => Ticks(0),
             false => stops.sounding().at,
         };
         if jumps {
