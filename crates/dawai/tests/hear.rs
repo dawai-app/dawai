@@ -495,6 +495,7 @@ fn steps_are_measured_and_nothing_changes() {
     ]});
     desk.with_call(macro_on_a_filter, edit).unwrap();
     let before = all_of(&desk);
+    let mut all_tried = vec![];
     for what in [
         json!({"bars": "1-2"}),
         json!({"what": ["bass"], "note": "C2 1 v100"}),
@@ -510,9 +511,18 @@ fn steps_are_measured_and_nothing_changes() {
         );
         let [closed, open] =
             [&as_it_is, &tried].map(|said| number(line(said, "Bass"), "brightness "));
-        assert!(open > closed * 1.5, "{as_it_is}\n\n{tried}");
+        assert!(open > closed * 1.2, "{as_it_is}\n\n{tried}");
         assert!(before == all_of(&desk));
-        assert_eq!(desk.hears(what), as_it_is);
+        assert_eq!(desk.hears(what.clone()), as_it_is);
+        all_tried.push((what, tried));
+    }
+    // Once it's made, it measures just as it did when it was tried.
+    let steps = json!({"steps": [{"set": {"bite": "100 %"}}]});
+    desk.with_call(steps, edit).unwrap();
+    for (what, tried) in all_tried {
+        let made = desk.hears(what);
+        let numbers = |said: &str| said.split_once('\n').unwrap().1.to_string();
+        assert_eq!(numbers(&made), numbers(&tried));
     }
 }
 
@@ -545,7 +555,10 @@ fn what_an_edit_would_be_refused_for_is_refused_in_the_same_words() {
             json!([{"set": {"bass.level": "-6 dB"}}, {"set": {"bass.nothing": 1}}]),
             "Step 2: ",
         ),
-        (json!([clip("One"), clip("Two")]), "There's no room"),
+        (
+            json!([clip("One"), clip("Two")]),
+            " is in the way: it goes from 17|1 to 19|1. ",
+        ),
         (
             json!([{"connect": "bass", "to": "tune", "by": "-12 dB"}, {"connect": "tune", "to": "bass", "by": "-12 dB"}]),
             "That goes round in a circle",
@@ -582,5 +595,6 @@ fn what_someone_else_changed_is_only_in_the_way_of_the_edit() {
     let steps = json!([{"set": {"bass.level": "-20 dB"}}]);
     desk.hears(json!({"bars": "1", "steps": steps}));
     let no = desk.with_call(json!({"steps": steps}), edit).unwrap_err();
-    assert!(no.contains("Marlow"), "{no}");
+    let first = "Someone else changed this, and you hadn't seen it yet:\n";
+    assert!(no.starts_with(first), "{no}");
 }

@@ -9,7 +9,7 @@ use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
-use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
+use song::{By, Fact, Id, Kind, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, VecDeque};

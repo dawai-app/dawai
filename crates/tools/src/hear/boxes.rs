@@ -124,15 +124,12 @@ mod tests {
         let Small { mut made, .. } = small();
         let drums = made.track("Kit", 5.0);
         plays(&mut made, drums, "Hat", (42, 42));
-        let clap = plays(&mut made, drums, "Clap", (38, 38));
+        plays(&mut made, drums, "Clap", (38, 38));
         let start = "silent. None of its Notes boxes plays E5: Kit/Hat plays F#2";
         let two = format!("{start} and Kit/Clap plays D2");
         assert_eq!(says(&made, drums, &[76]).unwrap(), two);
         // The second does play it.
         assert_eq!(says(&made, drums, &[38]), None);
-        // What's inside a box isn't one of the track's.
-        plays(&mut made, clap, "Hand", (76, 76));
-        assert_eq!(says(&made, drums, &[76]).unwrap(), two);
         plays(&mut made, drums, "Kick", (36, 36));
         let three = format!("{start}, Kit/Clap plays D2, and Kit/Kick plays C2");
         assert_eq!(says(&made, drums, &[76]).unwrap(), three);

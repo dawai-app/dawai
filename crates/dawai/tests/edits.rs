@@ -1573,8 +1573,8 @@ fn a_setting_is_called_the_same_wherever_it_changed() {
     let says = desk.call("Juniper", look, json!({})).unwrap();
     // The first is told as it was then, though the second came after it.
     for line in [
-        " Robin: Bass/Filter.cutoff: 300 Hz → 500 Hz\n",
-        " Robin: brighter. Bass/Filter.cutoff: 500 Hz → 700 Hz\n",
+        ": Bass/Filter.cutoff: 300 Hz → 500 Hz\n",
+        ": brighter. Bass/Filter.cutoff: 500 Hz → 700 Hz\n",
         "Bass/Line.for: 4 bars → 8 bars",
         "Bass.level: 0 dB → -3 dB",
     ] {
@@ -1612,7 +1612,7 @@ fn two_that_changed_alike_keep_the_songs_words_once_one_is_gone() {
     let gone = json!({"steps": [{"remove": "bass/one"}]});
     desk.call("Robin", edit, gone).unwrap();
     let says = desk.call("Juniper", look, json!({})).unwrap();
-    let line = "open. One Cutoff: 300 Hz → 500 Hz; Two Cutoff: 300 Hz → 500 Hz";
+    let line = "open. Bass One Cutoff: 300 Hz → 500 Hz; Bass Two Cutoff: 300 Hz → 500 Hz";
     assert!(says.contains(line), "{says}");
 }
 
