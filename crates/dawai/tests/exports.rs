@@ -430,6 +430,30 @@ fn in_24_bits_it_says_how_many_moments_were_over() {
         .collect();
     let by = By::new(&Who::new("p1"), 0, 1);
     desk.open.edit(steps, Ask::person(by)).unwrap();
+    // The levels alone aren't enough, so each clip begins with a chord as well, above the notes that are there.
+    let clips: Vec<Id> = {
+        let records = desk.open.stage().song().records();
+        records.of(Kind::Clip).map(|(id, _)| id).collect()
+    };
+    let chord: Vec<Step> = desk.open.make_steps(|song| {
+        let notes = clips
+            .iter()
+            .flat_map(|&clip| (84..92).map(move |pitch| (clip, pitch)));
+        notes
+            .map(|(clip, pitch)| {
+                let fields: [(&str, Value); 5] = [
+                    ("in", clip.into()),
+                    ("at", Ticks(0).into()),
+                    ("len", Ticks(960).into()),
+                    ("pitch", i64::from(pitch).into()),
+                    ("vel", 127i64.into()),
+                ];
+                Step::make(song.new_id(Kind::Note), fields)
+            })
+            .collect()
+    });
+    let by = By::new(&Who::new("p1"), 0, 1);
+    desk.open.edit(chord, Ask::person(by)).unwrap();
 
     let heard = to_hear(&desk.open, bars(1, 1));
     let over = heard.iter().filter(|x| x.iter().any(|x| x.abs() > 1.0));
