@@ -41,6 +41,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Another song was opened:** the window begins afresh in Song, paused, and a notice says who opened it and that the song before it is saved. Notices about the song before go.
 - **A refusal** is said where the person did it, and stays until it's closed. What they did shows at once, and goes back without a flash. For something turned, dragged or drawn it's a notice: first what didn't happen, then why. A refused name stays in its field, with the reason under it. With several causes it shows three, each with "Show it", then "and 3 more".
 - **Lists that change by themselves** hold still while they're used. A row that's gone stays, dim, and says "No longer waiting". New ones wait behind "3 new" in the heading. Leaving the list, or ten seconds without a move, lets them in.
+- **What's happened** goes back to before dawai was started. A quiet heading says the day where it isn't today.
 - **Held:** a knob a hand has taken from the song says "Held", with the way back under it: "Back to 35 %" or "Back to automation".
 - **A setting that isn't a number,** such as which recording plays, is no knob: its name and what's in it stand there as dim words, or "Nothing". Until a recording can be chosen there, that's all.
 - **Menus** open with a right-click or Cmd Enter. While the thing has the keyboard, the keys its menu shows work without opening it.

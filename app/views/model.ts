@@ -114,8 +114,9 @@ export interface Macro extends Setting { id: string; moves: { track: string; nod
 export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
-/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string; keep?: number }
+/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `date`: when it was done, in
+ *  milliseconds since 1970. */
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
 export interface Keep { bars: number; from?: number; of?: string }

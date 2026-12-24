@@ -44,6 +44,11 @@ fn connects(place: &Place, data: &str, dawai: &Dawai) -> (Window, Value) {
     (window, whole)
 }
 
+/// The number of a change that a window was told of.
+fn number(change: &Value) -> u64 {
+    change["change"]["edit"].as_u64().expect("a number")
+}
+
 /// What the song is called that opens with these words. It's closed again.
 fn opens(place: &Place, words: &[&str]) -> String {
     let mut dawai = Dawai::keeps(place, "data", words);
@@ -240,12 +245,33 @@ fn what_was_done_before_is_listed_when_it_opens_again() {
         let ask = window.asks(json!({"is": "edit", "steps": steps, "group": "drag 1"}));
         window.until(ask);
     }
+    // Another one is undone and brought back.
+    let mut last = 0;
+    for name in ["One", "Two"] {
+        let steps = json!([{"set": "song", "field": "name", "now": name}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps, "group": "drag 2"}));
+        last = number(&window.until(ask).pop().expect("an answer"));
+    }
+    for _ in 0..2 {
+        let ask = window.asks(json!({"is": "undo", "number": last}));
+        last = number(&window.until(ask).pop().expect("an answer"));
+    }
     names(&mut window, "Nobody's");
     let lists = |dawai: &Dawai| connects(&place, "data", dawai).1["happened"].take();
     let before = lists(&dawai);
     let lines = before.as_array().expect("a list");
-    assert_eq!(lines.len(), 3, "the drag is one: {before}");
-    assert!(lines[1]["together"].is_string(), "{before}");
+    // Mine, both drags, the undo, the one that brought it back, and Nobody's.
+    assert_eq!(lines.len(), 6, "a drag is one: {before}");
+    for drag in [1, 2] {
+        assert!(lines[drag]["together"].is_string(), "{before}");
+    }
+    for (line, undone) in [(3, 2), (4, 3)] {
+        assert_eq!(
+            lines[line]["change"]["undoes"],
+            json!([lines[undone]["change"]["edit"]]),
+            "{before}"
+        );
+    }
     dawai.stops("TERM");
 
     let mut dawai = Dawai::keeps(&place, "data", &SONGS);
@@ -257,13 +283,14 @@ fn what_was_done_before_is_listed_when_it_opens_again() {
         let change = window.until(ask).pop().expect("an answer");
         assert_eq!(change["is"], "change", "{change}");
     };
+    undo(&lines[5]);
     undo(&lines[2]);
     undo(&lines[1]);
     assert_eq!(name(&connects(&place, "data", &dawai).1), "Mine");
     // They stay in it, with what undid them after them.
     let after = lists(&dawai);
     let after = after.as_array().expect("a list");
-    assert_eq!((&after[..3], after.len()), (&lines[..], 5));
+    assert_eq!((&after[..6], after.len()), (&lines[..], 9));
     dawai.stops("TERM");
 }
 

@@ -2,8 +2,8 @@
 use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
 use song::{
-    AddNode, AddTrack, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place, PutPoints,
-    Records, RowAt, Song, Step, Timed,
+    AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
+    PutPoints, Records, RowAt, Song, Step, Timed,
 };
 use stage::{Ask, Stage, When};
 use time::{TICKS_PER_QUARTER, Ticks};
