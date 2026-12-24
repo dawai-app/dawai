@@ -1,5 +1,5 @@
 //! A song that's open, played on a clock that only moves when it's told to.
-use dawai::{Moves, OpenSong, RATE, test_song};
+use dawai::{Moves, OpenSong, RATE, first_song, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::{Act, Ask, Loops, When};
@@ -397,6 +397,59 @@ fn play_after_a_pause_cuts_nothing_that_rings() {
     assert!(apart < 0.01, "{apart}");
     is_the_same_once_it_has_rung_out(&heard, &should);
     is_in_step(&open);
+}
+
+/// First song has echoes. Over what rings on there's the song as if it had just been started there, and never more than the two
+/// together: nothing that has been let go comes back.
+#[test]
+fn what_rings_never_comes_back_louder() {
+    let open = || {
+        let mut song = Song::new(translator::nodes());
+        first_song(&mut song, "First song").unwrap();
+        OpenSong::new(song, Moves::Steps)
+    };
+    const LONG: usize = 4_800;
+    for (jumps, gap) in [(false, 100), (false, 24_000), (true, 0)] {
+        let [mut goes_on, mut stops, mut new] = [open(), open(), open()];
+        for each in [&mut goes_on, &mut stops] {
+            each.jump(Ticks(8 * 3_840)).unwrap();
+            each.play().unwrap();
+            played(each, 100_000);
+        }
+        stops.pause().unwrap();
+        let at = match jumps {
+            true => Ticks(4 * 3_840),
+            false => stops.sounding().at,
+        };
+        if jumps {
+            goes_on.jump(at).unwrap();
+        } else {
+            goes_on.pause().unwrap();
+            played(&mut goes_on, gap);
+            goes_on.play().unwrap();
+        }
+        played(&mut stops, gap);
+        new.jump(at).unwrap();
+        new.play().unwrap();
+        let [heard, rings, begins] = [&mut goes_on, &mut stops, &mut new].map(|each| {
+            let sound = played(each, 20 * LONG);
+            sound.chunks(LONG).map(loudest).collect::<Vec<_>>()
+        });
+        assert!(rings[1] > 0.001, "nothing rings: {rings:?}");
+        for i in 0..heard.len() {
+            // It begins a moment later than the new one, so what's next to it counts too.
+            let near = |all: &[f32]| {
+                let near = &all[i.saturating_sub(1)..(i + 2).min(all.len())];
+                near.iter().fold(0.0, |most: f32, x| most.max(*x))
+            };
+            let most = near(&rings) + near(&begins);
+            assert!(
+                heard[i] <= 1.01 * most,
+                "{jumps} {gap}, {i}: {} {most}",
+                heard[i]
+            );
+        }
+    }
 }
 
 /// It's heard some 10 ms after Play here, so the first of these pauses come before that.
