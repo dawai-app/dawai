@@ -943,26 +943,50 @@ impl Landing {
         self.looks = looks.0;
     }
 
-    /// The changes that only a recording can help: each makes a sample whose recording isn't loaded, and nothing else that's
-    /// waiting touches that sample. Whatever lands with them, they'd still need it.
+    /// The changes that only a recording can help. Each does something nothing else that's waiting touches, and that is making
+    /// a sample whose recording isn't loaded, or naming what only another of these changes makes. Whatever lands with
+    /// them, that would still be missing.
     fn only_loading_helps(&self) -> BTreeSet<u64> {
         let mut on_each: HashMap<Id, usize> = HashMap::new();
         for fact in self.pending.values().flat_map(|change| &change.facts) {
             *on_each.entry(fact.id()).or_default() += 1;
         }
-        let needs_it = |fact: &Fact| match fact {
-            Fact::Made(id, record) if id.kind() == Kind::Sample => {
-                let is_there = self.sound.get(*id).is_some();
-                let is_to_come = matches!(record.get("file"), Some(Value::Text(file)) if !self.loaded.contains(file));
-                on_each[id] == 1 && !is_there && is_to_come
-            }
-            _ => false,
+        let is_there = |id: Id| self.sound.get(id).is_some();
+        let needs_loading = |id: Id, record: &Record| {
+            let file = record.get("file").filter(|_| id.kind() == Kind::Sample);
+            let is_to_come = matches!(file, Some(Value::Text(file)) if !self.loaded.contains(file));
+            is_to_come && !is_there(id)
         };
-        let all = self.pending.iter();
-        let all = all.filter(|(_, change)| change.uses_recordings);
-        let all = all.map(|(number, _)| *number);
-        all.filter(|number| self.still_to_do(*number).any(needs_it))
-            .collect()
+        let (mut found, mut missing) = (BTreeSet::new(), HashSet::new());
+        loop {
+            let before = found.len();
+            for number in self.pending.keys().filter(|n| !found.contains(*n)) {
+                let is_missing =
+                    |value: &Value| value.id().is_some_and(|named| missing.contains(&named));
+                let mut alone = { self.still_to_do(*number) }.filter(|f| on_each[&f.id()] == 1);
+                let is_stuck = alone.any(|fact| match fact {
+                    Fact::Set { now, .. } => now.as_ref().is_some_and(is_missing),
+                    Fact::Made(id, record) => {
+                        needs_loading(*id, record) || record.fields().any(|(_, v)| is_missing(v))
+                    }
+                    Fact::Gone(..) => false,
+                });
+                if is_stuck {
+                    let made = self.still_to_do(*number).filter_map(|fact| match fact {
+                        Fact::Made(id, _) => Some(*id),
+                        _ => None,
+                    });
+                    let made: Vec<Id> = made
+                        .filter(|id| on_each[id] == 1 && !is_there(*id))
+                        .collect();
+                    missing.extend(made);
+                    found.insert(*number);
+                }
+            }
+            if found.len() == before {
+                return found;
+            }
+        }
     }
 
     /// Lands what's due, all together if it can, or else in parts. A person's brings forward what it needs.
