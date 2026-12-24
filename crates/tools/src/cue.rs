@@ -1,4 +1,4 @@
-//! `cue`: plays the song, stops it, goes to another place in it, launches clips, gives back what was moved, and takes back what's
+//! `cue`: plays the song, stops it, goes to another place in it, launches clips, moves settings slowly, gives back what was moved, and takes back what's
 //! still waiting. One call is one thing in the queue, with one number, so all of it happens at one moment, or none of it does.
 //! `launching` has what's only about tracks and the grid, and `settings` what's about settings.
 use crate::about::{plain_spaces, title_of};
@@ -15,7 +15,7 @@ mod settings;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
@@ -25,15 +25,7 @@ const STAYS_SILENT: &str =
 const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the person should hear it, ask them to press Play. To start the song silently, send {\"play\": true}.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 7] = [
-    "ramp",
-    "start",
-    "solo",
-    "unsolo",
-    "stop_agents",
-    "restart",
-    "loop",
-];
+const NOT_YET: [&str; 6] = ["start", "solo", "unsolo", "stop_agents", "restart", "loop"];
 
 enum Action {
     Does(Does),
@@ -102,7 +94,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     }
     let waits_for_play = !was_playing && !will_play && {
         let mut acts = acts.iter();
-        acts.any(|act| matches!(act, Act::Launch { .. }))
+        acts.any(|act| matches!(act, Act::Launch { .. } | Act::Ramp { .. }))
     };
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
     let asked = asked.map_err(|why| in_words(call, None, why))?;
@@ -123,7 +115,8 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
             format!("#{} is done. It {is} {from} {at}.", asked.number)
         }
     };
-    let settings = moved.says(call.dawai.stage().song().records());
+    let mut settings = moved.says(call.dawai.stage().song().records());
+    settings.extend(settings::arrives(call, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
     for one in tracks.into_iter().chain(settings) {
         said += &format!(" {one}");
@@ -168,6 +161,9 @@ fn read(one: &Value, records: &Records, names: &Names, bars: &Bars) -> Result<Ac
             "`when` goes beside `do`, not in it: all of one call happens at one moment",
             "Use {\"do\": [{\"stop\": true}], \"when\": \"4 bars\"}",
         ));
+    }
+    if one.contains_key("ramp") {
+        return settings::ramp(one, records, names, bars);
     }
     let mut each = one.iter();
     let (Some((name, value)), None) = (each.next(), each.next()) else {
@@ -214,6 +210,9 @@ fn read(one: &Value, records: &Records, names: &Names, bars: &Bars) -> Result<Ac
             Err(Refusal::new(takes, format!("Use {such}")))
         }
         ("stop", Value::String(name)) => {
+            if let Some(which) = settings::setting_called(name, names)? {
+                return Ok(settings::stop(which, names));
+            }
             let track = launching::track_for("stop", name, records, names)?;
             does(
                 vec![Act::Silence { track }],

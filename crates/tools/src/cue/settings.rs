@@ -1,13 +1,12 @@
-//! What `cue` does to settings that a hand, a ramp or a player has moved: `automation_on`, and `back` for one that has no
-//! automation. How they're read, and what a reply says besides when it lands.
+//! What `cue` does to settings: `ramp`, `stop` for a ramp, `automation_on`, and `back` for one that was moved and has no automation. How they're read, and what a reply says besides when it lands.
 use super::{Action, Does};
-use crate::about::{listed, shown_name};
+use crate::about::{info, listed, shown_name};
 use crate::names::{Names, Of};
-use crate::places::plain;
+use crate::places::{Bars, plain};
 use crate::{Call, Refusal};
-use serde_json::json;
-use song::{Id, Kind, Records, Value};
-use stage::{Act, SettingTaken};
+use serde_json::{Map, Value as Json, json};
+use song::{Hold, Id, Kind, Records, Scale, Value};
+use stage::{Act, Asked, Long, SettingTaken, Taker};
 use std::collections::BTreeSet;
 
 /// A node, and which of its settings.
@@ -84,6 +83,115 @@ pub fn automation_on(name: &str, records: &Records, names: &Names) -> Result<Act
     ))
 }
 
+const RAMP: &str = r#"Use {"ramp": "energy", "to": "90 %", "over": "16 bars"}"#;
+
+/// From where a setting is to another value, over so many bars or beats.
+pub fn ramp(
+    one: &Map<String, Json>,
+    records: &Records,
+    names: &Names,
+    bars: &Bars,
+) -> Result<Action, Refusal> {
+    let known = ["ramp", "to", "over"];
+    let text = |field| match one.get(field) {
+        Some(Json::String(text)) => Some(text.clone()),
+        Some(Json::Number(x)) if field == "to" => Some(x.to_string()),
+        _ => None,
+    };
+    let (Some(called), Some(to), Some(over), true) = (
+        text("ramp"),
+        text("to"),
+        text("over"),
+        one.keys().all(|key| known.contains(&&**key)),
+    ) else {
+        return Err(Refusal::new(
+            "`ramp` takes a setting, `to` and `over`",
+            RAMP,
+        ));
+    };
+    let Some((node, setting)) = setting_called(&called, names)? else {
+        return Err(Refusal::new(
+            format!("{} isn't a setting", names.name(names.find(&called)?.id)),
+            r#"Name one of its settings, such as "bass.level" or "bass/filter.cutoff""#,
+        ));
+    };
+    let name = names.setting(node, &setting);
+    let of = info(records, node).and_then(|info| info.setting(&setting));
+    let moves = of.filter(|of| {
+        of.scale != Scale::Never && matches!(of.holds, Hold::Number { .. } | Hold::Whole { .. })
+    });
+    let Some(of) = moves else {
+        return Err(Refusal::new(
+            format!("{name} can't move slowly: there's nothing between its values"),
+            "Set it all at once, with `set` in `edit`",
+        ));
+    };
+    let to = of
+        .read(&to)
+        .map_err(|may_be| Refusal::new(format!("{name} can't be \"{to}\""), may_be))?;
+    let to = to
+        .number()
+        .or(to.whole().map(|n| n as f64))
+        .unwrap_or_default();
+    let ticks = bars.read_length(&over)?;
+    let words = plain(&over);
+    let count = words.strip_suffix("bars").or(words.strip_suffix("bar"));
+    let (long, over) = match count.and_then(|count| count.trim().parse::<u32>().ok()) {
+        Some(1) => (Long::Bars(1), "1 bar".into()),
+        Some(count) => (Long::Bars(count), format!("{count} bars")),
+        None => (Long::Ticks(ticks), bars.length(ticks)),
+    };
+    let to_in_words = of.write(to, names.notes);
+    let title = format!("ramp {name} to {to_in_words} over {over}");
+    let over = long;
+    Ok(does(
+        Act::Ramp {
+            node,
+            setting,
+            to,
+            over,
+        },
+        title,
+    ))
+}
+
+/// Ends the ramp on a setting.
+pub fn stop((node, setting): Which, names: &Names) -> Action {
+    let title = format!("stop the ramp on {}", names.setting(node, &setting));
+    does(Act::EndRamp { node, setting }, title)
+}
+
+/// Where ramps arrive, if that's sure: on which bar, when all of them take as many.
+pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
+    let over = acts.iter().filter_map(|act| match act {
+        Act::Ramp { over, .. } => Some(*over),
+        _ => None,
+    });
+    let over: Vec<Long> = over.collect();
+    let Long::Bars(bars) = *over.first()? else {
+        return None;
+    };
+    let stage = call.dawai.stage();
+    // A song that goes round, or elsewhere, is on another bar then.
+    let goes_on = stage.course().round().is_none()
+        && !acts.iter().any(|act| matches!(act, Act::Play { .. }))
+        && over.iter().all(|one| *one == over[0]);
+    let begins = match (&asked.waiting, &asked.landed) {
+        (Some(waiting), _) => waiting.lands?.song,
+        (None, Some(landed)) => landed.at.song,
+        _ => return None,
+    };
+    let map = Bars::of_song(stage.sound());
+    let bar = map.bar(begins);
+    let is_on_a_line = map.start_of(bar) == Some(begins);
+    let they = if over.len() == 1 {
+        "It gets there"
+    } else {
+        "They get there"
+    };
+    (goes_on && is_on_a_line).then(|| format!("{they} at bar {}.", bar + i64::from(bars)))
+}
+
 pub fn all_automation_on() -> Action {
     let title = "turn all automation back on".into();
     does(Act::AutomationOn { track: None }, title)
@@ -102,6 +210,8 @@ pub struct Before {
     without: BTreeSet<Which>,
     /// Those that a `back` for tracks leaves off.
     still_off: BTreeSet<Which>,
+    /// What else to say of a ramp.
+    ramps: Vec<String>,
 }
 
 impl Before {
@@ -126,7 +236,9 @@ impl Before {
         let mut given_back = BTreeSet::new();
         for act in acts {
             let many: Vec<Which> = match act {
-                Act::GiveBack { node, setting } => {
+                Act::GiveBack { node, setting }
+                | Act::Ramp { node, setting, .. }
+                | Act::EndRamp { node, setting } => {
                     let one = (*node, setting.clone());
                     let name = names.setting(*node, setting);
                     if let Some(hand) = hand(&one) {
@@ -135,7 +247,38 @@ impl Before {
                             "Ask again once they've let go",
                         ));
                     }
-                    if is_sure && !taken.iter().any(|line| which(line) == one) {
+                    let line = taken.iter().find(|line| which(line) == one);
+                    if let Act::Ramp { .. } = act {
+                        let had = line.and_then(|line| whose_it_was(call, line, &name));
+                        before.ramps.extend(had);
+                        if is_automated(records, &one) {
+                            let on = such("automation_on", &name);
+                            before
+                                .ramps
+                                .push(format!("Its automation is off from then on, until {on}."));
+                        }
+                        continue;
+                    }
+                    if let Act::EndRamp { .. } = act {
+                        let is_moving = |line: &SettingTaken| {
+                            line.is_moving && matches!(line.line.by, Taker::Ramp { .. })
+                        };
+                        if line.is_some_and(is_moving) {
+                            continue;
+                        }
+                        if let Some(number) = waiting_ramp(call, &one) {
+                            return Err(Refusal::new(
+                                format!("The ramp on {name} hasn't begun yet"),
+                                format!("Take it back: {{\"cancel\": {number}}}"),
+                            ));
+                        }
+                        if is_sure {
+                            let like = |is| format!("No ramp {is} moving {name}");
+                            before.same.push(["is", "was"].map(like));
+                        }
+                        continue;
+                    }
+                    if is_sure && line.is_none() {
                         before.same.push(match is_automated(records, &one) {
                             true => ["follows", "followed"]
                                 .map(|does| format!("{name} {does} its automation already")),
@@ -151,8 +294,9 @@ impl Before {
                     let (off, none): (Vec<_>, Vec<_>) = here.partition(|line| line.has_curve);
                     before.without.extend(none.into_iter().map(which));
                     if is_sure && off.is_empty() {
-                        let on = track.map_or("the song".into(), |track| names.name(track));
-                        let like = |is| format!("No automation {is} off in {on}");
+                        let on = track.map(|track| format!(" on {}", names.name(track)));
+                        let on = on.unwrap_or_default();
+                        let like = |is| format!("All automation{on} {is} on already");
                         before.same.push(["is", "was"].map(like));
                     }
                     off.into_iter().map(which).collect()
@@ -236,9 +380,38 @@ impl Before {
                 "Automation is still off for {these}. To turn it back on: {on}."
             ));
         }
+        says.extend(self.ramps.iter().cloned());
         says.extend(self.same.iter().map(|[_, was]| format!("{was}.")));
         says
     }
+}
+
+/// Who had moved a setting before this ramp, if that wasn't whoever asks.
+fn whose_it_was(call: &Call, line: &SettingTaken, name: &str) -> Option<String> {
+    if line.line.who == *call.by {
+        return None;
+    }
+    let who = call.name_of(&line.line.who);
+    Some(match &line.line.by {
+        Taker::Hand { .. } => format!("{who} had moved {name} by hand before that."),
+        Taker::Ramp { .. } if line.is_moving => format!("That ends {who}'s ramp on {name}."),
+        _ => return None,
+    })
+}
+
+/// A ramp of whoever asks that still waits, on this setting.
+fn waiting_ramp(call: &Call, (node, setting): &Which) -> Option<u64> {
+    let is_it = |act: &Act| match act {
+        Act::Ramp {
+            node: of,
+            setting: its,
+            ..
+        } => of == node && its == setting,
+        _ => false,
+    };
+    let mut all = call.dawai.stage().waiting().into_iter();
+    let one = all.find(|one| one.who == *call.by && one.acts.iter().any(is_it));
+    one.map(|one| one.number)
 }
 
 fn named(records: &Records, all: &BTreeSet<Which>) -> Vec<String> {
@@ -258,6 +431,14 @@ pub fn knobs_taken(call: &mut Call) -> String {
             None => shown_name(records, one.node),
         };
         let (number, by) = (one.number, call.name_of(&one.by));
+        if let Some((here, there)) = one.ramp {
+            let of = info(records, one.node).and_then(|info| info.setting(&one.setting));
+            let [here, there] = [here, there]
+                .map(|x| of.map_or(x.to_string(), |of| of.write(x, names.notes)));
+            return format!(
+                "Your ramp on {name} (#{number}) has ended at {here}, on its way to {there}: {by} took hold of it. Leave it to them, unless they ask.\n\n"
+            );
+        }
         format!(
             "#{number} won't do anything to {name}: {by} took hold of it while that waited. If you still want it, ask them first.\n\n"
         )
