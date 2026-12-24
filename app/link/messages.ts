@@ -127,7 +127,7 @@ export interface Hello { is: "hello"; version: number; run: string; started: str
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
 
-/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. */
+/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. A number is then a whole one. */
 export type Moves = "semitones" | "times" | "evenly" | "never";
 export type Unit = "hz" | "semitones" | "db" | "level" | "percent" | "ms" | "beats" | "ratio" | "count" | "pitch" | "choice" | "switch" | "sample" | "text";
 export interface SettingInfo {
