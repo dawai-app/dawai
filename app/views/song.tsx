@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
+import { useBusy } from "./editor.tsx";
 import { clipId } from "./kept.ts";
 import { nearest, notYet, placedAt, unheard } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
@@ -66,7 +67,8 @@ export function SongView({ slots, part, keeping, selected, onSelect, opened, ope
           onMove: (up) => move(t.id, up ? i - 1 : i + 2),
           onRemove: () => { next.current = ids[i + 1] ?? ids[i - 1]; void part.act.removeTrack(t.id); },
         };
-        return <SongTrack key={t.id} slots={slots} lanes={lanes} open={isOpen ? open : undefined} head={head} onSelect={() => onSelect(t.id)} opened={opened?.track === t.id ? opened : undefined}
+        return <SongTrack key={t.id} slots={slots} lanes={lanes} open={isOpen ? open : undefined} head={head} showClip={(from) => opens(t.id, from)}
+          onClose={() => { onOpen(); page.current!.querySelector<HTMLElement>(`[data-track-name="${CSS.escape(t.id)}"]`)?.focus(); }} onSelect={() => onSelect(t.id)} opened={opened?.track === t.id ? opened : undefined}
           moved={(m?.id === t.id ? " moving" : "") + (there === i ? " drop-before" : there === ids.length && i === there - 1 ? " drop-after" : "")}
           part={(slot) => ({ ...part, track: t, line, kept: keeping.of(slot, t.id) })} />;
       })}
@@ -78,7 +80,7 @@ export function SongView({ slots, part, keeping, selected, onSelect, opened, ope
 }
 
 /** `part`: for one slot, by its name. */
-function SongTrack({ slots, lanes, part, open, opened, onSelect, head, moved }: { slots: Slots; lanes: Lanes; part: (slot: string) => LanePart; open?: OpenTrack; opened: TabPart["opened"]; onSelect: () => void; head: HeadOf; moved: string }) {
+function SongTrack({ slots, lanes, part, open, opened, onSelect, head, moved, showClip, onClose }: { showClip: (from: number) => void; onClose: () => void; slots: Slots; lanes: Lanes; part: (slot: string) => LanePart; open?: OpenTrack; opened: TabPart["opened"]; onSelect: () => void; head: HeadOf; moved: string }) {
   const p = part("over"), { track: t } = p;
   return (
     <section className={"song-track" + (open ? " open" : "") + (head.selected ? " selected" : "") + moved} style={trackVars(t.colour)} aria-label={t.name}
@@ -90,26 +92,31 @@ function SongTrack({ slots, lanes, part, open, opened, onSelect, head, moved }: 
           {!t.nodes.length && !t.placed.length && <p className="none">No sound yet.</p>}
         </div>
       </div>
-      {open && <Inside slots={slots} part={part} at={open.at} opened={opened} />}
+      {open && <Inside slots={slots} part={part} at={open.at} opened={opened} showClip={showClip} onClose={onClose} />}
     </section>
   );
 }
 
 /** The rows of an open track: every tab, and the lanes among them. */
-function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string) => LanePart; at?: number; opened: TabPart["opened"] }) {
+function Inside({ slots, part, at, opened, showClip, onClose }: { slots: Slots; part: (slot: string) => LanePart; at?: number; opened: TabPart["opened"]; showClip: (from: number) => void; onClose: () => void }) {
   const { track: t, now, line } = part("over"), end = useSeen(line, () => line.end), box = useRef<HTMLDivElement>(null);
   // Only what the lane above shows: the clip it was opened at while that's in sight, then one playing from Clips, then the
   // one in sight that's nearest the playhead.
   const asked = t.placed.find((p) => p.from === at), seen = useSeen(line, () => !!asked && asked.from < line.view[1] && asked.from + asked.beats > line.view[0]);
   const launched = !seen && typeof t.launched === "number" ? t.clips[t.launched] : undefined; // it goes on for as long as there's song
-  const near = useSeen(line, () => nearest(t, now.beat(), line.view)?.from ?? -1), here = seen ? asked : launched ? undefined : t.placed.find((p) => p.from === near && !p.waiting);
-  const clip = launched ?? here?.clip;
+  const near = useSeen(line, () => nearest(t, now.beat(), line.view)?.from ?? -1), found = seen ? asked : launched ? undefined : t.placed.find((p) => p.from === near && !p.waiting);
+  // While something is dragged in these rows, they stay on the clip they're on.
+  const busy = useBusy(box, false), last = useRef<string>(undefined);
+  const held = busy() ? last.current : undefined, stays = held === undefined ? undefined : t.placed.find((p) => clipId(t, p.clip) === held);
+  const grid = held === undefined || stays ? undefined : t.clips.find((c) => c && clipId(t, c) === held);
+  const here = stays ?? (grid ? undefined : found), clip = here?.clip ?? grid ?? launched;
+  last.current = clip && clipId(t, clip);
   useLayoutEffect(() => { if (opened) box.current!.querySelector(`[data-tab="${opened.tab}"]`)?.scrollIntoView({ block: "nearest" }); }, [opened]);
   const along = { line, at: now.beat };
   const rows = [
     ...forTrack(slots.tabs, t).map((tab) => ({ order: tab.row?.order ?? tab.order, id: tab.id, show: () => {
       const name = tab.row?.name ?? tab.name(t), p: TabPart = {
-        ...part(tab.id), openTrack: true, inSong: along, opened: opened?.tab === tab.id ? opened : undefined,
+        ...part(tab.id), openTrack: true, inSong: along, showClip, opened: opened?.tab === tab.id ? opened : undefined,
         inClip: clip && { ...along, clip, id: clipId(t, clip), from: here?.from ?? 0, until: here ? here.from + here.beats : end, into: here?.into ?? 0,
           heard: () => !unheard(t) && (!here || (t.launched === undefined && placedAt(t, now.beat()) === here)) }, // without `here` it's the one playing from Clips
       };
@@ -118,5 +125,9 @@ function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string
     } })),
     ...forTrack(slots.lanes, t).map((lanes) => ({ order: lanes.order, id: `lanes/${lanes.id}`, show: () => <Guard name={lanes.name}><lanes.Show {...part(`lanes/${lanes.id}`)} /></Guard> })),
   ].sort((a, b) => a.order - b.order);
-  return <div className="inside" ref={box}>{rows.map((r) => <div key={r.id} data-tab={r.id} className="row-of">{r.show()}</div>)}</div>;
+  return <div className="inside" ref={box} onKeyDown={(e) => { // only if nothing in the rows took it
+    if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select, [popover] *")) return;
+    e.preventDefault();
+    onClose();
+  }}>{rows.map((r) => <div key={r.id} data-tab={r.id} className="row-of">{r.show()}</div>)}</div>;
 }

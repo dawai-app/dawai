@@ -1,6 +1,7 @@
 // What the window keeps for Song: what's selected there, the keyboard's place, what's being dragged, and what was copied. Outside
 // React, so a drag never renders the page: `changes` goes in a `Drawing`'s list, as it does for `Kept`.
 import { barAt, startOf } from "./bars.ts";
+import type { Note } from "../look/index.ts";
 import type { Placed, Song, Track } from "./model.ts";
 import { near } from "./snap.ts";
 
@@ -34,7 +35,7 @@ export interface ClipActs {
   moveClips: (to: readonly Landing[]) => Promise<void> | void;
   copyClips: (to: readonly Landing[]) => Promise<string[] | void> | void; // the copies, in the same order
   removeClips: (ids: readonly string[]) => Promise<void> | void;
-  newClip: (track: string, room: Room) => Promise<string | void> | void; // an empty one
+  newClip: (track: string, room: Room, notes?: readonly Note[]) => Promise<string | void> | void; // empty without notes
   copyBars: (bars: Bars, to: number) => Promise<boolean> | void;
   clearBars: (bars: Bars, cut?: boolean) => Promise<void> | void;
   takeClips: (what: readonly string[] | Bars) => Copied | void; // to paste. It asks for nothing
@@ -48,7 +49,7 @@ export interface ClipActs {
   copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
   // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
   addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
-  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
+  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed" | "changed") => void; // someone removed what was being dragged
 }
 
 export class Picked {

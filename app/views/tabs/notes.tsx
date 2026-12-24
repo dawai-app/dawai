@@ -4,6 +4,8 @@ import { Blank, Button } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
 import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
+import { useKept } from "../kept.ts";
+import { NAME, NOTHING, reached, spanOf, type Chosen } from "../notes.ts";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
 import { LoopLength } from "../typed.tsx";
@@ -15,7 +17,7 @@ export default tab({
   Show: (p) => (p.openTrack ? <InOpenTrack {...p} /> : p.track.noNotes || !p.inClip ? <None {...p} /> : <Roll {...p} />),
   Tools: (p) => (<>
     {p.openTrack && <div className="loop">{p.inClip && <Loop {...p} />}</div>}
-    <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>
+    <div className="tools"><NoteTools {...p} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>
     {p.openTrack && <CopyToClips {...p} />}
   </>),
 });
@@ -34,6 +36,13 @@ function CopyToClips({ track, inClip, act }: TabPart) {
       <Button small disabled={id === undefined} cannot={id !== undefined && !inSong ? "This clip is in Clips already." : undefined} onPress={() => void act.copyToClips([id!])}>Copy to Clips</Button>
     </div>
   );
+}
+
+/** The tools are told which notes are selected. */
+function NoteTools(p: TabPart) {
+  const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
+  const mine = clip && chosen.clip === p.inClip!.id ? reached(clip.notes, clip.beats).filter((n) => chosen.ids.has(n.id!)) : [];
+  return <ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />;
 }
 
 /** As high as the track's largest clip needs, and it stays so until the track is closed: whatever clip is in sight, and

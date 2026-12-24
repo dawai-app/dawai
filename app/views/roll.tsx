@@ -1,12 +1,14 @@
 // A clip's notes in the note editor: a piano roll, or steps on drums. The tab in tabs/notes.tsx shows it.
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Drawing, colours, drawGrid, drawNotes, drawPlayhead, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
-import { boxOf, type Grid } from "./grid.tsx";
-import type { Kept } from "./kept.ts";
-import type { Track } from "./model.ts";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { Drawing, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
+import { boxOf, stepOf } from "./grid.tsx";
+import { chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
+import { position } from "./bars.ts";
+import { usePencil } from "./pencil.tsx";
 import { boxes, firstTop, many, mostRows, repeats, rowHigh, rowsOf } from "./rows.ts";
 import { drawNumbers } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
+import { stepLong } from "./snap.ts";
 import type { TabPart } from "./slot.ts";
 import { useWide, Zooming } from "./timeline.ts";
 
@@ -19,7 +21,8 @@ const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 /** The clip's notes, repeated from `from` until `until`. The rows scroll in a box of their own. What's drawn stays put in it
  *  and is drawn from where it's scrolled to, so the notes and what's beside them are always at the same place.
  *  `sized`: how many pixels high an open track was made, for how many rows. There, a place without a clip has only the keys. */
-export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: given }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; sized?: { high: number; most: number } } & Pick<TabPart, "inSong" | "inClip">) {
+export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: number; most: number } }) {
+  const { track, grid, kept, openTrack, inSong, inClip, song } = part;
   const { line, at } = inClip ?? inSong, { clip, id, from = 0, until = 0, into = 0, heard: sounds } = inClip ?? {}, every = clip?.beats ?? 1, own = clip?.notes ?? NONE;
   const rows = useMemo(() => rowsOf(track.rows, own), [track.rows, own]), { names, low, high } = rows, count = many(rows);
   const most = useMemo(() => (given ? Math.max(given.most, mostRows(track)) : count), [given, track.rows, track.clips, track.placed, count]); // so a drum is as high in every clip, and no higher once there are fewer
@@ -47,20 +50,41 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
     if (e && e.style.transform !== to) e.style.transform = to;
   });
 
-  const paint = trackPaint(track.colour), runs = useMemo((): Run[] => [{ notes: rows.notes, from, until, every, into, pitches: [low, high] }], [rows, from, until, every, into]);
+  const pencil = usePencil({ part, box, area, rows: () => ({ high, row, top: top.current }) });
+  /** What's chosen and being dragged here. A drum track's can't be yet. */
+  const chosen = () => chosenIn(kept, track.rows ? undefined : id);
+  // What's selected, or where the place is, for a screen reader.
+  const said = useSyncExternalStore(kept.watch, () => {
+    const { ids, place } = chosen();
+    if (!clip) return "";
+    if (ids.size > 1) return `${ids.size} notes selected`;
+    const one = ids.size ? clip.notes.find((n) => ids.has(n.id!)) : undefined, at = place ?? one;
+    return at ? `${pitchName(at.pitch)}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${one ? "selected" : "the place"}` : "";
+  });
+  // Without the notes that are being dragged: those are drawn on top, so the rest aren't drawn again on every move.
+  const lifted = () => chosen().drafts.map((d) => d.lifted);
+  const unlifted = (notes: typeof NONE) => { const gone = lifted().filter((l) => l.size); return gone.length ? notes.filter((n) => !gone.some((l) => l.has(n.id!))) : notes; };
+  const picture = useRef<{ of: readonly unknown[]; runs: Run[] }>(undefined);
+  const runs = () => {
+    const of = [rows, from, until, every, into, ...lifted()], was = picture.current;
+    if (was && was.of.length === of.length && was.of.every((x, i) => x === of[i])) return was.runs;
+    return (picture.current = { of, runs: [{ notes: unlifted(rows.notes), from, until, every, into, pitches: [low, high] }] }).runs;
+  };
+  const paint = trackPaint(track.colour);
   const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
   const strip = { "--strip": `${names ? NAMES : KEYS}px` } as CSSProperties;
   const lane = (
+    <>
     <div className={"lane notes" + (names ? " drums" : "")} style={{ ...strip, height: given?.high }}>
-      <div ref={box} className={"rows" + (clip ? "" : " empty")} role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
+      <div ref={box} className={"rows" + (clip ? "" : " empty")} role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onKeyDown={pencil.key} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
         <div className="stays">
           <div className="strip-rows">
             {names ? <div ref={list}>{names.map((name, i) => <div key={i} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
               : <Drawing moves={() => [top.current]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row)} />}
           </div>
-          <div ref={area} className="area">
-            {clip ? <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs, paint.editor.note, row, openTrack, top.current, step(), line.bars(), ...line.view]}
-              notes={(w) => ({ runs, area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
+          <div ref={area} className="area" onPointerDown={pencil.press} onDoubleClick={pencil.twice} onPointerMove={pencil.point}>
+            {clip ? <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs(), paint.editor.note, row, openTrack, top.current, step(), line.bars(), ...line.view]}
+              notes={(w) => ({ runs: runs(), area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
               draw={(c, w, box, put) => {
                 const h = Math.min(box, all); // nothing under the last drum
                 const { view, beat } = line, bars = line.bars(), y = (i: number) => i * row - top.current;
@@ -88,17 +112,18 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
                 c.fillRect(r, 0, w - r, h);
                 c.globalAlpha = 1;
               }}
-              moves={() => [at(), sounds?.(), top.current, ...line.moves()]}
+              moves={() => [at(), sounds?.(), top.current, kept.changes, grid, ...line.moves()]}
               over={(c, w, box) => {
                 const h = Math.min(box, all), now = at(), { view } = line;
                 if (now >= from && now < until && sounds?.()) {
                   const through = (now - from + into) % every, loop = now - through;
-                  const on = heard(rows.notes, every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
+                  const on = heard(unlifted(rows.notes), every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
                     const start = Math.max(from, loop + n.at);
                     return { ...n, at: start, long: Math.min(until, loop + n.at + n.long) - start };
                   });
                   drawNotes(c, on, notes(w), view, [low, high], { ...paint.editor, note: paint.colour }, tallest);
                 }
+                drawChosen(c, w, h);
                 if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h, track.silent);
               }} /> : <p className="none inside">No clip here.</p>}
           </div>
@@ -106,7 +131,49 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
         <div style={{ height: Math.max(0, all - tall), visibility: "hidden" }} />
       </div>
     </div>
+    <span className="spoken" role="status">{said}</span>
+    </>
   );
+  /** The notes being dragged, the edge of each selected one and the keyboard's place, at every repeat that's in sight. */
+  function drawChosen(c: CanvasRenderingContext2D, w: number, h: number) {
+    const { ids, place, drafts, box: area } = chosen();
+    if (!clip || !inClip || (!ids.size && !place && !drafts.length && !area)) return;
+    const { line } = inClip, loop: Loop = { from, into, every }, [left, right] = line.view, repeats = repeatsIn(loop, [Math.max(from, left), Math.min(until, right)]);
+    const drafted = drafts.flatMap((d) => d.notes), tall = Math.max(2, row * FULL), y = (pitch: number) => (high - pitch) * row - top.current + (row - tall) / 2;
+    const inSight = (pitch: number) => y(pitch) + tall > 0 && y(pitch) < h;
+    /** The part of the line it takes in one repeat, if that shows. */
+    const part = (at: number, long: number, origin: number): [number, number] | undefined => {
+      const l = Math.max(from, origin + at), r = Math.min(until, origin + at + long);
+      return r > l && r > left && l < right ? [l, r] : undefined;
+    };
+    const box = ([l, r]: [number, number], pitch: number) => ({ x: line.x(l), y: y(pitch), w: Math.max(2, (r - l) * line.beat - 1), h: tall });
+    if (drafted.length) {
+      const all = repeats.flatMap((origin) => drafted.flatMap((n) => { const p = inSight(n.pitch) && part(n.at, n.long, origin); return p ? [{ ...n, at: p[0], long: p[1] - p[0] }] : []; }));
+      drawNotes(c, all, { x: 0, y: -top.current, w, h: count * row }, line.view, [low, high], paint.editor, tallest);
+    }
+    const all = ids.size || place ? reached(shown(rows.notes, drafts), every) : NONE;
+    if (ids.size) {
+      const mine = all.filter((n) => ids.has(n.id!) && inSight(n.pitch));
+      for (const origin of repeats) for (const n of mine) { const p = part(n.at, n.long, origin); if (p) drawSelected(c, box(p, n.pitch)); }
+    }
+    if (area) {
+      const l = inClip.line.x(area.from), t = (high - area.high) * row - top.current;
+      c.save();
+      c.fillStyle = c.strokeStyle = colours.ink;
+      c.globalAlpha = 0.14;
+      c.fillRect(l, t, inClip.line.x(area.to) - l, (area.high - area.low + 1) * row);
+      c.globalAlpha = 1;
+      c.strokeRect(l + 0.5, t + 0.5, inClip.line.x(area.to) - l - 1, (area.high - area.low + 1) * row - 1);
+      c.restore();
+    }
+    if (place && inSight(place.pitch)) {
+      const there = all.find((n) => n.pitch === place.pitch && Math.abs(n.at - place.at) < 1e-4), step = stepOf(grid, line.beat);
+      for (const origin of repeats) {
+        const p = part(place.at, there?.long ?? stepLong(song, openTrack ? origin + place.at : place.at, step), origin);
+        if (p) drawPlace(c, box(p, place.pitch));
+      }
+    }
+  }
   if (openTrack) return lane; // the ruler above the song has the numbers
   return (
     <div ref={around} className="with-numbers" style={strip}>
