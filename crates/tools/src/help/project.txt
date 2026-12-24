@@ -15,4 +15,6 @@ To give the person a file of the song, export it. With `bars` you get just those
 
 project {"me": "your name", "do": "export", "bars": "1-4"}
 
+It's the whole mix as the timeline plays it. Solo, the grid's clips and what was only moved while playing aren't in it.
+
 A long song takes a while. If the reply says it's still going, `list` shows when it's done. Tell the person where the file is, and what the reply says about silent bars or going over 0 dB.
