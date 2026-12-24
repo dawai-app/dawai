@@ -1,7 +1,7 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
 use crate::names::Names;
-use measure::{ClashMeter, Clashes, Meter, Numbers};
+use measure::{ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, UnusableRate};
 use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
@@ -18,9 +18,11 @@ const TRIES: Duration = Duration::from_millis(1_500);
 
 /// A Mac can become busier than it was, so not everything that would just fit is offered.
 const SPARE: f64 = 0.8;
+/// A sound that hasn't been heard for this long is over. The render counts it the same way.
+const QUIET: f64 = 2.0; // seconds
 
 #[derive(Debug, PartialEq)]
-pub enum Stopped {
+pub(crate) enum Stopped {
     /// Others were first, and what's left of the time isn't enough.
     Busy,
     /// Only about this many seconds of it can be done in one call.
@@ -43,6 +45,8 @@ pub struct Heard {
     pub pitches: Vec<Vec<i64>>,
     /// How the last of those tracks comes and goes.
     pub last: Shape,
+    /// Its pitch, and how its brightness moves, if this was one whole note.
+    pub note: Option<Note>,
     pub broken: Vec<Broken>,
     /// Where tracks clash. Nothing if it wasn't looked for.
     pub clashes: Option<Clashes>,
@@ -99,16 +103,17 @@ pub struct Shape {
     pub loudest: f64,
     /// When it has died away. Nothing if it was never there.
     pub over: Option<f64>,
-    /// It was stopped, and could still be heard.
+    /// It was stopped, and this track could still be heard. What else is listened to doesn't count.
     pub still_sounds: bool,
     pub all: f64,
 }
 
-/// Measures all of it. `called` is when an agent asked, and `most` how long that may take.
+/// Measures all of it. `held` is how many seconds a note is held, if this is one by itself. `called` is when an agent asked, and `most` how long that may take.
 pub fn all(
     sound: &mut dyn Sound,
     cut: Cut,
     among: Option<&Among>,
+    held: Option<f64>,
     called: Instant,
     most: Duration,
 ) -> Result<Heard, Stopped> {
@@ -131,6 +136,12 @@ pub fn all(
         Some((&among.tracks, meter))
     });
     let mut comes_and_goes = ComesAndGoes::default();
+    let note = held.map(|held| {
+        let samples = (held * f64::from(rate)).round() as u64;
+        Ok(NoteMeter::new(rate)?.held(samples))
+    });
+    let note: Result<Option<NoteMeter>, UnusableRate> = note.transpose();
+    let mut note = note.map_err(|e| Stopped::CantPlay(e.to_string()))?;
     let (mut done, mut faded) = (0, vec![]);
     while let Some(pieces) = sound.piece() {
         while meters.len() < pieces.len() {
@@ -157,6 +168,9 @@ pub fn all(
         }
         if let Some(last) = pieces.last() {
             comes_and_goes.add(done, last);
+            if let Some(note) = &mut note {
+                note.add(last);
+            }
         }
         done += long;
         let pace = Pace {
@@ -174,14 +188,18 @@ pub fn all(
     let broken = sound.broken();
     let seconds = |at: usize| at as f64 / f64::from(rate);
     let over = comes_and_goes.over;
+    // The render stops once nothing at all is heard for a while. Something else, such as a hiss on Master, can go on longer.
+    let quiet = (f64::from(rate) * QUIET).ceil() as usize;
+    let still_sounds = over > 0 && done - over < quiet && sound.still_sounding();
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
         pitches,
+        note: note.map(NoteMeter::finish),
         clashes: clashes.map(|(_, meter)| meter.finish()),
         last: Shape {
             loudest: seconds(comes_and_goes.loudest()),
             over: (over > 0).then(|| seconds(over)),
-            still_sounds: over > 0 && sound.still_sounding(),
+            still_sounds,
             all: seconds(done),
         },
         broken: match broken.is_empty() {
@@ -254,15 +272,15 @@ impl Fade {
 }
 
 /// How quickly it goes. This song on this Mac says best how long it takes: thirty tracks take far longer than three.
-struct Pace {
+pub(crate) struct Pace {
     /// In seconds of sound.
-    done: f64,
-    all: f64,
-    took: Duration,
+    pub done: f64,
+    pub all: f64,
+    pub took: Duration,
 }
 
 impl Pace {
-    fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
+    pub fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
         if self.took < TRIES || self.done >= self.all {
             return Ok(());
         }
@@ -334,7 +352,7 @@ mod tests {
             start: !is_start,
             end: true,
         };
-        let heard = all(&mut sound, cut, None, Instant::now(), most).unwrap();
+        let heard = all(&mut sound, cut, None, None, Instant::now(), most).unwrap();
         assert_eq!(heard.pitches, [[36]]);
         heard.numbers
     }
@@ -356,11 +374,46 @@ mod tests {
             &mut sound,
             WHOLE,
             None,
+            None,
             Instant::now(),
             Duration::from_secs(45),
         )
         .unwrap();
         (heard.last, heard.numbers[1].peak.unwrap_or(-1_000.0))
+    }
+
+    /// A tone an octave and more up joins in after 0.6 s: the filter opened slowly.
+    #[test]
+    fn only_a_whole_note_has_a_pitch_and_says_when_its_brightest() {
+        let mut sound = tone(48_000);
+        for (at, sample) in sound.iter_mut().enumerate().skip(28_800) {
+            let high = (at as f32 * 0.013 * 9.0).sin() * 0.5;
+            *sample = sample.map(|x| x * 0.5 + high);
+        }
+        let heard = |held| {
+            let mut sound = Pretend {
+                sound: sound.clone(),
+                size: 512,
+                done: 0,
+                pieces: vec![vec![]; 2],
+            };
+            all(
+                &mut sound,
+                WHOLE,
+                None,
+                held,
+                Instant::now(),
+                Duration::from_secs(45),
+            )
+            .unwrap()
+        };
+        let moves = heard(Some(1.0)).note.unwrap().brightness.unwrap();
+        assert!((0.55..0.7).contains(&moves.top_at), "{moves:?}");
+        assert!(moves.top > moves.start * 2.0, "{moves:?}");
+        // Let go before that, it settles where it began.
+        let moves = heard(Some(0.5)).note.unwrap().brightness.unwrap();
+        assert!(moves.settled < moves.start * 1.1, "{moves:?}");
+        assert_eq!(heard(None).note, None);
     }
 
     #[test]
@@ -383,6 +436,11 @@ mod tests {
             assert!((0.498..=0.5).contains(&over), "{shape:?}");
             assert_eq!((shape.still_sounds, shape.all), (true, 1.0));
         }
+        // Something else goes on, so it's still being listened to, but this one has been over for 3 seconds.
+        let mut sound = tone(24_000);
+        sound.resize(4 * 48_000, [0.0; 2]);
+        let (long, _) = shape(sound, 512);
+        assert_eq!((long.still_sounds, long.all), (false, 4.0));
         let (nothing, _) = shape(vec![[0.0005; 2]; 48_000], 512);
         assert_eq!((nothing.over, nothing.still_sounds), (None, false));
     }
@@ -487,7 +545,14 @@ mod tests {
             pieces: vec![vec![]; 2],
         };
         let long_ago = Instant::now() - Duration::from_millis(5);
-        let went = all(&mut sound, WHOLE, None, long_ago, Duration::from_millis(1));
+        let went = all(
+            &mut sound,
+            WHOLE,
+            None,
+            None,
+            long_ago,
+            Duration::from_millis(1),
+        );
         assert_eq!(went.unwrap_err(), Stopped::Busy);
         assert_eq!(sound.done, 0);
     }

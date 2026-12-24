@@ -29,6 +29,7 @@ mod places;
 mod random;
 mod refusal;
 mod seen;
+mod slow;
 #[cfg(test)]
 mod test_song;
 #[cfg(test)]
@@ -51,8 +52,10 @@ pub use seen::{Seen, Shown};
 pub use undo::undo;
 
 use serde_json::{Map, Value};
-use song::{Id, Song, Step, Who};
+use slow::Turn;
+use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
+use std::sync::Arc;
 use time::Ticks;
 
 /// What the tools need of the program. Whoever has the song does it.
@@ -73,6 +76,16 @@ pub trait Dawai {
         steps: Vec<Step>,
         ask: stage::Ask,
     ) -> Result<Option<stage::Asked>, stage::Refused>;
+    /// The same with recordings that were just made or read, which a step uses. They're heard at once, and are the song's
+    /// from then on. If the edit is refused nothing is left of them.
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: stage::Ask,
+        _new: &[&BroughtIn],
+    ) -> Result<Option<stage::Asked>, stage::Refused> {
+        self.edit(steps, ask)
+    }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
     /// Whether the person wants to hear it: they pressed Play in the window, and haven't paused since. If not, what an agent
@@ -99,9 +112,20 @@ pub trait Dawai {
     }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
-    /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
+    /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
+    fn recording(&self, file: &str) -> Result<Recording, NotHere>;
+    /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
+    /// once. An error says why it can't be done.
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
+    /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
+    /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String>;
+    /// What puts a recording in the song's folder. It's used where renders are listened to. An error says why it can't be
+    /// done.
+    fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
+        Err("this song isn't saved in a folder".into())
+    }
     /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
@@ -113,6 +137,48 @@ fn cant(what: &str) -> stage::Refused {
         wrong: format!("This dawai can't {what}"),
         fix: "Ask the person to open the song in dawai's window".into(),
     }
+}
+
+/// A recording that's loaded.
+#[derive(Clone, Debug)]
+pub struct Recording {
+    /// Samples a second.
+    pub rate: u32,
+    /// Left and right.
+    pub sound: Arc<[[f32; 2]]>,
+}
+
+/// See [`Dawai::recorder`].
+pub trait Recorder: Send {
+    /// Whether that many samples fit in memory. An error says why not.
+    fn has_room(&self, samples: usize) -> Result<(), String>;
+    /// Puts it in the folder. It waits for the disk, so never on the thread that has the song.
+    fn keep(&self, recording: Recording) -> Result<BroughtIn, String>;
+}
+
+/// A recording that's in the song's folder, and that nothing in the song uses yet.
+pub struct BroughtIn {
+    /// What a sample has in `file`.
+    pub file: String,
+    pub recording: Recording,
+    /// Once this is gone, so is the recording, unless an edit used it or the song has it anyway.
+    pub held: Arc<dyn Holds>,
+}
+
+/// An edit's hold on a recording.
+pub trait Holds: Send + Sync {
+    /// Whether it's kept once this hold is gone. Said before the edit is done, and taken back if that's refused. It's only for
+    /// this hold: another edit can still use the recording.
+    fn stays(&self, stays: bool);
+}
+
+/// Why a recording's sound isn't there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotHere {
+    Loading,
+    Missing,
+    CantBeRead,
+    DoesntFit,
 }
 
 /// Where the song is. While it plays that comes from what plays it, and not from the stage.
@@ -156,8 +222,10 @@ enum Tool {
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
     /// The same, but it only has the song to begin with. Its answer takes a while.
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
-    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
-    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+    /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
+    InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
+    /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
+    ForAnyone(fn(&Records, &Map<String, Value>) -> Result<String, Refusal>),
 }
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
@@ -169,7 +237,7 @@ const MOST: usize = 8_000;
 /// Each is in tools.json too, in the same order.
 const TOOLS: [(&str, Tool); 6] = [
     ("look", Tool::WithSong(look::look)),
-    ("edit", Tool::WithSong(edit::edit)),
+    ("edit", Tool::InTurns(edit::in_turns)),
     ("cue", Tool::WithSong(cue::cue)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),

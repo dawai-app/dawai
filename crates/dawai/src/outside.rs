@@ -8,18 +8,28 @@
 //! {"do":"what's sounding"}
 //! {"do":"has everything landed"}
 //! {"do":"how are you"}
+//! {"do":"keep what plays","seconds":20,"to":"/a/what plays.wav"}
 //! ```
+//!
+//! The last one is only for `--muted`. It writes the sound just as the device would have been given it, with the level in it
+//! and how that rises, from the next sample the song plays: so asked before Play, it has the song from there. After that
+//! it has every sample the device asks for, also in a pause. While there's none open, nothing is asked for: when another
+//! device takes over, and a minute after a pause. So after one of those, the time since `began` says no longer where in the
+//! file something is. What nobody pressed Play for in the window is silent in it, as it would be in the room. It answers at
+//! once. How it goes is in `kept` when it's asked how it is: `is` is `waiting`, `going on`, `done` or `failed`, and only a
+//! file that's done is there.
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.
 use crate::recordings;
-use crate::{Health, Loudness, Off, OpenSong, Owner};
+use crate::{Health, Is, Loudness, Off, OpenSong, Owner, WhatsKept};
 use engine::Why;
 use link::Saving;
 use mac::State;
 use serde_json::{Map, Value, json};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 /// What whoever plays without being heard is told.
 pub const MUTED: &str = "It's playing with the sound off. It's heard once a person presses \"Hear it\" in dawai's window";
@@ -33,6 +43,7 @@ enum Request {
     Sounding,
     Landed,
     HowAreYou,
+    Keep(u32, PathBuf),
 }
 
 /// Answers every line until there are no more. If the song is gone because of a fault, each answer says so, and nobody
@@ -67,26 +78,28 @@ fn read(line: &str) -> Result<Request, String> {
         .map_err(|e| format!("that isn't a request, which is one JSON object on a line: {e}"))?;
     let what = asked.get("do").and_then(Value::as_str);
     let what = what.ok_or("\"do\" has to say what to do, such as \"play\"")?;
-    let (request, needs) = match what {
-        "play" => (Request::Play, None),
-        "pause" => (Request::Pause, None),
-        "go on" => {
-            let samples = asked.get("samples").and_then(Value::as_u64);
-            let samples = samples.and_then(|n| u32::try_from(n).ok());
-            let samples = samples.ok_or("\"samples\" has to say how many, as a whole number")?;
-            (Request::GoOn(samples), Some("samples"))
-        }
-        "render" => {
-            let to = asked.get("to").and_then(Value::as_str);
-            let to = to.ok_or("\"to\" has to say which file to make")?;
-            (Request::Render(to.into()), Some("to"))
-        }
-        "what's sounding" => (Request::Sounding, None),
-        "has everything landed" => (Request::Landed, None),
-        "how are you" => (Request::HowAreYou, None),
+    let whole = |name: &str| {
+        let number = asked.get(name).and_then(Value::as_u64);
+        let number = number.and_then(|n| u32::try_from(n).ok());
+        number.ok_or(format!("\"{name}\" has to say how many, as a whole number"))
+    };
+    let to = || {
+        let to = asked.get("to").and_then(Value::as_str);
+        to.map(PathBuf::from)
+            .ok_or("\"to\" has to say which file to make")
+    };
+    let (request, needs): (_, &[&str]) = match what {
+        "play" => (Request::Play, &[]),
+        "pause" => (Request::Pause, &[]),
+        "go on" => (Request::GoOn(whole("samples")?), &["samples"]),
+        "render" => (Request::Render(to()?), &["to"]),
+        "what's sounding" => (Request::Sounding, &[]),
+        "has everything landed" => (Request::Landed, &[]),
+        "how are you" => (Request::HowAreYou, &[]),
+        "keep what plays" => (Request::Keep(whole("seconds")?, to()?), &["seconds", "to"]),
         _ => return Err(format!("it doesn't know how to do \"{what}\"")),
     };
-    let known = |name: &str| name == "do" || needs == Some(name);
+    let known = |name: &str| name == "do" || needs.contains(&name);
     match asked.keys().find(|name| !known(name)) {
         Some(name) => Err(format!("\"{what}\" takes no \"{name}\"")),
         None => Ok(request),
@@ -144,6 +157,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 longest_wait,
                 memory_reserved,
                 sound,
+                kept,
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
@@ -169,9 +183,41 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
                 "sound": or_not_known(sound.map(loudness)),
+                "kept": kept.map(whats_kept),
             })
         }
+        Request::Keep(seconds, to) => {
+            song.keep_what_plays(seconds, &to)?;
+            json!({ "keeping": to.to_string_lossy() })
+        }
     })
+}
+
+fn whats_kept(kept: WhatsKept) -> Value {
+    let (is, why) = match kept.is {
+        Is::Waiting => ("waiting", None),
+        Is::GoingOn => ("going on", None),
+        Is::Done => ("done", None),
+        Is::Failed(why) => ("failed", Some(why)),
+    };
+    let mut said = json!({
+        "file": kept.file.to_string_lossy(),
+        "is": is,
+        "rate": kept.rate,
+        "samples": kept.samples,
+    });
+    if let Some(why) = why {
+        said["why"] = why.into();
+    }
+    if let Some(first) = kept.first {
+        // In milliseconds since 1970, as a page's own clock has it.
+        let asked = first.asked.duration_since(UNIX_EPOCH).unwrap_or_default();
+        said["began"] = (asked.as_secs_f64() * 1_000.0).into();
+        said["sample"] = first.sample.into();
+        said["bar"] = first.place.bar.into();
+        said["beat"] = first.place.beat.into();
+    }
+    said
 }
 
 fn loudness(sound: Loudness) -> Value {
@@ -299,6 +345,10 @@ mod tests {
             (r#"{"do":"what's sounding"}"#, Request::Sounding),
             (r#"{"do":"has everything landed"}"#, Request::Landed),
             (r#"{"do":"how are you"}"#, Request::HowAreYou),
+            (
+                r#"{"do":"keep what plays","seconds":20,"to":"/a.wav"}"#,
+                Request::Keep(20, "/a.wav".into()),
+            ),
         ] {
             assert_eq!(read(line), Ok(request));
         }
@@ -316,6 +366,18 @@ mod tests {
             (r#"{"do":"go on","samples":1.5}"#, "\"samples\" has to say"),
             (r#"{"do":"go on","samples":4294967296}"#, "\"samples\" has"),
             (r#"{"do":"render"}"#, "\"to\" has to say which file"),
+            (
+                r#"{"do":"keep what plays","to":"/a.wav"}"#,
+                "\"seconds\" has to say",
+            ),
+            (
+                r#"{"do":"keep what plays","seconds":3}"#,
+                "\"to\" has to say",
+            ),
+            (
+                r#"{"do":"render","to":"/a.wav","seconds":3}"#,
+                "takes no \"seconds\"",
+            ),
         ] {
             let why = read(line).expect_err(line);
             assert!(why.contains(says), "{line}: {why}");

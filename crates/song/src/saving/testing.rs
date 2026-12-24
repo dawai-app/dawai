@@ -61,7 +61,7 @@ impl<D: Disk> Steps<D> {
 
     /// Puts a recording in, and gives its file's name.
     pub fn add_sample(&mut self, contents: &[u8], ending: Ending) -> io::Result<String> {
-        add(&mut self.writer.disk, contents, ending)
+        add(&mut self.writer.disk, contents, ending).map(|(file, _)| file)
     }
 
     pub fn put_back(&mut self, file: &str, contents: &[u8]) -> io::Result<bool> {

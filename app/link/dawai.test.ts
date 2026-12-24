@@ -601,6 +601,23 @@ test("the place: exact when paused, by the song's tempo while it plays, and neve
   assert.equal(beat(), at);
 });
 
+test("how loud each track is: until the last thing has rung out, and nothing old after a break", async () => {
+  const { pretend, time, dawai } = await start(), says = (levels: Record<string, [number, number]>, turn?: number) => pretend.place(9, 9, turn, levels);
+  assert.equal(dawai.loud("t10"), 0);
+  await dawai.ask("play", {});
+  says({ t10: [0.2, 0.4] });
+  assert.deepEqual([dawai.loud("t10"), dawai.loud("t11")], [0.4, 0]);
+  await dawai.ask("pause", {});
+  says({ t10: [0.1, 0.05] });
+  assert.equal(dawai.loud("t10"), 0.1, "it rings");
+  says({}, pretend.playback.turn + 1);
+  assert.equal(dawai.loud("t10"), 0, "it counts before the window knows of the turn, or it would stay lit");
+  says({ t10: [0.3, 0.3] });
+  pretend.cut();
+  await time.pass(1);
+  assert.equal(dawai.loud("t10"), 0);
+});
+
 test("the tempo changes while it plays: it goes on from where it is", async () => {
   const { pretend, time, dawai } = await start();
   await dawai.ask("play", {});

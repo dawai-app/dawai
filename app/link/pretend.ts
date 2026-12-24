@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
+import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
 const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save", "address"];
@@ -66,7 +66,7 @@ export class Pretend {
 
   say(...all: FromDawai[]) { for (const m of all) this.#all?.heard(JSON.stringify(m)); }
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running } })); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels } satisfies PlaceNow)); }
 
   /** The connection breaks. What it heard before still counts. */
   cut(down = false) {

@@ -94,7 +94,15 @@ impl Dawai for Pretend {
     fn is_loaded(&self, _: Id) -> bool {
         self.is_loaded
     }
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         self.was_asked = Some(what);
         if self.is_broken {
             return Ok(());
@@ -106,7 +114,7 @@ impl Dawai for Pretend {
                 silent: self.silent.clone(),
                 pieces: vec![],
                 broken: self.broken.clone(),
-                song: self.stage().song().records().clone(),
+                song,
             })),
             Err(why) => listens(Err(why)),
         }
@@ -166,7 +174,7 @@ fn the_whole_mix_and_every_track() {
     assert!(lines[4].starts_with("Bass: loudness ") && lines[4].ends_with(", 3 notes C2 to C3"));
     assert_eq!(lines[5], "Pads: silent. It has no clip in these bars");
     assert!(lines[6].starts_with("Reverb: loudness ") && lines[6].ends_with(", 1 note C4"));
-    assert_eq!(lines[7..], ["", say::MEANS]);
+    assert_eq!(lines[7..], ["", &*say::means_for_bars()]);
 
     let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
     let Some(ToHear::Bars {
@@ -246,10 +254,16 @@ fn one_note_alone_through_a_track() {
     assert!(lines[2].starts_with("Together, as it leaves Master: loudness "));
     // Half a second of sound, and the note takes a quarter of one.
     assert!(
-        lines[3].starts_with("It's loudest ") && lines[3].ends_with(" after the note ends."),
+        lines[3].starts_with("It's loudest ") && lines[3].contains(" after the note ends."),
         "{said}"
     );
-    assert_eq!(lines[4..], ["", say::MEANS]);
+    // The pretend sound is one steady tone.
+    assert!(
+        lines[4].starts_with("Its brightness stays at about 9"),
+        "{said}"
+    );
+    assert!(lines[5].starts_with("Its pitch is "), "{said}");
+    assert_eq!(lines[6..], ["", say::MEANS]);
     let note = ToHear::Note {
         track: dawai.song.bass,
         pitch: 36,
@@ -385,4 +399,42 @@ fn a_note_ends_by_the_tempo_that_waits_to_land() {
         said.contains(" in, and rings for 250 ms after the note ends."),
         "{said}"
     );
+}
+
+#[test]
+fn what_is_only_tried_is_said_after_what_waits() {
+    let mut dawai = pretend();
+    dawai.song.made.stage.play();
+    dawai.song.made.stage.play_to(36_000);
+    let level = dawai.song.made.own(dawai.song.bass, Part::Level);
+    let ask = Ask::agent(crate::test_song::by("Juniper"));
+    let steps = vec![Step::set(level, "set.level", -3.0)];
+    let one = dawai.edit(steps, ask).unwrap().unwrap().number;
+    let down = json!({"set": {"bass.level": "-9 dB"}});
+    let same = json!({"set": {"bass.level": "-3 dB"}});
+    for (steps, says) in [
+        (
+            json!([down]),
+            "Your step is in it too, but not in the song.",
+        ),
+        (
+            json!([down, {"set": {"pads.level": "-9 dB"}}]),
+            "Your 2 steps are in it too, but not in the song.",
+        ),
+        (
+            json!([same]),
+            "Your step changes nothing, so this is the song as it is.",
+        ),
+        (
+            json!([same, {"set": {"bass.mute": "off"}}]),
+            "Your steps change nothing, so this is the song as it is.",
+        ),
+    ] {
+        let said = hears(&mut dawai, json!({"bars": "2", "steps": steps})).unwrap();
+        let first = format!(
+            "Bar 2 of the song after #{one}. #{one} hasn't landed yet, and is in it. {says}"
+        );
+        assert_eq!(said.lines().next(), Some(&first[..]));
+        assert_eq!(last(&dawai), one);
+    }
 }

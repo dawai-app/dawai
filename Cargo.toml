@@ -6,7 +6,8 @@ members = ["crates/*"]
 edition = "2024"
 
 # Every working copy has a build folder of its own, so it's kept small: a failure still says its file and line, but a
-# debugger can't show values. Incremental data stays on: without it, checking one changed node takes twice as long.
+# debugger can't show values. Incremental data stays on: without it, checking one changed node takes twice as long. And don't
+# set `CARGO_INCREMENTAL`: whoever does gets everything built a second time, beside the first.
 [profile.dev]
 debug = "line-tables-only"
 [profile.dev.package."*"]

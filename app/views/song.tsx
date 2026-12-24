@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Launch, Level, Mute, Solo, trackVars, useArrows } from "../look/index.ts";
 import { clipId } from "./kept.ts";
 import { Lane, says } from "./lane.tsx";
-import { nearest, notYet, unheard, type Placed, type Track } from "./model.ts";
+import { nearest, notYet, placedAt, unheard, type Placed, type Track } from "./model.ts";
 import { LaneRow, Guard } from "./row.tsx";
 import { Corner, Ruler } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
@@ -93,7 +93,8 @@ function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string
     ...forTrack(slots.tabs, t).map((tab) => ({ order: tab.row?.order ?? tab.order, id: tab.id, show: () => {
       const name = tab.row?.name ?? tab.name(t), p: TabPart = {
         ...part(tab.id), openTrack: true, inSong: along, opened: opened?.tab === tab.id ? opened : undefined,
-        inClip: clip && { ...along, clip, id: clipId(t, clip), from: here?.from ?? 0, until: here ? here.from + here.beats : end, into: here?.into ?? 0 },
+        inClip: clip && { ...along, clip, id: clipId(t, clip), from: here?.from ?? 0, until: here ? here.from + here.beats : end, into: here?.into ?? 0,
+          heard: () => !unheard(t) && (!here || (t.launched === undefined && placedAt(t, now.beat()) === here)) }, // without `here` it's the one playing from Clips
       };
       return <LaneRow name={name} head={<><h3>{name}</h3>{tab.Tools && <Guard small name="Tools"><tab.Tools {...p} /></Guard>}</>}><tab.Show {...p} /></LaneRow>;
     } })),

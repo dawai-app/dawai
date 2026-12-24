@@ -1,13 +1,13 @@
 // Above the song: the Grid and "Whole song", then the sections, the bar numbers, the playhead and the way back to it.
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { Button, Drawing, colours, drawPlayhead, letters } from "../look/index.ts";
+import { Button, Drawing, colours, drawPlayhead, letters, type BarStart } from "../look/index.ts";
 import { barAt, beatFrom, startOf } from "./bars.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
 import type { Act, Now, Song } from "./model.ts";
-import { useSeen, useWide, type Timeline } from "./timeline.ts";
+import { useSeen, useWide, type Stretch, type Timeline } from "./timeline.ts";
 
 /** For a button that comes and goes. If it goes while it has the keyboard, that goes to what `to` finds. Put `keeps` on what's round it. */
-function useKeeps(there: boolean, to: () => HTMLElement) {
+export function useKeeps(there: boolean, to: () => HTMLElement) {
   const used = useRef(false);
   useLayoutEffect(() => { if (used.current && document.activeElement === document.body) to().focus({ preventScroll: true }); }, [there]);
   return { onFocus: () => { used.current = true; }, onBlur: (e: { target: Element; currentTarget: Element }) => { const was = e.target, box = e.currentTarget; setTimeout(() => { if (was.isConnected && !box.contains(document.activeElement)) used.current = false; }); } };
@@ -79,10 +79,17 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
     c.fillStyle = colours.ink;
     if (r - Math.max(0, l) > c.measureText(s.name).width + 10) c.fillText(s.name, Math.max(6, l + 6), 14);
   });
+  drawNumbers(c, w, line, 33, line.bars(), covers);
+  // Out of view, it waits at the edge.
+  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, dim);
+}
+
+/** The numbers of those bars, with their feet at `y`: as many as there's room for. */
+export function drawNumbers(c: CanvasRenderingContext2D, w: number, line: Stretch, y: number, bars: readonly BarStart[], covers = 0) {
   c.font = `${letters.normal} 12px ${letters.font}`;
   c.fillStyle = colours.dim;
   // How many bars there's room for. One that's cut by the edge counts for the part that shows, so the numbers don't come and go while it scrolls.
-  const [from, to] = line.view, bars = line.bars(), many = bars.reduce((n, b) => n + (Math.min(to, b.at + b.length) - Math.max(from, b.at)) / b.length, 0);
+  const [from, to] = line.view, many = bars.reduce((n, b) => n + (Math.min(to, b.at + b.length) - Math.max(from, b.at)) / b.length, 0);
   const every = [1, 2, 4, 8, 16, 32].find((n) => (n * w) / many > 34) ?? 64;
   // Numbers never touch each other, also where bars are short, and never the way back.
   let room = Math.max(0, covers);
@@ -92,9 +99,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
     const cut = b.at < from, x = Math.max(0, line.x(b.at)), number = String(b.bar), wide = c.measureText(number).width, next = bars[i + 1];
     if ((b.bar - 1) % every || x < room || x + 4 + wide > end) return;
     if (cut && (every > 1 || (next && line.x(next.at) < wide + 10))) return;
-    c.fillText(number, x + 4, 33);
+    c.fillText(number, x + 4, y);
     room = x + 30;
   });
-  // Out of view, it waits at the edge.
-  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, dim);
 }

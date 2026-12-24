@@ -18,18 +18,7 @@ pub type Fields = Vec<(String, Option<Value>)>;
 /// What someone wrote for this thing, as the song keeps it.
 pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusal> {
     let Thing { id, part } = thing;
-    let text = match to {
-        Json::String(text) => text.clone(),
-        Json::Number(x) => x.to_string(),
-        Json::Bool(on) => if *on { "on" } else { "off" }.into(),
-        _ => {
-            let name = name(reading, thing);
-            return Err(Refusal::new(
-                format!("{name} takes one value"),
-                "Use text or a number, such as \"400 Hz\" or -6",
-            ));
-        }
-    };
+    let text = text_of(to).ok_or_else(|| one_value(&name(reading, thing)))?;
     let names = &reading.names;
     match part {
         Some(Of::Setting(setting)) => of_setting(reading, id, setting, &text),
@@ -60,6 +49,21 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             }
         },
     }
+}
+
+/// One value, however it was sent.
+pub fn text_of(json: &Json) -> Option<String> {
+    match json {
+        Json::String(text) => Some(text.clone()),
+        Json::Number(x) => Some(x.to_string()),
+        Json::Bool(on) => Some(if *on { "on" } else { "off" }.into()),
+        _ => None,
+    }
+}
+
+pub fn one_value(name: &str) -> Refusal {
+    let fix = "Use text or a number, such as \"400 Hz\" or -6";
+    Refusal::new(format!("{name} takes one value"), fix)
 }
 
 fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {

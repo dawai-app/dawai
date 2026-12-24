@@ -93,6 +93,11 @@ impl Translator {
             let mut track = Track {
                 nodes: work.nodes(holder)?,
                 plays: work.plays()?,
+                loud: match holder.kind() {
+                    // How loud it is once it leaves. For the main track that's after its limiter.
+                    Kind::Track => Some(node_id(own(records, holder, Part::Out)?)),
+                    _ => None,
+                },
             };
             if raw.contains(&holder) {
                 let is = definition(records, own(records, holder, Part::In)?)?;

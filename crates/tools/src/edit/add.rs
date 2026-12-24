@@ -360,8 +360,12 @@ pub fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal>
             let setting = kind.and_then(|kind| kind.setting(&wanted));
             let list = kind.and_then(|kind| kind.list(&wanted));
             let setting = setting.map(|setting| Of::Setting(setting.id));
+            // Fields that every node has. A setting of its own with that name comes first.
+            let mut fields = ["name", "on"].into_iter();
+            let field = fields.find(|field| *field == wanted).map(Of::Field);
             setting
                 .or(list.map(|list| Of::List(list.id)))
+                .or(field)
                 .ok_or_else(|| {
                     let settings = kind.iter().flat_map(|kind| &kind.settings);
                     let lists = kind.iter().flat_map(|kind| &kind.lists);
