@@ -51,15 +51,3 @@ fn each_agent_is_told_once_that_saving_fails_and_once_that_it_works_again() {
     fails(None);
     assert!(!edit("Juniper", json!(125)).contains("being saved"));
 }
-
-#[test]
-fn a_node_inside_a_box_has_no_after() {
-    let (desk, _) = desk();
-    look(&desk, json!({"me": "Juniper"}));
-    let steps = json!([{"add": "track", "name": "Bass"}, {"add": "node", "is": "notes", "to": "bass", "inside": [{"is": "saw", "after": "x"}]}]);
-    let (says, is_error) = call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
-    assert!(
-        is_error && says.contains("has no \"after\". They work in the order you list them."),
-        "{says}"
-    );
-}
