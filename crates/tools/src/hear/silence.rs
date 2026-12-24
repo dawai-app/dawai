@@ -129,7 +129,8 @@ fn unclear(names: &Names, track: Id) -> String {
     format!("silent, and it isn't clear why. look {{\"at\": [\"{name}\"]}} shows all of it")
 }
 
-fn is_muted(names: &Names, track: Id) -> bool {
+/// All through, so nothing moves its mute either.
+pub fn is_muted(names: &Names, track: Id) -> bool {
     is_still(names, track, Part::Mute, "mute", |_, value| {
         *value == Value::Switch(true)
     })
