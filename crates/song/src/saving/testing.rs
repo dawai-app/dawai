@@ -2,7 +2,7 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, Disk, Ending, Opened, begin, open_on};
+use super::{Begun, CantOpen, Disk, Ending, Opened, begin, open_on};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
 use std::io;
@@ -113,7 +113,7 @@ pub fn open_slowly(
     folder: &Path,
     nodes: Arc<Nodes>,
     holds: Arc<Mutex<()>>,
-) -> Result<Opened, String> {
+) -> Result<Opened, CantOpen> {
     open_on(folder, nodes, |disk| Slow { disk, holds })
 }
 

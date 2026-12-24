@@ -79,6 +79,71 @@ pub struct Opened {
     pub notes: Vec<String>,
 }
 
+/// Why a song can't be opened. What a person reads goes by the first, and the second is for whoever has to repair it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CantOpen {
+    pub because: Because,
+    /// Exactly what's wrong, and with [`open`] also where the song is.
+    pub details: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Because {
+    /// There's nothing where it should be.
+    NoFolder,
+    /// There's no song in the folder.
+    NoSong,
+    /// It's open already, here or in another dawai.
+    InUse,
+    /// It's from a newer dawai.
+    Newer,
+    /// What it says can't be a song.
+    Damaged,
+    /// The system doesn't let dawai read it.
+    NotAllowed,
+    /// Anything else that's wrong with the folder or its disk.
+    Unreadable,
+    /// It can be read, but the system has no room for what saves it. Only then something in its folder can have been put right.
+    CantSave,
+}
+
+impl CantOpen {
+    fn new(because: Because, details: impl Into<String>) -> CantOpen {
+        let details = details.into();
+        CantOpen { because, details }
+    }
+
+    /// The disk said this about the file.
+    fn read(name: &str, e: &io::Error) -> CantOpen {
+        let because = match e.kind() {
+            ErrorKind::PermissionDenied => Because::NotAllowed,
+            _ => Because::Unreadable,
+        };
+        CantOpen::new(because, format!("{name} couldn't be read: {e}"))
+    }
+
+    fn damaged(details: String) -> CantOpen {
+        CantOpen::new(Because::Damaged, details)
+    }
+
+    /// The same, with something put around the details.
+    fn told(self, how: impl FnOnce(&str) -> String) -> CantOpen {
+        CantOpen::new(self.because, how(&self.details))
+    }
+}
+
+impl std::fmt::Display for CantOpen {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.details)
+    }
+}
+
+impl From<CantOpen> for String {
+    fn from(cant: CantOpen) -> String {
+        cant.details
+    }
+}
+
 /// Starts a new song in a folder that isn't there yet.
 pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     make_from(folder, Song::new(nodes))
@@ -166,7 +231,7 @@ fn sync_names(folder: &Path) -> io::Result<()> {
 
 /// Opens the song in this folder. Refused, with the reason, if there's none, if it's open already, if it's from a newer
 /// dawai, or if the song itself can't be read. Then nothing in the folder has changed.
-pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
+pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, CantOpen> {
     open_on(folder, nodes, |disk| disk)
 }
 
@@ -175,23 +240,40 @@ fn open_on<D: Disk + 'static>(
     folder: &Path,
     nodes: Arc<Nodes>,
     disk: impl FnOnce(disk::Folder) -> D,
-) -> Result<Opened, String> {
-    let couldnt = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
-    let real: PathBuf = folders::ours(folder)?;
-    if !real.join(SONG).is_file() {
-        return Err(couldnt(&format!("there's no {SONG} in it")));
+) -> Result<Opened, CantOpen> {
+    let whole = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
+    let couldnt = |because, why: &str| CantOpen::new(because, whole(why));
+    let real = folders::ours(folder);
+    let real: PathBuf = real.map_err(|why| match fs::metadata(folder) {
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            CantOpen::new(Because::NotAllowed, why)
+        }
+        _ => CantOpen::new(Because::Unreadable, why),
+    })?;
+    match fs::metadata(real.join(SONG)) {
+        Ok(there) if there.is_file() => {}
+        Err(e) if !matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Err(CantOpen::read(SONG, &e).told(whole));
+        }
+        _ if real.symlink_metadata().is_err() => {
+            return Err(couldnt(Because::NoFolder, "there's nothing there"));
+        }
+        _ => {
+            let why = format!("there's no {SONG} in it");
+            return Err(couldnt(Because::NoSong, &why));
+        }
     }
     let mut note = None;
     // Before anything is read, so nobody is writing it.
     let in_use = match folders::take(&real.join(IN_USE)) {
         Ok(file) => Some(file),
         Err(NotTaken::InUse) => {
-            return Err(couldnt("it's already open, maybe in another dawai"));
+            let why = "it's already open, maybe in another dawai";
+            return Err(couldnt(Because::InUse, why));
         }
         Err(NotTaken::IsALink) => {
-            return Err(couldnt(&format!(
-                "{IN_USE} is a link, and should be a file. Remove it"
-            )));
+            let why = format!("{IN_USE} is a link, and should be a file. Remove it");
+            return Err(couldnt(Because::Unreadable, &why));
         }
         Err(NotTaken::CantLock(file, e)) => {
             note = Some(format!(
@@ -202,15 +284,15 @@ fn open_on<D: Disk + 'static>(
         Err(NotTaken::Failed(e)) => match e.kind() {
             // It's told below, as what stops it from being saved.
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => None,
-            _ => return Err(couldnt(&e.to_string())),
+            _ => return Err(couldnt(Because::Unreadable, &e.to_string())),
         },
     };
     let there = disk::Folder::new(real, in_use);
     let samples = Samples::new(there.another());
-    let mut begun = begin(disk(there), nodes).map_err(|why| couldnt(&why))?;
+    let mut begun = begin(disk(there), nodes).map_err(|why| why.told(whole))?;
     let people = begun.writer.people().clone();
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
-    let saver = saver.map_err(|e| couldnt(&e.to_string()))?;
+    let saver = saver.map_err(|e| couldnt(Because::CantSave, &e.to_string()))?;
     begun.notes.extend(note);
     Ok(Opened {
         song: begun.song,
@@ -237,7 +319,7 @@ struct Begun<D> {
     on_disk: io::Result<Numbers>,
 }
 
-fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, String> {
+fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, CantOpen> {
     let read = read::read(&mut disk, nodes)?;
     let mut writer = Writer::new(disk, read.start);
     let aside = read.song.given().plus(LOT);

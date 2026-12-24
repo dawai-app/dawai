@@ -15,6 +15,9 @@ import { place } from "./units.ts";
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
 const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", fault: "fault", other: "other" } as const)[known.state];
 
+/** Only what dawai says about a song has a name in curly quotes, and that says by itself what to do. */
+const ABOUT_A_SONG = /“.+”/;
+
 /** `stuck`: dawai ended before it had a song, and why. `again`: how to try again. Both are for whoever hands out this window to know. */
 export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
@@ -46,7 +49,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
   const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
-  if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={again} />;
+  if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
   return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }

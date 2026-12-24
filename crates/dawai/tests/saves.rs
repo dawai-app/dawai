@@ -219,10 +219,19 @@ fn a_last_song_that_cant_be_opened_is_named() {
     fs::rename(place.at("Song.dawai"), place.at("Moved.dawai")).expect("it's ours");
     let why = start();
     assert!(why.contains("Song.dawai") && why.contains("moved"), "{why}");
+    // What a person reads comes last, on a line of its own.
+    let last_line = why.lines().last().expect("it says something");
+    assert!(
+        last_line.starts_with("dawai didn't start: “Song” can't be found."),
+        "{why}"
+    );
     fs::create_dir(place.at("Song.dawai")).expect("a folder");
     let why = start();
-    let names_it = why.contains("Song.dawai") && why.contains("open last");
-    assert!(names_it && why.contains("song.jsonl"), "{why}");
+    let where_it_is = place.at("Song.dawai").display().to_string();
+    assert!(
+        why.contains(&where_it_is) && why.contains("“Song” is damaged"),
+        "{why}"
+    );
     assert_eq!(fs::read_to_string(&last).expect("it's there"), said);
     fs::write(&last, "nonsense").expect("it's ours");
     let why = start();
@@ -232,6 +241,68 @@ fn a_last_song_that_cant_be_opened_is_named() {
     let first = [&SONGS[..], &["--first-song"]].concat();
     assert_eq!(opens(&place, &first), FIRST);
     assert_eq!(opens(&place, &SONGS), FIRST);
+}
+
+/// A person reads what chief-designer-1 settled, and whoever repairs it finds where it is and what's wrong. Nothing in the folder
+/// is another after it.
+#[test]
+fn each_reason_has_words_for_a_person_and_details() {
+    let words: Value = serde_json::from_str(include_str!("../cant-open.json")).expect("it's JSON");
+    let place = Place::new();
+    let asked = Asked::This(place.at("Rain song.dawai"));
+    let found = songs::open(&asked, &own(&place)).expect("it's made");
+    let folder = found.folder.clone();
+    let file = folder.join("song.jsonl");
+    let last = Asked::Last(place.at("songs"));
+    let says = |which: &str, exactly: &str| {
+        let all = || {
+            let files = fs::read_dir(&folder).into_iter().flatten();
+            let mut all: Vec<_> = files
+                .map(|file| file.expect("it's there").path())
+                .map(|path| (fs::read(&path).ok(), path))
+                .collect();
+            all.sort();
+            all
+        };
+        let before = all();
+        let Err(Couldnt::Last(why)) = songs::open(&last, &own(&place)) else {
+            panic!("{which}: it opened, or it isn't about the last song");
+        };
+        assert_eq!(why.said, words[which].as_str().expect("words"));
+        let details = why.details.expect("details");
+        assert!(details.contains(exactly), "{which}: {details}");
+        if which != "no_last" {
+            assert!(details.contains(&*folder.to_string_lossy()), "{details}");
+        }
+        assert!(
+            all() == before,
+            "{which}: something in its folder was changed"
+        );
+    };
+    says("in_use", "already open");
+    drop(found);
+    let right = fs::read_to_string(&file).expect("it's there");
+    for (from, to, which, exactly) in [
+        ("\"version\":1", "\"version\":2", "newer", "newer dawai"),
+        ("\"bpm\":", "\"beats\":", "newer", ": it has"),
+        (
+            "\"bpm\":",
+            "\"bpm\"",
+            "damaged",
+            "song.jsonl can't be read. Line ",
+        ),
+    ] {
+        let wrong = right.replacen(from, to, 1);
+        assert!(wrong != right, "{from}: {right}");
+        fs::write(&file, wrong).expect("it's ours");
+        says(which, exactly);
+    }
+    fs::remove_file(&file).expect("it's ours");
+    says("no_file", "there's no song.jsonl in it");
+    fs::remove_dir_all(&folder).expect("it's ours");
+    says("not_there", "there's nothing there");
+    fs::write(place.at("data").join(LAST), "nonsense").expect("it's ours");
+    says("no_last", LAST);
 }
 
 /// Then there's a fresh one beside it, and what's broken stays exactly as it was.
@@ -245,7 +316,7 @@ fn a_first_song_that_cant_be_opened_is_never_written_over() {
     fs::write(broken.join("song.jsonl"), "broken").expect("a file");
     // Nothing was ever open, and still it says so, and makes nothing.
     match songs::open(&last, &own(&place)) {
-        Err(Couldnt::Last(why)) => assert!(why.contains(FIRST), "{why}"),
+        Err(Couldnt::Last(why)) => assert!(why.said.contains(FIRST), "{why:?}"),
         other => panic!("{other:?}"),
     }
     for _ in 0..2 {
@@ -377,14 +448,16 @@ fn our_first_song_is_only_made_again_if_its_the_one_thats_broken() {
     fs::write(place.at("songs"), "").expect("a file");
     let first = Asked::First(place.at("songs"));
     match songs::open(&first, &own(&place)) {
-        Err(Couldnt::Open(why)) => assert!(why.contains(&format!("{FIRST}.dawai")), "{why}"),
+        Err(Couldnt::Open(why)) => {
+            assert!(why.said.contains(&format!("{FIRST}.dawai")), "{why:?}");
+        }
         other => panic!("{other:?}"),
     }
     // One that's open already is fine, so there's no second one either.
     fs::remove_file(place.at("songs")).expect("it's ours");
     let open = songs::open(&first, &own(&place)).expect("it's made");
     match songs::open(&first, &own(&place)) {
-        Err(Couldnt::Open(why)) => assert!(why.contains("already open"), "{why}"),
+        Err(Couldnt::Open(why)) => assert!(why.said.contains("is open in another"), "{why:?}"),
         other => panic!("{other:?}"),
     }
     let all = fs::read_dir(place.at("songs")).expect("a folder");
@@ -517,7 +590,9 @@ fn songs_in_the_other_apps_folders_are_refused_and_nothing_is_made() {
         Asked::Last(place.at(".dawai")),
     ] {
         match songs::open(&asked, &own(&place)) {
-            Err(Couldnt::Open(why)) => assert!(why.contains("belongs to another app"), "{why}"),
+            Err(Couldnt::Open(why)) => {
+                assert!(why.said.contains("belongs to another app"), "{why:?}");
+            }
             other => panic!("{asked:?}: {other:?}"),
         }
     }

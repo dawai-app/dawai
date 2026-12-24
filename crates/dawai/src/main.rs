@@ -22,8 +22,9 @@
 //! `--test-song <number>`. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
-//! secret, `window_secret`. If it can't start, the reason is on the error stream and it ends with [`REFUSED`], or with
-//! [`LAST_SONG`] if only the song that was open last is the trouble. Then it can be started with `--first-song`.
+//! secret, `window_secret`. If it can't start, the reason is the last line on the error stream, in words for a person. What
+//! only helps whoever has to repair a song is on the line before. It ends with [`REFUSED`], or with [`LAST_SONG`] if only
+//! the song that was open last is the trouble. Then it can be started with `--first-song`.
 //!
 //! When it's asked to stop, it saves the song first. If that fails, it says so and ends with [`NOT_SAVED`].
 //!
@@ -37,7 +38,7 @@ use std::process::ExitCode;
 use dawai::launch::Opens;
 use dawai::memory::Memory;
 use dawai::recordings::{Reader, find_in};
-use dawai::songs::{self, Couldnt, Found};
+use dawai::songs::{self, Couldnt, Found, Why};
 use dawai::{
     FIRST, Moves, OpenSong, Owner, agents, first_song, folder, launch, outside, ports, test_song,
 };
@@ -67,11 +68,17 @@ const NOT_SAVED: u8 = 4;
 struct Ended {
     with: u8,
     why: String,
+    /// What only helps whoever has to repair it.
+    details: Option<String>,
 }
 
 impl From<String> for Ended {
     fn from(why: String) -> Ended {
-        Ended { with: REFUSED, why }
+        Ended {
+            with: REFUSED,
+            why,
+            details: None,
+        }
     }
 }
 
@@ -93,7 +100,14 @@ fn main() -> ExitCode {
     };
     match went {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Ended { with, why }) => {
+        Err(Ended { with, why, details }) => {
+            // On a line of its own, before the one that a window shows.
+            if let Some(details) = details {
+                say(
+                    std::io::stderr(),
+                    &format!("What's wrong exactly: {details}"),
+                );
+            }
             let what = match with {
                 NOT_SAVED => "dawai stopped, and not everything is saved".into(),
                 _ => format!("dawai didn't {what}"),
@@ -164,12 +178,17 @@ fn run() -> Result<(), Ended> {
             let Found {
                 opened,
                 folder: its,
-            } = songs::open(&song, &folder).map_err(|couldnt| match couldnt {
-                Couldnt::Last(why) => Ended {
-                    with: LAST_SONG,
-                    why,
-                },
-                Couldnt::Open(why) => why.into(),
+            } = songs::open(&song, &folder).map_err(|couldnt| {
+                let (with, why) = match couldnt {
+                    Couldnt::Last(why) => (LAST_SONG, why),
+                    Couldnt::Open(why) => (REFUSED, why),
+                };
+                let Why { said, details } = why;
+                Ended {
+                    with,
+                    why: said,
+                    details,
+                }
             })?;
             ready["song"] = its.to_string_lossy().into();
             ready["notes"] = json!(opened.notes);
@@ -222,6 +241,7 @@ fn run() -> Result<(), Ended> {
     owner.stop().map_err(|why| Ended {
         with: NOT_SAVED,
         why,
+        details: None,
     })
 }
 

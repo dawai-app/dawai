@@ -41,6 +41,15 @@ impl From<String> for NotRead {
     }
 }
 
+impl From<NotRead> for CantOpen {
+    fn from(not: NotRead) -> CantOpen {
+        match not {
+            NotRead::Newer(why) => CantOpen::new(Because::Newer, why),
+            NotRead::Damaged(why) => CantOpen::damaged(why),
+        }
+    }
+}
+
 impl From<NotRead> for String {
     fn from(not: NotRead) -> String {
         let (NotRead::Newer(why) | NotRead::Damaged(why)) = not;

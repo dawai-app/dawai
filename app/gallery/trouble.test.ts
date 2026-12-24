@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
+import { problems } from "../look/check-screen.ts";
 import { theGallery } from "./open.ts";
 import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
 
@@ -339,6 +340,13 @@ test("dawai couldn't start: why, and what to do", async () => {
   await last.getByRole("button", { name: "Open First song" }).click();
   await last.getByText("Opening your song…").waitFor();
   const { page } = await open("nostart");
-  await page.getByRole("alert").getByText("Another dawai has this song open. Quit that one first. To try again, start dawai again in Terminal.").waitFor();
+  await page.getByRole("alert").getByText("0 for any free one. To try again, start dawai again in Terminal.").waitFor();
   assert.equal(await page.getByRole("button").count(), 0);
+  // What it says about a song has what to do in it.
+  const asked = (await open("asked")).page;
+  await asked.getByRole("alert").getByText("Quit that one, then start dawai again.").waitFor();
+  assert.equal(await asked.getByText("To try again").count(), 0);
+  const longest = (await open("cant-not_allowed")).page;
+  await longest.getByRole("alert").getByText("The Mac doesn’t let dawai read “Rain song”.").waitFor();
+  assert.deepEqual(await problems(longest), []);
 });
