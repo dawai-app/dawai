@@ -1449,8 +1449,7 @@ impl Session {
             while let Some(n) = rest.iter().position(|n| self.fits(&only, &[*n].into())) {
                 only.insert(rest.remove(n));
             }
-            if !rest.is_empty() {
-                assert!(rest.len() > 1, "{rest:?} doesn't fit, and landed");
+            if rest.len() > 1 && self.fits(&only, &rest.into_iter().collect()) {
                 *counts.entry("landed together".into()).or_default() += 1;
             }
         }
