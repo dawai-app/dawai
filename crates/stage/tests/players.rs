@@ -3,7 +3,7 @@
 use common::{all_nodes, by, plain};
 use players::{Gave, Note, Stopped};
 use song::{Id, Kind, Song, Step, Value};
-use stage::{Act, Ask, Ended, Landed, LoopPlays, PlayerIs, Stage, Told, When};
+use stage::{Act, Ask, Did, Ended, Landed, LoopPlays, PlayerIs, Ran, Stage, Told, When};
 use time::Ticks;
 
 mod common;
@@ -509,4 +509,79 @@ fn a_launched_clips_player_goes_on_through_a_jump() {
     t.plays_on(SAMPLES + 100, hat);
     assert_eq!(t.in_loop(0), Some((2, true)));
     assert_eq!(t.sounds().0, BAR);
+}
+
+/// Each loop in the log's record: its number, from where to where it was heard, and whether the notes were the player's.
+fn record(t: &Tried) -> Vec<(u64, i64, Option<i64>, bool)> {
+    let loops = t.stage.loops_played();
+    let each = loops.map(|one| {
+        assert_eq!((one.track, one.clip), (t.track, t.clip));
+        let until = one.until.map(|until| until.0);
+        (one.n, one.from.0, until, one.notes.is_some())
+    });
+    each.collect()
+}
+
+/// What the log says of players, the oldest first, with whether somebody did it.
+fn in_the_log(t: &Tried) -> Vec<(bool, Ran, Ran)> {
+    let mut all = vec![];
+    for entry in t.stage.log_since(0) {
+        for did in entry.noted.iter().flat_map(|noted| &noted.did) {
+            if let Did::Player { was, now, .. } = did {
+                all.push((entry.by().is_some(), was.clone(), now.clone()));
+            }
+        }
+    }
+    all
+}
+
+#[test]
+fn the_log_has_each_loop_it_gave_and_who_started_and_stopped_it() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Bar);
+    // The third loop isn't there in time.
+    let answer = |n| match n {
+        3 => Some(out_of_time()),
+        n => hat(n),
+    };
+    t.plays_on(4 * SAMPLES + SAMPLES / 2, answer);
+    let player = t.players[0];
+    t.cue(Act::EndPlayer { player }, When::Now);
+    let half = 4 * BAR + BAR / 2;
+    let says = [
+        (1, BAR, Some(2 * BAR), true),
+        (2, 2 * BAR, Some(3 * BAR), true),
+        (3, 3 * BAR, Some(4 * BAR), false),
+        (4, 4 * BAR, Some(half), true),
+    ];
+    assert_eq!(record(&t), says);
+    let one = t.stage.loops_played().nth(1).unwrap();
+    let notes = one.notes.as_ref().unwrap();
+    assert_eq!((notes.len(), notes[0].at.0, notes[0].key), (1, 960, 42));
+    assert_eq!((one.begins.0, one.over.0), (2 * BAR, 2 * BAR));
+    let log = in_the_log(&t);
+    let Ran::Yes { cue, .. } = log[0].2 else {
+        panic!("{log:?}")
+    };
+    let runs = |is_late| Ran::Yes {
+        by: by("agent").who,
+        cue,
+        is_late,
+    };
+    let stopped = Ran::Ended(Ended::By(by("agent").who));
+    let should = [
+        (false, Ran::No, runs(false)),
+        (false, runs(false), runs(true)),
+        (false, runs(true), runs(false)),
+        (true, runs(false), stopped.clone()),
+    ];
+    assert_eq!(log, should);
+    // And walking back finds it as it was.
+    let then = t.stage.then();
+    assert_eq!(then.players[&player], stopped);
+    let then = then.back_to(&t.stage, Ticks(3 * BAR + 10)).unwrap();
+    assert_eq!(then.players[&player], runs(true));
+    let then = then.back_to(&t.stage, Ticks(BAR - 10)).unwrap();
+    assert!(then.players.is_empty());
 }
