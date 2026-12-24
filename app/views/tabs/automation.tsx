@@ -133,7 +133,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
   const pointer = usePoints({ part: p, a, box: ref, line, onEdit, ...(onClip && { clip: { ...shape!, id: clip!, of: inClip!.clip } }) });
   return (
     <div ref={ref} className="lane auto" role="application" tabIndex={0} aria-label={`${a.name} line`} {...pointer.on}>
-      <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? ` ${PLAYS}.` : ""}`}
+      <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? `. ${PLAYS}.` : ""}`}
         when={() => [points, behind, a.steps, paint.colour, openTrack, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, held?.value, cover.join(), line.bars(), ...line.view]}
         draw={(c, w, h) => {
           const view = line.view, wide = view[1] - view[0];
