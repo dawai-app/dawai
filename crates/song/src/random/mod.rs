@@ -7,9 +7,9 @@ use crate::records::{Draft, Fits};
 use crate::value::Field;
 use crate::{
     AddNode, AddSend, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Fact,
-    MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place, PutPoints, Refusal,
-    ReplaceNotes, ReplaceStretch, RowAt, Setting, Song, SongDraft, Step, Swap, SwapInstrument,
-    Timed, Value,
+    HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place, PutPoints,
+    Refusal, ReplaceNotes, ReplaceStretch, RowAt, Setting, Song, SongDraft, Step, Swap,
+    SwapInstrument, Switched, Timed, Value,
 };
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
@@ -125,7 +125,7 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
     let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
     let node = one_of(Kind::Node, dice);
     let is = dice.pick(records.nodes().all()).map(|node| node.id);
-    let what = dice.whole(1, 29);
+    let what = dice.whole(1, 30);
     // One that isn't a track's own, and another that could be in its place. By chance alone that would hardly ever come.
     let nodes = records.of(Kind::Node);
     let nodes = nodes.filter(|(_, node)| node.get("own").is_none());
@@ -297,6 +297,49 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
                 return None;
             }
             ("move marks", draft.move_marks(&moves))
+        }
+        (30, ..) => {
+            // Mostly one that's held somewhere already.
+            let switches = |records: &Records, only_held: bool| -> Vec<(Id, &'static str)> {
+                let all = records.of(Kind::Node).filter_map(|(id, _)| {
+                    let mut settings = crate::lookup::node(records, id)?.settings.iter();
+                    let switch = settings.find(|setting| setting.holds == Hold::Switch)?;
+                    let is_held = records.naming_of(id, Kind::Curve).next().is_some();
+                    (is_held || !only_held).then_some((id, switch.id))
+                });
+                all.collect()
+            };
+            let records = draft.records();
+            let held = dice.pick(switches(records, true));
+            let (node, switch) = held.or_else(|| dice.pick(switches(records, false)))?;
+            let (from, long) = (dice.whole(0, 40), dice.whole(1, 20));
+            let (from, until) = (Ticks(from), Ticks(from + long));
+            let of = Switched {
+                node,
+                switch: switch.into(),
+                with: vec![],
+            };
+            let to = Ticks(dice.whole(0, 40));
+            let done = match dice.whole(1, 6) {
+                1 => draft.let_go(&of, from, until),
+                2 => draft.move_held(&of, from, until, to),
+                3 => draft.resize_held(&of, (from, until), (from, Ticks(until.0 + 5))),
+                4 => draft.cut_held(&of, until),
+                _ => {
+                    let hold = HoldSwitch {
+                        track: records.track_of(node)?,
+                        node: Some(node),
+                        is: records.get(node)?.get("is")?.text()?.into(),
+                        name: "New".into(),
+                        switch: of.switch,
+                        with: vec![],
+                        from,
+                        until,
+                    };
+                    draft.hold_switch(hold).map(drop)
+                }
+            };
+            ("hold a switch", done)
         }
         (23..=29, ..) => {
             let clips = |draft: &SongDraft, dice: &mut Dice| -> Vec<Id> {
@@ -964,6 +1007,7 @@ mod tests {
             settings: vec![
                 setting("pitch", number, 50.0.into()),
                 setting("note", whole, 36i64.into()),
+                setting("hold", Hold::Switch, false.into()),
             ],
             ..node(id, vec![])
         }));
@@ -1098,6 +1142,7 @@ mod tests {
             "split a clip",
             "clear bars",
             "copy bars",
+            "hold a switch",
         ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");

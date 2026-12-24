@@ -6,6 +6,7 @@
 mod clips;
 mod copy;
 mod curves;
+mod held;
 mod joining;
 mod marks;
 mod notes;
@@ -17,6 +18,7 @@ pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
 };
+pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;

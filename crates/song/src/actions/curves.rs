@@ -83,11 +83,11 @@ pub struct Unautomated {
 }
 
 #[derive(Clone, Debug)]
-struct Point {
-    id: Id,
-    at: i64,
-    value: Value,
-    line: bool,
+pub(super) struct Point {
+    pub id: Id,
+    pub at: i64,
+    pub value: Value,
+    pub line: bool,
 }
 
 impl CurveOf {
@@ -99,7 +99,7 @@ impl CurveOf {
         })
     }
 
-    fn find(&self, records: &Records) -> Option<Id> {
+    pub(super) fn find(&self, records: &Records) -> Option<Id> {
         let mut curves = records.naming_of(self.node, Kind::Curve);
         curves.find(|id| records.get(*id).and_then(CurveOf::by).as_ref() == Some(self))
     }
@@ -116,7 +116,7 @@ impl CurveOf {
 }
 
 /// In order.
-fn points(records: &Records, curve: Id) -> Vec<Point> {
+pub(super) fn points(records: &Records, curve: Id) -> Vec<Point> {
     let all = records.naming_of(curve, Kind::Point);
     let all = all.filter_map(|id| {
         let point = records.get(id)?;
@@ -133,7 +133,7 @@ fn points(records: &Records, curve: Id) -> Vec<Point> {
 }
 
 /// What a curve comes to at a tick, and whether it's on its way to another point there. There has to be a point.
-fn value_at(setting: &Setting, points: &[Point], at: i64) -> (Value, bool) {
+pub(super) fn value_at(setting: &Setting, points: &[Point], at: i64) -> (Value, bool) {
     let next = points.partition_point(|point| point.at <= at);
     let Some(from) = next.checked_sub(1).map(|n| &points[n]) else {
         return (points[0].value.clone(), false);

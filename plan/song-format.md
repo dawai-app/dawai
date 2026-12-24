@@ -59,7 +59,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 - A new track is cabled to `main`. One that goes nowhere is allowed: it's silent, and can still be a trigger.
 - **A Notes box is a node that holds nodes.** What's inside runs once for each note. What's outside runs once. Everything inside knows its note without a cable. An inside node cabled to the box itself, into `out`, is where voices are added together and leave. A drum kit, a split and a layer are one or more Notes boxes. A box can have a list of rows (name, note, choke group), which is what gives a track a step grid. Values inside a list can be set, but not automated or moved: to move one drum's level, give it its own box.
 - **Macros** are nodes in the song itself, or in a track.
-- A fill is a pair of `hold` curves on a stutter node. It isn't a kind of its own.
+- A fill is two curves on a stutter: one for its `hold`, and one for its `slice`. It isn't a kind of its own. [One kind of change](#one-kind-of-change) says how one is made.
 
 ## What's valid
 
@@ -99,7 +99,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 - **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
 - **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
-- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for clips, notes, curves and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for clips, notes, curves, fills and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
 - A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
 
 **Swapping a node** changes what it `is`, and nothing else: it keeps its id, its name, its place and its history. The old one fades out and the new one starts from silence.
@@ -157,6 +157,13 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Both ends move along together** when one goes to another time. A new value is only for the one that's moved. If a jump comes to the very start, its earlier end goes.
 - If its later end is removed, the earlier one goes on as that did.
 - **A curve goes with its last point.** Whoever asked is told which settings got a curve or lost one, and what each follows now: the arrangement's curve, or the stored value.
+
+**Fills,** such as a stutter for half a bar, are made by holding a switch for a stretch: put, move, make longer or shorter, cut and let go. `song` knows no stutter, so whoever asks says the node's type, which setting is the switch, and which others are set while it's held, such as `slice`. All of it is replacing a stretch of the song's curves for those, never a clip's.
+
+- **Ones that touch are one catch:** the switch stays held where one ends and the next begins. A cut lets it go for the one tick before, so it's pressed again exactly there.
+- What else is there makes way. After a fill, and where one is taken away, each setting has the value it had before.
+- **If the track has none of that type, one is added last in its sound,** in the same change, and whoever asked is told. With several, they say which.
+- **When the switch isn't held anywhere any more, all of those curves go,** and the node stays. If the node's own switch is on, they stay, or it would be held all the time.
 
 **A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or never, for what can only be set.
 
