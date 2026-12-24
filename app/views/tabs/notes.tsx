@@ -5,7 +5,7 @@ import { ToolButtons } from "../buttons.tsx";
 import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
 import { useKept } from "../kept.ts";
-import { NAME, NOTHING, reached, spanOf, type Chosen } from "../notes.ts";
+import { NAME, NOTHING, STRIP, reached, spanOf, type Chosen } from "../notes.ts";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
 import { LoopLength } from "../typed.tsx";
@@ -50,7 +50,7 @@ function CopyToClips({ track, inClip, act }: TabPart) {
 function InOpenTrack(p: TabPart) {
   const { track } = p, [sized, stay] = useState<{ high: number; most: number }>();
   if (!sized && !track.noNotes) { const most = mostRows(track); stay({ high: openHigh(rowsOf(track.rows, []), most), most }); }
-  return track.noNotes ? <div className="lane" style={{ height: sized?.high }}><p className="none inside">{says(p.track)}</p></div> : <Roll {...p} sized={sized} />;
+  return track.noNotes ? <div className="lane" style={{ height: sized && sized.high + STRIP }}><p className="none inside">{says(p.track)}</p></div> : <Roll {...p} sized={sized} />;
 }
 
 const says = (t: Pick<TabPart["track"], "nodes">) => (t.nodes.length ? "This track has nothing that plays notes." : "No sound yet.");

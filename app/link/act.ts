@@ -217,7 +217,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
-    ...noteActs({ dawai, change, tell }),
+    ...noteActs({ dawai, change, tell, say, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     play: () => {
       if (!here()) return;
