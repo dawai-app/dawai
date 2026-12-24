@@ -802,14 +802,16 @@ fn a_section_named_like_a_track_leaves_the_tracks_cues_clear() {
     let mut song = playing();
     let fields = [("name", "bass".into()), ("at", quarters(64.0))];
     song.song.made.make(Kind::Section, fields);
+    // The reply calls the track by its id, since its name alone could be either.
+    let bass = song.song.bass;
     for (word, says) in [
-        ("stop", ": stop Bass"),
-        ("back", "Bass played the song already"),
-        ("automation_on", "Bass"),
-        ("restart", "Nothing on Bass has failed"),
+        ("stop", format!(": stop {bass}.")),
+        ("back", format!(": give {bass} back to the song.")),
+        ("automation_on", format!("on {bass} back on")),
+        ("restart", format!("Nothing on {bass} has failed")),
     ] {
         let said = song.cues(json!({"do": [{word: "bass"}]}));
         assert!(!said.contains("could be"), "{word}: {said}");
-        assert!(said.contains(says), "{word}: {said}");
+        assert!(said.contains(&says), "{word}: {said}");
     }
 }

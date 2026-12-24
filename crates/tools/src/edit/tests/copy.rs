@@ -279,7 +279,7 @@ fn a_section_named_like_a_track_is_not_in_the_way_of_copying_it() {
     assert!(says.starts_with("Copied Bass as "), "{says}");
 }
 
-const FOUR: &str = "1|1 C2; 1|2 C2; 1|3 E2; 1|4 G2";
+const FOUR: &str = "1|1 C2 .5 v96\n1|2 C2 .5 v96\n1|3 E2 .5 v96\n1|4 G2 .5 v96";
 
 fn four_on_the_bass(name: &str, at: &str) -> Json {
     json!({"add": "clip", "to": "bass", "name": name, "at": at, "loop": "1 bar", "for": "2 bars", "notes": FOUR})
@@ -297,14 +297,18 @@ fn clips(desk: &Pretend) -> Vec<String> {
     let mut all: Vec<String> = records
         .of(Kind::Clip)
         .map(|(id, record)| {
-            let fields = record
-                .fields()
-                .map(|(name, value)| format!("{name}={value:?}"));
+            // A new row has a new id each time it's made.
+            let fields = record.fields().map(|(name, value)| {
+                match value.id().filter(|id| id.kind() == Kind::Row) {
+                    Some(row) => format!("{name}={:?}", records.name(row)),
+                    None => format!("{name}={value:?}"),
+                }
+            });
             let notes = records.naming_of(id, Kind::Note);
             let mut notes: Vec<String> = notes
                 .map(|note| {
                     let note = records.get(note).unwrap();
-                    let fields = note.fields().filter(|(name, _)| *name != "in");
+                    let fields = note.fields().filter(|(name, _)| format!("{name}") != "in");
                     fields.map(|(n, v)| format!("{n}={v:?} ")).collect()
                 })
                 .collect();
@@ -357,7 +361,7 @@ fn a_new_clip_that_repeats_one_is_said_with_the_copy_step_that_makes_it() {
 #[test]
 fn nothing_is_said_of_a_clip_that_a_copy_would_not_have_made() {
     let mut desk = desk();
-    let three = "1|1 C2; 1|2 C2; 1|3 E2";
+    let three = "1|1 C2 .5 v96\n1|2 C2 .5 v96\n1|3 E2 .5 v96";
     let mut add = four_on_the_bass("Line", "33|1");
     add["notes"] = json!(three);
     desk.does(json!([add]));
@@ -368,12 +372,13 @@ fn nothing_is_said_of_a_clip_that_a_copy_would_not_have_made() {
 
     desk.does(json!([four_on_the_bass("Four", "41|1")]));
     let mut other = four_on_the_bass("Other", "45|1");
-    other["notes"] = json!("1|1 C2; 1|2 C2; 1|3 E2; 1|4 A2");
+    other["notes"] = json!("1|1 C2 .5 v96\n1|2 C2 .5 v96\n1|3 E2 .5 v96\n1|4 A2 .5 v96");
     let says = desk.does(json!([other]));
     assert!(!says.contains("same notes"), "{says}");
 
     // The first with these notes has a curve of its own.
-    let curve = json!({"curve": "bass/filter.cutoff", "in": "bass/Four", "points": "1|1 200 Hz; 2|1 900 Hz"});
+    let curve =
+        json!({"curve": "bass/filter.cutoff", "in": "bass/Four", "are": "1|1 200 Hz\n2|1 900 Hz"});
     desk.does(json!([curve]));
     let says = desk.does(json!([four_on_the_bass("Again", "49|1")]));
     assert!(!says.contains("same notes"), "{says}");

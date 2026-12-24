@@ -140,7 +140,7 @@ fn copy_of(records: &Records, new: &song::NewClip) -> Option<(Id, String)> {
     };
     let on_the_track = |clip: Id| records.get(clip).and_then(|r| r.owner()) == Some(track);
     let is_the_same = |clip: Id| {
-        let whole = |field| records.value(clip, field).and_then(Value::whole);
+        let whole = |field| records.value(clip, field).and_then(|value| value.whole());
         // The grid shows a clip in its own signature, and a copy keeps the first one's.
         let in_the_same = span.is_some()
             || signature(
@@ -181,7 +181,7 @@ fn copy_of(records: &Records, new: &song::NewClip) -> Option<(Id, String)> {
         }
         ClipAt::Grid { row, .. } => fields.push(match row {
             RowAt::In(row) => format!("\"row\": {}", text(&names.row(*row))),
-            RowAt::Free(_) => "\"row\": true".into(),
+            RowAt::Free(_) | RowAt::New(_) => "\"row\": true".into(),
         }),
     }
     if records.name(first) != Some(new.name.as_str()) {
