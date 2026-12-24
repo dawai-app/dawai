@@ -91,7 +91,7 @@ export class Picked {
 }
 
 /** What was copied last. It's still there when another song is open. */
-export const board: { copied?: Copied } = {};
+export const board: { copied?: Copied; notes?: readonly Note[] } = {};
 
 /** Every clip on the timeline that can be named, in the order of the tracks. */
 export const clipsOf = (tracks: readonly Track[]): There[] => tracks.flatMap((t) => t.placed.flatMap((is) => (is.clip.id === undefined ? [] : [{ id: is.clip.id, track: t.id, is }])));

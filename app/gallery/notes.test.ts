@@ -751,3 +751,30 @@ test("on drums in an open track, a click where there's no clip makes a one-bar c
   assert.deepEqual([step.do, step.notes, step.to.at, step.to.for], ["put_clip", [{ at: 1, pitch: 36, len: 0.25, vel: 96 }], 52, 4]);
   assert.deepEqual(faults, []);
 });
+
+/** The velocity strip: where a beat and a velocity are in it. */
+const velocities = async (page: Page, beats: number) => {
+  const box = (await page.locator(".notes .velocity .bars").boundingBox())!;
+  return { x: (beat: number) => box.x + (beat / beats) * box.width + 1, y: (vel: number) => box.y + 34 - (vel / 127) * 32 };
+};
+
+test("a velocity bar dragged asks once. Painting across three sends three in one edit, and notes copied in one clip paste in another", async () => {
+  const { page, faults } = await writing(), { x, y } = await velocities(page, 16);
+  await acts(page);
+  await page.mouse.move(x(0.5), y(120)); await page.mouse.down(); await page.mouse.move(x(0.5), y(64), { steps: 4 });
+  assert.equal((await asked(page)).length, 0);
+  await page.mouse.up(); await edits(page, 1);
+  assert.deepEqual((await asked(page))[0]!.map((s) => ("set" in s ? [s.field, s.now] : s)), [["vel", 64]]);
+  await acts(page);
+  await page.mouse.move(x(1.5) - 12, y(32)); await page.mouse.down(); await page.mouse.move(x(3.5) + 12, y(32), { steps: 10 }); await page.mouse.up();
+  await edits(page, 2);
+  const painted = (await asked(page))[1]!;
+  assert.ok(painted.length >= 2 && painted.every((s) => "set" in s && s.field === "vel" && s.now === 32), JSON.stringify(painted));
+  await page.locator(".editor .notes .rows").focus();
+  await page.keyboard.press("Meta+a"); await page.keyboard.press("Meta+c");
+  await acts(page);
+  await page.keyboard.press("Meta+v"); await edits(page, 3);
+  assert.equal((await asked(page))[2]![0]!.do, "put_notes");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});

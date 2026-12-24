@@ -7,8 +7,8 @@ import { keyName, type Note } from "../look/index.ts";
 import { follow } from "./drag.ts";
 import { barsIn } from "./bars.ts";
 import { boxOf, stepOf } from "./grid.tsx";
-import { NAME, SHORTEST, chosenIn, copiedTo, edgeAt, inBox, inLoop, kept, moved, noteAt, ownBars, reached, same, shown, spanOf, stretched, type Changed, type Chosen, type Draft, type Loop, type Spot } from "./notes.ts";
-import { clipAt, roomAt } from "./picked.ts";
+import { NAME, SHORTEST, barsOf, chosenIn, copiedTo, edgeAt, inBox, inLoop, kept, loudAt, moved, noteAt, ownBars, pastedAt, reached, repeatsIn, same, shown, spanOf, stretched, type Changed, type Chosen, type Draft, type Loop, type Spot } from "./notes.ts";
+import { board, clipAt, roomAt } from "./picked.ts";
 import { BOX, boxes } from "./rows.ts";
 import type { TabPart } from "./slot.ts";
 import { near, nextLine, snapTo, stepLong } from "./snap.ts";
@@ -149,6 +149,7 @@ export function usePencil(given: Given) {
     if (!first || index < 0 || index >= rowCount(c)) return;
     const note = rowOf(index), clearing = hits(c, onRow(c.notes, note), first, all).length > 0;
     if (!clearing && note === undefined) return;
+    set({ clip: c.id, ids: new Set(), place: { at: inLoop(first.at, c.loop), pitch: note ?? -1 } }); // the velocity strip shows its row
     const passed = new Set<number>(); // where the boxes start that it has been over
     let last = beat;
     const work = (to: number, c: Now) => {
@@ -212,7 +213,8 @@ export function usePencil(given: Given) {
       const box = boxAt();
       if (!box) return;
       if (!e.repeat) switchBox(c, box, rowOf(indexOf(place!.pitch)), name === "↩");
-    } else if (name === "ESCAPE") {
+    } else if (name === "⌘V") { if (!board.notes) return; if (!e.repeat && !drag.current) paste(c); }
+    else if (name === "ESCAPE") {
       if (drag.current) drag.current.stop();
       else if (place) choose(c.id, []);
       else return;
@@ -320,6 +322,68 @@ export function usePencil(given: Given) {
     void land(draft, () => (changes.current = changes.current.then(() => act().changeNotes(c.id, asked))));
   }
 
+  /** The notes the velocity strip is about: on drums, those of the row the place is on, or of the top one. */
+  const onStrip = (c: Now, notes: readonly Note[]) => {
+    const rows = latest.current.part.track.rows, place = c.sel.place;
+    return rows ? onRow(notes, place ? rows.find((r) => r.note === place.pitch)?.note : rows[0]?.note) : notes;
+  };
+
+  /** A press in the velocity strip. A selected note's bar moves all that are selected by as much. Another one's, with a
+   *  selection, moves only that one. Without, dragging across paints every bar it passes. */
+  function louder(e: Press<HTMLElement>) {
+    const c = now();
+    if (!c || e.button || e.ctrlKey || drag.current) return;
+    const { left, top } = e.currentTarget.getBoundingClientRect(), loud = (m: { clientY: number }) => loudAt(m.clientY - top);
+    /** The bars on screen, and where. */
+    const bars = (c: Now) => {
+      const there = barsOf(onStrip(c, still(c)).filter((n) => n.id !== undefined), c.sel.ids);
+      return repeatsIn(c.loop, c.line.view).flatMap((origin) => there.flatMap((n) => (origin + n.at >= c.from && origin + n.at < c.until ? [{ n, x: c.line.x(origin + n.at) }] : [])));
+    };
+    let last = e.clientX - left;
+    const on = bars(c).filter((b) => Math.abs(b.x - last) <= 4).sort((a, b) => Math.abs(a.x - last) - Math.abs(b.x - last))[0]?.n;
+    const together = !!on && c.sel.ids.has(on.id!), alone = !!on && !together && c.sel.ids.size > 0;
+    const to = new Map<string, number>();
+    const work = (m: { clientX: number; clientY: number }, c: Now) => {
+      const x = m.clientX - left;
+      if (together) for (const n of onStrip(c, still(c))) { if (c.sel.ids.has(n.id!)) to.set(n.id!, Math.max(1 / 127, Math.min(1, n.loud + loud(m) - on!.loud))); }
+      else if (alone) to.set(on!.id!, loud(m));
+      else for (const b of bars(c)) if (b.x >= Math.min(last, x) - 3 && b.x <= Math.max(last, x) + 3) to.set(b.n.id!, loud(m));
+      last = x;
+      const notes = still(c).flatMap((n) => (to.has(n.id!) ? [{ ...n, loud: to.get(n.id!)! }] : []));
+      return { lifted: new Set(notes.map((n) => n.id!)), notes };
+    };
+    start(e, c, { ids: [], doing: "changed", draft: { clip: c.id, ...work(e, c) } }, work, (how, d) => {
+      const draft = d.draft!, now_ = now();
+      const changed = how !== "dropped" && now_ && draft.notes.some((n) => now_.clip.notes.some((x) => x.id === n.id && Math.round(x.loud * 127) !== Math.round(n.loud * 127)));
+      if (!changed) return drop(draft);
+      void land(draft, () => act().loudNotes(c.id, draft.notes.map((n) => ({ id: n.id!, loud: n.loud }))));
+    });
+  }
+
+  /* ---- Cut, copy and paste ---- */
+
+  const copy = (c: Now) => {
+    const chosen = mine(c);
+    if (chosen.length) board.notes = copiedTo(chosen, 0, Infinity);
+  };
+  /** At the place, or where the playhead is in the clip, or at its start. */
+  function paste(c: Now) {
+    const copied = board.notes, { rows } = latest.current.part.track;
+    if (!copied) return;
+    const playhead = c.at(), at = c.sel.place?.at ?? (playhead >= c.from && playhead < c.until ? Math.max(0, lineBy(c, inLoop(playhead, c.loop))) % c.loop.every : 0);
+    const all = pastedAt(copied, at, c.loop.every);
+    if (!all.length) return void act().putNotes(c.id, [], copied.length); // it only says so
+    // The place goes to after them, so the next goes there.
+    const [, end] = spanOf(copied)!, after = near(at + end), pitch = c.sel.place?.pitch ?? (rows && !rows.some((r) => r.note === all[0]!.pitch) ? -1 : all[0]!.pitch);
+    set({ clip: c.id, ids: new Set(), place: { at: after < c.loop.every ? after : at, pitch } });
+    const draft: Draft = { clip: c.id, lifted: NONE, notes: all };
+    shows(draft);
+    const made: string[] = [];
+    void land(draft, async () => void made.push(...((await act().putNotes(c.id, all, copied.length)) ?? []))).then(() => {
+      if (made.length && !rows) set({ clip: c.id, ids: new Set(made) });
+    });
+  }
+
   function remove(c: Now, ids: readonly string[]) {
     if (line instanceof Zooming) line.following = false;
     void act().removeNotes(c.id, ids);
@@ -416,6 +480,9 @@ export function usePencil(given: Given) {
     else if (name === "⌫") { if (!c.sel.ids.size && !c.sel.place) return; once(() => erase(c)); }
     else if (name === "↩") once(() => addAt(c));
     else if (name === "⌘D") { if (!mine(c).length) return; once(() => duplicate(c)); }
+    else if (name === "⌘C") { if (!mine(c).length) return; once(() => copy(c)); }
+    else if (name === "⌘X") { if (!mine(c).length) return; once(() => { copy(c); erase(c); }); }
+    else if (name === "⌘V") { if (!board.notes) return; once(() => paste(c)); }
     else if (name === "ESCAPE") {
       if (drag.current) drag.current.stop();
       else if (c.sel.ids.size || c.sel.place) choose(c.id, []);
@@ -457,5 +524,5 @@ export function usePencil(given: Given) {
   }, [line]);
   useEffect(() => () => { lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
 
-  return { press, twice, key, point };
+  return { press, twice, key, point, louder };
 }

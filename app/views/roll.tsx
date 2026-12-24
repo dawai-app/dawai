@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Drawing, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
 import { boxOf, stepOf } from "./grid.tsx";
-import { chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
+import { STRIP, barFoot, barHigh, barsOf, chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
 import { position } from "./bars.ts";
 import { usePencil } from "./pencil.tsx";
 import { onRows } from "./model.ts";
@@ -64,6 +64,9 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
     const row = track.rows ? (track.rows.find((r) => r.note === at?.pitch)?.name ?? OTHER) : at && pitchName(at.pitch);
     return at ? `${row}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${one ? "selected" : "the place"}` : "";
   });
+  /** The row whose velocities show on drums: the one the place is on, or the top one. -1 for "Other notes". */
+  const stripRow = () => { const place = chosen().place; return !track.rows ? undefined : !place ? track.rows[0]?.note : (track.rows.find((r) => r.note === place.pitch)?.note ?? -1); };
+  const shownRow = useSyncExternalStore(kept.watch, () => stripRow() ?? -2), rowName = track.rows ? (track.rows.find((r) => r.note === shownRow)?.name ?? OTHER) : "";
   // Without the notes that are being dragged: those are drawn on top, so the rest aren't drawn again on every move.
   const lifted = () => chosen().drafts.map((d) => d.lifted);
   const unlifted = (notes: typeof NONE) => { const gone = lifted().filter((l) => l.size); return gone.length ? notes.filter((n) => !gone.some((l) => l.has(n.id!))) : notes; };
@@ -78,7 +81,7 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
   const strip = { "--strip": `${names ? NAMES : KEYS}px` } as CSSProperties;
   const lane = (
     <>
-    <div className={"lane notes" + (names ? " drums" : "")} style={{ ...strip, height: given?.high }}>
+    <div className={"lane notes" + (names ? " drums" : "")} style={{ ...strip, height: given && given.high + STRIP }}>
       <div ref={box} className={"rows" + (clip ? "" : " empty")} role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onKeyDown={pencil.key} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
         <div className="stays">
           <div className="strip-rows">
@@ -133,10 +136,28 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
         </div>
         <div style={{ height: Math.max(0, all - tall), visibility: "hidden" }} />
       </div>
+      <div className="velocity" role="group" aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"}>
+        {rowName && <span title={rowName}>{rowName}</span>}
+        <div className="bars" onPointerDown={pencil.louder}>
+          {clip && <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, paint.editor.note, ...line.moves()]} draw={drawVelocities} />}
+        </div>
+      </div>
     </div>
     <span className="spoken" role="status">{said}</span>
     </>
   );
+  /** A bar at each note's start, at every repeat. */
+  function drawVelocities(c: CanvasRenderingContext2D) {
+    const { ids, drafts } = chosen(), row = stripRow(), there = reached(shown(own, drafts), every);
+    const mine = row === undefined ? there : there.filter((n) => (row === -1 ? track.rows!.every((r) => r.note !== n.pitch) : n.pitch === row));
+    const bars = barsOf(mine, ids), loop: Loop = { from, into, every }, [left, right] = line.view;
+    for (const origin of repeatsIn(loop, [Math.max(from, left), Math.min(until, right)])) for (const n of bars) {
+      const beat = origin + n.at;
+      if (beat < from || beat >= until || beat < left - 1 || beat > right) continue;
+      c.fillStyle = ids.has(n.id!) ? colours.ink : paint.editor.note;
+      c.fillRect(Math.round(line.x(beat)), barFoot - barHigh(n.loud), 3, barHigh(n.loud));
+    }
+  }
   /** The notes being dragged, the edge of each selected one and the keyboard's place, at every repeat that's in sight. */
   function drawChosen(c: CanvasRenderingContext2D, w: number, h: number) {
     const { ids, place, drafts, box: area } = chosen();
