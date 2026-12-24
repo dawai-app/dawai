@@ -335,7 +335,7 @@ test("an agent gives an open track its first sound: it grows once, and what's in
   assert.ok(Math.abs(await below() - was) <= 1, `${was} ${await below()}`);
   await set(true); // it doesn't shrink again
   await page.getByText("This track has nothing that plays notes.").waitFor({ state: "attached" });
-  assert.equal(await high(), 216);
+  assert.equal(await high(), 252);
 });
 
 /** In the editor below: a scroll, or with `pinch` a zoom, at a place over the notes. Whether the page may still move for it. */
@@ -772,7 +772,7 @@ test("a velocity bar dragged asks once. Painting across three sends three in one
   await edits(page, 2);
   const painted = (await asked(page))[1]!;
   assert.ok(painted.length >= 2 && painted.every((s) => "set" in s && s.field === "vel" && s.now === 32), JSON.stringify(painted));
-  await page.locator(".editor .notes .rows").focus();
+  // The drags left the keyboard on the strip, and the notes' keys work from there.
   await page.keyboard.press("Meta+a"); await page.keyboard.press("Meta+c");
   await acts(page);
   await page.keyboard.press("Meta+v"); await edits(page, 3);

@@ -375,9 +375,11 @@ export function usePencil(given: Given) {
       const draft = d.draft!, now_ = now();
       const changed = how !== "dropped" && now_ && draft.notes.some((n) => now_.clip.notes.some((x) => x.id === n.id && Math.round(x.loud * 127) !== Math.round(n.loud * 127)));
       if (!changed) return drop(draft);
-      void land(draft, () => act().loudNotes(c.id, draft.notes.map((n) => ({ id: n.id!, loud: n.loud }))));
+      louden(c, draft);
     });
   }
+  /** One after another, as with the keys: a change back would otherwise look like none, while the one before has no answer. */
+  const louden = (c: Now, draft: Draft) => void land(draft, () => (changes.current = changes.current.then(() => act().loudNotes(c.id, draft.notes.map((n) => ({ id: n.id!, loud: n.loud }))))));
 
   /** The notes whose velocity ↑ and ↓ change on the strip, and ⌘↑ and ⌘↓ on the grid: the selected ones, or the one at
    *  the place. On drums, the hits of the box at the place. */
@@ -386,15 +388,15 @@ export function usePencil(given: Given) {
     const chosen = mine(c), { place } = c.sel, there = !chosen.length && place ? noteAt(c.notes, place.at, place.pitch) : undefined;
     return there?.id === undefined ? chosen : [there];
   };
-  function loudKey(e: KeyboardEvent) {
+  function loudKey(e: KeyboardEvent): void {
     const name = keyName(e), way = name.endsWith("↑") ? 1 : name.endsWith("↓") ? -1 : 0, c = now();
-    if (!way || !c || !/^⇧?⌘?[↑↓]$/.test(name)) return;
+    if (!way || !c || !/^⇧?⌘?[↑↓]$/.test(name)) return key(e); // the other keys work here as they do on the notes
     e.preventDefault();
     const notes = toLouden(c).map((n) => ({ ...n, loud: Math.max(1, Math.min(127, Math.round(n.loud * 127) + way * (e.shiftKey ? 1 : 10))) / 127 }));
     if (!notes.length || drag.current || (e.repeat && asking.current)) return;
     const draft: Draft = { clip: c.id, lifted: new Set(notes.map((n) => n.id!)), notes };
     shows(draft);
-    void land(draft, () => act().loudNotes(c.id, notes.map((n) => ({ id: n.id!, loud: n.loud }))));
+    louden(c, draft);
   }
   /** What the strip says it's at: the first of those, or nothing. */
   const loudness = () => { const c = now(), [first] = c ? toLouden(c) : []; return first ? Math.round(first.loud * 127) : 0; };
@@ -409,7 +411,7 @@ export function usePencil(given: Given) {
   function paste(c: Now) {
     const copied = board.notes, { rows } = latest.current.part.track;
     if (!copied) return;
-    const playhead = c.at(), at = c.sel.place?.at ?? (playhead >= c.from && playhead < c.until ? Math.max(0, lineBy(c, inLoop(playhead, c.loop))) % c.loop.every : 0);
+    const playhead = c.at(), { place } = c.sel, at = place && place.at < c.loop.every ? place.at : (playhead >= c.from && playhead < c.until ? Math.max(0, lineBy(c, inLoop(playhead, c.loop))) % c.loop.every : 0);
     const all = pastedAt(copied, at, c.loop.every);
     if (!all.length) return void act().putNotes(c.id, [], copied.length); // it only says so
     // The place goes to after them, so the next goes there.
@@ -507,7 +509,7 @@ export function usePencil(given: Given) {
     remove(c, gone.map((n) => n.id!));
     return true;
   };
-  function key(e: KeyboardEvent) {
+  function key(e: KeyboardEvent): void {
     const c = now(), name = keyName(e);
     if (!c) return;
     if (/^⇧?⌘[↑↓]$/.test(name)) return loudKey(e);
