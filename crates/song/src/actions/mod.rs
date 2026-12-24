@@ -12,6 +12,7 @@ mod joining;
 mod marks;
 mod notes;
 mod outcome;
+mod rounds;
 mod swap;
 
 pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt, SecondStays};
