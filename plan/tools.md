@@ -313,7 +313,7 @@ The first version has `change` and `when`.
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit`, as without it, `16-bit` or `32-bit float`, at 48 kHz, or with `44.1 kHz` after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
 | `cancel` | `name` | An export that's still going |
 
-16-bit and 44.1 kHz come later with [#184](https://github.com/dawai-app/dawai/issues/184), and stems with [#185](https://github.com/dawai-app/dawai/issues/185).
+Stems come later, with [#185](https://github.com/dawai-app/dawai/issues/185).
 
 - **The song that's opened is open for everyone,** paused and silent until the person presses Play. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.

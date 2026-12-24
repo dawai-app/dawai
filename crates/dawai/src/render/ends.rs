@@ -221,30 +221,37 @@ mod tests {
 
     #[test]
     fn a_song_waits_for_the_slowest_echo_and_ends_no_later_without_one() {
-        let song = || Ends::once_echoes_are_over(CLIPS, 30 * SECOND, RATE);
-        // Three repeats, 12 seconds apart, and then only something that nobody can hear.
-        let echo = |at: usize| match at.checked_sub(CLIPS) {
-            Some(since) if since % (12 * SECOND) == 0 && since <= 24 * SECOND => [0.1],
-            _ => [0.0005],
-        };
-        for most in [512, 100_000] {
-            let (all, is_cut) = until(song(), most, echo);
-            assert!(!is_cut);
-            assert_eq!(all[0].len(), CLIPS + 24 * SECOND + 1 + 2 * SECOND);
-            let right = all[0].iter().enumerate();
-            assert!(right.clone().all(|(at, sample)| sample[1] == echo(at)[0]));
-            assert_eq!(right.filter(|(_, sample)| sample[1] == 0.1).count(), 3);
-        }
-        // With nothing that far apart it's the same as before, also when it's stopped.
-        for rings in [0, 5, 27, 29, 40] {
-            let tail = |at| {
-                [if at < CLIPS + rings * SECOND {
-                    0.3
-                } else {
-                    0.0
-                }]
+        for rate in [RATE, 44_100] {
+            let second = rate as usize;
+            let song = || Ends::once_echoes_are_over(CLIPS, 30 * second, rate);
+            // Three repeats, 12 seconds apart, and then only something that nobody can hear.
+            let echo = |at: usize| match at.checked_sub(CLIPS) {
+                Some(since) if since % (12 * second) == 0 && since <= 24 * second => [0.1],
+                _ => [0.0005],
             };
-            assert!(until(song(), 512, tail) == rendered(512, tail), "{rings} s");
+            for most in [512, 100_000] {
+                let (all, is_cut) = until(song(), most, echo);
+                assert!(!is_cut);
+                assert_eq!(all[0].len(), CLIPS + 24 * second + 1 + 2 * second);
+                let right = all[0].iter().enumerate();
+                assert!(right.clone().all(|(at, sample)| sample[1] == echo(at)[0]));
+                assert_eq!(right.filter(|(_, sample)| sample[1] == 0.1).count(), 3);
+            }
+            let plain = || Ends::once_quiet(CLIPS, 30 * second, rate);
+            // With nothing that far apart it's the same as before, also when it's stopped.
+            for rings in [0, 5, 27, 29, 40] {
+                let tail = |at| {
+                    [if at < CLIPS + rings * second {
+                        0.3
+                    } else {
+                        0.0
+                    }]
+                };
+                assert!(
+                    until(song(), 512, tail) == until(plain(), 512, tail),
+                    "{rings} s at {rate}"
+                );
+            }
         }
     }
 
