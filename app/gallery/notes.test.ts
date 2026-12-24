@@ -785,7 +785,7 @@ test("a velocity bar dragged asks once. Painting across three sends three in one
   assert.deepEqual(await vels(3), [54, 22, 117]); // the one dragged, the painted and the rest, each by 10. With Shift by 1
   await acts(page);
   await page.locator(".editor .notes .rows").focus(); await page.keyboard.press("Shift+Meta+ArrowDown"); await edits(page, 5);
-  assert.deepEqual(await vels(4), [63, 31, 126]);
+  assert.deepEqual(await vels(4), [53, 21, 116]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
