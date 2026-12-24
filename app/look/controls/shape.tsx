@@ -105,6 +105,7 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   function keyDown(e: KeyboardEvent<HTMLElement>) {
     const s = of((e.target as HTMLElement).dataset.spot), i = all.findIndex((o) => o === s), key = keyName(e);
     if (e.key === "Escape" && drag.current) {
+      e.preventDefault(); // nothing round it takes it too
       const d = drag.current, was = of(d.id);
       drag.current = null;
       if (was) move(was, d.from.x, d.from.y);

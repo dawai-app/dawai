@@ -26,6 +26,8 @@ interface Dragged { clip: string; name: string; held?: string; ids: readonly str
 export function usePencil(given: Given) {
   const latest = useRef(given), drag = useRef<Dragged>(undefined), presses = useRef<[string?, string?]>([]);
   const changes = useRef<Promise<unknown>>(Promise.resolve()), asking = useRef(0);
+  /** Calls off a box that's being dragged, and says which clip it's on. */
+  const boxing = useRef<{ clip: string; stop: () => void }>(undefined);
   latest.current = given;
   const { part, box } = given, inClip = part.inClip, id = inClip?.id, clip = inClip?.clip, line = inClip?.line;
   const all = () => kept(latest.current.part.kept), act = () => latest.current.part.act;
@@ -147,7 +149,8 @@ export function usePencil(given: Given) {
       const c = now(), { draft } = d;
       if (how === "click" && was && c) return choose(c.id, [id]);
       if (how !== "done" || !draft || !c) return drop(draft);
-      if (draft.notes.some((n) => n.id === undefined)) return void copies(c, draft);
+      // Copies that land just where their notes are would only take their place.
+      if (draft.notes.some((n) => n.id === undefined)) return same(draft.notes, taken(c)) ? drop(draft) : void copies(c, draft);
       const there = byId(shown(c.clip.notes, c.sel.drafts.filter((x) => x !== draft)));
       const to = draft.notes.filter((n) => there.has(n.id!)); // those that are gone are left out
       if (same(to, to.map((n) => there.get(n.id!)!))) return drop(draft);
@@ -160,15 +163,19 @@ export function usePencil(given: Given) {
    *  selected. A Shift-click on a note adds it or takes it out. */
   function around(e: Press<HTMLElement>, c: Now, beat: number, pitch: number, on?: string) {
     const before = [...c.sel.ids], origin = beat - inLoop(beat, c.loop);
-    follow(e, { move: (m) => {
+    if (c.line instanceof Zooming) c.line.held = true;
+    const stop = follow(e, { move: (m) => {
       const c = now(), to = under(m);
       if (!c) return;
       const area = { from: Math.min(beat, to.beat), to: Math.max(beat, to.beat), low: Math.min(pitch, to.pitch), high: Math.max(pitch, to.pitch) };
       set({ clip: c.id, box: area, place: undefined, ids: new Set([...before, ...inBox(c.notes, area, origin, c.from, c.until)]) });
     }, over: (how) => {
+      boxing.current = undefined;
+      if (c.line instanceof Zooming) c.line.held = false;
       if (how === "click") { if (on !== undefined) choose(c.id, before.includes(on) ? before.filter((x) => x !== on) : [...before, on]); }
       else set({ box: undefined, ...(how === "dropped" && { ids: new Set(before) }) });
     } });
+    boxing.current = { clip: c.id, stop };
   }
 
   /** In an open track, outside the clip that's shown: another clip there is shown, and where there's none a click makes
@@ -234,7 +241,7 @@ export function usePencil(given: Given) {
   const oneStep = (c: Now, at: number) => { const { timed, step } = grid(c, false); return step ? stepLong(timed, origin(c) + at, step) : 0.25; };
   /** Where the keys go on from. */
   const keysFrom = (c: Now): Spot => {
-    if (c.sel.place) return c.sel.place;
+    if (c.sel.place && c.sel.place.at < c.loop.every) return c.sel.place; // the loop may be shorter now
     const [first] = mine(c).toSorted((a, b) => a.at - b.at || b.pitch - a.pitch);
     if (first) return { at: first.at, pitch: first.pitch };
     const { high, row, top } = latest.current.rows(), middle = high - Math.floor((top + (box.current?.clientHeight ?? 0) / 2) / row);
@@ -331,6 +338,7 @@ export function usePencil(given: Given) {
   // The song may have changed. Other notes coming and going end neither the drag nor the selection.
   useLayoutEffect(() => {
     const d = drag.current, c = now();
+    if (boxing.current && boxing.current.clip !== c?.id) boxing.current.stop();
     if (d && d.clip !== c?.id) return lost();
     if (!c) return;
     const there = new Set(c.clip.notes.map((n) => n.id));
@@ -343,7 +351,7 @@ export function usePencil(given: Given) {
     e?.addEventListener("scroll", again);
     return () => { off?.(); e?.removeEventListener("scroll", again); };
   }, [line]);
-  useEffect(() => () => { lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
+  useEffect(() => () => { boxing.current?.stop(); lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
 
   return { press, twice, key, point };
 }
