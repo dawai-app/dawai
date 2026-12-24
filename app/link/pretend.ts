@@ -115,6 +115,8 @@ export class Pretend {
     this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, moved, answers });
   }
 
+  /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
+  get changes() { return this.heard.filter((m) => m.is === "edit" || (m.is === "let_go" && "now" in m)); }
   /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
   get unanswered() { return this.#waits.length; }
   /** Answers the oldest requests, or all. */
