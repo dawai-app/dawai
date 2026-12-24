@@ -90,8 +90,8 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Whether the person wants to hear it: they pressed Play in the window, and haven't paused since. If not, what an agent
-    /// plays is silent.
+    /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since.
+    /// If not, it's silent.
     fn is_wanted(&self) -> bool {
         false
     }
