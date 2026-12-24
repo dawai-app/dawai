@@ -1,5 +1,5 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
@@ -7,7 +7,7 @@ import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -27,12 +27,12 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
     <header className="topbar">
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
       {!none && <Times song={song} now={now} act={act} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away.length > 0 && !off && <Button title={upToThree(away)} onPress={act.backToSong}>Back to the song</Button>}
+      {away.length > 0 && !off && <Button waiting={!!song.back} title={upToThree(away)} onPress={act.backToSong}>{song.back ?? "Back to the song"}</Button>}
       {!off && <LoopButton song={song} now={now} act={act} />}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
       {unheard && !off && <NotHeard playing={now.playing} />}
@@ -134,7 +134,7 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
 
 const AHEAD = 8; // bars
 /** A ramp that's under way. It can only be stopped where it is. */
-const running = (c: Change) => !!c.long && c.bar <= 0;
+const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 
 export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
 
@@ -149,7 +149,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     return () => watch.disconnect();
   }, []);
   // Paused, the end of the second line says that what waits needs Play. It's measured, so labels can make room.
-  const paused = !now.playing && song.coming.some((c) => !running(c)), note = useRef<HTMLSpanElement>(null);
+  const paused = !now.playing && song.coming.some((c) => !running(c) && !c.when), note = useRef<HTMLSpanElement>(null);
   const [noteWide, measureNote] = useState(0);
   useLayoutEffect(() => { measureNote(note.current ? note.current.offsetWidth + 14 : 0); });
   // Two lines of labels. A person's own get their places first, then agents' in what's left. What doesn't fit is counted at
@@ -264,8 +264,14 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
 export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { trouble: Trouble; none: boolean; act: Act; saved: Saved; fault?: Fault; quit?: string }) {
   const cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
+  // When the button goes, the keyboard goes to the message. Read while drawing: afterwards the button has lost it.
+  const road = useRef<HTMLDivElement>(null), silences = canSilence(act, trouble, fault);
+  const had = useMemo(() => !silences && !!road.current?.contains(document.activeElement), [silences]);
+  useLayoutEffect(() => {
+    if (had && trouble === "fault") road.current?.focus();
+  }, [had]);
   return (
-    <div className={"road" + (none ? " grows" : "")}>
+    <div className={"road" + (none ? " grows" : "")} ref={road} {...(trouble === "fault" && { tabIndex: -1, "data-read": true })}>
       {trouble === "lost" && <Blank wide aloud title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
       {trouble === "away" && <Blank wide aloud title="Can’t reach dawai">This window keeps trying. If you still hear music, leave dawai open. {kept(saved, MAYBE, "If it has stopped, everything you and agents did is gone, because this song wasn’t saved.", "Your last changes weren’t saved. If dawai has stopped, they’re gone.")}</Blank>}
       {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>
@@ -276,7 +282,7 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
       {trouble === "stopped" && <Blank wide aloud failed title={saved === "yes" ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {kept(saved, "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second.", `Something went wrong. ${LOST}`, `Something went wrong. ${LAST_LOST}`)}{cannot && " Open dawai again to start it."}
       </Blank>}
-      {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"}>{fault?.text} {quit} {kept(saved, MAYBE, LOST, LAST_LOST)}</Blank>}
+      {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"} action={silences ? { name: "Silence it", main: true, onPress: act.silence } : undefined}>{fault?.text} {quit} {kept(saved, MAYBE, LOST, LAST_LOST)}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
         This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {quit}
       </Blank>}

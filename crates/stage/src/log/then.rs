@@ -2,7 +2,7 @@
 use super::{Did, Facts, Moves, Noted};
 use crate::{OnTrack, Stage};
 use song::{Fact, Id, Records};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use time::Ticks;
 
 /// What sounded at a moment, right after everything that happened on it.
@@ -17,6 +17,11 @@ pub struct Then {
     pub sound: Records,
     /// Every entry from this one on is undone here.
     before: u64,
+    /// For the tests: how many facts didn't have to be undone, and how often undoing in one go was refused.
+    #[doc(hidden)]
+    pub left_out: usize,
+    #[doc(hidden)]
+    pub refused: usize,
 }
 
 impl Then {
@@ -27,7 +32,48 @@ impl Then {
 
     /// Goes further back, to this running tick. So whoever wants many moments begins with the last and never walks a stretch
     /// twice. `None` if it isn't known any more.
+    ///
+    /// What landed on the way is undone in one go, without what was made since then and is gone again: a large edit and its
+    /// undo leave nothing to do.
     pub fn back_to(mut self, stage: &Stage, running: Ticks) -> Option<Then> {
+        let on_the_way = self.on_the_way_to(stage, running)?;
+        let mut facts = vec![];
+        for noted in &on_the_way {
+            facts.extend(noted.each_fact(stage)?.into_iter().rev());
+        }
+        let all = facts.len();
+        let facts = self.that_matter(facts);
+        let left_out = all - facts.len();
+        if !facts.is_empty() && self.sound.apply(facts).is_err() {
+            // It's all or nothing, so the sound is still as it was.
+            self.refused += 1;
+            return self.back_to_step_by_step(stage, running);
+        }
+        self.left_out += left_out;
+        for noted in on_the_way {
+            self.undo_what_was_performed(noted);
+        }
+        self.at = running;
+        Some(self)
+    }
+
+    /// The same, entry by entry. It takes much longer after large edits, and the tests compare both.
+    #[doc(hidden)]
+    pub fn back_to_step_by_step(mut self, stage: &Stage, running: Ticks) -> Option<Then> {
+        for noted in self.on_the_way_to(stage, running)? {
+            let facts = noted.facts(stage)?.into_iter().rev();
+            let facts: Vec<Fact> = facts.map(Fact::reversed).collect();
+            if !facts.is_empty() {
+                self.sound.apply(facts).ok()?;
+            }
+            self.undo_what_was_performed(noted);
+        }
+        self.at = running;
+        Some(self)
+    }
+
+    /// The entries to undo to get there, the newest first. `None` if it's later than this, or too long ago.
+    fn on_the_way_to<'a>(&self, stage: &'a Stage, running: Ticks) -> Option<Vec<&'a Noted>> {
         if running > self.at || running < stage.log_goes_back_to() {
             return None;
         }
@@ -35,15 +81,32 @@ impl Then {
         let end = all.partition_point(|noted| noted.number < self.before);
         // By number, and not by tick: the clock can have gone back over something that stayed.
         let later = all.range(..end).rev();
-        for noted in later.take_while(|noted| noted.at.running > running) {
-            self.undo(noted, stage)?;
-            self.before = noted.number;
-        }
-        self.at = running;
-        Some(self)
+        Some(
+            later
+                .take_while(|noted| noted.at.running > running)
+                .collect(),
+        )
     }
 
-    fn undo(&mut self, noted: &Noted, stage: &Stage) -> Option<()> {
+    /// Turns these round, the newest first, but for those about a record that's there at neither end.
+    fn that_matter(&self, facts: Vec<&Fact>) -> Vec<Fact> {
+        // Asked of this copy, because the song also has what still waits.
+        let is_here = |id: Id| self.sound.get(id).is_some();
+        // What was there then and isn't here. The oldest fact about it decides, and that comes last.
+        let mut only_then = HashSet::new();
+        for fact in &facts {
+            match fact {
+                Fact::Gone(id, _) if !is_here(*id) => drop(only_then.insert(*id)),
+                Fact::Made(id, _) => drop(only_then.remove(id)),
+                _ => {}
+            }
+        }
+        let matters = |fact: &&Fact| only_then.contains(&fact.id()) || is_here(fact.id());
+        let facts = facts.into_iter().filter(matters);
+        facts.map(|fact| fact.clone().reversed()).collect()
+    }
+
+    fn undo_what_was_performed(&mut self, noted: &Noted) {
         for did in &noted.did {
             match did {
                 Did::Course { was, .. } => self.course = *was,
@@ -54,25 +117,55 @@ impl Then {
                 },
             }
         }
-        for together in noted.landed.iter().rev() {
-            let mut facts = vec![];
+        self.before = noted.number;
+    }
+
+    /// The entries that are undone here, the oldest first.
+    pub(crate) fn later<'a>(&self, stage: &'a Stage) -> impl Iterator<Item = &'a Noted> {
+        stage.log.since(self.before.saturating_sub(1))
+    }
+}
+
+impl Noted {
+    /// Everything that landed in it, in order. `None` if that isn't kept any more.
+    pub(crate) fn facts(&self, stage: &Stage) -> Option<Vec<Fact>> {
+        self.facts_that(stage, |_| true)
+    }
+
+    /// Only some of them, so that nobody copies a thousand notes to find one tempo.
+    pub(crate) fn facts_that(&self, stage: &Stage, are: fn(&Fact) -> bool) -> Option<Vec<Fact>> {
+        let all = self.each_fact(stage)?.into_iter();
+        Some(all.filter(|fact| are(fact)).cloned().collect())
+    }
+
+    fn each_fact<'a>(&'a self, stage: &'a Stage) -> Option<Vec<&'a Fact>> {
+        let mut all = vec![];
+        for together in &self.landed {
             match &together.facts {
-                Facts::Own(own) => facts.extend(own.iter().rev().cloned()),
+                Facts::Own(own) => all.extend(own),
                 Facts::Gone => return None,
                 Facts::AsMade => {
-                    for number in together.edits.iter().rev() {
-                        facts.extend(stage.song.change(*number)?.facts.iter().rev().cloned());
+                    for number in &together.edits {
+                        all.extend(&stage.song.change(*number)?.facts);
                     }
                 }
             }
-            let facts = facts.into_iter().map(Fact::reversed).collect();
-            self.sound.apply(facts).ok()?;
         }
-        Some(())
+        Some(all)
     }
 }
 
 impl Stage {
+    /// Every entry but the edits that wait, the newest first.
+    pub(crate) fn log_from_the_newest(&self) -> impl Iterator<Item = &Noted> {
+        self.log.all.iter().rev()
+    }
+
+    /// How the song goes now, without the copy of it that's in [`Stage::then`].
+    pub(crate) fn course_known(&self) -> Moves {
+        self.log.known.course
+    }
+
     /// What sounds now, to walk back from with [`Then::back_to`].
     pub fn then(&self) -> Then {
         Then {
@@ -81,6 +174,8 @@ impl Stage {
             tracks: self.log.known.tracks.clone(),
             sound: self.sound().clone(),
             before: u64::MAX,
+            left_out: 0,
+            refused: 0,
         }
     }
 }

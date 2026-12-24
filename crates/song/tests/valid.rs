@@ -953,3 +953,23 @@ fn whats_in_the_way_goes_by_its_full_name() {
     let refusal = song.undo(mine, by("anna")).unwrap_err();
     assert_eq!(named(refusal), "\"Riff\" on Bass");
 }
+
+/// Steps can't do this, but what's read from a file could.
+#[test]
+fn a_tracks_own_node_only_comes_back_as_that_tracks_own() {
+    let mut song = song();
+    does(&mut song, &["n61 in=t40 is=loud name=Second on=yes"]);
+    let bass: Id = "t30".parse().unwrap();
+    let other = song.records().get("n61".parse().unwrap()).unwrap().clone();
+    let level = song.records().own_node(bass, Part::Level).unwrap();
+    let was = song.records().get(level).unwrap().clone();
+    let gone = Fact::Gone(level, was.clone());
+    let mut same = song.records().clone();
+    same.apply(vec![gone.clone(), Fact::Made(level, was)])
+        .unwrap();
+    assert!(same == *song.records());
+    let elsewhere = Fact::Made(level, other);
+    let refusal = same.apply(vec![gone, elsewhere]).unwrap_err();
+    assert_eq!((refusal.why, refusal.id), (Why::NotAllowed, Some(level)));
+    assert!(same == *song.records());
+}

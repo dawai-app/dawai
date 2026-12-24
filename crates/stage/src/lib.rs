@@ -14,12 +14,14 @@
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
 //! - `find` is the one search, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
+//! - `keep` makes clips of the last bars that were heard, from the log.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
 mod asking;
 mod clock;
 mod find;
+mod keep;
 mod landing;
 mod log;
 mod looping;
@@ -36,6 +38,9 @@ mod when;
 
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
+pub use keep::{
+    CantKeep, First, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays, ToKeep, WhichBars,
+};
 pub use log::{Did, Entry, Moves, Noted, Press, Then, Together, What};
 pub use looping::{Looping, Loops, bars_in_words};
 pub use loops_in_line::{MORE_BARS, NextBar};
@@ -43,8 +48,8 @@ pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };
 pub use performing::{OnTrack, TrackPlays};
-pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Told, Turn, Waiting};
-pub use shape::{NotShaped, Shaped, shape};
+pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
+pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use taken::{Line, SettingTaken, Taker};
 pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort};

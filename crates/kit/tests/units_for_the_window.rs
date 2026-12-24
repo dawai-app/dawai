@@ -1,6 +1,9 @@
 //! The window writes values and turns knobs by itself, with a copy of the table of units in app/link/units.ts.
-//! units.json, in this crate's folder, holds examples of every unit, which its tests read too. This makes them.
+//! units.json, in this crate's folder, holds examples of every unit, which its tests read too. This makes them, all but
+//! the `read` lists: those are typed texts and what each must read as, written by hand. tests/units.rs holds this crate's
+//! reader to them.
 use kit::describe::{Moves, Setting, Unit};
+use serde_json::Value;
 use std::fmt::Write;
 
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/units.json");
@@ -75,7 +78,26 @@ fn called(unit: Unit) -> &'static str {
     }
 }
 
-fn examples() -> String {
+/// The file's `read` list for a unit, as it's laid out there.
+fn read_list(was: &Value, unit: &str) -> String {
+    let lines = was.as_array().into_iter().flatten();
+    let list = lines.filter(|line| line["unit"] == unit);
+    let rows: Vec<String> = list
+        .filter_map(|line| line["read"].as_array())
+        .flatten()
+        .map(|entry| {
+            // Seen as they're written, a space that never breaks and a long minus look like the usual ones.
+            let text = entry["text"].to_string();
+            let text = text
+                .replace('\u{a0}', "\\u00a0")
+                .replace('\u{2212}', "\\u2212");
+            format!("    {{\"text\": {text}, \"value\": {}}}", entry["value"])
+        })
+        .collect();
+    rows.join(",\n")
+}
+
+fn examples(was: &Value) -> String {
     let mut all = String::from("[\n");
     for (i, &(unit, lowest, highest, choices, between)) in LINES.iter().enumerate() {
         let setting = Setting {
@@ -114,6 +136,7 @@ fn examples() -> String {
             )
             .unwrap();
         }
+        writeln!(all, "  ], \"read\": [\n{}", read_list(was, unit)).unwrap();
         all += if i + 1 < LINES.len() {
             "  ]},\n"
         } else {
@@ -125,11 +148,12 @@ fn examples() -> String {
 
 #[test]
 fn the_window_is_held_to_what_this_crate_says() {
-    let now = examples();
+    let was = std::fs::read_to_string(FILE).unwrap_or_default();
+    let now = examples(&serde_json::from_str(&was).expect("units.json is JSON"));
     if std::env::var_os("WRITE").is_some() {
         std::fs::write(FILE, &now).unwrap();
+        return;
     }
-    let was = std::fs::read_to_string(FILE).unwrap_or_default();
     assert!(
         was == now,
         "units.json is out of date. Run WRITE=1 cargo test -p kit --test units_for_the_window, then the app's tests."

@@ -3,16 +3,17 @@
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
+import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { asNumber, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared">;
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
-const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
+export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 
 /** The list as it was if it still has the same things in it. */
@@ -24,6 +25,7 @@ export class Shown {
   readonly #held: Held;
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
   readonly #moving?: (node: Ref, setting: string) => number | undefined;
+  readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
   readonly #placed = new Map<Ref, Placed>();
@@ -37,8 +39,14 @@ export class Shown {
     this.#held = held;
     this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
+    this.#curves = new Curves(held, this.#nodes, (n) => nameOf(n, this.#nodes.get(n.is)));
     held.changes(); // it all has to be made anyway
   }
+
+  /** Whose setting a lane is, by its id. */
+  lane(id: string) { return this.#curves.at(id); }
+  stutter(track: string) { return this.#curves.stutter(track); }
+  hand(moved: Moved) { return this.#curves.hand(moved); }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
   music(waiting: ReadonlySet<Ref> = NONE): Music {
@@ -62,6 +70,8 @@ export class Shown {
       const now = this.#held.get(id);
       for (const x of [was, now]) if (x) has.add(x.kind);
       // What it moves says so by its name.
+      // A send is called by the track it goes to.
+      if (now?.kind === "track" && was?.kind === "track" && was.name !== now.name) for (const w of this.#held.naming(id, "cable")) if (w.to === id) touch(w.from);
       if (now?.kind === "node" && now.is === "macro" && was?.kind === "node" && was.name !== now.name) for (const w of this.#held.naming(id, "cable")) if (w.from === id) touch(w.to);
     }
     for (const id of stale) { this.#clips.delete(id); this.#placed.delete(id); }
@@ -73,6 +83,7 @@ export class Shown {
     const key = this.#held.is("song", "song")?.key, renamed = !first && (key || undefined) !== this.#song!.key;
     this.#names = noteNames(key ?? "No key");
     const everyone = first || renamed || has.has("row") || has.has("sample");
+    this.#curves.start(stale, this.#names, waiting);
     for (const id of this.#tracks.keys()) if (!this.#held.is(id, "track")) this.#tracks.delete(id);
     const tracks = kept(this.#song?.tracks, all.map((t) => {
       const was = this.#tracks.get(t.id);
@@ -91,6 +102,7 @@ export class Shown {
       bars, time, tracks, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") ? this.#macros() : was!.macros,
+      shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
   }
 
@@ -100,7 +112,7 @@ export class Shown {
 
   /** Each lasts until the next, and the last one until the song ends. */
   #sections(time: TimeMap, bars: number): Song["sections"] {
-    const all = this.#held.all("section").sort(byTime).map(({ at, name }) => ({ name, bar: time.barAt(ticks(at)) - 1 }));
+    const all = this.#held.all("section").sort(byTime).map(({ id, at, name }) => ({ id, name, at, bar: time.barAt(ticks(at)) - 1 }));
     return all.map((s, i) => ({ ...s, bars: Math.max(0, (all[i + 1]?.bar ?? bars) - s.bar) }));
   }
 
@@ -112,14 +124,14 @@ export class Shown {
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
     const levelBy = this.#movers(strip, "level"), panBy = this.#movers(strip, "pan");
     const curved = ([["level", strip], ["pan", strip], ["mute", mute]] as const).flatMap(([setting, n]): Curved[] => (this.#curved(n, setting) ? [setting] : []));
-    const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows);
+    const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), ...(levelBy && { levelBy }),
       pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
-      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
+      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
 

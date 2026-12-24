@@ -1,31 +1,39 @@
-// Pressing, dragging and the keys of the lanes in Song: selecting clips or bars, moving, copying and deleting them.
+// Pressing, dragging and the keys of the lanes in Song: selecting clips or bars, moving, copying, trimming, splitting, renaming
+// and deleting them.
 //
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer: the window doesn't show an action before that, so the clip would jump back for a moment.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type ReactNode, type RefObject } from "react";
-import { ActionsAt, keyName } from "../look/index.ts";
+import { ActionsAt, keyName, Rename } from "../look/index.ts";
 import { barAt, position, startOf } from "./bars.ts";
 import { clipMenu } from "./clipmenu.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { Lane, says } from "./lane.tsx";
 import { aloud, bandOf } from "./loop.ts";
-import type { Song } from "./model.ts";
-import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
+import { closes, type Song } from "./model.ts";
+import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, stretched, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
 import type { LanePart, Part, Slots } from "./slot.ts";
-import { nextLine, snapTo } from "./snap.ts";
-import type { Timeline } from "./timeline.ts";
+import { near, nextLine, snapTo } from "./snap.ts";
+import { useSeen, type Timeline } from "./timeline.ts";
 
 const STILL = 6; // pixels. A clip that's dragged up or down moves less than this to the side, and then not at all
+const EDGE = 7, NO_EDGES = 21; // pixels. A clip's outer ones take that edge of it. One narrower than this has none, so it can be moved
+
+/** The edge of a clip that a press there takes, so many pixels from the lane's left. */
+function edgeAt(line: Timeline, x: number, { from, beats }: There["is"]): "start" | "end" | undefined {
+  const l = line.x(from), r = line.x(from + beats);
+  return r - l < NO_EDGES ? undefined : x < l + EDGE ? "start" : x >= r - EDGE ? "end" : undefined;
+}
 
 interface Given { page: RefObject<HTMLElement | null>; part: Omit<Part, "track" | "kept">; line: Timeline; picked: Picked; selected?: string; onOpen: (track: string, at: number) => void }
 export type Lanes = ReturnType<typeof useClips>;
 /** What's being dragged. `again`: works it out anew, when the song or the view changed under the pointer. */
-interface Dragged { held?: There; all: There[]; copying: boolean; again: () => void; stop: () => void }
+interface Dragged { held?: There; all: There[]; doing: "moved" | "copied" | "trimmed"; again: () => void; stop: () => void }
 
 /** What all lanes share. `menu` goes anywhere beside them. */
 export function useClips(given: Given) {
-  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number }>();
+  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
   latest.current = given;
   const { page, line, picked } = given, { song } = given.part;
   const tracks = () => latest.current.part.song.tracks, ids = () => tracks().map((t) => t.id), trackOf = (id: string) => tracks().find((t) => t.id === id);
@@ -35,12 +43,13 @@ export function useClips(given: Given) {
   useLayoutEffect(() => {
     const d = drag.current;
     picked.prune(tracks());
+    if (renaming && !now().some((c) => c.id === renaming)) setRenaming(undefined);
     if (!d) return;
     const there = new Set(now().map((c) => c.id));
     if (d.held && !there.has(d.held.id)) {
-      const { id, is } = d.held, moving = !!picked.draft, { copying } = d;
+      const { id, is } = d.held, moving = !!picked.draft, { doing } = d;
       d.stop();
-      if (moving) act().lostClip(id, is.clip.name, copying);
+      if (moving) act().lostClip(id, is.clip.name, doing);
       return;
     }
     d.all = d.all.filter((c) => there.has(c.id)); // the others just drop out of it
@@ -62,10 +71,15 @@ export function useClips(given: Given) {
   const lifts = (to: Draft["to"], copy: boolean): Draft => ({ to, copy, lifted: new Set(to.map((l) => l.id)) });
   const land = async (draft: Draft) => {
     picked.put({ draft });
-    const { to, copy } = draft, plain = to.map(({ id, track, at }) => ({ id, track, at }));
-    const made = await ask<string[]>(() => (copy ? act().copyClips(plain) : act().moveClips(plain)));
-    if (picked.draft === draft) picked.put({ draft: undefined }); // otherwise something newer is under way
-    if (made) picked.choose(made);
+    picked.tell();
+    const { to, copy, trim } = draft, plain = to.map(({ id, track, at }) => ({ id, track, at }));
+    const made = await ask<string[] | boolean>(() => (trim ? act().trimClips(to.map(({ id, at, is }) => ({ id, at, until: near(at + is.beats) }))) : copy ? act().copyClips(plain) : act().moveClips(plain)));
+    if (picked.draft === draft) { // otherwise something newer is under way
+      picked.put({ draft: undefined });
+      picked.tell();
+    }
+    if (Array.isArray(made)) picked.choose(made);
+    return made;
   };
 
   /* ---- With the mouse ---- */
@@ -77,29 +91,41 @@ export function useClips(given: Given) {
     if (e.button || e.ctrlKey || drag.current) return; // with Control it's a right-click on a Mac
     const { left } = e.currentTarget.getBoundingClientRect(), beat = line.beatAt(e.clientX - left), hit = clipAt(trackOf(track), beat), id = hit?.clip.id, { shiftKey } = e;
     if (hit && id === undefined) return;
+    const edge = hit && !shiftKey ? edgeAt(line, e.clientX - left, hit) : undefined;
     const before = { clips: picked.clips, bars: picked.bars, place: picked.place }, was = !!hit && picked.clips.has(id!), row = ids().indexOf(track), first = barAt(song, Math.max(0, beat));
     if (hit && !was) picked.choose(shiftKey ? [...picked.clips, id!] : [id!]);
     let last: PointerEvent | undefined;
-    const d: Dragged = drag.current = { all: hit ? chosen() : [], copying: false, stop: () => {}, again: () => { if (last) move(last); } };
+    const d: Dragged = drag.current = { all: hit ? chosen() : [], doing: edge ? "trimmed" : "moved", stop: () => {}, again: () => { if (last) move(last); } };
     if (hit) d.held = d.all.find((c) => c.id === id);
+    if (edge) d.all = [d.held!]; // only the one that's held is trimmed
 
     const clips = (m: PointerEvent) => {
       const { song } = latest.current.part, { from } = hit!, by = line.beatAt(m.clientX - left) - beat;
       const at = Math.abs(by * line.beat) < STILL ? from : snapTo(song, from + by, m.metaKey || m.ctrlKey ? 0 : step());
-      d.copying = m.altKey;
-      const to = landing(ids(), d.all, at - from, rowAt(m.clientY) - ids().indexOf(track)), { draft } = picked;
-      // The same set while the same clips are missing from their places, so those lanes aren't drawn again.
-      const same = draft && draft.copy === d.copying && draft.to.length === to.length;
-      picked.put({ draft: same ? { ...draft, to } : lifts(to, d.copying) });
+      d.doing = m.altKey ? "copied" : "moved";
+      put(landing(ids(), d.all, at - from, rowAt(m.clientY) - ids().indexOf(track)), m.altKey);
+    };
+    const trims = (m: PointerEvent) => {
+      // The other edge is where the clip has it now, which may not be where it was at the press.
+      const { song } = latest.current.part, c = now().find((x) => x.id === id), by = line.beatAt(m.clientX - left) - beat;
+      if (!c) return;
+      const end = (is: There["is"]) => (edge === "start" ? is.from : is.from + is.beats);
+      const to = Math.abs(by * line.beat) < STILL ? end(c.is) : snapTo(song, end(hit!) + by, m.metaKey || m.ctrlKey ? 0 : step());
+      put([trimmed(c, edge!, to)], false, true);
+    };
+    // The same set while the same clips are missing from their places, so those lanes aren't drawn again.
+    const put = (to: Draft["to"], copy: boolean, trim?: true) => {
+      const { draft } = picked, same = draft && draft.copy === copy && draft.trim === trim && draft.to.length === to.length;
+      picked.put({ draft: same ? { ...draft, to } : { ...lifts(to, copy), ...(trim && { trim }) } });
     };
     const bars = (m: PointerEvent) => {
       const { song } = latest.current.part, bar = Math.min(line.last, barAt(song, Math.max(0, line.beatAt(m.clientX - left)))), to = rowAt(m.clientY);
       picked.put({ clips: new Set(), place: undefined, bars: { tracks: ids().slice(Math.min(row, to), Math.max(row, to) + 1), ...bandOf(song, Math.min(first, bar), Math.max(first, bar)) } });
     };
-    const move = (m: PointerEvent) => { last = m; (hit ? clips : bars)(m); };
+    const move = (m: PointerEvent) => { last = m; (edge ? trims : hit ? clips : bars)(m); };
 
     line.held = true;
-    d.stop = follow(e, { move, over: (how) => {
+    d.stop = follow(e, { sideways: !!edge, move, over: (how) => {
       drag.current = undefined;
       line.held = false;
       const { draft } = picked;
@@ -109,7 +135,7 @@ export function useClips(given: Given) {
         return picked.tell();
       }
       if (how === "click" && was) picked.choose(shiftKey ? [...picked.clips].filter((c) => c !== id) : [id!]);
-      else if (how === "done" && draft && !stayed(draft.to, d.all)) void land(draft);
+      else if (how === "done" && draft && !stayed(draft.to, edge ? now().filter((c) => c.id === id) : d.all)) void land(draft);
       else if (how !== "click") picked.put({ draft: undefined });
     } });
   }
@@ -148,24 +174,47 @@ export function useClips(given: Given) {
     const { bars } = picked, all = chosen();
     if (bars) {
       const next = { ...bars, from: bars.to, to: bars.to + bars.to - bars.from };
-      void ask(() => act().copyBars(bars, bars.to)).then(() => { if (picked.bars === bars) picked.chooseBars(next); });
-      line.reveal(next.from);
+      void ask<boolean>(() => act().copyBars(bars, bars.to)).then((done) => {
+        if (!done) return;
+        if (picked.bars === bars) picked.chooseBars(next);
+        line.reveal(next.from);
+      });
     } else if (all.length) {
       const [from, to] = span(all);
-      void land(lifts(landing(ids(), all, to - from, 0), true));
-      line.reveal(to);
+      void land(lifts(landing(ids(), all, to - from, 0), true)).then((made) => { if (made) line.reveal(to); });
     }
   };
+  const split = async () => {
+    const { part } = latest.current, { place } = picked, at = place?.at ?? snapTo(part.song, part.now.beat(), step()), all = chosen();
+    const inside = all.filter((c) => at > c.is.from && at < c.is.from + c.is.beats), made = await ask<string[]>(() => act().splitClips(all.map((c) => c.id), at));
+    // The place goes to the cut, so Delete takes the second part.
+    if (made?.length) picked.choose(made, { track: (inside.find((c) => c.track === place?.track) ?? inside[0]!).track, at });
+  };
+  const rename = () => {
+    const [first] = chosen();
+    if (!first) return;
+    line.reveal(first.is.from);
+    setRenaming(first.id);
+  };
+  /** By keyboard, the end of every selected clip goes to the next line. A key that's held down goes on from the draft. */
+  function stretch(way: 1 | -1) {
+    const drawn = picked.draft?.trim ? picked.draft.to : undefined, all = chosen().map((c): There => { const l = drawn?.find((x) => x.id === c.id); return l ? { ...c, is: l.is } : c; });
+    const to = stretched(all, (c) => nextLine(latest.current.part.song, c.is.from + c.is.beats, step(), way));
+    if (!all.length || stayed(to, to.map((l) => all.find((c) => c.id === l.id)!))) return;
+    void land({ ...lifts(to, false), trim: true });
+    line.reveal(Math.max(...to.map((l) => l.at + l.is.beats)));
+  }
   const paste = async () => {
     const { copied } = board, { part, selected } = latest.current, { place } = picked;
     const all = copied && pasting(copied, ids(), place, snapTo(part.song, part.now.beat(), step()), selected);
     if (!copied || !all?.length) return;
-    const made = await ask<string[]>(() => act().pasteClips(all, copied.song));
+    const left = all.length < copied.clips.length ? { of: copied.clips.length, below: tracks().at(-1)!.name } : undefined;
+    const made = await ask<string[]>(() => act().pasteClips(all, copied.song, left));
     if (!made) return;
     picked.choose(made, place && { track: place.track, at: place.at + copied.long }); // so the next goes after it
     line.reveal(Math.min(...all.map((c) => c.at)));
   };
-  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), duplicate, copy, remove: () => remove() }) : []; };
+  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, toClips: () => void ask(() => act().copyToClips(all.map((c) => c.id))), remove: () => remove() }) : []; };
 
   /* ---- With the keyboard ---- */
 
@@ -232,7 +281,9 @@ export function useClips(given: Given) {
     if (e.target !== e.currentTarget) return; // something in it has the keyboard
     const name = keyName(e), [, keys, to] = /^([⌥⇧⌘]?)([←→↑↓])$/.exec(name) ?? [];
     const once = (does: () => unknown) => { if (!e.repeat) does(); };
-    if (to && keys !== undefined) {
+    if (name === "⌥⇧←" || name === "⌥⇧→") {
+      if (!e.repeat || !asking.current) stretch(name === "⌥⇧→" ? 1 : -1);
+    } else if (to && keys !== undefined) {
       if (keys !== "⌥" || !e.repeat || !asking.current) arrow(to === "→" || to === "↓" ? 1 : -1, to === "→" || to === "←", keys, track);
     } else if (name === "⌘↩") {
       const [first] = chosen(), box = first && laneOf(first.track)?.getBoundingClientRect();
@@ -255,7 +306,29 @@ export function useClips(given: Given) {
   }
 
   const shown: ReactNode = menu && <ActionsAt at={menu} label="Clip" items={lines()} onClose={() => setMenu(undefined)} />;
-  return { press, twice, opens, key, picked, dragging: () => !!drag.current, menu: shown };
+  /** The pointer says where an edge can be taken. */
+  const point = (e: Press<HTMLElement>, track: string) => {
+    if (drag.current) return;
+    const x = e.clientX - e.currentTarget.getBoundingClientRect().left, hit = clipAt(trackOf(track), line.beatAt(x));
+    e.currentTarget.style.cursor = hit?.clip.id !== undefined && edgeAt(line, x, hit) ? "ew-resize" : "";
+  };
+  /** The name field of the clip that's being renamed, if it's on this track. */
+  const naming = (track: string) => {
+    const c = renaming === undefined ? undefined : now().find((x) => x.id === renaming && x.track === track);
+    return c && <NameField key={c.id} line={line} from={c.is.from} name={c.is.clip.name} onDone={(name) => closes(name && name !== c.is.clip.name ? ask<string>(() => act().renameClip(c.id, name)) : undefined, () => setRenaming(undefined))} />;
+  };
+  return { press, twice, opens, key, point, naming, picked, dragging: () => !!drag.current, menu: shown };
+}
+
+/** Stands over the clip's name. It stays at the clip's start while the view moves, or at the left edge if that's out of sight. */
+function NameField({ line, from, name, onDone }: { line: Timeline; from: number; name: string; onDone: (name: string | undefined) => string | void | Promise<string | void> }) {
+  const left = useSeen(line, () => Math.max(0, Math.round(line.x(from))));
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation(); // the lane under it isn't pressed
+  return (
+    <div className="rename-clip" style={{ left }} onPointerDown={stop} onDoubleClick={stop} onContextMenu={stop}>
+      <Rename label="Clip name" name={name} onDone={onDone} />
+    </div>
+  );
 }
 
 /** A track's lane in Song. */
@@ -265,10 +338,12 @@ export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; 
     <div className="timeline" data-lane={t.id} role="group" tabIndex={0} aria-label={`${t.name}, clips. The arrows move the place`}
       onPointerDown={(e) => lanes.press(e, t.id)} onDoubleClick={(e) => lanes.twice(e, t.id)} onContextMenu={(e) => lanes.opens(e, t.id)} onKeyDown={(e) => lanes.key(e, t.id)}
       onPointerMove={(e) => { // pointing at a clip says in full what may not fit on it
+        lanes.point(e, t.id);
         const on = lanes.dragging() ? undefined : clipAt(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && says(on);
         e.currentTarget.title = words ? `${on.name}: ${words}` : "";
       }}>
       <Lane part={part} over={over} picked={lanes.picked} />
+      {lanes.naming(t.id)}
     </div>
   );
 }

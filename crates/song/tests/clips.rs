@@ -143,7 +143,16 @@ fn only_what_was_asked_for_plays_differently() {
                 assert_eq!(time(draft.records(), second, "at"), Some(at.0));
             }
             5 => {
-                draft.clear(&tracks, Ticks(from), Ticks(until)).unwrap();
+                // Half the time the second part of this clip is to stay the clip.
+                let stays = dice.one_in(2).then_some(clip);
+                let was = its(clip, "at");
+                let is_cut = was < from && until < was + its(clip, "for");
+                let bars = (Ticks(from), Ticks(until));
+                draft.clear_around(&tracks, bars.0, bars.1, stays).unwrap();
+                if is_cut {
+                    let at = if stays.is_some() { until } else { was };
+                    assert_eq!(time(draft.records(), clip, "at"), Some(at));
+                }
                 for on in &mut should {
                     on[from as usize..until as usize].fill(None);
                 }

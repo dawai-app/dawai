@@ -5,3 +5,6 @@ edition.workspace = true
 [dependencies]
 # Gathers every `node!` into one list, wherever it is, without anyone naming it.
 linkme = "0.3"
+
+[dev-dependencies]
+serde_json = "1"

@@ -58,13 +58,14 @@ pub fn reply(
     numbers: &Numbers,
     all: &[Track],
     clashes: &str,
+    along: &str,
     after: &str,
 ) -> String {
     let together = together(master, numbers);
     let by_itself = "Each track by itself, after its level:";
     let whole = |shown: usize| {
         let (shown, rest) = all.split_at(shown);
-        let mut text = format!("{first}\n{together}{clashes}");
+        let mut text = format!("{first}\n{together}{clashes}{along}");
         if !shown.is_empty() {
             text += &format!("\n\n{by_itself}\n{}", tracks(shown));
         }
@@ -75,7 +76,11 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        format!("{text}{after}\n\n{}", means_for_bars(all))
+        let mut means = means_for_bars(all);
+        if !along.is_empty() {
+            means = format!("{means} {}", super::along::MEANS);
+        }
+        format!("{text}{after}\n\n{means}")
     };
     let mut shown = all.len();
     while shown > 0 && whole(shown).chars().count() >= MOST {
@@ -975,7 +980,7 @@ mod tests {
         };
         let first = "Bars 17-24 of the song after #417.";
         let some: Vec<Track> = (1..=30).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &some, "", "");
+        let said = reply(first, "Master", &DRUMS, &some, "", "", "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
         // They still fit with all there can be said about clashes, and notes on a kick.
         let worst = Clash {
@@ -996,7 +1001,7 @@ mod tests {
             ..track(n)
         };
         let beating: Vec<Track> = (1..=30).map(on_a_kick).collect();
-        let full = reply(first, "Master", &DRUMS, &beating, &longest, "");
+        let full = reply(first, "Master", &DRUMS, &beating, &longest, "", "");
         assert!(full.chars().count() < MOST, "{}", full.chars().count());
         assert!(
             full.contains("\nTrack number 30: ") && !full.contains("don't fit"),
@@ -1011,6 +1016,7 @@ mod tests {
             "Master",
             &DRUMS,
             &many,
+            "",
             "",
             &missing(&["break".into()]),
         );
@@ -1027,7 +1033,7 @@ mod tests {
             said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n")
         );
         let two = ["break".into(), "my kick".into()];
-        let said = reply(first, "Master", &DRUMS, &some, "", &missing(&two));
+        let said = reply(first, "Master", &DRUMS, &some, "", "", &missing(&two));
         let says = "\n\nThe recordings \"break\" and \"my kick\" aren't loaded, so they're silent here.\n\n";
         assert!(said.contains(says), "{said}");
     }

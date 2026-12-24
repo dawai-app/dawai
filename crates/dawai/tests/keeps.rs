@@ -214,15 +214,17 @@ fn asked_between_two_plays_it_says_where_the_one_it_begins_with_is() {
     let mut muted = Copy::new(true);
     muted.open.play_aloud().unwrap();
     muted.ask(48_000);
-    let plays = |open: &mut OpenSong, at: i64| {
-        open.pause().unwrap();
-        open.jump(Ticks(at)).unwrap();
-        open.play_aloud().unwrap();
-    };
-    plays(&mut muted.open, 2 * 960);
+    // Begun silently, as by an agent, this is another player, and then it's turned on. The next is another again, because
+    // nothing has been kept yet.
+    muted.open.pause().unwrap();
+    muted.open.jump(Ticks(2 * 960)).unwrap();
+    muted.open.play().unwrap();
+    muted.open.play_aloud().unwrap();
     muted.ask(128);
     assert_eq!(muted.keep(1, &place.file())["ok"], true);
-    plays(&mut muted.open, 0);
+    muted.open.pause().unwrap();
+    muted.open.jump(Ticks(0)).unwrap();
+    muted.open.play_aloud().unwrap();
     muted.ask(128);
     let kept = muted.until("going on");
     let beat = kept["beat"].as_f64().unwrap();
