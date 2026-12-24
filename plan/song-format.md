@@ -137,7 +137,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Notes:** replace a stretch of a clip's notes or all of them, add some, and move some. A note with the same start and pitch is the same note and keeps its id. What's in the way of one that's added or moved makes way, and notes that move together never take each other's place.
 
-**Moving a drum to another note** moves its hits in every clip on its track, also in the Clips grid. Whoever asks says which settings hold the drum's note, such as its row's and the range of its Notes box, because `song` doesn't know. It's refused if another row on the track is on that note.
+**Moving a drum to another note** moves its hits in every clip on its track, also in the Clips grid. Whoever asks says which settings hold the drum's note, such as its row's and the range of its Notes box, because `song` doesn't know. It's refused if another drum on the track is on that note, or on the same one now: a hit doesn't say which drum it's for, so each would take the other's along. Whoever asks can name both, and they move together. Another drum is another row of such a list, or another node of the same type, so it can also be in a box of its own. One that plays both notes anyway, such as a layer over the whole kit, doesn't count.
 
 **A tempo, signature or section** that's put or moved where another of its kind is takes its place. The tempo and signature at the start are never replaced or moved: that's refused, and whoever asked is told to set that one instead.
 
