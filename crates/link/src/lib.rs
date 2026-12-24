@@ -17,7 +17,7 @@ mod windows;
 
 pub use door::{Door, Heard, open};
 pub use line::Line;
-pub use messages::{Someone, node_list};
+pub use messages::{Fault, Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Song, Step};

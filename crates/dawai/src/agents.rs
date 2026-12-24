@@ -3,7 +3,7 @@ use crate::folder::Folder;
 use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
-use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
+use crate::{OpenSong, Owner, Render, Rendering, What};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
@@ -20,6 +20,8 @@ use tools::{
 pub const KEY: &str = "agents-key";
 /// Every agent that ever connected, by its id and names.
 pub const AGENTS: &str = "agents.json";
+/// What agents call whoever is at this Mac.
+const THE_PERSON: &str = "the person";
 
 /// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai. An error is the reason
 /// why there are no agents now.
@@ -131,14 +133,21 @@ impl tools::Dawai for OpenSong {
         let people = named.filter_map(|one| self.known.get(&Who::new(&one.id)));
         let people = people.map(|one| Someone {
             who: one.who.clone(),
-            name: match one.who.id() {
-                YOU => "the person".into(),
-                _ => one.name.clone(),
+            name: match one.who == self.you.who {
+                true => THE_PERSON.into(),
+                false => one.name.clone(),
             },
             before: one.before.clone(),
             is_person: one.who.is_person(),
         });
-        people.collect()
+        let before = (self.known.all().iter()).filter(|one| self.is_you_before(&one.who));
+        let before = before.map(|one| Someone {
+            who: one.who.clone(),
+            name: THE_PERSON.into(),
+            before: vec![],
+            is_person: true,
+        });
+        people.chain(before).collect()
     }
 
     /// The windows hear of it like of anything else that's new, once this is done.

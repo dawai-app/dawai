@@ -7,7 +7,7 @@ import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes } from "./now.ts";
+import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -52,6 +52,19 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   const macro = of(ids.macro, "set.value");
   assert.deepEqual(asked(), [{ is: "turn", ...macro, now: 20 }, { is: "turn", ...macro, now: 35 }, { is: "edit", steps: [{ set: ids.mute, field: "set.mute", now: true }] }, { is: "let_go", ...macro, now: 35 }]);
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
+});
+
+test("silence that never got there says that the sound may go on, but not once dawai has been quit", async () => {
+  const gone = async (quits: boolean) => {
+    const { pretend, act, said, dawai } = await start();
+    pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" }, ...(quits ? [{ is: "stopping" } as const] : []));
+    pretend.cut(true);
+    act.silence();
+    await settled();
+    dawai.close();
+    return said.map((m) => m.text);
+  };
+  assert.deepEqual([await gone(false), await gone(true)], [["The sound may go on, because the connection to dawai broke. Quit dawai to stop it."], []]);
 });
 
 test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
@@ -208,6 +221,13 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
+});
+
+test("someone else who worked on the song has a name, and isn't here", async () => {
+  const { dawai } = await start(), known = { ...dawai.known(), you: "p5e", people: [{ id: "p7a", name: "Anna", person: true }, { id: "p5e", name: "You", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }] };
+  const who = peopleOf(known, new Shapes());
+  assert.deepEqual([...who.values()].map((p) => p.name), ["Anna", "You", "Moss"]);
+  assert.deepEqual(songOf(known, [], new Map(), who).people.map((p) => p.name), ["You", "Moss"]);
 });
 
 test("while bars go round: what's waiting counts them as they're heard, and what the song doesn't get to comes last", async () => {

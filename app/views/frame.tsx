@@ -1,5 +1,5 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
@@ -7,7 +7,7 @@ import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -264,8 +264,14 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect, onCh
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
 export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { trouble: Trouble; none: boolean; act: Act; saved: Saved; fault?: Fault; quit?: string }) {
   const cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
+  // When the button goes, the keyboard goes to the message. Read while drawing: afterwards the button has lost it.
+  const road = useRef<HTMLDivElement>(null), silences = canSilence(act, trouble, fault);
+  const had = useMemo(() => !silences && !!road.current?.contains(document.activeElement), [silences]);
+  useLayoutEffect(() => {
+    if (had && trouble === "fault") road.current?.focus();
+  }, [had]);
   return (
-    <div className={"road" + (none ? " grows" : "")}>
+    <div className={"road" + (none ? " grows" : "")} ref={road} {...(trouble === "fault" && { tabIndex: -1, "data-read": true })}>
       {trouble === "lost" && <Blank wide aloud title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
       {trouble === "away" && <Blank wide aloud title="Can’t reach dawai">This window keeps trying. If you still hear music, leave dawai open. {kept(saved, MAYBE, "If it has stopped, everything you and agents did is gone, because this song wasn’t saved.", "Your last changes weren’t saved. If dawai has stopped, they’re gone.")}</Blank>}
       {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>
@@ -276,7 +282,7 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
       {trouble === "stopped" && <Blank wide aloud failed title={saved === "yes" ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {kept(saved, "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second.", `Something went wrong. ${LOST}`, `Something went wrong. ${LAST_LOST}`)}{cannot && " Open dawai again to start it."}
       </Blank>}
-      {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"}>{fault?.text} {quit} {kept(saved, MAYBE, LOST, LAST_LOST)}</Blank>}
+      {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"} action={silences ? { name: "Silence it", main: true, onPress: act.silence } : undefined}>{fault?.text} {quit} {kept(saved, MAYBE, LOST, LAST_LOST)}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
         This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {quit}
       </Blank>}
