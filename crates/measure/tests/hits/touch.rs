@@ -137,12 +137,12 @@ impl Count {
 }
 
 /// So many lines of each kind.
-fn lines(seeds: u32) {
+fn lines(steps: &[i32], seeds: u32) {
     let mut all = Count::default();
     for plays in ALL {
         for gap in [0.004, 0.0, -0.005, -0.02] {
             let mut here = Count::default();
-            for step in [1, 7, 12, 0] {
+            for &step in steps {
                 for (long, seed) in [0.25, 0.125]
                     .into_iter()
                     .flat_map(|long| (1..=seeds).map(move |seed| (long, seed)))
@@ -169,13 +169,13 @@ fn lines(seeds: u32) {
 
 #[test]
 fn a_change_of_note_is_a_hit_though_nothing_gets_louder() {
-    lines(1);
+    lines(&[12, 0], 1);
 }
 
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn a_change_of_note_is_a_hit_though_nothing_gets_louder_in_full() {
-    lines(5);
+    lines(&[1, 7, 12, 0], 5);
 }
 
 #[test]
@@ -272,17 +272,73 @@ fn a_held_note_with_vibrato_has_no_other_hit() {
 }
 
 /// From 175 to 2,100 Hz. A high note also repeats after two or more of its waves, but which of those fits best jumps about.
-#[test]
-fn a_higher_note_that_moves_has_no_other_hit() {
-    let notes = [53, 54, 55, 57, 60, 65, 69, 76, 81, 88, 96];
+fn higher(notes: &[u32]) {
     let mut wrong = 0;
     for (by, speed) in [(0.3, 4.0), (0.5, 5.0), (1.0, 6.0)] {
-        wrong += held("vibrato", &notes, |t| by * (TAU * speed * t).sin());
+        wrong += held("vibrato", notes, |t| by * (TAU * speed * t).sin());
     }
-    wrong += held("slide", &notes, |t| -12.0 * (t - 0.4).clamp(0.0, 1.0));
-    println!("{wrong} of 220 have a hit");
+    wrong += held("slide", notes, |t| -12.0 * (t - 0.4).clamp(0.0, 1.0));
+    println!("{wrong} of {} have a hit", 20 * notes.len());
     // One of the pairs nearly cancels itself out for a moment, at 175 Hz.
     assert!(wrong <= 1, "{wrong}");
+}
+
+#[test]
+fn a_higher_note_that_moves_has_no_other_hit() {
+    higher(&[54, 65, 81]);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_higher_note_that_moves_has_no_other_hit_in_full() {
+    higher(&[53, 54, 55, 57, 60, 65, 69, 76, 81, 88, 96]);
+}
+
+/// As in First song: each note is short and rings into the next, and its filter closes while it's held. The new wave only
+/// goes on a while after the note begins, and that isn't another note. 76 and 218 are the two of 250 where it was one.
+#[test]
+fn a_note_that_was_heard_is_not_found_again_a_little_later() {
+    let beat = 60.0 / 126.0;
+    for seed in [1, 2, 3, 76, 218] {
+        let mut dice = Dice(seed * 13);
+        let mut made = Made::new(RATE, 8.0 * beat + 0.2);
+        for (at, note) in [
+            (0.5, 33.0),
+            (0.75, 33.0),
+            (1.5, 33.0),
+            (2.75, 36.0),
+            (3.5, 33.0),
+            (4.5, 33.0),
+            (4.75, 33.0),
+            (5.5, 33.0),
+            (6.75, 31.0),
+            (7.5, 40.0),
+        ] {
+            let start = at * beat;
+            let mut turn = dice.roll();
+            let (mut slow, mut slower) = (0.0, 0.0);
+            for i in (start * RATE as f64) as usize..made.sound.len() {
+                let t = i as f64 / RATE as f64 - start;
+                let held = 0.22 * beat;
+                let edges = (t / 0.001).min(1.0) * (1.0 - (t - held) / 0.04).clamp(0.0, 1.0);
+                if t > held + 0.04 {
+                    break;
+                }
+                turn = (turn + hz(note) / RATE as f64).fract();
+                let cutoff = 220.0 * 2f64.powf(26.0 / 12.0 * (1.0 - t / 0.22).max(0.0));
+                let follow = 1.0 - (-TAU * cutoff / RATE as f64).exp();
+                slow += follow * (2.0 * turn - 1.0 - slow);
+                slower += follow * (slow - slower);
+                for sample in &mut made.sound[i] {
+                    *sample += (0.35 * edges * slower) as f32;
+                }
+            }
+            made.begins.push(start);
+        }
+        let found = Found::new(&made, &made.hits());
+        assert_eq!(found.within(30.0), 10, "{seed}: {found:?}");
+        assert_eq!(found.extra, [], "{seed}");
+    }
 }
 
 #[test]

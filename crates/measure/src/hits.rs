@@ -126,7 +126,8 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
     let kept: Vec<usize> = kept.iter().map(|begin| begin.frame).collect();
     // In a line of low notes that touch, nothing gets louder. Another hit nearby has the better place.
     let turns = turns::turns(rate, sound, loudest).into_iter();
-    let alone = |frame: &usize| kept.iter().all(|k| k.abs_diff(*frame) >= close);
+    let apart = (turns::APART * rate as f64 / 1_000.0) as usize;
+    let alone = |frame: &usize| kept.iter().all(|k| k.abs_diff(*frame) >= apart);
     let turns: Vec<usize> = turns.filter(alone).collect();
     let mut kept: Vec<(usize, f64)> = (kept.iter())
         .map(|&frame| (frame, windows.added(frame)))

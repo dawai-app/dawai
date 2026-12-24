@@ -50,8 +50,9 @@ const OVER: f64 = 40.0;
 const GAP: f64 = 0.02;
 /// And the new one begins where it's this loud again.
 const AGAIN: f64 = 0.05;
-/// Two changes closer than this, in ms, are one.
-const APART: f64 = 60.0;
+/// Two changes closer than this, in ms, are one. So is a change this close to a hit that was found by its loudness: that's
+/// the same note, and the hit has the better place.
+pub(super) const APART: f64 = 60.0;
 
 /// The frames where another note begins, in order. `loudest` is the highest value in the whole sound.
 pub(super) fn turns(rate: u32, sound: &[[f32; 2]], loudest: f32) -> Vec<usize> {
