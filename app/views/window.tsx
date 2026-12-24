@@ -8,7 +8,7 @@ import type { KeepAsked } from "./keep.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Picked } from "./picked.ts";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -41,6 +41,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
   const [selected, select] = useState(first.selected), [open, setOpen] = useState<OpenTrack | undefined>(first.open === undefined ? undefined : { track: first.open }), [slot, setSlot] = useState(0);
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
+  const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
   const [keeping] = useState(() => new Keeping());
   const [picked] = useState(() => new Picked());
@@ -89,8 +90,31 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
 
+  // A new track is selected, and in Song its name is ready to type.
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const addTrack = useCallback(async (after?: string) => {
+    const made = await live.act.addTrack(after);
+    if (!made) return;
+    select(made.id);
+    if (viewNow.current !== "Song") return;
+    (document.activeElement as HTMLElement | null)?.blur?.(); // so the field gives the keyboard to the new name, not back to what added it
+    setNaming(made);
+  }, [live.act]);
+
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : live.act), [live.act, trouble]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack }), [live.act, trouble, addTrack]);
+
+  // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
+  const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
+  useEffect(() => {
+    if (there) return void (had.current = { id: there.id, name: there.name });
+    const was = had.current;
+    had.current = undefined;
+    if (!was || was.id !== watched) return;
+    if (open?.track === watched) setOpen(undefined);
+    act.lostTrack(was.id, was.name);
+  }, [there, watched]);
 
   // Switching a part off takes the keyboard out of it, and so does a button of the top bar going away. It goes back when the
   // part or the button does, unless it's been used elsewhere. A button comes back as a new one, so it's found by its words.
@@ -145,15 +169,21 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       e.preventDefault();
       if (!e.repeat) act.stopAgents();
     };
+    const add = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || trouble || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "t" || act.cannot?.has("addTrack")) return;
+      e.preventDefault();
+      if (!e.repeat) void act.addTrack();
+    };
     const back = (e: KeyboardEvent) => {
       if (e.defaultPrevented || trouble || !act.back || e.altKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).matches("input, textarea")) return; // a field has its own
       e.preventDefault();
       act.back(e.shiftKey ? "redo" : "undo");
     };
     // Shift Space silences what rings, whatever has the keyboard, except where a space is being typed. So it too comes before
-    // what has the keyboard, and it's asked whatever trouble there is.
+    // what has the keyboard, and it's asked whatever trouble there is. In a fault Space alone does it too, while music may go on.
+    const stops = canSilence(act, trouble, fault);
     const silence = (e: KeyboardEvent) => {
-      if (e.key !== " " || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
+      if (e.key !== " " || !(e.shiftKey || stops) || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
       e.stopPropagation(); // or what has the keyboard would take it for a Space
       if (!e.repeat) act.silence();
@@ -162,15 +192,17 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     addEventListener("keydown", silence, true);
     addEventListener("keydown", press);
     addEventListener("keydown", back);
+    addEventListener("keydown", add);
     addEventListener("keyup", release);
     return () => {
       removeEventListener("keydown", stop, true);
       removeEventListener("keydown", silence, true);
       removeEventListener("keydown", press);
       removeEventListener("keydown", back);
+      removeEventListener("keydown", add);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble, view, line, song, now]);
+  }, [act, selected, trouble, fault, view, line, song, now]);
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {
@@ -212,7 +244,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       onPanel={setPanel}
       off={!!trouble}
     >
-      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} />}
+      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame></Tools></Selected>

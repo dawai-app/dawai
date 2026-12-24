@@ -9,7 +9,7 @@ use engine::Player;
 use kit::BLOCK;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 /// How many can be on their way at once. They're taken with each callback, and freed ten times a second.
@@ -34,14 +34,14 @@ pub(crate) struct Handed {
     /// Whether anyone may hear it, and how far that has got: from 0 to 1.
     aloud: Arc<AtomicBool>,
     loud: f32,
-    /// It was [`let go`](Hands::let_go), so it only fades.
-    gone: Arc<AtomicBool>,
+    /// Whether it was let go, so that it only fades.
+    cut: Cut,
 }
 
 impl Handed {
     /// Its first block is played here. So whatever playing touches for the first time is touched on this thread, and not
     /// on the audio thread at the first beat (#318).
-    fn new(number: u64, mut player: Player, rate: u32, aloud: bool) -> Handed {
+    fn new(number: u64, mut player: Player, rate: u32, aloud: bool, cut: Cut) -> Handed {
         let mut first = [[0.0; 2]; BLOCK];
         player.fill(&mut first);
         Handed {
@@ -54,7 +54,7 @@ impl Handed {
             song_began: Arc::default(),
             aloud: Arc::new(AtomicBool::new(aloud)),
             loud: if aloud { 1.0 } else { 0.0 },
-            gone: Arc::default(),
+            cut,
         }
     }
 
@@ -91,7 +91,7 @@ impl Handed {
     }
 
     fn is_gone(&self) -> bool {
-        self.gone.load(Relaxed)
+        self.cut.has(self.number)
     }
 }
 
@@ -131,14 +131,43 @@ impl Heard {
     }
 }
 
+/// Lets go of what plays, from any thread and without waiting for one: it fades to nothing in 5 ms, with everything that rings
+/// in it. That's the only way a player is let go.
+///
+/// It's by number, so nothing has to be switched back: a player that's handed over later has a higher one, and is heard.
+#[derive(Clone, Default)]
+pub struct Cut {
+    /// The number of the last player. It's here before that is handed over, so a cut in that moment doesn't miss it.
+    last: Arc<AtomicU64>,
+    /// Every player up to this number is let go. It only ever goes up.
+    up_to: Arc<AtomicU64>,
+}
+
+impl Cut {
+    /// Whatever plays now, or is on its way.
+    pub fn now(&self) {
+        self.up_to.fetch_max(self.last.load(Relaxed), Relaxed);
+    }
+
+    /// The same, and nothing is heard after it either, whatever is handed over.
+    pub fn for_good(&self) {
+        self.up_to.fetch_max(u64::MAX, Relaxed);
+    }
+
+    fn has(&self, number: u64) -> bool {
+        number <= self.up_to.load(Relaxed)
+    }
+}
+
 /// Hands players over, and takes them back. Keep it on any thread but the audio one.
 pub struct Hands {
     next: Producer<Box<Handed>>,
     old: Consumer<Box<Handed>>,
-    /// How many have been handed over.
+    /// How many there have been, also those that couldn't be handed over.
     count: u64,
-    /// Tells the last of them that it's gone. Nothing once it's been told.
-    last: Option<Arc<AtomicBool>>,
+    /// The one that was handed over last. 0 before the first.
+    last: u64,
+    cut: Cut,
     /// For [`keep`](Hands::keep), there and back.
     keeps: Producer<Box<Keep>>,
     kept: Consumer<Box<Keep>>,
@@ -151,8 +180,9 @@ impl Hands {
     /// handed over that fits. Unless it's `aloud`, it plays and is measured, and nobody hears it.
     pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
         self.tidy();
-        let handed = Box::new(Handed::new(self.count + 1, player, rate, aloud));
-        let gone = handed.gone.clone();
+        self.count += 1;
+        let handed = Handed::new(self.count, player, rate, aloud, self.cut.clone());
+        let handed = Box::new(handed);
         let heard = Heard {
             number: handed.number,
             samples: handed.heard.clone(),
@@ -160,9 +190,9 @@ impl Hands {
             aloud: handed.aloud.clone(),
         };
         let full = |_| "the sound device hasn't kept up with what it was asked to play";
+        self.cut.last.store(self.count, Relaxed);
         self.next.push(handed).map_err(full)?;
-        self.count += 1;
-        self.last = Some(gone);
+        self.last = self.count;
         self.rest.now.store(false, Relaxed);
         Ok(heard)
     }
@@ -171,11 +201,19 @@ impl Hands {
     /// Nothing takes its place, as before the first one. Says whether there was one that hadn't been let go. Whoever has its
     /// [`Heard`] drops that.
     pub fn let_go(&mut self) -> bool {
-        let last = self.last.take();
-        if let Some(gone) = &last {
-            gone.store(true, Relaxed);
-        }
-        last.is_some()
+        let was_there = !self.is_let_go();
+        self.cut.now();
+        was_there
+    }
+
+    /// Whether what was handed over last has been let go, by whichever thread. Also if there was none.
+    pub fn is_let_go(&self) -> bool {
+        self.cut.has(self.last)
+    }
+
+    /// For whoever can't wait for the thread that has this.
+    pub fn cut(&self) -> Cut {
+        self.cut.clone()
     }
 
     /// The song stands still. What still rings goes on, and a minute after the last sound the device is closed.
@@ -194,7 +232,7 @@ impl Hands {
     /// From there on it has everything, and what nobody may hear is silent in it. It has to be the device's rate.
     pub fn keep(&mut self, seconds: u32, rate: u32, plays: bool) -> Result<Kept, String> {
         self.tidy();
-        let from = if plays { self.count } else { self.count + 1 };
+        let from = if plays { self.last } else { self.count + 1 };
         let (keep, kept) = keep(seconds, rate, from);
         let full = |_| "the sound device hasn't let go of what was kept before";
         self.keeps.push(Box::new(keep)).map_err(full)?;
@@ -263,7 +301,8 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         next: hand,
         old,
         count: 0,
-        last: None,
+        last: 0,
+        cut: Cut::default(),
         keeps: keep,
         kept,
         rest: rest.clone(),

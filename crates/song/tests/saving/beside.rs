@@ -272,3 +272,56 @@ fn a_recording_that_doesnt_fit_leaves_nothing() {
     steps.disk().room = Some(used + take.len());
     steps.add_sample(&take, Ending::Wav).unwrap();
 }
+
+/// A new agent comes and then gets another name, and a crash stops at every byte of that.
+#[test]
+fn a_new_agent_and_a_new_name_at_every_byte() {
+    let (song, before, disk) = with_people();
+    let (_, mut steps, _) = open(disk).unwrap();
+    // What there is to find, and from which on it's certain.
+    let mut states = vec![before];
+    steps.disk().moments = Some(vec![]);
+    steps.disk().says.saved = 0;
+    let new = Who::new("agent 3");
+    steps.people.agent(&new, "Moss").unwrap_err(); // it's an old name of someone's
+    steps.people.agent(&new, "Lichen, \"L\" \\ é\n").unwrap();
+    states.push(steps.people.clone());
+    steps.write_people().unwrap();
+    steps.disk().says.saved = 1;
+    steps.people.rename_agent(&new, "Clover").unwrap();
+    states.push(steps.people.clone());
+    steps.write_people().unwrap();
+    steps.disk().says.saved = 2;
+    // So that there's a moment after it too.
+    steps.people.has_seen(&new, 3, 1);
+    states.push(steps.people.clone());
+    steps.write_people().unwrap();
+
+    let mut found = [0; 4];
+    for moment in steps.disk().moments.take().unwrap() {
+        let all = (0..=moment.unsure()).map(Left::Part);
+        for left in all.chain([Left::Empty, Left::SecondHalf]) {
+            for way in 0..moment.ways() {
+                let (again, mut steps, notes) = open(moment.crash(way, left)).unwrap();
+                assert_eq!(notes, Vec::<String>::new());
+                crate::is_same(&song, &again);
+                let state = states.iter().position(|people| *people == steps.people);
+                let state = state.expect("people as they were at one time");
+                assert!(
+                    state as u64 >= moment.says.saved,
+                    "{state}: {:?}",
+                    moment.says
+                );
+                found[state] += 1;
+                // It goes on from there.
+                let next = Who::new("agent 4");
+                steps.people.agent(&next, "Fig").unwrap();
+                steps.write_people().unwrap();
+                let people = steps.people.clone();
+                let (_, steps, notes) = open(steps.disk().clone()).unwrap();
+                assert!(notes.is_empty() && steps.people == people);
+            }
+        }
+    }
+    assert!(found.iter().all(|times| *times > 0), "{found:?}");
+}

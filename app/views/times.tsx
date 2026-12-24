@@ -17,9 +17,9 @@ function facts(song: Song, beat: number) {
 }
 
 /** Where the panel was opened. `n`: which time, so it starts afresh. */
-interface Opened { at: number; paused: boolean; n: number }
+export interface Opened { at: number; paused: boolean; n: number }
 /** What a typed field still has to send, for when the panel closes on it. */
-type Leaving = RefObject<Set<() => void>>;
+export type Leaving = RefObject<Set<() => void>>;
 
 export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
@@ -95,7 +95,7 @@ function useSaid() {
   return [said, (wrong: ReturnType<Act["setKey"]>) => { set(undefined); void Promise.resolve(wrong).then((w) => set(w || undefined)); }] as const;
 }
 
-function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; place: Opened; onPlace: (at: number) => void; leaving: Leaving }) {
+export function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; place: Opened; onPlace: (at: number) => void; leaving: Leaving }) {
   const tempo = holds(song.tempos, place.at), after = song.tempos[song.tempos.indexOf(tempo) + 1], sign = holds(song.signatures, place.at);
   const next = changeBar(song, place.at, place.paused), there = (all: { at: number }[]) => all.some((c) => Math.abs(c.at - next.at) < 0.001);
   const [tempoSaid, tempoSays] = useSaid(), [signSaid, signSays] = useSaid(), [keySaid, keySays] = useSaid();

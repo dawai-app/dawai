@@ -181,6 +181,30 @@ fn one_that_is_let_go_fades_without_a_step_and_the_next_play_is_whole() {
     assert!(it.ask(1_000) == rendered(8, 1_000));
 }
 
+/// So the emergency stop needs no thread that may hang, and nobody has to switch it back.
+#[test]
+fn a_cut_from_another_thread_is_only_for_what_was_handed_over_before() {
+    let mut it = open(LOUD);
+    let cut = it.song.hands.cut();
+    cut.now(); // there's nothing yet
+    it.play(0, true);
+    assert!(it.ask(5_000) == rendered(0, 5_000));
+    let its = cut.clone();
+    std::thread::spawn(move || its.now()).join().unwrap();
+    assert!(it.song.hands.is_let_go());
+    assert!(!it.song.hands.let_go(), "it's gone already");
+    let heard = it.ask(1_000);
+    assert!(heard[0][1] < -0.24, "it only fades");
+    assert!(heard[240..].iter().all(|x| *x == [0.0; 2]));
+    it.play(8, true);
+    assert!(!it.song.hands.is_let_go());
+    assert!(it.ask(1_000) == rendered(8, 1_000));
+    cut.for_good();
+    it.ask(1_000);
+    it.play(4, true);
+    assert!(it.ask(1_000).iter().all(|x| *x == [0.0; 2]));
+}
+
 /// This song never falls silent. Whoever let it go may have nothing of it any more, as after another song was opened.
 #[test]
 fn one_that_is_let_go_isnt_worked_out_any_more_and_the_device_is_closed() {

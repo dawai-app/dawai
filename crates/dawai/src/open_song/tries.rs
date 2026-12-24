@@ -1,7 +1,7 @@
 //! Nodes that failed and were started again. The stage says when, the plan says it to the player, and here is how it went: that's
 //! only known once the player has it and has played on for a moment. One restart is one try, so nothing is ever started again from
 //! here.
-use super::{Heard, OpenSong, YOU};
+use super::{Heard, OpenSong};
 use engine::{Failed, NodeId};
 use song::{Id, Kind, Who};
 use stage::Landed;
@@ -63,21 +63,28 @@ impl Tries {
         }
     }
 
-    fn tell(&mut self, who: Who, what: Tried) {
+    /// Nobody asks later for what `you` started again.
+    fn tell(&mut self, who: Who, what: Tried, you: &Who) {
         let waits = self.waits.iter().find(|(number, _)| *number == what.number);
         let left = match waits {
             // Whoever waited can be gone.
             Some((_, tell)) => tell.send(what).err().map(|no| no.0),
             None => Some(what),
         };
-        if let Some(what) = left.filter(|_| who != Who::new(YOU)) {
+        if let Some(what) = left.filter(|_| who != *you) {
             self.news.push((who, what));
         }
     }
 
     /// `off` are the nodes that are off now, `given` how many samples have been asked of the player, and `long` how many of them
     /// a node has to play before it's said to run. `has` says whether the player has this plan.
-    fn look(&mut self, off: &[Failed], (given, long): (i64, i64), has: impl Fn(u64) -> bool) {
+    fn look(
+        &mut self,
+        off: &[Failed],
+        (given, long): (i64, i64),
+        has: impl Fn(u64) -> bool,
+        you: &Who,
+    ) {
         let (mut tell, mut again) = (vec![], BTreeSet::new());
         for one in &mut self.all {
             if let Plays::WithPlan(plan) = one.plays
@@ -117,7 +124,7 @@ impl Tries {
         }
         self.all.retain(|one| !one.nodes.is_empty());
         for (who, what) in tell {
-            self.tell(who, what);
+            self.tell(who, what, you);
         }
         let all = &self.all;
         let is_open = |number| all.iter().any(|one| one.number == number && !one.is_told);
@@ -155,7 +162,7 @@ impl OpenSong {
                     at,
                     went: vec![],
                 };
-                self.tries.tell(one.who.clone(), nothing);
+                self.tries.tell(one.who.clone(), nothing, &self.you.who);
                 continue;
             }
             heard.anew.extend(&nodes);
@@ -192,7 +199,8 @@ impl OpenSong {
         // A quarter of a second, and what the nodes delay.
         let long = i64::from(*rate) / 4 + heard.remote.late() as i64;
         let has = |plan| away.iter().all(|one| one.number > plan);
-        self.tries.look(&off, (heard.given(), long), has);
+        self.tries
+            .look(&off, (heard.given(), long), has, &self.you.who);
     }
 
     /// How it went with what this agent started again, once.

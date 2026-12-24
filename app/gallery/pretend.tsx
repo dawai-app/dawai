@@ -14,7 +14,8 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
-const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
+const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you silence it or quit dawai. Then open dawai again" }; // as in crates/link/messages
+const QUIET: Fault = { ...FAULT, fix: "It's quiet now. Quit dawai and open it again", quiet: true };
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
 const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again." }; // in crates/dawai, main.rs and ports.rs
@@ -34,7 +35,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   saves: (p) => saving(p, { saving: "yes" }),
   failing: (p) => saving(p, FULL),
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
-  fault: (p) => p.say(FAULT),
+  fault: (p) => { p.quiet = QUIET; p.say(FAULT); },
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },
 };
 

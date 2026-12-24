@@ -377,7 +377,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, findSound() {},
+      }, wouldKeep, addTrack() {}, renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;
@@ -403,6 +403,12 @@ export function Views() {
       setSignature: (id, to) => retimed((o) => ({ signatures: o.signatures.map((x) => (x.id === id ? { ...x, ...to } : x)) })),
       addSignature: (at, top, bottom) => retimed((o) => ({ signatures: [...o.signatures, { id: `g${at}`, at, top, bottom }].sort((a, b) => a.at - b.at) })),
       removeMark: (id) => retimed((o) => ({ tempos: o.tempos.filter((x) => x.id !== id), signatures: o.signatures.filter((x) => x.id !== id) })),
+      moveMarks: (ids, at) => {
+        if (at <= 0) return;
+        const moved = <T extends { id: string; at: number }>(all: T[]) => (all.some((x) => ids.includes(x.id)) ? all.flatMap((x) => (ids.includes(x.id) ? [{ ...x, at }] : x.at === at ? [] : [x])).sort((a, b) => a.at - b.at) : all);
+        retimed((o) => ({ tempos: moved(o.tempos), signatures: moved(o.signatures) }));
+      },
+      removeMarks: (ids) => retimed((o) => ({ tempos: o.tempos.filter((x) => !ids.includes(x.id)), signatures: o.signatures.filter((x) => !ids.includes(x.id)) })),
       setKey: (key) => set((o) => ({ ...o, key })),
       giveBack: (id) => set((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, held: undefined, value: m.id === "energy" ? 0.35 : m.value } : m)) })),
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),

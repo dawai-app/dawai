@@ -6,7 +6,7 @@ import { inWords } from "../views/loop.ts";
 import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, curly, sentence } from "./act.ts";
+import { acting, curly, linedUp, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
@@ -32,13 +32,13 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why, needs) => {
       setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
       setNeeded((all) => { const next = new Map(all); if (needs) next.set(row, needs); else next.delete(row); return next; });
     },
-  }), [dawai, known.songs, takes, say, unsay, gesture]);
+  }), [dawai, known.songs, takes, say, unsay, quit, gesture]);
 
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
@@ -70,15 +70,18 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
   useRinging(dawai, known, act, say, unsay);
+  const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
+  useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
   useLooped(known, who, act, say, unsay);
+  useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
   const name = known.state === "opening" ? "" : music?.name;
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
-  const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
+  const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim(), quiet: known.fault.quiet }, [known.fault]);
   if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
@@ -143,6 +146,11 @@ function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Pers
     say({ id: "looped", text: newest.on ? `${by} is looping ${bars}.` : `${by} stopped looping ${bars}.`, actions: [newest.on ? { name: "Stop looping", onPress: () => { unsay("looped"); act.switchLoop(false); } } : { name: "Loop again", onPress: () => { unsay("looped"); act.switchLoop(true); } }] });
   }, [newest]);
   useEffect(() => { if (seen.current && seen.current.on !== on) unsay("looped"); }, [on]); // it went off by itself, or on again
+}
+
+/** Takes away the notice about clips off the bar lines once they're on them again. */
+function useLinedUp(dawai: Dawai, { music }: Known, there: boolean, unsay: (id: string) => void) {
+  useEffect(() => { if (there && linedUp(dawai)) unsay("off bar"); }, [music, there]);
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */

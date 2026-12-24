@@ -1,13 +1,14 @@
 // What a person does, as requests, and what's said when one didn't happen.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { landsWithout, startOf } from "../views/bars.ts";
 import { barAfter } from "../views/loop.ts";
 import type { Now, Said } from "../views/model.ts";
 import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes } from "./now.ts";
+import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -52,6 +53,19 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   const macro = of(ids.macro, "set.value");
   assert.deepEqual(asked(), [{ is: "turn", ...macro, now: 20 }, { is: "turn", ...macro, now: 35 }, { is: "edit", steps: [{ set: ids.mute, field: "set.mute", now: true }] }, { is: "let_go", ...macro, now: 35 }]);
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
+});
+
+test("silence that never got there says that the sound may go on, but not once dawai has been quit", async () => {
+  const gone = async (quits: boolean) => {
+    const { pretend, act, said, dawai } = await start();
+    pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" }, ...(quits ? [{ is: "stopping" } as const] : []));
+    pretend.cut(true);
+    act.silence();
+    await settled();
+    dawai.close();
+    return said.map((m) => m.text);
+  };
+  assert.deepEqual([await gone(false), await gone(true)], [["The sound may go on, because the connection to dawai broke. Quit dawai to stop it."], []]);
 });
 
 test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
@@ -210,6 +224,13 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
 });
 
+test("someone else who worked on the song has a name, and isn't here", async () => {
+  const { dawai } = await start(), known = { ...dawai.known(), you: "p5e", people: [{ id: "p7a", name: "Anna", person: true }, { id: "p5e", name: "You", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }] };
+  const who = peopleOf(known, new Shapes());
+  assert.deepEqual([...who.values()].map((p) => p.name), ["Anna", "You", "Moss"]);
+  assert.deepEqual(songOf(known, [], new Map(), who).people.map((p) => p.name), ["You", "Moss"]);
+});
+
 test("while bars go round: what's waiting counts them as they're heard, and what the song doesn't get to comes last", async () => {
   const { music } = (await start()).dawai.known(), who = peopleOf({ you: "p1", people: [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false }] }, new Shapes());
   // Bars 3 and 4 go round. It's at beat 9, in bar 3, and has played 101 in all.
@@ -346,4 +367,30 @@ test("a Cancel that's refused names what needs it, and one that's too late says 
   pretend.holding = false;
   said.at(-1)!.actions![0]!.onPress();
   assert.deepEqual(asked().at(-1), { is: "undo", number: 1 });
+});
+
+test("a mark of the ruler: what it lands on takes its place and the notice says so, and the start is never replaced", async () => {
+  const { act, asked, said, pretend, dawai } = await start(), is = (of: "signature" | "tempo", at: number) => dawai.known().music![`${of}s`].find((x) => x.at === at)!.id;
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 16, top: 7, bottom: 8 } }, { make: { id: "?t", kind: "tempo", at: 16, bpm: 140, then: "hold" } }, { make: { id: "?u", kind: "tempo", at: 32, bpm: 90, then: "hold" } });
+  await settled();
+  const seven = is("signature", 16), fast = is("tempo", 16), slow = is("tempo", 32);
+  // It moves the lines after it, so it lands on those there'd be without it.
+  assert.deepEqual([startOf(dawai.known().music!, 7), startOf(landsWithout(dawai.known().music!, seven), 7)], [23, 24]);
+  await act.moveMarks([seven, fast], 0);
+  await act.moveMarks([fast], 0);
+  assert.deepEqual([asked(), said.map((m) => m.text)], [[], ["The signature at the start can’t be replaced. Change it in the panel instead.", "The tempo at the start can’t be replaced. Change it in the panel instead."]]);
+  // dawai does the move: here the test says what comes of it.
+  const move = async (ids: string[], at: number, gone: string[]) => {
+    pretend.acts = { did: [...gone.map((id) => ({ gone: pretend.song.get(id as never)! })), ...ids.map((id) => ({ set: id as never, field: "at", was: 0, now: at }))] };
+    await act.moveMarks(ids, at);
+    await settled();
+    return said.at(-1)!.text;
+  };
+  assert.equal(await move([slow], 16, [fast]), "90 bpm took the place of 140 bpm at bar 5.");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "move_marks", moves: [{ id: slow, at: 16 }] }] });
+  // Both at once, onto both. Bar 3 of 4/4 is beat 8.
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 8, top: 3, bottom: 4 } }, { make: { id: "?t", kind: "tempo", at: 8, bpm: 70, then: "hold" } });
+  await settled();
+  assert.equal(await move([seven, slow], 8, [is("signature", 8), is("tempo", 8)]), "7/8 and 90 bpm took the place of 3/4 and 70 bpm at bar 3.");
+  assert.equal(said.at(-1)!.actions?.[0]?.name, "Undo");
 });
