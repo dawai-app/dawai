@@ -51,6 +51,45 @@ fn a_clip_of_three_beats_plays_evenly_while_four_go_round() {
     }
 }
 
+/// A box that runs later or earlier is another one. The old one holds its notes on over the place where the song goes back, and
+/// the new one takes those that come.
+#[test]
+fn a_box_that_gets_later_just_before_the_song_goes_back_leaves_nothing_out() {
+    let song = |later: bool| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[("release", Set::Still(1.0))]);
+        let count = w.inside(holds, "test_count_up", &[("on", Set::Still(1.0))]);
+        w.chain(&[count, holds]);
+        let notes = [
+            note(300, 200, 50, 100),
+            note(395, 40, 55, 100),
+            note(401, 60, 60, 100),
+            note(700, 300, 52, 100),
+        ];
+        w.plays(launched(once(notes)));
+        if later {
+            let tone = w.node("test_tone", &[]);
+            let late = w.node("test_later", &[]);
+            let follow = w.node("test_follow", &[]);
+            w.chain(&[tone, late, follow]);
+            w.cable(follow, holds, Goes::Setting("release", 1.001));
+        }
+        w.plan(tempo(120.0), holds)
+    };
+    // It goes back on sample 10,000. The box delays 373 samples, so what it plays gets there later.
+    for at in [9_300, 9_640, 9_990, 10_000, 10_200] {
+        for later in [true, false] {
+            let play = |round| {
+                let asks = [change(9_000, song(later), When::At(at))];
+                play_on(song(!later), from_the_start(round), &asks, 30_000)
+            };
+            let evenly = play(None);
+            assert!(evenly[10_800][1] > 0.0, "nothing is held over it");
+            assert!(play(Some((0, 400))) == evenly, "on {at}, later: {later}");
+        }
+    }
+}
+
 /// Past what goes round the song is half as fast. Nobody knows while the note begins that it'll go back before that.
 #[test]
 fn a_held_note_ends_by_the_tempo_of_where_the_song_goes_back_to() {
