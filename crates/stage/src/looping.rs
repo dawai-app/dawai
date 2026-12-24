@@ -110,6 +110,12 @@ impl Clock {
         goes.is_some_and(|(_, to)| to == self.to_come())
     }
 
+    /// Whether these bars can go round without the song going elsewhere.
+    pub fn stays_in(&self, band: (Ticks, Ticks)) -> bool {
+        let at = self.to_come();
+        has(band, at) || at == band.1 && self.is_going_back()
+    }
+
     /// Does it now.
     pub fn loops(&mut self, what: Loops, by: &Who, person: bool) -> Went {
         match what {
@@ -164,8 +170,7 @@ impl Clock {
         let Some(band) = self.band() else {
             return Went::No;
         };
-        let at = self.to_come();
-        let went = if has(band, at) || at == band.1 && self.is_going_back() {
+        let went = if self.stays_in(band) {
             self.go_round(Some(band));
             Went::Round
         } else {

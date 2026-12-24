@@ -111,8 +111,9 @@ pub trait Dawai {
     fn cancel(&mut self, _number: u64, _by: song::By) -> Result<stage::Cancelled, stage::Refused> {
         Err(cant("cancel"))
     }
-    /// The cues of this agent's that a person's Play, Pause or jump has taken out, and that it hasn't been told of yet.
-    fn taken_out(&mut self, _who: &Who) -> Vec<u64> {
+    /// What became of this agent's cues and edits because of what someone else did, and that it hasn't been told of yet: a
+    /// person's Play, Pause or jump, or another loop, took them out, or the bar one was for doesn't come any more.
+    fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
     /// Whether a recording's sound is there, so that it can be heard.

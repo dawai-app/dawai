@@ -248,8 +248,9 @@ impl Before {
         }
     }
 
-    pub fn changes_nothing(&self, acts: &[Act]) -> bool {
-        self.unchanged == acts.len()
+    /// Whether so many of its acts change nothing, which are all it has about tracks.
+    pub fn leaves(&self, acts: usize) -> bool {
+        self.unchanged == acts
     }
 
     /// `Bass is stopped already`, for each of them. `is` and `plays` are for how things are now, and `was` and `played` for how

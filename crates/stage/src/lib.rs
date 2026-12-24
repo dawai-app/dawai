@@ -34,7 +34,7 @@ mod when;
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use looping::{Looping, Loops, bars_in_words};
-pub use loops_in_line::NextBar;
+pub use loops_in_line::{MORE_BARS, NextBar};
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };

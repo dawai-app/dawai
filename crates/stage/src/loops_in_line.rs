@@ -6,6 +6,9 @@ use crate::{Act, Landed, Looping, Loops, Refused, Stage, Told, When, time_map};
 use song::{LONGEST, Who};
 use time::{Line, SHORTEST_ROUND, Ticks};
 
+/// What to do about a loop that's too short to go round.
+pub const MORE_BARS: &str = "Use more bars";
+
 /// One of the next bars, as they'll be heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NextBar {
@@ -77,6 +80,14 @@ impl Stage {
         self.clock.round_from(at)
     }
 
+    /// Whether the song stays where it is if these bars go round from this running tick on. It's by how things are now, so
+    /// without what's still waiting.
+    pub fn stays_in(&self, band: (Ticks, Ticks), running: Ticks) -> bool {
+        let mut clock = self.clock.clone();
+        clock.played_to(clock.place(running).sample);
+        clock.stays_in(band)
+    }
+
     /// Where the song goes on if it was heard up to here: right there, or at the loop's start if that's outside the loop.
     pub fn inside(&self, at: Ticks) -> Ticks {
         self.clock.inside(at)
@@ -114,7 +125,7 @@ impl Stage {
             };
             let words = words.replacen('b', "B", 1);
             let wrong = format!("{words} {is} too short to loop at this tempo");
-            return Err(Refused::stage(wrong, "Use more bars"));
+            return Err(Refused::stage(wrong, MORE_BARS));
         }
         let mut outside = acts.iter().filter_map(|act| match act {
             Act::Play { from } => from.filter(|at| !has(band, *at)),
