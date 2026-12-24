@@ -168,6 +168,16 @@ fn as_kept(setting: &Setting, value: Value) -> Value {
     }
 }
 
+fn can_hold(setting: &Setting, value: &Value) -> bool {
+    match (setting.holds, value) {
+        (Hold::Number { low, high }, Value::Number(x)) => (low..=high).contains(x),
+        (Hold::Whole { low, high }, Value::Whole(n)) => (low..=high).contains(n),
+        (Hold::Choice(all), Value::Text(text)) => all.contains(&&**text),
+        (Hold::Switch, Value::Switch(_)) => true,
+        _ => false,
+    }
+}
+
 fn then(line: bool) -> Value {
     if line { "line" } else { "hold" }.into()
 }
@@ -382,6 +392,15 @@ impl SongDraft<'_> {
         });
         let mut new = in_order(points.collect());
         if let Some(within) = change.within {
+            // Between two whole numbers there's a step for each one it passes, so they have to be in the setting's range.
+            if let Some(odd) = new.iter().find(|point| !can_hold(&setting, &point.value)) {
+                return refuse(
+                    format!("{} of {} can't be {}", of.setting, of.node, odd.value),
+                    "Give each point a value that the setting can have",
+                    Why::NotAllowed,
+                    of.node,
+                );
+            }
             new = few_points(&setting, &new, within);
         }
         if let Some(mut last) = new.pop() {

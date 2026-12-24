@@ -1173,6 +1173,34 @@ fn an_action_refuses_what_an_earlier_step_left_unfinished() {
     }
 }
 
+/// A line between two whole numbers gets a step for each number it passes, so one far outside the range is refused before that.
+#[test]
+fn many_values_are_only_made_few_if_the_setting_can_have_them() {
+    let (desk, mut window, [_, node, _]) = with_a_curve();
+    let before = records(&desk);
+    let mut take = |setting: &str, to: Value| {
+        let take = json!({"do": "replace_stretch", "node": node, "setting": setting, "from": 16, "until": 20, "within": 0.01,
+            "points": [{"at": 16, "value": 1, "then": "line"}, {"at": 19, "value": to, "then": "hold"}]});
+        let ask = window.asks(json!({"is": "edit", "steps": [take]}));
+        window.until(ask).pop().unwrap()
+    };
+    for (setting, to) in [
+        ("count", 2_000.into()),
+        ("depth", 101.into()),
+        ("count", "a".into()),
+    ] {
+        let answer = take(setting, to);
+        // Without that look, the refusal would come at the very end, and be about a point.
+        assert_eq!(
+            (&answer["is"], &answer["id"]),
+            (&json!("refused"), &json!(node)),
+            "{answer}"
+        );
+        assert!(before == records(&desk));
+    }
+    assert_eq!(take("count", 8.into())["is"], "change");
+}
+
 /// The same limit as for agents: everyone waits while the notes are worked out.
 #[test]
 fn note_tools_take_so_many_notes_in_one_edit() {
