@@ -1,13 +1,14 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import { barAt, startOf } from "../views/bars.ts";
 import type { Act, Curved, Said, Song } from "../views/model.ts";
+import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { nameOf, side } from "./shown.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
 
-/** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
+/** `say`: a notice at the bottom. The same `id` again takes its place, and `unsay` takes it away. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
  *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `panelOpen`: the panel for tempo, signature and key is still there to say what went
@@ -141,6 +142,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
+    ...clipActs({ dawai, change, ask, tell, named, window: { say, unsay } }),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.
