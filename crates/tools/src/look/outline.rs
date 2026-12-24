@@ -222,6 +222,9 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
             "Playing with the sound off, at {at}. Only the person can turn it on, by pressing \"Hear it\""
         ),
         true => format!("Playing, at {at}"),
+        false if room.would_be_heard => {
+            format!("Not playing. It would start at {at}, and the person would hear it")
+        }
         false => format!("Not playing. It would start at {at}"),
     };
     let mut lines = vec![

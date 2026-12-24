@@ -12,6 +12,10 @@ mod looping;
 struct Pretend {
     song: Small,
     is_wanted: bool,
+    /// They only pressed "Hear it".
+    only_this_time: bool,
+    no_sound: Option<String>,
+    has_window: bool,
 }
 
 impl Dawai for Pretend {
@@ -51,6 +55,18 @@ impl Dawai for Pretend {
 
     fn is_wanted(&self) -> bool {
         self.is_wanted
+    }
+
+    fn is_wanted_after_a_stop(&self) -> bool {
+        self.is_wanted && !self.only_this_time
+    }
+
+    fn is_person_here(&self) -> bool {
+        self.has_window
+    }
+
+    fn no_sound(&self) -> Option<String> {
+        self.no_sound.clone()
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
@@ -129,6 +145,9 @@ fn paused() -> Pretend {
     Pretend {
         song: small(),
         is_wanted: false,
+        only_this_time: false,
+        no_sound: None,
+        has_window: true,
     }
 }
 
@@ -140,6 +159,9 @@ fn playing() -> Pretend {
     Pretend {
         song,
         is_wanted: true,
+        only_this_time: false,
+        no_sound: None,
+        has_window: true,
     }
 }
 
@@ -162,22 +184,43 @@ fn play_starts_at_once_and_says_that_nobody_hears_it() {
         said,
         format!("It plays already, so nothing was done. {SILENT}")
     );
+    // Nobody can press anything in a window that isn't there.
+    song.has_window = false;
+    let said = song.cues(json!({"do": [{"play": true}]}));
+    assert!(said.ends_with(SILENT_WITHOUT_A_WINDOW), "{said}");
 }
 
-/// While they hear it nothing has to be said, but a stop ends that.
+/// A play that starts the music always says whether it's heard. An agent's stop doesn't change that, only the person does.
 #[test]
-fn it_says_so_unless_the_person_is_hearing_it() {
+fn a_play_says_whether_the_person_hears_it() {
     let mut song = playing();
     let now = |what: Value| json!({"do": [what], "when": "now"});
     let said = song.cues(now(json!({"stop": true})));
-    let says = format!("is done. It has stopped at 1|2. {STAYS_SILENT}");
+    assert_eq!(after_number(&said), "is done. It has stopped at 1|2.");
+    let said = song.cues(json!({"do": [{"play": true}]}));
+    let says = format!("is done. It plays from 1|2. {HEARD}");
     assert_eq!(after_number(&said), says);
-    song.is_wanted = false;
-    let said = song.cues(now(json!({"play": true})));
-    assert!(said.ends_with(SILENT), "{said}");
-    song.is_wanted = true;
+    // They hear it already, so a jump has nothing to add.
     let said = song.cues(now(json!({"play": "2|1"})));
     assert_eq!(after_number(&said), "is done. It plays from 2|1.");
+    song.is_wanted = false;
+    let said = song.cues(now(json!({"stop": true})));
+    let says = format!("is done. It has stopped at 2|1. {STAYS_SILENT}");
+    assert_eq!(after_number(&said), says);
+    let said = song.cues(json!({"do": [{"play": true}]}));
+    assert!(said.ends_with(SILENT), "{said}");
+}
+
+#[test]
+fn a_play_that_no_speaker_gives_never_says_it_is_heard() {
+    let mut song = paused();
+    song.is_wanted = true;
+    song.no_sound = Some("The sound is off.".into());
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}]}));
+    assert!(said.ends_with(WAITS_FOR_PLAY), "{said}");
+    let said = song.cues(json!({"do": [{"play": true}]}));
+    let says = "is done. It plays from 1|1. It plays, but no sound comes out. The sound is off.";
+    assert_eq!(after_number(&said), says);
 }
 
 #[test]
@@ -191,9 +234,12 @@ fn a_jump_and_a_stop_wait_for_the_bar() {
     let said = song.cues(json!({"do": [{"stop": true}], "when": "4 bars"}));
     assert_eq!(
         after_number(&said),
-        format!("lands at bar 5, in 7.5 s: stop the music. {STAYS_SILENT}")
+        "lands at bar 5, in 7.5 s: stop the music."
     );
-    assert_eq!(song.waits(), 2);
+    song.only_this_time = true;
+    let said = song.cues(json!({"do": [{"stop": true}], "when": "bar 9"}));
+    assert!(said.ends_with(STAYS_SILENT), "{said}");
+    assert_eq!(song.waits(), 3);
     song.song.made.stage.play_to(96_001);
     assert_eq!(song.playback().at.0, 2 * 3840 + 1);
 }
@@ -407,6 +453,15 @@ fn a_launch_while_nothing_plays_waits_for_play() {
     assert_eq!(after_number(&said), says);
     let said = song.cues(json!({"do": [{"launch": "bass/idea"}, {"play": true}]}));
     let says = format!("is done. It plays from 1|1. {SILENT}");
+    assert_eq!(after_number(&said), says);
+
+    let mut song = paused();
+    song.is_wanted = true;
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}]}));
+    let says = format!("is waiting: launch Bass/Idea. {WAITS_AND_IS_HEARD}");
+    assert_eq!(after_number(&said), says);
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}, {"play": true}]}));
+    let says = format!("is done. It plays from 1|1. {HEARD}");
     assert_eq!(after_number(&said), says);
 }
 
