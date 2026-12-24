@@ -1,6 +1,6 @@
 //! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
 //! `hear` takes.
-//! `cargo run --release -p dawai --example edit_speed`
+//! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
@@ -469,9 +469,21 @@ fn largest(song: &Song, count: usize) -> Json {
     json!(steps)
 }
 
+fn says_moving(what: &str, song: &Song) -> Result<(), String> {
+    let (many, [middle, worst]) = moving(song)?;
+    println!(
+        "{what}, where {many} settings with a curve are: {middle:.2} ms in the middle, {worst:.2} at worst"
+    );
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
+    if std::env::args().any(|word| word == "moving") {
+        says_moving("First song", &first)?;
+        return says_moving("200 tracks", &large(200)?);
+    }
     for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
         for bars in ["1-8", "1-64"] {
             let (held, took, said) = hears(song, bars)?;
@@ -493,10 +505,7 @@ fn main() -> Result<(), String> {
         for (changed, [middle, worst]) in [("a knob", knob), ("the tempo", tempo)] {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
         }
-        let (many, [middle, worst]) = moving(&song)?;
-        println!(
-            "{what}, where {many} settings with a curve are: {middle:.2} ms in the middle, {worst:.2} at worst"
-        );
+        says_moving(what, &song)?;
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.
         let split = |whole: &Json| {
