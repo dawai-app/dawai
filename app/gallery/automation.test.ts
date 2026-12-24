@@ -49,6 +49,25 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   assert.deepEqual(faults, []);
 });
 
+test("Escape just after a menu is opened closes the menu and leaves the track open", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass");
+  const shown = await lanes(page);
+  assert.equal(shown.length, 3);
+  const button = page.getByRole("button", { name: "Add lane", exact: true });
+  await button.click();
+  const popover = page.getByRole("menu", { name: "Add a lane" });
+  await popover.locator(":focus").waitFor();
+  await button.focus(); // where the keyboard still is for a moment after the press, before the menu takes it
+  await page.keyboard.press("Escape");
+  await popover.waitFor({ state: "hidden" });
+  await settled(page);
+  assert.deepEqual(await lanes(page), shown);
+  await page.keyboard.press("Escape"); // with no menu open it closes the track, as before
+  await settled(page);
+  assert.deepEqual(await lanes(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("nothing wrong with no lane, three lanes, a long name and a long menu, which scrolls", async () => {
   const { page, faults } = await gallery.open("view=Song&state=lanes&open=bass");
   assert.deepEqual(await lanes(page), ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]);

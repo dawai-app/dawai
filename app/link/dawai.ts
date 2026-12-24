@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type Moved, type NextBar, type NodeInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type Moved, type NextBar, type NodeInfo, type NoteTool, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -35,6 +35,7 @@ export interface Known {
   state: State;
   music?: Music;
   nodes: readonly NodeInfo[];
+  noteTools: readonly NoteTool[];
   you: string;
   there: boolean; // something that is dawai answered the last time it was tried
   takes: ReadonlySet<string>;
@@ -107,7 +108,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], noteTools: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -376,9 +377,9 @@ export class Dawai {
         if (m.version !== VERSION) return this.#other();
         return this.#line!.close();
       case "nodes":
-        if (this.#shown && JSON.stringify(m.nodes) === JSON.stringify(this.#known.nodes)) return; // so nothing is drawn again
+        if (this.#shown && JSON.stringify([m.nodes, m.note_tools]) === JSON.stringify([this.#known.nodes, this.#known.noteTools])) return; // so nothing is drawn again
         this.#shown = new Shown(this.#held, m.nodes, this.moving);
-        return this.#tell({ nodes: m.nodes });
+        return this.#tell({ nodes: m.nodes, noteTools: m.note_tools });
       case "whole": return this.#whole(m);
       case "change": {
         const { change, answer, together } = m;

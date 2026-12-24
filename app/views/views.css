@@ -89,9 +89,17 @@
 /* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
 .with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
+.lane.notes { display: flex; flex-direction: column; }
+.lane.notes > .rows { flex: 1; min-height: 0; }
+.notes .velocity { position: relative; flex: none; height: 36px; border-top: 1px solid var(--ground); }
+.notes .velocity .bars { position: absolute; inset: 0 0 0 var(--strip); cursor: ns-resize; }
+.notes .velocity .bars:focus-visible { outline-offset: -2px; }
+.notes .velocity span { position: absolute; left: 7px; top: 10px; width: calc(var(--strip) - 11px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-small); line-height: 14px; }
 .notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
 .notes .rows.empty { overflow: hidden; } /* no clip: the page scrolls */
 .notes .rows:focus-visible { outline-offset: -2px; }
+/* The strip with the keys would hide its left side, so it's drawn once more over that, all the way round. */
+.lane.notes:has(> .rows:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink); border-radius: inherit; pointer-events: none; }
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
 .notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }
@@ -243,18 +251,27 @@
 /* Sound */
 .sound { flex: 1; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
-/* As wide as its boxes when they don't fit, so its cable goes on to the level. */
-.sound-row { position: relative; flex: 1; width: max-content; min-width: 100%; min-height: 50px; display: flex; align-items: center; gap: 16px; }
+.sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
 .source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }
+.sound-rows.narrow .source { width: 136px; grid-template-columns: 76px 1fr; }
 .source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source canvas { height: 24px; }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
-.row-nodes { display: flex; align-items: center; gap: 14px; }
+.row-nodes { display: flex; align-items: center; }
+/* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */
+.row-nodes > div { flex: none; min-width: 0; }
+.row-nodes > div:has(.renaming) { position: relative; z-index: 2; } /* over the level, if it comes to that */
+.row-nodes > .away { position: absolute; left: 0; visibility: hidden; }
+.row-nodes .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.row-nodes .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.row-nodes .node .state { white-space: nowrap; }
+.row-nodes > .probe .node > span { display: grid; justify-items: start; padding: 4px 11px; }
 .out { display: grid; position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
-.sound-row > .row-nodes { flex: 1; min-width: max-content; }
+.out.muted { grid-template-columns: auto minmax(0, 1fr); gap: 6px; align-items: center; }
+.sound-row > .row-nodes { position: relative; flex: 1; min-width: 0; }
 /* From the macros, across the window, behind every box. */
 .sound .cables { position: fixed; }
 .sound .cable.control { opacity: 0.4; }

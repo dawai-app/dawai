@@ -53,7 +53,13 @@ fn a_copy_that_would_cut_a_clip_is_refused_unless_it_says_over() {
         );
         let bars = json!({"copy": ["bass"], "bars": "1-8", "at": at});
         let no = desk.refuses(json!([bars]));
-        assert!(no.contains("is in the way"), "{at}: {no}");
+        // A copy with `bars` takes no `for`.
+        assert!(
+            no.contains("is in the way")
+                && no.contains("Choose another place or fewer bars, or ")
+                && !no.contains("\"for\""),
+            "{at}: {no}"
+        );
     }
     let says =
         desk.does(json!([{"copy": "bass/answer", "at": "23|1", "for": "4 bars", "over": true}]));
@@ -237,6 +243,17 @@ fn a_clip_that_is_cut_twice_has_every_part_named() {
         "{says}"
     );
     assert!(says.ends_with(" goes from 6|1 to 9|1"), "{says}");
+}
+
+#[test]
+fn each_clip_that_was_cut_has_a_sentence_of_its_own() {
+    let mut desk = desk();
+    desk.does(json!([{"add": "clip", "to": "pads", "name": "Long", "at": "1|1", "for": "8 bars"}]));
+    let says = no_ids(&desk.does(json!([{"clear": ["bass", "pads"], "bars": "3-4"}])));
+    assert!(
+        says.contains(" goes on at 5|1. Pads/Long is two now: it goes to 3|1, and c"),
+        "{says}"
+    );
 }
 
 #[test]

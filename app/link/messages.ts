@@ -89,9 +89,12 @@ export interface OfCurve { node: Ref; setting: string; in?: Ref }
 export interface Holding { node: Ref; switch: string; with?: string[]; from: number; until: number }
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
- *  window makes it up, and dawai keeps those of different windows apart. */
+ *  window makes it up, and dawai keeps those of different windows apart. `again`: everything the group has done is taken back
+ *  first, so the steps work from the song as it was before it. It's still one change in that group. It's refused if someone has
+ *  changed the same thing since, which can be the person's own later edit: `causes` says who, and which change. Without such a
+ *  group, or once it was undone, it's its first edit. */
 export interface Asks {
-  edit: { steps: Step[]; group?: string };
+  edit: { steps: Step[] } & ({ group?: string; again?: never } | { group: string; again: true });
   /** A hand moves a setting that's a number. It's heard at once, and is no edit yet. Each drag has a `group` of its own. If
    *  another drag takes the setting, what still comes of this one does nothing. */
   turn: Turned & { now: number };
@@ -141,7 +144,7 @@ export interface Hello { is: "hello"; version: number; run: string; started: str
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
 
-/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. */
+/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. A number is then a whole one. */
 export type Moves = "semitones" | "times" | "evenly" | "never";
 export type Unit = "hz" | "semitones" | "db" | "level" | "percent" | "ms" | "beats" | "ratio" | "count" | "pitch" | "choice" | "switch" | "sample" | "text";
 export interface SettingInfo {
@@ -169,7 +172,17 @@ export interface NodeInfo {
   settings: SettingInfo[];
   list?: { id: string; help: string; each: SettingInfo[] };
 }
-export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
+/** What `shape` can use. A setting starts at its `start` each time a panel opens. */
+export interface NoteTool {
+  id: string; // what `shape` has in `tool`
+  name: string;
+  about: string;
+  pitch: boolean; // it can move notes to another pitch, which in a step grid would be another sound
+  settings: SettingInfo[];
+  main?: string; // the id of its main setting, if it has one
+  grid?: string; // the id of the one that's filled in from the Grid menu
+}
+export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
  *  in what's happened, and isn't shown as here. */
@@ -222,8 +235,8 @@ export interface Looping {
 export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
- *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it: neither by
- *  Play since they last paused, nor by "Hear it" since it last started. And `by`: who started it last, or turned its sound on, if that's known. While
+ *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
+ *  "Hear it", since they last paused. And `by`: who started it last, or turned its sound on, if that's known. While
  *  nothing plays, `would_be_heard`: if an agent starts it, it's heard, because the person had pressed Play. And `stopped_by`: the
  *  agent that stopped it, if that's known. */
 export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }

@@ -4,6 +4,8 @@ import { Blank, Button } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
 import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
+import { useKept } from "../kept.ts";
+import { NAME, NOTHING, STRIP, reached, spanOf, type Chosen } from "../notes.ts";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
 import { LoopLength } from "../typed.tsx";
@@ -15,10 +17,17 @@ export default tab({
   Show: (p) => (p.openTrack ? <InOpenTrack {...p} /> : p.track.noNotes || !p.inClip ? <None {...p} /> : <Roll {...p} />),
   Tools: (p) => (<>
     {p.openTrack && <div className="loop">{p.inClip && <Loop {...p} />}</div>}
-    <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>
+    <NoteTools {...p} />
     {p.openTrack && <CopyToClips {...p} />}
   </>),
 });
+
+/** The tools are told which notes are selected. */
+function NoteTools(p: TabPart) {
+  const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
+  const mine = clip && chosen.clip === p.inClip!.id ? reached(clip.notes, clip.beats).filter((n) => chosen.ids.has(n.id!)) : [];
+  return <div className="tools"><ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>;
+}
 
 /** Above the tools of an open track. The bar is the song's where the clip starts, and a clip from the grid has its own. */
 function Loop({ song, track, inClip, act }: TabPart) {
@@ -41,7 +50,7 @@ function CopyToClips({ track, inClip, act }: TabPart) {
 function InOpenTrack(p: TabPart) {
   const { track } = p, [sized, stay] = useState<{ high: number; most: number }>();
   if (!sized && !track.noNotes) { const most = mostRows(track); stay({ high: openHigh(rowsOf(track.rows, []), most), most }); }
-  return track.noNotes ? <div className="lane" style={{ height: sized?.high }}><p className="none inside">{says(p.track)}</p></div> : <Roll {...p} sized={sized} />;
+  return track.noNotes ? <div className="lane" style={{ height: sized && sized.high + STRIP }}><p className="none inside">{says(p.track)}</p></div> : <Roll {...p} sized={sized} />;
 }
 
 const says = (t: Pick<TabPart["track"], "nodes">) => (t.nodes.length ? "This track has nothing that plays notes." : "No sound yet.");

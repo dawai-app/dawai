@@ -395,72 +395,19 @@ test("a Notes box chosen in Sound brings what's inside it into sight too, or sta
   assert.equal(hats.left, 20);
 });
 
-test("in a narrow window, cables to boxes out of sight are cut off with their row", async () => {
+test("in a narrow window, no row scrolls sideways and no cable is drawn outside the tracks", async () => {
   const { page } = await open("view=Sound&pretend=unjoined");
   await page.setViewportSize({ width: 1080, height: 900 });
   await settled(page);
-  const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Chord: sound" }).getByRole("button", { name: /^Duck/ });
-  const edge = await sound.evaluate((e) => e.getBoundingClientRect().right), ends = () => page.locator(".sound .cable").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
-  assert.ok((await box.boundingBox())!.x > edge && (await ends()) > edge, "one goes on past the edge");
-  // A long row's thick cable goes from its name on to its level, which is as wide as the others.
-  const joined = () => page.locator(".sound-row").evaluateAll((all) => all.map((e) => { const at = (what: string) => e.querySelector(what)!.getBoundingClientRect(); return { long: e.scrollWidth > e.closest(".sound")!.clientWidth, name: at(".wire").left < at(".source").right, level: at(".wire").right > at(".out").left && at(".wire").right < at(".out").right, after: at(".row-nodes").right <= at(".out").left, wide: at(".out").width }; }));
-  const rows = await joined();
-  assert.ok(rows.some((r) => r.long) && rows.some((r) => !r.long) && rows.every((r) => r.name && r.level && r.after && r.wide === 128), JSON.stringify(rows));
-  // Scrolled halfway and all the way, with the tracks' names out of sight, they're as high as before. One to a box past the left edge isn't there.
-  const heights = () => page.locator(".sound .cable.control").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement; return Math.round(p.getPointAtLength(p.getTotalLength() - 25).y); })), high = await heights(), left = await sound.evaluate((e) => e.getBoundingClientRect().left);
-  for (const part of [0.5, 1]) {
-    await sound.evaluate((e, part) => { e.scrollLeft = (e.scrollWidth - e.clientWidth) * part; }, part);
-    await settled(page);
-    const seen = await page.locator(".sound [data-node]:has(.moved)").evaluateAll((all, left) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2 > left; }).length, left);
-    assert.equal(await page.locator(".sound .cable.control").count(), seen);
-    assert.ok(high.length > seen - 1 && (await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
-  }
-  const listens = page.locator(".sound .cable.trigger"), longer = await page.addStyleTag({ content: '[aria-label="Bass: sound"] { padding-right: 1500px; }' });
-  // With a quarter of a box still in sight, its middle is past the edge: no cable comes down there, over the macros.
-  const ways = () => page.locator(".sound .cable").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement, end = p.getPointAtLength(p.getTotalLength()); return [e.classList.contains("trigger"), end.x] as const; }));
-  const bass = page.getByRole("group", { name: "Bass: sound" }), chord = page.getByRole("group", { name: "Chord: sound" });
-  for (const [box, trigger] of [[bass.locator("[data-node]:has(.moved)").first(), false], [chord.locator("[data-node]").last(), true]] as const) {
-    await sound.evaluate((e) => { e.scrollLeft = 0; });
-    await settled(page);
-    const b = (await box.boundingBox())!, before = (await ways()).filter(([t]) => t === trigger).length;
-    const over = trigger ? b.width - 6 : b.width * 0.75; // the last ends 12 px from the box's right
-    await sound.evaluate((e, by) => { e.scrollLeft += by; }, b.x + over - left);
-    await settled(page);
-    const now = (await box.boundingBox())!;
-    assert.ok(Math.abs(now.x + over - left) < 2, "it went that far");
-    const after = await ways();
-    assert.ok(after.every(([, x]) => x >= left), `${JSON.stringify(after)}, and the edge is at ${left}`);
-    assert.ok(after.filter(([t]) => t === trigger).length < before, "that one is gone");
-  }
-  // Kick's cable goes down beside its level and again at the box that listens. With either end past the edge it's gone, though the other is in sight.
-  const level = page.locator(".sound-row", { has: page.getByRole("group", { name: "Kick: sound" }) }).locator(".out"), duck = chord.locator("[data-node]").last();
-  const kicksEnds = async () => { const from = (await level.boundingBox())!, to = (await duck.boundingBox())!; return { from: from.x - 14 - left, to: to.x + to.width - 12 - left }; }; // how far each is inside the edge
-  for (const past of ["from", "to"] as const) {
-    const kicks = await page.addStyleTag({ content: past === "to" ? '[aria-label="Kick: sound"] { padding-right: 1200px; }' : "/* as it is */" });
-    await sound.evaluate((e) => { e.scrollLeft = 0; });
-    await settled(page);
-    assert.equal(await listens.count(), 1);
-    const by = (await kicksEnds())[past] + 10;
-    await sound.evaluate((e, by) => { e.scrollLeft += by; }, by);
-    await settled(page);
-    const { from, to } = await kicksEnds();
-    assert.ok(past === "from" ? from < 0 && to > 0 : to < 0 && from > 0, `only one end is past the edge: ${from}, ${to}`);
-    assert.equal(await listens.count(), 0, `none when the end it goes ${past} is past the edge`);
-    await kicks.evaluate((e) => (e as Element).remove());
-  }
-  // Further on, Kick's level goes out of sight on the left, and so does the cable that goes down beside it.
-  await sound.evaluate((e) => { e.scrollLeft = 0; });
-  await settled(page);
-  assert.equal(await listens.count(), 1);
-  await sound.evaluate((e) => { e.scrollLeft = e.scrollWidth; });
-  await settled(page);
-  assert.equal(await listens.count(), 0);
-  await longer.evaluate((e) => (e as Element).remove());
-  await sound.evaluate((e) => { e.scrollLeft = 0; });
-  await settled(page);
+  const sound = page.locator(".sound"), side = page.locator(".side");
+  const out = await sound.evaluate((e) => {
+    const right = e.getBoundingClientRect().right;
+    return { wide: e.scrollWidth - e.clientWidth, past: [...e.querySelectorAll(".cable")].filter((c) => c.getBoundingClientRect().right > right).length, cables: e.querySelectorAll(".cable").length };
+  });
+  assert.ok(out.cables > 0 && out.wide <= 0 && !out.past, JSON.stringify(out));
   const looks = async () => (await side.screenshot()).toString("base64"), now = await looks();
   await page.addStyleTag({ content: ".sound .cables { visibility: hidden; }" });
-  assert.ok(now === (await looks()), "none of it shows over the panel beside it");
+  assert.ok(now === (await looks()), "none of them shows over the panel beside it");
 });
 
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
