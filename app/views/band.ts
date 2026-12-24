@@ -2,12 +2,12 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent as Press } from "react";
 import { colours } from "../look/index.ts";
 import { barAt, startOf } from "./bars.ts";
+import { follow } from "./drag.ts";
 import { bandOf, barsOf, nearestLine } from "./loop.ts";
 import { notYet, type Act, type Band, type Song } from "./model.ts";
 import type { Timeline } from "./timeline.ts";
 
-export const SECTIONS = 19; // pixels. The bar numbers are below it, and the band is only there
-const CLICK = 6; // moved less than this, it's a click
+export const SECTIONS = 24; // pixels, for the sections' own row. The bar numbers are below it, and the band is only there
 const GRAB = 24, OUTSIDE = 18; // how much of an end can be grabbed, and how much of that is outside the band
 const ANSWER = 500; // milliseconds until what was asked for isn't shown any more, if dawai says nothing
 
@@ -38,48 +38,28 @@ export function useBand(line: Timeline, song: Song, act: Act) {
 
   function start(e: Press<HTMLElement>) {
     dragged.current = false;
-    const strip = e.currentTarget, { x: from, y } = place(e, strip), pointer = e.pointerId;
+    const strip = e.currentTarget, { x: from, y } = place(e, strip);
     if (e.button || y < SECTIONS || notYet(act, "loop") || stop.current) return;
     const taken = endAt(from), first = line.beatAt(from), before = draft.current; // an end stays taken, whoever moves it meanwhile
     let band: Band | undefined;
-    const move = (m: PointerEvent) => {
-      if (m.pointerId !== pointer) return;
-      if (m.type === "pointermove" && !(m.buttons & 1)) return drop(); // it was let go where that couldn't be seen
-      const { x } = place(m, strip), { song } = latest.current, last = line.last, bar = (beat: number) => Math.min(last, barAt(song, Math.max(0, beat)));
-      if (!band && Math.abs(x - from) < CLICK) return;
-      dragged.current = true;
-      const beat = line.beatAt(x);
-      if (taken) {
-        const [a, z] = barsOf(song, taken.band), at = nearestLine(song, beat);
-        band = taken.end === "from" ? bandOf(song, Math.min(z, at), z) : bandOf(song, a, Math.min(last, Math.max(a, at - 1)));
-      } else band = bandOf(song, bar(Math.min(first, beat)), bar(Math.max(first, beat)));
-      draft.current = band;
-    };
-    const end = () => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      removeEventListener("pointercancel", drop);
-      removeEventListener("keydown", escape, true);
-      stop.current = undefined;
-    };
-    const drop = () => { end(); draft.current = before; };
-    const up = (u: PointerEvent) => {
-      if (u.pointerId !== pointer) return;
-      move(u);
-      end();
-      if (band) ask(band);
-    };
-    const escape = (k: KeyboardEvent) => {
-      if (k.key !== "Escape" || !band) return;
-      k.preventDefault();
-      k.stopPropagation();
-      drop();
-    };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
-    addEventListener("pointercancel", drop);
-    addEventListener("keydown", escape, true);
-    stop.current = drop;
+    stop.current = follow(e, {
+      sideways: true,
+      move: (m) => {
+        const { x } = place(m, strip), { song } = latest.current, last = line.last, bar = (beat: number) => Math.min(last, barAt(song, Math.max(0, beat)));
+        dragged.current = true;
+        const beat = line.beatAt(x);
+        if (taken) {
+          const [a, z] = barsOf(song, taken.band), at = nearestLine(song, beat);
+          band = taken.end === "from" ? bandOf(song, Math.min(z, at), z) : bandOf(song, a, Math.min(last, Math.max(a, at - 1)));
+        } else band = bandOf(song, bar(Math.min(first, beat)), bar(Math.max(first, beat)));
+        draft.current = band;
+      },
+      over: (how) => {
+        stop.current = undefined;
+        if (how === "dropped") draft.current = before;
+        else if (band) ask(band);
+      },
+    });
   }
 
   /** By keyboard: the whole band, or only its end. */

@@ -155,6 +155,19 @@ impl PartialEq for Records {
 /// Whether what some facts did leaves the song valid.
 pub(crate) type Fits = fn(&Records, &[Fact]) -> Result<(), Refusal>;
 
+/// A name, and the ones to try after it while they're taken: `Filter`, `Filter 2`, `Filter 3`. One that ends in a space and a
+/// number under 1,000 is counted on from there: `Bass 2`, `Bass 3`.
+pub fn numbered(name: &str) -> impl Iterator<Item = String> {
+    let counted = name.rsplit_once(' ').and_then(|(start, end)| {
+        let is_number = (1..=3).contains(&end.len()) && end.bytes().all(|c| c.is_ascii_digit());
+        Some((start, end.parse::<u32>().ok().filter(|_| is_number)?))
+    });
+    let (start, last) = counted.unwrap_or((name, 1));
+    let start = start.to_string();
+    let more = (last + 1..).map(move |n| format!("{start} {n}"));
+    std::iter::once(name.to_string()).chain(more)
+}
+
 impl Records {
     /// A new song: itself, the final mix, 120 beats a minute and 4/4, and what a new final mix is given
     /// besides its own nodes.
@@ -678,9 +691,9 @@ impl Records {
         up.find(|id| id.kind() == Kind::Track)
     }
 
-    /// This name, or with the next free number if it's taken: `Filter 2`. Everything on a track shares its names, also what's in
-    /// a box there. So do the tracks, macros, rows, samples and players of the song. `on` is anything on that track, or the
-    /// song.
+    /// This name, or with the next free number if it's taken: `Filter 2`, and after `Bass 2` that's `Bass 3`. Everything on a
+    /// track shares its names, also what's in a box there. So do the tracks, macros, rows, samples and players of the song.
+    /// `on` is anything on that track, or the song.
     pub fn free_name(&self, on: Id, name: &str) -> String {
         let on = self.track_of(on);
         let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
@@ -694,10 +707,14 @@ impl Records {
         let taken: HashSet<String> = there
             .filter_map(|(id, _)| Some(plain(self.name(id)?)))
             .collect();
-        let numbered = (2..).map(|n| format!("{name} {n}"));
-        let mut names = [name.to_string()].into_iter().chain(numbered);
-        let free = names.find(|name| !taken.contains(&plain(name)));
+        let free = numbered(name).find(|name| !taken.contains(&plain(name)));
         free.expect("the numbers never run out")
+    }
+
+    /// What a person calls something, with where it is, as in [`Cause::name`](crate::Cause::name). With a setting, such as
+    /// `set.cutoff`, it's what that's called. The song has to be valid, so not in a draft.
+    pub fn full_name(&self, id: Id, field: Option<&str>) -> Option<String> {
+        full_name(self, &[], id, field)
     }
 
     pub(crate) fn put_back(&mut self, facts: Vec<Fact>) {

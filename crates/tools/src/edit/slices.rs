@@ -266,7 +266,7 @@ fn done(reading: &Reading, sample: Id, how: &How, had: usize) -> Vec<String> {
         1 => format!("{name}/1"),
         n => format!("{name}/1 to {name}/{n}"),
     };
-    match how {
+    let mut says = match how {
         How::Equal(places) => {
             let each = rounded(measure.long / places.len() as f64);
             vec![format!(
@@ -327,7 +327,16 @@ fn done(reading: &Reading, sample: Id, how: &How, had: usize) -> Vec<String> {
             }
             says
         }
+    };
+    let (How::Equal(places) | How::Places(places) | How::Hits(Places { frames: places, .. })) = how;
+    // So that an agent finds it when it has slices to choose from.
+    if places.len() >= 2 {
+        let name = serde_json::json!(name);
+        says.push(format!(
+            r#"hear with "what": [{name}] says how loud and how bright each one is"#
+        ));
     }
+    says
 }
 
 /// `They start at 0, 0.75, 1.5 and 2 beats`

@@ -14,7 +14,7 @@
 //   A window that comes back can get that answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
-import type { Edit, Id, Kind, Thing, Value } from "./records.ts";
+import type { Edit, Id, Kind, Kinds, Thing, Value } from "./records.ts";
 
 /** Goes up when a message changes so that the other side would get it wrong. Most additions don't need that: a field that a
  *  side doesn't know is left alone, and so is an `is` that the window doesn't know. A request that dawai doesn't know is
@@ -32,7 +32,35 @@ export type MadeUp = `?${string}`;
 export type Ref = Id | MadeUp;
 /** One thing to do in an edit. Without `now` the field is cleared, and a setting goes back to its start. Removing takes what's
  *  in it and what names it along. */
-export type Step = { make: Thing<Kind, Ref> } | { set: Ref; field: string; now?: Value | { id: MadeUp } } | { remove: Ref };
+export type Step = { make: Thing<Kind, Ref> } | { set: Ref; field: string; now?: Value | { id: MadeUp } } | { remove: Ref } | Action;
+
+/** Where a clip goes: on a track's timeline, as long as it was if `for` isn't said, or in the grid. There `free` is the first
+ *  row where the track has no clip, or a new one if there's none. */
+export type To = { in: Ref; at: number; for?: number } | { in: Ref; row: Ref | "free" | "new" };
+export interface PutNote { at: number; pitch: number; len: number; vel: number }
+export interface PutPoint { at: number; value: Value; then: "hold" | "line" }
+/** A larger thing to do. dawai works out what it comes to, and never the window: what's in the way makes way, by the rules in
+ *  plan/song-format.md. It's done on the song as the steps before it left it.
+ *
+ *  - `as`: a made-up name for what it makes, for the steps after it. The answer has the id. For several copies it's a list, in
+ *    the same order. What `put_mark` finds in that place already gets the name too.
+ *  - During a drag none is sent. The window shows its own draft, and asks once, when it lets go: an action says how far to move
+ *    something, so sent with every move it would add up.
+ *  - A new track or row gets the next free name: `Bass 3` for a copy of `Bass 2`. A `name` that's given is taken if it's free. A
+ *    clip keeps the name it's given, as a copy does. */
+export type Action =
+  | ({ do: "put_mark"; as?: MadeUp } & ({ kind: "tempo" } & Kinds["tempo"] | { kind: "signature" } & Kinds["signature"] | { kind: "section" } & Kinds["section"]))
+  | { do: "move_marks"; moves: { id: Ref; at: number }[] } // of tempos, signatures and sections
+  | { do: "put_clip"; as?: MadeUp; name: string; loop: number; from: number; notes: PutNote[]; curves?: { node: Ref; setting: string; points: PutPoint[] }[]; top?: number; bottom?: number; to: To }
+  | { do: "move_clips"; moves: { id: Ref; to: To }[] }
+  | { do: "copy_clips"; as?: MadeUp[]; copies: { id: Ref; to: To }[] }
+  | { do: "trim_clip"; id: Ref; at: number; until: number }
+  | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
+  | { do: "clear"; tracks: Ref[]; from: number; until: number }
+  | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
+  | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
+  | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
+  | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } }; // a track or a row
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
  *  window makes it up, and dawai keeps those of different windows apart. */
@@ -48,7 +76,8 @@ export interface Asks {
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
   play: object;
-  pause: object;
+  pause: object; // what still rings goes on
+  silence: object; // it pauses if it plays, and cuts what rings. Like `pause`, nothing is heard until the next Play
   jump: { at: number };
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
    *  while nothing plays. `off` keeps the bars, for `on`. */
@@ -154,9 +183,26 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
 export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
-/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
+/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
+ *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
-export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
+export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } }
+/** What an edit did, beside its facts: the song before all of it against the song after. Only what there is. What's named here
+ *  can be gone, and then its name is in the song as it was. */
+export interface WhatItDid {
+  boxes?: { box: Id; round: Id }[]; // a Notes box that was put round a new node
+  silent?: Id[]; // new tracks that nothing comes out of yet
+  unheard?: Id[]; // new nodes whose sound goes nowhere
+  go_nowhere?: Id[]; // tracks that went to another one, and don't now
+  lost_trigger?: Id[]; // nodes that had one
+  move_nothing?: Id[]; // controls that moved something
+  cleared?: { id: Id; setting?: string }[]; // what a swapped node had, and the new one has no place for
+  copied?: { id: Id; copy: Id }[]; // tracks, nodes and clips, not what's in them
+  left_out?: Id[]; // what wasn't copied along, or didn't fit on another track: players, cables and curves
+  no_place?: { node: Id; setting: string }[]; // the same, for curves of a clip that was given in full
+  automated?: { curve: Id; covers?: Id }[]; // settings that had no curve there. `covers`: the song's own, while the clip plays
+  unautomated?: { node: Id; setting: string; in?: Id; follows?: Id }[]; // settings that have none there now, and the curve they follow instead
+}
 /** What the person's own undo and redo would undo, by number. Neither if there's nothing. While a request is unanswered,
  *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }
@@ -177,19 +223,22 @@ export interface SavingNow { is: "saving"; saving: Saving }
 export interface NextNow { is: "next"; next: Next }
 
 /** A request that was done. By itself, it changed nothing in the song. In `whole` it can also be one that did: `number` is
- *  the change it made, and `ids` what its new things are called. `address` is where agents connect, whole, and `key` is the
+ *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
+ *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
  *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; address?: string; key?: string; new_key?: true }
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
-/** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name. */
-export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
+/** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
+ *  `step`: which of an edit's steps it's about, counted from 0, if that's known. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; step?: number; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
  *  knows any more what became of it. A window that connects later hears this after `hello`, instead of `nodes` and `whole`.
- *  `wrong` and `fix` are as in `refused`. */
-export interface Fault { is: "fault"; wrong: string; fix: string }
+ *  `wrong` and `fix` are as in `refused`. Only `silence` and `pause` are still done, and both silence it for good: then every
+ *  window hears this again, with `quiet`. */
+export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 

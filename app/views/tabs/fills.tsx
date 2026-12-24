@@ -26,7 +26,7 @@ function Fills({ track, line, at }: { track: Track } & Along) {
         c.globalAlpha = 1;
         drawGrid(c, { x: 0, y: 0, w, h }, line.view, line.bars());
         for (const f of track.fills) {
-          const hits = f.beats * 2 ** f.rate, step = (f.beats * beat) / hits, on = !track.silent && now >= f.from && now < f.from + f.beats;
+          const hits = f.beats * 2 ** f.rate, step = (f.beats * beat) / hits, on = !track.silent && !track.paused && now >= f.from && now < f.from + f.beats;
           c.fillStyle = on ? paint.colour : paint.editor.note;
           for (let i = 0; i < hits; i++) {
             c.globalAlpha = 1 - (0.45 * i) / hits;

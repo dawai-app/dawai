@@ -40,7 +40,7 @@ use dawai::memory::Memory;
 use dawai::recordings::{Reader, find_in};
 use dawai::songs::{self, Couldnt, Found, Why};
 use dawai::{
-    FIRST, Moves, OpenSong, Owner, Shelf, agents, first_song, folder, launch, outside, ports,
+    FIRST, Moves, OpenSong, Owner, Shelf, You, agents, first_song, folder, launch, outside, ports,
     test_song,
 };
 use link::Door;
@@ -146,6 +146,8 @@ fn run() -> Result<(), Ended> {
 
     // The folder first: if dawai is started twice, "already using this folder" says more than "that port is taken".
     let folder = folder::open(&asked.data)?;
+    // Before any song: what the person does in one is theirs by this.
+    let you = You::kept(&folder)?;
     // Without agents there's still music. Without a window nobody could see why there isn't.
     let agents_at = ports::open(asked.agents_port);
     let window = ports::open(asked.window_port)
@@ -164,7 +166,7 @@ fn run() -> Result<(), Ended> {
     if let Some(said) = moves.silent_because().or_else(quieter) {
         say(std::io::stderr(), &said);
     }
-    let windows = dawai::windows(new_secret(6)?);
+    let windows = dawai::windows(new_secret(6)?, &you);
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
     let most = mac::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);
@@ -174,7 +176,9 @@ fn run() -> Result<(), Ended> {
         Opens::Test(number) => {
             let song = test_song(number)?;
             let reader = Reader::start(memory, Box::new(|_| Ok(None)))?;
-            Owner::start(windows, move || OpenSong::new(song, moves).read_by(reader))?
+            Owner::start(windows, move || {
+                OpenSong::new(song, moves).of(you).read_by(reader)
+            })?
         }
         Opens::Kept(song) => {
             let Found {
@@ -197,7 +201,7 @@ fn run() -> Result<(), Ended> {
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
             let shelf = Shelf::new(song.songs()?, its, &folder, most);
             Owner::start(windows, move || {
-                let mut song = OpenSong::opened(opened, moves).read_by(reader);
+                let mut song = OpenSong::opened(opened, moves, you).read_by(reader);
                 song.has_shelf(shelf);
                 song
             })?

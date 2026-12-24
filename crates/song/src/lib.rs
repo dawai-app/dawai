@@ -47,7 +47,7 @@ pub use nodes::{List, NodeInfo, Nodes, Part, Scale, Setting, TrackNodes, Written
 pub use odd::{Odd, What};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
-pub use records::{Fact, Record, Records, Step};
+pub use records::{Fact, Record, Records, Step, numbered};
 pub use refusal::{Cause, Refusal, Why};
 pub use sentence::{
     FromTo, Words, from_to_lines, name_of_setting, what_an_undo_changed_but_cables, what_changed,
