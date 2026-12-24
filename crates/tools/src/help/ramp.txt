@@ -5,6 +5,10 @@ A ramp moves a setting from where it is now to another value, and arrives right 
 
 cue {"me": "your name", "do": [{"ramp": "bass/filter.cutoff", "to": "2 kHz", "over": "16 bars"}]}
 
+To go on when it arrives, use `look` with `wait`, which ends when your ramp does. If the ramp is longer than 50 seconds, ask again:
+
+look {"me": "your name", "wait": 50}
+
 After that the setting stays there. A ramp is for playing live, and nothing of it is saved in the song. To have the change in the song, at bars of its own, draw it with a `curve` in `edit` instead.
 
 While some bars of the song go round, it counts bars as they're heard: 16 bars over a loop of four is four times round.

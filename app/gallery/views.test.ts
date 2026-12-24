@@ -1,15 +1,15 @@
-// The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts.
+// The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts, and Keep, ramps,
+// notices, menus and boxes are in doing.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Locator, Page } from "playwright";
+import type { Locator } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
 import { settled, theGallery } from "./open.ts";
+import { cut, focused, seen, shows } from "./seeing.ts";
 
 const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
-
-const shows = (page: Page) => page.getByRole("tab", { selected: true }).first().textContent();
 
 test("keys: 1, 2, 3 change the view, Space plays, M and S act on the selected track", async () => {
   const { page, faults } = await open("view=Clips");
@@ -46,8 +46,6 @@ test("only edits can be undone", async () => {
   await page.getByRole("button", { name: /^Undo: made the bass/ }).click();
   await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();
 });
-
-const focused = (page: Page) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return { id: e.id, name: e.getAttribute("aria-label") ?? e.textContent ?? "", ring: getComputedStyle(e).outlineStyle }; });
 
 test("a waiting change on the strip shows its own row, whichever panel is open", async () => {
   const { page } = await open("view=Song");
@@ -164,12 +162,11 @@ test("tempo, signature and key are one button, also when only the tempo shows", 
   assert.equal((await button.innerText()).trim(), "122 bpm");
   await button.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Tempo, signature and key" }).getByText("F minor").waitFor();
+  const panel = page.getByRole("dialog", { name: "Tempo, signature and key" });
+  await panel.getByRole("textbox", { name: "Tempo" }).waitFor();
+  assert.deepEqual([await panel.getByRole("combobox", { name: "Key" }).inputValue(), await panel.getByRole("combobox", { name: "Mode" }).inputValue()], ["F", "minor"]);
   assert.deepEqual(await problems(page), []);
 });
-
-/** Really on the screen. The browser can leave out a panel that it still calls visible. */
-const seen = (panel: Locator) => panel.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
 
 test("an open name panel stays open and in sight while people come, go and start working", async () => {
   const { page } = await open("view=Clips&state=full"), names = page.getByRole("group", { name: "Who’s here" });
@@ -239,10 +236,10 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   });
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "11.1");
   const box = (await ruler.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
+  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 34); // on the bar numbers: the sections' row above them doesn't jump
   await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("37.")); // of 72: the song's 64, and 8 empty ones
   assert.equal(await at.textContent(), "37.1");
-  await page.mouse.click(box.x + box.width - 5, box.y + 10);
+  await page.mouse.click(box.x + box.width - 5, box.y + 34);
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "72.1"); // an empty one. Then 8 more come
   await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuemax") === "80");
   await ruler.focus();
@@ -293,7 +290,7 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Whole song" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
   const ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!, name = page.getByRole("button", { name: "Bass", exact: true }), side = (await name.boundingBox())!;
   /** The bar that's drawn a good way along the ruler. */
-  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 10); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
+  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 34); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
   assert.equal(await whole.count(), 0);
   const was = await bar();
   await page.keyboard.down("Meta");
@@ -394,8 +391,6 @@ test("the editor: the Grid button's name stays still when another clip is shown"
   assert.deepEqual(faults, []);
 });
 
-const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);
-
 test("the sound is lost partway: launched clips go dark, a drag stops counting, and the keyboard's place comes back", async () => {
   const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing");
   assert.equal(await lit.count(), 5);
@@ -440,6 +435,21 @@ test("a launched clip that can't be heard isn't lit, and says why", async () => 
   await page.getByRole("button", { name: "Four chords, Chords, playing, not soloed" }).waitFor();
 });
 
+test("paused, nothing is lit, a launched clip says so, and Play lights it all again", async () => {
+  const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing, .source.playing");
+  const count = async (view: string) => { await page.keyboard.press(view); await settled(page); return lit.count(); };
+  const playing = [await count("1"), await count("3"), await count("2")];
+  assert.ok(playing.every((n) => n > 0), `playing: ${playing}`);
+  await page.keyboard.press("Space");
+  assert.deepEqual([await count("1"), await count("3"), await count("2")], [0, 0, 0]);
+  await page.getByRole("button", { name: /, playing, paused$/ }).first().waitFor();
+  await page.keyboard.press("1");
+  await page.getByRole("button", { name: /^Launch .*, playing, paused$/ }).first().waitFor();
+  await page.keyboard.press("Space");
+  assert.deepEqual([await count("1"), await count("3"), await count("2")], playing);
+  assert.deepEqual(faults, []);
+});
+
 test("when the sound stops: nothing looks like it plays, nothing changes, and it can be started again", async () => {
   const { page, faults } = await open("view=Clips&state=stopped");
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.2"); // where it was
@@ -456,412 +466,4 @@ test("when the sound stops: nothing looks like it plays, nothing changes, and it
   await page.keyboard.press("Enter");
   await page.getByText("Starting the sound again").waitFor();
   assert.deepEqual(faults, []);
-});
-
-const place = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
-type Agent = { agent: (f: (song: Song) => Partial<Song>) => void };
-
-test("Keep: one press, a notice that can change it, and the keyboard comes back", async () => {
-  const { page, faults } = await open("view=Clips&state=live");
-  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
-  assert.equal(await place(page), "Keep what I’m hearing", "a notice never takes the keyboard");
-  await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");
-  const box = page.getByRole("dialog", { name: "Change how much was kept" });
-  await box.waitFor();
-  assert.equal(await page.getByText(/^Put the last/).count(), 0, "the notice has gone");
-  assert.equal(await place(page), "4 bars");
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
-  assert.equal(await page.locator(":popover-open").count(), 0);
-  assert.deepEqual(faults, []);
-});
-
-test("a notice goes after ten seconds, but not while it has the keyboard, and never when something failed", async () => {
-  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
-  await page.clock.install();
-  await keep.press("Enter");
-  await notice.waitFor();
-  await page.clock.runFor(9000);
-  assert.equal(await notice.count(), 1);
-  await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
-  await page.clock.runFor(30000);
-  assert.equal(await notice.count(), 1, "while it has the keyboard");
-  await keep.focus();
-  await page.clock.runFor(11000);
-  assert.equal(await notice.count(), 0);
-
-  // Its clock has to be there before the page is, or a timer it starts at once isn't moved on.
-  const { page: failed } = await gallery.own("view=Clips&said=failed", (page) => page.clock.install());
-  const failure = failed.getByText("couldn’t be exported"), kept = failed.getByText(/^Put the last/);
-  await failure.waitFor();
-  await failed.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
-  await kept.waitFor();
-  assert.equal(await failure.count(), 1, "the next one doesn't take its place");
-  await failed.clock.runFor(60000);
-  assert.equal(await kept.count(), 0);
-  assert.equal(await failure.count(), 1);
-  await failed.getByRole("button", { name: "Close" }).press("Enter");
-  assert.equal(await failure.count(), 0);
-  type Says = { say: (m: object) => void; unsay: (id: string) => void };
-  const say = (m: object) => failed.evaluate((m) => (window as unknown as Says).say(m), m), busy = failed.getByText("The Mac is very busy");
-  await say({ id: "busy", stays: true, text: "The Mac is very busy: Pad takes the most" });
-  await busy.waitFor();
-  await say({ id: "other", text: "Something else" });
-  await say({ id: "busy", stays: true, text: "The Mac is very busy: Choir takes the most" });
-  await failed.getByText("Choir takes the most").waitFor(); // it says what's true now
-  await failed.evaluate(() => (window as unknown as Says).unsay("busy"));
-  await busy.waitFor({ state: "detached" }); // over, so it goes, also after another one came
-  assert.equal(await failed.getByText("Something else").count(), 1);
-});
-
-test("pressing a notice that goes by itself takes it away, so the knob under it can be turned. One that stays doesn't go", async () => {
-  for (const [said, left] of [["kept", 0], ["failed", 1]] as const) {
-    const { page } = await open(`view=Sound&said=${said}`), notice = page.locator(".notice"), knob = page.getByRole("slider", { name: "Energy" }), value = () => knob.getAttribute("aria-valuetext");
-    const b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2, was = await value();
-    // Its words right over the knob.
-    await page.evaluate(([x, y]) => {
-      const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-      Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
-    }, [x, y]);
-    const turn = async () => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 30, { steps: 5 }); await page.mouse.up(); await settled(page); };
-    await turn();
-    assert.deepEqual([await notice.count(), await value()], [left, was], "the notice had that press");
-    await turn();
-    assert.deepEqual([await notice.count(), (await value()) !== was], [left, !left]);
-    if (left) { await notice.getByRole("button", { name: "Close" }).click(); assert.equal(await notice.count(), 0); }
-  }
-});
-
-test("the press that takes a notice away does nothing else: not to a button under it, nor to the keyboard's place", async () => {
-  const { page } = await open("view=Sound&said=kept"), notice = page.locator(".notice"), under = page.locator(".source").nth(2), knob = page.getByRole("slider", { name: "Energy" });
-  const pressed = () => under.getAttribute("aria-pressed"), held = () => knob.evaluate((e) => e === document.activeElement), was = await pressed();
-  const b = (await under.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
-  await page.evaluate(([x, y]) => {
-    const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-    Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
-  }, [x, y]);
-  await knob.focus();
-  await page.mouse.click(x, y);
-  await settled(page);
-  assert.deepEqual([await notice.count(), await pressed(), await held()], [0, was, true]);
-  // The next press is the button's again.
-  await page.mouse.click(x, y);
-  await settled(page);
-  assert.notEqual(await pressed(), was);
-});
-
-test("Escape takes away a notice that goes by itself, but only when nothing else uses it", async () => {
-  const notice = (page: Page) => page.locator(".notice"), gone = async (page: Page, what: string) => {
-    await settled(page);
-    assert.equal(await notice(page).count(), 1, `${what} uses it first`);
-    await page.keyboard.press("Escape");
-    await settled(page);
-    assert.equal(await notice(page).count(), 0, `and then the notice goes, after ${what}`);
-  };
-  { const { page } = await open("view=Sound&said=kept"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ });
-    await box.press("ControlOrMeta+Enter");
-    await page.getByRole("menu").waitFor();
-    await page.keyboard.press("Escape");
-    assert.equal(await page.getByRole("menu").count(), 0);
-    await gone(page, "a menu"); }
-  { const { page } = await open("view=Sound&said=kept"), panel = page.locator(".box-panel");
-    await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).dblclick();
-    await panel.waitFor();
-    await page.keyboard.press("Escape");
-    assert.equal(await panel.count(), 0);
-    await gone(page, "a box's panel"); }
-  { const { page } = await open("view=Sound&said=kept"), knob = page.getByRole("slider", { name: "Energy" }), value = () => knob.getAttribute("aria-valuetext"), was = await value(), b = (await knob.boundingBox())!;
-    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(b.x + b.width / 2, b.y - 10, { steps: 3 });
-    assert.notEqual(await value(), was);
-    await page.keyboard.press("Escape");
-    assert.equal(await value(), was);
-    await page.mouse.up();
-    await gone(page, "a drag");
-    await page.evaluate(() => { const field = document.createElement("input"); document.body.append(field); field.focus(); (window as unknown as { say: (m: object) => void }).say({ id: "next", text: "Put the last word in" }); });
-    await notice(page).waitFor();
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
-    await gone(page, "a field"); }
-  const { page } = await open("view=Sound&said=failed");
-  await page.keyboard.press("Escape");
-  await settled(page);
-  assert.equal(await notice(page).count(), 1, "one that stays has its Close button");
-});
-
-test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
-  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
-  await page.clock.install();
-  await keep.press("Enter");
-  await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
-  await page.evaluate(() => (window as unknown as { say: (m: object) => void }).say({ id: "next", text: "Put the last word in", actions: [] }));
-  await page.getByText("Put the last word in").waitFor();
-  await page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
-  await page.clock.runFor(11000);
-  assert.equal(await notice.count(), 0);
-  await page.locator(".view").click({ position: { x: 3, y: 3 } }); // on nothing
-  await page.evaluate(() => (window as unknown as { say: (m: object) => void }).say({ id: "later", text: "Put the last word in", actions: [] }));
-  await notice.waitFor();
-  await page.clock.runFor(11000);
-  assert.equal(await page.evaluate(() => document.activeElement === document.body), true, "a later one doesn't bring it back there");
-});
-
-test("the sound stops while Change is open, and comes back: the window is still there", async () => {
-  const { page, faults } = await open("view=Clips"), cut = (to?: string) => page.evaluate((to) => (window as unknown as { cutSound: (to?: string) => void }).cutSound(to), to);
-  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
-  await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");
-  await page.getByRole("dialog", { name: "Change how much was kept" }).waitFor();
-  await cut("stopped");
-  await settled(page);
-  await cut();
-  await page.getByRole("button", { name: "Keep what I’m hearing" }).waitFor();
-  assert.equal(await page.getByRole("dialog", { name: "Change how much was kept" }).count(), 0);
-  assert.deepEqual(faults, []);
-});
-
-test("a ramp that's under way ends at its bar", async () => {
-  const { page } = await open("view=Clips&state=live");
-  const off = await page.locator(".landing.lasts").first().evaluate((e) => {
-    const road = e.closest(".road")!.getBoundingClientRect(), into = parseFloat(getComputedStyle(e).getPropertyValue("--into"));
-    return e.getBoundingClientRect().right - (road.left + ((6 - into) / 8) * road.width);
-  });
-  assert.ok(Math.abs(off) < 5, `${off} px off`);
-});
-
-test("a clip: Option Enter, Option-click and its menu open it without launching", async () => {
-  const { page } = await open("view=Clips"), clip = (name: string) => page.locator(".tile", { hasText: name }), waiting = page.locator(".tile", { hasText: "Next bar" }), shown = (name: string) => page.locator(".editor .bar", { hasText: name }).waitFor();
-  await clip("Toms").press("Alt+Enter");
-  await shown("Toms");
-  await clip("Whole phrase").click({ modifiers: ["Alt"] });
-  await shown("Whole phrase");
-  await clip("Stabs").press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Open without launching" }).press("Enter");
-  await shown("Stabs");
-  assert.equal(await waiting.count(), 0);
-  await clip("Stabs").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Launch", exact: true }).click();
-  await waiting.waitFor();
-});
-
-test("a macro: its menu starts filling in a ramp, and a held one can be given back", async () => {
-  const { page } = await open("view=Song&state=live"), dirt = page.getByRole("slider", { name: "Dirt" });
-  await dirt.press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Ramp…" }).press("Enter");
-  await page.waitForFunction(() => document.activeElement?.matches(".ramp-box input"));
-  assert.equal(await page.getByRole("combobox", { name: "What to ramp" }).inputValue(), "Dirt");
-  await page.getByRole("button", { name: "Back to 35 %" }).press("Enter");
-  assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
-});
-
-test("a macro can be renamed from its menu or by Cmd R, and keeps the keyboard", async () => {
-  const { page } = await gallery.open("view=Song");
-  const macro = (name: string) => page.getByRole("slider", { name, exact: true }).first();
-  await macro("Energy").focus();
-  await page.keyboard.press("Meta+r");
-  const field = page.getByRole("textbox", { name: /name/i });
-  await field.fill("Heat");
-  await page.keyboard.press("Enter");
-  await settled(page);
-  assert.equal(await macro("Heat").evaluate((e) => e === document.activeElement), true);
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
-  await field.fill("Cold");
-  await page.keyboard.press("Escape");
-  await settled(page);
-  assert.equal(await macro("Heat").evaluate((e) => e === document.activeElement), true, "Escape leaves the name, and the keyboard is back");
-  await page.close();
-});
-
-test("a list in use stays still while an agent changes it", async () => {
-  const { page } = await open("view=Song"), list = page.getByRole("list", { name: "About to land" }), rows = () => list.getByRole("listitem").allInnerTexts();
-  const change = () => page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new" + s.coming.length, text: "Kick: half time", bar: 1 }, ...s.coming.slice(1)] })));
-  await list.getByRole("button", { name: /^Cancel: Hats/ }).focus();
-  await change();
-  await page.getByRole("button", { name: "1 new in About to land. Show" }).waitFor();
-  assert.match((await rows())[0]!, /No longer waiting/);
-  assert.match(await place(page), /^Cancel: Hats/);
-  await page.keyboard.press("Enter"); // cancelled by the person: also stays, and keeps the keyboard's place
-  await page.waitForFunction(() => document.activeElement?.matches("li"));
-  assert.match((await rows())[1]!, /No longer waiting/);
-  await page.getByRole("button", { name: "Stop agents" }).focus();
-  await page.waitForFunction(() => !document.body.innerText.includes("No longer waiting"));
-  assert.match((await rows())[0]!, /half time/);
-});
-
-test("a list in use: what's gone keeps its words, and “new” hands the keyboard on", async () => {
-  const { page } = await open("view=Song"), happened = page.getByRole("list", { name: "What’s happened" }), part = page.getByRole("list", { name: "About to land" });
-  await happened.getByRole("listitem").first().focus();
-  await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ happened: s.happened.slice(1) })));
-  await page.waitForFunction(() => /No longer listed/.test(document.body.innerText));
-  assert.match(await happened.getByRole("listitem").first().innerText(), /launched row 1 at bar 18[^]*No longer listed/);
-
-  await part.getByRole("button", { name: /^Cancel: Hats/ }).focus();
-  await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new", text: "Kick: half time", bar: 1 }, ...s.coming] })));
-  await page.getByRole("button", { name: "1 new in About to land. Show" }).press("Enter");
-  await page.waitForFunction(() => document.activeElement?.matches("li") && document.activeElement.textContent!.includes("half time"));
-});
-
-test("stopping a track says when, and a stopped one can't be stopped again", async () => {
-  const { page } = await open("view=Clips&state=live");
-  await page.getByRole("button", { name: "Stop Kick" }).press("Enter");
-  assert.equal(await page.getByRole("button", { name: "Stops next bar: Kick, asked for by You" }).innerText(), "Stops next bar");
-  const done = page.getByRole("button", { name: "Stopped Voice" });
-  await done.press("Enter");
-  assert.equal(await done.getAttribute("aria-disabled"), "true");
-});
-
-test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
-  const { page } = await open("view=Sound&state=boxes");
-  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
-  assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, moved by a macro", "Shaker", "Room, moved by a macro"]);
-  await row.getByRole("button", { name: "Tom" }).click();
-  const patch = page.locator(".patch");
-  assert.equal(await patch.getByRole("button", { name: "Tom" }).getAttribute("aria-pressed"), "true");
-  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing", "Filter", "Envelope", "Tom", "Sampler", "Filter, Off", "Shaker", "Sampler", "Room", "Mixer"]);
-  await settled(page);
-  assert.equal(await patch.locator(".cable").count(), 7 + 1, "none from one Notes box into the next, and one from the envelope");
-  await patch.getByRole("slider", { name: "Mix" }).press("ArrowUp");
-  assert.equal(await patch.getByRole("slider", { name: "Mix" }).getAttribute("aria-valuetext") === "25 %", false);
-});
-
-test("a box chosen in Sound is in sight in the tab, and one chosen in the tab stays where it is", async () => {
-  const { page } = await open("view=Sound&state=boxes"), row = page.getByRole("group", { name: "Perc: sound" }), patch = page.locator(".patch"), scrolled = () => patch.evaluate((e) => e.scrollLeft);
-  const inSight = (name: string) => patch.getByRole("button", { name, exact: true }).evaluate((e) => { const box = e.closest("[data-part]")!.getBoundingClientRect(), lane = e.closest(".patch")!.getBoundingClientRect(); return box.left >= lane.left && box.right <= lane.right; });
-  await page.setViewportSize({ width: 1200, height: 900 });
-  await row.getByRole("button", { name: "Clap" }).click();
-  assert.deepEqual([await scrolled(), await inSight("Clap"), await inSight("Room")], [0, true, false]);
-  await row.getByRole("button", { name: "Room" }).click();
-  assert.equal(await inSight("Room"), true);
-  // Half out of sight, a click on it in the tab leaves it there. Choosing it in Sound again brings it back.
-  await patch.evaluate((e) => { e.scrollLeft -= 60; });
-  const at = await scrolled(), edge = await patch.getByRole("button", { name: "Room", exact: true }).boundingBox();
-  await page.mouse.click(edge!.x + 8, edge!.y + 8);
-  assert.deepEqual([await patch.getByRole("button", { name: "Room", exact: true }).getAttribute("aria-pressed"), await scrolled(), await inSight("Room")], ["true", at, false]);
-  await row.getByRole("button", { name: "Room" }).click();
-  assert.equal(await inSight("Room"), true);
-  await row.getByRole("button", { name: "Clap" }).click();
-  assert.equal(await inSight("Clap"), true);
-});
-
-test("a Notes box chosen in Sound brings what's inside it into sight too, or starts at the left when it doesn't fit", async () => {
-  const { page } = await open("view=Sound&pretend=boxes"), row = page.getByRole("group", { name: "Drums: sound" }), patch = page.locator(".patch");
-  /** Where a box and the last one inside it are, from the tab's left edge, and how wide the tab is. */
-  const places = (name: string, inside: number) => patch.evaluate((e, [name, inside]) => {
-    const all = [...e.querySelectorAll('[data-part="chain"]')], at = all.findIndex((x) => x.querySelector("button")!.getAttribute("aria-label") === name), from = e.getBoundingClientRect().left;
-    return { left: Math.round(all[at]!.getBoundingClientRect().left - from), right: Math.round(all[at + inside]!.getBoundingClientRect().right - from), wide: e.clientWidth };
-  }, [name, inside] as const);
-  await page.setViewportSize({ width: 1080, height: 900 });
-  await row.getByRole("button", { name: /^Kick/ }).click();
-  assert.ok((await places("Clap", 2)).right > (await places("Clap", 2)).wide, "what's in Clap starts out of sight");
-  await row.getByRole("button", { name: /^Clap/ }).click();
-  const clap = await places("Clap", 2);
-  assert.ok(clap.left >= 20 && clap.right <= clap.wide, JSON.stringify(clap));
-  await row.getByRole("button", { name: /^Kick/ }).click();
-  await patch.evaluate((e) => { e.style.width = "300px"; });
-  await row.getByRole("button", { name: /^Hats/ }).click();
-  const hats = await places("Hats", 2);
-  assert.ok(hats.right > hats.wide, "too wide to fit");
-  assert.equal(hats.left, 20);
-});
-
-test("in a narrow window, cables to boxes out of sight are cut off with their row", async () => {
-  const { page } = await open("view=Sound&pretend=unjoined");
-  await page.setViewportSize({ width: 1080, height: 900 });
-  await settled(page);
-  const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Chord: sound" }).getByRole("button", { name: /^Duck/ });
-  const edge = await sound.evaluate((e) => e.getBoundingClientRect().right), ends = () => page.locator(".sound .cable").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
-  assert.ok((await box.boundingBox())!.x > edge && (await ends()) > edge, "one goes on past the edge");
-  // A long row's thick cable goes from its name on to its level, which is as wide as the others.
-  const joined = () => page.locator(".sound-row").evaluateAll((all) => all.map((e) => { const at = (what: string) => e.querySelector(what)!.getBoundingClientRect(); return { long: e.scrollWidth > e.closest(".sound")!.clientWidth, name: at(".wire").left < at(".source").right, level: at(".wire").right > at(".out").left && at(".wire").right < at(".out").right, after: at(".row-nodes").right <= at(".out").left, wide: at(".out").width }; }));
-  const rows = await joined();
-  assert.ok(rows.some((r) => r.long) && rows.some((r) => !r.long) && rows.every((r) => r.name && r.level && r.after && r.wide === 128), JSON.stringify(rows));
-  // Scrolled halfway and all the way, with the tracks' names out of sight, they're as high as before. One to a box past the left edge isn't there.
-  const heights = () => page.locator(".sound .cable.control").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement; return Math.round(p.getPointAtLength(p.getTotalLength() - 25).y); })), high = await heights(), left = await sound.evaluate((e) => e.getBoundingClientRect().left);
-  for (const part of [0.5, 1]) {
-    await sound.evaluate((e, part) => { e.scrollLeft = (e.scrollWidth - e.clientWidth) * part; }, part);
-    await settled(page);
-    const seen = await page.locator(".sound [data-node]:has(.moved)").evaluateAll((all, left) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2 > left; }).length, left);
-    assert.equal(await page.locator(".sound .cable.control").count(), seen);
-    assert.ok(high.length > seen - 1 && (await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
-  }
-  const listens = page.locator(".sound .cable.trigger"), longer = await page.addStyleTag({ content: '[aria-label="Bass: sound"] { padding-right: 1500px; }' });
-  // With a quarter of a box still in sight, its middle is past the edge: no cable comes down there, over the macros.
-  const ways = () => page.locator(".sound .cable").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement, end = p.getPointAtLength(p.getTotalLength()); return [e.classList.contains("trigger"), end.x] as const; }));
-  const bass = page.getByRole("group", { name: "Bass: sound" }), chord = page.getByRole("group", { name: "Chord: sound" });
-  for (const [box, trigger] of [[bass.locator("[data-node]:has(.moved)").first(), false], [chord.locator("[data-node]").last(), true]] as const) {
-    await sound.evaluate((e) => { e.scrollLeft = 0; });
-    await settled(page);
-    const b = (await box.boundingBox())!, before = (await ways()).filter(([t]) => t === trigger).length;
-    const over = trigger ? b.width - 6 : b.width * 0.75; // the last ends 12 px from the box's right
-    await sound.evaluate((e, by) => { e.scrollLeft += by; }, b.x + over - left);
-    await settled(page);
-    const now = (await box.boundingBox())!;
-    assert.ok(Math.abs(now.x + over - left) < 2, "it went that far");
-    const after = await ways();
-    assert.ok(after.every(([, x]) => x >= left), `${JSON.stringify(after)}, and the edge is at ${left}`);
-    assert.ok(after.filter(([t]) => t === trigger).length < before, "that one is gone");
-  }
-  // Kick's cable goes down beside its level and again at the box that listens. With either end past the edge it's gone, though the other is in sight.
-  const level = page.locator(".sound-row", { has: page.getByRole("group", { name: "Kick: sound" }) }).locator(".out"), duck = chord.locator("[data-node]").last();
-  const kicksEnds = async () => { const from = (await level.boundingBox())!, to = (await duck.boundingBox())!; return { from: from.x - 14 - left, to: to.x + to.width - 12 - left }; }; // how far each is inside the edge
-  for (const past of ["from", "to"] as const) {
-    const kicks = await page.addStyleTag({ content: past === "to" ? '[aria-label="Kick: sound"] { padding-right: 1200px; }' : "/* as it is */" });
-    await sound.evaluate((e) => { e.scrollLeft = 0; });
-    await settled(page);
-    assert.equal(await listens.count(), 1);
-    const by = (await kicksEnds())[past] + 10;
-    await sound.evaluate((e, by) => { e.scrollLeft += by; }, by);
-    await settled(page);
-    const { from, to } = await kicksEnds();
-    assert.ok(past === "from" ? from < 0 && to > 0 : to < 0 && from > 0, `only one end is past the edge: ${from}, ${to}`);
-    assert.equal(await listens.count(), 0, `none when the end it goes ${past} is past the edge`);
-    await kicks.evaluate((e) => (e as Element).remove());
-  }
-  // Further on, Kick's level goes out of sight on the left, and so does the cable that goes down beside it.
-  await sound.evaluate((e) => { e.scrollLeft = 0; });
-  await settled(page);
-  assert.equal(await listens.count(), 1);
-  await sound.evaluate((e) => { e.scrollLeft = e.scrollWidth; });
-  await settled(page);
-  assert.equal(await listens.count(), 0);
-  await longer.evaluate((e) => (e as Element).remove());
-  await sound.evaluate((e) => { e.scrollLeft = 0; });
-  await settled(page);
-  const looks = async () => (await side.screenshot()).toString("base64"), now = await looks();
-  await page.addStyleTag({ content: ".sound .cables { visibility: hidden; }" });
-  assert.ok(now === (await looks()), "none of it shows over the panel beside it");
-});
-
-test("a box in a track's sound: its menu, its keys, and its panel", async () => {
-  const { page } = await open("view=Sound");
-  const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();
-  const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
-  await box("Filter").click();
-  assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");
-  assert.equal(await page.locator(".patch").getByRole("button", { name: "Filter" }).getAttribute("aria-pressed"), "true", "the patch shows which one");
-
-  await box("Filter").press("Enter");
-  const panel = page.getByRole("group", { name: "Filter", exact: true });
-  await panel.getByRole("slider", { name: "Cutoff" }).press("ArrowUp");
-  await page.keyboard.press("Escape");
-  assert.equal(await panel.count(), 0);
-  await settled(page);
-  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter" })), "the keyboard is on the box it was opened from");
-
-  await box("Filter").press("0");
-  assert.match((await box("Filter").getAttribute("aria-label"))!, /Off/);
-  await box("Filter").press("ControlOrMeta+Enter");
-  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
-  await page.getByRole("textbox", { name: "Name of Filter" }).fill("Wah");
-  await page.keyboard.press("Enter");
-  await settled(page);
-  assert.ok(await held(box("Wah")), "and stays after renaming");
-  const before = await names();
-  await box("Wah").press("Delete");
-  assert.deepEqual(await names(), before.filter((n) => n !== "Wah"));
-  await settled(page);
-  assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
-  await page.getByRole("button", { name: "Undo", exact: true }).last().click();
-  assert.deepEqual(await names(), before);
 });

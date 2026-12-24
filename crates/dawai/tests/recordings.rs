@@ -79,7 +79,7 @@ const LOTS: u64 = 1 << 30;
 fn open(song: Song, limit: u64, find: Find) -> Owner {
     let reader = Reader::start(Memory::new(limit), find).unwrap();
     let make = move || OpenSong::new(song, Moves::Steps).read_by(reader);
-    Owner::start(dawai::windows("run".into()), make).unwrap()
+    Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap()
 }
 
 /// A track that plays this recording for a beat, from this beat on.
@@ -280,8 +280,8 @@ fn open_again(folder: &Path) -> (Json, Vec<[f32; 2]>) {
     let opened: Opened = saving::open(folder, translator::nodes()).unwrap();
     let find = find_in(opened.samples.clone());
     let reader = Reader::start(Memory::new(LOTS), find).unwrap();
-    let make = move || OpenSong::opened(opened, Moves::Steps).read_by(reader);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let make = move || OpenSong::opened(opened, Moves::Steps, dawai::You::nobody()).read_by(reader);
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     all_read(&owner);
     let (said, sound) = (how(&owner)["recordings"].clone(), render(&owner));
     owner.ask(|song| song.close()).unwrap().unwrap();

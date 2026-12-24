@@ -5,7 +5,7 @@ use crate::test_song::{Small, by, from_outside, small, who};
 use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
 use serde_json::{Map, Value, json};
 use song::random::Dice;
-use song::{Id, Kind, Records, Song, Step, Who};
+use song::{Hold, Id, Kind, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -379,9 +379,34 @@ fn in_the_grid(hand: &mut Hand, records: &Records, step: &mut Value) {
     }
 }
 
+/// A clip, some bars or a track again, or bars cleared. Now and then with a field that it has no use for.
+fn copying(hand: &mut Hand, records: &Records) -> Value {
+    let bars = text(hand, &["1", "1-2", "3-8"], &["0", "2-1", "x", ""]);
+    let tracks = match hand.dice.one_in(3) {
+        true => json!(true),
+        false => json!([thing(hand, records, &[Kind::Track])]),
+    };
+    let mut step = match hand.dice.whole(1, 4) {
+        1 => json!({"copy": thing(hand, records, &[Kind::Clip]), "at": place(hand)}),
+        2 => json!({"copy": tracks, "bars": bars, "at": place(hand)}),
+        3 => json!({"copy": thing(hand, records, &[Kind::Track])}),
+        _ => return json!({"clear": tracks, "bars": bars}),
+    };
+    if step.get("at").is_some() && hand.dice.one_in(2) {
+        step["over"] = json!(true);
+    }
+    if step.get("bars").is_none() && hand.dice.one_in(8) {
+        step["row"] = json!(true);
+    }
+    step
+}
+
 fn step(hand: &mut Hand, records: &Records) -> Value {
     if hand.dice.one_in(20) {
         return json!({"add": "row"});
+    }
+    if hand.dice.one_in(10) {
+        return copying(hand, records);
     }
     if hand.dice.one_in(10) {
         return slicing(hand, records);
@@ -435,6 +460,67 @@ fn step(hand: &mut Hand, records: &Records) -> Value {
     }
 }
 
+/// A note tool on a clip, sometimes one that's made just before it.
+fn shaping(hand: &mut Hand, records: &Records) -> Vec<Value> {
+    let mut steps = vec![];
+    let clip = if hand.dice.one_in(4) {
+        let tracks = records.of(Kind::Track).map(|(id, _)| id);
+        let track = hand.dice.pick(tracks.filter(|id| *id != Id::MAIN));
+        let track = Names::new(records).name(track.unwrap_or(Id::MAIN));
+        let name = format!("Shaped {}", hand.dice.whole(1, 400));
+        steps.push(
+            json!({"add": "clip", "to": track, "name": name, "at": place(hand),
+            "for": length(hand), "notes": notes(hand), "over": true}),
+        );
+        format!("{track}/{name}")
+    } else {
+        thing(hand, records, &[Kind::Clip])
+    };
+    let tool = hand.dice.pick(stage::note_tools()).unwrap();
+    let called = text(hand, &[&tool.called()], &["", "strum"]);
+    let mut step = json!({"shape": clip, "with": called});
+    if hand.dice.one_in(3) {
+        let wrong = ["0", "3-1", "", "x", "99999999999"];
+        step["bars"] = text(hand, &["1", "2-3", "1-8"], &wrong).into();
+    }
+    for setting in &tool.settings {
+        if hand.dice.one_in(2) {
+            continue;
+        }
+        let value = set_to(hand, setting.holds);
+        if tool.amount == Some(setting.id) && hand.dice.one_in(2) {
+            step["amount"] = value;
+        } else {
+            step["set"][setting.id] = value;
+        }
+    }
+    steps.push(step);
+    steps
+}
+
+/// What a setting of a note tool can hold, or now and then what none should be sent.
+fn set_to(hand: &mut Hand, holds: Hold) -> Value {
+    if !hand.is_careful && hand.dice.one_in(3) {
+        let wrong = [
+            json!(null),
+            json!(""),
+            json!("loud"),
+            json!("1/12"),
+            json!(-1),
+            json!(9_999_999_999_i64),
+            json!(1e300),
+            json!([1]),
+        ];
+        return hand.dice.pick(wrong).unwrap();
+    }
+    match holds {
+        Hold::Whole { low, high } => hand.dice.whole(low, high).into(),
+        Hold::Number { low, high } => hand.dice.pick([low, high]).unwrap().into(),
+        Hold::Choice(all) => (*hand.dice.pick(all).unwrap()).into(),
+        _ => hand.dice.one_in(2).into(),
+    }
+}
+
 /// New tracks and nodes, how they're connected, and taking them away. A new track and what sounds on it are one edit.
 fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
     use Kind::{Node, Track};
@@ -444,6 +530,9 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
         all.map(|(id, _)| id).collect()
     };
     let number = hand.dice.whole(1, 400);
+    if hand.dice.one_in(8) {
+        return shaping(hand, records);
+    }
     if hand.dice.one_in(8) {
         let clip = records.of(Kind::Clip).map(|(id, _)| id);
         let clip = hand.dice.pick(clip);

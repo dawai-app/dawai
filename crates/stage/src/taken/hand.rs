@@ -16,8 +16,14 @@ pub(crate) fn set_by(steps: &[Step]) -> Vec<(Id, String)> {
 impl Stage {
     /// A hand is on this setting, and it's here now. It's no edit yet. It takes the setting from whatever had it, also from
     /// another hand. Says whether there is such a setting in what sounds.
+    ///
+    /// The number is for the node that's in the song, which is the one that windows show. While a swap waits, another one sounds.
+    /// If that has the setting in another unit, nothing is heard of it yet.
     pub fn turns(&mut self, node: Id, id: &str, to: Value, who: &Who) -> bool {
         let key = (node, id.to_string());
+        if !self.is_in_the_songs_unit(node, id) {
+            return false;
+        }
         let unit = setting(self.sound(), node, id).map(|setting| setting.unit);
         let over = self.is_over(&key);
         let line = self.taken.0.get(&key);
@@ -49,6 +55,10 @@ impl Stage {
     /// something else would move it. If not, what's stored is what's heard, once that has landed.
     pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
         let key = (node, id.to_string());
+        if !self.is_in_the_songs_unit(node, id) {
+            // The edit is for a node that isn't heard yet. What this hand did to the one before it was no edit.
+            return self.gives_up(node, id);
+        }
         let stored = self.song.records().value(node, &format!("set.{id}"));
         let holds = [self.sound(), self.song.records()].map(|song| has_curve(song, node, id));
         let Some(mut line) = self.taken.0.remove(&key) else {
@@ -112,7 +122,8 @@ impl Stage {
             let Some(now) = self.song.records().value(*node, &format!("set.{id}")) else {
                 continue;
             };
-            if self.turns(*node, id, now, who) {
+            // One that isn't heard, because a swap waits, still ends what a hand did to the node before it.
+            if self.turns(*node, id, now, who) || !self.is_in_the_songs_unit(*node, id) {
                 self.lets_go(*node, id, edit);
             }
         }

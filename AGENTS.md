@@ -9,18 +9,20 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Docker's disk is small.** Never set `CARGO_INCREMENTAL`: it builds everything a second time. Run `cargo clean` when your branch is pushed and only waits for others.
 
-**Enough is enough.** dawai is half built, so most faults can be mended after a merge.
-- **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those on main when there's room at night, and what they find becomes a ticket.
-- **Planted faults:** five at most, and only where a fault would go unnoticed or be hard to undo. None for screens, words or simple modules.
-- **A review** is one round, for what's really broken. The rest becomes a ticket, or the reviewer mends it. They build no model or trial of their own unless reading leaves a real doubt.
-- **Small finished changes go in together,** on one branch with one full check. If it fails, the one that broke it comes out.
+**Enough is enough.** dawai is half built, so most faults can be mended later.
+- **A change waits for one review, its yes and one full check.** No long runs.
+- **Read nothing twice.** After a fix, read what's different; after a join, the clashes; in a group, nothing reviewed before.
+- **A review** is one round, for what's really broken: the rest is a ticket or mended. Try things only in real doubt.
 - **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.
+- **Reviewers start on sonnet.** Opus only for those three, or a large core change.
+- **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
+- **Small finished changes share** a branch and check. One that breaks it comes out.
 
-**Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
+**Getting in.** Every change goes through a pull request. A reviewer merges it, never its builder, and nobody pushes to main.
 
-**Before merging,** ask for the merging turn (epic-lead-1 gives it for the current goal's work, the coordinator for the rest) once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
+**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, for the next hourly group, with its number and commit. epic-lead-1 says who that is. Nobody asks for a turn. Only something urgent gets a turn of its own, which epic-lead-1 gives. The changelog worker needs neither. That reviewer merges one group or turn at a time, like this:
 1. Bring the branch up to date with main.
-2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
+2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, take out what broke it, for its builder to fix for a later group, and start again from 1. If it only took too long, with every step passing, run it once more alone, and write both runs on the pull request.
 3. Check it has the yes it needs.
 4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
@@ -36,11 +38,11 @@ It's for when the Mac is busy: when it's free, run the check there, which takes 
 - **A first build, when there's no room on the Mac:** a builder starts it on their own pushed branch, with `first-build` for `full`. It compiles everything, goes on past a crate that fails, and shows all errors at once. If it all compiles, it runs the quick checks, without time limits. It's never enough to merge: only `check full` is.
 - **When GitHub is down, or the month's free minutes (about 2,000) are used up,** run `./check full` on the Mac. Nobody switches on paying for more.
 
-**A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It lasts until the files it was for change again.
-- **The owner:** plan/product.md, plan/architecture.md, plan/agents.md and plan/design/.
-- **The chief architect:** the core, plan/core.md, plan/song-format.md, plan/tools.md, plan/node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/` and every AGENTS.md, except those about the app's look.
-- **A designer:** the app's screens. The chief designer for anything shared, and any AGENTS.md about the app's look.
-- **The Tester:** Mac sound and the window.
+**A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It looks only at the few places the pull request names for it under "For the yes": an interface, a rule, a page of the plan. Only the reviewer reads the whole change. It lasts until those places change again. Whoever would need nearly all of it for their yes is the reviewer.
+- **Owner:** plan/product.md, architecture.md, agents.md and design/.
+- **Chief architect:** the core, plan/core.md, song-format.md, tools.md and node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/`, and every AGENTS.md but those on the app's look. A change to tests alone needs it only if a test goes, checks less, or a limit changes.
+- **Designer:** the app's screens. The chief designer: what's shared, and any AGENTS.md on the look.
+- **Tester:** Mac sound and the window.
 
 **CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no tests, review or yes.
 

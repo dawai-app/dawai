@@ -1,8 +1,9 @@
 // Clips and Sound: two more ways to draw the song. None of them keeps anything about it. Song is in song.tsx.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, ClipTile, Drawing, Level, Mute, Solo, Stop, colours, drawNotes, failed, trackPaint, trackVars, useArrows, type MenuItem, type Point,
+  Amount, Blank, Box, Button, Cable, ClipTile, Drawing, Level, Mute, Solo, Stop, colours, drawNotes, failed, trackPaint, trackVars, useArrows, type MenuItem, type Point,
 } from "../look/index.ts";
+import { clipMenu } from "./clipmenu.ts";
 import { Editor } from "./editor.tsx";
 import type { Keeping, Kept } from "./kept.ts";
 import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
@@ -14,7 +15,7 @@ export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keepin
 export interface WithEditor { tabs: Slots["tabs"]; tab: string; onTab: (tab: string) => void; tall: Tall }
 
 export const NoTracks = ({ act }: { act: Act }) => (
-  <Blank title="No tracks yet" action={[{ name: "Add a track", cannot: notYet(act, "addTrack"), onPress: act.addTrack }, { name: "Find a sound", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
+  <Blank title="No tracks yet" action={[{ name: "Add a track", cannot: notYet(act, "addTrack"), onPress: () => void act.addTrack() }, { name: "Find a sound", cannot: notYet(act, "findSound"), onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
 );
 
 /* ---- Clips ---- */
@@ -24,6 +25,12 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
   const rows = Math.max(1, ...song.tracks.map((t) => t.clips.length)), arrows = useArrows<HTMLDivElement>({ columns: song.tracks.length });
   if (!song.tracks.length) return <NoTracks act={act} />;
   const track = song.tracks.find((t) => t.id === selected);
+  /** Its sound, with the keyboard on what it listens to. That's there a frame or two later. */
+  const showTrigger = (t: Track) => {
+    onSelect(t.id);
+    openSound(p.part.open, t.id, { box: t.nodes[t.listens ?? t.nodes.length - 1]?.id });
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>('.editor [data-part="trigger"] button')?.focus()));
+  };
   return (
     <>
       <div className="clips scrolls" style={{ "--rows": rows, "--tracks": song.tracks.length } as Record<string, number>}>
@@ -38,14 +45,14 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
             return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
               waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show}
-              menu={c && [{ name: "Launch", keys: "↩", cannot: notYet(act, "launch"), onPress: () => { show(); act.launch(t.id, r); } }, { name: "Open without launching", keys: "⌥↩", onPress: show }]} />;
+              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show} onAdd={() => void act.addClip(t.id, r)}
+              menu={c && clipMenu({ view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); } })} />;
           }))}
         </div>
         <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
         <div className="stops">{song.tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
-        <div className="corner foot" />
-        <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} />)}</div>
+        <div className="corner foot">{song.master && <><span>Master</span><Level name="Master level" value={song.master.level} at={song.master.levelAt} text={song.master.levelText} movedBy={song.master.levelBy} meter={now.meter?.("main")} onTurn={(v) => act.level("main", v)} /></>}</div>
+        <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} onListens={() => showTrigger(t)} />)}</div>
       </div>
       <Editor {...p} track={track} clip={track?.clips[openSlot]} />
     </>
@@ -58,15 +65,16 @@ const NamesRow = ({ song, selected, onSelect }: Pick<ViewProps, "selected" | "on
   </div>
 );
 
-function Strip({ song, now, act, track: t }: { song: Song; now: Now; act: Act; track: Track }) {
+function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; act: Act; track: Track; onListens: () => void }) {
   const trigger = song.tracks.find((o) => o.id === t.trigger);
   return (
     <div className="strip" style={trackVars(t.colour)}>
-      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       <div>
-        <Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} />
-        <Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} />
-        {trigger && <span className="dim">Listens to {trigger.name}</span>}
+        <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
+        <Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} text={t.panText ?? "Centre"} movedBy={t.panBy} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} />
+        {trigger && <Button small kind="quiet" label={`${t.name}: Listens to ${trigger.name}. Show where`} onPress={onListens}>Listens to {trigger.name}</Button>}
+        {t.levelBy && !trigger && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `Moved: ${t.levelBy}`}</span>}
       </div>
     </div>
   );

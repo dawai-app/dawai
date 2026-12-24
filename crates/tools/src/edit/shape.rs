@@ -3,7 +3,7 @@
 use super::act::Act;
 use super::step::{Fields, clip_called, maybe, needed, only};
 use super::values::{one_value, text_of};
-use super::{Making, from_draft};
+use super::{MOST_SHAPED, Making, from_draft};
 use crate::Refusal;
 use crate::about::{counted, few};
 use crate::places::{Bars, plain};
@@ -72,7 +72,18 @@ pub fn shape(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
             Err(NotShaped::Song(no)) => Err(no),
         }
     })?;
-    let Shaped { changed, went, .. } = done.map_err(|no| refused(tool, &name, bars, no))?;
+    let Shaped {
+        given,
+        changed,
+        went,
+    } = done.map_err(|no| refused(tool, &name, bars, no))?;
+    // Counted as the steps are done, so that the one that goes over is the last.
+    draft.shaped += given;
+    if draft.shaped > MOST_SHAPED {
+        let wrong = format!("That's {} notes for note tools in one edit", draft.shaped);
+        let fix = format!("Shape {MOST_SHAPED} at most: fewer bars, or the rest in another edit");
+        return Err(Refusal::new(wrong, fix));
+    }
     // Its main setting is always said, also when it was left where it starts.
     let amount = tool.amount.and_then(|id| tool.setting(id)).map(|main| {
         let given = settings.iter().find(|(id, _)| *id == main.id);

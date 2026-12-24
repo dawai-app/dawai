@@ -1,6 +1,6 @@
 // Where a song's bars and beats are, in quarter notes: what the views draw in. app/time works it out, in ticks.
 import type { BarStart } from "../look/index.ts";
-import { TICKS_PER_QUARTER as TICKS } from "../time/map.ts";
+import { TICKS_PER_QUARTER as TICKS, TimeMap } from "../time/map.ts";
 import type { Song } from "./model.ts";
 
 type Timed = Pick<Song, "time">;
@@ -40,3 +40,25 @@ export const beatFrom = (song: Timed, beat: number, way: 1 | -1) => {
 
 /** Every bar in a stretch. It makes a new list each time: while drawing, ask a `Stretch` in timeline.ts, which keeps it. */
 export const barsIn = (song: Timed, [from, to]: readonly [number, number]): readonly BarStart[] => song.time.bars(ticks(from), Math.ceil(to * TICKS));
+
+/** The change that holds at a beat: the last one that starts there or before, or else the first. */
+export const holds = <T extends { at: number }>(changes: readonly T[], beat: number) => changes.findLast((c) => c.at <= beat + 0.0001) ?? changes[0]!;
+
+/** The tempo at a beat. One that glides goes in a straight line, by beats, to the next. */
+export function tempoAt(tempos: Song["tempos"], beat: number) {
+  const a = holds(tempos, beat), b = tempos[tempos.indexOf(a) + 1];
+  return a.glides && b && beat > a.at ? a.bpm + ((b.bpm - a.bpm) * (beat - a.at)) / (b.at - a.at) : a.bpm;
+}
+
+/** Where a change made from here on goes: this bar if it's paused exactly on its line, otherwise the next one. */
+export function changeBar(song: Timed, beat: number, paused: boolean) {
+  const here = barAt(song, beat), bar = paused && Math.abs(startOf(song, here) - beat) < 0.001 ? here : here + 1;
+  return { bar, at: startOf(song, bar) };
+}
+
+/** The bars that a moved signature can land on: as they'd be without it, since it moves the lines after it. */
+export function landsWithout(song: Pick<Song, "time" | "tempos" | "signatures">, signature?: string): Timed {
+  if (signature === undefined) return song;
+  const inTicks = <T extends { at: number }>(all: readonly T[]) => all.map((x) => ({ ...x, at: ticks(x.at) }));
+  return { time: new TimeMap(inTicks(song.signatures.filter((s) => s.id !== signature)), inTicks(song.tempos)) };
+}

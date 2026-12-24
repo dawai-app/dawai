@@ -349,7 +349,7 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
     let waits = asked.unwrap().unwrap().number;
     let theirs = open.cue("loop", bars(5, 6), ask("a1").at(When::AtBar(1)));
     let theirs = theirs.unwrap().number;
-    let person = Ask::person(By::new(&Who::new(YOU), 0, 1));
+    let person = Ask::person(By::new(&Who::new(Who::ANY_PERSON), 0, 1));
     open.cue("loop", bars(7, 8), person.at(When::Now)).unwrap();
     let mut told = |who: &str| open.told(&Who::new(who));
     let first = told("a1");
@@ -363,7 +363,7 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
         "{second:?}"
     );
     assert_eq!(
-        (told("a1"), told("a2"), told(YOU)),
+        (told("a1"), told("a2"), told(Who::ANY_PERSON)),
         (vec![], vec![], vec![])
     );
 }
@@ -521,4 +521,53 @@ fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
     open.hand_turns(to(600.0), drag("three")).unwrap();
     open.all_let_go();
     assert_eq!(stored(&open), Some(600.0.into()));
+}
+
+/// A multiply's amount is in percent, and a drive's in decibels: far louder at the same number.
+#[test]
+fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() {
+    let (mut open, node) = with_a_filter(1_000.0, false);
+    let swap = |open: &mut OpenSong, is: &str| {
+        let ask = Ask::agent(by()).at(When::Now);
+        // What the one before had stays behind, as with an agent's swap.
+        let was = open.stage.song().records().get(node).unwrap();
+        let stored = was.fields().map(|(field, _)| field.to_string());
+        let stored = stored.filter(|field| field.starts_with("set."));
+        let mut steps: Vec<Step> = stored.map(|field| Step::clear(node, field)).collect();
+        steps.push(Step::set(node, "is", is));
+        open.edit(steps, ask).unwrap().unwrap().number
+    };
+    let amount = |open: &OpenSong| {
+        let amount = open.stage.song().records().value(node, "set.amount");
+        amount.unwrap().number().unwrap()
+    };
+    let to = |x: f64| Step::set(node, "set.amount", x);
+    let drag = |name| Ask::person(by()).in_group(name);
+    swap(&mut open, "drive");
+    let own = amount(&open);
+    swap(&mut open, "multiply");
+
+    open.hand_turns(to(30.0), drag("one")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    assert_eq!(open.hand_lets_go(to(30.0), drag("one")).unwrap(), None);
+    assert_eq!(amount(&open), own);
+    assert_eq!(open.stage.settings(), []);
+    // The same when the window goes away, and when the song closes.
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_turns(to(30.0), drag("two")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    open.all_let_go();
+    assert_eq!(amount(&open), own);
+    // Once the swap is undone the number fits again, and so does one from after it.
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_turns(to(30.0), drag("three")).unwrap();
+    let to_drive = swap(&mut open, "drive");
+    open.undo(to_drive, Ask::person(by())).unwrap();
+    open.hand_lets_go(to(30.0), drag("three")).unwrap();
+    assert_eq!(amount(&open), 30.0);
+    open.hand_turns(to(40.0), drag("four")).unwrap();
+    swap(&mut open, "drive");
+    open.hand_turns(to(6.0), drag("four")).unwrap();
+    open.hand_lets_go(to(6.0), drag("four")).unwrap();
+    assert_eq!(amount(&open), 6.0);
 }

@@ -52,6 +52,25 @@ pub enum Heard {
     },
 }
 
+impl Heard {
+    /// Whether it's a person who wants the music to stop.
+    pub fn wants_quiet(&self) -> bool {
+        matches!(self, Heard::Asked { ask, .. } if wants_quiet(ask))
+    }
+
+    /// The emergency stop, which can't wait for anything. A Pause isn't: it never cuts what rings.
+    pub fn is_emergency(&self) -> bool {
+        matches!(self, Heard::Asked { ask, .. } if ask.get("is").is_some_and(|is| is == "silence"))
+    }
+}
+
+pub(crate) fn wants_quiet(ask: &Map<String, Value>) -> bool {
+    matches!(
+        ask.get("is").and_then(Value::as_str),
+        Some("silence" | "pause")
+    )
+}
+
 impl Door {
     /// Whether an address can be one of `pages`. Any page can come as `null`, and any file as `file://`, so those can
     /// never be told apart from somebody else's.

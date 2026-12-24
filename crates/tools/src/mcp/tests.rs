@@ -1,7 +1,8 @@
 use super::*;
+use crate::test_song::small;
 use crate::{Dawai, Job, Playback, Seen, Someone};
-use song::{Id, Nodes, Song, Step, Who};
-use stage::{Ask, Asked, Refused, Stage};
+use song::{By, Id, Nodes, Song, Step, Who};
+use stage::{Act, Ask, Asked, Long, Refused, Stage, When};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Sender;
@@ -9,6 +10,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 mod copies;
+mod saving;
+mod slices;
 mod slow;
 
 /// A program with an empty song.
@@ -27,6 +30,8 @@ struct Stand {
     songs: Option<Box<dyn Fn() -> Box<dyn crate::Songs> + Send>>,
     /// What it says each time it's asked whether everything is saved. After the last of these, everything is.
     saves: VecDeque<crate::Saved>,
+    /// Why the song can't be saved, while it can't.
+    unsaved: Option<String>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -70,6 +75,12 @@ impl Dawai for Stand {
 
     fn is_loaded(&self, _: song::Id) -> bool {
         true
+    }
+
+    fn told(&mut self, who: &Who) -> Vec<(u64, stage::Told)> {
+        let news = self.stage.take_news().into_iter();
+        let mine = news.filter(|news| news.to == *who);
+        mine.map(|news| (news.number, news.what)).collect()
     }
 
     fn recording(&self, file: &str) -> Result<crate::Recording, crate::NotHere> {
@@ -122,6 +133,10 @@ impl Dawai for Stand {
         Ok(songs())
     }
 
+    fn cant_save(&self) -> Option<String> {
+        self.unsaved.clone()
+    }
+
     fn saved(&mut self) -> crate::Saved {
         self.saves.pop_front().unwrap_or(crate::Saved::All)
     }
@@ -144,6 +159,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         other: None,
         songs: None,
         saves: VecDeque::new(),
+        unsaved: None,
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -445,7 +461,10 @@ fn it_only_says_when_a_name_was_used_after_a_minute() {
     };
     let begins = |seconds| begins(&asker, &Came::Back(Some(Duration::from_secs(seconds))));
     assert_eq!(begins(59), "You are Moss, as before.\n\n");
-    assert!(begins(60).starts_with("You are Moss. That name was last used 1 minute ago. If you"));
+    assert!(
+        begins(60)
+            .starts_with("You are Moss, as before. That name was last used 1 minute ago. If this")
+    );
     assert!(begins(599).contains("last used 9 minutes ago"));
 }
 
@@ -578,7 +597,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     let steps = json!([{"add": "section", "name": "Drop"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
     let says = "dawai can't add a section yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
-                a track, a node, a macro, a clip or a row, and add a sample. Nothing was changed.";
+                a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, and clear bars. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
@@ -715,6 +734,112 @@ fn a_wait_ends_with_what_someone_else_does() {
     assert!(text.ends_with("The song has no samples."), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(!text.contains(NEWS), "it was told twice: {text}");
+}
+
+/// Bars are two seconds here. Every ramp begins at bar 2, and what's done to them comes while Juniper waits.
+#[test]
+fn a_wait_ends_when_a_ramp_of_its_own_does() {
+    const SECOND: i64 = 48_000;
+    let waits = |ramps: &[(&str, &str, u32)], seconds: f64, does: fn(&mut Stage, [Id; 2])| {
+        let (desk, stand) = desk();
+        let song = small();
+        let [filter, energy] = [song.filter, song.energy];
+        stand.lock().unwrap().stage = song.made.stage;
+        look(&desk, json!({}));
+        {
+            let mut stand = stand.lock().unwrap();
+            let juniper = stand.people[0].who.clone();
+            stand.stage.play();
+            stand.stage.play_to(SECOND / 2);
+            for (whose, what, bars) in ramps {
+                let (node, setting, to) = match *what {
+                    "cutoff" => (filter, "cutoff", 2_000.0),
+                    _ => (energy, "value", 90.0),
+                };
+                let (who, when) = match *whose {
+                    "Juniper" => (juniper.clone(), When::Bar),
+                    "Juniper at bar 33" => (juniper.clone(), When::AtBar(33)),
+                    other => (crate::test_song::who(other), When::Bar),
+                };
+                let ramp = Act::Ramp {
+                    node,
+                    setting: setting.into(),
+                    to,
+                    over: Long::Bars(*bars),
+                };
+                let ask = Ask::agent(By::new(&who, 0, 1)).at(when);
+                stand.stage.cue("ramp", vec![ramp], ask).unwrap();
+            }
+        }
+        let began = Instant::now();
+        let (text, is_error) = thread::scope(|scope| {
+            let waits = scope.spawn(|| look(&desk, json!({"me": "Juniper", "wait": seconds})));
+            a_moment();
+            does(&mut stand.lock().unwrap().stage, [filter, energy]);
+            waits.join().unwrap()
+        });
+        assert!(
+            !is_error && began.elapsed() < Duration::from_secs(25),
+            "{text}"
+        );
+        text
+    };
+
+    // It's still waiting to begin when the look comes.
+    let one = [("Juniper", "cutoff", 4)];
+    let text = waits(&one, 50.0, |stage, _| drop(stage.play_to(11 * SECOND)));
+    assert!(
+        text.contains(" s, until your ramp on Bass/Filter.cutoff arrived.\n\n"),
+        "{text}"
+    );
+    let two = [("Juniper", "cutoff", 4), ("Juniper", "value", 4)];
+    let text = waits(&two, 50.0, |stage, _| drop(stage.play_to(11 * SECOND)));
+    assert!(
+        text.contains("until your ramps on Bass/Filter.cutoff and Energy arrived."),
+        "{text}"
+    );
+    // The next one on the same setting is still waiting when the first arrives.
+    let next = [("Juniper", "cutoff", 4), ("Juniper at bar 33", "cutoff", 4)];
+    let text = waits(&next, 50.0, |stage, _| drop(stage.play_to(11 * SECOND)));
+    assert!(
+        text.contains("your ramp on Bass/Filter.cutoff arrived."),
+        "{text}"
+    );
+    // A person takes the setting from both, and it's named once.
+    let text = waits(&next, 50.0, |stage, [filter, _]| {
+        stage.play_to(6 * SECOND);
+        let robin = crate::test_song::who("Robin");
+        stage.turns(filter, "cutoff", 700.0.into(), &robin);
+    });
+    assert!(
+        text.contains("your ramp on Bass/Filter.cutoff ended on the way."),
+        "{text}"
+    );
+    // A person takes one of them, and only that one is over.
+    let text = waits(&two, 50.0, |stage, [filter, _]| {
+        stage.play_to(6 * SECOND);
+        stage.turns(
+            filter,
+            "cutoff",
+            700.0.into(),
+            &crate::test_song::who("Robin"),
+        );
+    });
+    assert!(
+        text.contains("until your ramp on Bass/Filter.cutoff ended on the way.")
+            && text.contains("Your ramp on Bass/Filter.cutoff (#"),
+        "{text}"
+    );
+    // One that never began.
+    let text = waits(&one, 50.0, |stage, _| {
+        let (number, who) = (stage.waiting()[0].number, crate::test_song::who("Robin"));
+        stage.cancel(number, By::new(&who, 0, 1)).unwrap();
+    });
+    assert!(text.contains("cutoff ended on the way."), "{text}");
+    // Someone else's is none of its business, and a longer one goes on.
+    let others = [("Fern", "cutoff", 1), ("Juniper", "value", 16)];
+    let text = waits(&others, 1.2, |stage, _| drop(stage.play_to(11 * SECOND)));
+    assert!(text.contains(" s. Nobody else changed anything."), "{text}");
 }
 
 #[test]

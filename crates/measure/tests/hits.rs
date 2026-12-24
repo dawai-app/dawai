@@ -8,6 +8,8 @@ use std::{
 
 #[path = "hits/low.rs"]
 mod low;
+#[path = "hits/touch.rs"]
+mod touch;
 
 /// Random enough, and the same every time.
 struct Dice(u32);
@@ -298,12 +300,17 @@ fn drums_are_found_under_a_bass_and_a_chord_in_full() {
     drums_are_found_in(&[(100.0, 2), (122.0, 1), (140.0, 3)]);
 }
 
+/// Side by side: each takes some seconds, and nothing else in the full check would take as long.
 fn drums_are_found_in(mixes: &[(f64, u32)]) {
-    for &(bpm, seed) in mixes {
-        let found = mix(48_000, bpm, seed).found();
-        assert!(found.missed.is_empty(), "{bpm} bpm: {found:?}");
-        found.is_good(&format!("{bpm} bpm"));
-    }
+    std::thread::scope(|all| {
+        for &(bpm, seed) in mixes {
+            all.spawn(move || {
+                let found = mix(48_000, bpm, seed).found();
+                assert!(found.missed.is_empty(), "{bpm} bpm: {found:?}");
+                found.is_good(&format!("{bpm} bpm"));
+            });
+        }
+    });
 }
 
 /// So quick that the claps still ring over the hats after them.

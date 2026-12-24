@@ -33,6 +33,8 @@ export interface Tab extends Listed {
   /** It's about the clip, so the editor says which one. */
   ofClip?: boolean;
   Show: (p: TabPart) => ReactNode;
+  /** In an open track, in place of `Show`: any number of `LaneRow`s, from row.tsx, each with what's beside it. */
+  Rows?: (p: TabPart) => ReactNode;
   /** Its tools: under its name in an open track, and above it below Clips and Sound. */
   Tools?: (p: TabPart) => ReactNode;
 }
@@ -99,7 +101,7 @@ export interface ToolButton {
 export interface ToolPart extends Part {
   clip?: Clip; // the one being looked at
   stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins. None until #161
-  bars?: readonly [from: number, to: number]; // what's selected on the timeline, in the song's beats. None until #153
+  bars?: readonly [from: number, to: number]; // what's selected on the timeline, in the song's beats, if this track is among them
 }
 export const tools = (tools: Tools) => tools;
 

@@ -3,11 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
-import { Tools } from "./buttons.tsx";
+import { Selected, Tools } from "./buttons.tsx";
+import type { KeepAsked } from "./keep.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { Picked } from "./picked.ts";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
@@ -39,8 +41,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
   const [selected, select] = useState(first.selected), [open, setOpen] = useState<OpenTrack | undefined>(first.open === undefined ? undefined : { track: first.open }), [slot, setSlot] = useState(0);
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
+  const [naming, setNaming] = useState<{ id: string; group?: string }>(); // the track whose name is being typed, in Song
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
   const [keeping] = useState(() => new Keeping());
+  const [picked] = useState(() => new Picked());
   const [line] = useState(() => {
     const made = first.line ?? new Timeline(live.song, live.now.beat());
     if (first.open && !first.line) made.open();
@@ -64,24 +68,69 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [wanted]);
   const [connecting, connect] = useState(false); // the steps for an agent are open
   const agents = live.song.people.some((p) => p.shape !== 0);
-  const [changing, change] = useState(false); // how much was kept
+  // The box under "Keep what I'm hearing". The keyboard goes to that button first, so it's there once the box is closed.
+  const [keepBox, setKeepBox] = useState<KeepAsked>(), keepAt = useRef<HTMLSpanElement>(null), boxes = useRef(0);
+  const openKeep = (asked?: Omit<KeepAsked, "n">) => {
+    if (asked) keepAt.current?.querySelector("button")!.focus();
+    setKeepBox(asked && { ...asked, n: ++boxes.current });
+  };
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
-  useEffect(() => { if (trouble) change(false); }, [trouble]); // its button is gone
+  useEffect(() => { if (trouble) setKeepBox(undefined); }, [trouble]); // its button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
   const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
-  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent })) } : live.song), [live.song, trouble, silent]);
+  const paused = !live.now.playing; // nor then, though the playhead stays bright
+  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent || paused ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent, paused })) } : live.song), [live.song, trouble, silent, paused]);
   const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
 
+  // A new track is selected, and in Song its name is ready to type.
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const addTrack = useCallback(async (after?: string) => {
+    const made = await live.act.addTrack(after);
+    if (!made) return;
+    select(made.id);
+    if (viewNow.current !== "Song") return;
+    (document.activeElement as HTMLElement | null)?.blur?.(); // so the field gives the keyboard to the new name, not back to what added it
+    setNaming(made);
+  }, [live.act]);
+
+  // To the tile that's open in Clips, which is there a frame or two later. That also scrolls it into view.
+  const toTile = () => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(".clips .tile.open")?.focus()));
+  // A new clip is selected and open. Enter that's held down asks for one, not one after another.
+  const adding = useRef(false);
+  const addClip = useCallback(async (track: string, at?: number) => {
+    if (adding.current) return;
+    adding.current = true;
+    const made = await live.act.addClip(track, at);
+    adding.current = false;
+    if (!made) return;
+    select(track);
+    setSlot(made.slot);
+    toTile();
+    return made;
+  }, [live.act]);
+
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, cannot: live.act.cannot } : live.act), [live.act, trouble]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip }), [live.act, trouble, addTrack, addClip]);
+
+  // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
+  const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
+  useEffect(() => {
+    if (there) return void (had.current = { id: there.id, name: there.name });
+    const was = had.current;
+    had.current = undefined;
+    if (!was || was.id !== watched) return;
+    if (open?.track === watched) setOpen(undefined);
+    act.lostTrack(was.id, was.name);
+  }, [there, watched]);
 
   // Switching a part off takes the keyboard out of it, and so does a button of the top bar going away. It goes back when the
   // part or the button does, unless it's been used elsewhere. A button comes back as a new one, so it's found by its words.
@@ -136,22 +185,40 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       e.preventDefault();
       if (!e.repeat) act.stopAgents();
     };
+    const add = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || trouble || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "t" || act.cannot?.has("addTrack")) return;
+      e.preventDefault();
+      if (!e.repeat) void act.addTrack();
+    };
     const back = (e: KeyboardEvent) => {
       if (e.defaultPrevented || trouble || !act.back || e.altKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).matches("input, textarea")) return; // a field has its own
       e.preventDefault();
       act.back(e.shiftKey ? "redo" : "undo");
     };
+    // Shift Space silences what rings, whatever has the keyboard, except where a space is being typed. So it too comes before
+    // what has the keyboard, and it's asked whatever trouble there is. In a fault Space alone does it too, while music may go on.
+    const stops = canSilence(act, trouble, fault);
+    const silence = (e: KeyboardEvent) => {
+      if (e.key !== " " || !(e.shiftKey || stops) || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
+      e.preventDefault();
+      e.stopPropagation(); // or what has the keyboard would take it for a Space
+      if (!e.repeat) act.silence();
+    };
     addEventListener("keydown", stop, true);
+    addEventListener("keydown", silence, true);
     addEventListener("keydown", press);
     addEventListener("keydown", back);
+    addEventListener("keydown", add);
     addEventListener("keyup", release);
     return () => {
       removeEventListener("keydown", stop, true);
+      removeEventListener("keydown", silence, true);
       removeEventListener("keydown", press);
       removeEventListener("keydown", back);
+      removeEventListener("keydown", add);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble, view, line, song, now]);
+  }, [act, selected, trouble, fault, view, line, song, now]);
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {
@@ -175,22 +242,33 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     };
   }, [onDrop, trouble]);
 
+  // A notice about a Keep has Change for as long as that Keep's line does. One about a clip that's in the grid has Show it for
+  // as long as that's there.
+  const shows = (m: Said) => {
+    const track = trouble || m.clip === undefined ? undefined : song.tracks.find((t) => t.clips.some((c) => c?.id === m.clip));
+    if (!track) return [];
+    return [{ name: "Show it", onPress: () => { onSaid(m.id); setView("Clips"); select(track.id); setSlot(track.clips.findIndex((c) => c?.id === m.clip)); toTile(); } }];
+  };
+  const changes = (m: Said) => {
+    const line = !trouble && song.happened.find((e) => e.id === m.kept);
+    return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep! }); } }] : [];
+  };
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
-    <Tools value={slots.tools}><Frame
-      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} changing={changing} onChanging={change} agents={agents} connecting={connecting} onConnecting={connect} />}
+    <Selected value={picked}><Tools value={slots.tools}><Frame
+      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
-      side={!none && <AgentsPanel song={song} act={act} agents={agents} onConnect={() => connect(true)} />}
-      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
+      side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
+      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m)] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}
     >
-      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
+      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
-    </Frame></Tools>
+    </Frame></Tools></Selected>
   );
 }

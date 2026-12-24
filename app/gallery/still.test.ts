@@ -80,7 +80,7 @@ test("no picture is out of date after a change, whatever changed", { concurrency
       "paused": () => page.keyboard.press("Space"),
       "a jump within one beat": () => seek(40.7),
       ...(song && {
-        "a click on the ruler": () => ruler.click({ position: { x: 200, y: 10 } }),
+        "a click on the ruler": () => ruler.click({ position: { x: 200, y: 34 } }),
         "zoomed": () => wheel(0, -100, true),
         "scrolled": () => wheel(150, 0),
         "Follow": () => page.keyboard.press("f"),
@@ -117,7 +117,8 @@ test("no picture is out of date after a change, whatever changed", { concurrency
 });
 
 test("while paused, a jump within one beat shows the clip that's there, and a meter goes on being read", async () => {
-  const { page } = await gallery.open("view=Sound"), says = () => page.locator(".source").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")).join()), bars = () => page.locator(".sound .level .slot").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.getPropertyValue("--now")).join());
+  // Paused, no track is lit, and the editor below is what shows the clip that's at the playhead.
+  const { page } = await gallery.open("view=Sound&selected=kick&tab=notes"), says = () => page.locator(".editor").getByRole("group", { name: /, (notes|steps)$/ }).getAttribute("aria-label"), bars = () => page.locator(".sound .level .slot").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.getPropertyValue("--now")).join());
   await page.keyboard.press("Space");
   const seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
   await page.evaluate(() => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: [{ clip: t.clips[0]!, from: 0, beats: 40.5 }, { clip: t.clips[1]!, from: 40.5, beats: 16 }] })) })));

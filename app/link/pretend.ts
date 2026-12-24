@@ -1,11 +1,11 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
+import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "jump", "save", "address"];
-const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back"];
+const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
@@ -37,11 +37,14 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "why"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "why" | "causes" | "causes_in_all"> | undefined;
+  /** After a fault: what it says once it's silenced. */
+  quiet: Fault | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
   waiting: Whole["waiting"] = [];
+  plays: Whole["plays"] = [];
   loop: Looping = {};
   bars: NextBar[] = [];
   saving: Whole["saving"] = { saving: "never" };
@@ -113,8 +116,8 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, loop, bars, saving, next, moved } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, loop, bars, playback, saving, next, moved, answers });
+    const { number, playback, people, waiting, plays, loop, bars, saving, next, moved } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, bars, playback, saving, next, moved, answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -136,6 +139,7 @@ export class Pretend {
     }
     if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
@@ -148,11 +152,13 @@ export class Pretend {
       if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: `Change ${m.number} is already undone`, why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
-    if (m.is === "play" || m.is === "pause" || m.is === "jump") {
+    if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
+    if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
       const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
     }
+    if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
     if (m.is === "loop") { // at once, wherever the song is
       const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
       this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });
@@ -160,6 +166,37 @@ export class Pretend {
     if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
     this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
+  }
+
+  /** Launch, stop and "Back to the song": at once while nothing plays, where a launch starts the music. Otherwise it waits
+   *  until the test says `land`. */
+  #cue(m: Extract<Ask, { is: "launch" | "stop" | "back" }>) {
+    const all = [...this.song.values()], number = ++this.number;
+    const does: Does[] = m.is === "launch" ? ("clip" in m ? [{ launch: m.clip }] : all.flatMap((x) => (x.kind === "clip" && x.row === m.row ? [{ launch: x.id as Id }] : [])))
+      : m.is === "stop" ? ("all" in m ? all.flatMap((x) => (x.kind === "track" && x.id !== "main" ? [{ stop: x.id as Id }] : [])) : [{ stop: m.track }]) : [{ back: "all" in m ? "all" : m.track }];
+    if (this.playback.playing) {
+      const { at, running } = this.playback.place, tracks = does.flatMap((d) => ("launch" in d ? this.#trackOf(d.launch) : "stop" in d ? d.stop : d.back === "all" ? [] : d.back));
+      this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: m.is, tracks, cue: true, asked: m.when ?? "bar", lands: { at: at + 4, running: running + 4 }, held: false, needs: [], loading: [], does }]) });
+    } else {
+      if (m.is === "launch") this.say({ is: "playback", playback: (this.playback = { playing: true, turn: this.playback.turn + 1, place: this.playback.place, unheard: false }) });
+      this.#land(does, "p1", this.playback.place);
+    }
+    return number;
+  }
+  /** All that's waiting for what tracks play happens now. */
+  land() {
+    const due = this.waiting.filter((w) => w.does);
+    this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => !w.does)) });
+    for (const w of due) this.#land(w.does!, w.who, w.lands!);
+  }
+  #trackOf(clip: Id) { const c = this.song.get(clip); return c?.kind === "clip" ? [c.in as Id] : []; }
+  #land(does: readonly Does[], by: string, { at, running: since }: { at: number; running: number }) {
+    for (const d of does) {
+      if ("launch" in d) for (const track of this.#trackOf(d.launch)) this.plays = [...this.plays.filter((p) => p.track !== track), { track, by, at, clip: d.launch, since }];
+      else if ("stop" in d) this.plays = [...this.plays.filter((p) => p.track !== d.stop), { track: d.stop, by, at, nothing: true }];
+      else this.plays = d.back === "all" ? [] : this.plays.filter((p) => p.track !== d.back);
+    }
+    this.say({ is: "plays", plays: this.plays });
   }
 
   looping(loop: Looping) { this.say({ is: "loop", loop: (this.loop = loop) }); }
@@ -172,9 +209,22 @@ export class Pretend {
   /** Someone else does something. */
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}) }); }
 
+  /** What a request with an action in it comes to, which the test says: nothing here works that out. */
+  acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
+  #act(ask: number, group?: string) {
+    if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
+    const { did, ids, outcome } = this.acts;
+    this.acts = undefined;
+    for (const fact of did) this.#apply(fact);
+    const change = this.#log("p1", did, `changed ${did.length} things`, [], group ? { first: this.number + 1, name: group, place: 1 } : undefined), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    this.#sent.push({ is: "answer", number: change.edit, ...answer });
+    this.say({ is: "change", change, answer });
+  }
+
   #edit(who: string, steps: readonly Step[], ids: Record<MadeUp, Id>, group?: string): Edit {
     const real = <T>(x: T): T => (typeof x === "string" && x in ids ? (ids[x as unknown as MadeUp] as T) : x), did: Fact[] = [];
     for (const s of steps) {
+      if ("do" in s) throw new Error("only the person's window asks for actions");
       if ("make" in s) {
         const id = `${LETTERS[s.make.kind] ?? "n"}${this.#ids++}` as Id;
         ids[s.make.id as MadeUp] = id;

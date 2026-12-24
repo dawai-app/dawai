@@ -21,12 +21,12 @@ pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
 use serde_json::json;
-pub(crate) use silence::{Why, held_up};
+pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
@@ -36,6 +36,7 @@ mod in_time;
 mod kick;
 mod push;
 mod recordings;
+mod sample;
 mod say;
 mod silence;
 
@@ -113,6 +114,8 @@ struct Track {
     /// Why it's silent, if it is.
     why: Why,
     goes_nowhere: bool,
+    /// Other tracks go into it.
+    is_fed: bool,
     /// How the song's key spells its notes.
     spelled: NoteNames,
 }
@@ -131,6 +134,7 @@ pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
+        Asked::Sample(asked) => sample::hear(call.dawai, song, asked, called),
     }
 }
 
@@ -229,6 +233,7 @@ fn some_bars(
     };
     let (from, to, bars) = (asked.from, asked.to, asked.bars);
     let aimed = asked.aim.map(|aim| push::aimed(&names, aim)).transpose()?;
+    let reading = Reading::of(records);
     let known: Vec<Track> = tracks
         .iter()
         .map(|&track| Track {
@@ -236,6 +241,7 @@ fn some_bars(
             name: song.name(&names, stage, track),
             why: Why::new(&names, track, grid.is_none().then_some((from, to))),
             goes_nowhere: records.goes_nowhere(track),
+            is_fed: reading.arrives(track),
             spelled: names.notes,
         })
         .collect();
@@ -283,10 +289,15 @@ fn some_bars(
         only_two: only_these && tracks.len() == 2,
     };
     let among = Among {
+        all: tracks.clone(),
         tracks: clashing.tracks.clone(),
         map,
         from,
         to,
+        only: match known[..] {
+            [Track { id, is_fed, .. }] if !is_fed => Some(id),
+            _ => None,
+        },
     };
     let cut = Cut {
         start: from != Ticks(0),
@@ -619,6 +630,9 @@ fn one_note(
             notes: None,
             on_kick: None,
             pieces: vec![],
+            swing: heard.swings.and_then(|swings| swings.moves),
+            brighter: None,
+            is_fed: false,
             spelled,
             goes_nowhere,
         };
@@ -675,23 +689,33 @@ fn measured(
     dawai.render(song, what, listens).map_err(cant_play)?;
     Ok(Box::new(move |goes_on, too_long| {
         let _wanted = wanted;
-        let measured = loop {
-            let left = GIVES_UP.saturating_sub(called.elapsed());
-            match told.recv_timeout(left.min(LOOKS)) {
-                Ok(measured) => break measured,
-                Err(RecvTimeoutError::Timeout) if left <= LOOKS => return Err(busy()),
-                Err(RecvTimeoutError::Timeout) => goes_on()?,
-                Err(RecvTimeoutError::Disconnected) => {
-                    return Err(cant_play("there was a fault in dawai".into()));
-                }
-            }
-        };
+        let measured = waits(&told, called, goes_on, busy)?;
         measured.map_err(|stopped| match stopped {
             Stopped::Busy => busy(),
             Stopped::CantPlay(why) => cant_play(why),
             Stopped::TooLong(fits) => too_long(fits),
         })
     }))
+}
+
+/// Waits for what's measured elsewhere, for as long as someone waits for it and there's time.
+fn waits<T>(
+    told: &Receiver<T>,
+    called: Instant,
+    goes_on: GoesOn,
+    late: impl FnOnce() -> Refusal,
+) -> Result<T, Refusal> {
+    loop {
+        let left = GIVES_UP.saturating_sub(called.elapsed());
+        match told.recv_timeout(left.min(LOOKS)) {
+            Ok(measured) => return Ok(measured),
+            Err(RecvTimeoutError::Timeout) if left <= LOOKS => return Err(late()),
+            Err(RecvTimeoutError::Timeout) => goes_on()?,
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(cant_play("there was a fault in dawai".into()));
+            }
+        }
+    }
 }
 
 /// With the push for an aim, once the rest is measured.
@@ -884,6 +908,7 @@ fn reply(
     let names: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
     let clashes = clashing.says(&names, heard);
     let on_kick = kick.counts(&heard.starts);
+    let off_time = off_time(&known, heard, &clashing.bars);
     let tracks = known.into_iter().zip(each).zip(&heard.pitches);
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
@@ -895,6 +920,9 @@ fn reply(
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 on_kick: on_kick.get(&track.id).copied(),
                 pieces: heard.pieces.clone().unwrap_or_default(),
+                swing: heard.swings.and_then(|swings| swings.moves),
+                brighter: heard.swings.and_then(|swings| swings.brighter),
+                is_fed: track.is_fed,
                 goes_nowhere: track.goes_nowhere,
                 spelled: track.spelled,
             }
@@ -907,7 +935,33 @@ fn reply(
         after = format!("\n\n{line}{after}");
     }
     after += automated;
+    let after = say::timing(&off_time) + &after;
     say::reply(first, master, together, &tracks, &clashes, &after)
+}
+
+/// The tracks that have notes that start late or make no sound, with the bars and beats of those. A track that's silent
+/// all through isn't one: its own line says why.
+fn off_time(known: &[Track], heard: &Heard, bars: &Bars) -> Vec<say::OffTime> {
+    let off = heard.timing.iter().filter_map(|(place, timing)| {
+        let is_heard = heard.numbers.get(place + 1).is_some_and(|it| !it.silent);
+        if !is_heard || timing.late.is_empty() && timing.silent.is_empty() {
+            return None;
+        }
+        let track = known.get(*place)?;
+        let begins = in_time::begins(&heard.starts, track.id);
+        let at = |note: usize| begins.get(note).map(|&at| bars.place(at));
+        let late = timing.late.iter();
+        Some(say::OffTime {
+            name: track.name.clone(),
+            notes: timing.notes,
+            late: late
+                .filter_map(|&(note, by)| Some((at(note)?, by)))
+                .collect(),
+            silent: timing.silent.iter().filter_map(|&note| at(note)).collect(),
+            unclear: timing.unclear,
+        })
+    });
+    off.collect()
 }
 
 /// A better reason for silence than any that's in the song.
