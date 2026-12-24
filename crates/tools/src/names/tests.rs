@@ -121,6 +121,109 @@ fn a_name_that_fits_two_things_lists_both() {
     );
 }
 
+/// A section of the small song with another name, and where it starts.
+fn section(made: &mut Made, name: &str, at: f64) -> Id {
+    made.make(Kind::Section, [("name", name.into()), ("at", quarters(at))])
+}
+
+#[test]
+fn a_section_goes_by_its_name_too() {
+    let mut song = small();
+    let made = &mut song.made;
+    let hook = section(made, "Hook", 32.0);
+    assert_eq!(found(made, "hook"), hook);
+    let names = Names::new(made.song().records());
+    let part = Some(Of::Field("at"));
+    assert_eq!(names.find("Hook.at"), Ok(Thing { id: hook, part }));
+    assert_eq!(names.name(hook), "section@9");
+
+    let row = made.make(Kind::Row, [("name", "Hook".into()), ("order", 2.0.into())]);
+    let says = format!(
+        "\"Hook\" could be two things. Use the id of one: the section Hook ({hook}) at 9|1, the row Hook ({row})."
+    );
+    assert_eq!(refused(made, "Hook"), says);
+    // Only a section has a place.
+    let names = Names::new(made.song().records());
+    assert_eq!(names.find("hook.at"), Ok(Thing { id: hook, part }));
+    assert!(refused(made, "hook.name").contains("could be two things"));
+
+    let first = section(made, "Verse", 64.0);
+    let second = section(made, "Verse", 96.0);
+    let says = format!(
+        "\"Verse\" could be two things. Use the id of one: the section Verse ({first}) at 17|1, \
+         the section Verse ({second}) at 25|1."
+    );
+    assert_eq!(refused(made, "Verse"), says);
+    assert_eq!(found(made, "section@17"), first);
+    assert_eq!(found(made, "section@25"), second);
+}
+
+#[test]
+fn only_what_can_stand_there_makes_a_name_unclear() {
+    let mut song = small();
+    let made = &mut song.made;
+    let drums = made.track("Drums", 4.0);
+    let kick = made.node(drums, "filter", "Kick");
+    let clip = made.clip(drums, "Fill", 0.0, 4.0, 4.0);
+    section(made, "Drums", 32.0);
+    made.make(Kind::Row, [("name", "Drums".into()), ("order", 2.0.into())]);
+    let names = Names::new(made.song().records());
+    let level = Thing {
+        id: made.own(drums, Part::Level),
+        part: Some(Of::Setting("level")),
+    };
+    assert_eq!(found(made, "drums/kick"), kick);
+    assert_eq!(found(made, "drums@1"), clip);
+    assert_eq!(names.find("drums.level"), Ok(level));
+    for name in ["drums", "drums.name"] {
+        assert!(refused(made, name).contains("could be 3 things"), "{name}");
+    }
+    // The track goes by its id, and what's on it still goes by the track's name.
+    assert_eq!(names.name(drums), drums.to_string());
+    assert_eq!(names.name(kick), "Drums/Kick");
+    assert_eq!(names.name(clip), "Drums/Fill");
+
+    // Another track with the name is what makes those unclear.
+    let other = made.track("Drums", 5.0);
+    let names = Names::new(made.song().records());
+    assert_eq!(names.name(kick), format!("{drums}/Kick"));
+    let no = refused(made, "drums/kick");
+    assert!(
+        no.contains("could be two things") && no.contains(&format!("({other})")),
+        "{no}"
+    );
+}
+
+#[test]
+fn a_section_can_share_a_name_with_a_row_or_a_section_only() {
+    let mut song = small();
+    let made = &mut song.made;
+    let hook = section(made, "Hook", 32.0);
+    let verse = section(made, "Verse", 64.0);
+    let names = Names::new(made.song().records());
+    let row = Some(song.row);
+    let can = |is, name: &str| names.can_call(is, None, name);
+    assert_eq!(names.can_call_a_row("Hook"), Ok(()));
+    assert_eq!(can(row, "Hook"), Ok(()));
+    assert_eq!(can(Some(verse), "Hook"), Ok(()));
+    assert_eq!(can(Some(verse), "Row 1"), Ok(()));
+    assert!(names.can_call_a_row("Row 1").is_err());
+    // A new track, macro, player or sample.
+    for is in [None, Some(song.bass), Some(song.energy)] {
+        let no = can(is, "hook").unwrap_err().to_string();
+        let says =
+            format!("There's already a section called Hook ({hook}) at 9|1. Use another name.");
+        assert_eq!(no, says);
+    }
+    let no = can(Some(verse), "Bass").unwrap_err().to_string();
+    let says = format!(
+        "There's already a track called Bass ({}). Use another name.",
+        song.bass
+    );
+    assert_eq!(no, says);
+    assert!(can(Some(verse), "Energy").is_err());
+}
+
 #[test]
 fn clips_with_one_name() {
     let mut song = small();
@@ -300,8 +403,10 @@ fn names_find_their_things(times: usize) {
             let macros = made.node(Id::SONG, "macro", name());
             assert_eq!(found(&made, &macros.to_string()), macros);
         }
-        for at in [0.0, 1.0, 16.0] {
-            made.make(Kind::Section, [("name", "a".into()), ("at", quarters(at))]);
+        // Sections that share names with the row, with tracks and with each other.
+        made.make(Kind::Row, [("name", "b".into()), ("order", 2.0.into())]);
+        for (name, at) in [("a", 0.0), ("a", 1.0), ("b", 16.0), ("Level", 24.0)] {
+            made.make(Kind::Section, [("name", name.into()), ("at", quarters(at))]);
         }
         let names = Names::new(made.song().records());
         for (id, _) in made.song().records().iter() {
@@ -325,7 +430,7 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
     for name in ["main", "Main", "main.name"] {
         let no = refused(made, name);
         let says = format!(
-            "could be 3 things. Use the id of one: the section Main ({section}), the row MAIN ({row}); for the final mix, write Master."
+            "could be 3 things. Use the id of one: the section Main ({section}) at 9|1, the row MAIN ({row}); for the final mix, write Master."
         );
         assert!(no.ends_with(&says), "{no}");
     }

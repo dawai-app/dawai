@@ -915,6 +915,22 @@ fn a_change_to_what_a_launched_clip_covers_says_that_nobody_hears_it() {
     }
 }
 
+/// A field that takes a row takes it also when a section has the name, and a row can be added with a section's name.
+#[test]
+fn a_section_leaves_its_name_free_for_a_row() {
+    let mut desk = desk();
+    desk.song.made.make(
+        Kind::Section,
+        [("name", "Hook".into()), ("at", quarters(32.0))],
+    );
+    let no = desk.refuses(json!([{"copy": "bass/answer", "row": "Hook"}]));
+    assert!(no.starts_with("There's no row \"Hook\""), "{no}");
+    desk.does(json!([{"add": "row", "name": "Hook"}]));
+    desk.does(json!([{"copy": "bass/answer", "row": "Hook"}]));
+    let no = desk.refuses(json!([{"set": {"section@9.name": "Bass"}}]));
+    assert!(no.contains("There's already a track called Bass"), "{no}");
+}
+
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.
 #[test]
 fn main_is_refused_while_something_else_is_called_that() {

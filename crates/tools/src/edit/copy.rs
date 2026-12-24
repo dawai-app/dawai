@@ -623,7 +623,7 @@ impl Done {
                 }
                 let track = track_of(song, *copy).unwrap_or(*copy);
                 let own = song.name(*copy).unwrap_or_default();
-                let said = format!("{}/{own}", names.name(track));
+                let said = names.on_track(track, own);
                 let tail = added_from(reading, *copy, *in_a_new_row);
                 let mut line = format!("Copied {from} as {said} ({copy}) {tail}{unheard}");
                 let is_twice = track_of(song, *source) == Some(track)
