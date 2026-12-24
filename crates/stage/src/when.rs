@@ -1,5 +1,5 @@
 //! When something was asked to land, and why it can't be.
-use song::Refusal;
+use song::{Refusal, Who};
 use std::fmt;
 use std::str::FromStr;
 
@@ -11,7 +11,8 @@ pub enum When {
     Bar,
     /// The next line of every four bars.
     FourBars,
-    /// The end of the loop of the clip it's about: the longest that's playing.
+    /// The next time the longest thing that's going round comes back to its start: the bars that loop, or a launched clip. It's
+    /// the same whatever is asked for. With nothing going round it's [`When::FourBars`].
     Loop,
     /// The first time the song is at or past this bar.
     AtBar(i64),
@@ -56,6 +57,8 @@ pub enum Refused {
     Song(Refusal),
     /// It can't be at that moment, or it isn't waiting.
     Stage { wrong: String, fix: String },
+    /// An agent's loop, for the same moment as this one that a person has asked for.
+    PersonsLoop { number: u64, by: Who },
 }
 
 impl Refused {
@@ -78,6 +81,9 @@ impl fmt::Display for Refused {
         match self {
             Refused::Song(refusal) => refusal.fmt(f),
             Refused::Stage { wrong, fix } => write!(f, "{wrong}. {fix}."),
+            Refused::PersonsLoop { number, .. } => {
+                write!(f, "A person's loop, #{number}, is for the same moment.")
+            }
         }
     }
 }

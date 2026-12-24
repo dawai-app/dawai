@@ -26,6 +26,7 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+        self.may_be_silent_again();
     }
 
     /// A file of this song goes into the songs folder, also if the song lies somewhere else.
@@ -42,6 +43,7 @@ impl OpenSong {
             to,
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         });
         Ok(Box::new(FromSong {
             render: self.to_hear(what),
@@ -71,6 +73,8 @@ impl OpenSong {
 
     /// Whether everything is on the disk. It doesn't wait.
     pub(crate) fn saved(&mut self) -> Saved {
+        // What a hand is doing just now is part of it too.
+        self.all_let_go();
         self.save_soon();
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
@@ -98,11 +102,13 @@ impl OpenSong {
         self.turn = old.turn + 1;
         self.renders = old.renders.take();
         self.works = old.works.take();
+        self.reads_files = old.reads_files.take();
         self.keeping = old.keeping.take();
         self.exports = old.exports.take();
         self.cant_play = old.cant_play;
         self.late = old.late;
         self.is_seen = old.is_seen;
+        self.called = std::mem::take(&mut old.called);
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         let mut shelf = old.shelf.take();

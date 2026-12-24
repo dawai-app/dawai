@@ -106,6 +106,17 @@ impl Held {
         (text.into(), result["isError"].as_bool().unwrap())
     }
 
+    /// A `hear` of this agent's, with something done before what it plays is there.
+    fn hears(&self, me: &str, do_this: impl FnOnce(&Held)) -> (String, bool) {
+        thread::scope(|scope| {
+            let call = scope.spawn(|| call(&self.desk, "hear", json!({"me": me, "bars": "1"})));
+            let job = self.job();
+            do_this(self);
+            job();
+            call.join().unwrap()
+        })
+    }
+
     fn records(&self) -> Records {
         let stand = self.stand.lock().unwrap();
         stand.stage.song().records().clone()
@@ -509,4 +520,34 @@ fn an_edit_that_was_slow_never_lands_in_another_song() {
     assert!(is_error && text.starts_with(OPENED), "{text}");
     let stand = held.stand.lock().unwrap();
     assert_eq!(stand.stage.song().since(0).count(), 0);
+}
+
+#[test]
+fn hear_says_that_a_refused_edit_isnt_in_it() {
+    let refused = "Your last edit was refused, so it isn't in this.\n\n";
+    let held = Held::new();
+    let me = held.me();
+    look(&held.desk, json!({"me": "Marlow"}));
+    let is_said = |who: &str, do_this: &dyn Fn(&Held)| {
+        let (says, is_error) = held.hears(who, do_this);
+        assert!(!is_error, "{says}");
+        says.starts_with(refused)
+    };
+    let refuses = |held: &Held| {
+        let (says, is_error) = held.edit(json!([{"set": {"song.tempo": "fast"}}]), &|| true);
+        assert!(is_error, "{says}");
+    };
+    let accepts = |held: &Held| {
+        let (says, is_error) = held.edit(json!([{"set": {"song.aim": "-12 LUFS"}}]), &|| true);
+        assert!(!is_error, "{says}");
+    };
+    // Refused while it was being played.
+    assert!(is_said(&me, &refuses));
+    assert!(is_said(&me, &|_| {}));
+    assert!(!is_said("Marlow", &|_| {}));
+    assert!(!is_said(&me, &accepts));
+    // Refused before anything looks at who's asking.
+    let (says, is_error) = call(&held.desk, "edit", json!({"me": me, "stepz": []}));
+    assert!(is_error, "{says}");
+    assert!(is_said(&me, &|_| {}));
 }

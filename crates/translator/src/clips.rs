@@ -2,7 +2,6 @@
 use crate::values::at;
 use engine::{Clock, Note, Pattern};
 use song::{Id, Kind, Records, Value};
-use std::collections::HashMap;
 use std::sync::Arc;
 use time::Ticks;
 
@@ -20,9 +19,6 @@ pub enum Plays {
     },
     Nothing,
 }
-
-/// What each track plays. One that isn't here plays the timeline.
-pub type Playing = HashMap<Id, Plays>;
 
 /// Where a clip plays, and how it goes round.
 #[derive(Clone, Copy, Debug)]

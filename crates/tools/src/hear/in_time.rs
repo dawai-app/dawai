@@ -3,7 +3,8 @@ use super::Sound;
 use super::push::Push;
 use crate::names::Names;
 use measure::{
-    ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, Timing, TimingMeter, UnusableRate,
+    ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, PieceMeter, Timing, TimingMeter,
+    UnusableRate,
 };
 use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
@@ -52,6 +53,8 @@ pub struct Heard {
     pub last: Shape,
     /// Its pitch, and how its brightness moves, if this was one whole note.
     pub note: Option<Note>,
+    /// Where each separate piece of a track begins and ends, in seconds. Only of some bars, if that's the only track.
+    pub pieces: Option<Vec<(f64, f64)>>,
     pub broken: Vec<Broken>,
     /// Where tracks clash. Nothing if it wasn't looked for.
     pub clashes: Option<Clashes>,
@@ -206,6 +209,9 @@ pub fn all(
     });
     let note: Result<Option<NoteMeter>, UnusableRate> = note.transpose();
     let mut note = note.map_err(|e| Stopped::CantPlay(e.to_string()))?;
+    // Only some bars are compared for clashes, and there it's worth knowing how a track falls into pieces.
+    let gaps = among.map(|_| PieceMeter::new(rate)).transpose();
+    let mut gaps = gaps.map_err(|e| Stopped::CantPlay(e.to_string()))?;
     let (mut done, mut faded) = (0, vec![]);
     while let Some(pieces) = sound.piece() {
         while meters.len() < pieces.len() {
@@ -236,6 +242,10 @@ pub fn all(
         }
         if let Some(last) = pieces.last() {
             comes_and_goes.add(done, last);
+            // The first is the final mix, so with two there's one track.
+            if let Some(gaps) = gaps.as_mut().filter(|_| pieces.len() == 2) {
+                gaps.add(last);
+            }
             if let Some(note) = &mut note {
                 note.add(last);
             }
@@ -254,6 +264,7 @@ pub fn all(
         let silence = vec![[0.0; 2]; short - done];
         meters.iter_mut().for_each(|meter| meter.add(&silence));
     }
+    let one_track = meters.len() == 2;
     let broken = sound.broken();
     let seconds = |at: usize| at as f64 / f64::from(rate);
     let over = comes_and_goes.over;
@@ -265,6 +276,7 @@ pub fn all(
         pitches,
         starts,
         note: note.map(NoteMeter::finish),
+        pieces: gaps.filter(|_| one_track).map(PieceMeter::finish),
         clashes: clashes.map(|(_, meter)| meter.finish()),
         timing: timing
             .into_iter()
@@ -463,6 +475,48 @@ mod tests {
         )
         .unwrap();
         (heard.last, heard.numbers[1].peak.unwrap_or(-1_000.0))
+    }
+
+    /// The render gives as many sounds as were asked for, and the final mix first.
+    #[test]
+    fn only_a_single_track_over_some_bars_falls_into_pieces() {
+        let mut sound = tone(48_000);
+        sound[20_000..30_000].fill([0.0; 2]);
+        let (at, bpm) = (Ticks(0), 120.0);
+        let (top, bottom, glides) = (4, 4, false);
+        let map = TimeMap::new(
+            &[time::SignatureChange { at, top, bottom }],
+            &[time::TempoChange { at, bpm, glides }],
+        )
+        .unwrap();
+        let heard = |sounds: usize, is_bars: bool| {
+            let mut sound = Pretend {
+                sound: sound.clone(),
+                size: 512,
+                done: 0,
+                pieces: vec![vec![]; sounds],
+            };
+            let among = is_bars.then(|| Among {
+                all: vec![],
+                tracks: vec![],
+                map: map.clone(),
+                from: Ticks(0),
+                to: Ticks(1),
+            });
+            let most = Duration::from_secs(45);
+            let went = all(
+                &mut sound,
+                WHOLE,
+                among.as_ref(),
+                None,
+                Instant::now(),
+                most,
+                1.0,
+            );
+            went.unwrap().pieces.map(|pieces| pieces.len())
+        };
+        assert_eq!(heard(2, true), Some(2));
+        assert_eq!([heard(3, true), heard(1, true), heard(2, false)], [None; 3]);
     }
 
     /// A tone an octave and more up joins in after 0.6 s: the filter opened slowly.

@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can bring any sound file on the Mac into the song. Once you've pressed Play, an agent can stop and start the music and you hear it, until you pause. A knob you take up starts where the sound is, not at the song's value. ([#742](https://github.com/dawai-app/dawai/pull/742))
+- `hear` counts how many separate pieces a track falls into and finds the pitch of a high tone with a light vibrato. `find` answers every word, and the instructions for agents are shorter. The plan now says agents may bring in any sound file on the Mac, but that is not switched on yet. ([#713](https://github.com/dawai-app/dawai/pull/713))
+- Drag along the bar numbers in the window to loop those bars. A light band marks the loop, and the top bar button or L turns it off and on. ([#710](https://github.com/dawai-app/dawai/pull/710))
+- Some bars of the song can loop while people and agents work on them, and agents can ask for it. A knob you drag is heard at once and becomes one change when you let go. Agents can move a setting slowly while the music plays, and the top bar shows only agents that have used dawai since it started. ([#703](https://github.com/dawai-app/dawai/pull/703))
+- After a new cut, the reply no longer suggests a line to send again when that line would undo trim or follow, or when no slices are left. ([#696](https://github.com/dawai-app/dawai/pull/696))
+- In a sampler, one line gives every slice of a recording its own note, going up from the note you name. ([#682](https://github.com/dawai-app/dawai/pull/682))
 - Agents can export the song, or some of its bars, as a WAV file. Launched clips play on evenly while the song goes round or jumps. Nobody has listened to launched clips going round yet, and no Mac app has opened an exported file. ([#677](https://github.com/dawai-app/dawai/pull/677))
 - Edits arrive on their beat, and a jump by hand cuts nothing. A buzzing bass no longer gives false hits when a sample is cut at its hits, and agents stay listed when another song opens. Nobody has listened to the timing change yet. ([#671](https://github.com/dawai-app/dawai/pull/671))
 - Agents have four more note tools: swing, humanise, reverse and snap. Scrolling turns round at the last pitch without a pause, and a sample that is still loading no longer slows down each time it is used. ([#657](https://github.com/dawai-app/dawai/pull/657))

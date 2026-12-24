@@ -103,6 +103,22 @@ fn a_quiet_lowest_harmonic_doesnt_hide_the_pitch() {
 }
 
 #[test]
+fn a_high_plain_tone_with_vibrato_has_its_pitch() {
+    for note in [81.0, 96.0, 103.0] {
+        for semitones in [0.1, 0.25] {
+            // How many waves the vibrato, 11 times a second, is ahead at its most.
+            let ahead = hz(note) * (2f64.powf(semitones / 12.0) - 1.0) / (TAU * 11.0);
+            let voice = |t: f64| 0.5 * sine(hz(note) * t + ahead * sine(11.0 * t));
+            let off = off(&measured(48_000, &sound(48_000, 0.5, voice)), note);
+            assert!(
+                off.abs() < 5.0,
+                "{note} with {semitones}: {off:.2} cents off"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_drum_or_noise_has_no_pitch() {
     let mut next = hiss();
     let noise: Sound = (0..24_000)
@@ -157,6 +173,14 @@ fn several_notes_at_once_have_no_pitch() {
                 let got = measured(48_000, &sound).pitch;
                 assert_eq!(got, None, "{name} on {root} and {chord:?}");
             }
+        }
+    }
+    // Two plain tones high up and close together, which are nearest to one with a vibrato.
+    for root in [84.0, 96.0] {
+        for above in [0.5, 1.0] {
+            let two = |t: f64| 0.3 * (sine(hz(root) * t) + sine(hz(root + above) * t));
+            let got = measured(48_000, &sound(48_000, 0.3, two)).pitch;
+            assert_eq!(got, None, "sines on {root}, {above} apart");
         }
     }
 }

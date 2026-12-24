@@ -1,6 +1,6 @@
 //! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
 //! `hear` takes.
-//! `cargo run --release -p dawai --example edit_speed`
+//! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
@@ -103,6 +103,40 @@ fn takes(song: &Song, id: Id, field: &'static str, values: [f64; 2]) -> Result<[
     }
     took.sort_by(f64::total_cmp);
     Ok([took[took.len() / 2], took[took.len() - 1]])
+}
+
+/// Every track with a curve of 100 points on its filter, and how long it takes to say where they all are: 30 times a second
+/// while a window is open.
+fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
+    let mut song = song.clone();
+    let all = song.records().of(Kind::Node);
+    let filters = all.filter(|(_, node)| node.get("is") == Some(&"filter".into()));
+    for filter in filters.map(|(id, _)| id).collect::<Vec<_>>() {
+        let curve = song.new_id(Kind::Curve);
+        let fields: [(&str, Value); 2] = [("node", filter.into()), ("setting", "cutoff".into())];
+        let mut steps = vec![Step::make(curve, fields)];
+        for i in 0..100 {
+            let fields: [(&str, Value); 4] = [
+                ("in", curve.into()),
+                ("at", Ticks::from_quarters(f64::from(i)).into()),
+                ("value", (300.0 + f64::from(i % 7) * 100.0).into()),
+                ("then", "line".into()),
+            ];
+            steps.push(Step::make(song.new_id(Kind::Point), fields));
+        }
+        edit(&mut song, steps)?;
+    }
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.play()?;
+    let (mut each, mut many) = (vec![], 0);
+    for _ in 0..40 {
+        open.go_on(4_800, |_| {})?;
+        let (all, long) = took(|| open.stage().moving());
+        many = all.len();
+        each.push(long);
+    }
+    each.sort_by(f64::total_cmp);
+    Ok((many, [each[each.len() / 2], each[each.len() - 1]]))
 }
 
 /// An agent's call, and how long it took in milliseconds.
@@ -435,9 +469,21 @@ fn largest(song: &Song, count: usize) -> Json {
     json!(steps)
 }
 
+fn says_moving(what: &str, song: &Song) -> Result<(), String> {
+    let (many, [middle, worst]) = moving(song)?;
+    println!(
+        "{what}, where {many} settings with a curve are: {middle:.2} ms in the middle, {worst:.2} at worst"
+    );
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
+    if std::env::args().any(|word| word == "moving") {
+        says_moving("First song", &first)?;
+        return says_moving("200 tracks", &large(200)?);
+    }
     for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
         for bars in ["1-8", "1-64"] {
             let (held, took, said) = hears(song, bars)?;
@@ -459,6 +505,7 @@ fn main() -> Result<(), String> {
         for (changed, [middle, worst]) in [("a knob", knob), ("the tempo", tempo)] {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
         }
+        says_moving(what, &song)?;
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.
         let split = |whole: &Json| {

@@ -1,7 +1,13 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part late missing timing delay
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part grid row launch jam late missing timing delay
 
-`what` picks tracks. Without it you get all of them, and the whole mix.
+`what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
+
+A row of the grid, or some of its clips, are played once round, without `bars`:
+
+hear {"me": "your name", "what": ["Loops"]}
+
+It's played as if it were launched at the start of the song, so the timeline's automation there is in it. If a track fades in over the song's first bars, it's quiet here too, and nothing is wrong with the clip. To measure it without that, take those points away in `steps`: `"steps": [{"curve": "bass.level", "are": ""}]`.
 
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
