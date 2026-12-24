@@ -376,8 +376,8 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
             "Energy can't be \"loud\". ",
         ),
         (
-            json!({"do": [{"solo": "bass"}]}),
-            "`solo` isn't there yet. ",
+            json!({"do": [{"stop_agents": true}]}),
+            "`stop_agents` isn't there yet. ",
         ),
         (
             json!({"do": [{"stop": "bass/filter"}]}),
