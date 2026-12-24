@@ -121,7 +121,7 @@ The same one in an open track and below Clips and Sound.
 - **Someone else changes one of the notes while a panel is open (#165):**
   - Letting go is refused once. Under the knobs, plain, until the next let-go that works: "Moss changed these notes too, so your last change wasn't made. The next one starts from how they are now." The knobs go back to where they are when the panel opens.
   - Escape is refused: the panel closes, and a notice says "Moss changed these notes too, so Swing couldn't be taken back. They stay as they are." No Undo.
-  - None of the notes are left: the panel closes. "Moss removed these notes, so Swing was closed."
+  - None of the notes are left: the panel closes. "Moss removed these notes, so Swing was closed." Or "You removed these notes somewhere else, so Swing was closed.", or with nobody to name, "These notes were removed meanwhile, so Swing was closed."
 - Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
 - **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off, and says why on hover: "The grid is off".
 - **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
