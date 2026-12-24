@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can export the song, or some of its bars, as a WAV file. Launched clips play on evenly while the song goes round or jumps. Nobody has listened to launched clips going round yet, and no Mac app has opened an exported file. ([#677](https://github.com/dawai-app/dawai/pull/677))
 - Edits arrive on their beat, and a jump by hand cuts nothing. A buzzing bass no longer gives false hits when a sample is cut at its hits, and agents stay listed when another song opens. Nobody has listened to the timing change yet. ([#671](https://github.com/dawai-app/dawai/pull/671))
 - Agents have four more note tools: swing, humanise, reverse and snap. Scrolling turns round at the last pitch without a pause, and a sample that is still loading no longer slows down each time it is used. ([#657](https://github.com/dawai-app/dawai/pull/657))
 - What lands on a bar is heard right on it, and a new tempo no longer cuts echoes that are still ringing. Agents can launch clips and rows of the grid and stop a track, and what they launch stays silent until the person presses Play or Hear it. Not yet tried on a real Mac. ([#647](https://github.com/dawai-app/dawai/pull/647))
