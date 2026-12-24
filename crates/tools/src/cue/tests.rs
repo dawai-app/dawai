@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_song::{Small, by, small, who};
+use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{By, Id, Kind, Song, Step, Who};
@@ -794,4 +794,22 @@ fn a_node_that_was_started_once_more_is_not_said_to_be_off() {
         says.ends_with(ends) && !says.contains("switched off"),
         "{says}"
     );
+}
+
+/// Only a person can give a section a track's name, and a section can't be stopped, given back or restarted.
+#[test]
+fn a_section_named_like_a_track_leaves_the_tracks_cues_clear() {
+    let mut song = playing();
+    let fields = [("name", "bass".into()), ("at", quarters(64.0))];
+    song.song.made.make(Kind::Section, fields);
+    for (word, says) in [
+        ("stop", ": stop Bass"),
+        ("back", "Bass played the song already"),
+        ("automation_on", "Bass"),
+        ("restart", "Nothing on Bass has failed"),
+    ] {
+        let said = song.cues(json!({"do": [{word: "bass"}]}));
+        assert!(!said.contains("could be"), "{word}: {said}");
+        assert!(said.contains(says), "{word}: {said}");
+    }
 }

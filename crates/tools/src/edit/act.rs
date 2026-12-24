@@ -11,11 +11,11 @@ use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
 use crate::look::values::Reading;
-use crate::names::{Of, Thing, grid_clip};
+use crate::names::{Names, Of, Thing, grid_clip};
 use crate::performed::is_or_will_be;
 use crate::places::{Bars, Note};
-use song::{Id, Kind, Outcome, SongDraft, Step, Value, Why};
-use std::collections::HashSet;
+use song::{ClipAt, Id, Kind, Outcome, Records, RowAt, SongDraft, Step, Value, Why};
+use std::collections::{BTreeMap, HashSet};
 use time::Ticks;
 
 pub enum Act {
@@ -68,6 +68,130 @@ pub struct NewClip {
     pub id: Option<Id>,
     /// Its row was made for it.
     pub in_a_new_row: bool,
+    /// A clip with the same notes that was there, and the `copy` step that would have made this one.
+    pub like: Option<(Id, String)>,
+}
+
+/// What an edit's reply has said so far, so that it isn't said again.
+#[derive(Default)]
+pub struct Told {
+    /// Clips that were said not to be heard.
+    unheard: HashSet<Id>,
+    /// New clips that have the same notes as another.
+    same: usize,
+}
+
+/// The most of those a reply shows the step for.
+const MOST_SAME: usize = 2;
+/// Fewer notes than these written twice aren't worth a line.
+const FEWEST_NOTES: usize = 4;
+
+impl Told {
+    pub fn more(&self) -> Option<String> {
+        let more = self.same.saturating_sub(MOST_SAME);
+        let says = match more {
+            0 => return None,
+            1 => "1 more new clip has the same notes as one that's there".into(),
+            n => format!("{n} more new clips have the same notes as ones that are there"),
+        };
+        Some(says)
+    }
+}
+
+/// Each note's start and pitch, and its length and velocity.
+type Notes = BTreeMap<(Ticks, i64), (Ticks, i64)>;
+
+fn notes_of(records: &Records, clip: Id) -> Notes {
+    let notes = records.naming_of(clip, Kind::Note).filter_map(|id| {
+        let at = time_in(records, id, "at")?;
+        let pitch = records.value(id, "pitch")?.whole()?;
+        let length = time_in(records, id, "len")?;
+        Some(((at, pitch), (length, records.value(id, "vel")?.whole()?)))
+    });
+    notes.collect()
+}
+
+/// The first clip in the song that a `copy` would have made this new one from, and that step. `records` are the song
+/// before the clip is added, which is where the step is for.
+fn copy_of(records: &Records, new: &song::NewClip) -> Option<(Id, String)> {
+    // Where two notes start together on one pitch, the clip gets the later one.
+    let notes = new.notes.iter();
+    let notes: Notes = notes.map(|n| ((n.at, n.pitch), (n.len, n.vel))).collect();
+    if notes.len() < FEWEST_NOTES {
+        return None;
+    }
+    let (track, span) = match &new.to {
+        ClipAt::Song { track, at, long } => {
+            let end = Ticks(at.0.saturating_add(long.unwrap_or(new.repeats).0));
+            (*track, Some((*at, end)))
+        }
+        ClipAt::Grid { track, .. } => (*track, None),
+    };
+    // Whether a clip is where the new one goes: then it was cut for it.
+    let is_under = |clip: Id| {
+        let start = time_in(records, clip, "at");
+        let long = time_in(records, clip, "for");
+        let there = start.zip(long).zip(span);
+        there.is_some_and(|((start, long), (at, end))| start < end && at.0 < start.0 + long.0)
+    };
+    let signature = |top: Option<(i64, i64)>, at: Option<Ticks>| {
+        let here = || Bars::of_clip_at(records, at.unwrap_or(Ticks(0))).signature();
+        top.map_or_else(here, |(top, bottom)| format!("{top}/{bottom}"))
+    };
+    let on_the_track = |clip: Id| records.get(clip).and_then(|r| r.owner()) == Some(track);
+    let is_the_same = |clip: Id| {
+        let whole = |field| records.value(clip, field).and_then(Value::whole);
+        // The grid shows a clip in its own signature, and a copy keeps the first one's.
+        let in_the_same = span.is_some()
+            || signature(
+                whole("top").zip(whole("bottom")),
+                time_in(records, clip, "at"),
+            ) == signature(new.signature, None);
+        time_in(records, clip, "loop") == Some(new.repeats)
+            && time_in(records, clip, "from") == Some(new.from)
+            && records.naming_of(clip, Kind::Curve).next().is_none()
+            && records.naming_of(clip, Kind::Player).next().is_none()
+            && !is_under(clip)
+            && in_the_same
+            && notes_of(records, clip) == notes
+    };
+    let clips = records.of(Kind::Clip).map(|(clip, _)| clip);
+    let first = clips
+        .filter(|clip| on_the_track(*clip) && is_the_same(*clip))
+        .min_by_key(|clip| {
+            (
+                time_in(records, *clip, "at").unwrap_or(Ticks(i64::MAX)),
+                *clip,
+            )
+        })?;
+
+    let names = Names::new(records);
+    let text = |text: &str| serde_json::Value::from(text).to_string();
+    let mut fields = vec![format!("\"copy\": {}", text(&names.name(first)))];
+    match &new.to {
+        ClipAt::Song { at, long, .. } => {
+            fields.push(format!("\"at\": {}", text(&names.bars().place(*at))));
+            let long = long.unwrap_or(new.repeats);
+            // A copy is as long as the first one, or for one from the grid, its loop.
+            let copied = time_in(records, first, "for").unwrap_or(new.repeats);
+            if long != copied {
+                let bars = Bars::of_clip_at(records, *at);
+                fields.push(format!("\"for\": {}", text(&bars.length(long))));
+            }
+        }
+        ClipAt::Grid { row, .. } => fields.push(match row {
+            RowAt::In(row) => format!("\"row\": {}", text(&names.row(*row))),
+            RowAt::Free(_) => "\"row\": true".into(),
+        }),
+    }
+    if records.name(first) != Some(new.name.as_str()) {
+        fields.push(format!("\"name\": {}", text(&new.name)));
+    }
+    let clips = records.of(Kind::Clip).map(|(clip, _)| clip);
+    if clips.filter(|clip| on_the_track(*clip)).any(is_under) {
+        fields.push("\"over\": true".into());
+    }
+    Some((first, format!("{{{}}}", fields.join(", "))))
 }
 
 fn new_note(draft: &mut SongDraft, clip: Id, note: &Note) -> Result<(), song::Refusal> {
@@ -128,12 +252,14 @@ impl Act {
             }
             Act::Add(clip) => {
                 let rows = draft.records().of(Kind::Row).count();
+                let like = copy_of(draft.records(), &clip.is);
                 let id = draft.put_clip(clip.is.clone())?.clip;
                 let in_a_new_row = draft.records().of(Kind::Row).count() > rows;
                 return Ok(Act::Add(NewClip {
                     is: clip.is.clone(),
                     id: Some(id),
                     in_a_new_row,
+                    like,
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
@@ -147,13 +273,8 @@ impl Act {
         Ok(self)
     }
 
-    /// What it did, in the song as it is after the whole edit. `told` are the clips that were already said not to be heard.
-    pub fn lines(
-        &self,
-        reading: &Reading,
-        outcome: &Outcome,
-        told: &mut HashSet<Id>,
-    ) -> Vec<String> {
+    /// What it did, in the song as it is after the whole edit.
+    pub fn lines(&self, reading: &Reading, outcome: &Outcome, told: &mut Told) -> Vec<String> {
         let song = reading.song;
         let plays = |clip| {
             reading
@@ -161,7 +282,7 @@ impl Act {
                 .is_some_and(|room| is_or_will_be(room.stage, clip))
         };
         let mut silent = |id: Id| match grid_clip(|id| song.get(id), id) {
-            Some(clip) if !plays(clip) && told.insert(clip) => {
+            Some(clip) if !plays(clip) && told.unheard.insert(clip) => {
                 let place = reading.names.clip_place(clip);
                 format!(". It's {place}, so it isn't heard until it's launched")
             }
@@ -213,7 +334,21 @@ impl Act {
                     let tail = added_from(reading, id, clip.in_a_new_row);
                     format!("Added {name} {tail}{unheard}")
                 });
-                line.into_iter().collect()
+                let mut lines: Vec<String> = line.into_iter().collect();
+                // A later step of the edit may have changed either of them.
+                let like = there.zip(clip.like.as_ref()).filter(|(id, (first, _))| {
+                    song.get(*first).is_some() && notes_of(song, *first) == notes_of(song, *id)
+                });
+                if let Some((_, (first, step))) = like {
+                    told.same += 1;
+                    if told.same <= MOST_SAME {
+                        lines.push(format!(
+                            "It has the same notes as {}. A copy makes that in one step, also in the same edit: {step}",
+                            reading.names.with_id(*first)
+                        ));
+                    }
+                }
+                lines
             }
             Act::Curve(diff) => {
                 let line = diff.line(reading);

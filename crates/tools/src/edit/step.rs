@@ -455,6 +455,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
         },
         id: None,
         in_a_new_row: false,
+        like: None,
     });
     Ok((add, track))
 }
