@@ -6,6 +6,7 @@
 //! - [`Exports`] are the files that are being made of songs.
 //! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
 //! - [`songs`] is which song dawai opens when it starts, and where.
+//! - [`Shelf`] is for opening another one while it runs.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -13,6 +14,7 @@
 use nodes as _;
 
 pub mod agents;
+mod bring_in;
 mod exports;
 mod first_song;
 pub mod folder;
@@ -27,6 +29,7 @@ mod owner;
 pub mod ports;
 pub mod recordings;
 mod render;
+mod shelf;
 pub mod songs;
 mod test_song;
 
@@ -34,9 +37,10 @@ pub use exports::{Export, Exported, Exports, HowItIs, ToExport};
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;
-pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
+pub use open_song::{Health, Late, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
 pub use render::{Render, Rendered, Rendering, Renders, What};
+pub use shelf::Shelf;
 pub use test_song::test_song;
 pub use tools::{Find, Push, Reach};
 

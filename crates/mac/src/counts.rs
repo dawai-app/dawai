@@ -14,6 +14,7 @@ pub const TENTHS: usize = 20;
 pub struct Counts {
     callbacks: AtomicU64,
     samples: AtomicU32,
+    most: AtomicU32,
     /// In billionths of a second.
     played: AtomicU64,
     dropouts: AtomicU64,
@@ -48,6 +49,8 @@ pub struct Numbers {
     pub callbacks: u64,
     /// How many samples it asked for the last time.
     pub samples: u32,
+    /// The most samples it has asked for at once since it was opened. Not every device asks for what it was set to.
+    pub most: u32,
     /// How much sound it has been given, with the silence before the song begins.
     pub played: Duration,
     /// How often the device's clock had moved on by more or less than the sound it was given.
@@ -120,6 +123,7 @@ impl Counts {
     /// A device is about to be opened, and the song waits for it.
     pub(crate) fn waits(&self) {
         self.waiting.store(true, Relaxed);
+        self.most.store(0, Relaxed);
         self.plays.store(false, Relaxed);
         self.heard_now();
     }
@@ -153,6 +157,7 @@ impl Counts {
 
     pub(crate) fn add(&self, done: Done) {
         self.samples.store(done.samples, Relaxed);
+        self.most.fetch_max(done.samples, Relaxed);
         self.played.fetch_add(billionths(done.allowed), Relaxed);
         self.dropouts.fetch_add(done.dropout as u64, Relaxed);
         let early = done.dropout && done.early;
@@ -198,6 +203,7 @@ impl Counts {
         Numbers {
             callbacks: self.callbacks(),
             samples: self.samples.load(Relaxed),
+            most: self.most.load(Relaxed),
             played: Duration::from_nanos(self.played.load(Relaxed)),
             dropouts: self.dropouts.load(Relaxed),
             overloads: told(&self.overloads),

@@ -1,7 +1,7 @@
 //! One thing in full, for `at`: everything it has, as `edit` takes it. What's on a track is here, and the rest is in
 //! `others`.
 use super::others::{a_macro, other, whole_song};
-use super::outline::{ends, mix, patch, waiting};
+use super::outline::{ends, mix, patch, waiting, with_what_it_plays};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
@@ -9,6 +9,7 @@ use crate::about::{
     counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
 };
 use crate::names::{Of, Thing};
+use crate::performed::is_playing;
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
 use time::Ticks;
@@ -78,8 +79,8 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
     let colour = song.value(id, "colour").and_then(|colour| colour.whole());
     let mix = mix(reading, id);
     let head = format!(
-        "{}: {mix}, colour {}",
-        reading.short(id),
+        "{}{mix}, colour {}",
+        with_what_it_plays(reading, id),
         colour.unwrap_or(1)
     );
     let mut text = vec![head];
@@ -201,18 +202,23 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let on = track.map_or(String::new(), |track| shown_name(song, track));
     let place = match time_in(song, id, "for") {
         Some(long) => format!("at {}, for {}", reading.starts(id), count.length(long)),
-        None => format!(
-            "{}, where clips can't be launched yet",
-            reading.names.clip_place(id)
-        ),
+        None => {
+            let plays = reading.room.and_then(|room| is_playing(room.stage, id));
+            let plays = plays.map_or("not playing".into(), |line| {
+                let bars = Bars::of_song(reading.sound);
+                let since = bars.bar(line.told_at.unwrap_or_default());
+                format!("playing since bar {since}")
+            });
+            format!("{}, {plays}", reading.names.clip_place(id))
+        }
     };
     let mut about = vec![
         format!("{}, a clip on {on} {place}", reading.names.with_id(id)),
         match from.0 {
-            0 => format!("It goes round every {}", count.length(round)),
+            0 => format!("It goes round every {}", count.round(round)),
             _ => format!(
                 "It goes round every {}, and starts {} into that",
-                count.length(round),
+                count.round(round),
                 count.length(from)
             ),
         },

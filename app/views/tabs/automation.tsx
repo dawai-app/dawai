@@ -27,7 +27,7 @@ function Automation({ track, records, line, at }: { track: Track; records: boole
         c.fillRect(0, 0, wideText + 14, 20);
         c.fillStyle = colours.ink;
         c.fillText(a.name, 7, 14);
-        drawPlayhead(c, x(at()), 0, h);
+        drawPlayhead(c, x(at()), 0, h, track.silent);
       }} />
     </div>
   );

@@ -2,6 +2,7 @@
 use crate::{Place, When};
 use song::{By, Fact, Id, Who};
 use std::sync::Arc;
+use time::Ticks;
 
 /// Who asks for something, and when it should land.
 #[derive(Clone, Debug)]
@@ -52,6 +53,29 @@ impl Ask {
     }
 }
 
+/// One thing a cue does. It's data, so what's still to come can be shown, and taken back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// Plays from there, or else from where the song is. While it plays already, going there is a jump.
+    Play { from: Option<Ticks> },
+    /// The song stands still.
+    Stop,
+    /// This clip plays from its beginning on its track, round and round, in the place of whatever the track played.
+    Launch { clip: Id },
+    /// Nothing plays on this track.
+    Silence { track: Id },
+    /// This track follows the timeline again, or every track if none is named.
+    Back { track: Option<Id> },
+}
+
+/// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Turn {
+    pub is_playing: bool,
+    /// Where in the song.
+    pub at: Ticks,
+}
+
 /// What landed at one moment, all on the same sample and before that moment's notes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Landed {
@@ -61,6 +85,10 @@ pub struct Landed {
     pub cues: Vec<u64>,
     /// What this did to the sounding copy.
     pub facts: Vec<Fact>,
+    /// If a cue changed the song's course. Everything else here landed before that.
+    pub turn: Option<Turn>,
+    /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
+    pub afresh: Vec<Id>,
 }
 
 /// What became of something that was asked for.
@@ -81,6 +109,8 @@ pub struct Waiting {
     pub title: String,
     pub tracks: Vec<Id>,
     pub is_cue: bool,
+    /// What it will still do, if it's a cue.
+    pub acts: Vec<Act>,
     pub asked: When,
     /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
     /// a stretch that never gets there.
@@ -111,7 +141,8 @@ pub enum Told {
         from: Option<Place>,
         to: Option<Place>,
     },
-    /// It landed early, because this change of a person's needed it. Both are told.
+    /// It landed early, because this change of a person's needed it, or this cue launched a clip that it makes. Both are
+    /// told.
     CameForward { because: u64 },
     /// It's still waiting, but this undo brought back the value it sets. Both are told.
     HeardEarly { because: u64 },
@@ -122,6 +153,10 @@ pub enum Told {
     },
     /// Someone else took it back before it landed.
     Cancelled { by: Who },
+    /// It would have started, stopped or moved the song, and a person did that first.
+    PersonFirst,
+    /// It would have launched this clip, but that's not in the song any more.
+    ClipIsGone { clip: Id },
 }
 
 /// What a cancelled edit or cue left behind.

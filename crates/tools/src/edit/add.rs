@@ -1,9 +1,9 @@
-//! Adds a track, a node or a macro. The song's own draft joins the sound up; here are the words around that.
+//! Adds a track, a node, a macro or a row of the grid. The song's own draft joins the sound up; here are the words around that.
 use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
 use super::{Making, from_draft, lists, values};
 use crate::Refusal;
-use crate::about::{capital, few, info, inside, kind_name, shown_name, track_of};
+use crate::about::{capital, few, info, inside, kind_name, no_such_setting, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
@@ -33,6 +33,24 @@ pub fn track(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     let track = from_draft(draft, |draft| draft.add_track(add))?;
     let names = draft.reading().names;
     Ok(format!("Added the track {}", names.with_id(track)))
+}
+
+/// A row of the grid, after the last one. Clips go in it by themselves, one for each track.
+pub fn row(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    only(fields, "add", &["add", "name"])?;
+    let name = {
+        let names = draft.reading().names;
+        match maybe(fields, "name")? {
+            Some(name) => {
+                names.can_call(None, None, name)?;
+                name.trim().to_string()
+            }
+            None => names.free_row(),
+        }
+    };
+    let row = from_draft(draft, |draft| draft.add_row(&name))?;
+    let reading = draft.reading();
+    Ok(format!("Added the row {}", reading.short(row)))
 }
 
 /// One knob for the whole song. It's a node, but on no track, and it moves nothing until it's connected.
@@ -163,7 +181,7 @@ fn boxes(reading: &Reading, track: Id) -> Vec<Id> {
 /// The track or box that `to` means.
 fn holder(reading: &Reading, to: &str) -> Result<Id, Refusal> {
     let names = &reading.names;
-    let Thing { id, part } = names.find(to)?;
+    let Thing { id, part } = names.find_one_of(to, &[Kind::Track])?;
     let is_box = info(reading.song, id).is_some_and(|info| info.holds_nodes);
     if part.is_none() && (is_box || id.kind() == Kind::Track) {
         return Ok(id);
@@ -376,10 +394,8 @@ pub fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal>
                         "notes" => "notes box".into(),
                         kind => kind.replace('_', " "),
                     }));
-                    Refusal::new(
-                        format!("{} has no \"{name}\"", capital(&what)),
-                        format!("It has {}", few(&has)),
-                    )
+                    let fix = no_such_setting(kind, name, format!("It has {}", few(&has)));
+                    Refusal::new(format!("{} has no \"{name}\"", capital(&what)), fix)
                 })?
         };
         let thing = Thing {

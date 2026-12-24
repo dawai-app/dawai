@@ -28,10 +28,11 @@ pub struct Outcome {
     /// What a swapped node had that the new one has no place for. Each was there before the edit, so its names are in the song
     /// as it was then.
     pub cleared: Vec<Cleared>,
-    /// Each track or node that was copied, and its copy, if that's still there. Not what's in them.
+    /// Each track, node or clip that was copied, and its copy, if that's still there. Not what's in them.
     pub copied: Vec<(Id, Id)>,
     /// What stayed with the first one when a track was copied: its players, and cables by which its controls or its
-    /// sound move, trigger or feed something outside it.
+    /// sound move, trigger or feed something outside it. Of a clip that's copied or split: its players, and curves with no place
+    /// on the other track. Those of a clip that's moved there are gone, so their names are in the song as it was.
     pub left_out: Vec<Id>,
     /// Each curve for a setting that had none there before, and whether it covers the arrangement's. Not those of new nodes.
     pub automated: Vec<Automated>,

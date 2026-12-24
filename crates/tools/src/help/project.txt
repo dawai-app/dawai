@@ -1,0 +1,12 @@
+See which songs there are, and open, make or copy one
+also: file save saving version variation start over blank switch list
+
+project {"me": "your name", "do": "list"}
+
+A copy is the way to try something very different without touching the song as it is. It has the song and its recordings, but nothing from before can be undone in it:
+
+project {"me": "your name", "do": "copy", "name": "Rain 2"}
+
+`new` makes an empty song, and `open` takes a name from the list. Each of the three opens for everyone, paused, so do it only if the person asked for it or agreed. If someone is here, `"anyway": true` says that they did.
+
+dawai saves by itself, so there's nothing to save.

@@ -17,7 +17,7 @@ async function start(takes?: string[]) {
   const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false };
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => here.elsewhere });
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => here.elsewhere, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const track = () => dawai.known().music!.tracks[0]!;
   return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
@@ -44,7 +44,7 @@ test("a knob inside a Notes box turns that one, and goes by its proper name", as
   w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");
   const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
   await settled();
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false });
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
   track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
   act.setting(track.id, 0, 0, 0.5, true);
@@ -75,6 +75,21 @@ test("play and pause, the ruler, cancel and undo", async () => {
   assert.deepEqual(dawai.known().happened.map((h) => h.undone), [undefined]);
   act.undo("501");
   assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
+});
+
+test("while it plays with the sound off, Play turns the sound on, and pauses after that", async () => {
+  const { act, asked, pretend, said } = await start(), plays = () => asked().map((a) => a.is);
+  pretend.playback = { ...pretend.playback, playing: true, silent: true, by: "a2" };
+  pretend.say({ is: "playback", playback: pretend.playback });
+  act.stopAgents();
+  assert.equal(said.at(-1)!.text, "dawai can’t stop agents yet.", "there's no sound to stop");
+  act.play(); act.play();
+  assert.deepEqual(plays(), ["play", "pause"]);
+  await settled();
+  pretend.playback = { ...pretend.playback, playing: true, silent: true, by: "a2" };
+  pretend.say({ is: "playback", playback: pretend.playback });
+  act.play(); await settled(); act.play();
+  assert.deepEqual(plays().slice(2), ["play", "pause"]);
 });
 
 test("Play pressed again before dawai answers goes by what was last asked, and by dawai's answer once it's refused", async () => {
@@ -184,4 +199,25 @@ test("the address for agents: asked for only when it's wanted, and only if dawai
   pretend.key = "";
   assert.equal(await act.connect!(), undefined, "without the key nobody could tell what to hide in it");
   assert.equal((await start(["edit", "play"])).act.connect, undefined);
+});
+
+test("what's asked in one song never reaches the next, also not from a key that's held since then", async () => {
+  const { pretend, dawai, act, ids, said } = await start(), { track, macro } = ids;
+  let held = false;
+  pretend.started = pretend.run;
+  pretend.breaks = 1; // dawai says that it's another song, and the connection breaks before the song is here
+  pretend.restart([...pretend.song.values()]);
+  const edits = () => pretend.heard.filter((m) => m.is !== "hello").length, all = (a: typeof act) => { a.mute(track); a.macro(macro, 0.5); a.play(); a.seek(4); a.back!("undo"); };
+  while (!pretend.heard.some((m, i) => i && m.is === "hello")) await settled();
+  all(act); // dawai has said so, and the last song is still shown
+  while (!dawai.known().songs) await settled();
+  all(act);
+  const next = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 2, letGo: () => undefined, elsewhere: () => false, before: () => held });
+  held = true;
+  all(next);
+  await settled();
+  assert.deepEqual([edits(), said, dawai.known().songs], [0, [], 1]);
+  held = false;
+  next.mute(track);
+  assert.equal(edits(), 1);
 });

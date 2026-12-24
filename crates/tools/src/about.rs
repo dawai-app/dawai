@@ -34,6 +34,29 @@ pub fn shown_name(records: &Records, id: Id) -> String {
     }
 }
 
+/// A file's name, or anything else that was written outside dawai, wherever an agent reads it. It's on one line, without
+/// what isn't printed, and not too long. Otherwise it could pass for lines of dawai's own.
+pub fn from_outside(text: &str) -> String {
+    // Marks that turn the direction of text, join letters or take no room at all.
+    let is_unseen = |c: char| match c {
+        '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{feff}' => true,
+        '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' => true,
+        '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}' => true,
+        _ => false,
+    };
+    let seen = text.chars().filter(|c| !is_unseen(*c));
+    let spaced: String = seen.map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let words: Vec<&str> = spaced.split_whitespace().collect();
+    let text: String = words.join(" ").chars().take(200).collect();
+    text.trim_end().into()
+}
+
+/// `2`, `0.25`: a length in seconds, to a thousandth.
+pub fn seconds(long: f64) -> String {
+    let long = format!("{long:.3}");
+    long.trim_end_matches('0').trim_end_matches('.').into()
+}
+
 /// What a node of this sort is called in the window, and in `find`, such as `Free LFO` or `Notes box`.
 pub fn kind_name(info: &NodeInfo) -> String {
     // They're the same as long as the program runs, and a long `look` asks for hundreds.
@@ -247,4 +270,15 @@ pub fn shortened(text: &str, most: usize) -> String {
 pub fn counted(n: usize, noun: &str) -> String {
     let many = if n == 1 { "" } else { "s" };
     format!("{n} {noun}{many}")
+}
+
+/// What to do about a setting that a node doesn't have, given all it does have.
+pub(crate) fn no_such_setting(node: &str, written: &str, has: String) -> String {
+    let meant = stage::meant(node, written);
+    let meant = match meant.split_last() {
+        None => return has,
+        Some((one, [])) => one.clone(),
+        Some((last, others)) => format!("{} or {last}", others.join(", ")),
+    };
+    format!("Perhaps you mean {meant}. {has}")
 }
