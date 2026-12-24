@@ -132,13 +132,20 @@ fn after_random_changes_it_sounds_like_the_last_plan_in_full() {
     compares(get("ENGINE_SEED", 0), get("ENGINE_SESSIONS", 300));
 }
 
+/// Goes through all of them, and then names every one that failed.
 fn compares(from: u64, count: u64) {
-    for seed in from..from + count {
-        session(seed);
-    }
+    let failed: Vec<_> = (from..from + count)
+        .filter_map(|seed| session(seed).err().map(|why| format!("seed {seed}: {why}")))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "{} of {count} sessions failed.\n{}",
+        failed.len(),
+        failed.join("\n")
+    );
 }
 
-fn session(seed: u64) {
+fn session(seed: u64) -> Result<(), String> {
     let mut luck = Luck::of(seed + 1);
     let from = luck.below(3) * 100;
     let long = 150 + luck.below(700);
@@ -188,13 +195,17 @@ fn session(seed: u64) {
         let before = kit::CountMemory::uses();
         player.fill(&mut sound[played..played + much]);
         let after = kit::CountMemory::uses();
-        assert_eq!(before, after, "seed {seed}: it reserves or frees");
+        if before != after {
+            return Err("it reserves or frees".into());
+        }
         played += much;
         while let Some((_, at)) = remote.landed() {
             changed = changed.max(at as usize);
         }
     }
-    assert_eq!(remote.failed(), None, "seed {seed}");
+    if let Some(failed) = remote.failed() {
+        return Err(format!("{failed:?}"));
+    }
 
     let turn = |remote: &mut Remote| {
         if let Some(x) = turned {
@@ -208,9 +219,10 @@ fn session(seed: u64) {
         left.max(right)
     };
     if let Some(i) = (changed + settled..all).find(|&i| apart(i) > 0.02) {
-        panic!(
-            "seed {seed}, sample {i}, last changed on {changed}: {:?}, not {:?}. The knob: {turned:?}. {round:?}, {song:?}",
+        return Err(format!(
+            "sample {i}, last changed on {changed}: {:?}, not {:?}. The knob: {turned:?}. {round:?}, {song:?}",
             sound[i], whole[i]
-        );
+        ));
     }
+    Ok(())
 }
