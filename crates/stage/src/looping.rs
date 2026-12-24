@@ -99,6 +99,12 @@ impl Clock {
         Some(self.whole(kept))
     }
 
+    /// The loop's bars have moved away from the song, and it still has to go there.
+    pub fn is_outside(&self) -> bool {
+        let band = self.band();
+        band.is_some() && self.round() != band
+    }
+
     /// The first tick that's still to come. Right where the song goes back, that's the end it goes back from.
     fn to_come(&self) -> Ticks {
         self.course().next(self.played(), self.map()).tick
@@ -129,6 +135,10 @@ impl Clock {
                 };
                 let band = Some(self.whole(&kept));
                 if self.band() == band && self.round() == band {
+                    // The same bars now, but not always by another signature, and the newest is what was meant.
+                    self.kept
+                        .iter_mut()
+                        .for_each(|was| was.chosen = kept.chosen);
                     return Went::No;
                 }
                 self.kept = Some(kept);
@@ -211,7 +221,7 @@ impl Clock {
             self.jump(band.0, Some(band));
             Went::Elsewhere
         } else if goes_back || self.to_come() < band.1 {
-            // It can be a little before the first of them. Then it's there in less than a bar.
+            // It can be a little before the first of them. Then it's there within a bar, as long as the bars were.
             self.go_round(Some(band));
             Went::Round
         } else {

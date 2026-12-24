@@ -1,5 +1,6 @@
 //! Holds every node to the shared rules, in `rules/mod.rs`. A new node is checked without anything here changing.
 //! To check only one, with its own tests: `NODE=lfo cargo test -p nodes --lib -- lfo:: every_node::`.
+//! `NODE="lfo saw"` is two of them. checks/quick/rust-test does that when only single nodes have changed.
 //!
 //! It's in the same program as the nodes' own tests, so that changing a node builds one program and not two.
 #[path = "../tests/rules/mod.rs"]
@@ -25,8 +26,12 @@ fn hold_every_node_to(name: &str) {
     );
 
     let defs = match std::env::var("NODE") {
-        Ok(id) => {
-            vec![find(&id).unwrap_or_else(|| panic!("NODE is \"{id}\", and there's no such node"))]
+        Ok(ids) => {
+            let ids = ids.split_whitespace();
+            ids.map(|id| {
+                find(id).unwrap_or_else(|| panic!("NODE has \"{id}\", and there's no such node"))
+            })
+            .collect()
         }
         Err(_) => nodes(),
     };

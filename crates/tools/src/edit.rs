@@ -255,6 +255,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
         Refused::Song(no) => why_not(call, &whole, steps.len(), &no),
+        no @ Refused::PersonsLoop { .. } => only_a_loop(&no),
     })?;
     unseen::has_cut(call, &whole.cut);
     let first = match &asked {
@@ -274,6 +275,11 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         lines
     });
     Ok(Turn::Done(plain_spaces(&short(first, &lines))))
+}
+
+/// Only a cue about looping gets this, so an edit or an undo never does.
+pub(crate) fn only_a_loop(no: &Refused) -> Refusal {
+    Refusal::new(&no.to_string(), "Try again once it has landed")
 }
 
 /// The bar this asks for, if the song has gone past it.
