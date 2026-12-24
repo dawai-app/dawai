@@ -10,6 +10,8 @@ How much is sent is then a level of its own:
 
 {"set": {"bass/space.level": "-18 dB"}}
 
+What's sent follows the track's own level. With `"tap": "before"` in the step, it doesn't.
+
 For a group, the track goes there in full, and no longer to Main:
 
 {"add": "track", "name": "Group"}
