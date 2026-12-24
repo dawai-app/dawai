@@ -342,7 +342,7 @@ enum Key {
 impl Key {
     /// Anything else is refused: a name that's spelled wrong would give the same chance for ever, and nobody would notice.
     fn new<'js>(js: &Ctx<'js>, key: &Value<'js>) -> rquickjs::Result<Key> {
-        let number = key.as_number().filter(|number| !number.is_nan());
+        let number = key.as_number().filter(|number| number.is_finite());
         if let Some(number) = number {
             // Adding 0 makes -0 into 0.
             return Ok(Key::Number(number + 0.0));
@@ -354,6 +354,8 @@ impl Key {
             "undefined"
         } else if key.is_null() {
             "null"
+        } else if key.as_number().is_some_and(f64::is_infinite) {
+            "Infinity"
         } else if key.is_number() {
             "NaN"
         } else if key.is_bool() {
