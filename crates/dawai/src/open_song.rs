@@ -1466,13 +1466,13 @@ impl OpenSong {
 
     /// What plays from here on, for a player that began when the stage's running clock said `began`.
     fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
-        let playing = self.stage.playing(began);
-        (self.translator).plan(self.stage.sound(), &playing, &self.recordings)
+        let performed = self.stage.performed(began);
+        (self.translator).plan(self.stage.sound(), &performed, &self.recordings)
     }
 
     /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
     fn clips(&self) -> Vec<(Id, Ticks, Ticks)> {
-        let playing = self.stage.playing(Ticks(0));
+        let playing = self.stage.performed(Ticks(0)).tracks;
         let clips = self.stage.sound().of(Kind::Clip);
         let place = clips.filter_map(|(id, clip)| {
             let time = |field| clip.get(field).and_then(Value::time);
