@@ -223,7 +223,7 @@ mod tests {
     fn reason(small: &Small, track: Id, bars: (i64, i64), notes: usize) -> String {
         let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
         let names = Names::new(small.made.song().records());
-        why(&names, track, (bar(bars.0), bar(bars.1 + 1)), notes)
+        why(&names, track, Some((bar(bars.0), bar(bars.1 + 1))), notes)
     }
 
     #[test]
