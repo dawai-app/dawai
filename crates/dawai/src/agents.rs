@@ -72,6 +72,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         }
     };
     let agents = Agents::new(read.as_deref(), move |text| kept.write(text))?;
+    let names = agents.names();
 
     let port = listener.local_addr();
     let port = port
@@ -93,7 +94,10 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
-    song.ask(move |song| song.lets_agents_in(Ok(at)))?;
+    song.ask(move |song| {
+        song.names(&names);
+        song.lets_agents_in(Ok(at));
+    })?;
     Ok(said)
 }
 
@@ -112,27 +116,24 @@ impl tools::Dawai for OpenSong {
 
     /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
-        let people = link::Dawai::people(self).iter();
-        let named = |one: &link::Someone| match one.id.as_str() {
-            YOU => "the person".into(),
-            _ => one.name.clone(),
-        };
+        // Without those whose name nobody knows: an agent that comes back gets its own again.
+        let named = link::Dawai::people(self).iter();
+        let people = named.filter_map(|one| self.known.get(&Who::new(&one.id)));
         let people = people.map(|one| Someone {
-            who: Who::new(&one.id),
-            name: named(one),
-            before: vec![],
-            is_person: one.is_person,
+            who: one.who.clone(),
+            name: match one.who.id() {
+                YOU => "the person".into(),
+                _ => one.name.clone(),
+            },
+            before: one.before.clone(),
+            is_person: one.who.is_person(),
         });
         people.collect()
     }
 
     /// The windows hear of it like of anything else that's new, once this is done.
     fn joins(&mut self, who: &Who, name: &str) {
-        self.joins(link::Someone {
-            id: who.id().into(),
-            name: name.into(),
-            is_person: false,
-        });
+        self.joins(who, name);
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -235,13 +236,16 @@ impl tools::Dawai for OpenSong {
         Ok(())
     }
 
-    /// Once people are kept with the song (#60), an agent it knows starts from the number that's kept there. Until then one
-    /// that comes back after dawai has started again has to look before it can edit.
+    /// An agent the song knows goes on from the number that was kept with it. If there's none, it has to look before it can
+    /// edit.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        if let Some((listed, forgotten)) = seen.to_keep() {
+            self.known.has_seen(who, listed + 1, forgotten);
+        }
         self.seen.insert(who.clone(), seen);
     }
 

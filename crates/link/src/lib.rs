@@ -66,8 +66,8 @@ pub trait Dawai {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
-    /// Comes back once everything that's done is really on disk, or says why it isn't. It never waits long.
-    fn save(&mut self) -> Result<(), String>;
+    /// The last change that's really on the disk.
+    fn saved(&self) -> u64;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
     /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.

@@ -89,7 +89,18 @@ impl OpenSong {
         self.knows.insert(by.clone(), now);
         self.opened_by = Some(name.into());
 
-        let (saver, stage) = (old.saver.take(), old.stage);
+        // Those here now may have come since dawai looked who it knows.
+        let mut named = std::mem::take(&mut old.named);
+        let here = tools::Dawai::people(&old);
+        named.retain(|one| here.iter().all(|now| now.who != one.who));
+        named.extend(here);
+        self.names(&named);
+
+        let (mut saver, stage) = (old.saver.take(), old.stage);
+        if let Some(saver) = &mut saver {
+            // How far each agent has seen it, which isn't written each time.
+            saver.save_people(&old.known);
+        }
         // Its sounds can be many megabytes, so they're let go of there too.
         let sounds = (
             old.recordings,

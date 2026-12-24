@@ -7,7 +7,7 @@ use crate::first_song::{FIRST, first_song};
 use crate::folder::Folder;
 use crate::kept::Kept;
 use serde_json::{Value, json};
-use song::saving::{self, Opened};
+use song::saving::{self, Because, CantOpen, Opened};
 use song::{Song, folders};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -49,16 +49,84 @@ pub struct Found {
     pub folder: PathBuf,
 }
 
+/// Why a song can't be opened.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Why {
+    /// For the person, under words that say that it can't be.
+    pub said: String,
+    /// For whoever has to repair it: where the song is, and exactly what's wrong. None if `said` has it all.
+    pub details: Option<String>,
+}
+
+impl From<String> for Why {
+    fn from(said: String) -> Why {
+        Why {
+            said,
+            details: None,
+        }
+    }
+}
+
+/// `folder`: the song's. It's called what that is called, because a damaged song can't say its own name.
+///
+/// chief-designer-1 settled the words (#467). cant-open.json has them too, for this crate's tests and for the window's gallery.
+fn why(folder: &Path, cant: CantOpen) -> Why {
+    let name = folder.file_stem().unwrap_or(folder.as_os_str());
+    let name = format!("“{}”", name.to_string_lossy());
+    const AS_IT_WAS: &str = "Nothing in its folder was changed.";
+    const MORE: &str = "Terminal says more.";
+    let said = match cant.because {
+        // It's another app's, or its place makes no sense, and that's said for a person already.
+        Because::Unreadable if folders::ours(folder).is_err() => return cant.details.into(),
+        Because::NoFolder => format!(
+            "{name} can't be found. It may have been moved or renamed, or its disk isn't connected."
+        ),
+        Because::NoSong => {
+            format!("{name} is damaged: its file song.jsonl is missing. {AS_IT_WAS}")
+        }
+        Because::InUse => {
+            format!("{name} is open in another dawai. Quit that one, then start dawai again.")
+        }
+        Because::Newer => format!(
+            "{name} was saved by a newer dawai, and this one can't read it. Start the newer one to open it. {AS_IT_WAS}"
+        ),
+        Because::Damaged => {
+            format!("{name} is damaged, so dawai can't read it. {AS_IT_WAS} {MORE}")
+        }
+        Because::NotAllowed => format!(
+            "The Mac doesn't let dawai read {name}. Look in System Settings under Privacy & Security, and at who may read its folder. Then start dawai again."
+        ),
+        Because::Unreadable => {
+            format!("{name} couldn't be read from its disk. {AS_IT_WAS} {MORE}")
+        }
+        Because::CantSave => format!("dawai couldn't start saving {name}. {MORE}"),
+    };
+    Why {
+        said,
+        details: Some(cant.details),
+    }
+}
+
+fn opens(folder: &Path) -> Result<Opened, Why> {
+    saving::open(folder, translator::nodes()).map_err(|cant| why(folder, cant))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Couldnt {
     /// The song that was open last can't be opened. Nothing else was tried. [`Asked::First`] is the way out.
-    Last(String),
-    Open(String),
+    Last(Why),
+    Open(Why),
+}
+
+impl From<Why> for Couldnt {
+    fn from(why: Why) -> Couldnt {
+        Couldnt::Open(why)
+    }
 }
 
 impl From<String> for Couldnt {
     fn from(why: String) -> Couldnt {
-        Couldnt::Open(why)
+        Couldnt::Open(why.into())
     }
 }
 
@@ -69,7 +137,7 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
         Asked::This(folder) => {
             let folder = folders::ours(folder)?;
             let opened = match folder.symlink_metadata() {
-                Ok(_) => saving::open(&folder, translator::nodes())?,
+                Ok(_) => opens(&folder)?,
                 Err(_) => saving::make(&folder, translator::nodes())?,
             };
             (opened, folder)
@@ -85,7 +153,7 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
                     false => Couldnt::Open(why),
                 })?
             }
-            Some(folder) => (open_last(&folder).map_err(Couldnt::Last)?, folder),
+            Some(folder) => (opens(&folder).map_err(Couldnt::Last)?, folder),
         },
     };
     let mut found = Found { opened, folder };
@@ -96,19 +164,8 @@ pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
     Ok(found)
 }
 
-fn open_last(folder: &Path) -> Result<Opened, String> {
-    if !folder.exists() {
-        return Err(format!(
-            "the song that was open last isn't there any more: {}. It may have been moved or renamed",
-            folder.display()
-        ));
-    }
-    let opened = saving::open(folder, translator::nodes());
-    opened.map_err(|why| format!("{why}. It's the song that was open last"))
-}
-
 /// The song that was open last, if there ever was one.
-fn last(kept: &Kept) -> Result<Option<PathBuf>, String> {
+fn last(kept: &Kept) -> Result<Option<PathBuf>, Why> {
     let text = match kept.read() {
         Ok(Some(text)) => text,
         Ok(None) => return Ok(None),
@@ -121,8 +178,12 @@ fn last(kept: &Kept) -> Result<Option<PathBuf>, String> {
     }
 }
 
-fn cant_tell(why: &str) -> String {
-    format!("it can't tell which song was open last, from {LAST} in its own folder: {why}")
+fn cant_tell(why: &str) -> Why {
+    Why {
+        said: "dawai can't tell which song was open last. Your songs weren't changed. Terminal says more."
+            .into(),
+        details: Some(format!("{LAST} in dawai's own folder can't be read: {why}")),
+    }
 }
 
 pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
@@ -138,13 +199,12 @@ fn named(songs: &Path, name: &str) -> PathBuf {
 
 /// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.
 /// How we made it isn't in its history, so they can't undo a part of it.
-fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), String> {
+fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), Why> {
     let there = named(songs, name);
-    let nodes = translator::nodes();
     let opened = if there.symlink_metadata().is_ok() {
-        saving::open(&there, nodes)?
+        opens(&there)?
     } else {
-        let mut song = Song::new(nodes);
+        let mut song = Song::new(translator::nodes());
         first_song(&mut song, name)?;
         saving::make_from(&there, song)?
     };
@@ -153,7 +213,7 @@ fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), String> {
 
 /// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
 /// there's another beside it, such as "First song 2". But nothing is wrong with one that's only open already.
-fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), String> {
+fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), Why> {
     let others = (2..=MOST_FIRST).map(|n| format!("{FIRST} {n}"));
     let mut why = None;
     for name in std::iter::once(FIRST.to_string()).chain(others) {
@@ -167,4 +227,26 @@ fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), String> {
         }
     }
     Err(why.unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a test can't make happen everywhere: whoever runs it may be allowed to read everything.
+    #[test]
+    fn a_disk_that_says_no_has_words_of_its_own() {
+        let words = include_str!("../cant-open.json");
+        let words: Value = serde_json::from_str(words).unwrap();
+        let folder = Path::new("/songs/Rain song.dawai");
+        for (because, which) in [
+            (Because::NotAllowed, "not_allowed"),
+            (Because::Unreadable, "unreadable"),
+        ] {
+            let details = "exactly why".to_string();
+            let why = why(folder, CantOpen { because, details });
+            assert_eq!(why.said, words[which].as_str().unwrap());
+            assert_eq!(why.details.as_deref(), Some("exactly why"));
+        }
+    }
 }

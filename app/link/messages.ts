@@ -10,6 +10,8 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
+//   Only `save` is different: its answer waits for the disk, for a second at most, and later requests are answered before it.
+//   A window that comes back can get that answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Thing, Value } from "./records.ts";
@@ -22,7 +24,7 @@ export const VERSION = 1;
 // The window to dawai.
 
 /** `secret`: from the line in running.json. `back`: this window was connected before. It says to which `run` of
- *  dawai, what it was called there, and the last answer it got. */
+ *  dawai, what it was called there, and the last request it got an answer to. */
 export interface WindowHello { is: "hello"; version: number; secret: string; back?: { run: string; window: string; answered: number } }
 
 /** A new thing's name until it has an id. The window makes it up, and it's only good within one request. */

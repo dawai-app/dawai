@@ -13,7 +13,9 @@
 //! # use song::{*, saving::*};
 //! # use std::{path::Path, sync::Arc};
 //! # fn example(folder: &Path, nodes: Arc<Nodes>, by: By) -> Result<(), Box<dyn std::error::Error>> {
-//! let Opened { mut song, mut saver, samples, notes } = open(folder, nodes)?;
+//! let Opened { mut song, mut people, samples, mut saver, notes } = open(folder, nodes)?;
+//! people.person(&by.who, "Anna")?;
+//! saver.save_people(&people); // before the changes they make
 //! song.edit(vec![Step::set(Id::SONG, "name", "Morning")], by)?;
 //! saver.save(&song); // after anything that may have changed it
 //! if let Some(trouble) = saver.state().trouble {
@@ -26,7 +28,7 @@
 use crate::aside::{Aside, Counts, LOT, Numbers};
 use crate::folders::{self, NotTaken};
 use crate::sentence::capital;
-use crate::{Change, Nodes, Song};
+use crate::{Change, Nodes, People, Song};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -50,6 +52,7 @@ use write::Writer;
 const SONG: &str = "song.jsonl";
 const HISTORY: &str = "history.jsonl";
 const NUMBERS: &str = "numbers.json";
+const PEOPLE: &str = "people.json";
 const SAMPLES: &str = "samples";
 /// Whoever holds the system's lock on this is using the song. It stays behind, and there's nothing in it.
 const IN_USE: &str = "in-use";
@@ -70,10 +73,78 @@ const AGAIN: Duration = Duration::from_secs(1);
 #[derive(Debug)]
 pub struct Opened {
     pub song: Song,
+    pub people: People,
     pub saver: Saver,
     pub samples: Samples,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
     pub notes: Vec<String>,
+}
+
+/// Why a song can't be opened. What a person reads goes by the first, and the second is for whoever has to repair it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CantOpen {
+    pub because: Because,
+    /// Exactly what's wrong, and with [`open`] also where the song is.
+    pub details: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Because {
+    /// There's nothing where it should be.
+    NoFolder,
+    /// There's no song in the folder.
+    NoSong,
+    /// It's open already, here or in another dawai.
+    InUse,
+    /// It's from a newer dawai.
+    Newer,
+    /// What it says can't be a song.
+    Damaged,
+    /// The system doesn't let dawai read it.
+    NotAllowed,
+    /// Anything else that's wrong with the folder or its disk.
+    Unreadable,
+    /// It can be read, but the system has no room for what saves it. Only then something in its folder can have been put right.
+    CantSave,
+}
+
+impl CantOpen {
+    fn new(because: Because, details: impl Into<String>) -> CantOpen {
+        let details = details.into();
+        CantOpen { because, details }
+    }
+
+    /// The disk said this about the file.
+    fn read(name: &str, e: &io::Error) -> CantOpen {
+        let because = match e.kind() {
+            ErrorKind::PermissionDenied => Because::NotAllowed,
+            _ => Because::Unreadable,
+        };
+        CantOpen::new(because, format!("{name} couldn't be read: {e}"))
+    }
+
+    fn damaged(details: String) -> CantOpen {
+        CantOpen::new(Because::Damaged, details)
+    }
+
+    /// The same, with something put around the details.
+    fn told(self, how: impl FnOnce(&str) -> String) -> CantOpen {
+        CantOpen::new(self.because, how(&self.details))
+    }
+}
+
+impl std::fmt::Display for CantOpen {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(&self.details)
+    }
+}
+
+impl std::error::Error for CantOpen {}
+
+impl From<CantOpen> for String {
+    fn from(cant: CantOpen) -> String {
+        cant.details
+    }
 }
 
 /// Starts a new song in a folder that isn't there yet.
@@ -150,6 +221,7 @@ fn make_with(
             _ => couldnt(e),
         }
     })?;
+    let people = writer.people().clone();
     let samples = Samples::new(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
@@ -161,6 +233,7 @@ fn make_with(
     }));
     Ok(Opened {
         song,
+        people,
         saver,
         samples,
         notes,
@@ -199,23 +272,49 @@ fn sync_names(folder: &Path) -> io::Result<()> {
 
 /// Opens the song in this folder. Refused, with the reason, if there's none, if it's open already, if it's from a newer
 /// dawai, or if the song itself can't be read. Then nothing in the folder has changed.
-pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
-    let couldnt = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
-    let real: PathBuf = folders::ours(folder)?;
-    if !is_song(&real) {
-        return Err(couldnt(&format!("there's no {SONG} in it")));
+pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, CantOpen> {
+    open_on(folder, nodes, |disk| disk)
+}
+
+/// `disk`: what's put between the song and its folder, for tests.
+fn open_on<D: Disk + 'static>(
+    folder: &Path,
+    nodes: Arc<Nodes>,
+    disk: impl FnOnce(disk::Folder) -> D,
+) -> Result<Opened, CantOpen> {
+    let whole = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
+    let couldnt = |because, why: &str| CantOpen::new(because, whole(why));
+    let real = folders::ours(folder);
+    let real: PathBuf = real.map_err(|why| match fs::metadata(folder) {
+        Err(e) if e.kind() == ErrorKind::PermissionDenied => {
+            CantOpen::new(Because::NotAllowed, why)
+        }
+        _ => CantOpen::new(Because::Unreadable, why),
+    })?;
+    match fs::metadata(real.join(SONG)) {
+        Ok(there) if there.is_file() => {}
+        Err(e) if !matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Err(CantOpen::read(SONG, &e).told(whole));
+        }
+        _ if real.symlink_metadata().is_err() => {
+            return Err(couldnt(Because::NoFolder, "there's nothing there"));
+        }
+        _ => {
+            let why = format!("there's no {SONG} in it");
+            return Err(couldnt(Because::NoSong, &why));
+        }
     }
     let mut note = None;
     // Before anything is read, so nobody is writing it.
     let in_use = match folders::take(&real.join(IN_USE)) {
         Ok(file) => Some(file),
         Err(NotTaken::InUse) => {
-            return Err(couldnt("it's already open, maybe in another dawai"));
+            let why = "it's already open, maybe in another dawai";
+            return Err(couldnt(Because::InUse, why));
         }
         Err(NotTaken::IsALink) => {
-            return Err(couldnt(&format!(
-                "{IN_USE} is a link, and should be a file. Remove it"
-            )));
+            let why = format!("{IN_USE} is a link, and should be a file. Remove it");
+            return Err(couldnt(Because::Unreadable, &why));
         }
         Err(NotTaken::CantLock(file, e)) => {
             note = Some(format!(
@@ -226,17 +325,19 @@ pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
         Err(NotTaken::Failed(e)) => match e.kind() {
             // It's told below, as what stops it from being saved.
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => None,
-            _ => return Err(couldnt(&e.to_string())),
+            _ => return Err(couldnt(Because::Unreadable, &e.to_string())),
         },
     };
-    let begun = begin(disk::Folder::new(real, in_use), nodes);
-    let mut begun = begun.map_err(|why| couldnt(&why))?;
-    let samples = Samples::new(begun.writer.disk.another());
+    let there = disk::Folder::new(real, in_use);
+    let samples = Samples::new(there.another());
+    let mut begun = begin(disk(there), nodes).map_err(|why| why.told(whole))?;
+    let people = begun.writer.people().clone();
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
-    let saver = saver.map_err(|e| couldnt(&e.to_string()))?;
+    let saver = saver.map_err(|e| couldnt(Because::CantSave, &e.to_string()))?;
     begun.notes.extend(note);
     Ok(Opened {
         song: begun.song,
+        people,
         saver,
         samples,
         notes: begun.notes,
@@ -264,11 +365,15 @@ struct Begun<D> {
     on_disk: io::Result<Numbers>,
 }
 
-fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, String> {
+fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, CantOpen> {
     let read = read::read(&mut disk, nodes)?;
     let mut writer = Writer::new(disk, read.start);
     let aside = read.song.given().plus(LOT);
     let on_disk = writer.mend().and_then(|()| writer.set_aside(aside));
+    if on_disk.is_ok() {
+        // If this fails, it's tried again once the song is open.
+        let _ = writer.write_people();
+    }
     Ok(Begun {
         song: read.song,
         writer,
@@ -298,6 +403,9 @@ pub struct Saver {
     handed: u64,
     /// The last change there was when it was opened.
     opened: u64,
+    /// The edition of the people that was handed over, and the last one of theirs that can't wait.
+    people: u64,
+    urgent: u64,
 }
 
 #[derive(Debug, Default)]
@@ -314,6 +422,11 @@ struct Shared {
 struct Work {
     /// Handed over, and not yet taken.
     changes: Vec<Arc<Change>>,
+    people: Option<People>,
+    /// The edition of the people that's on disk.
+    people_saved: u64,
+    /// The people couldn't be written the last time, though the changes may have been.
+    people_failed: bool,
     /// Numbers have to be set aside.
     numbers: bool,
     closing: Option<Closing>,
@@ -344,7 +457,13 @@ impl Saver {
             ..Shared::default()
         });
         let handed = writer.last();
-        shared.work().state.saved = writer.saved();
+        let (people, urgent) = (writer.people().edition(), writer.people().urgent());
+        {
+            let mut work = shared.work();
+            (work.state.saved, work.people_saved) = (writer.saved(), writer.people_saved());
+            // They couldn't be written while it was opened, so that's tried again first.
+            work.people = writer.people_cant_wait().then(|| writer.people().clone());
+        }
         if let Err(e) = &on_disk {
             shared.failed(e);
         }
@@ -362,7 +481,23 @@ impl Saver {
             thread: Some(thread),
             handed,
             opened: handed,
+            people,
+            urgent,
         })
+    }
+
+    /// Hands over the people, if anything about them is new. Like [`Saver::save`] it never waits. Do it before the changes
+    /// that someone new makes, so their name is on disk first.
+    ///
+    /// Someone new and a new name are written at once. How far an agent has seen is only written once a minute and when the
+    /// song is closed, so after a crash it may be told something twice.
+    pub fn save_people(&mut self, people: &People) {
+        if people.edition() == self.people {
+            return;
+        }
+        (self.people, self.urgent) = (people.edition(), people.urgent());
+        self.shared.work().people = Some(people.clone());
+        self.shared.asked.notify_one();
     }
 
     /// Hands over every change since the last time. It costs next to nothing, also when there's none, and never waits
@@ -388,10 +523,11 @@ impl Saver {
         state
     }
 
-    /// Waits until everything handed over is on disk, or something stops that.
+    /// Waits until everything handed over is on disk, or something stops that. How far agents have seen isn't waited for.
     pub fn wait(&self) -> State {
         let mut work = self.shared.work();
-        while work.state.saved < self.handed && !work.stuck {
+        let people_wait = |work: &Work| work.people_saved < self.urgent && !work.people_failed;
+        while (work.state.saved < self.handed || people_wait(&work)) && !work.stuck {
             // It looks up now and then, in case the thread has gone.
             let waited = self.shared.done.wait_timeout(work, AGAIN);
             drop(waited.unwrap_or_else(PoisonError::into_inner));
@@ -513,7 +649,8 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             let mut work = shared.work();
             loop {
                 let now = Instant::now();
-                let new = (again.is_none() && work.numbers) || (!stuck && !work.changes.is_empty());
+                let other = work.numbers || work.people.is_some();
+                let new = (again.is_none() && other) || (!stuck && !work.changes.is_empty());
                 let next = again.or(behind.map(|since| since + SONG_EVERY));
                 if work.closing.is_some() || new || next.is_some_and(|next| next <= now) {
                     break;
@@ -525,6 +662,9 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             changes.append(&mut work.changes);
             work.numbers = false;
+            if let Some(people) = work.people.take() {
+                writer.set_people(people);
+            }
             work.closing
         };
         let numbers = match shared.counts.to_set_aside() {
@@ -534,13 +674,21 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             None => Ok(()),
         };
-        // Changes are tried even if the numbers failed: they matter more.
+        let mut people = match writer.people_cant_wait() || closing.is_some() {
+            true => writer.write_people(),
+            false => Ok(()),
+        };
+        // Changes are tried even if one of these failed: they matter more.
         let added = writer.add(&changes).map(|()| changes.clear());
         stuck = added.is_err();
-        if writer.song_is_behind() {
+        if writer.song_is_behind() || writer.people_are_behind() {
             let since = *behind.get_or_insert_with(Instant::now);
             if added.is_ok() && (closing.is_some() || since.elapsed() >= SONG_EVERY) {
-                song = writer.write_song();
+                song = match writer.song_is_behind() {
+                    true => writer.write_song(),
+                    false => Ok(()),
+                };
+                people = people.and_then(|()| writer.write_people());
                 // If it failed, it isn't tried before another minute: it's large, and what's been done is safe.
                 behind = song.is_err().then(Instant::now);
             }
@@ -549,13 +697,19 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             Some(given) if added.is_ok() => writer.set_aside(given),
             _ => Ok(()),
         });
-        shared.work().state.saved = writer.saved();
+        {
+            let mut work = shared.work();
+            (work.state.saved, work.people_saved) = (writer.saved(), writer.people_saved());
+            work.people_failed = people.is_err();
+        }
+        let numbers = numbers.map_err(|e| (NUMBERS, e));
+        let other = numbers.and(people.map_err(|e| (PEOPLE, e)));
         // On a full disk there can still be room for a change. Anything else that stops this stops the next change too.
-        let (added, numbers) = match (added, numbers) {
-            (Ok(()), Err(e)) if !is_full(&e) => (Err(e), Ok(())),
+        let (added, other) = match (added, other) {
+            (Ok(()), Err((_, e))) if !is_full(&e) => (Err(e), Ok(())),
             both => both,
         };
-        again = (added.is_err() || numbers.is_err()).then(|| Instant::now() + AGAIN);
+        again = (added.is_err() || other.is_err()).then(|| Instant::now() + AGAIN);
         // First, so nobody who hears of trouble waits for this disk any more.
         match again {
             None => shared.counts.works_again(),
@@ -564,8 +718,8 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
         match added {
             Err(e) => shared.failed(&e),
             Ok(()) => {
-                let numbers = numbers.as_ref().err().map(|e| (NUMBERS, e));
-                let other = song.as_ref().err().map(|e| (SONG, e)).or(numbers);
+                let other = other.as_ref().err().map(|(name, e)| (*name, e));
+                let other = song.as_ref().err().map(|e| (SONG, e)).or(other);
                 let mut work = shared.work();
                 (work.stuck, work.why, work.state.trouble) = (false, None, None);
                 work.state.warning = other.map(|(name, e)| {
@@ -682,6 +836,8 @@ mod tests {
             in_song: last,
             history: 0,
             mend: None,
+            people: People::default(),
+            people_unread: None,
         };
         let on_disk = Err(io::Error::other("the disk said no"));
         let saver = Saver::start(Writer::new(disk, start), on_disk, &mut song).unwrap();
@@ -792,5 +948,34 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(saver.shared.counts.waits());
+    }
+
+    /// Someone new and a new name are written at once, and what an agent has seen can wait.
+    #[test]
+    fn a_new_name_cant_wait() {
+        let fails = Arc::new(AtomicBool::new(false));
+        let (_song, mut saver) = on(Fails(fails.clone()));
+        let mut people = People::default();
+        let one = Who::new("a1");
+        people.agent(&one, "Juniper").unwrap();
+        saver.save_people(&people);
+        assert_eq!(saver.wait().trouble, None);
+        assert_eq!(saver.shared.work().people_saved, people.edition());
+        fails.store(true, Ordering::SeqCst);
+        people.has_seen(&one, 5, 0);
+        saver.save_people(&people);
+        assert_eq!(saver.wait().trouble, None);
+        people.rename_agent(&one, "Moss").unwrap();
+        saver.save_people(&people);
+        while saver.state().trouble.is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        fails.store(false, Ordering::SeqCst);
+        while saver.shared.work().people_saved < people.edition() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        while saver.state().trouble.is_some() {
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }

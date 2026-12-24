@@ -783,12 +783,14 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     let (desk, stand) = desk();
     // Someone new isn't told of any of this.
     let (text, _) = look(&desk, json!({}));
+    let lost = "dawai doesn't know what you've seen";
     assert!(!text.contains("since you last looked"), "{text}");
+    assert!(!text.contains(lost), "{text}");
     stand.lock().unwrap().seen.clear();
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let edit = || call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai has been started again, and no longer knows what you have seen. Look at what you want to change, \
-                then send this again. Nothing was changed.";
+    let says = "dawai doesn't know what you've seen of this song. Look at what you want to change, then \
+                 send this again. Nothing was changed.";
     // Trying again is no way round it.
     for _ in 0..2 {
         assert_eq!(edit(), (says.into(), true));
@@ -798,11 +800,11 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     assert!(!is_error, "{text}");
     assert_eq!(edit(), (says.into(), true));
     // It can't be told what others changed, and is told that once.
-    let forgotten = "\n\ndawai has been started again since you last looked, and can't say what others changed before that. \
+    let forgotten = "\n\ndawai doesn't know what you've seen of this song, so it can't say what others changed before now. \
                      Look at what you'll change in full before you change it.\n\n";
     // Also if it looks at one thing first, which says nothing of the rest.
     let (text, is_error) = look(&desk, json!({"me": "Juniper", "at": ["song"]}));
-    assert!(!is_error && !text.contains("started again"), "{text}");
+    assert!(!is_error && !text.contains(lost), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(
         text.contains(forgotten) && !text.contains("Nobody else"),
@@ -810,10 +812,7 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     );
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     let nobody = "Nobody else has changed anything since you last looked.";
-    assert!(
-        text.contains(nobody) && !text.contains("started again"),
-        "{text}"
-    );
+    assert!(text.contains(nobody) && !text.contains(lost), "{text}");
     let (text, is_error) = edit();
     assert!(!is_error, "{text}");
 }
@@ -833,7 +832,10 @@ fn the_first_look_after_a_restart_never_waits() {
         let (text, is_error) = look(&desk, fields);
         assert!(began.elapsed() < Duration::from_secs(25));
         assert!(!is_error && !text.to_lowercase().contains("wait"), "{text}");
-        assert!(text.contains("dawai has been started again"), "{text}");
+        assert!(
+            text.contains("dawai doesn't know what you've seen"),
+            "{text}"
+        );
     }
     let (text, _) = look(&desk, json!({"me": "Juniper", "wait": 0}));
     assert!(text.contains("Waited 0 s. Nobody else"), "{text}");
@@ -847,7 +849,10 @@ fn a_new_agent_whose_wait_is_refused_is_still_new() {
     assert!(is_error, "{text}");
     let (text, is_error) = look(&desk, json!({"me": "Moss", "wait": 50}));
     assert!(!is_error && text.starts_with("You are Moss. "), "{text}");
-    assert!(!text.contains("started again"), "{text}");
+    assert!(
+        !text.contains("dawai doesn't know what you've seen"),
+        "{text}"
+    );
 }
 
 impl Stand {

@@ -14,8 +14,8 @@ use stage::Waiting;
 use std::cmp::Reverse;
 use time::Ticks;
 
-const FORGOTTEN: &str = "dawai has been started again since you last looked, and can't say what others changed \
-                         before that. Look at what you'll change in full before you change it.";
+const FORGOTTEN: &str = "dawai doesn't know what you've seen of this song, so it can't say what others changed \
+                         before now. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
 /// The most characters for one change.
