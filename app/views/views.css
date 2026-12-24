@@ -254,6 +254,7 @@
 .row-nodes { display: flex; align-items: center; }
 /* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */
 .row-nodes > div { flex: none; min-width: 0; }
+.row-nodes > div:has(.renaming) { position: relative; z-index: 2; } /* over the level, if it comes to that */
 .row-nodes > .away { position: absolute; left: 0; visibility: hidden; }
 .row-nodes .node { max-width: 100%; grid-template-columns: minmax(0, 1fr); }
 .row-nodes .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

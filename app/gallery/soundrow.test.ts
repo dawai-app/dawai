@@ -102,6 +102,19 @@ test("every hidden box is reached through “3 more”, by mouse and by keyboard
   assert.deepEqual(faults, []);
 });
 
+test("renaming the last box of a full row keeps it in sight, with its field open", async () => {
+  const { page, faults } = await open("view=Sound&state=rows"), row = page.getByRole("group", { name: "Bass: sound" }), last = row.locator("[data-node] button").last();
+  await last.focus();
+  await page.keyboard.press("ControlOrMeta+r");
+  await settled(page);
+  const field = page.getByRole("textbox", { name: "Name of Compressor" });
+  assert.equal(await field.count() && await field.evaluate((e) => e === document.activeElement), true);
+  await page.keyboard.press("Escape");
+  await settled(page);
+  assert.equal(await last.evaluate((e) => e === document.activeElement && e.textContent), "Compressor");
+  assert.deepEqual(faults, []);
+});
+
 test("a muted track says so beside its level, which can still be changed", async () => {
   const { page, faults } = await open("view=Sound&state=rows"), row = page.locator(".sound-row", { has: page.getByRole("group", { name: "Hats: sound" }) });
   const mute = row.getByRole("button", { name: "Mute Hats" }), level = row.getByRole("slider", { name: "Hats level" });

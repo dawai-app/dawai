@@ -59,10 +59,10 @@ function useFit(row: { current: HTMLDivElement | null }, boxes: { state?: string
   const [now, set] = useState<Fit & { least: number[] }>({ gap: 14, shown: Infinity, least: [] });
   const measure = () => {
     const e = row.current!, probe = e.querySelector<HTMLElement>(":scope > .probe .node")!, pad = 22; // the box's own, left and right
+    if (e.querySelector(":scope > [data-box] .renaming")) return; // its field may be wider than the box, which stays where it is
     const sizes: Width[] = [...e.querySelectorAll<HTMLElement>(":scope > [data-box]")].map((wrap) => {
-      const said = Math.max(0, ...[...wrap.querySelectorAll<HTMLElement>(".state, .wait")].map((x) => x.scrollWidth + 1 + pad)), name = wrap.querySelector("b"), renaming = wrap.querySelector<HTMLElement>(".renaming");
-      const full = renaming ? renaming.offsetWidth : Math.max(said, (name?.scrollWidth ?? 0) + 1 + pad);
-      return { full, least: renaming ? full : Math.max(said, Math.min(full, LEAST)) };
+      const said = Math.max(0, ...[...wrap.querySelectorAll<HTMLElement>(".state, .wait")].map((x) => x.scrollWidth + 1 + pad)), full = Math.max(said, (wrap.querySelector("b")?.scrollWidth ?? 0) + 1 + pad);
+      return { full, least: Math.max(said, Math.min(full, LEAST)) };
     });
     const more = (shown: number) => {
       const [name, state] = [probe.querySelector("b")!, probe.querySelector<HTMLElement>(".state")!];
