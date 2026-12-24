@@ -8,7 +8,7 @@ use crate::names::Names;
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
 use song::{Id, Records};
-use stage::{CantKeep, Keep, ToKeep, WhichBars};
+use stage::{CantKeep, Keep, MOST_WRITTEN, ToKeep, WhichBars};
 use time::Ticks;
 
 const HOW: &str =
@@ -132,6 +132,21 @@ fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
         CantKeep::NotOnABar => Refusal::new(
             "They'd begin or end in the middle of a bar there",
             "Choose the start of a bar, where as many bars have the same signature",
+        ),
+        CantKeep::TooMuch { bars: 0 } => Refusal::new(
+            format!(
+                "Even one of those bars has more in it than one keep can write, which is {MOST_WRITTEN} notes, clips and points"
+            ),
+            "Tell the person that this can't be kept yet",
+        ),
+        CantKeep::TooMuch { bars } => Refusal::new(
+            format!(
+                "Those bars have more in them than one keep can write, which is {MOST_WRITTEN} notes, clips and points"
+            ),
+            format!(
+                "Keep {} at a time, with `at` for those that aren't the last",
+                so_many(bars)
+            ),
         ),
         // Only the window changes a keep.
         CantKeep::CantChange | CantKeep::InTheWay(_) => Refusal::new(

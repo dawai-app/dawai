@@ -805,3 +805,42 @@ fn a_change_that_waits_for_the_clip_keeps_its_moment() {
     let first = *first.expect("the change is heard").0.0;
     assert!((lands..lands + BAR).contains(&first), "{first}");
 }
+
+/// A keep that would hold up the song for long is refused, and says how many bars fit.
+#[test]
+fn a_keep_that_writes_too_much_is_refused() {
+    let (mut song, [track, _]) = two_tracks();
+    // More than half of what fits, twice a bar.
+    let many: Vec<_> = (0..1_300).map(|n| (n * 2, 1, 60)).collect();
+    let row = RowAt::New("Row".into());
+    let clip = put(
+        &mut song,
+        ClipAt::Grid { track, row },
+        (BAR, 0),
+        notes(&many),
+    );
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR - 200);
+    // Launched again, it's another clip from there on.
+    for _ in 0..2 {
+        jam.cue(Act::Launch { clip }, When::Bar);
+        jam.goes(BAR);
+    }
+    jam.goes(400);
+    assert!(2 * 1_301 > MOST_WRITTEN);
+    assert_eq!(jam.would(2, None), Err(CantKeep::TooMuch { bars: 1 }));
+    let before = jam.song();
+    let press = KeepPress::New(ToKeep {
+        bars: WhichBars::Last(2),
+        moment: Ticks(running(&jam.open)),
+        at: None,
+    });
+    let no = jam.open.keep(&press, person());
+    let too_much = NotKept::Cant(CantKeep::TooMuch { bars: 1 });
+    assert_eq!(no.err(), Some(too_much));
+    assert!(before.records() == jam.song().records());
+    let keep = jam.would(1, None).unwrap();
+    assert_eq!((keep.at, keep.until), (Ticks(2 * BAR), Ticks(3 * BAR)));
+    jam.keeps(&keep);
+}

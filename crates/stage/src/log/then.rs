@@ -71,14 +71,20 @@ impl Then {
 impl Noted {
     /// Everything that landed in it, in order. `None` if that isn't kept any more.
     pub(crate) fn facts(&self, stage: &Stage) -> Option<Vec<Fact>> {
+        self.facts_that(stage, |_| true)
+    }
+
+    /// Only some of them, so that nobody copies a thousand notes to find one tempo.
+    pub(crate) fn facts_that(&self, stage: &Stage, are: fn(&Fact) -> bool) -> Option<Vec<Fact>> {
         let mut all = vec![];
         for together in &self.landed {
             match &together.facts {
-                Facts::Own(own) => all.extend(own.iter().cloned()),
+                Facts::Own(own) => all.extend(own.iter().filter(|fact| are(fact)).cloned()),
                 Facts::Gone => return None,
                 Facts::AsMade => {
                     for number in &together.edits {
-                        all.extend(stage.song.change(*number)?.facts.iter().cloned());
+                        let facts = stage.song.change(*number)?.facts.iter();
+                        all.extend(facts.filter(|fact| are(fact)).cloned());
                     }
                 }
             }

@@ -1,7 +1,5 @@
 //! What a keep writes: for each stretch of a track that sounded different from the song, one clip that plays what was heard.
-use super::heard::{
-    Begins, Moving, Sounded, Source, Span, moving, part, sounded, timeline, would_play,
-};
+use super::heard::{Begins, Moving, Sounded, Source, Span, There, moving, part, sounded, timeline};
 use super::{Keep, Replaced, players_on};
 use song::{ClipAt, Id, NewClip, NewCurve, NewNote, Records};
 use time::Ticks;
@@ -17,6 +15,7 @@ impl Keep {
         edges.extend(breaks.into_iter().filter(|at| from < *at && *at < to));
         edges.push(to);
         edges.dedup();
+        let mut on_the_song = There::on(song, track);
         for edge in edges.windows(2) {
             let (x, y) = (edge[0], edge[1]);
             let first = spans.partition_point(|span| span.to <= x);
@@ -28,7 +27,7 @@ impl Keep {
             let near = all.partition_point(|one| one.start < y);
             let heard = part(&all[..near], x, y);
             let (at, until) = (x + by, y + by);
-            let there = would_play(song, track, at, until);
+            let there = on_the_song.plays(at, until);
             let has_notes = heard.iter().map(|one| Sounded {
                 start: one.start + by,
                 end: one.end + by,

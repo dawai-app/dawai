@@ -5,7 +5,7 @@
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
 use crate::{OnTrack, Refused, Stage, time_map};
-use song::{Id, Kind, NewClip, Records, Refusal, SongDraft};
+use song::{ClipAt, Id, Kind, NewClip, Records, Refusal, SongDraft};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
@@ -16,6 +16,9 @@ mod write;
 use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
+
+/// So many notes, clips and points one keep writes at most, so that doing it never holds up the song for long.
+pub const MOST_WRITTEN: usize = 2_500;
 
 /// Which bars of what was heard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +105,9 @@ pub enum CantKeep {
         most: usize,
         left_out: Vec<(Id, Id, String)>,
     },
+    /// It would write more than [`MOST_WRITTEN`]. So many of those bars would fit: the last ones if it was the last bars, and
+    /// otherwise the first.
+    TooMuch { bars: usize },
     /// The keep that this would be instead of is undone, or too long ago.
     CantChange,
     /// It would go where the first keep is, and that can't be taken away.
@@ -155,7 +161,7 @@ impl Stage {
     fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
         let all = Bars::heard(self, wish.moment);
         let most = all.whole.len();
-        let (from, to, bars) = match wish.bars {
+        let (from, to) = match wish.bars {
             WhichBars::Last(count) => {
                 if most < count && all.are_more {
                     return Err(CantKeep::TooLongAgo { most });
@@ -164,13 +170,14 @@ impl Stage {
                 let (Some((_, to)), Some((from, _))) = (bars.first(), bars.last()) else {
                     return Err(CantKeep::NothingYet);
                 };
-                (*from, *to, bars.len())
+                (*from, *to)
             }
             WhichBars::OfTheSong { from, until } => {
-                let (from, to) = all.of_the_song(from, until).ok_or(CantKeep::NotHeard)?;
-                (from, to, all.count(from, to))
+                all.of_the_song(from, until).ok_or(CantKeep::NotHeard)?
             }
         };
+        let lines = all.lines(from, to);
+        let bars = lines.len() + 1;
         let map = time_map(song);
         // Where they were in the song, if it went straight on.
         let place = all.apart(from, to).map(|apart| Ticks(from - apart));
@@ -211,12 +218,48 @@ impl Stage {
             let left_out = keep.left_out;
             return Err(CantKeep::NothingNew { most, left_out });
         }
+        if keep.puts.iter().map(written).sum::<usize>() > MOST_WRITTEN {
+            let from_the_end = matches!(wish.bars, WhichBars::Last(_));
+            let lines = lines.iter().map(|line| line + at.0 - from);
+            let bars = keep.fits(&lines.collect::<Vec<_>>(), from_the_end);
+            return Err(CantKeep::TooMuch { bars });
+        }
         keep.says_what_it_replaces(song);
         Ok(keep)
     }
 }
 
+/// How much one clip is to write.
+fn written(clip: &NewClip) -> usize {
+    let points = clip.curves.iter().map(|curve| curve.points.len());
+    1 + clip.notes.len() + points.sum::<usize>()
+}
+
 impl Keep {
+    /// How many of its bars could be written, counted from one end. These are the bar lines inside it, in the song.
+    fn fits(&self, lines: &[i64], from_the_end: bool) -> usize {
+        let bars = lines.len() + 1;
+        // For each number of bars, what's written more than with one fewer. A clip over a line counts for both bars.
+        let mut more = vec![0; bars + 1];
+        for clip in &self.puts {
+            let ClipAt::Song { at, long, .. } = &clip.to else {
+                continue;
+            };
+            let until = at.0 + long.map_or(0, |long| long.0);
+            let needs = match from_the_end {
+                true => bars - lines.partition_point(|line| *line < until),
+                false => lines.partition_point(|line| *line <= at.0) + 1,
+            };
+            more[needs.clamp(1, bars)] += written(clip);
+        }
+        let mut all = 0;
+        let fit = more.iter().skip(1).take_while(|more| {
+            all += **more;
+            all <= MOST_WRITTEN
+        });
+        fit.count()
+    }
+
     /// Makes the steps that do it, for an edit that lands right away and has nothing else in it: which part of a clip that's cut
     /// in two goes on playing is only known for now.
     pub fn put(&self, draft: &mut SongDraft<'_>) -> Result<(), Refusal> {

@@ -170,9 +170,12 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
 }
 
 /// Plays for this many bars and launches a row every four, first one and then the other. So every four bars of every track are
-/// a clip of their own.
+/// a clip of their own. At 400 beats a minute, so that it's soon played: a keep takes as long at any tempo.
 fn a_jam(song: &Song, bars: i64) -> Result<OpenSong, String> {
     let mut song = song.clone();
+    let tempo = song.records().of(Kind::Tempo).next();
+    let tempo = tempo.ok_or("it has a tempo")?.0;
+    edit(&mut song, vec![Step::set(tempo, "bpm", 400.0)])?;
     let mut draft = song.draft();
     let tracks = draft.records().of(Kind::Track).map(|(id, _)| id);
     let tracks: Vec<Id> = tracks.filter(|id| *id != Id::MAIN).collect();
@@ -201,76 +204,100 @@ fn a_jam(song: &Song, bars: i64) -> Result<OpenSong, String> {
         let launch = rows[four as usize % 2].clone();
         let ask = Ask::person(by()).at(When::Now);
         open.cue("it", launch, ask).map_err(|no| no.to_string())?;
-        // Four bars, in small steps as a device takes them.
-        for _ in 0..80 {
+        // Four bars are 16 beats, of 7,200 samples each.
+        for _ in 0..24 {
             open.go_on(4_800, |_| {})?;
         }
     }
-    open.go_on(4_800, |_| {})?;
+    open.go_on(480, |_| {})?;
     Ok(open)
 }
 
-/// Asks for a keep of so many bars, does it, and then changes it for another place, a few times. Each is undone again.
-fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
-    let words = |no: &dyn std::fmt::Debug| format!("{no:?}").chars().take(300).collect::<String>();
-    let names = ["to ask", "to do", "to ask for a change", "to change it"];
-    let mut each = names.map(|_| vec![]);
-    let (mut kept, mut notes) = (0, 0);
+/// The fastest of some tries, and the middle one.
+fn of_some(mut all: Vec<f64>) -> String {
+    all.sort_by(f64::total_cmp);
+    format!("{:.1} ({:.1})", all[0], all[all.len() / 2])
+}
+
+fn words(no: &dyn std::fmt::Debug) -> String {
+    format!("{no:?}").chars().take(120).collect()
+}
+
+/// How long it takes to ask for a keep of the last so many bars. Asking changes nothing, so each try is like the first.
+fn asks_to_keep(open: &mut OpenSong, bars: usize) -> (String, bool) {
+    let new = KeepPress::New(ToKeep {
+        bars: WhichBars::Last(bars),
+        moment: open.stage().now().running,
+        at: None,
+    });
+    let mut all = vec![];
+    let mut said = String::new();
+    let mut can = false;
     for _ in 0..5 {
-        open.go_on(480, |_| {})?;
-        let had = open.stage().song().records().of(Kind::Note).count();
-        let new = KeepPress::New(ToKeep {
-            bars: WhichBars::Last(bars),
-            moment: open.stage().now().running,
-            at: None,
-        });
         let (keep, ask) = took(|| open.would_press(&new));
-        let keep = keep.map_err(|no| words(&no))?;
-        let (did, does) = took(|| open.keep(&new, Ask::person(by())));
-        let number = did.map_err(|no| words(&no))?.1.number;
-        let has = open.stage().song().records().of(Kind::Note).count();
-        (kept, notes) = (keep.bars, has - had);
-        // After everything that's there.
-        let other = KeepPress::Instead {
-            of: number,
-            bars: WhichBars::Last(bars),
-            at: Some(Ticks(keep.until.0 + 3_840 * 400)),
+        all.push(ask);
+        can = keep.is_ok();
+        said = match keep {
+            Ok(keep) => format!("{} bars", keep.bars),
+            Err(no) => format!("refused, {}", words(&no)),
         };
-        let (no, ask_other) = took(|| open.would_press(&other));
-        no.map_err(|no| words(&no))?;
-        let (did, changes) = took(|| open.keep(&other, Ask::person(by())));
-        let number = did.map_err(|no| words(&no))?.1.number;
-        for (all, one) in each.iter_mut().zip([ask, does, ask_other, changes]) {
-            all.push(one);
-        }
-        open.undo(number, Ask::person(by()))
-            .map_err(|no| no.to_string())?;
     }
+    (format!("{bars} bars: {} ms, {said}", of_some(all)), can)
+}
+
+/// Does a keep of so many bars, and changes it for another place. Only once: what's done stays in the log, and the next one
+/// has to walk back over it.
+fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
+    let had = open.stage().song().records().of(Kind::Note).count();
+    let new = KeepPress::New(ToKeep {
+        bars: WhichBars::Last(bars),
+        moment: open.stage().now().running,
+        at: None,
+    });
+    let (did, does) = took(|| open.keep(&new, Ask::person(by())));
+    let (keep, asked) = did.map_err(|no| words(&no))?;
+    let has = open.stage().song().records().of(Kind::Note).count();
+    // After everything that's there.
+    let other = KeepPress::Instead {
+        of: asked.number,
+        bars: WhichBars::Last(bars),
+        at: Some(Ticks(keep.until.0 + 3_840 * 400)),
+    };
+    let (would, asks) = took(|| open.would_press(&other));
+    would.map_err(|no| words(&no))?;
+    let (did, changes) = took(|| open.keep(&other, Ask::person(by())));
+    let number = did.map_err(|no| words(&no))?.1.number;
+    let (undone, undoes) = took(|| open.undo(number, Ask::person(by())));
+    undone.map_err(|no| no.to_string())?;
     if let Some(why) = open.how_are_you().refused {
         return Err(why);
     }
-    let says = names.iter().zip(each).map(|(name, mut all)| {
-        all.sort_by(f64::total_cmp);
-        format!(
-            "{name} {:.1} ({:.1})",
-            all[all.len() / 2],
-            all[all.len() - 1]
-        )
-    });
-    let says = says.collect::<Vec<_>>().join(", ");
-    Ok(format!("{kept} bars, {notes} notes more: {says}"))
+    Ok(format!(
+        "{} bars, {} notes more: to do {does:.1} ms, to ask for a change {asks:.1}, to change it {changes:.1}, to undo that {undoes:.1}",
+        keep.bars,
+        has - had
+    ))
 }
 
-/// In milliseconds, the middle one and the worst. `long` is as far back as it reaches.
-fn says_keeps(what: &str, song: &Song, long: bool) -> Result<(), String> {
-    let mut open = a_jam(song, if long { 304 } else { 16 })?;
-    let all: &[usize] = if long {
-        &[8, 16, 32, 64, 128, 296]
-    } else {
-        &[8]
-    };
+/// A jam of so many bars: how long it takes to ask for each of these, and to do the longest that isn't refused, three times.
+fn says_keeps(what: &str, song: &Song, played: i64, all: &[usize]) -> Result<(), String> {
+    let (open, long) = took(|| a_jam(song, played));
+    let mut open = open?;
+    println!(
+        "{what}, {played} bars played, which took {:.0} s",
+        long / 1_000.0
+    );
+    let mut longest = None;
     for bars in all {
-        println!("{what}, keep {}", keeps(&mut open, *bars)?);
+        let (said, can) = asks_to_keep(&mut open, *bars);
+        println!("{what}, to ask for {said}");
+        if can {
+            longest = Some(*bars);
+        }
+    }
+    let longest = longest.ok_or("none of them can be kept")?;
+    for nth in ["first", "second", "third"] {
+        println!("{what}, the {nth} keep of {}", keeps(&mut open, longest)?);
     }
     Ok(())
 }
@@ -621,8 +648,13 @@ fn main() -> Result<(), String> {
         return says_moving("200 tracks", &large(200)?);
     }
     if std::env::args().any(|word| word == "keep") {
-        says_keeps("10 tracks", &large(10)?, true)?;
-        return says_keeps("200 tracks", &large(200)?, true);
+        let all = [8, 12, 16, 32, 64, 128, 296];
+        for (what, tracks) in [("10 tracks", 10), ("50 tracks", 50), ("200 tracks", 200)] {
+            let song = large(tracks)?;
+            says_keeps(what, &song, 16, &[8])?;
+            says_keeps(what, &song, 304, &all)?;
+        }
+        return Ok(());
     }
     for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
         for bars in ["1-8", "1-64"] {
@@ -669,7 +701,7 @@ fn main() -> Result<(), String> {
         }
         says_moving(what, &song)?;
         if what == "200 tracks" {
-            says_keeps(what, &song, false)?;
+            says_keeps(what, &song, 16, &[8])?;
         }
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.

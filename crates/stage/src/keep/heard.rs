@@ -182,7 +182,8 @@ pub(super) fn listen(
 ) -> Option<BTreeMap<Id, Vec<Span>>> {
     let mut then = stage.then().back_to(stage, Ticks(from))?;
     // A note that's held at the start began earlier, and whether it still sounds depends on what has landed since.
-    let look = Walk::new(stage, then.clone(), tracks, from).finish(from + 1);
+    let (look, back) = Walk::new(stage, then, tracks, from).finish(from + 1);
+    then = back;
     let held = look.values().flatten().flat_map(held);
     let began = held.map(|held| held.key.0).min().unwrap_or(from);
     let began = began.max(stage.log_goes_back_to().0).min(from);
@@ -194,7 +195,7 @@ pub(super) fn listen(
     for noted in &later[..count.map_or(0, |last| last + 1)] {
         walk.goes_on(noted)?;
     }
-    Some(walk.finish(to))
+    Some(walk.finish(to).0)
 }
 
 impl<'a> Walk<'a> {
@@ -388,7 +389,8 @@ impl<'a> Walk<'a> {
         Some(())
     }
 
-    fn finish(mut self, at: i64) -> BTreeMap<Id, Vec<Span>> {
+    /// What each track played until here, and the moment it has come to, with the song as it sounded then.
+    fn finish(mut self, at: i64) -> (BTreeMap<Id, Vec<Span>>, Then) {
         for track in self.tracks.keys().copied().collect::<Vec<_>>() {
             self.cut(track, at, Begins::GoesOn);
         }
@@ -400,7 +402,7 @@ impl<'a> Walk<'a> {
             }
             (id, track.spans)
         });
-        spans.collect()
+        (spans.collect(), self.then)
     }
 }
 
@@ -564,32 +566,56 @@ pub(super) fn part(all: &[Sounded], from: i64, to: i64) -> Vec<Sounded> {
     part
 }
 
-/// What a track's timeline plays from one place to another, if playing began there.
-pub(super) fn would_play(sound: &Records, track: Id, from: i64, to: i64) -> Vec<Span> {
-    let span = |from: i64, to: i64, source: Option<Source>| Span {
-        from,
-        to,
-        begins: Begins::Clip,
-        source,
-        is_song: true,
-    };
-    let (mut spans, mut at) = (vec![], from);
-    for clip in timeline(sound, track) {
-        let (x, y) = (clip.at.max(from), clip.until.min(to));
-        if x >= y {
-            continue;
+/// One track's timeline as the song has it, read once for every stretch that's asked about.
+pub(super) struct There<'a> {
+    sound: &'a Records,
+    clips: Vec<Placed>,
+    inside: HashMap<Id, Arc<Inside>>,
+}
+
+impl<'a> There<'a> {
+    pub fn on(sound: &'a Records, track: Id) -> There<'a> {
+        There {
+            sound,
+            clips: timeline(sound, track),
+            inside: HashMap::new(),
         }
-        if x > at {
-            spans.push(span(at, x, None));
+    }
+
+    /// What it plays from one place to another, if playing began there.
+    pub fn plays(&mut self, from: i64, to: i64) -> Vec<Span> {
+        let span = |from: i64, to: i64, source: Option<Source>| Span {
+            from,
+            to,
+            begins: Begins::Clip,
+            source,
+            is_song: true,
+        };
+        let (mut spans, mut at) = (vec![], from);
+        // They're in order and never share a moment.
+        let first = self.clips.partition_point(|clip| clip.until <= from);
+        for clip in &self.clips[first..] {
+            let (x, y) = (clip.at.max(from), clip.until.min(to));
+            if clip.at >= to {
+                break;
+            }
+            if x >= y {
+                continue;
+            }
+            if x > at {
+                spans.push(span(at, x, None));
+            }
+            let sound = self.sound;
+            let inside = self.inside.entry(clip.id);
+            let inside = inside.or_insert_with(|| Arc::new(Inside::of(sound, clip.id)));
+            spans.push(span(x, y, Some(clip.source(0, inside.clone()))));
+            at = y;
         }
-        let inside = Arc::new(Inside::of(sound, clip.id));
-        spans.push(span(x, y, Some(clip.source(0, inside))));
-        at = y;
+        if at < to {
+            spans.push(span(at, to, None));
+        }
+        spans
     }
-    if at < to {
-        spans.push(span(at, to, None));
-    }
-    spans
 }
 
 /// Curves in clips that move settings from one tick to another.

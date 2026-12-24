@@ -57,12 +57,11 @@ fn pieces(stage: &Stage, moment: Ticks, reach: i64) -> Vec<Piece> {
                 course = *was;
             }
         }
-        let Some(facts) = noted.facts(stage) else {
+        let Some(facts) = noted.facts_that(stage, is_of_time) else {
             to = reach;
             break;
         };
-        let facts = facts.into_iter().rev().filter(is_of_time);
-        let facts: Vec<Fact> = facts.map(Fact::reversed).collect();
+        let facts: Vec<Fact> = facts.into_iter().rev().map(Fact::reversed).collect();
         if !facts.is_empty() {
             if sound.apply(facts).is_err() {
                 to = reach;
@@ -141,16 +140,16 @@ impl Bars {
         None
     }
 
-    /// How many bars there are between these, by the bars they were heard in.
-    pub fn count(&self, from: i64, to: i64) -> usize {
-        let lines = self.pieces.iter().map(|piece| {
-            // Those between the two ends, which are bar lines themselves.
+    /// The bar lines between these two, which are bar lines themselves, by the bars they were heard in. So there's one bar more
+    /// than there are lines.
+    pub fn lines(&self, from: i64, to: i64) -> Vec<i64> {
+        let lines = self.pieces.iter().flat_map(|piece| {
             let (from, to) = (piece.from.max(from + 1), piece.to.min(to));
             let next = |at: i64| piece.map.next(Line::Bar, Ticks(at - piece.apart)).0 + piece.apart;
-            let lines = std::iter::successors(Some(next(from)), |line| Some(next(line + 1)));
-            lines.take_while(|line| *line < to).count()
+            let lines = std::iter::successors(Some(next(from)), move |line| Some(next(line + 1)));
+            lines.take_while(move |line| *line < to)
         });
-        lines.sum::<usize>() + 1
+        lines.collect()
     }
 
     /// How much further the running clock was than the song all the time between these, if that stayed the same.
