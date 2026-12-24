@@ -58,6 +58,7 @@ fn read_with(
     bars: Option<&str>,
 ) -> Result<String, Refusal> {
     let room = Room {
+        cant_save: None,
         stage: &made.stage,
         is_playing,
         is_silent: false,
@@ -336,6 +337,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     made.set(filter, "set.cutoff", 400.0, "Robin");
     let after_a_wait = |desk: &mut Desk| {
         let room = Room {
+            cant_save: None,
             stage: &desk.song.made.stage,
             is_playing: false,
             is_silent: false,
@@ -378,6 +380,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         .map(|(id, _)| id.to_string())
         .collect();
     let room = Room {
+        cant_save: None,
         stage: &made.stage,
         is_playing: false,
         is_silent: false,

@@ -22,6 +22,10 @@ export interface Control extends Node { moves: { node: number; setting: number }
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
 
+export type Curved = "level" | "pan" | "mute";
+/** Master's own level, which isn't a track. */
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
+
 export interface Track {
   id: string;
   name: string;
@@ -35,6 +39,12 @@ export interface Track {
   level: number;
   levelText: string;
   levelAt?: Setting["at"];
+  levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
+  pan?: number; // 0 is all the way left. Without it, in the centre
+  panText?: string;
+  panAt?: Setting["at"];
+  panBy?: string;
+  curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;
   soloed?: boolean;
   hushed?: boolean; // silent because another track is soloed
@@ -51,7 +61,13 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `refused`: why it couldn't be cancelled
+/** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
+ *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
+ *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
+ *  `needs`: the other waiting changes that are the reason, by their ids. */
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
+/** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
+export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
 export interface Band { from: number; to: number }
@@ -67,11 +83,12 @@ export interface Song {
   name: string;
   bars: number;
   time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
-  tempo: number;
-  metre: string;
-  key: string;
+  tempos: { id: string; at: number; bpm: number; glides: boolean }[]; // in order of time, `at` in quarter notes. The first is at 0
+  signatures: { id: string; at: number; top: number; bottom: number }[]; // the same
+  key?: string; // as the song keeps it, such as "Db major"
   sections: { name: string; bar: number; bars: number }[];
   tracks: Track[];
+  master?: Master;
   macros: Macro[];
   loop?: Looping;
   coming: Change[];
@@ -119,7 +136,8 @@ export interface Act extends ClipActs {
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
   backToSong: () => void;
-  level: (track: string, value: number) => void;
+  level: (track: string, value: number) => void; // "main" is Master
+  pan: (track: string, value: number) => void;
   mute: (track: string) => void;
   solo: (track: string) => void;
   clearSolo: () => void;
@@ -133,6 +151,12 @@ export interface Act extends ClipActs {
   player: (id: string) => void;
   stopAgents: () => void;
   renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
+  setTempo: (id: string, to: { bpm: number } | { glides: boolean }) => Wrong | Promise<Wrong>; // these answer as `renameMacro` does
+  addTempo: (at: number, bpm: number, glides: boolean) => Wrong | Promise<Wrong>;
+  setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
+  addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
+  removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   findSound: () => void;

@@ -188,6 +188,10 @@ pub trait Dawai {
     fn saved(&mut self) -> Saved {
         Saved::Cant("this dawai doesn't save".into())
     }
+    /// Why the song can't be saved right now, in whole sentences for a person. `None` while it's saved. It only looks.
+    fn cant_save(&self) -> Option<String> {
+        None
+    }
     /// Puts this song in place of the one that's open, paused. Only right after [`saved`](Self::saved) said that everything is.
     /// `by` opened it, and is called `name`.
     fn opens(&mut self, _other: Other, _by: &Who, _name: &str) -> Closing {

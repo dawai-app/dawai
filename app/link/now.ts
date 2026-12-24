@@ -9,7 +9,7 @@ import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
 
 /** Before there's a song, or without one. */
-export const NO_MUSIC: Music = { name: "", bars: 0, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]), tempo: 120, metre: "4/4", key: "No key", sections: [], tracks: [], macros: [] };
+export const NO_MUSIC: Music = { name: "", bars: 0, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]), tempos: [{ id: "b1", at: 0, bpm: 120, glides: false }], signatures: [{ id: "g1", at: 0, top: 4, bottom: 4 }], sections: [], tracks: [], macros: [] };
 
 /** Which shape each agent has, by its id and by its name. People tell by it who did what, so whoever was seen first keeps theirs for
  *  as long as the window is open, also in the next song, where the same one can have another id. */

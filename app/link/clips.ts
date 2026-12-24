@@ -33,7 +33,7 @@ export function clipActs({ dawai, change, ask, tell, named, window: { say, unsay
   };
   /** A notice about a change, with the way back. */
   const notice = (id: string, text: string, number?: number, back = "Undo") => say({ id, text, actions: number === undefined || !dawai.known().takes.has("undo") ? [] : [{ name: back, onPress: () => {
-    unsay(id);
+    unsay?.(id);
     void ask("undo", { number }).then((o) => tell(o, { name: "That change", done: "undone", doing: "undoing" }));
   } }] });
 
