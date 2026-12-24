@@ -5,7 +5,9 @@ import { boxOf, stepOf } from "./grid.tsx";
 import { chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
 import { position } from "./bars.ts";
 import { usePencil } from "./pencil.tsx";
-import { boxes, firstTop, many, mostRows, repeats, rowHigh, rowsOf } from "./rows.ts";
+import { onRows } from "./model.ts";
+import { boxUnder } from "./steps.ts";
+import { OTHER, boxes, firstTop, many, mostRows, repeats, rowHigh, rowsOf } from "./rows.ts";
 import { drawNumbers } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
 import { stepLong } from "./snap.ts";
@@ -51,15 +53,16 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
   });
 
   const pencil = usePencil({ part, box, area, rows: () => ({ high, row, top: top.current }) });
-  /** What's chosen and being dragged here. A drum track's can't be yet. */
-  const chosen = () => chosenIn(kept, track.rows ? undefined : id);
+  /** What's chosen and being dragged here. */
+  const chosen = () => chosenIn(kept, id);
   // What's selected, or where the place is, for a screen reader.
   const said = useSyncExternalStore(kept.watch, () => {
     const { ids, place } = chosen();
     if (!clip) return "";
     if (ids.size > 1) return `${ids.size} notes selected`;
     const one = ids.size ? clip.notes.find((n) => ids.has(n.id!)) : undefined, at = place ?? one;
-    return at ? `${pitchName(at.pitch)}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${one ? "selected" : "the place"}` : "";
+    const row = track.rows ? (track.rows.find((r) => r.note === at?.pitch)?.name ?? OTHER) : at && pitchName(at.pitch);
+    return at ? `${row}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${one ? "selected" : "the place"}` : "";
   });
   // Without the notes that are being dragged: those are drawn on top, so the rest aren't drawn again on every move.
   const lifted = () => chosen().drafts.map((d) => d.lifted);
@@ -139,7 +142,8 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
     const { ids, place, drafts, box: area } = chosen();
     if (!clip || !inClip || (!ids.size && !place && !drafts.length && !area)) return;
     const { line } = inClip, loop: Loop = { from, into, every }, [left, right] = line.view, repeats = repeatsIn(loop, [Math.max(from, left), Math.min(until, right)]);
-    const drafted = drafts.flatMap((d) => d.notes), tall = Math.max(2, row * FULL), y = (pitch: number) => (high - pitch) * row - top.current + (row - tall) / 2;
+    // The draft and the place have real notes. On drums they're drawn on their rows.
+    const drafted = onRows(track, drafts.flatMap((d) => d.notes)), tall = Math.max(2, row * FULL), y = (pitch: number) => (high - pitch) * row - top.current + (row - tall) / 2;
     const inSight = (pitch: number) => y(pitch) + tall > 0 && y(pitch) < h;
     /** The part of the line it takes in one repeat, if that shows. */
     const part = (at: number, long: number, origin: number): [number, number] | undefined => {
@@ -166,12 +170,15 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
       c.strokeRect(l + 0.5, t + 0.5, inClip.line.x(area.to) - l - 1, (area.high - area.low + 1) * row - 1);
       c.restore();
     }
-    if (place && inSight(place.pitch)) {
-      const there = all.find((n) => n.pitch === place.pitch && Math.abs(n.at - place.at) < 1e-4), step = stepOf(grid, line.beat);
-      for (const origin of repeats) {
-        const p = part(place.at, there?.long ?? stepLong(song, openTrack ? origin + place.at : place.at, step), origin);
-        if (p) drawPlace(c, box(p, place.pitch));
-      }
+    if (!place) return;
+    const [spot] = onRows(track, [{ at: place.at, long: 0, pitch: place.pitch, loud: 0 }]), pitch = spot!.pitch;
+    if (!inSight(pitch)) return;
+    const there = track.rows ? undefined : all.find((n) => n.pitch === pitch && Math.abs(n.at - place.at) < 1e-4), by = stepOf(grid, line.beat);
+    const cells = track.rows ? boxes(line.bars(), step(), from, until, line.beat) : [];
+    for (const origin of repeats) {
+      const long = there?.long ?? boxUnder(cells, origin + place.at + 1e-4)?.long ?? stepLong(song, openTrack ? origin + place.at : place.at, track.rows ? step() : by);
+      const p = part(place.at, long, origin);
+      if (p) drawPlace(c, box(p, pitch));
     }
   }
   if (openTrack) return lane; // the ruler above the song has the numbers
