@@ -30,7 +30,10 @@ test("open lanes are chosen from the menu, added and closed, and are the same af
   const which = page.getByRole("radiogroup", { name: "Which Filter: Cutoff line to show" });
   assert.equal(await which.getByRole("radio", { name: "Clip" }).getAttribute("aria-checked"), "true");
   await which.getByRole("radio", { name: "Song" }).click();
-  assert.equal(await page.getByRole("radiogroup", { name: "Which Level line to show" }).count(), 0);
+  // One with no line in the clip has the choice too, to draw one there, and starts on the song's.
+  const level = page.getByRole("radiogroup", { name: "Which Level line to show" });
+  assert.equal(await level.getByRole("radio", { name: "Song" }).getAttribute("aria-checked"), "true");
+  assert.equal(await page.getByRole("radiogroup", { name: "Which Master limiter: Push line to show" }).count(), 0, "a shared setting has none");
 
   await page.getByRole("tab", { name: "Clips" }).click();
   await settled(page);
@@ -64,11 +67,12 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
 /** The bass, open, on a song whose cutoff has points at beats 8 and 32 and a jump at 64. */
 async function drawing() {
   const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass"), lane = page.getByRole("application", { name: "Filter: Cutoff line" });
+  await page.getByRole("button", { name: "Whole song" }).click();
   await lane.scrollIntoViewIfNeeded();
   await settled(page);
   const box = (await lane.boundingBox())!, strip = (await page.locator(".ruler-strip").boundingBox())!;
-  // The whole song is in sight: its 24 bars of clips, and 8 empty ones.
-  const x = (beat: number) => strip.x + (beat / 128) * strip.width, y = (value: number) => box.y + 8 + (1 - value) * (box.height - 16);
+  // The whole song is in sight: 40 bars, with its grid a bar.
+  const x = (beat: number) => strip.x + (beat / 160) * strip.width, y = (value: number) => box.y + 8 + (1 - value) * (box.height - 16);
   const hz = (f: number) => Math.log(f / 20) / Math.log(1000);
   /** The next action changes nothing, as the program knows no curves. */
   const ready = () => page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [] }; });
@@ -138,9 +142,9 @@ test("a first click puts a point where the knob is, a point's menu makes it hold
   assert.deepEqual((await asked())[1], [{ set: "p2", field: "then", now: "hold" }]);
   await ready();
   await page.mouse.click(x(32), up);
-  assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Delete");
   await answered();
   assert.deepEqual((await asked())[2], [{ do: "remove_points", ids: ["p2"] }]);
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
