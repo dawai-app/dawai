@@ -226,13 +226,18 @@ fn the_same_note_again_is_mostly_a_hit() {
     }
 }
 
-/// One note held for 1.6 s, whose pitch moves like this, has its first hit and no other.
+/// One low note held for 1.6 s, whose pitch moves like this. Gives how many have another hit than their first.
 fn is_one_hit(name: &str, seeds: u32, moves: impl Fn(f64) -> f64) -> u32 {
+    let notes: Vec<u32> = (1..=seeds).map(|seed| 28 + seed * 7 % 24).collect();
+    held(name, &notes, moves)
+}
+
+fn held(name: &str, notes: &[u32], moves: impl Fn(f64) -> f64) -> u32 {
     let mut wrong = 0;
     for plays in ALL {
-        for seed in 1..=seeds {
+        for (&note, seed) in notes.iter().zip(1..) {
             let mut made = Made::new(RATE, 1.8);
-            let note = (28 + seed * 7 % 24).into();
+            let note = note.into();
             let mut dice = Dice(seed * 77);
             plays.plays(
                 &mut made,
@@ -244,6 +249,10 @@ fn is_one_hit(name: &str, seeds: u32, moves: impl Fn(f64) -> f64) -> u32 {
             );
             // Close to the first hit it can be a wave: `low` holds how often that is.
             let mut hits = made.hits();
+            assert!(
+                !hits.is_empty(),
+                "{name}: {plays:?} on {note} has no first hit"
+            );
             hits.retain(|hit| hit.frame > 24_000);
             if !hits.is_empty() {
                 println!("{name}: {plays:?} on {note}: {hits:?}");
@@ -260,6 +269,20 @@ fn a_held_note_with_vibrato_has_no_other_hit() {
     // One of the pairs has one without looking for changes of note too: `low` holds how often a low wave is a hit.
     let wrong = is_one_hit("vibrato", 4, vibrato);
     assert!(wrong <= 1, "{wrong} of 20");
+}
+
+/// From 175 to 2,100 Hz. A high note also repeats after two or more of its waves, but which of those fits best jumps about.
+#[test]
+fn a_higher_note_that_moves_has_no_other_hit() {
+    let notes = [53, 54, 55, 57, 60, 65, 69, 76, 81, 88, 96];
+    let mut wrong = 0;
+    for (by, speed) in [(0.3, 4.0), (0.5, 5.0), (1.0, 6.0)] {
+        wrong += held("vibrato", &notes, |t| by * (TAU * speed * t).sin());
+    }
+    wrong += held("slide", &notes, |t| -12.0 * (t - 0.4).clamp(0.0, 1.0));
+    println!("{wrong} of 220 have a hit");
+    // One of the pairs nearly cancels itself out for a moment, at 175 Hz.
+    assert!(wrong <= 1, "{wrong}");
 }
 
 #[test]

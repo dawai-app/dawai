@@ -10,7 +10,8 @@ use std::ops::Range;
 const LOWS_RATE: f64 = 3_000.0;
 /// So many ms later than the sound itself they are, after that filter.
 const LATE: f64 = 0.8;
-/// How long one wave can be, in ms: 30 to 180 Hz. A higher note is found by two or more of its waves.
+/// How long one wave can be, in ms: 30 to 180 Hz. A higher note isn't followed. It repeats after several of its waves too, and
+/// when its pitch moves, which of those fits best jumps about like a change of note.
 const WAVE: Range<f64> = 5.5..33.0;
 /// So many ms are compared with those one wave earlier.
 const PART: f64 = 35.0;
@@ -87,16 +88,33 @@ impl Wave {
 /// The last sample of a part, not included, and its wave, if it repeats.
 type Look = (usize, Option<Wave>);
 
+/// How high the top is that lies between these three, if the middle one is the highest. The waves of a high note are only a
+/// few samples long, so its top is mostly between two of them: it's worked out as that of a sine.
+fn crest(three: &[f64]) -> Option<f64> {
+    let (before, top, after) = (three[0], three[1], three[2]);
+    if top <= 0.0 || top < before || top < after {
+        return None;
+    }
+    let turn = ((before + after) / (2.0 * top)).clamp(-1.0, 1.0).acos();
+    let aside = (after - before) / (2.0 * turn.sin().max(1e-6));
+    Some(top.hypot(aside))
+}
+
 impl Lows {
-    /// The shortest wave that matches nearly as well as the best. None if nothing repeats.
+    /// The shortest wave that matches nearly as well as the best. None if nothing repeats, or only a higher note does.
     fn wave(&self, part: Range<usize>) -> Option<Wave> {
         let at = |ms: f64| ms * self.rate / 1_000.0;
         let first = at(WAVE.start) as usize;
         let last = at(WAVE.end).ceil() as usize;
-        let alike = (first - 1..=last + 1).map(|wave| self.alike(part.clone(), wave));
-        let alike: Vec<f64> = alike.collect();
+        let alike = (0..=last + 1).map(|wave| self.alike(part.clone(), wave));
+        let all: Vec<f64> = alike.collect();
+        let alike = &all[first - 1..];
         let best = alike.iter().copied().fold(0.0, f64::max);
         if best < REPEATS {
+            return None;
+        }
+        let is_higher = |three: &[f64]| crest(three).is_some_and(|crest| crest >= best - LONGER);
+        if all[..=first].windows(3).any(is_higher) {
             return None;
         }
         let top = |of: &&[f64]| of[1] >= best - LONGER && of[1] >= of[0] && of[1] >= of[2];

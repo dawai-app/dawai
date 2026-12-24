@@ -60,7 +60,10 @@ pub struct Hit {
 ///   within 5, with 2 false hits in 1,000 notes. The same note played again isn't heard as new if its
 ///   wave happens to go on: 7 to 9 in 10 were found. Under drums and in chords, most aren't.
 ///   `clear` doesn't count for these, since nothing gets louder, and in the last 70 ms there's too
-///   little left to tell. A glide has no hit, but 2 in 100 very fast ones did.
+///   little left to tell. A glide has no hit, but 2 in 100 very fast ones did. Above 180 Hz nothing is
+///   looked for, so a high line needs a gap or something louder at each note.
+/// - **A low note with strong vibrato**, a semitone up and down, can have hits that aren't there: about
+///   one in five of made-up ones did, nearly all of them two saws or a bare one below 110 Hz.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
 /// - A hit in the last few milliseconds isn't found.
