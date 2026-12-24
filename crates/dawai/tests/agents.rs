@@ -238,7 +238,7 @@ fn the_window_hears_of_an_agent_that_joins() {
 fn an_agent_from_an_earlier_time_is_here_only_once_it_calls() {
     let place = Place::new();
     let mut dawai = Dawai::stepped(&place, "data", 1);
-    look(dawai.agents, &key(&place), json!({}));
+    Agent::joins(&place, &dawai);
     dawai.stops("TERM");
 
     let dawai = Dawai::stepped(&place, "data", 1);
@@ -248,7 +248,7 @@ fn an_agent_from_an_earlier_time_is_here_only_once_it_calls() {
     let juniper = json!({"id": id, "name": "Juniper", "person": false});
     assert_eq!(whole["people"][1], juniper);
 
-    look(dawai.agents, &key(&place), json!({"me": "Juniper"}));
+    look(&place, &dawai, "Juniper");
     let here = json!({"id": id, "name": "Juniper", "person": false, "is": "here"});
     assert_eq!(window.hears("people")["people"][1], here);
 }
