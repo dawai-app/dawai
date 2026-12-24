@@ -49,6 +49,44 @@ try {
   check("the song is as it was", song() === before);
   check("and sounds the same, to the last sample", (await wav("after.wav")).equals(sound));
 
+  // What #783, #784 and #828 add.
+  {
+    const title = () => { const c = dawai.known().happened[0]?.change as any; return [c?.title?.replaceAll("\u00a0", " "), (c?.lines ?? []).map((l: string) => l.replaceAll("\u00a0", " "))] as [string, string[]]; };
+    const tools = dawai.known().noteTools as any[];
+    console.log("\nnote tools:", tools.map((t) => `${t.name}${t.main ? ` (${t.main})` : ""}`).join(", "));
+    check("the window has the note tools", tools.length >= 7 && tools.find((t) => t.id === "swing")?.settings[0]?.start === 50 && tools.find((t) => t.id === "snap")?.grid === "grid");
+    let edits = 0;
+    const did = async (what: string, steps: any[]) => { const o = await edit(what, steps); if (o.is === "done") edits++; await sleep(50); console.log("   title:", JSON.stringify(title())); return o; };
+    const two = tracks.find((t) => t.placed.length > 1)!, [one, next] = two.placed as any[];
+    const moved = await did(`"${next.clip.name}" moved onto "${one.clip.name}" on ${two.name}`, [{ do: "move_clips", moves: [{ id: next.clip.id, to: { in: two.id, at: one.from } }] }]);
+    check("its title says what was moved, and the lines what it cost", moved.is === "done" && title()[0].startsWith(`moved "${next.clip.name}" on ${two.name} from bar`) && title()[1].length > 1, title()[0]);
+    const marks = await did("two sections", [{ do: "put_mark", kind: "section", at: 16, name: "Start" }, { do: "put_mark", as: "?h", kind: "section", at: 32, name: "Hook" }]);
+    const onto = await did("Hook dragged onto Start", [{ do: "move_marks", moves: [{ id: marks.ids["?h"], at: 16 }] }]);
+    check("the title is the move (#813)", onto.is === "done" && title()[0] === "moved the section Hook from bar 9 to bar 5", title()[0]);
+    check("and a line says whose place it took", title()[1].includes("the section Hook took the place of the section Start at bar 5"), title()[1]);
+    const clip = (tracks.find((t) => t.name === "Bass") ?? tracks[0]).placed[0].clip, was = await wav("unshaped.wav");
+    const put = await did(`notes put in "${clip.name}"`, [{ do: "put_notes", in: clip.id, notes: [{ at: 0.25, pitch: 50, len: 0.5, vel: 100 }, { at: 1.25, pitch: 53, len: 0.5, vel: 90 }] }]);
+    check("notes put", put.is === "done");
+    const up = await did("transposed by an octave", [{ do: "shape", in: clip.id, tool: "transpose", with: { semitones: 12 } }]);
+    check("shaped, and the title names the tool", up.is === "done" && /Transpose \+12 st/.test(title()[0]), title()[0]);
+    check("it's heard", !(await wav("shaped.wav")).equals(was));
+    const odd = await edit("swing at 60.5 %", [{ do: "shape", in: clip.id, tool: "swing", with: { percent: 60.5 } }]);
+    check("refused in words", odd.is === "refused", odd.why?.wrong);
+    const switched = (dawai.known().nodes as any[]).filter((n) => n.inputs.includes("sound") && n.gives === "sound" && n.settings.some((x: any) => x.unit === "switch"));
+    console.log("\nnodes with a switch:", switched.map((n) => `${n.id}.${n.settings.find((x: any) => x.unit === "switch").id}`).join(", "));
+    const kind = switched.find((n) => n.id === "stutter") ?? switched[0];
+    if (kind) {
+      const sw = kind.settings.find((x: any) => x.unit === "switch").id;
+      const held = await did(`${kind.name} held on ${two.name} for a bar`, [{ do: "hold_switch", as: "?n", in: two.id, is: kind.id, name: kind.name, switch: sw, from: 8, until: 12 }]);
+      check("held", held.is === "done" && !!held.ids?.["?n"], held.why?.wrong);
+      if (held.is === "done") { const go = await did("let go again", [{ do: "let_go", node: held.ids["?n"], switch: sw, from: 8, until: 12 }]); check("let go", go.is === "done", go.why?.wrong); }
+    }
+    for (let i = 0; i < edits; i++) { const o = await dawai.back("undo"); check("undone", o.is === "done", JSON.stringify(o).slice(0, 200)); }
+    await sleep(200);
+    check("after all undos the song is as it was", song() === before);
+    check("and sounds the same, to the last sample", (await wav("after2.wav")).equals(sound));
+  }
+
   if (process.env.RAMPS) {
     const key = readFileSync(join(data, "agents-key"), "utf8").trim();
     let me: string | undefined;
