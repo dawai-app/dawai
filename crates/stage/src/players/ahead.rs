@@ -1,6 +1,6 @@
 //! Which loops begin soon, and what their players are given. The stage looks by playing on a little and taking all of it back, so
 //! what waits to land is in it: a jump, a launch, a start, or new code.
-use super::{Asked, EARLY, Round, Runs};
+use super::{Asked, Away, EARLY, Round, Runs};
 use crate::{Act, OnTrack, Place, Stage};
 use players::{Ask, Note, To};
 use song::{Id, Kind, Value};
@@ -97,6 +97,11 @@ impl Stage {
             went: None,
         });
         self.players.to_run.push((id, ask));
+        self.players.away.push(Away {
+            id,
+            player,
+            was_held_up: false,
+        });
         id
     }
 

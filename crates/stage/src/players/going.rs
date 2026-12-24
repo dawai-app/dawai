@@ -221,7 +221,7 @@ impl Stage {
     /// What a loop plays that begins here, and what's wrong if that counts.
     ///
     /// **Only a loop that was asked for early enough counts,** and one that doesn't leaves the row as it is. Running out of its
-    /// own time always counts.
+    /// own time always counts, and one that only waited for another player never does.
     fn begins(
         &mut self,
         player: Id,
@@ -246,7 +246,7 @@ impl Stage {
             }
             Some(Err(Stopped::Late(_))) => (Is::Written, early.then_some(LATE)),
             Some(Err(why)) => (Is::Written, Some(Lacks::Failed(why.to_string()))),
-            None if early => (Is::Written, Some(LATE)),
+            None if early && !self.players.is_held_up(asked.id) => (Is::Written, Some(LATE)),
             // It comes, and the track goes over to it then.
             None => {
                 let id = asked.id;
@@ -421,6 +421,7 @@ impl Stage {
     /// What a loop gave that was asked for. If its place in the song is here, the track goes over to it. If its player did
     /// something wrong, that's stopped at once. Says what sounds otherwise by it.
     pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
+        self.players.came(id, &went);
         if self.players.is_stale {
             self.looks_ahead(); // so that it's known what's still wanted
         }

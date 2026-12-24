@@ -367,6 +367,78 @@ fn three_that_never_came_stop_it_too() {
     ));
 }
 
+/// Players run one at a time, so a stuck one holds up those behind it.
+#[test]
+fn one_that_only_waited_for_a_stuck_one_goes_on() {
+    let mut t = tried();
+    let (track, other, steps) = t.stage.make_steps(|song| {
+        let (track, mut steps) = song.new_track("Hats", 2, 1.0);
+        let (clip, player) = (song.new_id(Kind::Clip), song.new_id(Kind::Player));
+        let of_clip = [
+            ("in", track.into()),
+            ("name", "Hats".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("at", time(0)),
+            ("for", time(BARS * BAR)),
+        ];
+        steps.push(Step::make(clip, of_clip));
+        steps.push(a_player(player, clip, "function loop() { return [] }"));
+        (track, player, steps)
+    });
+    t.stage.edit(steps, Ask::person(by("person"))).unwrap();
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.cue(Act::StartPlayer { player: other }, When::Now);
+    // From the third loop on the first one is stuck, and nothing behind it runs.
+    let from_the_third = |n| hat(n).filter(|_| n < 3);
+    let mut asked = vec![];
+    while t.stage.played() < 4 * SAMPLES + 100 {
+        for (id, n, _) in t.asked() {
+            match from_the_third(n) {
+                Some(went) => drop(t.stage.loop_came(id, went)),
+                None => asked.push((id, n)),
+            }
+        }
+        t.stage.play_to(t.stage.played() + 480);
+    }
+    assert!(
+        matches!(
+            t.is(0),
+            PlayerIs::Ended {
+                how: Ended::Late,
+                ..
+            }
+        ),
+        "{:?}",
+        t.is(0)
+    );
+    let loop_of_other = |t: &Tried| match t.stage.player(other) {
+        PlayerIs::Running {
+            in_loop: Some(one), ..
+        } => (one.n, matches!(one.plays, LoopPlays::Given(_))),
+        is => panic!("it's {is:?}"),
+    };
+    assert_eq!(loop_of_other(&t), (5, false));
+    // The stuck one has been stopped, and the track goes over to what comes after it.
+    asked.sort();
+    assert_eq!(
+        asked[..2].iter().map(|one| one.1).collect::<Vec<_>>(),
+        [3, 3]
+    );
+    t.stage.loop_came(asked[0].0, out_of_time());
+    for (id, n) in &asked[1..] {
+        t.stage.loop_came(*id, hat(*n).unwrap());
+    }
+    assert_eq!(loop_of_other(&t), (5, true));
+    assert!(t.stage.performed(Ticks(0)).players[&track].given.is_some());
+    let told = t.told();
+    assert!(
+        matches!(&told[..], [Told::PlayerEnded { player, .. }] if *player == t.players[0]),
+        "{told:?}"
+    );
+}
+
 #[test]
 fn an_error_stops_it_at_once_but_one_in_new_code_only_where_thats_heard() {
     let mut t = tried();
