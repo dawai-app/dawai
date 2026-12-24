@@ -2504,5 +2504,6 @@ fn a_persons_launch_whose_clip_is_not_ready_comes_once_it_is() {
     assert_eq!(on_that_track(&t.stage.take_news()), []);
     t.stage.loaded(&["rain.wav"]);
     t.stage.play_to(4 * SAMPLES + 1);
-    assert_eq!(t.plays().0.clip(), Some(clip));
+    let theirs = |plays| matches!(plays, OnTrack::Clip { clip: one, .. } if one == clip);
+    assert!(theirs(t.plays().0), "{:?}", t.plays());
 }
