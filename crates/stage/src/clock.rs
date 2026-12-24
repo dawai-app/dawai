@@ -76,6 +76,12 @@ impl Clock {
         self.course = Course::begin(song, round, began, &self.map, self.rate());
     }
 
+    /// It goes round another stretch from now on, or none. The song stays where it is, on the same part of a tick.
+    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
+        let round = round.filter(|(from, end)| from < end);
+        self.course = self.course.go_round(round, self.played, &self.map);
+    }
+
     pub fn round(&self) -> Option<(Ticks, Ticks)> {
         self.course.round()
     }
