@@ -379,9 +379,34 @@ fn in_the_grid(hand: &mut Hand, records: &Records, step: &mut Value) {
     }
 }
 
+/// A clip, some bars or a track again, or bars cleared. Now and then with a field that it has no use for.
+fn copying(hand: &mut Hand, records: &Records) -> Value {
+    let bars = text(hand, &["1", "1-2", "3-8"], &["0", "2-1", "x", ""]);
+    let tracks = match hand.dice.one_in(3) {
+        true => json!(true),
+        false => json!([thing(hand, records, &[Kind::Track])]),
+    };
+    let mut step = match hand.dice.whole(1, 4) {
+        1 => json!({"copy": thing(hand, records, &[Kind::Clip]), "at": place(hand)}),
+        2 => json!({"copy": tracks, "bars": bars, "at": place(hand)}),
+        3 => json!({"copy": thing(hand, records, &[Kind::Track])}),
+        _ => return json!({"clear": tracks, "bars": bars}),
+    };
+    if step.get("at").is_some() && hand.dice.one_in(2) {
+        step["over"] = json!(true);
+    }
+    if step.get("bars").is_none() && hand.dice.one_in(8) {
+        step["row"] = json!(true);
+    }
+    step
+}
+
 fn step(hand: &mut Hand, records: &Records) -> Value {
     if hand.dice.one_in(20) {
         return json!({"add": "row"});
+    }
+    if hand.dice.one_in(10) {
+        return copying(hand, records);
     }
     if hand.dice.one_in(10) {
         return slicing(hand, records);

@@ -166,7 +166,8 @@ impl Stage {
             | Act::Ramp { .. }
             | Act::EndRamp { .. }
             | Act::StartPlayer { .. }
-            | Act::EndPlayer { .. } => {
+            | Act::EndPlayer { .. }
+            | Act::Restart { .. } => {
                 return vec![];
             }
         };

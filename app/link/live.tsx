@@ -6,9 +6,11 @@ import { inWords } from "../views/loop.ts";
 import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, curly, sentence } from "./act.ts";
+import { acting, curly, linedUp, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
+import { useRinging } from "./ringing.ts";
+import { launchedAt } from "./plays.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -23,25 +25,43 @@ const ABOUT_A_SONG = /“.+”/;
 export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
-  const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  const [needed, setNeeded] = useState<ReadonlyMap<string, string[]>>(new Map()); // the waiting changes that a refused Cancel is about
+  // The newest is last, but what rings goes above "stopped the music".
+  const say = useCallback((m: Said) => setSaid((all) => {
+    const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
+    return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
+  }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
+  useEffect(() => dawai.watch(() => {
+    const undone = dawai.known().last?.undoes;
+    if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
+  }), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
-    say, unsay, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
-    refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
-  }), [dawai, known.songs, takes, say, unsay, gesture]);
+    refuse: (row, why, needs) => {
+      setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; });
+      setNeeded((all) => { const next = new Map(all); if (needs) next.set(row, needs); else next.delete(row); return next; });
+    },
+  }), [dawai, known.songs, takes, say, unsay, quit, gesture]);
 
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
-  const song = useMemo(() => songOf(known, coming, refused, who, loop), [music, coming, refused, who, known.happened, known.looped, loop]);
+  const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
+  const song = useMemo(() => ({ ...songOf(known, coming, refused, who, loop, needed), hands }), [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, playback.playing, hands]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
   newest.current = known;
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
-    clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
+    clipAt: (t, c) => {
+      if (typeof t.launched === "number" && t.clips[t.launched] === c) return launchedAt(newest.current.plays, t.id, c, dawai);
+      const p = placedAt(t, dawai.beat());
+      return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0;
+    },
     ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
@@ -53,21 +73,26 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     if (!known.songs) return;
     setSaid([]);
     setRefused(new Map());
+    setNeeded(new Map());
     const called = music?.name;
     say({ id: "another song", text: `${known.openedBy ? `${known.openedBy} opened “${called}”` : `“${called}” is open now`}. The song before it is saved.` });
   }, [known.songs]);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
+  useRinging(dawai, known, act, say, unsay);
+  const over = known.state === "on" || known.state === "stopped" || !!known.fault?.quiet;
+  useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
   useLooped(known, who, act, say, unsay);
+  useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
   const name = known.state === "opening" ? "" : music?.name;
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
-  const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
+  const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim(), quiet: known.fault.quiet }, [known.fault]);
   if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={ABOUT_A_SONG.test(stuck.wrong) ? undefined : again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
@@ -134,6 +159,11 @@ function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Pers
   useEffect(() => { if (seen.current && seen.current.on !== on) unsay("looped"); }, [on]); // it went off by itself, or on again
 }
 
+/** Takes away the notice about clips off the bar lines once they're on them again. */
+function useLinedUp(dawai: Dawai, { music }: Known, there: boolean, unsay: (id: string) => void) {
+  useEffect(() => { if (there && linedUp(dawai)) unsay("off bar"); }, [music, there]);
+}
+
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */
 function useComing(dawai: Dawai, { waiting, music, bars }: Known, who: ReadonlyMap<string, Person>) {
   const [coming, set] = useState<Change[]>([]), last = useRef<unknown[]>([]);
@@ -141,7 +171,8 @@ function useComing(dawai: Dawai, { waiting, music, bars }: Known, who: ReadonlyM
     const beat = dawai.beat(), now = [waiting, who, music?.time, music && barAt(music, beat), bars, begun(bars, dawai.running())];
     if (now.every((x, i) => x === last.current[i])) return;
     last.current = now;
-    set(music ? comingOf(waiting, who, music, beat, dawai.running(), bars) : []);
+    const file = (name: string) => dawai.song.all("sample").find((s) => s.file === name)?.name ?? name;
+    set(music ? comingOf(waiting, who, music, beat, dawai.running(), bars, file) : []);
   });
   return coming;
 }

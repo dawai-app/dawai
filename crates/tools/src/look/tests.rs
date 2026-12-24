@@ -1,5 +1,6 @@
 use super::page::LONGEST;
 use super::*;
+use crate::WhyFailed;
 use crate::about::timeline;
 use crate::places::{Bars, Note, Rows};
 use crate::test_song::{Made, Small, by, from_outside, name_of, quarters, small, who};
@@ -64,6 +65,7 @@ fn read_with(
         is_silent: false,
         would_be_heard: false,
         while_playing,
+        failed: &[],
         at: made.stage.now().song,
         here: &["me".into(), "Marlow".into()],
         name_of: &|who| match name_of(who) {
@@ -343,6 +345,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             is_silent: false,
             would_be_heard: false,
             while_playing: true,
+            failed: &[],
             at: desk.song.made.stage.now().song,
             here: &[],
             name_of: &name_of,
@@ -386,6 +389,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         is_silent: false,
         would_be_heard: false,
         while_playing: true,
+        failed: &[],
         at: made.stage.now().song,
         here: &[],
         name_of: &name_of,
@@ -913,4 +917,57 @@ fn a_setting_that_was_moved_says_where_it_is_and_who_moved_it() {
     desk.while_playing = false;
     let said = desk.look(&["bass/filter"]);
     assert!(!said.contains("Marlow"), "{said}");
+}
+
+/// Those that failed while they played, as the outline and each thing itself say it. One that's gone from the song isn't said.
+#[test]
+fn it_says_which_nodes_failed_and_why() {
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let more: Vec<Id> = (1..=6)
+        .map(|n| made.node(desk.song.bass, "filter", &format!("F{n}")))
+        .collect();
+    let mut look = |nodes: &[(Id, WhyFailed)], at: &[&str]| {
+        let failed = nodes.iter().map(|&(node, why)| Failed { node, why });
+        let failed: Vec<Failed> = failed.collect();
+        let room = Room {
+            cant_save: None,
+            stage: &desk.song.made.stage,
+            is_playing: true,
+            is_silent: false,
+            would_be_heard: false,
+            while_playing: true,
+            failed: &failed,
+            at: desk.song.made.stage.now().song,
+            here: &[],
+            name_of: &name_of,
+        };
+        let asked = Asked {
+            at: at.iter().map(|name| name.to_string()).collect(),
+            ..Asked::default()
+        };
+        read(&room, &who("me"), &mut desk.seen, &asked).unwrap()
+    };
+    use WhyFailed::{NotSound, Stopped};
+    let (voice, filter, bass) = (desk.song.voice, desk.song.filter, desk.song.bass);
+    let gone = Id::new(Kind::Node, 9_999);
+
+    assert!(!look(&[], &[]).contains("ailed"));
+    assert!(!look(&[(gone, Stopped)], &[]).contains("ailed"));
+    let says = look(&[(filter, Stopped), (bass, NotSound)], &[]);
+    let line = "\nFailed while it played, and switched off: Bass/Filter and Bass. To try one again: {\"restart\": \"bass/filter\"} in cue.\n";
+    assert!(says.contains(line), "{says}");
+    let many: Vec<_> = more.iter().map(|id| (*id, Stopped)).collect();
+    let says = look(&many, &[]);
+    let line = "switched off: Bass/F1, Bass/F2, Bass/F3, Bass/F4, Bass/F5 and 1 more.";
+    assert!(says.contains(line), "{says}");
+
+    let stopped = "It failed while it played, and is switched off: its code stopped with a mistake";
+    let says = look(&[(filter, Stopped)], &["bass/filter"]);
+    assert!(says.ends_with(stopped), "{says}");
+    assert!(look(&[(filter, Stopped)], &["bass"]).contains(stopped));
+    assert!(!look(&[(voice, Stopped)], &["bass/filter"]).contains("failed"));
+    let says = look(&[(bass, NotSound)], &["bass"]);
+    let part = "Part of it failed while it played, and is switched off: what came out of it wasn't sound, or was far too loud";
+    assert_eq!(says.matches(part).count(), 1, "{says}");
 }

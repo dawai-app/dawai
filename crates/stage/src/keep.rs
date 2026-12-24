@@ -1,0 +1,345 @@
+//! "Keep what I'm hearing": the last bars, as performed, become clips on the timeline. "Keep" in plan/tools.md has the rules.
+//!
+//! [`Stage::would_keep`] works it out from the log and the song, and changes nothing. [`Keep::put`] makes one edit of that. So
+//! what's asked first and what's then done are the same.
+//!
+//! So far it's clips and their notes. Settings that were moved come once the log has them.
+use crate::{OnTrack, Refused, Stage, time_map};
+use song::{ClipAt, Id, Kind, NewClip, Records, Refusal, SongDraft};
+use std::collections::{BTreeMap, BTreeSet};
+use time::{Line, Ticks, TimeMap};
+
+mod bars;
+mod change;
+mod heard;
+mod write;
+use bars::Bars;
+pub use change::{First, Stays};
+use heard::{Placed, listen, timeline};
+
+/// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
+/// in milliseconds (24 December 2026, `cargo run --release -p dawai --example edit_speed -- keep`, in Docker):
+///
+/// | Song | To ask | To do | To change it |
+/// |---|---|---|---|
+/// | 200 tracks, 7 bars | 4 | 24 | 38 |
+/// | 50 tracks, 39 bars | 2 | 17 | 33 |
+/// | 10 tracks, 199 bars | 1 | 13 | 28 |
+///
+/// After nine of those, each changed and undone, asking takes 41 to 49 (#930). What a cut copies doesn't count: with 2,000 notes
+/// in each clip that's cut, on 20 tracks, doing it takes 262 (#931).
+pub const MOST_WRITTEN: usize = 2_500;
+
+/// Which bars of what was heard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhichBars {
+    /// So many, up to the last bar line.
+    Last(usize),
+    /// These of the song, the last time they were heard.
+    OfTheSong { from: Ticks, until: Ticks },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToKeep {
+    pub bars: WhichBars,
+    /// The running tick of the press. What came after it doesn't count, so the bars stay the same while someone decides.
+    pub moment: Ticks,
+    /// A bar line of the song. `None` is where it was heard.
+    pub at: Option<Ticks>,
+}
+
+/// What someone wants when they press Keep, or Change on a keep that's just been made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeepPress {
+    New(ToKeep),
+    /// Other bars or another place, from the same moment, instead of the keep with this number.
+    Instead {
+        of: u64,
+        bars: WhichBars,
+        at: Option<Ticks>,
+    },
+}
+
+/// What a keep does, or would do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Keep {
+    /// The moment that was asked for: see [`ToKeep`].
+    pub moment: Ticks,
+    /// It's instead of an earlier keep.
+    pub first: Option<First>,
+    /// The running ticks it was heard on.
+    pub heard: (Ticks, Ticks),
+    pub bars: usize,
+    /// The most that could be kept from this moment.
+    pub most: usize,
+    /// Where it goes in the song.
+    pub at: Ticks,
+    pub until: Ticks,
+    /// The clips that go, or lose a part.
+    pub replaces: Vec<Replaced>,
+    /// Automation of clips that isn't kept, because the clip is written out or the node is gone: the track, the node and its
+    /// setting.
+    pub left_out: Vec<(Id, Id, String)>,
+    /// For each track that's written: from and until.
+    over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
+    puts: Vec<NewClip>,
+    /// Where the song was when it was worked out, and the tracks that followed the timeline then.
+    here: Ticks,
+    follow: BTreeSet<Id>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Replaced {
+    pub track: Id,
+    pub clip: Id,
+    /// Nothing of it is left, so its players go too.
+    pub is_whole: bool,
+    pub players: Vec<Id>,
+}
+
+/// Why there's nothing to keep, or not like that.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CantKeep {
+    /// Not one whole bar was heard.
+    NothingYet,
+    /// It's too long ago. This many can still be kept.
+    TooLongAgo { most: usize },
+    /// Those bars of the song weren't all heard in one go.
+    NotHeard,
+    /// The song jumped or went round, or the bars there are others by now, so it has to be said where it goes.
+    NeedsAPlace { most: usize },
+    /// It has to begin on a bar line, and end on one.
+    NotOnABar,
+    /// Nothing differed from the song, but for automation of clips that can't be kept: see [`Keep::left_out`].
+    NothingNew {
+        most: usize,
+        left_out: Vec<(Id, Id, String)>,
+    },
+    /// It would write more than [`MOST_WRITTEN`]. So many of those bars can be kept: the last ones if it was the last bars, and
+    /// otherwise the first. With 0 it's not known that fewer can.
+    TooMuch { bars: usize },
+    /// The keep that this would be instead of is undone, or too long ago.
+    CantChange,
+    /// It would go where the first keep is, and that can't be taken away.
+    InTheWay(Stays),
+}
+
+/// Why a press did nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotKept {
+    Cant(CantKeep),
+    Refused(Refused),
+}
+
+impl From<CantKeep> for NotKept {
+    fn from(cant: CantKeep) -> NotKept {
+        NotKept::Cant(cant)
+    }
+}
+
+impl From<Refused> for NotKept {
+    fn from(no: Refused) -> NotKept {
+        NotKept::Refused(no)
+    }
+}
+
+impl From<Refusal> for NotKept {
+    fn from(no: Refusal) -> NotKept {
+        NotKept::Refused(no.into())
+    }
+}
+
+fn is_line(map: &TimeMap, at: Ticks) -> bool {
+    at >= Ticks(0) && map.next(Line::Bar, at) == at
+}
+
+impl Stage {
+    /// What this press would do, as things are now: see [`Stage::would_keep`] and [`Stage::would_change`].
+    pub fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
+        match press {
+            KeepPress::New(wish) => self.would_keep(wish),
+            KeepPress::Instead { of, bars, at } => self.would_change(*of, *bars, *at),
+        }
+    }
+
+    /// What keeping this would do. Nothing changes, and no number is used.
+    pub fn would_keep(&self, wish: &ToKeep) -> Result<Keep, CantKeep> {
+        self.would_keep_in(self.song.records(), wish)
+    }
+
+    /// The same if the song were this one. What was heard stays what it was.
+    fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
+        let all = Bars::heard(self, wish.moment);
+        let most = all.whole.len();
+        // With the bar lines inside. For the last bars that's where each begins: a signature that changed in the middle of a bar has
+        // left older lines in it, and they aren't bars of what was asked for.
+        let (from, to, lines) = match wish.bars {
+            WhichBars::Last(count) => {
+                if most < count && all.are_more {
+                    return Err(CantKeep::TooLongAgo { most });
+                }
+                let bars = &all.whole[..count.min(most)];
+                let (Some((_, to)), Some((from, _))) = (bars.first(), bars.last()) else {
+                    return Err(CantKeep::NothingYet);
+                };
+                let lines = bars.iter().rev().skip(1).map(|(start, _)| *start);
+                (*from, *to, lines.collect())
+            }
+            WhichBars::OfTheSong { from, until } => {
+                let (from, to) = all.of_the_song(from, until).ok_or(CantKeep::NotHeard)?;
+                (from, to, all.lines(from, to))
+            }
+        };
+        let bars = lines.len() + 1;
+        let map = time_map(song);
+        // Where they were in the song, if it went straight on.
+        let place = all.apart(from, to).map(|apart| Ticks(from - apart));
+        let end = |at: Ticks| Ticks(at.0 + to - from);
+        let at = match (wish.at, place) {
+            (Some(at), _) => at,
+            (None, Some(at)) if is_line(&map, at) && is_line(&map, end(at)) => at,
+            (None, _) => return Err(CantKeep::NeedsAPlace { most }),
+        };
+        if !is_line(&map, at) || !is_line(&map, end(at)) {
+            return Err(CantKeep::NotOnABar);
+        }
+        let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
+        let heard = listen(self, &tracks, from, to).ok_or(CantKeep::TooLongAgo { most })?;
+        let mut keep = Keep {
+            moment: wish.moment,
+            first: None,
+            heard: (Ticks(from), Ticks(to)),
+            bars,
+            most,
+            at,
+            until: end(at),
+            replaces: vec![],
+            left_out: vec![],
+            over: BTreeMap::new(),
+            puts: vec![],
+            here: self.now().song,
+            follow: tracks
+                .iter()
+                .copied()
+                .filter(|track| *self.on_tracks.of(*track) == OnTrack::Timeline)
+                .collect(),
+        };
+        for (track, spans) in heard {
+            keep.writes(track, &spans, place != Some(at), song);
+        }
+        if keep.over.is_empty() {
+            let left_out = keep.left_out;
+            return Err(CantKeep::NothingNew { most, left_out });
+        }
+        if keep.puts.iter().map(written).sum::<usize>() > MOST_WRITTEN {
+            let from_the_end = matches!(wish.bars, WhichBars::Last(_));
+            let in_song = lines.iter().map(|line| line + at.0 - from);
+            let bars = keep.fits(&in_song.collect::<Vec<_>>(), from_the_end);
+            let fewer = match wish.bars {
+                WhichBars::Last(_) => WhichBars::Last(bars),
+                WhichBars::OfTheSong { from: first, .. } => WhichBars::OfTheSong {
+                    from: first,
+                    until: Ticks(
+                        first.0 + bars.checked_sub(1).map_or(0, |last| lines[last] - from),
+                    ),
+                },
+            };
+            let bars = match bars {
+                0 => 0,
+                // Fewer bars can write more, such as a whole clip of which only some was heard, or they're in the song already. So
+                // what's said was tried first. Each try is of fewer bars.
+                bars => match self.would_keep_in(
+                    song,
+                    &ToKeep {
+                        bars: fewer,
+                        ..*wish
+                    },
+                ) {
+                    Ok(_) => bars,
+                    Err(CantKeep::TooMuch { bars }) => bars,
+                    Err(_) => 0,
+                },
+            };
+            return Err(CantKeep::TooMuch { bars });
+        }
+        keep.says_what_it_replaces(song);
+        Ok(keep)
+    }
+}
+
+/// How much one clip is to write.
+fn written(clip: &NewClip) -> usize {
+    let points = clip.curves.iter().map(|curve| curve.points.len());
+    1 + clip.notes.len() + points.sum::<usize>()
+}
+
+impl Keep {
+    /// About how many of its bars could be written, counted from one end. These are the bar lines inside it, in the song.
+    fn fits(&self, lines: &[i64], from_the_end: bool) -> usize {
+        let bars = lines.len() + 1;
+        // For each number of bars, what's written more than with one fewer. A clip over a line counts for both bars.
+        let mut more = vec![0; bars + 1];
+        for clip in &self.puts {
+            let ClipAt::Song { at, long, .. } = &clip.to else {
+                continue;
+            };
+            let until = at.0 + long.map_or(0, |long| long.0);
+            let needs = match from_the_end {
+                true => bars - lines.partition_point(|line| *line < until),
+                false => lines.partition_point(|line| *line <= at.0) + 1,
+            };
+            more[needs.clamp(1, bars)] += written(clip);
+        }
+        let mut all = 0;
+        let fit = more.iter().skip(1).take_while(|more| {
+            all += **more;
+            all <= MOST_WRITTEN
+        });
+        fit.count()
+    }
+
+    /// Makes the steps that do it, for an edit that lands right away and has nothing else in it: which part of a clip that's cut
+    /// in two goes on playing is only known for now.
+    pub fn put(&self, draft: &mut SongDraft<'_>) -> Result<(), Refusal> {
+        for (track, ranges) in &self.over {
+            let here = Some(self.here).filter(|_| self.follow.contains(track));
+            for range in ranges {
+                clears(draft, *track, *range, here)?;
+            }
+        }
+        for clip in &self.puts {
+            // What has no place there was taken out and named when it was worked out.
+            draft.put_clip(clip.clone())?;
+        }
+        Ok(())
+    }
+
+    /// The tracks it writes on.
+    pub fn tracks(&self) -> impl Iterator<Item = Id> {
+        self.over.keys().copied()
+    }
+
+    /// Where it writes on this track: from and until.
+    pub fn writes_on(&self, track: Id) -> &[(Ticks, Ticks)] {
+        self.over.get(&track).map_or(&[], Vec::as_slice)
+    }
+}
+
+fn players_on(song: &Records, clip: Id) -> Vec<Id> {
+    song.naming_of(clip, Kind::Player).collect()
+}
+
+/// Makes room on a track. If that cuts a clip in two, the part that plays stays that clip, with its players and whatever waits for
+/// it, so nothing sounds different. If neither plays, or the track plays something else, the first part does.
+fn clears(
+    draft: &mut SongDraft<'_>,
+    track: Id,
+    (from, until): (Ticks, Ticks),
+    here: Option<Ticks>,
+) -> Result<(), Refusal> {
+    let clips = timeline(draft.records(), track);
+    let plays = |clip: &&Placed| here.is_some_and(|at| (clip.at..clip.until).contains(&at.0));
+    let plays = clips.iter().find(plays).map(|clip| clip.id);
+    let second_stays = plays.filter(|_| here >= Some(until));
+    draft.clear_around(&[track], from, until, second_stays)
+}

@@ -13,9 +13,13 @@ mod common;
 /// The plan is always the one a new translator makes, so nothing that landed was kept from it.
 #[track_caller]
 fn nothing_was_missed(open: &mut OpenSong, by: &str) {
+    let moving = link::Dawai::moving(open);
     let kept = told(&open.plan(Ticks(0)).unwrap());
     let (sound, performed) = (open.stage.sound(), open.stage.performed(Ticks(0)));
-    let new = Translator::default().plan(sound, &performed, &open.recordings);
+    let mut new = Translator::default();
+    // What a window is told comes from the same curves.
+    assert_eq!(moving, open.stage.moving(&mut new), "missed by {by}");
+    let new = new.plan(sound, &performed, &open.recordings);
     assert!(kept == told(&new.unwrap()), "missed by {by}");
 }
 
@@ -46,10 +50,8 @@ fn session(seed: u64, counts: &mut Counts) {
     let ask = |dice: &mut Dice| {
         let who = dice.pick(["person", "agent 1", "agent 2"]).unwrap();
         let ask = Ask {
-            by: By::new(&Who::new(who), 0, 1),
             person: who == "person",
-            when: None,
-            group: None,
+            ..Ask::person(By::new(&Who::new(who), 0, 1))
         };
         match dice.whole(1, 3) {
             1 => ask.at(When::Beat),
@@ -349,7 +351,7 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
     let waits = asked.unwrap().unwrap().number;
     let theirs = open.cue("loop", bars(5, 6), ask("a1").at(When::AtBar(1)));
     let theirs = theirs.unwrap().number;
-    let person = Ask::person(By::new(&Who::new(YOU), 0, 1));
+    let person = Ask::person(By::new(&Who::new(Who::ANY_PERSON), 0, 1));
     open.cue("loop", bars(7, 8), person.at(When::Now)).unwrap();
     let mut told = |who: &str| open.told(&Who::new(who));
     let first = told("a1");
@@ -363,7 +365,7 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
         "{second:?}"
     );
     assert_eq!(
-        (told("a1"), told("a2"), told(YOU)),
+        (told("a1"), told("a2"), told(Who::ANY_PERSON)),
         (vec![], vec![], vec![])
     );
 }
@@ -384,6 +386,76 @@ fn only_what_the_player_refused_waits_for_the_next_play() {
     open.play().unwrap();
     assert!(!unheard(&open));
     assert_eq!(open.how_are_you().refused, None);
+}
+
+/// Its next `look` says which of its edits that is, until the song is played again. Nobody hears of another's.
+#[test]
+fn an_agent_is_told_what_the_player_refused() {
+    let look = |open: &mut OpenSong, by: &str| {
+        let who = Who::new(by);
+        let fields = serde_json::Map::new();
+        let mut call = tools::Call {
+            by: &who,
+            name: by,
+            is_new: false,
+            fields: &fields,
+            here: &[],
+            dawai: open,
+        };
+        tools::look(&mut call).unwrap()
+    };
+    let ask = |who: &str| Ask::agent(By::new(&Who::new(who), 0, 1));
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let level = open.stage.sound().own_node(Id::MAIN, song::Part::Level);
+    let turns = |open: &mut OpenSong, by: &str, to: f64| {
+        let louder = Step::set(level.unwrap(), "set.level", to);
+        let asked = open.edit(vec![louder], ask(by).at(When::Now)).unwrap();
+        // So that the player is ready for the next one.
+        open.go_on(48_000, |_| {}).unwrap();
+        asked.unwrap().number
+    };
+    open.play().unwrap();
+    turns(&mut open, "a1", -4.0);
+    assert!(!look(&mut open, "a1").contains("heard yet"));
+
+    open.refuses = Some("too much");
+    let first = turns(&mut open, "a1", -5.0);
+    let line = format!(
+        "#{first} isn't heard yet: dawai couldn't put it in while the song plays. It's in the song, and heard the next time Play is pressed. If the person is waiting to hear it, tell them so.\n\n"
+    );
+    let said = look(&mut open, "a1");
+    assert!(said.starts_with(&line), "{said}");
+    assert!(!look(&mut open, "a2").contains("heard yet"));
+    // Not one that still waits for its bar, nor one that nobody could hear anyway.
+    let sound = open.stage.sound();
+    let mut tracks = sound.of(Kind::Track).map(|(id, _)| id);
+    let track = tracks.find(|id| *id != Id::MAIN).unwrap();
+    let other = sound.own_node(track, song::Part::Level);
+    drop(tracks);
+    let later = Step::set(other.unwrap(), "set.level", -9.0);
+    let waits = open.edit(vec![later], ask("a1").at(When::AtBar(900)));
+    let waits = waits.unwrap().unwrap().number;
+    let name = Step::set(Id::SONG, "name", "Rain");
+    open.edit(vec![name], ask("a1").at(When::Now)).unwrap();
+    let second = turns(&mut open, "a1", -6.0);
+    let said = look(&mut open, "a1");
+    let both = format!("#{first} and #{second} aren't heard yet: dawai couldn't put them in");
+    assert!(said.starts_with(&both), "{said}");
+    open.cancel(waits, ask("a1").by).unwrap();
+
+    // One that gets through brings along what was refused before it.
+    open.refuses = None;
+    turns(&mut open, "a2", -7.0);
+    assert!(!look(&mut open, "a1").contains("heard yet"));
+    // And so does another Play.
+    open.refuses = Some("too much");
+    turns(&mut open, "a1", -8.0);
+    assert!(look(&mut open, "a1").contains("isn't heard yet"));
+    open.pause().unwrap();
+    open.refuses = None;
+    assert!(!look(&mut open, "a1").contains("heard yet"));
+    open.play().unwrap();
+    assert!(!look(&mut open, "a1").contains("heard yet"));
 }
 
 /// As when a knob is dragged: far more edits than the player can take.
@@ -458,6 +530,34 @@ fn plays(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
     open.go_on(samples, |piece| heard.extend_from_slice(piece))
         .unwrap();
     heard
+}
+
+/// A hand begins from the one, and a ramp from the other. One is for this tick, and the other for the tick before.
+#[test]
+fn a_window_is_told_the_same_as_the_stage_says_also_after_the_curve_changed() {
+    let (mut open, filter) = with_a_filter(1_000.0, true);
+    let agrees = |open: &mut OpenSong| {
+        let all = link::Dawai::moving(open);
+        let is = all.iter().find(|(node, _, _)| *node == filter).unwrap().2;
+        let before = open.stage.is_at(filter, "cutoff").unwrap();
+        assert!((is / before - 1.0).abs() < 0.03, "{is}, not {before}");
+        is
+    };
+    for _ in 0..20 {
+        plays(&mut open, 1_700);
+        agrees(&mut open);
+    }
+    // Every point is at one value now, so nothing of the old ones is left.
+    let sound = open.stage.sound();
+    let curves = sound.naming_of(filter, Kind::Curve);
+    let points = curves.flat_map(|curve| sound.naming_of(curve, Kind::Point));
+    let set: Vec<Step> = points
+        .map(|point| Step::set(point, "value", 3_000.0))
+        .collect();
+    let ask = Ask::agent(by()).at(When::Now);
+    open.edit(set, ask).unwrap();
+    let is = agrees(&mut open);
+    assert!((is - 3_000.0).abs() < 0.01, "{is}");
 }
 
 /// How far apart two sounds are at most.

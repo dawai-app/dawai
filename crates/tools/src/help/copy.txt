@@ -1,0 +1,26 @@
+Copy a clip, some bars of the song, or a whole track
+also: duplicate repeat again arrange arrangement section verse chorus double paste move from grid timeline structure
+
+A clip again, further on:
+
+{"copy": "bass/Answer", "at": "17|1"}
+
+`to` puts it on another track. A clip from the grid goes into the song the same way, for as long as you say:
+
+{"copy": "bass/Idea", "at": "25|1", "for": "4 bars"}
+
+Some bars of several tracks at once, such as a part of the song that comes back. `true` instead of the list is every track:
+
+{"copy": ["drums", "bass"], "bars": "1-4", "at": "9|1"}
+
+A copy has notes of its own, so you can change it and the first stays as it is. Later steps of the same edit can change the copy. Name a clip by its bar, as there are two of that name now:
+
+{"notes": "bass@17", "also": "2|4 C2 .5 v90"}
+
+If a clip is in the way, the edit is refused. With `"over": true` the copy goes there, and what's in the way is cut.
+
+A whole track, with its sounds and its clips. The two play the same until you change one, so together they're louder:
+
+{"copy": "bass", "name": "Low"}
+
+The song's own automation isn't copied with bars. A track takes its automation along.

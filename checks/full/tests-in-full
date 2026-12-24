@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, "checks")
 from programs import built, most, run_all
 
-AT_ONCE = 4  # some keep several processors busy by themselves
+AT_ONCE = 6  # some keep several processors busy by themselves. On the Mac 4 took 2 s longer
 
 long = {f.resolve(): len(re.findall(r"^ *fn \w*in_full\w*\(\)", f.read_text(), re.M)) for f in Path("crates").rglob("*.rs")}
 long = {file: tests for file, tests in long.items() if tests}
@@ -26,3 +26,4 @@ if not wanted or ran != wanted:
     sys.exit(f"{wanted} tests have in_full in their name, and {ran} of them ran. Each needs #[test] and #[ignore].")
 print(f"Note: {ran} long tests ran.")
 print(most(went))
+print(*[line for each in went for line in each.said.splitlines() if line.startswith("Note: ")], sep="\n")

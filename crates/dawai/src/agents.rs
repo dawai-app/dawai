@@ -1,23 +1,27 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
+use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
-use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
+use crate::{OpenSong, Owner, Render, Rendering, What};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
 use std::io;
 use std::net::TcpListener;
+use std::sync::mpsc::Receiver;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
-    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
-    TriedLoops, Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Key, Listens, NotHere,
+    Other, OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound,
+    ToHear, Tried, TriedLoops, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
 pub const KEY: &str = "agents-key";
 /// Every agent that ever connected, by its id and names.
 pub const AGENTS: &str = "agents.json";
+/// What agents call whoever is at this Mac.
+const THE_PERSON: &str = "the person";
 
 /// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai. An error is the reason
 /// why there are no agents now.
@@ -129,14 +133,21 @@ impl tools::Dawai for OpenSong {
         let people = named.filter_map(|one| self.known.get(&Who::new(&one.id)));
         let people = people.map(|one| Someone {
             who: one.who.clone(),
-            name: match one.who.id() {
-                YOU => "the person".into(),
-                _ => one.name.clone(),
+            name: match one.who == self.you.who {
+                true => THE_PERSON.into(),
+                false => one.name.clone(),
             },
             before: one.before.clone(),
             is_person: one.who.is_person(),
         });
-        people.collect()
+        let before = (self.known.all().iter()).filter(|one| self.is_you_before(&one.who));
+        let before = before.map(|one| Someone {
+            who: one.who.clone(),
+            name: THE_PERSON.into(),
+            before: vec![],
+            is_person: true,
+        });
+        people.chain(before).collect()
     }
 
     /// The windows hear of it like of anything else that's new, once this is done.
@@ -146,6 +157,26 @@ impl tools::Dawai for OpenSong {
 
     fn called(&mut self, who: &Who) {
         self.called(who);
+    }
+
+    fn unheard(&self, who: &Who) -> Vec<u64> {
+        self.unheard(who)
+    }
+
+    fn failed(&mut self) -> Vec<Failed> {
+        let each = self.off().into_iter().map(|off| Failed {
+            node: off.node,
+            why: why(off.why),
+        });
+        each.collect()
+    }
+
+    fn tried(&mut self, who: &Who) -> Vec<Tried> {
+        self.tried(who)
+    }
+
+    fn waits_for_try(&mut self, number: u64) -> Option<Receiver<Tried>> {
+        Some(self.waits_for_try(number))
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -158,6 +189,10 @@ impl tools::Dawai for OpenSong {
 
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted_after_a_stop()
+    }
+
+    fn lets_go(&mut self) -> bool {
+        !self.stage().is_playing() && self.lets_go()
     }
 
     fn no_sound(&self) -> Option<String> {
@@ -296,8 +331,12 @@ impl tools::Dawai for OpenSong {
         self.songs(copies)
     }
 
-    fn exporter(&mut self, bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
-        self.exporter(bars)
+    fn exporter(
+        &mut self,
+        bars: Option<(Ticks, Ticks)>,
+        stems: bool,
+    ) -> Result<Box<dyn Exporter>, String> {
+        self.exporter(bars, stems)
     }
 
     fn exports(&self) -> Vec<Box<dyn Exporting>> {

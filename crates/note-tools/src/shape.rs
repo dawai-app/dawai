@@ -96,6 +96,8 @@ pub fn shape(
     let (chosen, others) = choose(notes, which)?;
     let mut after: Vec<Note> = chosen.iter().map(|(_, note)| *note).collect();
     let end = records.get(clip).and_then(|clip| clip.get("loop")?.time());
+    // In a draft this can be anything, because it's only looked at when all of the edit is done.
+    let end = end.filter(|end| (1..=LONGEST).contains(&end.0));
     let end = end.unwrap_or(Ticks(LONGEST));
     let (from, to) = span(which, &chosen, end);
     let given = Given {
@@ -153,18 +155,32 @@ fn span(which: &Which, chosen: &Notes, end: Ticks) -> (Ticks, Ticks) {
     }
 }
 
+/// Whether a kind can have this in one of its whole numbers. In a draft that's only looked at when all of the edit is done.
+fn can_be(kind: Kind, field: &str, n: i64) -> bool {
+    match kind.info().field(field).map(|field| field.holds) {
+        Some(Hold::Whole { low, high }) => (low..=high).contains(&n),
+        Some(Hold::OneOf(all)) => all.contains(&n),
+        _ => false,
+    }
+}
+
 /// How long a bar of this clip is: in its own signature, or the one the song has where it starts. The same rule as
 /// `Bars::of_clip` in `tools`.
 fn bar(records: &Records, clip: Id) -> Ticks {
     let record = records.get(clip);
     let whole = |field| record.and_then(|clip| clip.get(field)?.whole());
-    let (top, bottom) = whole("top").zip(whole("bottom")).unwrap_or_else(|| {
+    let fits = |(top, bottom): &(i64, i64)| {
+        can_be(Kind::Signature, "top", *top) && can_be(Kind::Signature, "bottom", *bottom)
+    };
+    let own = whole("top").zip(whole("bottom")).filter(fits);
+    let (top, bottom) = own.unwrap_or_else(|| {
         let at = record.and_then(|clip| clip.get("at")?.time());
         let at = at.unwrap_or_default();
         let all = records.of(Kind::Signature).filter_map(|(_, one)| {
             let whole = |field| one.get(field).and_then(Value::whole);
             let from = one.get("at")?.time()?;
-            Some((from, (whole("top")?, whole("bottom")?)))
+            let signature = whole("top").zip(whole("bottom")).filter(fits)?;
+            Some((from, signature))
         });
         let last = all.filter(|(from, _)| *from <= at).max();
         last.map_or((4, 4), |(_, signature)| signature)
@@ -200,7 +216,7 @@ fn settle<'a>(
     Ok(values)
 }
 
-/// In the order they start, the lowest first.
+/// In the order they start, the lowest first. One that no song can have isn't in it.
 fn notes_of(records: &Records, clip: Id) -> Vec<(Id, Note)> {
     let read = |id| {
         let record = records.get(id)?;
@@ -210,7 +226,11 @@ fn notes_of(records: &Records, clip: Id) -> Vec<(Id, Note)> {
             pitch: record.get("pitch")?.whole()?,
             vel: record.get("vel")?.whole()?,
         };
-        Some((id, note))
+        let times = [note.at, note.len];
+        let fits = times.iter().all(|time| (0..=LONGEST).contains(&time.0))
+            && can_be(Kind::Note, "pitch", note.pitch)
+            && can_be(Kind::Note, "vel", note.vel);
+        fits.then_some((id, note))
     };
     let mut notes: Vec<_> = records
         .naming_of(clip, Kind::Note)

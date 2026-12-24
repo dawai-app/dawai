@@ -76,7 +76,7 @@ fn main() {
     let song = large();
     println!("{} records", song.records().iter().count());
     let note: Id = song.records().of(Kind::Note).next().unwrap().0;
-    let windows = dawai::windows("run".into());
+    let windows = dawai::windows("run".into(), &dawai::You::nobody());
     let owner = Owner::start(windows, move || OpenSong::new(song, Moves::Steps)).unwrap();
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();

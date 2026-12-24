@@ -180,7 +180,7 @@ impl Session {
         let stored = self.stage.song().records().value(self.filter, "set.cutoff");
         let stored = stored.unwrap().number().unwrap();
         let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.02;
-        let all = self.stage.moving();
+        let all = self.stage.moving(&mut Translator::default());
         let is = all.first().map(|(_, _, is)| f64::from(*is));
         let is_right = match (is, should) {
             (Some(is), Some(should)) => near(is, should),

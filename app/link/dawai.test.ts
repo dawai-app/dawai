@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Dawai, type Clock, type Outcome } from "./dawai.ts";
 import { example } from "./examples.ts";
-import { NODES, large } from "./songs.ts";
+import { NODES, NOTE_TOOLS, large } from "./songs.ts";
 import type { Ask, Asks, Changed, Fault, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
@@ -60,6 +60,11 @@ test("every example dawai can say is taken in", async () => {
   const was = known();
   pretend.say({ is: "something new" } as unknown as FromDawai);
   assert.equal(known(), was, "what it doesn't know, it leaves alone");
+});
+
+test("the note tools are dawai's own list, whatever is in it", async () => {
+  const more = { id: "new_one", name: "New one", about: "", pitch: false, settings: [] }, { dawai } = await start({ noteTools: [...NOTE_TOOLS, more] });
+  assert.deepEqual(dawai.known().noteTools, [...NOTE_TOOLS, more]);
 });
 
 test("shown at once, once, and the answer changes nothing that's drawn", async () => {
@@ -623,6 +628,27 @@ test("a fault in dawai: what was asked is over, the song goes, and it waits for 
   await time.pass(3000);
   assert.deepEqual([dawai.known().state, dawai.known().fault, dawai.known().restarted, dawai.known().music!.tracks.length > 0], ["on", undefined, 0, true]);
   assert.equal(await outcome(dawai.edit(set(52))), "done");
+});
+
+test("in a fault quiet can still be asked for, and it's known once it is", async () => {
+  const { pretend, dawai, turns, time } = await start(), quiet = example<Fault>("dawai-fault-quiet");
+  pretend.say(example<Fault>("dawai-fault"));
+  pretend.quiet = quiet;
+  pretend.holding = true;
+  const asked = dawai.ask("silence", {});
+  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["silence"], undefined], "not before dawai says so");
+  pretend.holding = false;
+  pretend.answer();
+  assert.equal(await outcome(asked), "done");
+  assert.deepEqual([dawai.known().state, dawai.known().fault], ["fault", { wrong: quiet.wrong, fix: quiet.fix, quiet: true }]);
+  assert.equal(await outcome(dawai.ask("pause", {})), "done");
+  // The connection breaks before the answer, and then there's none.
+  pretend.holding = true;
+  const lost = dawai.ask("silence", {});
+  pretend.cut(true);
+  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("silence", {}))], ["unknown", "not made"]);
+  await time.pass(1000);
+  assert.equal(dawai.known().state, "fault");
 });
 
 test("a window that connects after a fault hears of it, and has no song", async () => {

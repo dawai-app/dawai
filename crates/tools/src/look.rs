@@ -6,7 +6,7 @@
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::heard::WHILE_PLAYING;
-use crate::{Call, Refusal, Seen, Shown};
+use crate::{Call, Failed, Refusal, Seen, Shown};
 use song::{Song, Who};
 use stage::Stage;
 use time::Ticks;
@@ -41,6 +41,8 @@ pub struct Room<'a> {
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
     /// song is all there is.
     pub while_playing: bool,
+    /// The nodes that are switched off because they failed.
+    pub failed: &'a [Failed],
     /// The names of the agents that are here.
     pub here: &'a [String],
     pub name_of: &'a dyn Fn(&Who) -> String,
@@ -77,7 +79,30 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     });
     let reply = read_with(call, &mut seen, is_first);
     call.dawai.keep_seen(call.by, seen);
-    reply
+    let unheard = unheard(&call.dawai.unheard(call.by));
+    reply.map(|text| unheard.map_or(String::new(), |line| line + "\n\n") + &text)
+}
+
+/// The agent was told that these landed, and it would wonder why nothing sounds different.
+fn unheard(numbers: &[u64]) -> Option<String> {
+    let more = numbers.len().saturating_sub(3);
+    let mut all: Vec<String> = numbers[more..].iter().map(|n| format!("#{n}")).collect();
+    if more > 0 {
+        all.push(format!("{more} more"));
+    }
+    let (last, others) = all.split_last()?;
+    let (which, is, them) = match others {
+        [] => (last.clone(), "isn't", "it"),
+        _ => (
+            format!("{} and {last}", others.join(", ")),
+            "aren't",
+            "them",
+        ),
+    };
+    let is_there = if them == "it" { "It's" } else { "They're" };
+    Some(format!(
+        "{which} {is} heard yet: dawai couldn't put {them} in while the song plays. {is_there} in the song, and heard the next time Play is pressed. If the person is waiting to hear {them}, tell them so."
+    ))
 }
 
 /// What an agent has going itself. When one of these ends, a `look` that waits is over.
@@ -130,7 +155,9 @@ pub(crate) fn news(call: &mut Call) -> News {
     }
 }
 
-fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Refusal> {
+fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String, Refusal> {
+    let failed = call.dawai.failed();
+    let call = &*call;
     let text = |name| call.fields.get(name).and_then(|field| field.as_str());
     let at = call.fields.get("at").and_then(|at| at.as_array());
     let at = at.into_iter().flatten().filter_map(|name| name.as_str());
@@ -152,6 +179,7 @@ fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Ref
         would_be_heard: call.would_be_heard(),
         at: playback.at,
         while_playing: WHILE_PLAYING,
+        failed: &failed,
         here: call.here,
         name_of: &|who| call.name_of(who),
     };

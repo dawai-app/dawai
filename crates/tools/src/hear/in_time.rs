@@ -1,5 +1,6 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
+use super::along::{Along, Measured};
 use super::push::Push;
 use crate::names::Names;
 use measure::{
@@ -15,7 +16,7 @@ use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
 const FADE: f64 = 0.001; // seconds
 
 /// The standard's loudness needs this much sound. Less is given silence after it.
-const SHORTEST: f64 = 0.4; // seconds
+pub(super) const SHORTEST: f64 = 0.4; // seconds
 
 /// How long it has to have worked before it's said how long all of it takes.
 const TRIES: Duration = Duration::from_millis(1_500);
@@ -45,6 +46,8 @@ pub struct Cut {
 pub struct Heard {
     /// The final mix, and then each track.
     pub numbers: Vec<Numbers>,
+    /// The final mix, a stretch at a time, if it's cut into any.
+    pub along: Vec<Measured>,
     /// What each track plays.
     pub pitches: Vec<Vec<i64>>,
     /// Where every track's notes begin.
@@ -78,6 +81,8 @@ pub struct Among {
     pub to: Ticks,
     /// The only track there is, if no other goes into it: then its own notes say when it could move.
     pub only: Option<Id>,
+    /// Where each stretch of the final mix ends, if each is to be measured by itself.
+    pub ends: Vec<Ticks>,
 }
 
 impl Among {
@@ -94,6 +99,15 @@ impl Among {
         let mut notes: Vec<(u64, f64)> = notes.collect();
         notes.sort_unstable_by_key(|note| note.0);
         Some(notes)
+    }
+
+    /// The stretches, their ends counted as the render counts.
+    fn along(&self, rate: u32, cut: Cut) -> Result<Option<Along>, UnusableRate> {
+        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let first = sample(self.from);
+        let ends = self.ends.iter();
+        let ends = ends.map(|&at| (sample(at) - first).max(0) as usize);
+        Along::new(rate, ends.collect(), cut.start)
     }
 
     /// It's told the sample of every quarter note from `from` on, in every signature, counted as the render counts.
@@ -221,6 +235,10 @@ pub fn all(
         Some((&among.tracks, meter))
     });
     let mut timing = among.map_or(vec![], |among| among.timing(rate, fade.samples, &starts));
+    let along = among.map(|among| among.along(rate, cut)).transpose();
+    let mut along = along
+        .map_err(|e| Stopped::CantPlay(e.to_string()))?
+        .flatten();
     let mut comes_and_goes = ComesAndGoes::default();
     let note = held.map(|held| {
         let samples = (held * f64::from(rate)).round() as u64;
@@ -244,6 +262,9 @@ pub fn all(
             meters.push(new()?);
         }
         let long = pieces.first().map_or(0, Vec::len);
+        if let (Some(along), Some(mix)) = (&mut along, pieces.first()) {
+            along.add(done, mix, fade.long);
+        }
         for (place, (meter, piece)) in meters.iter_mut().zip(pieces).enumerate() {
             let heard = match fade.reaches(done, long) {
                 false => piece,
@@ -302,6 +323,7 @@ pub fn all(
     let still_sounds = over > 0 && done - over < quiet && sound.still_sounding();
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
+        along: along.map_or(vec![], Along::finish),
         pitches,
         starts,
         note: note.map(NoteMeter::finish),
@@ -364,20 +386,29 @@ impl ComesAndGoes {
     }
 }
 
-struct Fade {
+pub(super) struct Fade {
     long: usize,
     samples: usize,
     cut: Cut,
 }
 
 impl Fade {
+    /// For a stretch of this many samples that's cut out before its end.
+    pub(super) fn of_stretch(long: usize, samples: usize, cut_start: bool) -> Fade {
+        let cut = Cut {
+            start: cut_start,
+            end: true,
+        };
+        Fade { long, samples, cut }
+    }
+
     /// Whether any of these samples is faded.
-    fn reaches(&self, from: usize, many: usize) -> bool {
+    pub(super) fn reaches(&self, from: usize, many: usize) -> bool {
         let ends = from + many + self.long > self.samples;
         self.cut.start && from < self.long || self.cut.end && ends
     }
 
-    fn at(&self, at: usize) -> f32 {
+    pub(super) fn at(&self, at: usize) -> f32 {
         let start = if self.cut.start { at } else { self.long };
         let end = match self.cut.end {
             true => self.samples.saturating_sub(at + 1),
@@ -533,6 +564,7 @@ mod tests {
                 from: Ticks(0),
                 to: Ticks(1),
                 only: None,
+                ends: vec![],
             });
             let most = Duration::from_secs(45);
             let went = all(
@@ -675,6 +707,67 @@ mod tests {
             hit[23_980..].fill([0.9; 2]);
             let peak = measured(hit, 512, is_start)[0].peak.unwrap();
             assert!(peak < -6.0, "{peak}");
+        }
+    }
+
+    /// The tempo halves after the first bar, so the second stretch is twice as long. Then 0.3 s, and the rest silent.
+    #[test]
+    fn each_stretch_is_cut_at_its_sample_and_measured_by_itself() {
+        let (top, bottom, glides) = (4, 4, false);
+        let at = Ticks(0);
+        let bar = |n: f64| Ticks::from_quarters(4.0 * n);
+        let tempo = |at, bpm| time::TempoChange { at, bpm, glides };
+        let map = TimeMap::new(
+            &[time::SignatureChange { at, top, bottom }],
+            &[tempo(at, 240.0), tempo(bar(1.0), 120.0)],
+        )
+        .unwrap();
+        // Bar 1 is 1 s, bar 2 is 2 s, the short one 0.3 s (0.15 of a bar), and then 1 s of nothing.
+        let ends = vec![bar(1.0), bar(2.0), bar(2.15), bar(2.65)];
+        let mut sound = tone(206_400);
+        sound[48_000..144_000]
+            .iter_mut()
+            .for_each(|x| *x = x.map(|x| x * 0.25));
+        sound[158_400..].fill([0.0; 2]);
+        for size in [512, 37, 1_000_000] {
+            let mut played = Pretend {
+                sound: sound.clone(),
+                size,
+                done: 0,
+                pieces: vec![vec![]; 1],
+            };
+            let among = Among {
+                all: vec![],
+                tracks: vec![],
+                map: map.clone(),
+                from: Ticks(0),
+                to: bar(2.65),
+                only: None,
+                ends: ends.clone(),
+            };
+            let most = Duration::from_secs(45);
+            let now = Instant::now();
+            // Cut out of a longer song, so that the tone's first sample isn't a click.
+            let cut = Cut {
+                start: true,
+                end: true,
+            };
+            let heard = all(&mut played, cut, Some(&among), None, now, most, 1.0).unwrap();
+            let [loud, soft, short, nothing] = &heard.along[..] else {
+                panic!("{:?}", heard.along);
+            };
+            // A quarter is 12 dB down. One sample of the loud bar in the soft one would show in its peak.
+            let peaks = [loud, soft, short].map(|one| one.numbers.peak.unwrap());
+            assert!((-1.1..=-1.0).contains(&peaks[0]), "{peaks:?}");
+            assert!((-13.1..=-13.0).contains(&peaks[1]), "{peaks:?}");
+            assert!((-1.1..=-1.0).contains(&peaks[2]), "{peaks:?}");
+            let by = loud.numbers.loudness.unwrap() - soft.numbers.loudness.unwrap();
+            assert!((11.9..12.2).contains(&by), "{by}");
+            assert_eq!(
+                [loud, soft, short, nothing].map(|one| one.is_short),
+                [false, false, true, false]
+            );
+            assert!(nothing.numbers.silent);
         }
     }
 

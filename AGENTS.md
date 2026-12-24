@@ -22,7 +22,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, for the next hourly group, with its number and commit. epic-lead-1 says who that is. Nobody asks for a turn. Only something urgent gets a turn of its own, which epic-lead-1 gives. The changelog worker needs neither. That reviewer merges one group or turn at a time, like this:
 1. Bring the branch up to date with main.
-2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, take out what broke it, for its builder to fix for a later group, and start again from 1.
+2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, take out what broke it, for its builder to fix for a later group, and start again from 1. If it only took too long, with every step passing, run it once more alone, and write both runs on the pull request.
 3. Check it has the yes it needs.
 4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.

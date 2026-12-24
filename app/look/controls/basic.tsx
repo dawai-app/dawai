@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
+import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
 import { useArrows } from "./arrows.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
@@ -257,23 +257,31 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
  *  what's wrong, that's said under it and it stays open: a click elsewhere then leaves the old name. */
 export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => string | void | Promise<string | void> }) {
   const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false), box = useRef<HTMLSpanElement>(null), [from] = useState(() => document.activeElement);
+  // Set while a key has said to close the field: it puts the keyboard back once the field is gone, however late that is.
+  const back = useRef<() => void>(undefined);
+  // A frame after that, not at once: the Enter that closed it would press the name it lands on.
+  useLayoutEffect(() => () => { const go = back.current; if (go) requestAnimationFrame(go); }, []);
   const leave = (to?: string, byKey?: boolean) => {
     if (left.current) return;
     left.current = true;
+    if (byKey) {
+      // To where it was, or to the name that stands here again, or to what the field was in.
+      const around = box.current?.parentElement, within = around?.parentElement?.closest("[tabindex]");
+      back.current = () => {
+        if (document.activeElement !== document.body) return;
+        const to = from?.isConnected && from !== document.body ? from : (around?.isConnected && around.querySelector("button, [role=slider]")) || within;
+        if (to instanceof HTMLElement) to.focus();
+      };
+    }
     const said = onDone(to?.trim() || undefined);
     if (said instanceof Promise) void said.then((wrong) => settle(wrong, byKey)); else settle(said, byKey);
   };
   const settle = (wrong: string | void, byKey?: boolean) => {
     left.current = !wrong;
     setProblem(wrong || undefined);
-    if (wrong && !byKey) requestAnimationFrame(() => box.current?.querySelector("input")?.focus()); // to put it right, or to leave with one more click
-    if (wrong || !byKey) return;
-    const around = box.current?.parentElement; // the keyboard goes back to where it was, or to the name that stands here again
-    requestAnimationFrame(() => {
-      if (document.activeElement !== document.body) return;
-      const back = from?.isConnected && from !== document.body ? from : around?.querySelector("button, [role=slider]");
-      if (back instanceof HTMLElement) back.focus();
-    });
+    if (!wrong) return;
+    back.current = undefined; // it stays open
+    if (!byKey) requestAnimationFrame(() => box.current?.querySelector("input")?.focus()); // to put it right, or to leave with one more click
   };
   return (
     <span className="renaming" ref={box}>

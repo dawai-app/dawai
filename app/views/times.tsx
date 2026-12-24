@@ -1,11 +1,12 @@
 // Tempo, signature and key: the top bar's button, which says what's true at the playhead, and the panel it opens, which says and
 // changes what's true where it was opened.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button, Choices, Field, Heading, Menu, Popover, useFrame } from "../look/index.ts";
+import { Button, Choices, Heading, Menu, Popover, useFrame } from "../look/index.ts";
 import { MODES, keyName, keyNotes, noteMenu, pitchClass, readKey } from "../link/units.ts";
 import { barAt, changeBar, holds, tempoAt } from "./bars.ts";
 import type { Act, Now, Song } from "./model.ts";
+import { Typed, numberRead, type Leaving, type Read } from "./typed.tsx";
 
 const BOTTOMS = ["1", "2", "4", "8", "16", "32"];
 const exact = (x: number) => Math.round(x * 1000) / 1000;
@@ -17,9 +18,7 @@ function facts(song: Song, beat: number) {
 }
 
 /** Where the panel was opened. `n`: which time, so it starts afresh. */
-interface Opened { at: number; paused: boolean; n: number }
-/** What a typed field still has to send, for when the panel closes on it. */
-type Leaving = RefObject<Set<() => void>>;
+export interface Opened { at: number; paused: boolean; n: number }
 
 export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
@@ -53,41 +52,9 @@ export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   );
 }
 
-/** A number that's sent on Enter or on leaving the field, never on each key: typing 200 would first play at 20. */
-function Typed({ label, unit, value, range, read, leaving, onSend }: { label: string; unit?: string; value: number; range: string; read: (text: string) => number | undefined; leaving: Leaving; onSend: (value: number) => ReturnType<Act["setKey"]> }) {
-  const [text, setText] = useState<string>(), [problem, setProblem] = useState<string>(), typed = useRef<string>(undefined);
-  const type = (to?: string) => { typed.current = to; setText(to); setProblem(undefined); };
-  const send = (byEnter?: boolean) => {
-    if (typed.current === undefined) return;
-    const n = read(typed.current);
-    if (n === undefined) return byEnter ? setProblem(range) : type(undefined); // on leaving it, the old number comes back
-    type(undefined);
-    if (n !== value) void Promise.resolve(onSend(n)).then((wrong) => wrong && setProblem(wrong));
-  };
-  const latest = useRef(send);
-  latest.current = send;
-  useEffect(() => {
-    const leave = () => latest.current(), all = leaving.current;
-    all.add(leave);
-    return () => { all.delete(leave); };
-  }, [leaving]);
-  // The first Escape puts the old number back and leaves the panel open, the second closes it.
-  const back = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || typed.current === undefined) return;
-    e.preventDefault();
-    e.stopPropagation();
-    type(undefined);
-  };
-  return (
-    <div className="typed" onKeyDown={back} onBlur={() => send()}>
-      <Field label={label} hideLabel unit={unit} value={text ?? String(value)} problem={problem} onChange={type} onEnter={() => send(true)} />
-    </div>
-  );
-}
-
-const fine = (low: number, high: number) => (text: string) => { const n = Number(text); return text.trim() && n >= low && n <= high ? n : undefined; };
-const bpmRead = (text: string) => { const n = fine(20, 400)(text); return n === undefined ? undefined : exact(n); };
-const topRead = (text: string) => { const n = fine(1, 32)(text); return Number.isInteger(n) ? n : undefined; };
+const bpms = numberRead(20, 400), tops = numberRead(1, 32);
+const bpmRead: Read = (text) => { const r = bpms(text); return "value" in r ? { value: exact(r.value) } : r; };
+const topRead: Read = (text) => { const r = tops(text); return "value" in r && !Number.isInteger(r.value) ? { wrong: "From 1 to 32" } : r; };
 
 /** What dawai said was wrong with the last press, if anything. */
 function useSaid() {
@@ -95,7 +62,7 @@ function useSaid() {
   return [said, (wrong: ReturnType<Act["setKey"]>) => { set(undefined); void Promise.resolve(wrong).then((w) => set(w || undefined)); }] as const;
 }
 
-function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; place: Opened; onPlace: (at: number) => void; leaving: Leaving }) {
+export function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; place: Opened; onPlace: (at: number) => void; leaving: Leaving }) {
   const tempo = holds(song.tempos, place.at), after = song.tempos[song.tempos.indexOf(tempo) + 1], sign = holds(song.signatures, place.at);
   const next = changeBar(song, place.at, place.paused), there = (all: { at: number }[]) => all.some((c) => Math.abs(c.at - next.at) < 0.001);
   const [tempoSaid, tempoSays] = useSaid(), [signSaid, signSays] = useSaid(), [keySaid, keySays] = useSaid();
@@ -111,7 +78,7 @@ function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; p
     <>
       <section aria-label="Tempo">
         {part("Tempo", tempo.at, song.tempos.length > 1)}
-        <Typed key={tempo.at} label="Tempo" unit="bpm" value={tempo.bpm} range="From 20 to 400" read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
+        <Typed key={tempo.at} label="Tempo" unit="bpm" value={tempo.bpm} read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
         {after && <div className="until">
           <span className="dim">At bar {barAt(song, after.at)}: {after.bpm} bpm</span>
           <Choices label={`How it gets to ${after.bpm} bpm`} options={["Jump to it", "Glide to it"] as const} value={tempo.glides ? "Glide to it" : "Jump to it"} onChoose={(v) => tempoSays(act.setTempo(tempo.id, { glides: v === "Glide to it" }))} />
@@ -122,7 +89,7 @@ function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; p
       <section aria-label="Signature">
         {part("Signature", sign.at, song.signatures.length > 1)}
         <div className="side-by-side">
-          <Typed key={sign.at} label="Beats in a bar" value={sign.top} range="From 1 to 32" read={topRead} leaving={leaving} onSend={(top) => act.setSignature(sign.id, { top })} />
+          <Typed key={sign.at} label="Beats in a bar" value={sign.top} read={topRead} leaving={leaving} onSend={(top) => act.setSignature(sign.id, { top })} />
           <span aria-hidden>/</span>
           <Menu label="Length of a beat" options={BOTTOMS} value={String(sign.bottom)} onChoose={(v) => signSays(act.setSignature(sign.id, { bottom: Number(v) }))} />
         </div>
