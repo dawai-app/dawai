@@ -197,10 +197,10 @@ fn only_bars_that_came_out_of_the_speakers_count_as_played_for_an_agent() {
         // An agent plays it, and nobody hears that. The person presses "Hear it" in the middle of bar 2.
         open.play().unwrap();
         plays(&mut open, 1.5);
-        assert_eq!(played_since(&open, number), []);
+        assert!(played_since(&open, number).is_empty());
         link::Dawai::play(&mut open, by()).unwrap();
         plays(&mut open, 1.0);
-        assert_eq!(played_since(&open, number), []);
+        assert!(played_since(&open, number).is_empty());
         plays(&mut open, 1.0);
         let heard = |bars: &[i64]| if is_muted { vec![] } else { bars.to_vec() };
         assert_eq!(played_since(&open, number), heard(&[3]));

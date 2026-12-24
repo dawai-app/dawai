@@ -76,7 +76,7 @@ fn a_bar_counts_if_all_of_it_was_played_with_the_sound_on() {
     assert_eq!(since(&stage, number), landed(&[3]));
     // What's played and not heard yet doesn't count.
     let heard = Ticks(3 * BAR - 1);
-    assert_eq!(stage.played_since(number, heard).unwrap().bars, []);
+    assert!(stage.played_since(number, heard).unwrap().bars.is_empty());
     // The sound goes off in the middle of bar 4, and on again in bar 6.
     pauses(&mut stage, 0);
     plays(&mut stage, false);
