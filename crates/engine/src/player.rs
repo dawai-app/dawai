@@ -2,7 +2,7 @@
 use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
-use crate::place::{Course, Place, Start, Way};
+use crate::place::{Ahead, Course, Place, Start, Way};
 use crate::ready::{Does, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
@@ -34,7 +34,7 @@ pub struct Player {
     /// How many samples have been played.
     played: i64,
     /// For each lateness, where it is in the next block and in those after it, as far ahead as settings look.
-    places: Vec<Box<[Place]>>,
+    places: Vec<Ahead>,
     /// The last block, and how much of it has been handed over.
     sound: Sound<1>,
     handed: usize,
@@ -58,11 +58,14 @@ impl Player {
         let course = Course::new(start, &ready.time, ready.rate as f64)?;
         let (line, remote) = connect(&mut ready, start);
         // As they are before the first block, which moves them all up by one.
-        let ahead = blocks_ahead(SampleRate(ready.rate as f32)) as i64;
+        let many = blocks_ahead(SampleRate(ready.rate as f32));
         let places = ready.latenesses.iter().map(|late| {
-            let blocks = (-1..ahead - 1).map(|i| i * BLOCK as i64 - *late as i64);
-            let place = |at| course.block(at, &ready.time).all_new();
-            blocks.map(place).collect()
+            let mut ahead = Ahead::new(many);
+            for (place, i) in ahead.iter_mut().zip(-1..) {
+                let at = i * BLOCK as i64 - *late as i64;
+                *place = course.block(at, &ready.time).all_new();
+            }
+            ahead
         });
         let places = places.collect();
         let player = Player {

@@ -2,6 +2,7 @@
 //! loop is as exact after ten hours as at the start.
 use crate::plan::Clock;
 use kit::BLOCK;
+use std::ops::{Deref, DerefMut};
 use time::{Next, Pass, Seconds, Ticks, TimeMap};
 
 #[cfg(test)]
@@ -92,6 +93,47 @@ pub(crate) struct Place {
     pub stops: Option<usize>,
     stretches: [Stretch; 3],
     count: usize,
+}
+
+/// The next block and those after it, as far ahead as settings look. In every block they all move up by one, so there is room
+/// for more of them, and what is moved is where they begin. Only at the end of that room they are copied to its start.
+pub(crate) struct Ahead {
+    room: Box<[Place]>,
+    first: usize,
+    many: usize,
+}
+
+impl Ahead {
+    pub fn new(many: usize) -> Ahead {
+        Ahead {
+            room: vec![Place::NOWHERE; many * 4].into(),
+            first: 0,
+            many,
+        }
+    }
+
+    /// The next block is over, and this is the new last one.
+    pub fn go_on(&mut self, last: Place) {
+        self.first += 1;
+        if self.first + self.many > self.room.len() {
+            self.room.copy_within(self.first.., 0);
+            self.first = 0;
+        }
+        self.room[self.first + self.many - 1] = last;
+    }
+}
+
+impl Deref for Ahead {
+    type Target = [Place];
+    fn deref(&self) -> &[Place] {
+        &self.room[self.first..self.first + self.many]
+    }
+}
+
+impl DerefMut for Ahead {
+    fn deref_mut(&mut self) -> &mut [Place] {
+        &mut self.room[self.first..self.first + self.many]
+    }
 }
 
 /// Where in a block another plan takes over: its notes and settings are heard from here on. The stretches from here on

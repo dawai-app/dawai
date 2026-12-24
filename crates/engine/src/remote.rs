@@ -2,7 +2,7 @@
 use crate::joined::Described;
 use crate::levels::{Levels, taken};
 use crate::notes_box::V;
-use crate::place::{Place, Start, Timing};
+use crate::place::{Ahead, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
@@ -55,7 +55,7 @@ pub(crate) struct Swap {
     pub timing: Timing,
     /// The tracks that begin afresh.
     pub afresh: Vec<usize>,
-    pub places: Vec<Box<[Place]>>,
+    pub places: Vec<Ahead>,
     pub spare: Spare<1>,
     pub eight: Spare<V>,
 }
@@ -356,7 +356,7 @@ impl Remote {
             ));
         }
         let ahead = blocks_ahead(SampleRate(self.rate as f32));
-        let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
+        let room = |_: &usize| Ahead::new(ahead);
         let (number, time, late) = (self.count + 1, ready.time.clone(), ready.late);
         let levels = ready.levels.clone();
         let swap = Swap {
