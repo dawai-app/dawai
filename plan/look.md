@@ -9,7 +9,7 @@ They hold on every screen, so a person learns them once.
 | | Says | So |
 |---|---|---|
 | **Colour** | which track | Nothing else has one: not buttons, macros, agents or the playhead |
-| **Brightness** | it's sounding | A playing clip is filled with its track's full colour. At rest it's deep and dim. The rest of the app stays quiet |
+| **Brightness** | it's sounding | A playing clip is filled with its track's full colour. At rest it's deep and dim. The rest of the app stays quiet. Paused, nothing is lit |
 | **Shape** | who | You are a circle. Each agent gets the next shape: triangle, square, diamond. The name is always beside it |
 | **Dashes** | it hasn't happened yet | Waiting changes, queued clips, the rest of a ramp, a cable being drawn |
 
