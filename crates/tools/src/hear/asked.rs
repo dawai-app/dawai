@@ -450,6 +450,28 @@ mod tests {
         assert_eq!(read(twice), Ok(some(vec![small.bass])));
     }
 
+    /// dawai refuses to add a second thing of one name, but a song can come to have them.
+    #[test]
+    fn a_sample_and_a_track_of_one_name() {
+        let mut small = small();
+        let fields = [
+            ("name", "Bass".into()),
+            ("file", "bass.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 48_000i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        let sample = small.made.make(Kind::Sample, fields);
+        let names = Names::new(small.made.song().records());
+        let read = |fields: Value| read(&names, fields.as_object().unwrap());
+        let alone = read(json!({"what": ["bass"]}));
+        assert_eq!(alone, Ok(Asked::Sample(sample)));
+        let Ok(Asked::Bars(bars)) = read(json!({"what": ["bass"], "bars": "1"})) else {
+            panic!("with bars it's the track");
+        };
+        assert_eq!(bars.tracks, [small.bass]);
+    }
+
     #[test]
     fn one_note_is_read_as_a_clip_has_it() {
         let small = small();
