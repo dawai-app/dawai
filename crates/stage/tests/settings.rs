@@ -1031,9 +1031,15 @@ fn a_launch_that_a_person_goes_before_gives_nothing_back() {
     assert_eq!(list(&stage), before);
     let plays = stage.tracks().into_iter().find(|one| one.track == track);
     let by = Who::new("p1");
-    assert_eq!(plays.unwrap().plays, stage::OnTrack::Nothing { by: by.clone() });
+    assert_eq!(
+        plays.unwrap().plays,
+        stage::OnTrack::Nothing { by: by.clone() }
+    );
     let news = stage.take_news();
-    let told: Vec<_> = news.iter().map(|one| (&one.to, one.number, &one.what)).collect();
+    let told: Vec<_> = news
+        .iter()
+        .map(|one| (&one.to, one.number, &one.what))
+        .collect();
     let (does, rest) = (Act::Silence { track }, false);
     let what = Told::PersonsTrack {
         track,

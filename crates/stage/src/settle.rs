@@ -190,9 +190,11 @@ impl Stage {
             let acts = item.cue.iter().flat_map(|cue| &cue.acts);
             for act in acts {
                 match act {
-                    Act::Back { track: None } => persons.all = Some((item.who.clone(), act.clone())),
+                    Act::Back { track: None } => {
+                        persons.all = Some((item.who.clone(), act.clone()))
+                    }
                     act => {
-                        for track in self.track_put_on(act) {
+                        if let Some(track) = self.track_put_on(act) {
                             let theirs = (item.who.clone(), act.clone());
                             persons.tracks.insert(track, theirs);
                         }

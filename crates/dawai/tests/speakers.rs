@@ -1582,7 +1582,9 @@ fn written_from_bar_two() -> Song {
     let (mut song, clip) = with_a_clip_to_launch();
     let records = song.records();
     let track = records.get(clip).unwrap().owner().unwrap();
-    let own = records.naming_of(track, Kind::Clip).find(|one| *one != clip);
+    let own = records
+        .naming_of(track, Kind::Clip)
+        .find(|one| *one != clip);
     let mut steps = vec![Step::Remove(clip)];
     steps.extend(own.map(|own| Step::set(own, "for", song::Value::Time(Ticks(3_840)))));
     song.edit(steps, by()).unwrap();
@@ -1640,7 +1642,9 @@ fn a_jump_onto_a_waiting_launch_with_a_player_that_cant_follow_has_only_the_new_
         // Another device at another rate, which the song hasn't looked at yet.
         let tried = device.tried();
         device.switch(2, 44_100);
-        until("the other one runs", || device.tried() > tried && device.is_playing());
+        until("the other one runs", || {
+            device.tried() > tried && device.is_playing()
+        });
         open.jump(Ticks(3_840)).unwrap();
         assert!(open.has_everything_landed());
         until("it plays there", || {
