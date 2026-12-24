@@ -5,62 +5,22 @@ mod common;
 use common::{Dawai, Place, both, until};
 use serde_json::{Value, json};
 use std::fs;
-use std::io::{Read, Write};
-use std::net::{Ipv4Addr, TcpStream};
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[path = "common/agent.rs"]
+mod agent;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
+use agent::{Agent, key, post};
 use window::Window;
 
 const KEY: &str = "agents-key";
 const LIST: &str = "agents.json";
-
-fn key(place: &Place) -> String {
-    let key = fs::read_to_string(place.at("data").join(KEY)).expect("the key");
-    key.trim().into()
-}
-
-/// Sends one request and gives the status and the body.
-fn post(port: u16, key: &str, more: &str, body: &Value) -> (u16, String) {
-    let body = body.to_string();
-    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("it answers");
-    stream
-        .set_read_timeout(Some(Duration::from_secs(30)))
-        .expect("it's open");
-    let length = body.len();
-    let head = format!(
-        "POST /mcp/{key} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {length}\r\n{more}\r\n"
-    );
-    stream
-        .write_all((head + &body).as_bytes())
-        .expect("it's sent");
-    let mut reply = String::new();
-    stream.read_to_string(&mut reply).expect("it's text");
-    let status = reply.split(' ').nth(1).expect("a status").parse();
-    let (_, body) = reply.split_once("\r\n\r\n").expect("a head");
-    (status.expect("a number"), body.into())
-}
-
-/// Calls `look`, and gives what the agent reads.
-fn look(port: u16, key: &str, fields: Value) -> String {
-    call(port, key, "look", fields)
-}
-
-/// The same for any tool.
-fn call(port: u16, key: &str, tool: &str, fields: Value) -> String {
-    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {"name": tool, "arguments": fields}});
-    let (status, body) = post(port, key, "", &call);
-    assert_eq!(status, 200, "{body}");
-    let reply: Value = serde_json::from_str(&body).expect("JSON");
-    let text = reply["result"]["content"][0]["text"].as_str();
-    text.unwrap_or_else(|| panic!("{reply}")).into()
-}
 
 fn list(place: &Place) -> Value {
     let list = fs::read_to_string(place.at("data").join(LIST)).expect("the list");
@@ -72,7 +32,7 @@ fn an_agent_is_the_same_one_after_dawai_started_again() {
     let place = Place::new();
     let mut dawai = Dawai::start(&place, "data", (0, 0));
     let first = key(&place);
-    let text = look(dawai.agents, &first, json!({}));
+    let text = look(&place, &dawai, "");
     assert!(text.starts_with("You are Juniper. "), "{text}");
     // Before its first answer it was on disk already.
     let was = list(&place);
@@ -82,9 +42,9 @@ fn an_agent_is_the_same_one_after_dawai_started_again() {
 
     let again = Dawai::start(&place, "data", (0, 0));
     assert!(key(&place) == first, "the key is another one");
-    let text = look(again.agents, &first, json!({"me": "juniper"}));
+    let text = look(&place, &again, "juniper");
     assert!(text.starts_with("You are Juniper, as before."), "{text}");
-    let text = look(again.agents, &first, json!({}));
+    let text = look(&place, &again, "");
     assert!(text.starts_with("You are Marlow. "), "{text}");
     let now = list(&place);
     assert_eq!(now["agents"][0], was["agents"][0]);
@@ -102,30 +62,33 @@ fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
         (window, whole["song"].clone())
     };
     let mut dawai = Dawai::keeps(&place, "data", &song);
-    let (port, key) = (dawai.agents, key(&place));
-    look(port, &key, json!({}));
-    let does = |port: u16, tool: &str, mut fields: Value| {
-        fields["me"] = "Juniper".into();
-        let said = call(port, &key, tool, fields);
+    look(&place, &dawai, "");
+    let juniper = Agent::again(&place, &dawai, "Juniper");
+    let does = |agent: &Agent, tool: &str, fields: Value| {
+        let said = agent.does(tool, fields);
         assert!(said.starts_with('#'), "{said}");
     };
     let level = |db: &str| json!({"steps": [{"set": {"Bass.level": db}}]});
     let (mut window, new) = whole(&dawai);
-    does(port, "edit", level("-9 dB"));
+    does(&juniper, "edit", level("-9 dB"));
     let first = whole(&dawai).1;
     assert_ne!(first, new);
 
     // While it plays: one that lands, one that's undone, and one that's still waiting when it crashes.
     let ask = window.asks(json!({"is": "play"}));
     window.until(ask);
-    does(port, "edit", level("-11 dB"));
+    does(&juniper, "edit", level("-11 dB"));
     let go_on = r#"{"do":"go on","samples":200000}"#;
     dawai.does(go_on);
-    does(port, "edit", level("-13 dB"));
+    does(&juniper, "edit", level("-13 dB"));
     dawai.does(go_on);
-    does(port, "undo", json!({}));
+    does(&juniper, "undo", json!({}));
     dawai.does(go_on);
-    does(port, "edit", json!({"steps": [{"set": {"Bass.pan": 20}}]}));
+    does(
+        &juniper,
+        "edit",
+        json!({"steps": [{"set": {"Bass.pan": 20}}]}),
+    );
     let before = whole(&dawai).1;
     assert_ne!(before, first);
     let ask = window.asks(json!({"is": "save"}));
@@ -134,10 +97,11 @@ fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
 
     let again = Dawai::keeps(&place, "data", &song);
     assert_eq!(whole(&again).1, before);
-    let text = look(again.agents, &key, json!({"me": "Juniper"}));
+    let text = look(&place, &again, "Juniper");
     assert!(text.starts_with("You are Juniper, as before."), "{text}");
+    let juniper = Agent::again(&place, &again, "Juniper");
     for _ in 0..3 {
-        does(again.agents, "undo", json!({}));
+        does(&juniper, "undo", json!({}));
     }
     assert_eq!(whole(&again).1, new);
 }
@@ -158,13 +122,10 @@ fn changes_what_a_person_changed(is_lost: bool) {
     let place = Place::new();
     let song = ["--songs", "songs"];
     let mut dawai = Dawai::keeps(&place, "data", &song);
-    let key = key(&place);
-    look(dawai.agents, &key, json!({}));
-    let edit = |port: u16, name: &str, to: &str| {
-        let steps = json!([{"set": {name: to}}]);
-        call(port, &key, "edit", json!({"me": "Juniper", "steps": steps}))
-    };
-    let said = edit(dawai.agents, "Bass.level", "-9 dB");
+    look(&place, &dawai, "");
+    let juniper = Agent::again(&place, &dawai, "Juniper");
+    let set = |name: &str, to: &str| json!({"steps": [{"set": {name: to}}]});
+    let said = juniper.does("edit", set("Bass.level", "-9 dB"));
     assert!(said.starts_with('#'), "{said}");
     // The person gives two tracks another name, and the agent isn't told before dawai stops.
     person_renames(&place, &dawai, "Pad", "Haze");
@@ -176,33 +137,33 @@ fn changes_what_a_person_changed(is_lost: bool) {
     }
 
     let mut again = Dawai::keeps(&place, "data", &song);
-    let port = again.agents;
+    let juniper = Agent::again(&place, &again, "Juniper");
     let cant_say = "dawai doesn't know what you've seen of this song, so it can't say what others";
     if !is_lost {
-        let text = look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
+        let text = juniper.does("look", json!({"at": ["Drums"]}));
         assert!(!text.contains(cant_say), "{text}");
     }
-    let said = edit(port, "Low.name", "Deep");
+    let said = juniper.refused("edit", set("Low.name", "Deep"));
     if !is_lost {
         let is_told =
             said.starts_with("Someone else changed this") && said.contains(" the person: ");
         assert!(is_told, "{said}");
-        let text = look(port, &key, json!({"me": "Juniper"}));
+        let text = juniper.does("look", json!({}));
         assert!(
             !text.contains(cant_say) && text.contains("the person: "),
             "{text}"
         );
-        let said = edit(port, "Low.name", "Deep");
+        let said = juniper.does("edit", set("Low.name", "Deep"));
         assert!(said.starts_with('#'), "{said}");
         return;
     }
     let looks_first = "dawai doesn't know what you've seen of this song. ";
     assert!(said.starts_with(looks_first), "{said}");
     // Looking at something else isn't enough, and neither is the outline. It's told who did what.
-    look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
-    let text = look(port, &key, json!({"me": "Juniper"}));
+    juniper.does("look", json!({"at": ["Drums"]}));
+    let text = juniper.does("look", json!({}));
     assert!(text.contains(cant_say), "{text}");
-    let said = edit(port, "Low.name", "Deep");
+    let said = juniper.refused("edit", set("Low.name", "Deep"));
     assert!(
         said.starts_with("Someone else changed this") && said.contains(" the person: "),
         "{said}"
@@ -213,7 +174,7 @@ fn changes_what_a_person_changed(is_lost: bool) {
         ("Deep.level", "-11 dB"),
         ("Haze.level", "-15 dB"),
     ] {
-        let said = edit(port, name, to);
+        let said = juniper.does("edit", set(name, to));
         assert!(said.starts_with('#'), "{said}");
     }
 
@@ -221,12 +182,13 @@ fn changes_what_a_person_changed(is_lost: bool) {
     person_renames(&place, &again, "Drums", "Beat");
     again.stops("TERM");
     let again = Dawai::keeps(&place, "data", &song);
-    let text = look(again.agents, &key, json!({"me": "Juniper"}));
+    let juniper = Agent::again(&place, &again, "Juniper");
+    let text = juniper.does("look", json!({}));
     assert!(
         !text.contains(cant_say) && text.contains("the person: "),
         "{text}"
     );
-    let said = edit(again.agents, "Haze.name", "Cloud");
+    let said = juniper.refused("edit", set("Haze.name", "Cloud"));
     assert!(
         said.starts_with("Someone else changed this") && said.contains(" the person: "),
         "{said}"
@@ -253,23 +215,20 @@ fn person_renames(place: &Place, dawai: &Dawai, track: &str, to: &str) {
 fn the_window_hears_of_an_agent_that_joins() {
     let place = Place::new();
     let dawai = Dawai::stepped(&place, "data", 1);
-    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
-    let running: Value = serde_json::from_str(&running).expect("one line");
-    let secret = running["window_secret"].as_str().expect("a secret");
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let (_, whole) = window.greet(secret, None);
+    let (_, whole) = window.greet(&secret(&place), None);
     let you = json!({"id": "p1", "name": "You", "person": true});
     assert_eq!(whole["people"], json!([you]));
 
     // The window asks for nothing, so what it hears next is because of the agent.
-    look(dawai.agents, &key(&place), json!({}));
+    look(&place, &dawai, "");
     let id = &list(&place)["agents"][0]["id"];
     let juniper = json!({"id": id, "name": "Juniper", "person": false, "is": "here"});
     assert_eq!(window.hears("people")["people"], json!([you, juniper]));
 
     // No agent can pass for the person, by either name.
     for name in ["you", "The person"] {
-        let text = look(dawai.agents, &key(&place), json!({"me": name}));
+        let text = Agent::again(&place, &dawai, name).refused("look", json!({}));
         assert!(text.contains("Pass another name to `look`"), "{text}");
     }
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
@@ -326,9 +285,12 @@ fn files(folder: &Path) -> Vec<PathBuf> {
 }
 
 fn secret(place: &Place) -> String {
-    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
-    let running: Value = serde_json::from_str(&running).expect("one line");
-    running["window_secret"].as_str().expect("a secret").into()
+    common::window_secret(&place.at("data"))
+}
+
+/// Looks as an agent that passes this name, or none, and gives what it reads.
+fn look(place: &Place, dawai: &Dawai, name: &str) -> String {
+    Agent::again(place, dawai, name).does("look", json!({}))
 }
 
 /// A window that has heard everything that comes first.
@@ -365,7 +327,7 @@ fn the_address_stays_after_a_restart() -> bool {
         before == format!("http://127.0.0.1:{port}/mcp/{secret}"),
         "it's not where agents connect"
     );
-    look(port, &secret, json!({}));
+    Agent::with_key(&dawai, &secret, "").does("look", json!({}));
     dawai.stops("TERM");
     // It's in the file that keeps it, and in no other. What it says has a test of its own: `neither_stream_ever_has_the_key`.
     let has_it = files(&place.at("data")).into_iter().filter(|file| {
@@ -384,7 +346,7 @@ fn the_address_stays_after_a_restart() -> bool {
     assert_eq!(again.agents, port);
     let ([now, _], is_new) = address(&place, &again);
     assert!(now == before && !is_new, "it has changed");
-    let text = look(port, &secret, json!({"me": "juniper"}));
+    let text = Agent::with_key(&again, &secret, "juniper").does("look", json!({}));
     assert!(text.starts_with("You are Juniper, as before."), "{text}");
     true
 }
@@ -393,12 +355,12 @@ fn the_address_stays_after_a_restart() -> bool {
 fn an_agent_can_wait_for_another_and_until_dawai_stops() {
     let place = Place::new();
     let mut dawai = Dawai::stepped(&place, "data", 1);
-    let (port, key) = (dawai.agents, key(&place));
-    look(port, &key, json!({}));
-    look(port, &key, json!({}));
+    look(&place, &dawai, "");
+    look(&place, &dawai, "");
+    let juniper = Agent::again(&place, &dawai, "Juniper");
     let waits = || {
-        let key = key.clone();
-        let waits = thread::spawn(move || look(port, &key, json!({"me": "Juniper", "wait": 50})));
+        let juniper = juniper.clone();
+        let waits = thread::spawn(move || juniper.told("look", json!({"wait": 50})));
         // So that it's asleep, on a Mac that isn't very busy. If it is, the test still passes.
         thread::sleep(Duration::from_millis(300));
         waits
@@ -406,10 +368,7 @@ fn an_agent_can_wait_for_another_and_until_dawai_stops() {
     let began = Instant::now();
     let waiting = waits();
     let steps = json!([{"set": {"song.tempo": 97}}]);
-    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {"name": "edit", "arguments": {"me": "Marlow", "steps": steps}}});
-    let (_, body) = post(port, &key, "", &call);
-    assert!(body.contains("\"isError\":false"), "{body}");
+    Agent::again(&place, &dawai, "Marlow").does("edit", json!({"steps": steps}));
     let text = waiting.join().expect("it's answered");
     assert!(
         text.contains(" Marlow: ") && text.contains("97 bpm"),
@@ -427,7 +386,7 @@ fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
     let place = Place::new();
     let mut dawai = Dawai::stepped(&place, "data", 1);
     let key = key(&place);
-    look(dawai.agents, &key, json!({}));
+    look(&place, &dawai, "");
     for file in [KEY, LIST] {
         let found = fs::metadata(place.at("data").join(file)).expect("it's there");
         assert_eq!(found.permissions().mode() & 0o777, 0o600, "{file}");
@@ -472,7 +431,7 @@ fn neither_stream_ever_has_the_key() {
         let port = dawai.agents;
         let ([_, told], _) = address(&place, dawai);
         assert!(told == key, "the window got another one");
-        look(port, key, json!({}));
+        Agent::with_key(dawai, key, "").does("look", json!({}));
         post(port, &key[1..], "", &json!({}));
         post(port, key, "", &json!({}));
     };
@@ -508,7 +467,7 @@ fn damaged_files_dont_keep_agents_out() {
         // Left from a crash.
         fs::write(data.join(format!("{KEY}.new")), "").expect("it's ours");
         let dawai = Dawai::start(&place, "data", (0, 0));
-        let text = look(dawai.agents, &key(&place), json!({"me": "Moss"}));
+        let text = look(&place, &dawai, "Moss");
         assert!(text.starts_with("You are Moss. "), "{text}");
         assert!(address(&place, &dawai).1, "it doesn't say the key is new");
         let aside = fs::read(data.join(format!("{LIST}.damaged"))).expect("it's there");
@@ -545,11 +504,11 @@ fn if_its_files_cant_be_read_it_starts_without_agents() {
 fn many_at_once_each_get_a_name_of_their_own() {
     let place = Place::new();
     let dawai = Dawai::start(&place, "data", (0, 0));
-    let (port, key) = (dawai.agents, key(&place));
+    let newcomer = Agent::again(&place, &dawai, "");
     let all: Vec<_> = (0..10)
         .map(|_| {
-            let key = key.clone();
-            std::thread::spawn(move || look(port, &key, json!({})))
+            let newcomer = newcomer.clone();
+            std::thread::spawn(move || newcomer.does("look", json!({})))
         })
         .collect();
     let mut names: Vec<_> = all

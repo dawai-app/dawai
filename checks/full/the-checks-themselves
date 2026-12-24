@@ -351,6 +351,56 @@ class OnlyWhatAChangeReaches(InASmallWorkspace):
         self.run_it("./check", "quick")
         self.assertEqual(self.asked(), sorted(self.CRATES), "no main to compare with")
 
+    def with_nodes(self):
+        """Three nodes: `glow` is also played by the tests of `dim`."""
+        self.write("crates/nodes/Cargo.toml", '[package]\nname = "nodes"\nversion = "0.0.0"\nedition = "2024"\n[dependencies]\nbase = { path = "../base" }\n')
+        self.write("crates/nodes/src/lib.rs", "")
+        for name, text in (("glow", ""), ("dim", 'Try::node("glow")'), ("in", "")):
+            self.write(f"crates/nodes/src/all/{name}.rs", text)
+        self.run_it("cargo", "generate-lockfile", "--offline")
+
+    def test_which_nodes_each_change_reaches(self):
+        self.with_nodes()
+        one, all_of_them = "crates/nodes/src/all/in.rs", None
+        should = [
+            (one, "in"),
+            ("crates/nodes/src/all/dim.rs", "dim"),
+            ("crates/nodes/src/all/glow.rs", "dim glow"),
+            (f"{one}\ncrates/nodes/src/all/dim.rs", "dim in"),
+            (f"{one}\napp/a.ts\ncrates/leaf/src/lib.rs", "in"),
+            # What nodes have in common.
+            (f"{one}\ncrates/base/src/lib.rs", all_of_them),
+            (f"{one}\ncrates/nodes/src/lib.rs", all_of_them),
+            (f"{one}\ncrates/nodes/tests/rules/mod.rs", all_of_them),
+            (f"{one}\ncrates/nodes/Cargo.toml", all_of_them),
+            (f"{one}\nCargo.lock", all_of_them),
+            (f"{one}\nchecks/quick/rust-test", all_of_them),
+            # What can't be told.
+            (f"{one}\ncrates/nodes/src/all/gone.rs", all_of_them),
+            (f"{one}\ncrates/nodes/src/all/folder/part.rs", all_of_them),
+            (f"{one}\ncrates/gone/src/lib.rs", all_of_them),
+            ("crates/base/src/lib.rs", all_of_them),
+            ("crates/leaf/src/lib.rs", all_of_them),
+            ("app/a.ts", all_of_them),
+        ]
+        ask = 'import json, sys; __file__ = "checks/quick/rust-test"; exec(open(__file__).read().split("\\ncommand = ")[0]); print(json.dumps([(found := single_nodes(c.split("\\n"))) and " ".join(sorted(found)) for c in sys.argv[1:]]))'
+        found = json.loads(self.run_it("python3", "-c", ask, *(changed for changed, _ in should)))
+        self.assertEqual([(changed, now) for (changed, _), now in zip(should, found)], should)
+
+    def test_only_the_changed_node_is_held_to_the_rules_and_they_must_run(self):
+        self.with_nodes()
+        self.pretend_cargo()
+        one, says = "crates/nodes/src/all/in.rs", 'echo "test result: ok. 1 passed; 0 failed; 0 ignored"'
+        self.write("bin/tests-nodes", f'#!/bin/sh\necho "$NODE: $*" > {self.work}/asked\necho "test every_node::a_rule ... ok"\n{says}\n')
+        said = self.run_it("checks/quick/rust-test", CHANGED_FILES=one)
+        self.assertIn("Note: of the nodes only in:", said)
+        self.assertEqual((self.work / "asked").read_text(), "in: in:: every_node::\n")
+        said = self.run_it("checks/quick/rust-test", CHANGED_FILES=f"{one}\ncrates/nodes/src/lib.rs")
+        self.assertNotIn("of the nodes only", said)
+        self.assertEqual((self.work / "asked").read_text(), ": \n")
+        self.write("bin/tests-nodes", f"#!/bin/sh\n{says}\n")
+        self.assertEqual(self.fails(one)[1], "The rules for every node didn't run.")
+
     def fails(self, changed="crates/leaf/src/lib.rs"):
         p = subprocess.run(["checks/quick/rust-test"], cwd=self.work, env={**self.env, "CHANGED_FILES": changed}, capture_output=True, text=True)
         self.assertEqual(p.returncode, 1, p.stdout + p.stderr)
