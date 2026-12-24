@@ -30,7 +30,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 | `bass` | a track, a macro, a player or a row |
 | `bass/filter` | a node on a track, wherever it is in the patch |
 | `break/3` | the third slice of a sample |
-| `bass/Answer` | a clip. If several share the name, the one in the grid, once clips can be launched. Until then it's refused, and all of them are listed |
+| `bass/Answer` | a clip. If several share the name, the one in the grid |
 | `bass@17` | the timeline clip that starts in bar 17, or else the one playing there. `bass@17\|3` if two start in that bar |
 | `section@33`, `tempo@33`, `signature@33` | the one that starts at that bar |
 | `bass/filter.cutoff`, `bass.level`, `song.key` | a setting. A macro's name alone is its knob: `energy`. `song.tempo` is the tempo at the start, and the reply says if there are others |
@@ -244,9 +244,11 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
-**The first version takes `play`, `stop: true` and `cancel`.** Anything else is refused as not there yet.
+**So far it takes `play`, `stop` for the song or a track, `launch`, `back` for tracks, and `cancel`.** Anything else is refused as not there yet.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
+- **A launch while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
+- **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
 - **What `play` starts is always silent,** also if the person had pressed Play before. The reply says so, and that only the person can turn the sound on, by pressing "Hear it". So does the first line of `look` while it runs. If the person is hearing the song already, `play` and a jump leave it heard. The reply to `stop` says that only they can start it with sound again.
@@ -279,7 +281,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted. A note still held from before the first bar counts as beginning there.
 - A track with notes of its own that others go into isn't compared for clashes, and the reply says so.
-- What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone.
+- What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone. **So far it's always the song alone,** and the reply says so while something is launched or stopped.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.

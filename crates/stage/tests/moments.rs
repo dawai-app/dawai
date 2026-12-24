@@ -3,7 +3,7 @@ use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Act, Ask, Asked, News, OnTrack, Stage, Told, Waiting, When};
-use time::Ticks;
+use time::{Next, Ticks};
 
 mod common;
 
@@ -148,7 +148,11 @@ fn each_moment_lands_on_its_exact_sample() {
     t.stage.plays_on(t.track, t.launched(t.beat, began));
     let cue = t
         .stage
-        .cue("stop", &[t.beat], vec![], agent(When::Loop))
+        .cue(
+            "stop",
+            vec![Act::Silence { track: t.track }],
+            agent(When::Loop),
+        )
         .unwrap();
     assert_eq!(t.waiting(&cue).lands.unwrap().running, Ticks(3 * BAR + 20));
     // A knob is in no clip, so there's no loop to wait for.
@@ -175,7 +179,7 @@ fn a_track_that_was_stopped_has_no_loop() {
 
 /// What it does lands with one number, so it has no clips to be about.
 fn cued(t: &mut Tried, acts: &[Act], ask: Ask) -> Asked {
-    t.stage.cue("cue", &[], acts.to_vec(), ask).unwrap()
+    t.stage.cue("cue", acts.to_vec(), ask).unwrap()
 }
 
 fn from(bar: i64) -> Act {
@@ -191,7 +195,7 @@ fn a_jump_lands_on_its_exact_tick_after_the_edits_there() {
     let edit = t.turn(-3.0, agent(When::Bar));
     // One for two bars from here still has two bars to go after the jump, and that counts the line it lands on.
     let later = t.turn(-6.0, agent(When::AtBar(3)));
-    let four = t.stage.cue("later", &[], vec![], agent(When::FourBars));
+    let four = t.stage.cue("later", vec![], agent(When::FourBars));
     let four = four.unwrap();
     assert_eq!(t.lands(&jump), Some((BAR, SAMPLES)));
     assert_eq!(t.stage.play_to(SAMPLES), []);
@@ -255,11 +259,7 @@ fn while_paused_playing_and_stopping_dont_wait() {
     let nowhere = Act::Play {
         from: Some(Ticks(-1)),
     };
-    assert!(
-        t.stage
-            .cue("cue", &[], vec![nowhere], agent(When::Bar))
-            .is_err()
-    );
+    assert!(t.stage.cue("cue", vec![nowhere], agent(When::Bar)).is_err());
 }
 
 #[test]
@@ -354,7 +354,11 @@ fn while_paused_edits_land_and_cues_wait() {
     );
     let cue = t
         .stage
-        .cue("launch Beat", &[t.beat], vec![], agent(When::Bar))
+        .cue(
+            "launch Beat",
+            vec![Act::Launch { clip: t.beat }],
+            agent(When::Bar),
+        )
         .unwrap();
     assert_eq!(t.waiting(&cue).title, "launch Beat");
     assert_eq!(t.waiting(&cue).tracks, [t.track]);
@@ -368,6 +372,88 @@ fn while_paused_edits_land_and_cues_wait() {
         (&landed[0].edits[..], &landed[0].cues[..]),
         (&[waits.number][..], &[cue.number][..])
     );
+}
+
+/// It runs ahead of the sound. So at a pause some of what it played was never heard.
+#[test]
+fn what_nobody_heard_is_taken_back_and_the_running_clock_stays_as_far_from_the_song() {
+    let mut t = tried();
+    let apart = |stage: &Stage| stage.now().running.0 - stage.now().song.0;
+    t.stage.jump(Ticks(700));
+    let before = apart(&t.stage);
+    let mut played = 0;
+    for i in 0..50 {
+        played += 9_000 + 77 * i;
+        t.stage.play_to(played);
+        let now = t.stage.now();
+        let bit = 60 + i;
+        t.stage.pause();
+        t.stage.was_heard_to(Next {
+            tick: Ticks(now.song.0 - bit),
+            running: Ticks(now.running.0 - bit),
+        });
+        assert_eq!(t.stage.now().song.0, now.song.0 - bit);
+        assert_eq!(apart(&t.stage), before);
+        assert!(t.stage.now().sample >= played, "samples only go on");
+        t.stage.play();
+    }
+}
+
+#[test]
+fn what_waits_keeps_its_moment_when_what_nobody_heard_is_taken_back() {
+    let mut t = tried();
+    t.stage.play_to(SAMPLES - 100);
+    let waits = t.turn(-1.0, agent(When::Bar));
+    let soon = t.turn(-2.0, agent(When::FourBars));
+    let lands = [&waits, &soon].map(|asked| t.lands(asked).unwrap());
+    // The first lands, and nobody has heard it yet.
+    assert_eq!(t.stage.play_to(SAMPLES + 500).len(), 1);
+    t.stage.pause();
+    t.stage.take_news();
+    let heard = Ticks(BAR - 12);
+    t.stage.was_heard_to(Next {
+        tick: heard,
+        running: heard,
+    });
+    // The same tick, and as many samples later as are played again: 500, and 12 ticks of 25.
+    let (tick, sample) = lands[1];
+    assert_eq!(t.lands(&soon), Some((tick, sample + 800)));
+    assert_eq!(t.stage.take_news(), [], "nobody has to be told");
+    // It stays landed, and doesn't land again.
+    t.stage.play();
+    assert_eq!(t.stage.play_to(3 * SAMPLES), []);
+    assert_eq!(t.stage.play_to(5 * SAMPLES).len(), 1);
+}
+
+#[test]
+fn it_can_go_on_from_one_moment_to_the_next() {
+    let mut t = tried();
+    let first = t.turn(-1.0, agent(When::AtBar(2)));
+    let second = t.turn(-2.0, agent(When::AtBar(3)));
+    let end = 3 * SAMPLES;
+    let mut landed = std::iter::from_fn(|| t.stage.play_to_next(end));
+    for (asked, bar) in [(first, 1), (second, 2)] {
+        let next = landed.next().unwrap();
+        assert_eq!(
+            (next.at.sample, next.edits),
+            (bar * SAMPLES, vec![asked.number])
+        );
+    }
+    assert_eq!(landed.next(), None);
+    drop(landed);
+    assert_eq!(t.stage.now().sample, end);
+}
+
+/// What people and agents are told is when it's heard.
+#[test]
+fn how_long_it_is_counts_from_what_is_heard() {
+    let mut t = tried();
+    t.stage.play_to(SAMPLES / 2);
+    let waits = t.turn(-1.0, agent(When::Bar));
+    let lands = t.waiting(&waits).lands.unwrap();
+    assert!((t.stage.seconds_until(lands) - 1.0).abs() < 0.001);
+    t.stage.is_ahead_by(4_800);
+    assert!((t.stage.seconds_until(lands) - 1.1).abs() < 0.001);
 }
 
 #[test]
@@ -485,7 +571,11 @@ fn what_nobody_can_hear_lands_at_once() {
     assert!(!at_once(both, When::Bar));
     // Nor does a clip that's about to be launched.
     t.stage
-        .cue("launch Beat", &[t.beat], vec![], agent(When::Bar))
+        .cue(
+            "launch Beat",
+            vec![Act::Launch { clip: t.beat }],
+            agent(When::Bar),
+        )
         .unwrap();
     let shorter = vec![Step::set(t.beat, "loop", time(480))];
     let asked = t.stage.edit(shorter, agent(When::Bar)).unwrap().unwrap();
@@ -1425,9 +1515,11 @@ fn an_edit_is_settled_once_everything_in_it_is() {
         t.stage.unheard().is_settled(edit),
         "a person has set the note since"
     );
-    let cue = t
-        .stage
-        .cue("stop", &[t.beat], vec![], agent(When::AtBar(5)));
+    let cue = t.stage.cue(
+        "stop",
+        vec![Act::Silence { track: t.track }],
+        agent(When::AtBar(5)),
+    );
     assert!(!t.stage.unheard().is_settled(cue.unwrap().number));
 }
 
@@ -1757,4 +1849,174 @@ fn after_a_jump_loop_is_the_end_of_the_loop_there() {
     assert_eq!(t.lands(&asked).unwrap().0, 4 * BAR);
     t.stage.jump(Ticks(4 * BAR + 100));
     assert_eq!(t.lands(&asked).unwrap().0, 6 * BAR);
+}
+
+/// An agent makes a clip in the grid with a recording that isn't loaded, or without one. For bar 9.
+fn makes_a_clip(t: &mut Tried, file: Option<&str>) -> (Id, Asked) {
+    let mut steps = vec![];
+    if let Some(file) = file {
+        let sample = t.stage.make_steps(|song| song.new_id(Kind::Sample));
+        let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+        let fields = [
+            ("name", file.into()),
+            ("file", file.into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 48_000i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        steps.push(Step::make(sample, fields));
+        let fields: [(&str, Value); 5] = [
+            ("in", t.track.into()),
+            ("is", "tape".into()),
+            ("name", "Tape".into()),
+            ("on", true.into()),
+            ("set.reel", sample.into()),
+        ];
+        steps.push(Step::make(tape, fields));
+    }
+    let [clip, row] = [Kind::Clip, Kind::Row].map(|kind| t.stage.make_steps(|s| s.new_id(kind)));
+    let fields: [(&str, Value); 5] = [
+        ("in", t.track.into()),
+        ("name", "New".into()),
+        ("loop", time(BAR)),
+        ("from", time(0)),
+        ("row", row.into()),
+    ];
+    steps.push(Step::make(
+        row,
+        [("name", "Two".into()), ("order", 2.0.into())],
+    ));
+    steps.push(Step::make(clip, fields));
+    // Something that's heard, so it waits.
+    steps.push(Step::set(t.level, "set.level", -5.0));
+    let asked = t.stage.edit(steps, agent(When::AtBar(9)));
+    (clip, asked.unwrap().unwrap())
+}
+
+#[test]
+fn a_launch_lands_on_its_tick_and_the_latest_of_two_wins() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let silence = Act::Silence { track: t.track };
+    let launch = Act::Launch { clip: t.beat };
+    cued(&mut t, &[silence], agent(When::Bar));
+    let last = cued(&mut t, std::slice::from_ref(&launch), agent(When::Bar));
+    assert_eq!(t.plays(), (OnTrack::Timeline, false));
+    let landed = t.stage.play_to(SAMPLES + 1);
+    assert_eq!(landed[0].cues.last(), Some(&last.number));
+    assert_eq!(landed[0].afresh, [t.track]);
+    assert_eq!(landed[0].turn, None);
+    assert_eq!(t.plays(), (t.launched(t.beat, Ticks(BAR)), false));
+    // The same one again begins again.
+    let again = cued(&mut t, &[launch], agent(When::Beat));
+    let landed = t.stage.play_to(SAMPLES + 24_001);
+    assert_eq!(
+        (&landed[0].cues[..], &landed[0].afresh[..]),
+        (&[again.number][..], &[t.track][..])
+    );
+    assert_eq!(t.plays().0, t.launched(t.beat, Ticks(BAR + 960)));
+    // Giving it back twice changes nothing the second time.
+    for afresh in [vec![t.track], vec![]] {
+        let back = cued(&mut t, &[Act::Back { track: None }], agent(When::Now));
+        assert_eq!(back.landed.unwrap().afresh, afresh);
+    }
+    assert_eq!(t.plays().0, OnTrack::Timeline);
+}
+
+/// It's as far back in the song as it has been playing, also after a jump and a pause.
+#[test]
+fn where_a_clip_began_follows_the_songs_course() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let beat = t.beat;
+    cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
+    t.stage.play_to(SAMPLES + 24_000);
+    let began = |t: &Tried| match t.stage.playing(t.stage.now())[&t.track] {
+        translator::Plays::Clip { began, .. } => began.0,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(began(&t), BAR);
+    t.stage.jump(Ticks(0));
+    assert_eq!(began(&t), -960, "before the start of the song");
+    t.stage.pause();
+    t.stage.jump(Ticks(20 * BAR));
+    t.stage.play();
+    t.stage.play_to(SAMPLES + 48_000);
+    assert_eq!(began(&t), 20 * BAR - 960);
+}
+
+#[test]
+fn launching_a_clip_that_still_waits_brings_all_of_that_change_forward() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let (clip, made) = makes_a_clip(&mut t, None);
+    let launch = cued(&mut t, &[Act::Launch { clip }], agent(When::Bar));
+    t.stage.take_news();
+    let landed = t.stage.play_to(SAMPLES + 1);
+    assert_eq!(landed[0].edits, [made.number]);
+    assert_eq!(landed[0].cues, [launch.number]);
+    assert_eq!(t.sounding(), Some((-5.0).into()));
+    assert_eq!(t.plays(), (t.launched(clip, Ticks(BAR)), false));
+    let because = launch.number;
+    let told = News {
+        to: by("agent").who,
+        number: made.number,
+        what: Told::CameForward { because },
+    };
+    assert_eq!(t.stage.take_news(), [told]);
+}
+
+#[test]
+fn only_the_clip_whose_recording_is_loading_waits_for_it() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let (clip, made) = makes_a_clip(&mut t, Some("rain.wav"));
+    let acts = [Act::Launch { clip: t.beat }, Act::Launch { clip }];
+    let row = cued(&mut t, &acts, agent(When::Bar));
+    let landed = t.stage.play_to(SAMPLES + 1);
+    assert_eq!(landed[0].afresh, [t.track]);
+    assert_eq!(
+        (&landed[0].edits[..], &landed[0].cues[..]),
+        (&[][..], &[][..])
+    );
+    let line = t.waiting(&row);
+    assert!(line.held && line.needs == [made.number] && line.loading.len() == 1);
+    // It gets a moment of its own, and brings that change along.
+    t.stage.loaded(&["rain.wav"]);
+    assert_eq!(t.lands(&row), Some((2 * BAR, 2 * SAMPLES)));
+    let landed = t.stage.play_to(2 * SAMPLES + 1);
+    assert_eq!(
+        (&landed[0].edits[..], &landed[0].cues[..]),
+        (&[made.number][..], &[row.number][..])
+    );
+    assert_eq!(t.plays().0, t.launched(clip, Ticks(2 * BAR)));
+}
+
+#[test]
+fn a_launch_waits_for_play_and_one_whose_clip_is_gone_is_told() {
+    let mut t = tried();
+    t.stage.pause();
+    let beat = t.beat;
+    let launch = cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
+    assert!(launch.landed.is_none());
+    // Silencing doesn't wait then.
+    let track = t.track;
+    let quiet = cued(&mut t, &[Act::Silence { track }], agent(When::Bar));
+    assert_eq!(quiet.landed.unwrap().afresh, [t.track]);
+    let gone = t.stage.edit(vec![Step::Remove(t.beat)], person());
+    assert!(gone.unwrap().unwrap().landed.is_some());
+    t.stage.take_news();
+    t.stage.play();
+    let landed = t.stage.play_to(1);
+    assert_eq!(
+        (&landed[0].cues[..], &landed[0].afresh[..]),
+        (&[launch.number][..], &[][..])
+    );
+    let news = t.stage.take_news();
+    let clip = t.beat;
+    assert_eq!(news.last().unwrap().what, Told::ClipIsGone { clip });
+    let refused = t
+        .stage
+        .cue("launch", vec![Act::Launch { clip }], agent(When::Bar));
+    assert!(refused.is_err());
 }

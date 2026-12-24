@@ -168,7 +168,8 @@ fn a_knob_waits_for_nothing_and_stays_until_a_plan_sets_it() {
         change(3_000, plan(300.0), When::At(8_000)),
         turn(4_000, 500.0),
         turn(10_000, 700.0),
-        // This one does set it.
+        // These do set it, also the one that sets what the plan before it did.
+        change(12_000, plan(300.0), When::Now),
         change(14_000, plan(400.0), When::Now),
     ];
     let heard = play_on(first, START, &asks, 20_000);
@@ -180,7 +181,8 @@ fn a_knob_waits_for_nothing_and_stays_until_a_plan_sets_it() {
     };
     is(0, 4_000, 300.0);
     is(4_000, 10_000, 500.0);
-    is(10_000, 14_000, 700.0);
+    is(10_000, 12_000, 700.0);
+    is(12_000, 14_000, 300.0);
     is(14_000, 20_000, 400.0);
 }
 
@@ -236,6 +238,39 @@ fn a_knob_that_a_fast_cable_moves_too_does_not_jump() {
     let calm = step(2_000..9_000).max(step(12_000..19_000));
     let turned = step(9_900..10_500);
     assert!(turned < calm + 0.4 / 240.0, "{turned} after {calm}");
+}
+
+#[test]
+fn a_setting_slides_when_a_cable_comes_goes_or_moves_it_further() {
+    let plan = |amount: Option<f32>| {
+        let mut w = Write::default();
+        let source = w.node("test_hz", &[("x", still(100.0))]);
+        let follow = w.node("test_follow", &[]);
+        let probe = w.node("test_hz", &[("x", still(500.0))]);
+        w.chain(&[source, follow]);
+        if let Some(amount) = amount {
+            w.cable(follow, probe, Goes::Setting("x", amount));
+        }
+        w.plan(tempo(120.0), probe)
+    };
+    // Half an octave up, and a whole one.
+    let (half, whole) = (Some(0.06), Some(0.12));
+    let is = |amount: Option<f32>| 500.0 * (amount.unwrap_or(0.0) * 100.0 / 12.0).exp2();
+    for (was, then) in [(None, whole), (whole, None), (half, whole), (whole, half)] {
+        let at = 10_007;
+        let asks = [change(9_000, plan(then), When::At(at as i64))];
+        let heard = play_on(plan(was), START, &asks, 20_000);
+        let all = |range: std::ops::Range<usize>, x: f32| {
+            let other = heard[range].iter().find(|h| (h[0] / x - 1.0).abs() > 0.001);
+            assert_eq!(other, None, "from {was:?} to {then:?}, not {x}");
+        };
+        all(SETTLED..at - at % kit::BLOCK, is(was));
+        all(at + SETTLED..20_000, is(then));
+        // An octave in 5 ms is at most 2.9 a sample. In a single block it would be over 10.
+        let steps = heard[at - 100..at + SETTLED].windows(2);
+        let most = steps.map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
+        assert!(most < 3.5, "from {was:?} to {then:?} it jumps by {most}");
+    }
 }
 
 #[test]

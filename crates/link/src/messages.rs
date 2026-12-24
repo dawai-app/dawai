@@ -723,6 +723,7 @@ mod tests {
             title: title.into(),
             tracks: vec!["t10".parse().unwrap()],
             is_cue: false,
+            acts: vec![],
             asked,
             lands: lands.map(|(at, running)| Place {
                 song: Ticks::from_quarters(at),

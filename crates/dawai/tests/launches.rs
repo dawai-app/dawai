@@ -1,0 +1,311 @@
+//! Clips launched from the grid, on a clock that only moves when it's told to. What's launched has to sound exactly like the same
+//! clip written on the timeline from there on, so that's what each of these compares with.
+use dawai::{Moves, OpenSong, RATE, test_song};
+use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
+use stage::{Act, Ask, When};
+use time::{BarBeat, Ticks};
+
+/// How long each clip goes round for: not a whole number of bars, in 4/4 or in 7/8.
+const ROUND: [Ticks; 2] = [Ticks(3 * 960), Ticks(5 * 480)];
+
+fn agent() -> Ask {
+    Ask::agent(By::new(&Who::new("a1"), 0, 1))
+}
+
+fn person() -> Ask {
+    Ask::person(By::new(&Who::new("p1"), 0, 1))
+}
+
+fn track(song: &Song, name: &str) -> Id {
+    let mut tracks = song.records().of(Kind::Track).map(|(id, _)| id);
+    let is_it = |id: &Id| song.records().name(*id) == Some(name);
+    tracks.find(is_it).unwrap()
+}
+
+fn edit(song: &mut Song, steps: Vec<Step>) {
+    song.edit(steps, person().by).unwrap();
+}
+
+/// The song for tests with so many eighths in a bar.
+fn a_song(eighths: i64) -> Song {
+    let mut song = test_song(1).unwrap();
+    let signature = song.records().of(Kind::Signature).next().unwrap().0;
+    let bars = [("top", eighths), ("bottom", 8)];
+    let steps = bars.map(|(field, to)| Step::set(signature, field, to));
+    edit(&mut song, steps.into());
+    song
+}
+
+/// Where a bar begins.
+fn bar(song: &Song, bar: i64) -> Ticks {
+    let map = stage::time_map(song.records());
+    map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 }).unwrap()
+}
+
+fn sample(song: &Song, at: Ticks) -> usize {
+    let map = stage::time_map(song.records());
+    map.seconds(at).nearest_sample(RATE.into()) as usize
+}
+
+/// The clip for one of the two tracks. A note is held across the end of the bar, and one begins right with the clip.
+fn a_clip(which: usize, to: ClipAt, from: Ticks) -> NewClip {
+    let note = |at, len, pitch| NewNote {
+        at: Ticks(at),
+        pitch: pitch + 24 * which as i64,
+        len: Ticks(len),
+        vel: 100,
+    };
+    NewClip {
+        name: "Idea".into(),
+        repeats: ROUND[which],
+        from,
+        notes: vec![note(0, 300, 40), note(600, 1_100, 43), note(1_920, 200, 47)],
+        curves: vec![],
+        signature: None,
+        to,
+    }
+}
+
+fn put(song: &mut Song, clip: NewClip) -> Id {
+    let mut draft = song.draft();
+    let put = draft.put_clip(clip).unwrap();
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    edit(song, steps);
+    put.clip
+}
+
+/// The same song with a clip for each track in one row.
+fn with_a_row(song: &Song) -> (Song, [Id; 2]) {
+    let mut song = song.clone();
+    let mut row = RowAt::New("Row 1".into());
+    let clips = [0, 1].map(|which| {
+        let track = track(&song, ["Bass", "Tune"][which]);
+        let clip = put(
+            &mut song,
+            a_clip(
+                which,
+                ClipAt::Grid {
+                    track,
+                    row: row.clone(),
+                },
+                Ticks(0),
+            ),
+        );
+        let made = song.records().value(clip, "row").unwrap().id().unwrap();
+        row = RowAt::In(made);
+        clip
+    });
+    (song, clips)
+}
+
+/// The same song as if what's launched had been written down: this track's own clip up to `at`, and then the other, begun so far
+/// into its loop.
+fn written(song: &Song, which: usize, at: Ticks, into: Ticks) -> Song {
+    let mut song = song.clone();
+    let track = track(&song, ["Bass", "Tune"][which]);
+    let own = song.records().naming_of(track, Kind::Clip).next().unwrap();
+    let steps = match at {
+        Ticks(0) => vec![Step::Remove(own)],
+        at => vec![Step::set(own, "for", Value::Time(at))],
+    };
+    edit(&mut song, steps);
+    let long = Some(Ticks(200 * 960));
+    put(
+        &mut song,
+        a_clip(which, ClipAt::Song { track, at, long }, into),
+    );
+    song
+}
+
+fn open(song: &Song) -> OpenSong {
+    OpenSong::new(song.clone(), Moves::Steps)
+}
+
+fn played(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
+    let mut sound = vec![];
+    open.go_on(samples, |piece| sound.extend_from_slice(piece))
+        .unwrap();
+    sound
+}
+
+fn launch(clips: &[Id]) -> Vec<Act> {
+    let clips = clips.iter().copied();
+    clips.map(|clip| Act::Launch { clip }).collect()
+}
+
+/// The first sample that differs, so that a failure says where.
+#[track_caller]
+fn same(a: &[[f32; 2]], b: &[[f32; 2]], what: &str) {
+    assert_eq!(a.len(), b.len());
+    let differs = a.iter().zip(b).position(|(a, b)| a != b);
+    assert_eq!(differs, None, "{what}");
+}
+
+/// How far apart they are at most.
+fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
+    let each = a.as_flattened().iter().zip(b.as_flattened());
+    each.fold(0.0, |most, (a, b)| (a - b).abs().max(most))
+}
+
+/// Round and round with every note, and on past the end of the song, which is eight beats long.
+#[test]
+fn a_clip_and_a_row_start_on_the_exact_sample() {
+    for eighths in [8, 7] {
+        let song = a_song(eighths);
+        let (grid, clips) = with_a_row(&song);
+        let at = bar(&song, 2);
+        let bass = written(&song, 0, at, Ticks(0));
+        let both = written(&bass, 1, at, Ticks(0));
+        for (clips, written) in [(&clips[..1], &bass), (&clips[..], &both)] {
+            let [mut open, mut twin] = [&grid, written].map(open);
+            for each in [&mut open, &mut twin] {
+                each.play().unwrap();
+                played(each, 1_000);
+            }
+            open.cue("launch", launch(clips), agent()).unwrap();
+            let long = 10 * RATE as usize;
+            let what = format!("{} of them, {eighths}/8", clips.len());
+            same(&played(&mut open, long), &played(&mut twin, long), &what);
+            assert_eq!(open.how_are_you().late, Default::default());
+            assert!(open.sounding().clips.contains(&clips[0]));
+            // It isn't part of the song.
+            let render = |open: &OpenSong| {
+                let mut sound = vec![];
+                let render = open.to_render();
+                render.run(|piece| sound.extend_from_slice(piece)).unwrap();
+                sound
+            };
+            assert!(render(&open) == render(&self::open(&grid)));
+        }
+    }
+}
+
+#[test]
+fn it_stays_in_step_through_pauses_and_a_jump() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let at = bar(&song, 2);
+    let mut open = open(&grid);
+    open.play().unwrap();
+    played(&mut open, 1_000);
+    open.cue("launch", launch(&clips[..1]), agent()).unwrap();
+    // The first of these pauses is while the launch has landed but nobody has heard it yet.
+    let to_bar = sample(&song, at);
+    let mut samples = vec![to_bar - 1_000 - 100];
+    samples.extend([20_000, 1_234, 40_001, 777]);
+    let twin = written(&song, 0, at, Ticks(0));
+    for samples in samples {
+        played(&mut open, samples);
+        open.pause().unwrap();
+        let from = open.sounding().at;
+        open.play().unwrap();
+        let mut twin = self::open(&twin);
+        twin.jump(from).unwrap();
+        twin.play().unwrap();
+        let what = format!("from {from:?}");
+        same(&played(&mut open, 5_000), &played(&mut twin, 5_000), &what);
+    }
+    // The song goes elsewhere, and the clip goes on from where it was in its loop.
+    let running = link::Dawai::playback(&open).running;
+    let into = Ticks((running.0 - at.0).rem_euclid(ROUND[0].0));
+    let to = Ticks(960);
+    open.jump(to).unwrap();
+    let mut twin = self::open(&written(&song, 0, to, into));
+    twin.jump(to).unwrap();
+    twin.play().unwrap();
+    same(
+        &played(&mut open, 50_000),
+        &played(&mut twin, 50_000),
+        "a jump",
+    );
+}
+
+/// The edit comes so shortly before that both are on their way to the player at once.
+#[test]
+fn an_edit_just_before_a_launch_comes_on_its_own_moment() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let at = bar(&song, 2);
+    let [mut open, mut twin] = [&grid, &written(&song, 0, at, Ticks(0))].map(open);
+    let tune = track(&song, "Tune");
+    let level = song.records().own_node(tune, Part::Level).unwrap();
+    for each in [&mut open, &mut twin] {
+        each.play().unwrap();
+        played(each, 1_000);
+    }
+    open.cue("launch", launch(&clips[..1]), agent()).unwrap();
+    let much = sample(&song, at) - 1_000 - 900;
+    let [mut heard, mut should] = [&mut open, &mut twin].map(|each| {
+        let mut sound = played(each, much);
+        let quieter = Step::set(level, "set.level", -20.0);
+        each.edit(vec![quieter], person()).unwrap();
+        sound.extend(played(each, 20_000));
+        sound
+    });
+    same(&heard, &should, "an edit and then a launch");
+    // And a second one after it, while the clip plays.
+    for (each, sound) in [(&mut open, &mut heard), (&mut twin, &mut should)] {
+        let louder = Step::set(level, "set.level", -3.0);
+        each.edit(vec![louder], person()).unwrap();
+        *sound = played(each, 20_000);
+    }
+    same(&heard, &should, "an edit after it");
+}
+
+#[test]
+fn what_is_stopped_or_given_back_leaves_no_note_behind() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let [mut open, mut alone] = [&grid, &grid].map(open);
+    for each in [&mut open, &mut alone] {
+        each.play().unwrap();
+        played(each, 1_000);
+    }
+    let bar = bar(&song, 2);
+    let to_bar = sample(&song, bar) - 1_000;
+    let second = RATE as usize;
+    open.cue("launch", launch(&clips), agent()).unwrap();
+    played(&mut open, to_bar + 9_000);
+    let tracks = ["Bass", "Tune"].map(|name| track(&song, name));
+    let silence = tracks.map(|track| Act::Silence { track });
+    open.cue("stop", silence.into(), agent().at(When::Beat))
+        .unwrap();
+    let rings = played(&mut open, 3 * second);
+    assert!(open.sounding().is_playing && open.sounding().clips.is_empty());
+    let end = &rings[2 * second..];
+    assert!(
+        apart(end, &vec![[0.0; 2]; end.len()]) < 0.001,
+        "a note hangs"
+    );
+
+    // Far enough before the end of the song for what it still has to be heard.
+    open.jump(Ticks(0)).unwrap();
+    alone.jump(Ticks(0)).unwrap();
+    for each in [&mut open, &mut alone] {
+        played(each, 1_000);
+    }
+    let back = vec![Act::Back { track: None }];
+    open.cue("back", back, agent().at(When::Beat)).unwrap();
+    let [heard, should] = [&mut open, &mut alone].map(|each| played(each, 4 * second));
+    let end = 3 * second..;
+    assert!(apart(&should[end.clone()], &vec![[0.0; 2]; second]) > 0.01);
+    assert!(apart(&heard[end.clone()], &should[end]) < 0.001);
+}
+
+/// What the track would have played instead isn't heard, not even its first note.
+#[test]
+fn a_launch_that_waits_for_play_is_there_from_the_first_sample() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let mut open = open(&grid);
+    let asked = open.cue("launch", launch(&clips[..1]), agent()).unwrap();
+    assert!(asked.landed.is_none());
+    assert_eq!(played(&mut open, 5_000), [[0.0; 2]; 5_000]);
+    open.play().unwrap();
+    assert!(open.has_everything_landed());
+    let mut twin = self::open(&written(&song, 0, Ticks(0), Ticks(0)));
+    twin.play().unwrap();
+    let long = 3 * RATE as usize;
+    same(&played(&mut open, long), &played(&mut twin, long), "Play");
+}

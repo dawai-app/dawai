@@ -2,13 +2,8 @@
 
 For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in with the step of #102 that makes it true, in the same pull request, and is then deleted here. This page is never shipped.
 
-## Once a new tempo no longer cuts echoes (the last part of #97, or #429)
-
-In "Changing the song", the line "Change the tempo while it's paused, or when little is ringing" goes.
-
 ## Later
 
-- **`cue`, once an agent can launch clips (#129):** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.
+- **Once launching brings back a clip's own automation (#453),** after the point "A clip in the grid plays only when it's launched": "Launching can move a knob that someone has set by hand, if the clip has automation for it. Say so first." The same sentence joins the help page `cue`. `automation_on` turns it on again without launching anything.
 - **An agent's own Play, with `cue`** (decided by botgod for the owner, 23 December 2026). In the instructions: "Play works once the person has pressed Play themselves since dawai was opened. If they were the last to pause or stop, yours stays silent until they press Play again, and the reply says so. Then ask them to press Play, and don't keep trying." In the introduction, shorter: "If your Play is silent, ask the person to press Play, and don't keep trying."
 - **Once sound can feed back through a Delay,** a new point in "Movement": "**Feedback:** connect a node back to a Delay that comes before it, and the sound goes round. There has to be a Delay on the way. A `level` on the way sets how much comes back, and whatever else is on the way works on it again each time round." It goes right before the point on howling, which then says "A Delay does that with `feedback` past 100 %, or below -100 %, and so does a `level` on the way round that's too high." The owner wants howling to be possible, so nothing here may warn agents off it.
-- **Looping some bars while they're edited (#365, #374), once #97 is in too:** in "A jam on a short loop", the long `for` and the last sentence go. The person loops the bars instead.

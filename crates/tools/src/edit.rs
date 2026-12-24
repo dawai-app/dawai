@@ -18,6 +18,7 @@ use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::names::{Known, Numbered, Of, Thing};
+use crate::performed::covered;
 use crate::slow::{self, Turn};
 use crate::{BroughtIn, Call, Refusal, heard};
 use act::Act;
@@ -268,6 +269,8 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             .flat_map(|act| act.lines(reading, &mut told))
             .collect();
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
+        let stage = call.dawai.stage();
+        lines.extend(asked.iter().flat_map(|asked| covered(stage, asked.number)));
         lines
     });
     Ok(Turn::Done(plain_spaces(&short(first, &lines))))
