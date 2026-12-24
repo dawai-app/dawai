@@ -1,7 +1,7 @@
 // Mock-up: the note editor. The same one in an open track and below Clips. A piano roll, or steps for drums.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Button, Choices, Drawing, Field, Heading, Knob, List, Notice, Popover, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type Note, type Person,
+  Button, Drawing, Field, List, Notice, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type Note, type Person,
 } from "../../look/index.ts";
 import { GridMenu, stepOf, type Grid } from "../../views/grid.tsx";
 import { Stretch, useWide } from "../../views/timeline.ts";
@@ -21,9 +21,9 @@ export const withIds = (notes: Note[], up = 0): N[] => notes.map((n) => ({ ...n,
 /** Puts notes down. One with the same start and pitch as another takes its place. */
 const lay = (all: N[], down: N[]) => { const ids = new Set(down.map((n) => n.id)), at = new Set(down.map((n) => `${near(n.at)} ${n.pitch}`)); return [...all.filter((n) => !ids.has(n.id) && !at.has(`${near(n.at)} ${n.pitch}`)), ...down]; };
 
-export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGrid, inSong, agent, onAgent, extra, pickFirst, panel }: {
+export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGrid, inSong, agent, onAgent, extra, pickFirst }: {
   track: Track; clip: Clip; first: N[]; bars: Bar[]; range: () => [number, number]; beat: () => number; grid: Grid; setGrid: (g: Grid) => void;
-  inSong?: boolean; agent?: AgentNote; onAgent?: (did: string) => void; extra?: ReactNode; pickFirst?: number; panel?: string;
+  inSong?: boolean; agent?: AgentNote; onAgent?: (did: string) => void; extra?: ReactNode; pickFirst?: number;
 }) {
   const drums = track.rows, pad = drums ? HEADS : KEYS, [notes, setNotes] = useState(first), [loop, setLoop] = useState(clip.loop), [picked, pick] = useState<string[]>(() => first.slice(0, pickFirst ?? 0).map((n) => n.id));
   const [said, say] = useState<string>(), [, look] = useState(0), past = useRef<N[][]>([]), lane = useRef<HTMLDivElement>(null), place = useRef<{ at: number; pitch: number }>(undefined);
@@ -38,7 +38,7 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
   const step = () => { const s = drums && grid.by === "zoom" ? (grid.triplets ? 0.5 / 3 : 0.25) : stepOf(grid, px()); return s; }, snap = (b: number, free = false, down = false) => snapTo(b, free ? 0 : step(), bars, down);
   const inLoop = (b: number) => (((b - origin) % loop) + loop) % loop, turn = (b: number) => origin + Math.floor((b - origin) / loop + 1e-9) * loop; // which repeat, and where in it
   const change = (next: N[]) => { past.current.push(notes); setNotes(next); }, undo = () => { const was = past.current.pop(); if (was) setNotes(was); };
-  const chosen = notes.filter((n) => picked.includes(n.id)), some = chosen.length ? chosen : notes, live = () => draft.current ?? notes;
+  const chosen = notes.filter((n) => picked.includes(n.id)), live = () => draft.current ?? notes;
   // Yours is heard at once, and what's needed of theirs comes with it.
   const forward = (now: N[]) => { setNotes(now.filter((n) => n.waiting !== "going").map((n) => ({ ...n, waiting: undefined }))); onAgent?.("forward"); };
   const hear = (pitch: number) => { heard.current = { pitch, until: performance.now() + 250 }; };
@@ -167,28 +167,6 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
   }, []);
   useFrame(() => { if (heard.current && performance.now() > heard.current.until) heard.current = undefined; });
 
-  // Note tools. Each starts from the notes as they were when its panel opened.
-  const before = useRef<N[]>(undefined), [swing, setSwing] = useState(0.5), [of, setOf] = useState<"1/8" | "1/16">("1/16"), [canUndo, undoable] = useState(false), [semis, setSemis] = useState("0"), [loose, setLoose] = useState(0.2);
-  const each = (f: (n: N) => N, from = notes) => from.map((n) => (some.some((k) => k.id === n.id) ? f(n) : n));
-  // Swing: how far through its pair the second note sits. 50 % is straight. Whole numbers only, so a swung note is never exactly a triplet, and triplets can stay.
-  const swung = (v: number, pair = of) => {
-    const to = Math.round(clamp(v, 0.5, 0.7) * 100) / 100, unit = pair === "1/8" ? 0.5 : 0.25;
-    setSwing(to); setOf(pair); before.current ??= notes;
-    setNotes(each((n) => {
-      const i = Math.round(n.at / unit), third = n.at * 6, triplet = Math.abs(third - Math.round(third)) < 0.003 && Math.round(third) % 3 !== 0;
-      return triplet || Math.abs(n.at - i * unit) > unit * 0.42 ? n : { ...n, at: near(i % 2 ? (i - 1 + 2 * to) * unit : i * unit) };
-    }, before.current));
-  };
-  const shift = (by: number) => { if (some.some((n) => n.pitch + by > 127 || n.pitch + by < 0)) return undoable(false), say(`Some notes would be too ${by > 0 ? "high" : "low"}. Nothing was changed.`); change(each((n) => ({ ...n, pitch: n.pitch + by }))); if (top.current !== undefined) top.current = clamp(top.current + by, 20, 127); };
-  const about = chosen.length ? `${chosen.length} selected notes` : "every note";
-  const tools = (
-    <>
-      <Popover small button="Swing" label="Swing"><Heading>Swing</Heading><Knob name="Amount" value={(swing - 0.5) / 0.2} text={`${Math.round(swing * 100)} %`} start={0} onTurn={(v) => swung(0.5 + v * 0.2)} /><Choices label="Which notes" options={["1/8", "1/16"] as const} value={of} onChoose={(v) => swung(swing, v)} /><p className="dim">Moves the second of each pair later. 50 % is straight. Triplets stay. On {about}.</p></Popover>
-      <Popover small button="Humanise" label="Humanise"><Heading>Humanise</Heading><Knob name="How much" value={loose} text={`${Math.round(loose * 100)} %`} start={0.2} onTurn={setLoose} /><p className="dim">Moves timing and velocity a little, by chance. On {about}.</p><Button small onPress={() => { before.current ??= notes; setNotes(each((n) => ({ ...n, at: Math.max(0, near(n.at + (Math.random() - 0.5) * loose * 0.2)), loud: clamp(n.loud + (Math.random() - 0.5) * loose, 0.05, 1) }), before.current)); }}>Try again</Button></Popover>
-      {!drums && <Popover small button="Transpose" label="Transpose"><Heading>Transpose</Heading><Field label="By" unit="semitones" value={semis} onChange={setSemis} onEnter={() => shift(Number(semis) || 0)} /><p className="dim">On {about}. Enter moves them.</p></Popover>}
-      <Button small>Turn into a sample</Button>
-    </>
-  );
   const loopField = <span className="loop-field"><Field label="Loop" unit={loop / bar.long === 1 ? "bar" : "bars"} value={String(+(loop / bar.long).toFixed(2))} onChange={(v) => { const n = Number(v); if (n > 0 && n <= 64) setLoop(n * bar.long); }} /></span>;
   const strip = agent && <div className="agent-row"><List label="An agent’s change here"><Row flat who={agent.who} what={agent.what} when={agent.when} actions={[{ name: agent.act, label: `${agent.act}: ${agent.what}`, onPress: () => onAgent?.(agent.act) }]} /></List></div>;
   const p = place.current, there = p && hit(p.at, p.pitch), where = p ? `${drums ? drums[drums.length - 1 - p.pitch] : key(p.pitch)}, beat ${+(p.at - bar.at + 1).toFixed(2)}${there ? `, velocity ${Math.round(there.loud * 127)}` : ", empty"}` : "";
@@ -200,18 +178,8 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
       <Drawing draw={(c, w, h) => drawRoll(c, w, h, { track, clip, notes: live(), loop, origin, end, bars, range: range(), at: beat(), picked, place: place.current && { ...place.current, long: stepLong(step(), bars, place.current.at) }, step: drums ? step() : 0, yOf, rowH: rowH(), top: high(), heard: heard.current?.pitch, boxed: boxed.current })} />
     </div>
   );
-  // Closing a tool's panel leaves one undo. Escape puts everything back.
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const shut = (e: Event) => { if ((e as ToggleEvent).newState === "closed" && before.current) { past.current.push(before.current); before.current = undefined; setSwing(0.5); } };
-    box.current?.addEventListener("toggle", shut, true); // it doesn't bubble
-    if (panel) [...box.current!.querySelectorAll("button")].find((b) => b.textContent === panel)?.click();
-    const el = box.current;
-    return () => el?.removeEventListener("toggle", shut, true);
-  }, []);
-  const escape = (e: React.KeyboardEvent) => { if (e.key === "Escape" && before.current) { setNotes(before.current); before.current = undefined; setSwing(0.5); } };
-  const toolbar = <div className="tools" ref={box} onKeyDown={escape}>{tools}{!inSong && <><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={line} /></>}</div>;
-  const note = said && <Notice actions={canUndo ? [{ name: "Undo", onPress: () => { undo(); say(undefined); undoable(false); } }] : [{ name: "Close", onPress: () => say(undefined) }]}>{said}</Notice>;
+  const toolbar = <div className="tools"><Button small>Turn into a sample</Button>{!inSong && <><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={line} /></>}</div>;
+  const note = said && <Notice actions={[{ name: "Close", onPress: () => say(undefined) }]}>{said}</Notice>;
   if (inSong) return <div className="pair-row note-row"><div><h3>{drums ? "Steps" : "Notes"}</h3><div className="with-tools">{loopField}</div>{toolbar}<div className="with-tools apart"><Button small>Copy to Clips</Button></div></div><div className="stacked">{strip}{roll}</div>{note}</div>;
   return (
     <section className="editor mine" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>
