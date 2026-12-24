@@ -155,20 +155,19 @@ fn play_starts_at_once_and_says_that_nobody_hears_it() {
     );
 }
 
-/// While they hear it nothing has to be said, but a stop ends that.
+/// Only the person's own Pause makes an agent's Play silent again, not an agent's stop.
 #[test]
-fn it_says_so_unless_the_person_is_hearing_it() {
+fn it_says_so_only_until_the_person_wants_to_hear_it() {
     let mut song = playing();
     let now = |what: Value| json!({"do": [what], "when": "now"});
     let said = song.cues(now(json!({"stop": true})));
-    let says = format!("is done. It has stopped at 1|2. {STAYS_SILENT}");
+    assert_eq!(after_number(&said), "is done. It has stopped at 1|2.");
+    let said = song.cues(now(json!({"play": true})));
+    let says = "is done. It plays from 1|2. Nothing was playing, so it didn't wait.";
     assert_eq!(after_number(&said), says);
     song.is_wanted = false;
-    let said = song.cues(now(json!({"play": true})));
-    assert!(said.ends_with(SILENT), "{said}");
-    song.is_wanted = true;
-    let said = song.cues(now(json!({"play": "2|1"})));
-    assert_eq!(after_number(&said), "is done. It plays from 2|1.");
+    let said = song.cues(now(json!({"stop": true})));
+    assert!(said.ends_with(STAYS_SILENT), "{said}");
 }
 
 #[test]
@@ -182,7 +181,7 @@ fn a_jump_and_a_stop_wait_for_the_bar() {
     let said = song.cues(json!({"do": [{"stop": true}], "when": "4 bars"}));
     assert_eq!(
         after_number(&said),
-        format!("lands at bar 5, in 7.5 s: stop the music. {STAYS_SILENT}")
+        "lands at bar 5, in 7.5 s: stop the music."
     );
     assert_eq!(song.waits(), 2);
     song.song.made.stage.play_to(96_001);

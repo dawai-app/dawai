@@ -138,7 +138,7 @@ fn an_agents_play_is_never_heard_by_itself() {
     );
 }
 
-/// What plays is heard once the person asks for it, until it stops. A walk through every order of three of these.
+/// One thing is remembered: whether the person wants to hear it. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
@@ -165,10 +165,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                         by = Some("agent");
                     }
                 }
-                3 => {
-                    cue(Act::Stop);
-                    wants = false;
-                }
+                3 => cue(Act::Stop),
                 _ => link::Dawai::jump(&mut open, Ticks(960)).unwrap(),
             }
             let now = link::Dawai::playback(&open);
@@ -186,28 +183,36 @@ fn whether_its_heard_is_only_up_to_the_person() {
     }
 }
 
-/// The person pressed Play and hears it. An agent's jump leaves that so. Once it has stopped the song, what it starts is silent.
+/// An agent can stop, change something and start again in a jam.
 #[test]
-fn after_an_agents_stop_its_play_is_silent() {
+fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     let (device, mut open) = open(LOUD);
     let cue = |open: &mut OpenSong, act| {
         let ask = Ask::agent(agent()).at(When::Now);
         open.cue("cue", vec![act], ask).unwrap();
     };
-    let to_the_start = || Act::Play {
-        from: Some(Ticks(0)),
-    };
     link::Dawai::play(&mut open).unwrap();
     ask(&device, 5_000);
-    cue(&mut open, to_the_start());
-    assert!(!silent(&ask(&device, 5_000)), "a jump leaves it heard");
     cue(&mut open, Act::Stop);
     ask(&device, RATE as usize * 10); // what still rings
-    cue(&mut open, to_the_start());
-    assert!(silent(&ask(&device, 20_000)));
-    // One press turns it on.
-    link::Dawai::play(&mut open).unwrap();
+    cue(
+        &mut open,
+        Act::Play {
+            from: Some(Ticks(0)),
+        },
+    );
     assert!(!silent(&ask(&device, 5_000)));
+    // The window's Pause comes just after another stop, and counts all the same.
+    cue(&mut open, Act::Stop);
+    link::Dawai::pause(&mut open).unwrap();
+    ask(&device, RATE as usize * 10);
+    cue(
+        &mut open,
+        Act::Play {
+            from: Some(Ticks(0)),
+        },
+    );
+    assert!(silent(&ask(&device, 20_000)));
 }
 
 #[test]

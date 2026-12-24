@@ -88,8 +88,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     if !was_playing && call.fields.contains_key("when") {
         said += " Nothing was playing, so it didn't wait.";
     }
-    // After a stop that holds even if they're hearing it now.
-    if !will_play || !call.dawai.is_wanted() {
+    if !call.dawai.is_wanted() {
         let silent = if will_play { SILENT } else { STAYS_SILENT };
         said += &format!(" {silent}");
     }

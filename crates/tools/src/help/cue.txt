@@ -1,7 +1,7 @@
 Play the song, stop it, go to another place in it, or take back what's waiting
 also: start pause jump position playback cancel silent transport
 
-Music that you start is always silent, also if the person pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they hear the song, a jump goes on being heard. After a stop, your next play is silent again.
+Music that you start is silent until the person has pressed Play or "Hear it" in dawai's window, and again after they pause. Only they can turn the sound on, so if they should hear it, ask them to.
 
 cue {"me": "your name", "do": [{"play": "2|1"}]}
 cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}

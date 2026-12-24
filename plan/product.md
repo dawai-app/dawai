@@ -5,6 +5,7 @@ A fairly standard DAW that agents can play as well as a person can.
 ## Building
 
 **Playing live**
+- An agent can start the music, but the first sound, and the first after you've paused, is always yours.
 - Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
 - A person's own knob moves are heard at once. Clips and jumps they launch wait for the next bar.
 - Clip launching, and ramps over a number of bars.
