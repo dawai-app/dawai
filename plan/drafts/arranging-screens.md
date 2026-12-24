@@ -97,12 +97,13 @@ The same one in an open track and below Clips and Sound.
 
 - **Which kind:** a step grid if the track's Notes box has rows, otherwise a piano roll. With no Notes box: "This track has nothing that plays notes. Add a sound from Sounds."
 - **Piano roll:** 12 px rows. It scrolls up and down, and opens at the clip's notes. A strip of keys, with each C named, sits left of the first beat, so it never covers a note. For drums it holds the row names. Pressing there plays that note, without changing the song.
-- **Add:** click an empty place, and drag right to make it longer. A new note is as long as the last one. With something selected, the first click only clears the selection.
-- **Change:** drag to move, drag either end for length, double-click or Delete to remove. Shift-drag selects a box.
+- **Add:** click an empty place, and drag right to make it longer. A new note is as long as the last one. With something selected, the first click only clears the selection. The new note isn't selected: the place goes to it, so the next click adds another, and Delete removes the note at the place when nothing is selected.
+- **Change:** drag to move, drag either end for length, double-click or Delete to remove. Shift-drag selects a box, and Shift-click adds a note or takes it out. At the edge of the loop, or the highest or lowest pitch, a drag and the arrows just stop.
+- **Removed while you hold it:** the drag ends and nothing is said. If only other selected notes go, the drag carries on. A change that's refused names the clip: "“Rolling” wasn’t changed." and why.
 - **Same start, same pitch:** the song allows one, so the note you put down replaces the other.
 - **Repeats** of the loop are all shown, with a line between them. Editing any one edits them all.
-- **Where there's no clip,** adding a note makes a one-bar clip.
-- **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again.
+- **Where there's no clip,** adding a note makes a one-bar clip, shorter if another clip is close. In an open track, a click where another clip is only shows that clip.
+- **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again. From 0.01 to 64, parts of a bar included; a number that can't be used says "From 0.01 to 64" after Enter, as the tempo does.
 - **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom, and there are none where one would be under 7 px. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
 - **Scrolling:** up and down moves through the pitches, then the page. A scroll that began on the page keeps moving the page. Sideways, and zooming, move the timeline. It's agreed with instruments for the [whole open track](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394).
 - **Which clip an open track shows:** the one it was opened at while in sight, then one playing from Clips, then the one in sight nearest the playhead, otherwise "No clip here." One still waiting to land doesn't count, unless the track was opened at it (#172 changes that).
@@ -148,6 +149,8 @@ The same one in an open track and below Clips and Sound.
 - **Removing the last point removes the line:** "Filter: Cutoff is set by its knob again." [Undo]. In a clip, when the song has a line: "In “Answer”, Filter: Cutoff follows the song's line again." [Undo]
 - With one point the line is level, and dragging the point moves all of it.
 - **One notice per action.** If two sentences are true, they share it. A notice is plain words: who did it is named, with no mark.
+- **In a lane's menu** Master's own settings are "Master: Level", its other nodes' "Master limiter: Push". Two nodes of one name on a track: the second is "Filter 2: Cutoff".
+- **Points close together:** one less than 6 px from the last dot drawn gets no dot, unless it's selected. The line is always whole, and zooming in shows them.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
 - **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. Beside it, and under the knob, is "Turn back on".
 - **It stays off** once a hand, a ramp or a player has moved the setting, also after they've finished, until someone asks for it back. No knob goes back by itself. The lane then says "Automation off: 1.6 kHz", with "Turn back on", and pointing at it says since whose. In a clip the song's line is faint too, and "The clip's line plays here" isn't said.
