@@ -1,7 +1,7 @@
 Take away a track, a node, a macro or a clip
 also: delete clear erase rid
 
-What's in it goes too, and so does what moved it. The reply says how much that was.
+What's in it goes too, and so does what moved it. The reply says how much that was. The sound on either side of a node is joined up.
 
 {"remove": "bass/filter"}
 

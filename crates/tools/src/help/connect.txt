@@ -4,7 +4,7 @@ also: modulate modulation wobble sweep disconnect lfo envelope down sound cable 
 {"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
 {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
 
-A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself.
+A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself. Several on one setting add up.
 
 Connecting the same two again only changes how far:
 
