@@ -244,6 +244,23 @@ class Check(unittest.TestCase):
         self.assertEqual(self.happened(), ["ran"])
 
 
+class TheLintsFirstBuild(unittest.TestCase):
+    """checks/build/quick/rust-lint, with a cargo that only writes down what it's asked and says no."""
+
+    def test_what_it_finds_is_only_said_by_the_step(self):
+        with tempfile.TemporaryDirectory() as work:
+            cargo, asked = Path(work, "cargo"), Path(work, "asked")
+            cargo.write_text(f'#!/bin/sh\necho "$@" >> "{asked}"\necho unused name\nexit 1\n')
+            cargo.chmod(0o755)
+            env = os.environ | {"PATH": f"{work}:{os.environ['PATH']}"}
+            build, step = (subprocess.run([f"checks/{name}/rust-lint"], env=env, capture_output=True, text=True) for name in ("build/quick", "quick"))
+            self.assertEqual((build.returncode, build.stdout + build.stderr), (0, ""))
+            self.assertEqual((step.returncode, step.stdout), (1, "unused name\n"))
+            # The same command, or everything would be linted twice.
+            first, then = asked.read_text().splitlines()
+            self.assertEqual(first.replace("--keep-going ", ""), then)
+
+
 class InASmallWorkspace(unittest.TestCase):
     """checks/quick/rust-test, in a small workspace: `top` uses `middle` in its tests, and `middle` uses `base`. `leaf` stands alone."""
 
@@ -516,7 +533,7 @@ if len(sys.argv) > 1:
     unittest.main()
 # They mostly wait, and each has a folder of its own, so four at a time.
 with ThreadPoolExecutor(4) as four:
-    done = list(four.map(alone, [test for tests in (Check, OnlyWhatAChangeReaches, SideBySide) for test in unittest.defaultTestLoader.loadTestsFromTestCase(tests)]))
+    done = list(four.map(alone, [test for tests in (Check, TheLintsFirstBuild, OnlyWhatAChangeReaches, SideBySide) for test in unittest.defaultTestLoader.loadTestsFromTestCase(tests)]))
 wrong = [f"FAIL: {test}\n{why}" for test, result in done for _, why in result.failures + result.errors]
 print("\n".join([*wrong, f"Ran {sum(result.testsRun for _, result in done)} tests, and {len(wrong)} failed."]))
 sys.exit(bool(wrong) or not done)
