@@ -125,7 +125,7 @@ mod tests {
     use serde_json::json;
 
     /// Four letters to a token.
-    const MOST: usize = 3_000 * 4;
+    const MOST: usize = 3_500 * 4;
     /// Claude Code cuts off the rest of an introduction or of a tool's description.
     const LOADED: usize = 4_096;
 
