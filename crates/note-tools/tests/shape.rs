@@ -366,8 +366,7 @@ fn it_works_halfway_through_an_edit_where_two_notes_have_one_place() {
     let mut draft = t.song.draft();
     draft.step(Step::set(first, "pitch", 62i64)).unwrap();
     let up = semitones(1);
-    let mut shaped =
-        |which| shape(draft.records(), t.clip, &which, tool("transpose"), &up).unwrap();
+    let shaped = |which| shape(draft.records(), t.clip, &which, tool("transpose"), &up).unwrap();
     // Neither was given to the tool, so that's for the edit to refuse.
     let other = shaped(Which::Chosen(vec![third]));
     assert_eq!(other.went, []);

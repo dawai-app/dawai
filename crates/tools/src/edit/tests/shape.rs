@@ -226,14 +226,14 @@ fn someone_elses_pitch_is_seen_first_and_a_velocity_isnt_in_the_way() {
 fn what_find_shows_of_every_tool_is_an_edit_that_works() {
     for tool in Found::every_tool() {
         let fields = json!({"for": [tool.name]});
-        let text = crate::find::find(fields.as_object().unwrap()).unwrap();
+        let mut desk = desk();
+        let text = crate::find::find(desk.records(), fields.as_object().unwrap()).unwrap();
         let example = text
             .split_once("Use it in an edit: ")
             .expect("an example")
             .1;
         let example = example.lines().next().unwrap();
         let step: Json = serde_json::from_str(example).expect("it's JSON");
-        let mut desk = desk();
         desk.does(json!([{"set": {"bass/answer.name": "Line"}}]));
         let says = desk.does(json!([step]));
         assert!(says.contains(" changed 3 notes"), "{example}: {says}");
