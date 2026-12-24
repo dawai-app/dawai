@@ -140,7 +140,7 @@ fn hears(dawai: &mut Pretend, fields: Json) -> Result<String, String> {
         dawai,
     };
     let answer = hear(&mut call).map_err(|no| no.to_string())?;
-    answer().map_err(|no| no.to_string())
+    answer(&|| Ok(())).map_err(|no| no.to_string())
 }
 
 fn last(dawai: &Pretend) -> u64 {
@@ -333,7 +333,7 @@ fn whatever_goes_wrong_is_said() {
 #[test]
 fn too_long_says_how_many_bars_would_do() {
     let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
-    let says = |bars, fits| too_long(bars, &ends, fits).to_string();
+    let says = |bars, fits| too_long(bars, &ends, fits, false).to_string();
     assert_eq!(
         says((1, 128), 81.0),
         "Bars 1-128 would take too long. hear can do about 40 bars of this song at once. Use \"bars\": \"1-40\"."

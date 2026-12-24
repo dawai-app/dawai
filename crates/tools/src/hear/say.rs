@@ -1,5 +1,6 @@
 //! What was measured, in words. It never says whether that's good.
 use super::in_time::{Broken, Shape};
+use super::push::{Aimed, Push, Reach};
 use crate::MOST;
 use crate::about::{counted, few};
 use measure::{Clash, Note, Numbers};
@@ -173,20 +174,85 @@ pub fn left_out(name: &str) -> String {
     )
 }
 
-/// The nodes that broke on the way, or nothing. Each broke by itself: the engine looks at every node before the next one gets
-/// its sound.
-pub fn broken(broken: &[Broken]) -> String {
-    let mut names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
-    let [was, it] = match names.len() {
-        0 => return String::new(),
-        1 => ["was", "it"],
-        _ => ["were", "them"],
+/// The line about the push that reaches `aim`. Nothing if there's no loudness to start from, which the reply has said.
+pub(super) fn push(
+    aimed: &Aimed,
+    now: Option<f64>,
+    found: &Push,
+    broke: &[Broken],
+) -> Option<String> {
+    let Aimed {
+        aim,
+        name,
+        set,
+        written,
+        ..
+    } = aimed;
+    let db = |push: f64| written.write(push);
+    let (push, loudness, how) = match *found {
+        Push::Found {
+            push,
+            loudness,
+            how,
+        } => (push, loudness, how),
+        Push::Broke(_) => {
+            let names = some(broke);
+            return Some(format!(
+                "No push was found, because {names} broke while it was tried. If you've just changed it, undo that. Otherwise remove it."
+            ));
+        }
+        Push::Nothing | Push::OutOfTime => return None,
     };
+    let lufs = |x: f64| format!("{:.1}", (x * 10.0).round() / 10.0 + 0.0);
+    // What was measured is never rounded to look like the aim.
+    let exact = lufs(loudness) == lufs(*aim) && ((aim * 10.0).round() - aim * 10.0).abs() < 1e-9;
+    let is = lufs(loudness);
+    let near = match exact {
+        true => format!("{is} LUFS"),
+        false => format!("{is} LUFS, within 0.1 of {aim}"),
+    };
+    let was = |now: f64| format!("(now {}, {} LUFS)", db(*set), lufs(now));
+    let now = now.map(was)?;
+    Some(match how {
+        Reach::Reached if push == *set => {
+            format!("{name} is right as it is: {} gives {near}", db(push))
+        }
+        Reach::Reached => {
+            let verb = if exact { "reaches" } else { "gives" };
+            format!("{name} {} {verb} {near} {now}", db(push))
+        }
+        Reach::CantReach => format!(
+            "{name} can't reach {} LUFS. The closest is {}, {is} LUFS {now}",
+            lufs(*aim),
+            db(push)
+        ),
+        Reach::NotFound => format!(
+            "{name} {} gives {is} LUFS, the closest in 8 tries. Another push may still reach {} LUFS {now}",
+            db(push),
+            lufs(*aim)
+        ),
+    })
+}
+
+/// At most three names of nodes, and how many more.
+fn some(broken: &[Broken]) -> String {
+    let mut names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
     if names.len() > 3 {
         let more = names.split_off(3).len();
         names.push(format!("{more} more"));
     }
-    let names = few(&names);
+    few(&names)
+}
+
+/// The nodes that broke on the way, or nothing. Each broke by itself: the engine looks at every node before the next one gets
+/// its sound.
+pub fn broken(broken: &[Broken]) -> String {
+    let [was, it] = match broken.len() {
+        0 => return String::new(),
+        1 => ["was", "it"],
+        _ => ["were", "them"],
+    };
+    let names = some(broken);
     format!(
         "\n\n{names} broke while this played and {was} switched off, so the numbers are without {it} from there on. If you've just changed {it}, undo that. Otherwise remove {it}."
     )

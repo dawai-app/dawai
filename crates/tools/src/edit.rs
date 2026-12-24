@@ -14,7 +14,7 @@
 use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
-use crate::names::Known;
+use crate::names::{Known, Of, Thing};
 use crate::{Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
@@ -176,6 +176,16 @@ fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
 }
 
 /// How a reply to an undo goes on, if it changed any nodes or cables: as one to an edit would.
+/// What `edit` says to `{"set": {"song.aim": text}}`, if it can't take it.
+pub(crate) fn aim_refused(records: &Records, text: &str) -> Option<Refusal> {
+    let reading = Reading::of(records);
+    let thing = Thing {
+        id: Id::SONG,
+        part: Some(Of::Field("aim")),
+    };
+    values::read(&reading, thing, &Json::String(text.into())).err()
+}
+
 pub(crate) fn after_undoing(call: &Call, facts: &[Fact]) -> Option<Vec<String>> {
     with_reading(call, |reading| now::after_undoing(reading, facts))
 }

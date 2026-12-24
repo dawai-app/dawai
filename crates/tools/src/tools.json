@@ -141,6 +141,10 @@
             "type": "string",
             "description": "Bars of the timeline, such as \"17-24\""
           },
+          "aim": {
+            "type": "string",
+            "description": "The loudness to reach, such as \"-9 LUFS\", or \"song\" for the song's aim. Tells you the limiter push that gets there, and changes nothing. If the person is listening, tell them before you set it: everything gets louder or quieter at once"
+          },
           "note": {
             "type": "string",
             "description": "One note through one track, played alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""

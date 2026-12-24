@@ -6,7 +6,6 @@
 use crate::{Off, RATE};
 use ends::{Ends, HeldBack};
 use engine::{Note, Ready, Start};
-pub use push::{Push, Reach};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
 use std::path::Path;
@@ -27,6 +26,7 @@ const SONG_RINGS: usize = 30 * RATE as usize;
 const NOTE_RINGS: usize = 10 * RATE as usize;
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
+#[derive(Clone)]
 pub struct Render {
     pub(crate) song: Records,
     pub(crate) recordings: Recordings,

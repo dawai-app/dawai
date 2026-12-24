@@ -1,5 +1,6 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
+use super::push::Push;
 use crate::names::Names;
 use measure::{ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, UnusableRate};
 use song::{Id, Kind, Records};
@@ -48,6 +49,8 @@ pub struct Heard {
     pub broken: Vec<Broken>,
     /// Where tracks clash. Nothing if it wasn't looked for.
     pub clashes: Option<Clashes>,
+    /// What was found for an `aim`, and the nodes that broke while it was tried. It's found after all the rest.
+    pub push: Option<(Push, Vec<Broken>)>,
 }
 
 /// Which tracks are compared for clashes, and what says where the beats are.
@@ -83,7 +86,7 @@ pub struct Broken {
     pub name: String,
 }
 
-fn named(song: &Records, broken: Vec<Id>) -> Vec<Broken> {
+pub(super) fn named(song: &Records, broken: Vec<Id>) -> Vec<Broken> {
     let names = Names::new(song);
     let named = broken.into_iter().map(|node| Broken {
         track: match node.kind() {
@@ -106,7 +109,23 @@ pub struct Shape {
     pub all: f64,
 }
 
-/// Measures all of it. `held` is how many seconds a note is held, if this is one by itself. `called` is when an agent asked, and `most` how long that may take.
+/// How loud the whole of some bars is, which start at `from`. It's measured as `hear` measures it, faded ends and all, so
+/// that two of these can be told apart only by what was played.
+pub fn loudness(sound: &mut dyn Sound, from: Ticks) -> Result<Option<f64>, String> {
+    let cut = Cut {
+        start: from != Ticks(0),
+        end: true,
+    };
+    let heard = all(sound, cut, None, None, Instant::now(), Duration::MAX, 1.0);
+    match heard {
+        Ok(heard) => Ok(heard.numbers.first().and_then(|mix| mix.loudness)),
+        Err(Stopped::CantPlay(why)) => Err(why),
+        Err(Stopped::Busy | Stopped::TooLong(_)) => unreachable!("it has all the time there is"),
+    }
+}
+
+/// Measures all of it. `held` is how many seconds a note is held, if this is one by itself. `called` is when an agent asked,
+/// and `most` how long that may take. `times` is how many times over as long as this one render the whole of it takes.
 pub fn all(
     sound: &mut dyn Sound,
     cut: Cut,
@@ -114,6 +133,7 @@ pub fn all(
     held: Option<f64>,
     called: Instant,
     most: Duration,
+    times: f64,
 ) -> Result<Heard, Stopped> {
     let waited = called.elapsed();
     let began = Instant::now();
@@ -175,6 +195,7 @@ pub fn all(
             done: done as f64 / f64::from(rate),
             all: sound.samples() as f64 / f64::from(rate),
             took: began.elapsed(),
+            times,
         };
         pace.is_in_time(waited, most)?;
     }
@@ -197,6 +218,7 @@ pub fn all(
             still_sounds: over > 0 && sound.still_sounding(),
             all: seconds(done),
         },
+        push: None,
         broken: match broken.is_empty() {
             true => vec![],
             false => named(sound.song(), broken),
@@ -272,6 +294,8 @@ struct Pace {
     done: f64,
     all: f64,
     took: Duration,
+    /// How many renders like this one there are to do.
+    times: f64,
 }
 
 impl Pace {
@@ -280,14 +304,16 @@ impl Pace {
             return Ok(());
         }
         let (took, most) = (self.took.as_secs_f64(), most.as_secs_f64());
-        let needs = took * self.all / self.done;
+        let needs = took * self.all / self.done * self.times;
         if waited.as_secs_f64() + needs <= most {
             return Ok(());
         }
         // Even the first to ask has waited a moment. So it only blames the others if this would fit easily without them.
         let comfortable = most * SPARE;
         match needs > comfortable {
-            true => Err(Stopped::TooLong(comfortable * self.done / took)),
+            true => Err(Stopped::TooLong(
+                comfortable * self.done / took / self.times,
+            )),
             false => Err(Stopped::Busy),
         }
     }
@@ -347,7 +373,7 @@ mod tests {
             start: !is_start,
             end: true,
         };
-        let heard = all(&mut sound, cut, None, None, Instant::now(), most).unwrap();
+        let heard = all(&mut sound, cut, None, None, Instant::now(), most, 1.0).unwrap();
         assert_eq!(heard.pitches, [[36]]);
         heard.numbers
     }
@@ -372,6 +398,7 @@ mod tests {
             None,
             Instant::now(),
             Duration::from_secs(45),
+            1.0,
         )
         .unwrap();
         (heard.last, heard.numbers[1].peak.unwrap_or(-1_000.0))
@@ -399,6 +426,7 @@ mod tests {
                 held,
                 Instant::now(),
                 Duration::from_secs(45),
+                1.0,
             )
             .unwrap()
         };
@@ -511,7 +539,13 @@ mod tests {
         let most = Duration::from_secs(45);
         let after = |waited, done, all, took| {
             let took = Duration::from_secs_f64(took);
-            Pace { done, all, took }.is_in_time(Duration::from_secs_f64(waited), most)
+            Pace {
+                done,
+                all,
+                took,
+                times: 1.0,
+            }
+            .is_in_time(Duration::from_secs_f64(waited), most)
         };
         // Ten times as quick as it's played.
         assert_eq!(after(0.0, 20.0, 400.0, 2.0), Ok(()));
@@ -542,6 +576,7 @@ mod tests {
             None,
             long_ago,
             Duration::from_millis(1),
+            1.0,
         );
         assert_eq!(went.unwrap_err(), Stopped::Busy);
         assert_eq!(sound.done, 0);

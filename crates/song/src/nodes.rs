@@ -256,6 +256,11 @@ impl Nodes {
         Some((self.get(is)?, name))
     }
 
+    /// What a node record has in `is`, for what a new song's final mix has after its level.
+    pub fn final_mix_is(&self) -> Option<&'static str> {
+        Some(self.final_mix?.is)
+    }
+
     pub(crate) fn final_mix(&self) -> Option<FinalMix> {
         self.final_mix
     }
