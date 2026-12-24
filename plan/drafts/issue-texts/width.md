@@ -35,7 +35,7 @@ So 6 dB is the most it can ever add, as much as Level can. Nothing turns it back
 
 ## The second commit: words that people and agents search with
 
-Agents looked for things that are there, and didn't find them, because no node uses those words. Only texts change here: no id, no range, no starting value and no sound. In the files of `crates/nodes/src/all/`, except the last:
+Agents looked for things that are there, and didn't find them, because no node uses those words. Only texts change here: no id, no range, no starting value and no sound. All of them are in `crates/nodes/src/all/`:
 
 | Node | Where | The whole new text |
 |---|---|---|
@@ -49,11 +49,10 @@ Agents looked for things that are there, and didn't find them, because no node u
 | Filter | `kind` | What it lets through. Low is a lowpass, High a highpass, Band a bandpass. |
 | Level | its own line | Sets the volume: how loud the sound is, and where it is in stereo, between left and right. |
 | Grains | its own line | Plays tiny overlapping pieces of a recording, around one place in it. That's granular synthesis. |
-| Notes box | `glide`, in `crates/kit/src/notes.rs` | How long the pitch takes to slide from the last note, also called portamento. 0.1 ms means none. |
 
-- **Leave everything else as it is,** also the other texts of these nodes. The Notes box's `play` is #588's.
+- **Leave everything else as it is,** also the other texts of these nodes. The Notes box's words are #588's.
 - **Two tests in `crates/tools/src/find.rs` have some of these texts in them** and change along: `a_node_by_its_id_or_its_name` and `a_settings_name_finds_the_node_that_has_it`.
-- **One new test there:** `lowpass`, `highpass` and `bandpass` find the Filter, `detune` and `cents` find Saw, Tone and Sampler, `volume` and `stereo` find Level, `granular` finds Grains, and `portamento` finds the Notes box.
+- **One new test there:** `lowpass`, `highpass` and `bandpass` find the Filter, `detune` and `cents` find Saw, Tone and Sampler, `volume` and `stereo` find Level, and `granular` finds Grains.
 - If #119 is in main by then and one of its questions no longer finds its page, don't change the question or the words: tell architect-3 which one.
 
 **Must stay true**
@@ -70,7 +69,7 @@ Agents looked for things that are there, and didn't find them, because no node u
 
 **If something here turns out wrong,** trust what you measure, say so in the pull request, and tell architect-3 if it changes the setting or its help. If the kit is missing something, don't work around it: tell the instruments lead.
 
-**Needs:** nothing for the node. The words need #554 in main, which changes the LFO's and Free LFO's own lines, and the chief architect's yes for the one line in `crates/kit`. **Builder:** sonnet.
+**Needs:** nothing for the node. The words need #554 in main, which changes the LFO's and Free LFO's own lines. **Builder:** sonnet.
 
 Checked against main at e48b1c0c, by reading. Nothing was run. This text is newer than any comment below, and plan/node-files.md wins where they differ.
 
