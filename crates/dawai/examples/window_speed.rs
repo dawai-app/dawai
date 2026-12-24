@@ -1,4 +1,5 @@
-//! How long a window waits for a large song, and for one change: 30 tracks and 6,000 notes, over a real connection.
+//! How long a window waits for a large song, and for one change: 30 tracks and 6,000 notes, and 20 steps in each of 300 drags
+//! before, over a real connection.
 //! `cargo run --release -p dawai --example window_speed`
 use dawai::{Moves, OpenSong, Owner};
 use link::Door;
@@ -16,6 +17,7 @@ use window::Window;
 const TRACKS: usize = 30;
 const CLIPS: usize = 10;
 const NOTES: usize = 20; // in each clip
+const DRAGS: usize = 300;
 
 fn large() -> Song {
     let mut song = Song::new(translator::nodes());
@@ -56,6 +58,16 @@ fn large() -> Song {
             }
         }
         song.edit(steps, by()).unwrap();
+    }
+    let all: Vec<Id> = song.records().of(Kind::Note).map(|(id, _)| id).collect();
+    for n in 0..DRAGS {
+        // Each note is dragged more than once, so most drags aren't the last to set theirs.
+        let note = all[n * 7 % 100];
+        for step in 0..20 {
+            let louder = Step::set(note, "vel", 1 + (n * 31 + step) as i64 % 120);
+            song.edit_group(&format!("drag {n}"), vec![louder], by())
+                .unwrap();
+        }
     }
     song
 }
