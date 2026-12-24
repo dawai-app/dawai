@@ -80,6 +80,10 @@ fn is_in_step(open: &OpenSong) {
     assert!((0..=most).contains(&ahead), "{ahead} ticks ahead");
 }
 
+/// How far the stage is ahead of the sound, in samples: a block, the 6 ms that a plan is taken before its moment, and what the
+/// limiter on the final mix delays. An edit or a jump by hand is heard so much later.
+const AHEAD: usize = 32 + 288 + 144;
+
 #[test]
 fn rendering_is_the_same_as_playing_sample_for_sample() {
     rendering_is_playing(&[99]); // the fastest, so it's the shortest
@@ -186,8 +190,14 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
     };
 
     open.jump(BEAT).unwrap();
-    assert_eq!(open.sounding().at, BEAT);
-    assert!(played(&mut open, 20_000) == from(BEAT));
+    played(&mut open, AHEAD);
+    // What sounded before rings on over it, so it's only the same once that has faded.
+    let [heard, should] = [played(&mut open, 20_000), from(BEAT)];
+    let much = |by: usize| {
+        let pairs = heard[10_000 + by..].iter().zip(&should[10_000..]);
+        pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()))
+    };
+    assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
 
     open.pause().unwrap();
     let at = open.sounding().at;
@@ -355,12 +365,17 @@ fn many_pauses_and_new_tempos_never_put_the_running_clock_out_of_step() {
         assert_eq!(open.stage().now().song, open.sounding().at);
         assert_eq!(apart(&open), before);
     }
-    // A jump while it plays starts another player too. What was ahead isn't counted.
+    // A jump while it plays leaves out nothing, and the same player goes on.
     open.play().unwrap();
     played(&mut open, 5_000);
     let heard = link::Dawai::playback(&open).running;
     open.jump(Ticks(9_600)).unwrap();
     assert_eq!(link::Dawai::playback(&open).running, heard);
+    played(&mut open, 5_000);
+    let gone = link::Dawai::playback(&open).running.0 - heard.0;
+    let at = open.sounding().at.0 - 9_600;
+    assert!(at > 0 && at < gone, "{at} {gone}");
+    is_in_step(&open);
 }
 
 /// With a limiter on the final mix, so plans have to wait for each other and some tempos share one.
@@ -456,6 +471,74 @@ fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
     }
 }
 
+/// Up to where the jump is heard nothing changes. From there on what sounded is let go and rings, and the new place begins.
+#[test]
+fn a_jump_by_hand_cuts_nothing() {
+    let [mut open, mut same] = [1, 1].map(open);
+    for each in [&mut open, &mut same] {
+        each.play().unwrap();
+        played(each, 30_000);
+    }
+    open.jump(Ticks(5 * 960 + 100)).unwrap();
+    assert!(played(&mut open, AHEAD - 32) == played(&mut same, AHEAD - 32));
+    let heard = played(&mut open, 2_000);
+    let step = |sound: &[[f32; 2]]| {
+        let steps = sound.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+        steps.fold(0.0, f32::max)
+    };
+    // A saw has steps of its own.
+    assert!(step(&heard[..300]) < 2.0 * step(&played(&mut same, 20_000)));
+    // Two in a row, and both before the first is heard: it's the last that counts.
+    for to in [Ticks(960), Ticks(3 * 960)] {
+        open.jump(to).unwrap();
+    }
+    played(&mut open, 4_000);
+    is_in_step(&open);
+    let at = open.sounding().at.0 - 3 * 960;
+    assert!((0..200).contains(&at), "{at}");
+}
+
+/// What waits for a bar is there when someone jumps right onto one.
+#[test]
+fn what_waits_for_a_bar_comes_with_a_jump_onto_one() {
+    let mut open = open(1);
+    let level = own(&open, "Bass", Part::Level);
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let quieter = Step::set(level, "set.level", -30.0);
+    open.edit(vec![quieter], agent()).unwrap();
+    open.jump(Ticks(3_840)).unwrap();
+    assert!(open.has_everything_landed());
+    played(&mut open, 5_000);
+    assert_eq!(open.how_are_you().late, Default::default());
+}
+
+/// The loop is turned on and off, and its ends move, many times while it plays.
+#[test]
+fn however_often_another_stretch_goes_round_the_stage_and_the_sound_agree() {
+    let mut open = open_short(1);
+    open.play().unwrap();
+    let mut dice = Dice::new(5);
+    let mut back = 0;
+    for i in 0..150 {
+        let here = open.stage().now().song.0;
+        let from = (here - dice.whole(0, 900)).max(0);
+        let round = (Ticks(from), Ticks(here + dice.whole(1, 600)));
+        open.go_round(Some(round).filter(|_| i % 3 > 0));
+        // Long enough for that to be heard.
+        played(&mut open, dice.whole(1_500, 9_000) as usize);
+        let heard = link::Dawai::playback(&open);
+        let (now, course) = (open.stage().now(), open.stage().course());
+        let ahead = now.running.0 - heard.running.0;
+        assert!((0..=55).contains(&ahead), "{ahead} ticks ahead after {i}");
+        let should = course.place_of(heard.running, open.stage().time_map()).1;
+        assert_eq!(heard.at, should, "after {i}");
+        back = back.max(heard.running.0 - heard.at.0);
+    }
+    assert!(back > 5_000, "it hardly ever went round");
+    assert_eq!(open.how_are_you().refused, None);
+}
+
 /// The bars and the sound change together, and the same player goes on.
 #[test]
 fn a_new_tempo_while_it_plays_is_heard_at_once_and_in_step() {
@@ -503,6 +586,7 @@ fn a_new_signature_while_it_plays_moves_the_bars() {
     let signature = records.of(Kind::Signature).next().unwrap().0;
     open.play().unwrap();
     open.jump(Ticks(3 * 960)).unwrap();
+    played(&mut open, 2 * AHEAD);
     let place = |open: &OpenSong| {
         (
             open.sounding().place.bar,
@@ -713,8 +797,10 @@ fn it_says_what_is_sounding() {
         (Ticks(12 * 960), 4, 1.0, &[]),
     ] {
         open.jump(at).unwrap();
+        played(&mut open, 2 * AHEAD);
         let now = open.sounding();
-        assert_eq!((now.place.bar, now.place.beat), (bar, beat));
+        assert_eq!(now.place.bar, bar);
+        assert!((beat..beat + 0.1).contains(&now.place.beat), "{now:?}");
         assert_eq!(now.clips, playing);
     }
 }

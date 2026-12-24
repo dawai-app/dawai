@@ -183,7 +183,7 @@ struct Heard {
     missing: Option<(Ticks, Ticks)>,
     /// The tracks that play something else by what's missing. They're kept until the player gets a plan with that in it.
     afresh: BTreeSet<Id>,
-    /// A cue has had the song go elsewhere since, and no plan has brought the player there yet.
+    /// A cue or a person has had the song go elsewhere since, and no plan has brought the player there yet.
     went: bool,
     /// The plans on their way to the player.
     away: VecDeque<Away>,
@@ -1045,7 +1045,8 @@ impl OpenSong {
         Ok(())
     }
 
-    /// Goes to another place in the song. What was playing stops at once.
+    /// Goes to another place in the song. While it plays, the same player goes there, as with a cue's jump: what sounds is let
+    /// go, and echoes ring on over it. It's heard as soon as an edit by hand is.
     pub fn jump(&mut self, to: Ticks) -> Result<(), String> {
         if to < Ticks(0) {
             return Err("the song has nothing before its start".into());
@@ -1054,16 +1055,60 @@ impl OpenSong {
             return Err("no song is that long".into());
         }
         self.wake();
-        match self.heard.as_ref().filter(|_| self.stage.is_playing()) {
-            Some(heard) => {
-                let next = heard.next();
-                self.start_from(to, next)?;
-                self.wake();
-            }
-            None => self.stage.jump(to),
+        if !self.stage.is_playing() {
+            self.stage.jump(to);
+            self.turn += 1;
+            return Ok(());
+        }
+        if !self.follows_at_once()
+            && let Some(heard) = &self.heard
+        {
+            let next = heard.next();
+            self.start_from(to, next)?;
+            self.turn += 1;
+            self.wake();
+            return Ok(());
         }
         self.turn += 1;
-        Ok(())
+        let now = self.stage.now().running;
+        self.stage.jump(to);
+        self.sounds_different(now);
+        if let Some(heard) = &mut self.heard {
+            heard.went = true;
+        }
+        // What's for this very place comes with it, such as what waits for a bar when someone jumps onto one.
+        while let Some(landed) = self.stage.land_whats_due_here() {
+            self.has_landed(Some(&landed));
+        }
+        self.hand_over();
+        match self.heard.as_ref().and_then(|heard| heard.refused.clone()) {
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
+    }
+
+    /// Goes round from the first to the second again and again, or no more. The song stays where it is, and nothing is let go:
+    /// a note that sounds plays on, until it's written to end or the song goes back. Past the end it never goes round.
+    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
+        self.wake();
+        let now = self.stage.now().running;
+        self.stage.go_round(round);
+        self.sounds_different(now);
+        self.hand_over();
+    }
+
+    /// Whether what plays takes a plan within a few hundredths of a second. It doesn't without a sound device, on one that
+    /// doesn't run yet or has another rate, or once it has refused a plan. Then a jump makes another player.
+    fn follows_at_once(&self) -> bool {
+        let Some(heard) = self.heard.as_ref().filter(|heard| heard.refused.is_none()) else {
+            return false;
+        };
+        match &self.moves {
+            Moves::Speakers(speakers) => {
+                matches!(speakers.state(), Some(State::Playing(device)) if device.rate == heard.rate)
+            }
+            _ => true,
+        }
     }
 
     /// Plays on by so many samples and hands over the sound in pieces, or what still rings while it's paused. Says what
@@ -1191,7 +1236,7 @@ impl OpenSong {
             && device.rate != heard.rate
             && self.cant_play != Some(device.rate)
         {
-            // If a cue has had the song go elsewhere and that isn't heard yet, it begins there.
+            // If the song has gone elsewhere and that isn't heard yet, it begins there.
             let now = self.stage.now();
             let next = match heard.goes_elsewhere() {
                 true => Next {
@@ -1531,7 +1576,7 @@ impl Heard {
         self.away.len() < away
     }
 
-    /// A cue has had the song go elsewhere, and the player isn't there yet.
+    /// The song has gone elsewhere, and the player isn't there yet.
     fn goes_elsewhere(&self) -> bool {
         self.went || self.away.iter().any(|plan| plan.goes)
     }

@@ -29,6 +29,8 @@ pub(crate) struct Course {
     goes_on: bool,
     /// How the running ticks before it went round.
     rounds: Option<Rounds>,
+    /// The first running tick of which `rounds` can tell where in the song it was. It has another way of going round since.
+    known: Ticks,
 }
 
 /// Which running ticks were played in which time round. It stays the same when another tempo takes over, and when the song
@@ -139,6 +141,8 @@ pub(crate) struct Stretch {
     /// It belongs to the plan that plays now. If not, to the one before it, whose last samples these are.
     pub new: bool,
     rounds: Option<Rounds>,
+    /// As in [`Course`].
+    pub known: Ticks,
 }
 
 impl Place {
@@ -163,6 +167,7 @@ impl Place {
             running: 0,
             new: false,
             rounds: None,
+            known: Ticks(0),
         }; 3],
         count: 0,
     };
@@ -242,6 +247,7 @@ impl Course {
             of,
             goes_on: false,
             rounds: Rounds::of(&of),
+            known: Ticks(i64::MIN),
         })
     }
 
@@ -323,6 +329,7 @@ impl Course {
             running: pass.running,
             new: false,
             rounds: self.rounds,
+            known: self.known,
         }
     }
 }
@@ -438,6 +445,7 @@ impl Way {
         // How much more has been played than the song's place says. It's another number in every time round.
         let more = |next: Next| next.running.0 - next.tick.0;
         let in_song = |running: Ticks| Ticks(running.0 - pass.running);
+        let same = of.is_none_or(|of| of.round() == own.round()) && !elsewhere;
         self.turn = Some(Turn {
             at,
             tick: self.now.tick_in_pass(at, &was),
@@ -449,10 +457,11 @@ impl Way {
             then: of.map(|of| Course {
                 of,
                 goes_on: true,
-                rounds: match of.round() == own.round() && !elsewhere {
+                rounds: match same {
                     true => self.now.rounds,
                     false => Rounds::of(&of),
                 },
+                known: if same { self.now.known } else { first },
             }),
             was,
         });

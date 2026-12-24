@@ -219,7 +219,9 @@ impl Stage {
 
     /// Goes to another place in the song, before anything more is played.
     pub fn jump(&mut self, to: Ticks) {
-        self.change_course(to, self.clock.round());
+        let before = self.clock.clone();
+        self.clock.jump(to, self.clock.round());
+        self.work_out_again(&before, self.now().running);
     }
 
     /// Whatever played the song stopped before all it was given was heard, because it's paused or something else plays from
@@ -239,14 +241,11 @@ impl Stage {
         self.work_out_again(&before, next.running);
     }
 
-    /// Goes round from the first to the second again and again, once the song gets there. Starting after it never does.
+    /// Goes round from the first to the second again and again, once the song gets there. Past its end it never does. The song
+    /// stays where it is, to the exact sample, so this can be turned on, off and moved while it plays.
     pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
-        self.change_course(self.now().song, round);
-    }
-
-    fn change_course(&mut self, to: Ticks, round: Option<(Ticks, Ticks)>) {
         let before = self.clock.clone();
-        self.clock.jump(to, round);
+        self.clock.go_round(round);
         self.work_out_again(&before, self.now().running);
     }
 

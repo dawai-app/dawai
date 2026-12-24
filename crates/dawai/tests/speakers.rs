@@ -134,8 +134,6 @@ fn an_agents_play_is_never_heard_by_itself() {
     open.play().unwrap();
     assert!(open.sounding().is_playing && !open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
-    open.jump(Ticks(0)).unwrap();
-    assert!(silent(&ask(&device, 20_000)), "nor after a jump");
     // A person presses Play in the window. It doesn't start again.
     open.play_aloud().unwrap();
     assert!(open.sounding().is_heard);
@@ -144,6 +142,8 @@ fn an_agents_play_is_never_heard_by_itself() {
     // An agent that presses it as well doesn't turn the sound off for them, and a jump doesn't either.
     open.play().unwrap();
     open.jump(Ticks(0)).unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    open.wake();
     assert!(!silent(&ask(&device, 5_000)));
 
     open.pause().unwrap();
@@ -154,6 +154,9 @@ fn an_agents_play_is_never_heard_by_itself() {
         silent(&ask(&device, 20_000)),
         "that was only until the pause"
     );
+    open.jump(Ticks(0)).unwrap();
+    open.wake();
+    assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
 /// What plays is heard once the person asks for it, until it stops. A walk through every order of three of these.

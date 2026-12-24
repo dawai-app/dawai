@@ -247,3 +247,42 @@ fn whether_something_is_too_short_to_go_round_is_the_same_at_every_rate() {
         }
     }
 }
+
+#[test]
+fn turning_a_loop_on_and_off_leaves_the_song_where_it_is() {
+    let map = steady(97.0);
+    let alone = begin(0, None, &map);
+    let mut course = begin(0, None, &map);
+    let (mut r, mut played, mut went) = (Random(3), 0, 0);
+    for i in 0..5_000 {
+        played += r.below(5_000);
+        let before = course.next(played, &map);
+        let from = (before.tick.0 - r.below(500)).max(0);
+        let to = before.tick.0 + 1 + r.below(300);
+        let round = (i % 3 > 0).then_some((Ticks(from), Ticks(to)));
+        course = course.go_round(round, played, &map);
+        assert_eq!(course.next(played, &map), before, "change {i}");
+        assert_eq!(course.round(), round);
+        // Going back a sample early or late never adds up.
+        let apart = before.running.0 - alone.next(played, &map).running.0;
+        assert!(apart.abs() <= 1, "{apart} ticks out after {i} changes");
+        went = went.max(before.running.0 - before.tick.0);
+    }
+    assert!(went > 100_000, "{went}");
+}
+
+#[test]
+fn right_at_its_end_the_song_goes_round_the_same_end_and_not_an_earlier_one() {
+    // A tick is 25 samples, and the last one before the end is being played.
+    let map = steady(120.0);
+    let course = begin(0, Some((0, 100)), &map);
+    let at = 99 * 25 + 10;
+    let later = |round: Option<(i64, i64)>| {
+        let round = round.map(|(from, to)| (Ticks(from), Ticks(to)));
+        let running = Ticks(103);
+        course.go_round(round, at, &map).place_of(running, &map).1
+    };
+    assert_eq!(later(Some((50, 100))), Ticks(53));
+    assert_eq!(later(Some((0, 90))), Ticks(103));
+    assert_eq!(later(None), Ticks(103));
+}
