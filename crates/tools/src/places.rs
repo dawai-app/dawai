@@ -130,6 +130,10 @@ impl Bars {
         shortest(length.0 as f64 / beat, right)
     }
 
+    pub fn length_of_a_bar(&self) -> Ticks {
+        Ticks(self.top * self.beat_length())
+    }
+
     /// `4 bars` if it comes out whole, and otherwise `2.5 beats`.
     pub fn length(&self, length: Ticks) -> String {
         let bar = self.top * self.beat_length();

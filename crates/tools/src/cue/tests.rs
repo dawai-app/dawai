@@ -3,7 +3,7 @@ use crate::test_song::{Small, by, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{By, Id, Song, Step, Who};
-use stage::{Ask, Asked, Cancelled, Stage, When};
+use stage::{Ask, Asked, Cancelled, OnTrack, Stage, When};
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
 struct Pretend {
@@ -218,14 +218,25 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
     for (fields, says) in [
         (json!({"do": []}), "`do` is empty. "),
         (
-            json!({"do": [{"stop": true}, {"launch": "bass/Answer"}]}),
-            "`launch` isn't there yet. So far `cue` takes ",
+            json!({"do": [{"stop": true}, {"launch": "bass@1"}]}),
+            "Bass/Answer is on the timeline, and only a clip in the grid can be launched. ",
+        ),
+        (
+            json!({"do": [{"launch": "bass"}]}),
+            "Only a clip in the grid or a row can be launched. ",
+        ),
+        (
+            json!({"do": [{"back": "bass/filter.cutoff"}]}),
+            "`back` only gives a track back to the song so far. ",
         ),
         (
             json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}),
             "`ramp` isn't there yet. ",
         ),
-        (json!({"do": [{"stop": "bass"}]}), "`stop` can only stop "),
+        (
+            json!({"do": [{"stop": "bass/filter"}]}),
+            "`stop` only stops a track ",
+        ),
         (
             json!({"do": [{"play": 17}]}),
             "`play` takes true or a place. ",
@@ -265,4 +276,45 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         );
         assert_eq!(song.waits(), 0, "{fields}");
     }
+}
+
+#[test]
+fn a_clip_and_a_row_are_launched_and_tracks_stopped_and_given_back() {
+    let mut song = playing();
+    let (bass, idea) = (song.song.bass, song.song.idea);
+    let plays = |song: &Pretend| {
+        let all = song.stage().tracks().into_iter();
+        let mut all = all.filter(|line| line.track == bass);
+        all.next().unwrap().plays
+    };
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}]}));
+    let says = "lands at bar 2, in 1.5 s: launch Bass/Idea.";
+    assert_eq!(after_number(&said), says);
+    song.song.made.stage.play_to(96_001);
+    assert!(matches!(plays(&song), OnTrack::Clip { clip, .. } if clip == idea));
+    let said = song.cues(json!({"do": [{"launch": "row 1"}], "when": "now"}));
+    let says = "is done: launch Row 1: Bass/Idea.";
+    assert!(after_number(&said).starts_with(says), "{said}");
+    song.cues(json!({"do": [{"stop": "bass"}], "when": "now"}));
+    assert!(matches!(plays(&song), OnTrack::Nothing { .. }));
+    let again = song.cues(json!({"do": [{"stop": "bass"}]}));
+    assert_eq!(
+        again,
+        "It's like that already, so nothing was done: stop Bass."
+    );
+    let said = song.cues(json!({"do": [{"back": true}], "when": "now"}));
+    let says = "is done: give every track back to the song.";
+    assert_eq!(after_number(&said), says);
+    assert_eq!(plays(&song), OnTrack::Timeline);
+}
+
+#[test]
+fn a_launch_while_nothing_plays_waits_for_play() {
+    let mut song = paused();
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}]}));
+    let says = format!("waits for Play: launch Bass/Idea. {WAITS_FOR_PLAY}");
+    assert_eq!(after_number(&said), says);
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}, {"play": true}]}));
+    let says = format!("is done. It plays from 1|1. {SILENT}");
+    assert_eq!(after_number(&said), says);
 }

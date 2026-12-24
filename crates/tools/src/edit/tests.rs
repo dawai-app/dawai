@@ -656,7 +656,7 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
         {"notes": "bass/idea", "also": "1|2 C2 .5"},
         {"set": {"bass/idea.loop": "2 bars", "bass.level": -3}},
     ]));
-    let silent = ". It's in Row 1, so it isn't heard until clips can be launched";
+    let silent = ". It's in Row 1, so it isn't heard until it's launched";
     assert_eq!(said.matches(silent).count(), 1, "{said}");
     let first = said.lines().next().unwrap();
     assert!(

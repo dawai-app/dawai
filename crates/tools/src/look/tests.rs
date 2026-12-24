@@ -827,3 +827,36 @@ fn an_undo_has_the_numbers_of_what_it_undid() {
         assert!(said.contains(&line), "{line}\n\n{said}");
     }
 }
+
+#[test]
+fn a_track_says_what_it_plays_instead_of_the_timeline() {
+    let mut song = small();
+    let (bass, idea, stage) = (song.bass, song.idea, &mut song.made.stage);
+    stage.play();
+    let by = who("Marlow");
+    let since = stage.now().running;
+    stage.plays_on(
+        bass,
+        stage::OnTrack::Clip {
+            clip: idea,
+            since,
+            by: by.clone(),
+        },
+    );
+    stage.play_to(2 * 96_000 + 1);
+    let mut looks = |song: &Small, at: &[&str]| {
+        read_song(&song.made, &mut Seen::default(), true, at, None).unwrap()
+    };
+    let says = "Plays the grid clip Idea instead of the timeline, launched by Marlow 2 bars ago";
+    let outline = looks(&song, &[]);
+    assert!(
+        outline.contains(says) && !outline.contains("Nothing in the grid"),
+        "{outline}"
+    );
+    assert!(looks(&song, &["bass"]).contains(says));
+    assert!(looks(&song, &["bass/idea"]).contains("in Row 1, playing now"));
+    song.made
+        .stage
+        .plays_on(bass, stage::OnTrack::Nothing { by });
+    assert!(looks(&song, &["bass"]).contains("Stopped by Marlow, so it's silent"));
+}

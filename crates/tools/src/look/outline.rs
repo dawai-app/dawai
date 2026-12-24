@@ -9,7 +9,7 @@ use crate::about::{
 use crate::places::Bars;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
-use stage::Waiting;
+use stage::{OnTrack, Waiting};
 use std::cmp::Reverse;
 use time::Ticks;
 
@@ -337,8 +337,12 @@ fn around_the_tracks(reading: &Reading, mut room: usize) -> Vec<String> {
             "{name}: {}",
             some_of(all, at, share.saturating_sub(AROUND_A_LIST))
         );
-        // Nothing can be launched yet, and "in Row 1" would sound as if it's heard.
-        if *name == "Rows of the grid" {
+        // Or "in Row 1" would sound as if it's heard.
+        let plays = |room: &&Room| {
+            let mut lines = room.stage.tracks().into_iter();
+            lines.any(|line| matches!(line.plays, OnTrack::Clip { .. }) && !line.is_gone)
+        };
+        if *name == "Rows of the grid" && reading.room.as_ref().is_none_or(|room| !plays(room)) {
             line.push_str(". Nothing in the grid is playing.");
         }
         room = room.saturating_sub(line.chars().count() + 1);
@@ -430,6 +434,7 @@ pub fn mix(reading: &Reading, track: Id) -> String {
 /// What a track does, a line for each part of it.
 fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -> String {
     let mut lines = vec![format!("{}: {}", reading.short(id), mix(reading, id))];
+    lines.extend(performed(reading, id));
     lines.extend(patch(reading, id));
     let automated: Vec<String> = settings_with_curves(reading, id);
     if !automated.is_empty() {
@@ -459,6 +464,36 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
         });
     }
     lines.join("\n  ")
+}
+
+/// What a track plays instead of the timeline, since when and by whom. Nothing if it follows the song.
+pub fn performed(reading: &Reading, track: Id) -> Option<String> {
+    let room = reading.room?;
+    let line = room.stage.tracks().into_iter();
+    let line = line.filter(|line| line.track == track).next()?;
+    let who = |who: &Who| (room.name_of)(who);
+    Some(match &line.plays {
+        OnTrack::Timeline => return None,
+        OnTrack::Nothing { by } => format!("Stopped by {}, so it's silent", who(by)),
+        OnTrack::Clip { by, .. } if line.is_gone => {
+            let who = who(by);
+            format!("Silent: the clip that {who} launched on it was removed")
+        }
+        OnTrack::Clip { clip, since, by } => {
+            let played = Ticks(room.stage.now().running.0 - since.0);
+            let bars = reading.names.bars();
+            let bar = bars.length_of_a_bar();
+            let ago = match Ticks(played.0 - played.0 % bar.0) {
+                Ticks(0) => "less than a bar".into(),
+                whole => bars.length(whole),
+            };
+            let clip = shown_name(reading.sound, *clip);
+            let who = who(by);
+            format!(
+                "Plays the grid clip {clip} instead of the timeline, launched by {who} {ago} ago"
+            )
+        }
+    })
 }
 
 /// The way sound goes, what's in each box, what moves what, triggers and sends. And what's no use yet.

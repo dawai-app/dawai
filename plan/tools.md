@@ -30,7 +30,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 | `bass` | a track, a macro, a player or a row |
 | `bass/filter` | a node on a track, wherever it is in the patch |
 | `break/3` | the third slice of a sample |
-| `bass/Answer` | a clip. If several share the name, the one in the grid, once clips can be launched. Until then it's refused, and all of them are listed |
+| `bass/Answer` | a clip. If several share the name, the one in the grid |
 | `bass@17` | the timeline clip that starts in bar 17, or else the one playing there. `bass@17\|3` if two start in that bar |
 | `section@33`, `tempo@33`, `signature@33` | the one that starts at that bar |
 | `bass/filter.cutoff`, `bass.level`, `song.key` | a setting. A macro's name alone is its knob: `energy`. `song.tempo` is the tempo at the start, and the reply says if there are others |
@@ -244,9 +244,11 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
-**The first version takes `play`, `stop: true` and `cancel`.** Anything else is refused as not there yet.
+**So far it takes `play`, `stop` for the song or a track, `launch`, `back` for tracks, and `cancel`.** Anything else is refused as not there yet.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
+- **A launch while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
+- **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
 - **`play` is heard if the person has pressed Play or "Hear it", and hasn't paused since.** Otherwise it runs with the sound off, and the reply says so, and that only the person can turn it on. So does the reply to `stop`, and the first line of `look` while it runs.

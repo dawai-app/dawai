@@ -1,13 +1,15 @@
 //! One thing in full, for `at`: everything it has, as `edit` takes it. What's on a track is here, and the rest is in
 //! `others`.
+use super::Room;
 use super::others::{a_macro, other, whole_song};
-use super::outline::{ends, mix, patch, waiting};
+use super::outline::{ends, mix, patch, performed, waiting};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
 use crate::about::{
     counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
 };
+use crate::heard::is_launched;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
@@ -83,6 +85,7 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
         colour.unwrap_or(1)
     );
     let mut text = vec![head];
+    text.extend(performed(reading, id));
     text.extend(patch(reading, id));
     let rows = Rows::of_track(song, id).written();
     if !rows.is_empty() {
@@ -201,10 +204,14 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let on = track.map_or(String::new(), |track| shown_name(song, track));
     let place = match time_in(song, id, "for") {
         Some(long) => format!("at {}, for {}", reading.starts(id), count.length(long)),
-        None => format!(
-            "{}, where clips can't be launched yet",
-            reading.names.clip_place(id)
-        ),
+        None => {
+            let plays = |room: &Room| is_launched(room.stage, id);
+            let plays = match reading.room.is_some_and(plays) {
+                true => "playing now",
+                false => "not playing",
+            };
+            format!("{}, {plays}", reading.names.clip_place(id))
+        }
     };
     let mut about = vec![
         format!("{}, a clip on {on} {place}", reading.names.with_id(id)),

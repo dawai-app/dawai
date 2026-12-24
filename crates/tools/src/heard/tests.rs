@@ -179,7 +179,7 @@ fn what_an_agent_says_it_did_is_one_line_and_not_too_long() {
     assert_eq!(no, says);
 }
 
-/// Nobody can launch a clip in the grid yet, so while changes wait for the next Play, that makes no difference to it.
+/// A clip in the grid that isn't launched isn't heard from the next Play either.
 #[test]
 fn what_nobody_can_hear_isnt_said_to_be_heard() {
     let mut dawai = playing();

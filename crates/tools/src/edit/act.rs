@@ -6,8 +6,9 @@ use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
+use crate::heard::is_launched;
 use crate::look::values::Reading;
-use crate::names::{Of, Thing, unheard_clip};
+use crate::names::{Of, Thing, grid_clip};
 use crate::places::{Bars, Note};
 use song::{Id, Kind, SongDraft, Step, Value, Why};
 use std::collections::HashSet;
@@ -126,10 +127,15 @@ impl Act {
     /// What it did, in the song as it is after the whole edit. `told` are the clips that were already said not to be heard.
     pub fn lines(&self, reading: &Reading, told: &mut HashSet<Id>) -> Vec<String> {
         let song = reading.song;
-        let mut silent = |id: Id| match unheard_clip(|id| song.get(id), id) {
-            Some(clip) if told.insert(clip) => {
+        let plays = |clip| {
+            reading
+                .room
+                .is_some_and(|room| is_launched(room.stage, clip))
+        };
+        let mut silent = |id: Id| match grid_clip(|id| song.get(id), id) {
+            Some(clip) if !plays(clip) && told.insert(clip) => {
                 let place = reading.names.clip_place(clip);
-                format!(". It's {place}, so it isn't heard until clips can be launched")
+                format!(". It's {place}, so it isn't heard until it's launched")
             }
             _ => String::new(),
         };
