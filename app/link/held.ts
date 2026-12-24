@@ -58,6 +58,9 @@ export class Held {
   /** Every setting that's moved or held, and at what. */
   moves(moved: readonly Moved[]) { this.#lay(() => { this.#moved = moved; }); }
 
+  /** Whether something lies over what the song has there: where a hand has it, or a request. */
+  isSet(id: Ref, field: string) { return [...this.#moved, ...this.#asked.flatMap((a) => a.steps)].some((s) => "set" in s && s.set === id && s.field === field); }
+
   /** Lays a request over the song. The same number again takes the place of what it asked before. */
   ask(ask: number, steps: readonly Step[]) {
     const all = this.#asked, at = all.findIndex((a) => a.ask === ask);

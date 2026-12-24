@@ -153,6 +153,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         song.needs_waking()
             || song.is_reading()
             || windows.may_ring()
+            || windows.owes_places()
             || windows.wait_for_the_disk()
     };
     while let Some(work) = next(asked, more, wakes(song, windows)) {
@@ -186,8 +187,8 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         windows.tell_who_waits(song);
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
         let is_time = song.moves_by_hand() || told_where.elapsed() >= Windows::EVERY;
-        // After a pause something can still ring.
-        let changes = song.stage().is_playing() || windows.may_ring();
+        // After a pause something can still ring, and a jump or an edit can put a setting elsewhere.
+        let changes = song.stage().is_playing() || windows.may_ring() || windows.owes_places();
         if is_time && windows.want_places() && changes {
             windows.tell_place(song);
             told_where = Instant::now();

@@ -94,6 +94,12 @@ pub struct Windows {
     heard: Option<Instant>,
     /// What they were last told of where it is.
     told: Option<Playback>,
+    /// What they were last told of the settings that move.
+    moving: Map<String, Json>,
+    /// Something was done since, so those may be elsewhere, also while it's paused.
+    owes: bool,
+    /// Another one listens, which hasn't been told where they are.
+    is_new: bool,
     names: u64,
 }
 
@@ -166,6 +172,9 @@ impl Windows {
             places: vec![],
             listening: false,
             sounds: false,
+            moving: Map::new(),
+            owes: false,
+            is_new: false,
             heard: None,
             told: None,
             names: 0,
@@ -250,7 +259,10 @@ impl Windows {
         match heard {
             Heard::CameForPlaces { line, to, window } => {
                 match self.windows.iter().any(|w| w.name == window) {
-                    true => self.places.push((line, to)),
+                    true => {
+                        self.places.push((line, to));
+                        (self.owes, self.is_new) = (true, true);
+                    }
                     false => to.cut(),
                 }
             }
@@ -361,6 +373,7 @@ impl Windows {
         if self.is_anyone_there() {
             self.tell(dawai, None);
         }
+        self.owes = true;
     }
 
     /// Whether there's a window now.
@@ -471,8 +484,14 @@ impl Windows {
         self.want_places() && (self.sounds || self.heard.is_some_and(lately))
     }
 
-    /// Where it's heard now, and how loud each track is. When it begins or stops, [`Windows::look`] says exactly where. After a
-    /// pause it only says anything if something is heard, and once each time it falls silent.
+    /// Whether [`Windows::tell_place`] may have something to tell although nothing plays.
+    pub fn owes_places(&self) -> bool {
+        self.want_places() && self.owes
+    }
+
+    /// Where it's heard now, how loud each track is, and where the settings are that something moves. When it begins or stops,
+    /// [`Windows::look`] says exactly where. After a pause it only says anything if something is heard, once each time it falls
+    /// silent, and if such a setting is elsewhere than they know, such as after a jump.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
         let mut levels = messages::levels(&dawai.levels());
@@ -491,10 +510,15 @@ impl Windows {
             self.heard = Some(Instant::now());
         }
         let before = std::mem::replace(&mut self.sounds, sounds);
-        if !(now.is_playing || sounds || before) {
+        self.owes = false;
+        let moving = messages::moving(&dawai.stage().moving());
+        let is_new = std::mem::take(&mut self.is_new) && !moving.is_empty();
+        let has_moved = is_new || moving != self.moving;
+        if !(now.is_playing || sounds || before || has_moved) {
             return;
         }
-        let text = Text::new(messages::place_now(&now, &levels).into());
+        let text = Text::new(messages::place_now(&now, &levels, &moving).into());
+        self.moving = moving;
         for (_, to) in &self.places {
             to.newest(text.clone());
         }

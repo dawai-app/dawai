@@ -443,7 +443,8 @@ fn left(value: f64) -> Taker {
 
 fn held() -> Taker {
     Taker::Hand {
-        on: Some((600.0.into(), None)),
+        on: Some(600.0.into()),
+        before: None,
         edits: vec![],
     }
 }
