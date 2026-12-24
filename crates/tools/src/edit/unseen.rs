@@ -21,7 +21,13 @@ const MOST_NUMBERS: usize = 3;
 const ONE_CHANGE: usize = 150;
 
 /// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
-pub fn check(call: &mut Call, steps: &[Step], numbers: &[Numbered]) -> Result<(), Refusal> {
+/// `is_try`: it's a private try that's applied, and the refusal says what to do with that.
+pub fn check(
+    call: &mut Call,
+    steps: &[Step],
+    numbers: &[Numbered],
+    is_try: bool,
+) -> Result<(), Refusal> {
     // An agent gets its name from a look. So one that hasn't looked was here before, and what it had seen is lost.
     let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
         Refusal::new(
@@ -29,7 +35,7 @@ pub fn check(call: &mut Call, steps: &[Step], numbers: &[Numbered]) -> Result<()
             "Look at what you want to change, then send this again",
         )
     })?;
-    let answer = check_with(call, steps, numbers, &mut seen);
+    let answer = check_with(call, steps, numbers, is_try, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
 }
@@ -53,6 +59,7 @@ fn check_with(
     call: &Call,
     steps: &[Step],
     numbers: &[Numbered],
+    is_try: bool,
     seen: &mut Seen,
 ) -> Result<(), Refusal> {
     let song = call.dawai.stage().song();
@@ -120,11 +127,13 @@ fn check_with(
         let blocks: Vec<_> = blocks.flatten().collect();
         fit_in(&blocks, FOR_THE_THINGS)
     });
-    let another = (!others.is_empty()).then(|| with_reading(call, |r| means_another(r, &others)));
-    let replaces = replaces.map(|whose| {
-        format!(
+    let another =
+        (!others.is_empty()).then(|| with_reading(call, |r| means_another(r, &others, is_try)));
+    let replaces = replaces.map(|whose| match is_try {
+        true => format!("Fit your try to that. Applying it as it is replaces {whose}"),
+        false => format!(
             "Fit your edit to that and send it again. Sending the same edit again replaces {whose}"
-        )
+        ),
     });
     let fix: Vec<String> = another.into_iter().chain(replaces).collect();
     seen.has_shown(song, shown);
@@ -165,7 +174,7 @@ fn who<'a>(call: &Call, changes: impl Iterator<Item = &'a Change>) -> Option<Str
 }
 
 /// For numbers that each mean another slice now.
-fn means_another(reading: &Reading, all: &[Numbered]) -> String {
+fn means_another(reading: &Reading, all: &[Numbered], is_try: bool) -> String {
     let mut samples: Vec<String> = vec![];
     let mut names: Vec<String> = vec![];
     for one in all {
@@ -176,23 +185,34 @@ fn means_another(reading: &Reading, all: &[Numbered]) -> String {
         }
     }
     let saw = format!("when you last saw {}", few(&samples));
+    if is_try {
+        return format!(
+            "Not every number in your try means what it did {saw}: {}. The try has the slices they were when you wrote it. \
+             Applying it as it is uses those",
+            some_of(&names)
+        );
+    }
     if let [one] = &names[..] {
         return format!(
             "{one} doesn't mean what it did {saw}. Take the number or id you mean from the list above and send your edit \
              again. The same edit again uses {one} as it is now"
         );
     }
-    let which = match names.len() > MOST_NUMBERS {
-        true => {
-            let (some, more) = names.split_at(MOST_NUMBERS);
-            format!("{} and {} more", some.join(", "), more.len())
-        }
-        false => few(&names),
-    };
+    let which = some_of(&names);
     format!(
         "{which} don't mean what they did {saw}. Take the numbers or ids you mean from the list above and send your edit \
          again. The same edit again uses them as they are now"
     )
+}
+
+fn some_of(names: &[String]) -> String {
+    match names.len() > MOST_NUMBERS {
+        true => {
+            let (some, more) = names.split_at(MOST_NUMBERS);
+            format!("{} and {} more", some.join(", "), more.len())
+        }
+        false => few(names),
+    }
 }
 
 /// The samples that lose or get slices.

@@ -110,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip without `over`, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
+The first version has all of these but `group`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip without `over`, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -211,7 +211,11 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 - **A try is seen only by the agent that made it.** Two agents can use the same name for theirs. The outline lists the agent's own. It lasts until it's applied, dropped, or dawai closes.
 - Nothing in it lands. The reply gives the calls that hear it and apply it.
-- `undo` with `try` takes back its last edit.
+- `undo` with `try` takes back its last edit. After the first one, the try is gone.
+- Each edit goes in only if the whole try is still one change with it.
+- **An edit that no longer fits the song is left out,** with any that needs what it makes, and the reply says which and why.
+- **What needs work of its own first can't be done in a try yet:** `render`, a sound file, or cutting a sample at its hits. That's refused, and the reply says what to do instead. `when` only goes with `apply`.
+- Without `say`, `apply` takes the words of the try's only edit that has some, or else the name of the try.
 - **`apply` is refused like any edit:** if a step no longer fits the song, or someone changed the same thing. The reply says which step, and the try is kept. If someone changed the same thing, sending it again goes ahead.
 
 ### Keep
@@ -298,7 +302,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 Takes `change`, `group` or `try`, and `when`. An agent can undo only its own.
 
-The first version has `change` and `when`.
+The first version has all of these but `group`.
 
 - **With none of them it takes back the agent's last edit that isn't undone.** So doing it again goes back one more.
 - **To bring something back, undo the undo,** by its number.

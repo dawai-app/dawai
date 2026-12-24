@@ -269,6 +269,16 @@ impl tools::Dawai for OpenSong {
         self.seen.insert(who.clone(), seen);
     }
 
+    fn take_tries(&mut self, who: &Who) -> tools::Tries {
+        self.tries.remove(who).unwrap_or_default()
+    }
+
+    fn keep_tries(&mut self, who: &Who, tries: tools::Tries) {
+        if !tries.is_empty() {
+            self.tries.insert(who.clone(), tries);
+        }
+    }
+
     fn run(&self) -> u64 {
         self.run()
     }

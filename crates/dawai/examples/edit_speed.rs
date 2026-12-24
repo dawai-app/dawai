@@ -477,6 +477,48 @@ fn says_moving(what: &str, song: &Song) -> Result<(), String> {
     Ok(())
 }
 
+/// A private try as long as one can be, with 200 edits: how long it holds up the song to work it out, and how long if the
+/// first of them doesn't fit any more, so that each is looked at by itself.
+fn longest_try(song: &Song) -> Result<[f64; 2], String> {
+    let mut song = song.clone();
+    let mut tracks = song.records().of(Kind::Track);
+    let (gone, _) = tracks.next().ok_or("it has a track")?;
+    let track = tracks.find(|(id, _)| *id != Id::MAIN && *id != gone);
+    let track = track.ok_or("it has two")?.0;
+    let beats = Ticks::from_quarters;
+    let clip = song.new_id(Kind::Clip);
+    let fields = [
+        ("in", track.into()),
+        ("name", "Long".into()),
+        ("at", beats(4_000.0).into()),
+        ("for", beats(256.0).into()),
+        ("loop", beats(256.0).into()),
+        ("from", beats(0.0).into()),
+    ];
+    let mut steps = vec![Step::make(clip, fields)];
+    for n in 1..5_000i64 {
+        let fields = [
+            ("in", clip.into()),
+            ("at", beats((n / 5) as f64 / 4.0).into()),
+            ("len", beats(0.25).into()),
+            ("pitch", (30 + n % 5 * 12).into()),
+            ("vel", 90i64.into()),
+        ];
+        steps.push(Step::make(song.new_id(Kind::Note), fields));
+    }
+    let mut edits: Vec<&[Step]> = steps.chunks(25).collect();
+    let (whole, fits) = took(|| song.together(&edits));
+    let left_out = whole.map_err(|no| no.to_string())?.left_out.len();
+    let lost = [Step::set(Id::new(Kind::Note, 1), "vel", 1i64)];
+    edits.insert(0, &lost);
+    let (some, one_by_one) = took(|| song.together(&edits));
+    let now_out = some.map_err(|no| no.to_string())?.left_out.len();
+    match (left_out, now_out) {
+        (0, 1) => Ok([fits, one_by_one]),
+        others => Err(format!("other edits were left out: {others:?}")),
+    }
+}
+
 fn main() -> Result<(), String> {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
@@ -506,6 +548,10 @@ fn main() -> Result<(), String> {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
         }
         says_moving(what, &song)?;
+        let [fits, one_by_one] = longest_try(&song)?;
+        println!(
+            "{what}, the longest private try: {fits:.2} ms, and {one_by_one:.2} if an edit doesn't fit any more"
+        );
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.
         let split = |whole: &Json| {

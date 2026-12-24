@@ -13,6 +13,7 @@
 //! - `shape` uses a note tool on the notes of a clip.
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
+//! - `in_a_try` is an agent's private tries, which aren't in the song.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
 use crate::about::plain_spaces;
 use crate::look::Room;
@@ -37,6 +38,7 @@ mod ends;
 mod files;
 mod from_file;
 mod hits;
+pub(crate) mod in_a_try;
 mod lists;
 mod notes;
 mod now;
@@ -123,6 +125,9 @@ pub fn edit(call: &mut Call) -> Result<String, Refusal> {
 /// Does it with what was found so far, or says what it has to wait for. Then the song is as it was, and so is what the agent
 /// has seen.
 pub(crate) fn in_turns(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
+    if let Some(said) = in_a_try::edit(call) {
+        return said.map(Turn::Done);
+    }
     let has_recorded = has_recorded(&found);
     work(call, found).map_err(|no| nothing_changed(no, has_recorded))
 }
@@ -167,6 +172,14 @@ struct Whole {
     cut: HashSet<Id>,
 }
 
+/// What an edit goes on top of, if that isn't the song itself: the edits that are in a try already.
+#[derive(Default)]
+struct Under {
+    steps: Vec<Step>,
+    /// The samples they cut.
+    cut: HashSet<Id>,
+}
+
 /// The song as an edit with these steps would leave it, for whoever wants to know before it's made.
 pub(crate) struct Tried {
     /// How many steps there were.
@@ -179,7 +192,8 @@ pub(crate) struct Tried {
 /// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
 pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     let steps = steps_of(call)?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &[], true))? {
+    let under = Under::default();
+    let whole = match in_song(call, |song| put_together(song, &under, &steps, &[], true))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -188,7 +202,7 @@ pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
         }
     };
     let song = in_song(call, |song| song.as_if(whole.steps.clone()));
-    let song = song.map_err(|no| why_not(call, &whole, steps.len(), &no));
+    let song = song.map_err(|no| why_not(call, &under, &whole, steps.len(), &no));
     Ok(Tried {
         steps: steps.len(),
         song: song?,
@@ -211,11 +225,19 @@ fn steps_of(call: &Call) -> Result<Vec<Json>, Refusal> {
 }
 
 /// Why the song refused all of it together, in the names of the song as it would have been, with the step that's behind it.
-fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Refusal {
+fn why_not(
+    call: &mut Call,
+    under: &Under,
+    whole: &Whole,
+    all: usize,
+    no: &song::Refusal,
+) -> Refusal {
     let mut each = whole.steps.iter().zip(&whole.of);
     let step = each.find(|(step, _)| Some(about(step)) == no.id);
     let said = in_song(call, |song| {
-        let mut draft = song.draft();
+        let Ok(mut draft) = song.draft_on(&under.steps) else {
+            return from_song(no);
+        };
         for step in &whole.steps {
             if draft.step(step.clone()).is_err() {
                 break;
@@ -232,7 +254,10 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = steps_of(call)?;
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &found, false))? {
+    let under = Under::default();
+    let whole = match in_song(call, |song| {
+        put_together(song, &under, &steps, &found, false)
+    })? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let all = steps.len();
@@ -244,7 +269,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             return Ok(Turn::Waits(waits?));
         }
     };
-    unseen::check(call, &whole.steps, &whole.numbers)?;
+    unseen::check(call, &whole.steps, &whole.numbers, false)?;
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
     if let Some(late) = gone_by(call, &ask).and_then(|bar| too_late(&found, bar)) {
         return Err(late);
@@ -256,7 +281,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     };
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
-        Refused::Song(no) => why_not(call, &whole, steps.len(), &no),
+        Refused::Song(no) => why_not(call, &under, &whole, steps.len(), &no),
         no @ Refused::PersonsLoop { .. } => only_a_loop(&no),
     })?;
     unseen::has_cut(call, &whole.cut);
@@ -328,13 +353,21 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
 /// Every step after the other, up to one that needs something first. The song is as it was afterwards.
 fn put_together(
     song: &mut Song,
+    under: &Under,
     steps: &[Json],
     found: &[Found],
     is_tried: bool,
 ) -> Result<Put, Refusal> {
+    // They fit, or they wouldn't be under it.
+    let draft = song.draft_on(&under.steps).map_err(|no| from_song(&no))?;
     let mut making = Making {
+        draft,
+        known: Known::default(),
+        step: 0,
+        found,
         is_tried,
-        ..Making::new(song, found)
+        cut: under.cut.clone(),
+        shaped: 0,
     };
     let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
@@ -429,19 +462,7 @@ pub(crate) struct Making<'a> {
     shaped: usize,
 }
 
-impl<'a> Making<'a> {
-    fn new(song: &'a mut Song, found: &'a [Found]) -> Making<'a> {
-        Making {
-            draft: song.draft(),
-            known: Known::default(),
-            step: 0,
-            is_tried: false,
-            found,
-            cut: HashSet::new(),
-            shaped: 0,
-        }
-    }
-
+impl Making<'_> {
     fn records(&self) -> &Records {
         self.draft.records()
     }
@@ -551,6 +572,10 @@ fn without_middle(text: &str, most: usize) -> String {
 
 /// Everything about the song as it is, for a moment.
 fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
+    with_room(call, |room| work(&Reading::new(room)))
+}
+
+fn with_room<T>(call: &Call, work: impl FnOnce(&Room) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
         stage: call.dawai.stage(),
@@ -562,7 +587,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         here: call.here,
         name_of: &|who| call.name_of(who),
     };
-    work(&Reading::new(&room))
+    work(&room)
 }
 
 /// What a plain step is about.

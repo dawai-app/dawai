@@ -1,7 +1,7 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
-use super::Room;
 use super::page::{LONGEST, quoted};
 use super::values::Reading;
+use super::{Asked, Room};
 use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
     shown_name, time_in, timeline, title_of,
@@ -127,7 +127,7 @@ pub fn outline(
     reading: &Reading,
     me: &Who,
     news: &News,
-    is_first: bool,
+    asked: &Asked,
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
     let head = head(room, reading, me).into_iter();
@@ -135,13 +135,14 @@ pub fn outline(
     let mut start = vec![head.join("\n")];
     if let Some(said) = news.said() {
         start.push(said);
-    } else if !is_first {
+    } else if !asked.is_first {
         start.push("Nobody else has changed anything since you last looked.".into());
     }
     let waiting = waiting(reading);
     if !waiting.is_empty() {
         start.push(format!("Waiting to land:\n{}", waiting.join("\n")));
     }
+    start.extend(asked.tries.clone());
     let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
     let room = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
     let around = around_the_tracks(reading, room);

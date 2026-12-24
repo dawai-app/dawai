@@ -2,7 +2,7 @@
 //! send, the song goes on, and a refusal changes nothing.
 use crate::names::Names;
 use crate::test_song::{Small, by, from_outside, small, who};
-use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
+use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, Tries, edit, look, undo, words};
 use serde_json::{Map, Value, json};
 use song::random::Dice;
 use song::{Hold, Id, Kind, Records, Song, Step, Who};
@@ -15,6 +15,7 @@ const AGENTS: [&str; 3] = ["Fern", "Moss", "Juniper"];
 struct Pretend {
     song: Small,
     seen: HashMap<Who, Seen>,
+    tries: HashMap<Who, Tries>,
 }
 
 impl Dawai for Pretend {
@@ -74,6 +75,14 @@ impl Dawai for Pretend {
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
+    }
+
+    fn take_tries(&mut self, who: &Who) -> Tries {
+        self.tries.remove(who).unwrap_or_default()
+    }
+
+    fn keep_tries(&mut self, who: &Who, tries: Tries) {
+        self.tries.insert(who.clone(), tries);
     }
 }
 
@@ -708,8 +717,9 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
     }
 }
 
-/// How many edits of several steps went in, and how many were refused.
-fn try_all(seed: u64, calls: usize) -> (usize, usize) {
+/// How many edits of several steps went in, also into a try, and how many were refused. It counts the tries that were
+/// applied.
+fn try_all(seed: u64, calls: usize, applied: &mut usize) -> (usize, usize) {
     let newest = |dawai: &Pretend| {
         let song = dawai.stage().song();
         song.since(0).next_back().map(|change| change.number)
@@ -718,6 +728,7 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
     let mut dawai = Pretend {
         song: small(),
         seen: HashMap::new(),
+        tries: HashMap::new(),
     };
     let sample = [
         ("name", "break".into()),
@@ -739,7 +750,8 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
     for n in 0..calls {
         let before = dawai.stage().song().records().clone();
         let name = dice.pick(AGENTS).unwrap();
-        let (tool, fields) = match dice.whole(1, 8) {
+        let a_try = dice.pick(["one", "two"]).unwrap();
+        let (tool, fields) = match dice.whole(1, 10) {
             1 if dice.one_in(2) => ("look", json!({})),
             1 => {
                 // Whatever shape the edits have left it in.
@@ -751,6 +763,9 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
             }
             2 => ("undo", json!({})),
             3 => ("undo", json!({"change": dice.whole(-1, 60 + 2 * n as i64)})),
+            4 if dice.one_in(3) => ("edit", json!({"drop": a_try})),
+            4 if dice.one_in(2) => ("undo", json!({"try": a_try})),
+            4 | 5 => ("edit", json!({"apply": a_try})),
             _ => {
                 let count = dice.whole(1, 5);
                 let is_careful = dice.one_in(2);
@@ -768,11 +783,15 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
                     }
                 }
                 dice = hand.dice;
-                ("edit", json!({"steps": steps}))
+                match dice.one_in(3) {
+                    true => ("edit", json!({"steps": steps, "try": a_try})),
+                    false => ("edit", json!({"steps": steps})),
+                }
             }
         };
         let which = format!("seed {seed}, call {n}: {name}: {tool} {fields}");
         let was = newest(&dawai);
+        let sound = dawai.stage().sound().clone();
         // A fault here would take the song away from everyone.
         let said = catch_unwind(AssertUnwindSafe(|| dawai.call(name, tool, &fields)));
         let said = said.unwrap_or_else(|_| panic!("{which}"));
@@ -785,6 +804,19 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
                 refused += usize::from(is_several);
                 assert!(before == *dawai.stage().song().records(), "{which}");
             }
+        }
+        if ["try", "drop"]
+            .iter()
+            .any(|field| fields.get(field).is_some())
+        {
+            // Nobody else can tell that anything was done.
+            let is_same = before == *dawai.stage().song().records();
+            assert!(is_same && sound == *dawai.stage().sound(), "{which}");
+            assert_eq!(was, newest(&dawai), "{which}");
+        }
+        if fields.get("apply").is_some() && newest(&dawai) != was {
+            assert!(said.is_ok(), "{which}: {said:?}");
+            *applied += 1;
         }
         if tool == "edit" && said.is_ok() && newest(&dawai) != was && dice.one_in(4) {
             // However many steps it had, one undo takes back all of it.
@@ -812,15 +844,19 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
 
 /// checks/deep/agents-random-songs asks for more. The last "this song" line of a failure says how to try that song alone.
 fn try_songs(usual: u64, calls: usize) {
-    let (mut went, mut refused) = (0, 0);
+    let (mut went, mut refused, mut applied) = (0, 0, 0);
     let first = from_outside("AGENTS_SEED", 0);
     let songs = from_outside("AGENTS_SONGS", usual);
     for seed in first..first + songs {
         println!("this song: AGENTS_SEED={seed} AGENTS_SONGS=1");
-        let (some, others) = try_all(seed, calls);
+        let (some, others) = try_all(seed, calls, &mut applied);
         went += some;
         refused += others;
     }
+    assert!(
+        songs == 1 || applied > 3,
+        "only {applied} tries were applied"
+    );
     // Or it would only try one of the two.
     let all = went + refused;
     assert!(

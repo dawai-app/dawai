@@ -145,6 +145,8 @@ pub struct OpenSong {
     keeping: Option<Keeping>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
+    /// What each agent has in private tries. Only it is told of them.
+    pub(crate) tries: HashMap<Who, tools::Tries>,
     /// Everyone who has worked on it, as it's saved with the song.
     pub(crate) known: People,
     /// Those dawai itself had a name for when this was opened, for a song that's opened later.
@@ -344,6 +346,7 @@ impl OpenSong {
             hands: hands::Hands::default(),
             keeping: None,
             seen: HashMap::new(),
+            tries: HashMap::new(),
             known: People::default(),
             named: vec![],
             news: HashMap::new(),

@@ -3,19 +3,22 @@ use super::*;
 use crate::look::look;
 use crate::names::Names;
 use crate::test_song::{Small, by, quarters, small, who};
-use crate::{Dawai, Playback, Seen, Someone};
+use crate::{Dawai, Playback, Seen, Someone, Tries};
 use serde_json::{Map, json};
 use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
+use std::collections::HashMap;
 use time::Ticks;
 
 mod files;
+mod private;
 mod shape;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
 struct Pretend {
     song: Small,
     seen: Option<Seen>,
+    tries: HashMap<Who, Tries>,
     /// Without one no file can come in.
     reads: Option<files::Reads>,
 }
@@ -90,6 +93,14 @@ impl Dawai for Pretend {
     fn keep_seen(&mut self, _: &Who, seen: Seen) {
         self.seen = Some(seen);
     }
+
+    fn take_tries(&mut self, who: &Who) -> Tries {
+        self.tries.remove(who).unwrap_or_default()
+    }
+
+    fn keep_tries(&mut self, who: &Who, tries: Tries) {
+        self.tries.insert(who.clone(), tries);
+    }
 }
 
 fn desk() -> Pretend {
@@ -98,6 +109,7 @@ fn desk() -> Pretend {
     Pretend {
         song,
         seen,
+        tries: HashMap::new(),
         reads: None,
     }
 }
@@ -128,10 +140,15 @@ type Tool = fn(&mut Call) -> Result<String, Refusal>;
 
 impl Pretend {
     fn call(&mut self, tool: Tool, fields: Json) -> Result<String, String> {
+        self.call_as("Juniper", tool, fields)
+    }
+
+    fn call_as(&mut self, name: &str, tool: Tool, fields: Json) -> Result<String, String> {
         let fields: Map<String, Json> = fields.as_object().unwrap().clone();
+        let id = if name == "Juniper" { "me" } else { name };
         let mut call = Call {
-            by: &who("me"),
-            name: "Juniper",
+            by: &who(id),
+            name,
             is_new: true,
             fields: &fields,
             here: &[],
@@ -694,7 +711,11 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
         dawai: desk,
     };
     let steps = std::slice::from_ref(step);
-    match in_song(&mut call, |song| put_together(song, steps, &[], false)).unwrap() {
+    match in_song(&mut call, |song| {
+        put_together(song, &Under::default(), steps, &[], false)
+    })
+    .unwrap()
+    {
         Put::Whole(whole) => whole.steps,
         Put::Wants(_) => panic!("nothing here is slow"),
     }

@@ -28,6 +28,7 @@ mod mcp;
 mod names;
 mod performed;
 mod places;
+mod private;
 mod project;
 mod random;
 mod refusal;
@@ -50,6 +51,7 @@ pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
+pub use private::Tries;
 pub use project::{Closing, Listed, Other, OtherSong, Saved, Songs, check_name};
 pub use random::random;
 pub use refusal::Refusal;
@@ -157,6 +159,12 @@ pub trait Dawai {
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
+    /// Hands over an agent's private tries on this song. They're gone with it, and nobody else is shown them.
+    fn take_tries(&mut self, _who: &Who) -> Tries {
+        Tries::default()
+    }
+    /// And back, once a tool is done with them.
+    fn keep_tries(&mut self, _who: &Who, _tries: Tries) {}
     /// Another number for each song that's opened in place of the one before. What a call began in one song never goes on in
     /// the next.
     fn run(&self) -> u64 {

@@ -73,8 +73,7 @@ fn read_with(
     let asked = Asked {
         at: at.iter().map(|name| name.to_string()).collect(),
         bars: bars.map(str::to_string),
-        is_first: false,
-        with_news: false,
+        ..Asked::default()
     };
     let reply = read(&room, &who("me"), seen, &asked)?;
     assert!(

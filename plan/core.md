@@ -18,8 +18,8 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `note-tools` | Swing, transpose and so on, one file each | song, time |
 | `engine` | Plays a plan | kit, time |
 | `translator` | Turns the song into a plan, and speaks to the engine in the song's words | song, engine, kit, time |
-| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
-| `tools` | The seven tools: text in, text out | stage, song, measure, time |
+| `stage` | Who is here, when changes land, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
+| `tools` | The seven tools, and agents' private tries: text in, text out | stage, song, measure, time |
 | `link` | The window's connection | stage, song, time, and kit for what nodes say about themselves |
 | `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
@@ -176,6 +176,13 @@ Each says who did it. If a player did, it also says who started that player, so 
 ## Private tries
 
 A try is a list of edits on top of the current song, not a copy. It belongs to whoever made it. When the song moves on, the try is worked out again on the new one, and any edit that no longer fits is reported. Applying it is one change, and one undo.
+
+- **Only `tools` knows of tries.** `stage` and the log never hear of one until it's applied, and then it's an ordinary edit. The open song keeps them for each agent. They aren't saved, and are gone with the song.
+- **Each edit is kept as the plain steps it became,** with ids of its own. So a later edit can be about what an earlier one made, and names that change in the song change nothing in the try.
+- **A try is worked out at every call, as the one change it will be.** An edit goes in only if all of the try is still one change with it. Only when the song has moved on and that's refused is it gone through edit by edit. One that doesn't fit is left out whole, with whatever needs what it makes, and `apply` is refused until nothing is left out.
+- **What a try removes and is gone already** is as the try wants it, so that isn't left out.
+- **Nothing that's said of a try counts as having seen the song.** What others changed is looked at when it's applied, as for any edit.
+- An agent can have 8 tries, with 5,000 plain steps in each, because everybody waits while one is worked out.
 
 ## The log
 

@@ -167,7 +167,7 @@ pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
 
 /// What an agent says it did, as others can read it: on one line, or it could pass for several, and as long as dawai's own
 /// titles are at most. Without a word in it dawai's own is better.
-fn titled(said: &str) -> Result<Option<String>, Refusal> {
+pub fn titled(said: &str) -> Result<Option<String>, Refusal> {
     let is_space = |c: char| c.is_whitespace() || c.is_control();
     let words = said.split(is_space).filter(|word| !word.is_empty());
     let line = words.collect::<Vec<_>>().join(" ");

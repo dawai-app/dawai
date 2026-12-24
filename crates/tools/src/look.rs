@@ -50,6 +50,8 @@ pub struct Asked {
     pub is_first: bool,
     /// What others changed goes before the things it asked for too. The outline always has it.
     pub with_news: bool,
+    /// What it has in private tries, in a line. Only the outline has it.
+    pub tries: Option<String>,
 }
 
 /// Whether others have changed something since an agent last looked.
@@ -95,7 +97,10 @@ pub(crate) fn news(call: &mut Call) -> News {
     }
 }
 
-fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Refusal> {
+fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String, Refusal> {
+    let all = call.dawai.take_tries(call.by);
+    let tries = all.line();
+    call.dawai.keep_tries(call.by, all);
     let text = |name| call.fields.get(name).and_then(|field| field.as_str());
     let at = call.fields.get("at").and_then(|at| at.as_array());
     let at = at.into_iter().flatten().filter_map(|name| name.as_str());
@@ -107,6 +112,7 @@ fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Ref
         bars,
         is_first,
         with_news,
+        tries,
     };
     let playback = call.dawai.playback();
     let room = Room {
@@ -131,7 +137,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
         let news = outline::news(room, seen, me);
-        let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
+        let text = outline::outline(room, &reading, me, &news, asked, stretch);
         has_listed(&news, song, seen);
         return Ok(plain_spaces(&text));
     }

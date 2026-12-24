@@ -11,6 +11,9 @@ use stage::Refused;
 mod tests;
 
 pub fn undo(call: &mut Call) -> Result<String, Refusal> {
+    if let Some(name) = call.fields.get("try").and_then(Value::as_str) {
+        return edit::in_a_try::take_back(call, name);
+    }
     let song = call.dawai.stage().song();
     let number = match call.fields.get("change").and_then(Value::as_i64) {
         Some(number) => own(call, number)?,

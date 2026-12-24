@@ -77,7 +77,10 @@ impl Song {
         let mut lost: HashMap<Id, usize> = HashMap::new();
         let mut done: Vec<Fact> = vec![];
         for (n, steps) in edits.iter().enumerate() {
-            let needs = steps.iter().flat_map(named).find_map(|id| lost.get(&id));
+            let needs = steps
+                .iter()
+                .flat_map(Step::names)
+                .find_map(|id| lost.get(&id));
             let why = match needs {
                 Some(needs) => NoFit::Needs(*needs),
                 None => match self.one_more(steps) {
@@ -110,14 +113,16 @@ fn made(step: &Step) -> Option<Id> {
     }
 }
 
-/// Everything a step is about or names.
-fn named(step: &Step) -> Vec<Id> {
-    match step {
-        Step::Make { fields, .. } => fields.iter().filter_map(|(_, v)| v.id()).collect(),
-        Step::Set { id, to, .. } => {
-            let to = to.as_ref().and_then(Value::id);
-            std::iter::once(*id).chain(to).collect()
+impl Step {
+    /// Everything it's about or names, but for what it makes.
+    pub fn names(&self) -> Vec<Id> {
+        match self {
+            Step::Make { fields, .. } => fields.iter().filter_map(|(_, v)| v.id()).collect(),
+            Step::Set { id, to, .. } => {
+                let to = to.as_ref().and_then(Value::id);
+                std::iter::once(*id).chain(to).collect()
+            }
+            Step::Remove(id) => vec![*id],
         }
-        Step::Remove(id) => vec![*id],
     }
 }
