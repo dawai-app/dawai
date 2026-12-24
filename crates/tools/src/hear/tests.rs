@@ -173,11 +173,15 @@ fn the_whole_mix_and_every_track() {
         "{said}"
     );
     assert!(lines[1].contains(numbers), "{said}");
-    assert_eq!(lines[2..4], ["", "Each track by itself, after its level:"]);
-    assert!(lines[4].starts_with("Bass: loudness ") && lines[4].ends_with(", 3 notes C2 to C3"));
-    assert_eq!(lines[5], "Pads: silent. It has no clip in these bars");
-    assert!(lines[6].starts_with("Reverb: loudness ") && lines[6].ends_with(", 1 note C4"));
-    assert_eq!(lines[7..], ["", &*say::means_for_bars()]);
+    let apart = "Not compared for clashes, as other tracks go into it: Reverb.";
+    assert_eq!(
+        lines[2..5],
+        [apart, "", "Each track by itself, after its level:"]
+    );
+    assert!(lines[5].starts_with("Bass: loudness ") && lines[5].ends_with(", 3 notes C2 to C3"));
+    assert_eq!(lines[6], "Pads: silent. It has no clip in these bars");
+    assert!(lines[7].starts_with("Reverb: loudness ") && lines[7].ends_with(", 1 note C4"));
+    assert_eq!(lines[8..], ["", &*say::means_for_bars()]);
 
     let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
     let Some(ToHear::Bars {
