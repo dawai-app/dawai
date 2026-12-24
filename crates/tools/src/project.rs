@@ -20,8 +20,8 @@ mod tests;
 pub(crate) const LONGEST: usize = 80;
 pub(crate) const MOST_BYTES: usize = 200;
 
-/// How many songs `list` names.
-const MOST_LISTED: usize = 150;
+/// How many characters of songs `list` names, so that what comes after them fits in a reply too.
+const MOST_LISTED: usize = 6_000;
 
 /// How often it looks whether the song is saved.
 const LOOKS: Duration = Duration::from_millis(20);
@@ -239,12 +239,17 @@ fn list(turns: &Turns) -> Result<String, Refusal> {
 
 fn in_lines(all: &[Listed]) -> String {
     let mut lines: Vec<String> = vec!["Songs:".into()];
-    for (n, one) in all.iter().enumerate() {
+    let mut room = MOST_LISTED;
+    for one in all {
         // The open one is always there, however many there are.
-        match one.is_open {
-            true => lines.push(format!("{} (open)", one.name)),
-            false if n < MOST_LISTED => lines.push(one.name.clone()),
-            false => {}
+        if one.is_open {
+            lines.push(format!("{} (open)", one.name));
+            continue;
+        }
+        // Once one doesn't fit none after it is named, so that what's left out is all at the end.
+        room = room.saturating_sub(one.name.chars().count() + 1);
+        if room > 0 {
+            lines.push(one.name.clone());
         }
     }
     let more = all.len() + 1 - lines.len();
