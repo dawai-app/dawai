@@ -187,7 +187,7 @@ fn changes_what_a_person_changed(is_lost: bool) {
 
     let again = Dawai::keeps(&place, "data", &song);
     let port = again.agents;
-    let cant_say = "dawai has been started again since you last looked, and can't say what others";
+    let cant_say = "dawai doesn't know what you've seen of this song, so it can't say what others";
     if !is_lost {
         let text = look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
         assert!(!text.contains(cant_say), "{text}");
@@ -206,7 +206,7 @@ fn changes_what_a_person_changed(is_lost: bool) {
         assert!(said.starts_with('#'), "{said}");
         return;
     }
-    let looks_first = "dawai has been started again, and no longer knows what you have seen. ";
+    let looks_first = "dawai doesn't know what you've seen of this song. ";
     assert!(said.starts_with(looks_first), "{said}");
     // Looking at something else isn't enough, and neither is the outline. It's told who did what.
     look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
