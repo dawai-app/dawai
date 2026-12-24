@@ -192,7 +192,7 @@
     },
     {
       "name": "project",
-      "description": "The songs in dawai, and exporting this one as a sound file. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nexport: a WAV file of this song, or of `bars`, in the folder Exports in the songs folder.\ncancel: stop an export of yours, by its name in the list\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. So use them only if the person asked for it or agreed. They're refused while the person is listening.\n\nAn export is the whole mix as the timeline plays it, with every edit up to now. dawai can't export stems yet.",
+      "description": "The songs in dawai, and exporting this one as sound files. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`.\nexport: a WAV file of this song, or of `bars`, in the folder Exports in the songs folder.\nstems: the same, but a folder with a file for each track that goes to Master\ncancel: stop an export of yours, by its name in the list\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. So use them only if the person asked for it or agreed. They're refused while the person is listening.\n\nAn export is what the timeline plays, with every edit up to now.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -213,6 +213,7 @@
               "new",
               "copy",
               "export",
+              "stems",
               "cancel"
             ],
             "description": "What to do"
@@ -223,11 +224,11 @@
           },
           "bars": {
             "type": "string",
-            "description": "For `export`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song until its last echo is gone"
+            "description": "For `export` and `stems`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song until its last echo is gone"
           },
           "as": {
             "type": "string",
-            "description": "For `export`: \"24-bit\" (what you get without it), \"16-bit\" or \"32-bit float\". It's at 48 kHz unless \"44.1 kHz\" comes after: \"16-bit 44.1 kHz\""
+            "description": "For `export` and `stems`: \"24-bit\" (what you get without it), \"16-bit\" or \"32-bit float\". It's at 48 kHz unless \"44.1 kHz\" comes after: \"16-bit 44.1 kHz\""
           },
           "anyway": {
             "type": "boolean",
