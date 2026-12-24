@@ -85,6 +85,13 @@ fn sessions(usual: u64) {
             "undone a group",
             "undone the rest of a group",
             "undone one of a group",
+            "a group started again",
+            "a group started again, straight after the last time",
+            "a group started again, brought back what it removed",
+            "a group started again, and nothing was different",
+            "no group to start again",
+            "starting again refused: the group can't be undone",
+            "starting again refused: the steps don't fit",
             "undo refused: changed",
             "undo refused: gone",
             "undo refused: what it needs is gone",
@@ -112,6 +119,8 @@ struct Session {
     people: Vec<Who>,
     /// The groups that were undone, by their first change.
     ended: BTreeSet<u64>,
+    /// The last change that started a group again.
+    started: Option<u64>,
 }
 
 impl Session {
@@ -130,6 +139,7 @@ impl Session {
             song,
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             ended: BTreeSet::new(),
+            started: None,
         }
     }
 
@@ -177,6 +187,13 @@ impl Session {
                     count(format!("refused: {}", wrong.how));
                 }
                 12 | 13 => count(self.propose(by)),
+                14 => {
+                    count(self.start_again(by.clone()));
+                    // A knob in a panel does it time after time, with nothing in between.
+                    if self.dice.one_in(2) {
+                        count(self.start_again(by));
+                    }
+                }
                 _ => {
                     let steps = allowed(&mut self.song, &mut self.dice);
                     let before = self.song.records().clone();
@@ -387,6 +404,96 @@ impl Session {
             assert_eq!(self.song.group(&who, name), Some(first));
         }
         result
+    }
+
+    /// It's the same as undoing the group and then doing the steps, but it's one change in that group.
+    fn start_again(&mut self, by: By) -> String {
+        let (who, name) = (by.who.clone(), self.dice.pick(["fills", "intro"]).unwrap());
+        let own = self.song.since(0).filter(|c| c.by.who == who);
+        let last = own.filter_map(|c| c.group.clone());
+        let last = last.filter(|g| &*g.name == name).last();
+        let last = last.filter(|g| !self.ended.contains(&g.first));
+        let undone = last.as_ref().map(|g| self.to_undo(g.first, true));
+        let undone = undone.filter(|undone| !undone.is_empty());
+        // Then the song has a quick way, that has to come to the same.
+        let straight = undone.is_some() && self.started == Some(self.newest()) && {
+            let newest = self.song.change(self.newest()).unwrap().group.as_ref();
+            newest.map(|g| g.first) == last.as_ref().map(|g| g.first)
+        };
+        let mut other = self.song.clone();
+        if let (Some(group), Some(_)) = (&last, &undone)
+            && let Err(refusal) = other.undo(group.first, by.clone())
+        {
+            let steps = allowed(&mut self.song, &mut self.dice);
+            let refused = self.song.draft_again(&who, name).err();
+            assert_eq!(refused.as_ref(), Some(&refusal));
+            let refused = self.song.edit_again(name, steps, by).unwrap_err();
+            assert_eq!(refused, refusal);
+            self.nothing_changed();
+            return "starting again refused: the group can't be undone".into();
+        }
+        let steps = match self.dice.one_in(3) {
+            true => proposed(&mut other, &mut self.dice),
+            false => allowed(&mut other, &mut self.dice),
+        };
+        // The ids in them have to be given out here too.
+        let next = other.new_id(Kind::Note).number();
+        while self.song.new_id(Kind::Note).number() < next {}
+        let draft = self.song.draft_again(&who, name).unwrap();
+        assert!(draft.records() == other.records());
+        drop(draft);
+        self.nothing_changed();
+        let expected = other.edit(steps.clone(), by.clone());
+        let number = match self.song.edit_again(name, steps, by) {
+            Ok(number) => number,
+            Err(refusal) => {
+                assert_eq!(Err(refusal), expected);
+                self.nothing_changed();
+                return "starting again refused: the steps don't fit".into();
+            }
+        };
+        assert!(expected.is_ok(), "{expected:?}");
+        assert!(self.song.records() == other.records());
+        let Some(number) = number else {
+            self.nothing_changed();
+            return "a group started again, and nothing was different".into();
+        };
+        self.note_state();
+        self.started = Some(number);
+        let change = self.song.change(number).unwrap();
+        let group = change.group.as_ref().unwrap();
+        let (first, place) = last.map_or((number, 1), |g| (g.first, g.place + 1));
+        assert_eq!(
+            (group.first, group.place, &*group.name),
+            (first, place, name)
+        );
+        assert!(change.undoes.is_empty() && change.ends.is_none());
+        let what = |fact: &Fact| match fact {
+            Fact::Set { id, field, .. } => (*id, Some(field.to_string())),
+            fact => (fact.id(), None),
+        };
+        let spots: BTreeSet<Spot> = change.facts.iter().map(what).collect();
+        assert_eq!(
+            spots.len(),
+            change.facts.len(),
+            "each thing once: {change:?}"
+        );
+        let Some(undone) = undone else {
+            return "no group to start again".into();
+        };
+        let facts = undone
+            .iter()
+            .flat_map(|n| &self.song.change(*n).unwrap().facts);
+        let gone: BTreeSet<Id> = facts
+            .filter(|fact| matches!(fact, Fact::Gone(..)))
+            .map(Fact::id)
+            .collect();
+        let back = |fact: &Fact| matches!(fact, Fact::Made(id, _) if gone.contains(id));
+        match change.facts.iter().any(back) {
+            _ if straight => "a group started again, straight after the last time".into(),
+            true => "a group started again, brought back what it removed".into(),
+            false => "a group started again".into(),
+        }
     }
 
     fn newest(&self) -> u64 {
@@ -640,12 +747,15 @@ impl Session {
         for old in undone {
             let spots = self.spots(*old);
             // Being removed and brought back leaves a record's fields as they were, so for a field
-            // that only matters if it's gone now.
+            // that only matters if it's gone now. Unless a group that was started again brought it back otherwise.
             let gone = |id: Id| self.song.records().get(id).is_none();
             let same = |number: u64| {
                 self.spots(number).iter().any(|(id, field)| {
                     let same = |f: &Option<String>| match (f, field) {
-                        (Some(_), None) => gone(*id) && !removed.contains(id),
+                        (Some(ours), None) => {
+                            gone(*id) && !removed.contains(id)
+                                || self.came_back_other(number, *id, ours)
+                        }
                         (Some(ours), Some(theirs)) => ours == theirs,
                         (None, _) => true,
                     };
@@ -678,6 +788,25 @@ impl Session {
         all
     }
 
+    /// Whether this change brought a record back with something else in this field than it had when it went. Only a group
+    /// that's started again does that.
+    fn came_back_other(&self, number: u64, id: Id, field: &str) -> bool {
+        let made = self.song.change(number).unwrap().facts.iter();
+        let made = made.rev().find_map(|fact| match fact {
+            Fact::Made(made, record) if *made == id => Some(record),
+            _ => None,
+        });
+        let older = self.song.since(0).filter(|c| c.number < number);
+        let went = older.flat_map(|c| &c.facts).filter_map(|fact| match fact {
+            Fact::Gone(gone, record) if *gone == id => Some(record),
+            _ => None,
+        });
+        match (made, went.last()) {
+            (Some(made), Some(went)) => made.get(field) != went.get(field),
+            _ => false,
+        }
+    }
+
     /// The song now, with everything these changes touched as it was before the first of them.
     fn without(&self, undone: &BTreeSet<u64>) -> Plain {
         let mut first: BTreeMap<Spot, u64> = BTreeMap::new();
@@ -695,6 +824,8 @@ impl Session {
                     Some(record) => drop(song.insert(*id, fields(record))),
                     None => drop(song.remove(id)),
                 },
+                // If it went and was brought back otherwise in between, as it was before it went is what counts.
+                Some(_) if first.get(&(*id, None)).is_some_and(|whole| whole < number) => {}
                 Some(field) => {
                     let was = before(*number).get(*id).and_then(|r| r.get(field));
                     match (song.get_mut(id), was) {
@@ -818,7 +949,9 @@ impl Session {
         assert!(wrong.is_empty(), "{wrong:?}");
         assert!(song.records().lookups_are_right());
         let mut set: BTreeMap<Spot, u64> = BTreeMap::new();
-        let (mut made, mut first_made) = (BTreeMap::new(), BTreeMap::new());
+        let mut made = BTreeMap::new();
+        // For each record, what really made it, from each change on that made it or brought it back.
+        let mut makers: BTreeMap<Id, Vec<(u64, Option<u64>)>> = BTreeMap::new();
         for change in song.since(0) {
             for fact in &change.facts {
                 match fact {
@@ -827,10 +960,18 @@ impl Session {
                     }
                     Fact::Made(id, _) => {
                         made.insert(*id, change.number);
-                        // Something there from the start was only brought back.
-                        if self.states[0].get(*id).is_none() {
-                            first_made.entry(*id).or_insert(change.number);
-                        }
+                        // An undo brings back the same one as before the first that it undoes.
+                        let removes = |n: &&u64| {
+                            let mut facts = song.change(**n).unwrap().facts.iter();
+                            facts.any(|fact| matches!(fact, Fact::Gone(gone, _) if gone == id))
+                        };
+                        let before = change.undoes.iter().filter(removes).min();
+                        let all = makers.entry(*id).or_default();
+                        let maker = match before {
+                            Some(before) => all.iter().rfind(|(n, _)| n < before).and_then(|m| m.1),
+                            None => Some(change.number),
+                        };
+                        all.push((change.number, maker));
                     }
                     Fact::Gone(..) => {}
                 }
@@ -842,7 +983,8 @@ impl Session {
                 let field = field.to_string();
                 let last = song.last_changed(id, &field).map(|c| c.number);
                 let expected = set.get(&(id, Some(field.clone())));
-                let expected = expected.or(first_made.get(&id)).copied();
+                let maker = makers.get(&id).and_then(|all| all.last()?.1);
+                let expected = expected.copied().max(maker);
                 assert_eq!(last, expected, "{id}.{field}");
             }
         }

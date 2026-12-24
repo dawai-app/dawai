@@ -170,7 +170,8 @@ fn of_field(reading: &Reading, id: Id, field: &'static str, text: &str) -> Resul
         },
         Hold::Key => key(text).into(),
         Hold::Names(kinds) => {
-            let named = reading.names.find(text)?.id;
+            // A row and a section can share a name, and only one of them fits.
+            let named = reading.names.find_one_of(text, kinds)?.id;
             if !kinds.contains(&named.kind()) {
                 return Err(cant(&format!("Use the name of a {}", kinds[0])));
             }
@@ -299,8 +300,8 @@ pub fn written(reading: &Reading, thing: Thing) -> String {
 
 /// Whether something that's there can have this name.
 pub fn can_be_called(reading: &Reading, id: Id, name: &str) -> Result<(), Refusal> {
-    // A section goes by its bar, and the song by nothing.
-    if [Kind::Song, Kind::Section].contains(&id.kind()) {
+    // The song goes by nothing.
+    if id.kind() == Kind::Song {
         return Ok(());
     }
     let on = crate::about::track_of(reading.song, id);

@@ -5,6 +5,7 @@ use crate::{lines, open, rename, spoil};
 use song::saving::Ending;
 use song::saving::testing::Steps;
 use song::*;
+use time::Ticks;
 
 const PEOPLE: &str = "people.json";
 
@@ -271,4 +272,96 @@ fn a_recording_that_doesnt_fit_leaves_nothing() {
     }
     steps.disk().room = Some(used + take.len());
     steps.add_sample(&take, Ending::Wav).unwrap();
+}
+
+/// Only the words of a larger action are kept, so an undo has them again after the song was closed.
+#[test]
+fn an_undo_says_which_larger_action_it_undid_after_opening_again() {
+    let (mut song, mut steps) = new_song();
+    let mut draft = song.draft();
+    let track = AddTrack {
+        name: "Bass".into(),
+        ..AddTrack::default()
+    };
+    let track = draft.add_track(track).unwrap();
+    let clip = NewClip {
+        name: "Line".into(),
+        repeats: Ticks::from_quarters(4.0),
+        from: Ticks(0),
+        notes: vec![],
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(Ticks::from_quarters(16.0)),
+        },
+    };
+    let clip = draft.put_clip(clip).unwrap().clip;
+    let made = draft.done().0;
+    song.edit(made, by("person")).unwrap();
+    let mut draft = song.draft();
+    draft.split_clip(clip, Ticks::from_quarters(8.0)).unwrap();
+    let (split, outcome) = draft.done();
+    let deed = outcome.deed.as_ref();
+    let number = song.edit_as(deed, None, split, by("person"));
+    let number = number.unwrap().unwrap();
+    steps.add(&song).unwrap();
+    let (mut song, ..) = open(steps.close(&song).unwrap()).unwrap();
+    let undo = song.undo(number, by("person")).unwrap();
+    let title = &song.change(undo).unwrap().title;
+    assert_eq!(title, r#"undid: split "Line" on Bass at bar 3"#);
+}
+
+/// A new agent comes and then gets another name, and a crash stops at every byte of that.
+#[test]
+fn a_new_agent_and_a_new_name_at_every_byte() {
+    let (song, before, disk) = with_people();
+    let (_, mut steps, _) = open(disk).unwrap();
+    // What there is to find, and from which on it's certain.
+    let mut states = vec![before];
+    steps.disk().moments = Some(vec![]);
+    steps.disk().says.saved = 0;
+    let new = Who::new("agent 3");
+    steps.people.agent(&new, "Moss").unwrap_err(); // it's an old name of someone's
+    steps.people.agent(&new, "Lichen, \"L\" \\ é\n").unwrap();
+    states.push(steps.people.clone());
+    steps.write_people().unwrap();
+    steps.disk().says.saved = 1;
+    steps.people.rename_agent(&new, "Clover").unwrap();
+    states.push(steps.people.clone());
+    steps.write_people().unwrap();
+    steps.disk().says.saved = 2;
+    // So that there's a moment after it too.
+    steps.people.has_seen(&new, 3, 1);
+    states.push(steps.people.clone());
+    steps.write_people().unwrap();
+
+    let mut found = [0; 4];
+    for moment in steps.disk().moments.take().unwrap() {
+        let all = (0..=moment.unsure()).map(Left::Part);
+        for left in all.chain([Left::Empty, Left::SecondHalf]) {
+            for way in 0..moment.ways() {
+                let (again, mut steps, notes) = open(moment.crash(way, left)).unwrap();
+                assert_eq!(notes, Vec::<String>::new());
+                crate::is_same(&song, &again);
+                let state = states.iter().position(|people| *people == steps.people);
+                let state = state.expect("people as they were at one time");
+                assert!(
+                    state as u64 >= moment.says.saved,
+                    "{state}: {:?}",
+                    moment.says
+                );
+                found[state] += 1;
+                // It goes on from there.
+                let next = Who::new("agent 4");
+                steps.people.agent(&next, "Fig").unwrap();
+                steps.write_people().unwrap();
+                let people = steps.people.clone();
+                let (_, steps, notes) = open(steps.disk().clone()).unwrap();
+                assert!(notes.is_empty() && steps.people == people);
+            }
+        }
+    }
+    assert!(found.iter().all(|times| *times > 0), "{found:?}");
 }

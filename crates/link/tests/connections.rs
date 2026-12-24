@@ -189,7 +189,7 @@ fn after_a_fault_everything_is_answered_with_the_one_reason() {
     two.greet(SECRET, None);
     desk.fault();
     for window in [&mut one, &mut two] {
-        let fault = json!({"is": "fault", "wrong": "It has stopped", "fix": FAULT.1});
+        let fault = json!({"is": "fault", "wrong": "It has stopped", "fix": FAULT.fix});
         assert_eq!(window.hears("fault"), fault);
         for asks in [adds(4), json!({"is": "play"}), json!({"is": "dance"})] {
             let ask = window.asks(asks);

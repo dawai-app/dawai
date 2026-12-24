@@ -37,11 +37,53 @@ impl Moves {
         }
     }
 
+    /// The stretches of the song from one running tick to another: from and to, how much further the running clock is than the
+    /// song, and whether the song has just gone back.
+    pub(crate) fn passes(&self, from: i64, to: i64) -> Vec<Pass> {
+        let (mut all, mut at) = (vec![], from);
+        while at < to {
+            let song = self.at(Ticks(at)).0;
+            let apart = at - song;
+            let end = match self.round {
+                Some((_, end)) if song < end.0 => to.min(end.0 + apart),
+                _ => to,
+            };
+            all.push(Pass {
+                from: at,
+                to: end,
+                apart,
+                went_back: at > from || self.goes_back_at(at),
+            });
+            at = end;
+        }
+        all
+    }
+
+    /// Whether the song goes back right on this running tick.
+    pub(crate) fn goes_back_at(&self, running: i64) -> bool {
+        let on = self.song.0 + (running - self.running.0);
+        match self.round {
+            Some((from, to)) if self.is_playing => {
+                running > self.running.0 && on >= to.0 && (on - to.0) % (to.0 - from.0) == 0
+            }
+            _ => false,
+        }
+    }
+
     /// Whether both have the song in the same place on this running tick, and from then on.
     fn is_like(&self, other: &Moves, running: Ticks) -> bool {
         (self.is_playing, self.round) == (other.is_playing, other.round)
             && self.at(running) == other.at(running)
     }
+}
+
+/// The song goes straight on from one running tick to another.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pass {
+    pub from: i64,
+    pub to: i64,
+    pub apart: i64,
+    pub went_back: bool,
 }
 
 /// One thing that's performed differently since, with how it was before.
@@ -154,6 +196,8 @@ struct Known {
 struct Pressed {
     by: Option<By>,
     what: What,
+    /// The cues it has taken out before it did anything else. They're in its entry, also if something lands in between.
+    took_out: Vec<u64>,
     /// The course and the running tick before it, and its number once it's in the row.
     before: Moves,
     running: Ticks,
@@ -168,6 +212,8 @@ pub(crate) struct Log {
     pressed: Option<Pressed>,
     /// The edits and the cues that have landed in the step that isn't over yet.
     landed: (Vec<Together>, Vec<u64>),
+    /// What a press had taken out before, for the entry that's written next.
+    took_out: Vec<u64>,
     /// The stage is only looking ahead, and will take all of it back. Nothing is written then, and nothing old goes.
     pub is_looking: bool,
     /// The entries that have facts of their own, with about how many bytes those are, and all of these together.
@@ -201,6 +247,7 @@ impl Log {
             },
             pressed: None,
             landed: (vec![], vec![]),
+            took_out: vec![],
             is_looking: false,
             own: VecDeque::new(),
             bytes: 0,

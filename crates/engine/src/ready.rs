@@ -126,17 +126,19 @@ impl Ready {
                 "It can't play {rate} samples a second. It takes 8,000 to 384,000."
             ));
         }
-        let (mut ready, described) = Ready::after(plan, rate, &mut Described::default())?;
+        let (mut ready, described) = Ready::after(plan, rate, &mut Described::default(), &[])?;
         ready.described = Some(described);
         Ok(ready)
     }
 
     /// The same for a plan that takes over from `before`. What's in both goes on, so it isn't made again. What's only in the
-    /// one before is in here too, until it has rung out.
+    /// one before is in here too, until it has rung out. Those in `anew` are made again as well, and
+    /// so is the box that one of them is in.
     pub(crate) fn after(
         plan: Plan,
         rate: u32,
         before: &mut Described,
+        anew: &[NodeId],
     ) -> Result<(Ready, Described), String> {
         let samples = SampleRate(rate as f32);
         let Plan {
@@ -158,7 +160,7 @@ impl Ready {
             let ids = all.flat_map(|node| [node].into_iter().chain(&node.holds));
             by_id(ids)?;
         }
-        let mut joined = before.join(nodes, &cables);
+        let mut joined = before.join(nodes, &cables, anew);
         let nodes = &joined.nodes;
         let place = by_id(&nodes.all[..joined.leaving])?;
         check_boxes(nodes)?;
