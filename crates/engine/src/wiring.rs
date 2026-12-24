@@ -397,7 +397,7 @@ impl Wiring {
             });
             let id = line.id.filter(|_| line.shuts);
             let (asked, left) = self.gates.split_at(self.asked);
-            let gate = |id| match line.old && line.apart {
+            let gate = |id| match line.old {
                 true => Some(asked.len() + left.iter().position(|(left, _)| *left == id)?),
                 false => asked.binary_search_by_key(&id, |(id, _)| *id).ok(),
             };
@@ -431,7 +431,7 @@ fn gates(lines: &[Line], late: &[usize], rate: SampleRate) -> (Vec<(CableId, Gat
         let gate = Gate::open(rate).before(late);
         Some((line.id?, gate.of_another(line.apart && !line.old)))
     };
-    let is_left = |(line, _): &(&Line, &usize)| line.old && line.apart;
+    let is_left = |(line, _): &(&Line, &usize)| line.old;
     let in_order = |gates: &mut Vec<(CableId, Gate)>| {
         // The plan's own come first, and one of those says if it's another cable.
         gates.sort_by_key(|(id, _)| *id);

@@ -215,3 +215,44 @@ fn several_cables_are_asked_for_together_or_not_at_all() {
     assert!(!remote.shut_each(&all[..1], When::Now));
     remote.stop().expect("a pause always gets through");
 }
+
+/// The furthest two sounds are apart.
+fn apart(a: &[f32], b: &[f32]) -> f32 {
+    let off = a.iter().zip(b).map(|(a, b)| (a - b).abs());
+    off.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_shut_cable_that_a_plan_takes_out_stays_shut_while_it_goes() {
+    // The plan can't name it, because it isn't in there any more. In time, and late.
+    for at in [6_000, 20_000] {
+        let gone = vec![Step::Plan(at, desk(FIRST), TICK, vec![])];
+        let off = apart(&play(desk(ALL), &[1, 2], gone, 24_000), &alone(FIRST));
+        assert!(off == 0.0, "at {at} it was heard, by {off}");
+    }
+}
+
+#[test]
+fn a_shut_cable_that_is_taken_out_and_put_back_at_once_is_never_heard() {
+    let then = vec![
+        Step::Plan(6_000, desk(FIRST), TICK, vec![]),
+        Step::Plan(6_010, desk(ALL), TICK + 20, vec![1, 2]),
+    ];
+    let off = apart(&play(desk(ALL), &[1, 2], then, 24_000), &alone(FIRST));
+    assert!(off == 0.0, "it was heard, by {off}");
+}
+
+#[test]
+fn a_cable_that_moves_twice_at_once_is_not_heard_where_it_was_shut() {
+    // Open where it was first, and shut in the place between.
+    let moves = |between: To| {
+        let to = |to: To| desk([To::Mix, to, To::Nowhere]);
+        let then = vec![
+            Step::Plan(6_000, to(between), TICK, vec![1]),
+            Step::Plan(6_010, to(To::DeadEnd), TICK + 20, vec![1]),
+        ];
+        play(desk(TWO), &[], then, 24_000)
+    };
+    let off = apart(&moves(To::Side), &moves(To::Nowhere));
+    assert!(off == 0.0, "it was heard, by {off}");
+}
