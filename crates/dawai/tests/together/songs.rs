@@ -231,15 +231,15 @@ fn a_song_that_cant_be_saved_stays_open() {
     assert!(has(&song(&dawai, &place), "Lead"));
     // Once that's put right it goes on, with nothing lost.
     fs::rename(&aside, &history).unwrap();
-    fern.does("edit", adds("Pad"));
+    fern.does("edit", adds("Bells"));
     super::until("it's saved again", || {
-        fs::read_to_string(&history).is_ok_and(|text| text.contains("Pad"))
+        fs::read_to_string(&history).is_ok_and(|text| text.contains("Bells"))
     });
     std::thread::sleep(std::time::Duration::from_millis(50));
     fern.does("project", opens("Rain"));
     fern.does("project", opens("First song"));
     let first = song(&dawai, &place);
-    assert!(has(&first, "Lead") && has(&first, "Pad"));
+    assert!(has(&first, "Lead") && has(&first, "Bells"));
 }
 
 /// One that's given by itself isn't in a folder of songs, so there's nowhere to make another.
