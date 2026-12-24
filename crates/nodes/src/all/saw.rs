@@ -28,6 +28,8 @@ pub struct State<const V: usize> {
     gain: [[Wide<V>; 2]; MOST],
     /// Voices that haven't played since they were cleared.
     new: Which<V>,
+    /// Every voice has one copy, all the way up, and nothing left of any other. Then none of the rest has to be worked out.
+    plain: bool,
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -40,12 +42,27 @@ impl<const V: usize> Node<V> for State<V> {
             ratio: [Wide::ONE; MOST],
             gain: [[Wide::ZERO; 2]; MOST],
             new: Which::ALL,
+            plain: false,
         }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+        let copies = set.copies.end();
+        // One saw, as cheap as it is by itself: every song has some, and most have only the one copy.
+        if self.plain && copies.0.iter().all(|n| *n < 2.0) {
+            if self.new.any() {
+                self.saws[0].begin(self.new, io.note.luck);
+                self.new = Which::NONE;
+            }
+            for i in 0..BLOCK {
+                let hz = (io.note.pitch.at(i) + set.tune.at(i)).to_hz();
+                io.sound[i] = Stereo::both(self.saws[0].next(hz) * set.level.at(i));
+            }
+            return;
+        }
+
         // How the copies lie, worked out for each voice, which may have its own number of them.
-        let (copies, detune) = (set.copies.end(), set.detune.end());
+        let detune = set.detune.end();
         let spread = set.spread.end() * 0.01;
         let mut semitones = [Wide::<V>::ZERO; MOST];
         let mut target = [[Wide::<V>::ZERO; 2]; MOST];
@@ -119,6 +136,12 @@ impl<const V: usize> Node<V> for State<V> {
             }
             io.sound[i] = sound * set.level.at(i);
         }
+        self.plain = (0..MOST).all(|k| {
+            let want = if k == 0 { 1.0 } else { 0.0 };
+            self.gain[k]
+                .iter()
+                .all(|side| side.0.iter().all(|x| *x == want))
+        });
     }
 
     fn clear(&mut self, which: Which<V>) {
@@ -192,4 +215,24 @@ fn seven_copies_are_about_as_loud_as_one() {
         let db = 10.0 * (power(seven) / power(one)).log10();
         assert!(db.abs() < 1.5, "{db} dB");
     }
+}
+
+#[test]
+fn turning_copies_in_a_note_does_not_click() {
+    let one = Try::node("saw").set("copies", 1.0).set("detune", 0.0);
+    let one = one.set("spread", 0.0).set("level", 0.0).note(57.0, 8.0);
+    let plain = one.play(4.0).sound;
+    let heard = one.then(1.0, "copies", 2.0).then(2.0, "copies", 1.0);
+    let heard = heard.play(4.0).sound;
+    let off: Vec<f32> = heard.iter().zip(&plain).map(|(a, b)| a - b).collect();
+    // The second copy comes in over 5 ms, so what it changes starts from nothing.
+    let from = off.iter().position(|x| *x != 0.0).expect("no second copy");
+    assert!((23_900..24_100).contains(&from), "from {from}");
+    let first = off[from..from + 10].iter();
+    assert!(first.fold(0.0f32, |most, x| most.max(x.abs())) < 0.1);
+    // 10 ms after it's gone, it's the one saw again, sample for sample.
+    assert!(
+        off[48_480..].iter().all(|x| *x == 0.0),
+        "it isn't the one saw"
+    );
 }
