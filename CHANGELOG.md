@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can bring any sound file on the Mac into the song. Once you've pressed Play, an agent can stop and start the music and you hear it, until you pause. A knob you take up starts where the sound is, not at the song's value. ([#742](https://github.com/dawai-app/dawai/pull/742))
 - `hear` counts how many separate pieces a track falls into and finds the pitch of a high tone with a light vibrato. `find` answers every word, and the instructions for agents are shorter. The plan now says agents may bring in any sound file on the Mac, but that is not switched on yet. ([#713](https://github.com/dawai-app/dawai/pull/713))
 - Drag along the bar numbers in the window to loop those bars. A light band marks the loop, and the top bar button or L turns it off and on. ([#710](https://github.com/dawai-app/dawai/pull/710))
 - Some bars of the song can loop while people and agents work on them, and agents can ask for it. A knob you drag is heard at once and becomes one change when you let go. Agents can move a setting slowly while the music plays, and the top bar shows only agents that have used dawai since it started. ([#703](https://github.com/dawai-app/dawai/pull/703))
