@@ -825,7 +825,7 @@ mod tests {
         assert_eq!(saver.wait().trouble, None);
         assert_eq!(saver.shared.work().people_saved, people.edition());
         fails.store(true, Ordering::SeqCst);
-        people.has_seen(&one, 5);
+        people.has_seen(&one, 5, 0);
         saver.save_people(&people);
         assert_eq!(saver.wait().trouble, None);
         people.rename_agent(&one, "Moss").unwrap();

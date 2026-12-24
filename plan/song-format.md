@@ -159,7 +159,7 @@ A song is a folder, `Name.dawai`:
 | File | What's in it |
 |---|---|
 | `history.jsonl` | Every edit, one line each, added at the end. **This is written first.** Its first line gives the format's version and the edit it starts after |
-| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all. 0 if that isn't known |
+| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all. 0 if that isn't known. A second number says up to which change it isn't known what the agent has seen, 0 as a rule |
 | `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |

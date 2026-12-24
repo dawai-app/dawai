@@ -48,7 +48,8 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
     found.changes = found.changes.max(last);
     for person in people.iter().flat_map(People::all) {
         // The next number, if it has seen everything.
-        found.changes = found.changes.max(person.not_seen.saturating_sub(1));
+        let seen = person.not_seen.saturating_sub(1);
+        found.changes = found.changes.max(seen).max(person.unknown_up_to);
     }
     let given = match numbers {
         Some(numbers) => numbers.max(found),

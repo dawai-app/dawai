@@ -166,26 +166,16 @@ fn changes_what_a_person_changed(is_lost: bool) {
     };
     let said = edit(dawai.agents, "Bass.level", "-9 dB");
     assert!(said.starts_with('#'), "{said}");
-    // The person gives the bass another name, and the agent isn't told before dawai stops.
-    let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let (_, whole) = window.greet(&secret(&place), None);
-    let all = whole["song"].as_array().expect("a list");
-    let is_bass = |one: &&Value| {
-        let id = one["id"].as_str().unwrap_or_default();
-        id.starts_with('t') && one["name"] == "Bass"
-    };
-    let bass = &all.iter().find(is_bass).expect("the song has a bass")["id"];
-    let steps = json!([{"set": bass, "field": "name", "now": "Low"}]);
-    let ask = window.asks(json!({"is": "edit", "steps": steps}));
-    let last = window.until(ask).pop().expect("an answer");
-    assert_eq!(last["is"], "change", "{last}");
+    // The person gives two tracks another name, and the agent isn't told before dawai stops.
+    person_renames(&place, &dawai, "Pad", "Air");
+    person_renames(&place, &dawai, "Bass", "Low");
     dawai.stops("TERM");
     if is_lost {
         let people = place.at("songs").join("First song.dawai/people.json");
         fs::remove_file(people).expect("it's saved with the song");
     }
 
-    let again = Dawai::keeps(&place, "data", &song);
+    let mut again = Dawai::keeps(&place, "data", &song);
     let port = again.agents;
     let cant_say = "dawai doesn't know what you've seen of this song, so it can't say what others";
     if !is_lost {
@@ -221,11 +211,42 @@ fn changes_what_a_person_changed(is_lost: bool) {
     for (name, to) in [
         ("Low.name", "Deep"),
         ("Deep.level", "-11 dB"),
-        ("Pad.level", "-15 dB"),
+        ("Air.level", "-15 dB"),
     ] {
         let said = edit(port, name, to);
         assert!(said.starts_with('#'), "{said}");
     }
+
+    // From here on it's known what it has seen, also after another restart. What was lost stays unseen until it's shown.
+    person_renames(&place, &again, "Drums", "Beat");
+    again.stops("TERM");
+    let again = Dawai::keeps(&place, "data", &song);
+    let text = look(again.agents, &key, json!({"me": "Juniper"}));
+    assert!(
+        !text.contains(cant_say) && text.contains("the person: "),
+        "{text}"
+    );
+    let said = edit(again.agents, "Air.name", "Cloud");
+    assert!(
+        said.starts_with("Someone else changed this") && said.contains(" the person: "),
+        "{said}"
+    );
+}
+
+/// The person gives a track another name in a window.
+fn person_renames(place: &Place, dawai: &Dawai, track: &str, to: &str) {
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret(place), None);
+    let all = whole["song"].as_array().expect("a list");
+    let is_it = |one: &&Value| {
+        let id = one["id"].as_str().unwrap_or_default();
+        id.starts_with('t') && one["name"] == track
+    };
+    let id = &all.iter().find(is_it).expect("the song has it")["id"];
+    let steps = json!([{"set": id, "field": "name", "now": to}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let last = window.until(ask).pop().expect("an answer");
+    assert_eq!(last["is"], "change", "{last}");
 }
 
 #[test]

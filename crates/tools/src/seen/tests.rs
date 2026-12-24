@@ -140,7 +140,7 @@ fn two_agents_each_see_what_the_other_did() {
 #[test]
 fn an_agent_that_comes_back_after_a_restart_misses_nothing() {
     let mut told = told();
-    let kept = told.seen.to_keep().unwrap();
+    let (kept, forgotten) = told.seen.to_keep().unwrap();
     let filter = told.song.filter;
     // The thing was shown before the restart, but only the number is kept.
     let shown = Shown {
@@ -150,7 +150,7 @@ fn an_agent_that_comes_back_after_a_restart_misses_nothing() {
     let before = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
     told.seen.has_shown(told.song.made.song(), shown);
     assert_eq!(told.unseen(filter, CUTOFF), None);
-    told.seen = Seen::up_to(kept);
+    told.seen = Seen::kept(kept, forgotten);
     let after = told
         .song
         .made
@@ -219,6 +219,15 @@ fn what_was_forgotten_counts_as_seen_only_once_its_shown() {
     let new = told.song.made.set(told.song.bass, "name", "Low", "Robin");
     assert_eq!(told.news(), [new]);
     told.seen.has_listed_all(told.song.made.song());
+    assert_eq!(told.unseen(told.song.bass, "name"), None);
+    assert_eq!(both(&told), (Some(old), Some(name)));
+
+    // Nor does it after another restart. It's kept once the agent was told that dawai doesn't know.
+    assert_eq!(told.seen.to_keep(), None);
+    told.seen.has_said_forgotten();
+    let (listed, forgotten) = told.seen.to_keep().unwrap();
+    told.seen = Seen::kept(listed, forgotten);
+    assert!(!told.seen.has_to_say_forgotten() && told.news().is_empty());
     assert_eq!(told.unseen(told.song.bass, "name"), None);
     assert_eq!(both(&told), (Some(old), Some(name)));
 
