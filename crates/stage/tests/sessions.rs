@@ -282,7 +282,7 @@ impl Session {
                 1..=9 => self.edit(counts),
                 10 | 11 => self.undo(counts),
                 12 => self.cancel(counts),
-                13 => self.swap(),
+                13 => self.swap(counts),
                 14 => self.turn_back(counts),
                 15 => self.cue(),
                 16 => self.change_course(counts),
@@ -356,7 +356,8 @@ impl Session {
             true => allowed(song, dice),
             false => proposed(song, dice),
         });
-        let again = ask.group.is_some() && self.dice.one_in(2);
+        // Not in those of `FOUND`: another throw of the dice, and they no longer try what they're kept for.
+        let again = self.performs && ask.group.is_some() && self.dice.one_in(2);
         let ask = if again { ask.again() } else { ask };
         let went = self.asks(steps, ask, counts);
         if let Some(number) = went.filter(|_| again) {
@@ -1107,8 +1108,8 @@ impl Session {
     }
 
     /// Two notes change places through a third, and the first step of that lands last. Then each of the other two needs
-    /// the other one gone first.
-    fn swap(&mut self) {
+    /// the other one gone first. If a person takes the last step, it lands at once and brings both forward.
+    fn swap(&mut self, counts: &mut Counts) {
         let sound = self.stage.sound();
         let notes: Vec<(Id, Id)> = sound
             .of(Kind::Note)
@@ -1133,11 +1134,16 @@ impl Session {
             from.1.clone(),
         );
         let moves = [(a, away), (b, from), (a, to)];
+        let persons = self.performs && self.dice.one_in(2);
         for (n, (id, (at, pitch))) in moves.into_iter().enumerate() {
             let by = By::new(&self.people[1 + n % 2], 0, 1);
             let when = if n == 0 { When::FourBars } else { When::Bar };
+            let ask = match n == 2 && persons {
+                true => Ask::person(By::new(&self.people[0], 0, 1)),
+                false => Ask::agent(by).at(when),
+            };
             let steps = vec![Step::set(id, "at", at), Step::set(id, "pitch", pitch)];
-            self.asks(steps, Ask::agent(by).at(when), &mut Counts::new());
+            self.asks(steps, ask, counts);
         }
     }
 
