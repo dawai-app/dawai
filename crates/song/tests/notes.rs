@@ -161,6 +161,32 @@ fn a_drum_takes_its_hits_in_every_clip_along() {
     desk.refuses(|draft| draft.move_row(wrong));
 }
 
+/// Each drum can have a box of its own, so it isn't only the lines of one list that are drums.
+#[test]
+fn a_drum_never_takes_the_hits_of_another() {
+    let mut desk = Desk::new(all_nodes());
+    let track = desk.track("Drums");
+    let drums = ["Kick", "Snare"].map(|name| desk.adds(Place::In(track), "wobbler", name));
+    let clip = clip(&mut desk, track, 0);
+    let row = |of: &[Id], to| MoveRow {
+        settings: of.iter().map(|node| (*node, "set.count".into())).collect(),
+        to,
+    };
+    let hits = vec![note(0, 3, 90), note(10, 5, 80)];
+    desk.does(|draft| draft.put_notes(clip, hits));
+    // Both start on 3, so one can't go without the other.
+    let refusal = desk.refuses(|draft| draft.move_row(row(&drums[..1], 5)));
+    assert_eq!(refusal.id, Some(drums[1]));
+    desk.does(|draft| draft.step(Step::set(drums[1], "set.count", 5i64)));
+    let refusal = desk.refuses(|draft| draft.move_row(row(&drums[..1], 5)));
+    assert_eq!(refusal.id, Some(drums[1]));
+    desk.does(|draft| draft.move_row(row(&drums[..1], 4)));
+    assert_eq!(places(&desk, clip), [(0, 4, 90), (10, 5, 80)]);
+    desk.does(|draft| draft.step(Step::set(drums[1], "set.count", 4i64)));
+    desk.does(|draft| draft.move_row(row(&drums, 6)));
+    assert_eq!(places(&desk, clip), [(0, 6, 90), (10, 5, 80)]);
+}
+
 #[test]
 fn a_tempo_a_signature_or_a_section_takes_the_place_of_another() {
     let mut desk = Desk::new(all_nodes());

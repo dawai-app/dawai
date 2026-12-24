@@ -12,6 +12,7 @@
 use nodes as _;
 
 pub mod agents;
+mod bring_in;
 mod first_song;
 pub mod folder;
 mod fresh;

@@ -12,7 +12,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
 - **All the descriptions together stay under 3,500 tokens,** because every agent carries them all the time. Each tool's stays under 4,096 characters, because that's where Claude Code cuts it off, and so does the introduction. A check counts both, with four characters to a token. It was 3,000 until 24 December 2026. With `cue`, `project`, recording and the note tools it was full, and cutting further would have taken out what keeps a first edit from being refused. It isn't raised again for each new tool: the next one after launching clips and the grid makes room first.
 - **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
-- A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it renders a sample or finds the hits in one. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
+- A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it brings in a sound file, renders a sample or finds the hits in one. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
 ### Who's asking
 

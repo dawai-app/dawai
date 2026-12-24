@@ -1492,7 +1492,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, eq, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, echo, eq, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),

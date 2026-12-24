@@ -1,6 +1,7 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
+use crate::bring_in::{Importer, Places};
 use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
@@ -18,7 +19,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
-use tools::BroughtIn;
+use tools::{BroughtIn, NoImporter};
 use translator::{Playing, Recordings, Translator, song_id};
 
 #[cfg(test)]
@@ -100,6 +101,8 @@ pub struct OpenSong {
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
     fresh: Option<Fresh>,
+    /// From where agents may bring files in.
+    pub(crate) places: Places,
     /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
@@ -231,6 +234,7 @@ impl OpenSong {
             works: None,
             samples: None,
             fresh: None,
+            places: Places::so_far(),
             reader: None,
             looked: None,
             arrived: vec![],
@@ -376,10 +380,21 @@ impl OpenSong {
         let samples = self.samples.clone();
         let samples = samples.ok_or("this song isn't saved in a folder")?;
         let memory = self.reader.as_ref().map(|reader| reader.memory().clone());
-        let fresh = Fresh::new(samples, memory, self.renders()?);
+        // Not where renders are: letting go waits while a file is copied, and nobody's `hear` should.
+        let fresh = Fresh::new(samples, memory, self.works()?);
         self.fresh = Some(fresh.clone());
         self.says_whats_named();
         Ok(fresh)
+    }
+
+    /// For bringing in files that an agent names, on another thread.
+    pub(crate) fn importer(&mut self) -> Result<Importer, NoImporter> {
+        if self.places.are_none() {
+            return Err(NoImporter::NotYet);
+        }
+        let fresh = self.fresh().map_err(|_| NoImporter::NotInAFolder)?;
+        let places = self.places.clone();
+        Ok(Importer { fresh, places })
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

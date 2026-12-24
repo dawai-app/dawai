@@ -5,7 +5,7 @@ use super::disk::{Disk, Folder};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a recording is called until it's all there. Only then is its fingerprint known.
@@ -71,6 +71,11 @@ impl Samples {
             folder: disk.path().join(SAMPLES),
             disk: Arc::new(Mutex::new(disk)),
         }
+    }
+
+    /// The song's own folder, which these are in.
+    pub fn song_folder(&self) -> &Path {
+        self.folder.parent().unwrap_or(&self.folder)
     }
 
     /// Puts a recording in, and gives what the song calls it: a sample's `file`. Once this returns it's on disk, so do it

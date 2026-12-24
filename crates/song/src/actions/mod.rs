@@ -3,18 +3,22 @@
 //! know nothing of actions.
 //!
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
+mod clips;
 mod copy;
 mod curves;
+mod held;
 mod joining;
 mod marks;
 mod notes;
 mod outcome;
 mod swap;
 
+pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt};
 pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
 };
+pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
