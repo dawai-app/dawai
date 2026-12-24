@@ -14,6 +14,7 @@
 mod about;
 mod agents;
 mod bell;
+mod cue;
 mod cuts;
 mod door;
 mod edit;
@@ -25,7 +26,9 @@ mod key;
 mod look;
 mod mcp;
 mod names;
+mod performed;
 mod places;
+mod project;
 mod random;
 mod refusal;
 mod seen;
@@ -39,6 +42,7 @@ mod words;
 
 pub use agents::{Agents, Someone};
 pub use bell::Bell;
+pub use cue::cue;
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
@@ -46,6 +50,7 @@ pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
+pub use project::{Closing, Listed, Other, OtherSong, Saved, Songs, check_name};
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
@@ -88,6 +93,28 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
+    /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since.
+    /// If not, it's silent.
+    fn is_wanted(&self) -> bool {
+        false
+    }
+    /// Plays, stops or moves the song at a moment, as the stage does, and what plays it follows.
+    fn cue(
+        &mut self,
+        _title: &str,
+        _acts: Vec<stage::Act>,
+        _ask: stage::Ask,
+    ) -> Result<stage::Asked, stage::Refused> {
+        Err(cant("play"))
+    }
+    /// Takes back something that's still waiting, as the stage does. Whoever asks has looked whose it is.
+    fn cancel(&mut self, _number: u64, _by: song::By) -> Result<stage::Cancelled, stage::Refused> {
+        Err(cant("cancel"))
+    }
+    /// The cues of this agent's that a person's Play, Pause or jump has taken out, and that it hasn't been told of yet.
+    fn taken_out(&mut self, _who: &Who) -> Vec<u64> {
+        vec![]
+    }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
@@ -104,10 +131,48 @@ pub trait Dawai {
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
         Err("this song isn't saved in a folder".into())
     }
+    /// What brings a sound file from the Mac into the song's folder.
+    fn importer(&mut self) -> Result<Box<dyn Importer>, NoImporter> {
+        Err(NoImporter::NotYet)
+    }
     /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
+    /// Another number for each song that's opened in place of the one before. What a call began in one song never goes on in
+    /// the next.
+    fn run(&self) -> u64 {
+        0
+    }
+    /// Which song is open now, for an agent that worked on the one before and hasn't been told. Only once.
+    fn other_song(&mut self, _who: &Who) -> Option<OtherSong> {
+        None
+    }
+    /// Whether the person has a window open.
+    fn is_person_here(&self) -> bool {
+        false
+    }
+    /// The songs there are, for opening another. With `copies` also what it takes to copy this one. An error says why this song
+    /// is the only one.
+    fn songs(&self, _copies: bool) -> Result<Box<dyn Songs>, String> {
+        Err("this dawai has only this song".into())
+    }
+    /// Whether everything that was done to the song is on the disk. It doesn't wait.
+    fn saved(&mut self) -> Saved {
+        Saved::Cant("this dawai doesn't save".into())
+    }
+    /// Puts this song in place of the one that's open, paused. Only right after [`saved`](Self::saved) said that everything is.
+    /// `by` opened it, and is called `name`.
+    fn opens(&mut self, _other: Other, _by: &Who, _name: &str) -> Closing {
+        Box::new(Vec::new)
+    }
+}
+
+fn cant(what: &str) -> stage::Refused {
+    stage::Refused::Stage {
+        wrong: format!("This dawai can't {what}"),
+        fix: "Ask the person to open the song in dawai's window".into(),
+    }
 }
 
 /// A recording that's loaded.
@@ -125,6 +190,61 @@ pub trait Recorder: Send {
     fn has_room(&self, samples: usize) -> Result<(), String>;
     /// Puts it in the folder. It waits for the disk, so never on the thread that has the song.
     fn keep(&self, recording: Recording) -> Result<BroughtIn, String>;
+}
+
+/// See [`Dawai::importer`].
+pub trait Importer: Send {
+    /// Opens the file that an agent named, if it may be opened, copies it into the song's folder and reads the copy. It waits
+    /// for the disk, so never on the thread that has the song. It asks now and then whether it's still wanted.
+    fn bring_in(&self, file: &str, is_wanted: &dyn Fn() -> bool) -> Result<Imported, NotImported>;
+}
+
+/// A sound file that has come in, and what it says of itself.
+pub struct Imported {
+    pub new: BroughtIn,
+    /// Its own name, without its folder.
+    pub source: String,
+    /// How many it had. At most two are kept.
+    pub channels: i64,
+    /// The note it was recorded at.
+    pub note: Option<f64>,
+    /// The frames it goes round between.
+    pub loops: Option<(i64, i64)>,
+}
+
+/// Why no file at all can come in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoImporter {
+    /// The owner hasn't said yet from which folders one may.
+    NotYet,
+    /// The song has no folder to put it in.
+    NotInAFolder,
+}
+
+/// Why one file didn't come in. The texts have no path in them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotImported {
+    NotWhole,
+    /// Not where files may come from. Whether it's there isn't said.
+    Outside,
+    /// It's another app's. The text says so, after "It".
+    Theirs(String),
+    NotThere,
+    NotAFile,
+    NoAccess(String),
+    NotSound,
+    Unsupported(String),
+    Damaged(String),
+    /// It's a film, or has much more in it than its sound. All of it would go into the song.
+    MostlyOther,
+    /// In bytes.
+    DoesntFit {
+        needs: u64,
+        room: u64,
+        limit: u64,
+    },
+    NotCopied(String),
+    Stopped,
 }
 
 /// A recording that's in the song's folder, and that nothing in the song uses yet.
@@ -195,6 +315,8 @@ enum Tool {
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
+    /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
+    Between(fn(&mcp::Turns) -> Result<String, Refusal>),
     /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
     ForAnyone(fn(&Records, &Map<String, Value>) -> Result<String, Refusal>),
 }
@@ -209,12 +331,14 @@ pub type GoesOn<'a> = &'a dyn Fn() -> Result<(), Refusal>;
 const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 5] = [
+const TOOLS: [(&str, Tool); 7] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::InTurns(edit::in_turns)),
+    ("cue", Tool::WithSong(cue::cue)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
     ("hear", Tool::TakesLong(hear::hear)),
+    ("project", Tool::Between(project::project)),
 ];
 
 /// Whether agents have this tool.

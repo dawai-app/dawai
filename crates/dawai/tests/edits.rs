@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look, undo};
+use tools::{Call, cue, edit, find, look, undo};
 
 #[path = "edits/help.rs"]
 mod help;
@@ -194,7 +194,7 @@ fn a_kick_ducks_the_bass() {
     let expected = "\
 Added the track Drums
 Added Drums/Kick, a Notes box with Body in it
-Added Drums/Four at 1|1, for 4 bars. It goes round every 1 bar, and has 4 notes
+Added Drums/Four at 1|1, for 4 bars. It goes round every bar, and has 4 notes
 Added Bass/Compressor
 Connected Drums/Kick to Bass/Compressor.trigger
 Bass now:
@@ -663,6 +663,8 @@ fn lists_are_set_whole() {
         steps.push(Step::make(slice, fields));
     }
     desk.song.edit(steps, by()).unwrap();
+    // A slice's number means nothing to an agent that hasn't seen the slices.
+    desk.call("Juniper", look, json!({})).unwrap();
     let line = |slice: &str, note: &str| json!({"sample": slice, "lowest": note, "highest": note, "follow": "off"});
     let samples = json!([line("break/1", "C2"), line("break/3", "D2")]);
     let rows = json!([{"name": "low", "note": "C2"}, {"name": "high", "note": "D2"}]);
@@ -1490,7 +1492,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, eq, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, echo, eq, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),

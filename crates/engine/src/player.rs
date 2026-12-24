@@ -2,7 +2,7 @@
 use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
-use crate::place::{Both, Course, Place, Start, Way};
+use crate::place::{Course, Place, Start, Way};
 use crate::ready::{Does, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
@@ -14,8 +14,6 @@ use kit::engine::mix;
 use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Which};
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::Ordering;
-use time::TimeMap;
 
 mod changes;
 mod render;
@@ -72,7 +70,7 @@ impl Player {
             number: 0,
             before: None,
             waiting: VecDeque::with_capacity(WAITING),
-            way: Way::new(course),
+            way: Way::new(course, ready.time.clone()),
             played: 0,
             places,
             sound: [Stereo::SILENCE; BLOCK],
@@ -107,9 +105,9 @@ impl Player {
             sound = later;
         }
         let waiting = BLOCK - self.handed + self.ready.late;
-        let time = times(&self.ready, &self.before);
-        let next = self.way.tick(self.played - waiting as i64, time);
-        self.line.at.store(next.0, Ordering::Relaxed);
+        self.line
+            .at
+            .say(self.way.next(self.played - waiting as i64));
     }
 
     /// Takes in everything that has been asked for.
@@ -125,11 +123,11 @@ impl Player {
                         }
                     }
                 }
-                Ask::Stop => {
+                Ask::Stop(at) => {
                     // What settings already slide to is still played.
                     let ahead = self.places.first().map_or(1, |places| places.len());
-                    let last = (ahead - 1) * BLOCK;
-                    self.stops = self.stops.min(self.played + last as i64);
+                    let last = self.played + ((ahead - 1) * BLOCK) as i64;
+                    self.stops = self.stops.min(at.map_or(last, |at| at.max(last)));
                 }
                 Ask::Turn(knob) => self.turn(&knob),
                 // The other end never has more on their way than there's room for.
@@ -153,7 +151,6 @@ impl Player {
         }
         self.set_by_plan();
         let Ready {
-            time,
             rate,
             nodes,
             scores,
@@ -167,10 +164,7 @@ impl Player {
             ..
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
-        let time = Both {
-            was: before.map_or(&*time, |swap| &swap.ready.time),
-            now: &*time,
-        };
+        let time = self.way.times();
         gates.iter_mut().for_each(|(_, gate)| gate.next());
         fades.iter_mut().for_each(|fade| fade.gate.next());
         let gates = Gates {
@@ -280,15 +274,6 @@ impl Player {
         }
         self.played += BLOCK as i64;
         self.let_go();
-    }
-}
-
-/// The tempo maps of the plan before, if it still counts somewhere, and of the one that plays.
-fn times<'a>(ready: &'a Ready, before: &'a Option<Before>) -> Both<&'a TimeMap> {
-    let was = before.as_ref().map(|before| &before.swap.ready.time);
-    Both {
-        was: was.unwrap_or(&ready.time),
-        now: &ready.time,
     }
 }
 

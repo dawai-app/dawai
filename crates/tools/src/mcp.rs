@@ -6,6 +6,7 @@
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
 use crate::look::{self, News};
+use crate::project;
 use crate::slow::{self, Turn};
 use crate::{Agents, Ask, Bell, Call, GoesOn, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
@@ -57,6 +58,34 @@ pub struct Desk {
     pub agents: Agents,
     pub ask: Ask,
     pub bell: Bell,
+}
+
+/// For a tool that goes to and fro between the song and something slow. All of it is about the song that was open when it was
+/// called.
+pub(crate) struct Turns<'a> {
+    desk: &'a Desk,
+    asker: &'a Asker,
+    song: u64,
+    pub fields: &'a Map<String, Value>,
+    /// When its reply has to be there.
+    pub until: Instant,
+    is_there: IsThere<'a>,
+}
+
+impl Turns<'_> {
+    /// Does something on the thread that has the song. Whatever is slow comes between two of these.
+    pub fn turn<T: Send + 'static>(
+        &self,
+        run: impl FnOnce(&mut Call) -> T + Send + 'static,
+    ) -> Result<T, Refusal> {
+        self.desk
+            .calls(self.asker, self.song, false, self.fields, run)
+    }
+
+    /// Refuses once there's nobody to go on for.
+    pub fn goes_on(&self) -> Result<(), Refusal> {
+        self.desk.goes_on(self.is_there)
+    }
 }
 
 /// Whether whoever asked is still there to read the reply.
@@ -198,7 +227,10 @@ impl Desk {
         let me = me.as_ref().and_then(Value::as_str);
         let is = TOOLS.iter().find(|(name, _)| *name == tool);
         let run = match is.expect("it's there").1 {
-            with_song @ (Tool::WithSong(_) | Tool::TakesLong(_) | Tool::InTurns(_)) => with_song,
+            with_song @ (Tool::WithSong(_)
+            | Tool::TakesLong(_)
+            | Tool::InTurns(_)
+            | Tool::Between(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known, that's for another tool to say.
                 if let Some(me) = me
@@ -234,15 +266,45 @@ impl Desk {
             })?;
             (self.agents.known(me, &people, now)?, String::new(), false)
         };
+        // From here on it's about this song, and an agent that worked on the one before is told so first. After that, looking
+        // may go on. Nothing else may, or it would change the wrong song. `project` isn't about any one song.
+        let who = asker.who.clone();
+        let (song, other) = self.on_the_song(move |dawai| {
+            let other = match tool {
+                "project" => None,
+                _ => dawai.other_song(&who),
+            };
+            (dawai.run(), other)
+        })?;
+        let begins = match other {
+            Some(other) if tool == "look" => begins + &other.said_first(),
+            Some(other) => return Err(other.instead()),
+            None => begins,
+        };
+        if let Tool::Between(run) = run {
+            return run(&Turns {
+                desk: self,
+                asker: &asker,
+                song,
+                fields: &fields,
+                until,
+                is_there,
+            });
+        }
         // The whole song is news to one that's new.
         let waited = match wait.filter(|_| !is_new) {
-            Some(seconds) => self.waits(&asker, &fields, seconds, is_there)?,
+            Some(seconds) => self.waits(&asker, song, &fields, seconds, is_there)?,
             None => String::new(),
         };
         if let Tool::InTurns(run) = run {
             let mut found = vec![];
             loop {
-                let turn = self.calls(&asker, is_new, &fields, move |call| run(call, found))??;
+                let turn = self.calls(&asker, song, is_new, &fields, move |call| {
+                    run(call, found).map(|turn| match turn {
+                        Turn::Done(says) => Turn::Done(crate::cue::taken_out(call) + &says),
+                        waits => waits,
+                    })
+                })??;
                 match turn {
                     Turn::Done(says) => return Ok(begins + &waited + &says),
                     Turn::Waits(waits) => found = waits.wait(until, || self.goes_on(is_there))?,
@@ -250,12 +312,16 @@ impl Desk {
             }
         }
         // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
-        let answer = self.calls(&asker, is_new, &fields, move |call| match run {
-            Tool::WithSong(run) => run(call).map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
+        let answer = self.calls(&asker, song, is_new, &fields, move |call| match run {
+            // Only with an answer. After a refusal it's still to be told, and what takes long leaves it for the next one.
+            Tool::WithSong(run) => run(call).map(|said| {
+                let said = crate::cue::taken_out(call) + &said;
+                Box::new(|_: GoesOn| Ok(said)) as Later
+            }),
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
                 .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
-            Tool::InTurns(_) => unreachable!("it was done above"),
+            Tool::InTurns(_) | Tool::Between(_) => unreachable!("it was done above"),
         })??;
         Ok(begins + &waited + &answer(&|| self.goes_on(is_there))?)
     }
@@ -280,6 +346,7 @@ impl Desk {
     fn waits(
         &self,
         asker: &Asker,
+        song: u64,
         fields: &Map<String, Value>,
         seconds: f64,
         is_there: IsThere,
@@ -289,7 +356,7 @@ impl Desk {
         let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         // Before looking at the song: what changes after that rings.
         let mut newest = self.bell.newest();
-        let mut news = self.calls(asker, false, fields, look::before_waiting)??;
+        let mut news = self.calls(asker, song, false, fields, look::before_waiting)??;
         match news {
             News::First => return Ok(String::new()),
             News::Some => return Ok("Didn't wait: something had changed already.\n\n".into()),
@@ -301,7 +368,7 @@ impl Desk {
             self.goes_on(is_there)?;
             if woken == Woken::Changed {
                 newest = self.bell.newest();
-                news = self.calls(asker, false, fields, look::news)?;
+                news = self.calls(asker, song, false, fields, look::news)?;
             } else if Instant::now() >= until {
                 return Ok(format!(
                     "Waited {} s. Nobody else changed anything.\n\n",
@@ -315,17 +382,23 @@ impl Desk {
         ))
     }
 
-    /// Does something for this agent on the thread that has the song.
+    /// Does something for this agent on the thread that has the song. If that isn't the one it was called for any more, nothing
+    /// is done, and it says so. This is the one place where that's looked at, for every tool, however long it took.
     fn calls<T: Send + 'static>(
         &self,
         asker: &Asker,
+        song: u64,
         is_new: bool,
         fields: &Map<String, Value>,
         run: impl FnOnce(&mut Call) -> T + Send + 'static,
     ) -> Result<T, Refusal> {
         let here = self.agents.here(Instant::now());
         let (asker, fields) = (asker.clone(), fields.clone());
-        self.on_the_song(move |dawai| {
+        let done = self.on_the_song(move |dawai| {
+            if dawai.run() != song {
+                let other = dawai.other_song(&asker.who);
+                return Err(other.map_or_else(project::another, |other| other.instead()));
+            }
             // Asked again, because others may have come, or got another name, since.
             let people = dawai.people();
             let in_song = |who: &Who| people.iter().find(|one| one.who == *who);
@@ -336,15 +409,16 @@ impl Desk {
             }
             let name = &named(asker.clone());
             let here: Vec<String> = here.into_iter().map(named).collect();
-            run(&mut Call {
+            Ok(run(&mut Call {
                 by: who,
                 name,
                 is_new,
                 fields: &fields,
                 here: &here,
                 dawai,
-            })
-        })
+            }))
+        });
+        done?
     }
 
     /// Does something on the thread that has the song, and waits for it.

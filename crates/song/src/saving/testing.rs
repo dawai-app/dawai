@@ -2,11 +2,12 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, Disk, Ending, begin};
+use super::{Begun, CantOpen, Disk, Ending, Opened, begin, open_on};
 use crate::aside::{LOT, Numbers};
-use crate::{Nodes, Song};
+use crate::{Nodes, People, Song};
 use std::io;
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The song as [`make_from`](super::make_from) begins with it, and the last number that was given out before.
 pub fn made_before(song: Song) -> (Song, u64) {
@@ -17,6 +18,7 @@ pub fn made_before(song: Song) -> (Song, u64) {
 pub struct Steps<D> {
     writer: Writer<D>,
     aside: Numbers,
+    pub people: People,
 }
 
 impl<D: Disk> Steps<D> {
@@ -25,7 +27,11 @@ impl<D: Disk> Steps<D> {
         let given = song.given();
         let aside = given.plus(LOT);
         let writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
-        Ok(Steps { writer, aside })
+        Ok(Steps {
+            writer,
+            aside,
+            people: People::default(),
+        })
     }
 
     /// The song, and what was wrong with it.
@@ -37,7 +43,13 @@ impl<D: Disk> Steps<D> {
             on_disk,
         } = begin(disk, nodes)?;
         let aside = on_disk.map_err(|e| e.to_string())?;
-        Ok((song, Steps { writer, aside }, notes))
+        let people = writer.people().clone();
+        let steps = Steps {
+            writer,
+            aside,
+            people,
+        };
+        Ok((song, steps, notes))
     }
 
     /// As far as each count is taken: changes, then ids.
@@ -59,6 +71,11 @@ impl<D: Disk> Steps<D> {
         self.writer.add(&new)
     }
 
+    pub fn write_people(&mut self) -> io::Result<()> {
+        self.writer.set_people(self.people.clone());
+        self.writer.write_people()
+    }
+
     /// Puts a recording in, and gives its file's name.
     pub fn add_sample(&mut self, contents: &[u8], ending: Ending) -> io::Result<String> {
         add(&mut self.writer.disk, contents, ending).map(|(file, _)| file)
@@ -74,6 +91,7 @@ impl<D: Disk> Steps<D> {
 
     /// Everything that's done when a song is closed.
     pub fn close(mut self, song: &Song) -> io::Result<D> {
+        self.write_people()?;
         self.add(song)?;
         self.writer.write_song()?;
         self.writer.set_aside(song.given())?;
@@ -87,5 +105,56 @@ impl<D: Disk> Steps<D> {
 
     pub fn disk(&mut self) -> &mut D {
         &mut self.writer.disk
+    }
+}
+
+/// As [`open`](super::open), on a disk that takes as long as it's told to: nothing more gets on it while someone holds this.
+pub fn open_slowly(
+    folder: &Path,
+    nodes: Arc<Nodes>,
+    holds: Arc<Mutex<()>>,
+) -> Result<Opened, CantOpen> {
+    open_on(folder, nodes, |disk| Slow { disk, holds })
+}
+
+struct Slow<D> {
+    disk: D,
+    holds: Arc<Mutex<()>>,
+}
+
+impl<D: Disk> Slow<D> {
+    fn waits(&mut self) -> &mut D {
+        drop(self.holds.lock().unwrap_or_else(PoisonError::into_inner));
+        &mut self.disk
+    }
+}
+
+impl<D: Disk> Disk for Slow<D> {
+    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.waits().read(name)
+    }
+    fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
+        self.waits().write(name, all)
+    }
+    fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
+        self.waits().add(name, after, more)
+    }
+    fn sync(&mut self, name: &str) -> io::Result<()> {
+        self.waits().sync(name)
+    }
+    fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
+        self.waits().rename(from, to)
+    }
+    fn remove(&mut self, name: &str) -> io::Result<()> {
+        self.waits().remove(name)
+    }
+    fn sync_names(&mut self, folder: &str) -> io::Result<()> {
+        self.waits().sync_names(folder)
+    }
+    fn make_folder(&mut self, name: &str) -> io::Result<()> {
+        self.waits().make_folder(name)
+    }
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
+        self.waits().names(folder)
     }
 }

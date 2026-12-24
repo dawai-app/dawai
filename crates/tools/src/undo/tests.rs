@@ -420,7 +420,7 @@ fn what_is_undone_in_the_grid_says_that_nobody_hears_it() {
     let (silent, heard) = (first_note(&song, idea), first_note(&song, answer));
     song.song.made.set(silent, "vel", 50i64, "me");
     let said = song.undoes(json!({}));
-    let ends = "\nBass/Idea is in Row 1, so it isn't heard until clips can be launched";
+    let ends = "\nBass/Idea is in Row 1, so it isn't heard until it's launched";
     assert!(said.ends_with(ends), "{said}");
     // And bringing it back.
     let last = song.song.made.song().since(0).next_back().unwrap().number;
@@ -437,7 +437,7 @@ fn what_is_undone_in_the_grid_says_that_nobody_hears_it() {
     let both = [idea, other].map(|clip| Step::set(clip, "name", "New"));
     song.song.made.edit(both.into(), "me");
     let said = song.undoes(json!({}));
-    let ends = " and 1 more are in the grid, so they aren't heard until clips can be launched";
+    let ends = " and 1 more are in the grid, so they aren't heard until they're launched";
     assert!(said.ends_with(ends), "{said}");
 
     // On the timeline nothing is said, also when a node of the same track is undone.

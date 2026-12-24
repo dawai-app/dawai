@@ -1,6 +1,8 @@
 // The connection as a browser makes it: where dawai is, and what's heard once it's over.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { CANT_OPEN } from "../gallery/stuck.ts";
 import { connectTo, read, stuckAt, type Where } from "./socket.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -69,6 +71,11 @@ test("while nobody knows where dawai is, it's as if the connection broke", async
     assert.deepEqual([said, Socket.all.length], [["closed"], 0]);
   }
   assert.deepEqual(await read(new Response(`{"port":5001,"secret":"s"}`)), { port: 5001, secret: "s" });
+});
+
+test("the gallery says why a song can't be opened in dawai's own words", () => {
+  const theirs = JSON.parse(readFileSync(new URL("../../crates/dawai/cant-open.json", import.meta.url), "utf8")) as Record<string, string>;
+  assert.deepEqual(CANT_OPEN, theirs);
 });
 
 test("why dawai couldn't start is only what /where says in words", async () => {

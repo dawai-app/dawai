@@ -22,8 +22,9 @@
 //! `--test-song <number>`. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
-//! secret, `window_secret`. If it can't start, the reason is on the error stream and it ends with [`REFUSED`], or with
-//! [`LAST_SONG`] if only the song that was open last is the trouble. Then it can be started with `--first-song`.
+//! secret, `window_secret`. If it can't start, the reason is the last line on the error stream, in words for a person. What
+//! only helps whoever has to repair a song is on the line before. It ends with [`REFUSED`], or with [`LAST_SONG`] if only
+//! the song that was open last is the trouble. Then it can be started with `--first-song`.
 //!
 //! When it's asked to stop, it saves the song first. If that fails, it says so and ends with [`NOT_SAVED`].
 //!
@@ -37,9 +38,10 @@ use std::process::ExitCode;
 use dawai::launch::Opens;
 use dawai::memory::Memory;
 use dawai::recordings::{Reader, find_in};
-use dawai::songs::{self, Couldnt, Found};
+use dawai::songs::{self, Couldnt, Found, Why};
 use dawai::{
-    FIRST, Moves, OpenSong, Owner, agents, first_song, folder, launch, outside, ports, test_song,
+    FIRST, Moves, OpenSong, Owner, Shelf, agents, first_song, folder, launch, outside, ports,
+    test_song,
 };
 use link::Door;
 use mac::Out;
@@ -67,11 +69,17 @@ const NOT_SAVED: u8 = 4;
 struct Ended {
     with: u8,
     why: String,
+    /// What only helps whoever has to repair it.
+    details: Option<String>,
 }
 
 impl From<String> for Ended {
     fn from(why: String) -> Ended {
-        Ended { with: REFUSED, why }
+        Ended {
+            with: REFUSED,
+            why,
+            details: None,
+        }
     }
 }
 
@@ -93,7 +101,14 @@ fn main() -> ExitCode {
     };
     match went {
         Ok(()) => ExitCode::SUCCESS,
-        Err(Ended { with, why }) => {
+        Err(Ended { with, why, details }) => {
+            // On a line of its own, before the one that a window shows.
+            if let Some(details) = details {
+                say(
+                    std::io::stderr(),
+                    &format!("What's wrong exactly: {details}"),
+                );
+            }
             let what = match with {
                 NOT_SAVED => "dawai stopped, and not everything is saved".into(),
                 _ => format!("dawai didn't {what}"),
@@ -151,7 +166,8 @@ fn run() -> Result<(), Ended> {
     }
     let windows = dawai::windows(new_secret(6)?);
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
-    let memory = Memory::new(mac::memory().unwrap_or(8 << 30) / 4);
+    let most = mac::memory().unwrap_or(8 << 30) / 4;
+    let memory = Memory::new(most);
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
     let owner = match asked.opens {
@@ -164,18 +180,26 @@ fn run() -> Result<(), Ended> {
             let Found {
                 opened,
                 folder: its,
-            } = songs::open(&song, &folder).map_err(|couldnt| match couldnt {
-                Couldnt::Last(why) => Ended {
-                    with: LAST_SONG,
-                    why,
-                },
-                Couldnt::Open(why) => why.into(),
+            } = songs::open(&song, &folder).map_err(|couldnt| {
+                let (with, why) = match couldnt {
+                    Couldnt::Last(why) => (LAST_SONG, why),
+                    Couldnt::Open(why) => (REFUSED, why),
+                };
+                let Why { said, details } = why;
+                Ended {
+                    with,
+                    why: said,
+                    details,
+                }
             })?;
             ready["song"] = its.to_string_lossy().into();
             ready["notes"] = json!(opened.notes);
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
+            let shelf = Shelf::new(song.songs()?, its, &folder, most);
             Owner::start(windows, move || {
-                OpenSong::opened(opened, moves).read_by(reader)
+                let mut song = OpenSong::opened(opened, moves).read_by(reader);
+                song.has_shelf(shelf);
+                song
             })?
         }
     };
@@ -222,6 +246,7 @@ fn run() -> Result<(), Ended> {
     owner.stop().map_err(|why| Ended {
         with: NOT_SAVED,
         why,
+        details: None,
     })
 }
 

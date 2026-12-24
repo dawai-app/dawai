@@ -112,6 +112,13 @@ impl Translator {
     }
 }
 
+/// Which of the plan's tracks this one is, in a plan of these records.
+pub fn place_in_plan(records: &Records, track: Id) -> Option<usize> {
+    let mut tracks = records.of(Kind::Track);
+    // The song itself comes before them.
+    tracks.position(|(id, _)| id == track).map(|at| at + 1)
+}
+
 /// One track being translated.
 struct Work<'a> {
     kept: &'a mut Translator,

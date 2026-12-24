@@ -88,7 +88,7 @@ fn every_part_of_a_thing() {
         assert_eq!(names.find(name), Ok(Thing { id, part }), "{name}");
     }
     let no = refused(&song.made, "bass/filter.cutof");
-    let says = "Bass/Filter has no \"cutof\". It has kind, cutoff, name, on, x, y.";
+    let says = "Bass/Filter has no \"cutof\". Perhaps you mean cutoff or resonance. It has kind, cutoff, name, on, x, y.";
     assert_eq!(no, says);
     // What something belongs to can't be named.
     assert!(refused(&song.made, "bass/filter.in").contains("has no \"in\""));
@@ -133,29 +133,27 @@ fn clips_with_one_name() {
     );
     let names = Names::new(made.song().records());
     assert_eq!(names.name(later), "Bass@9");
-    // One in the grid too. Nobody can hear it yet, so the name doesn't mean that one.
+    // One in the grid too: that's the one the name means, and the others go by their bars.
     made.edit(vec![Step::Remove(song.idea)], "Robin");
     let grid = made.grid_clip(song.bass, "Hook", song.row);
     made.set(grid, "name", "Answer", "Robin");
-    let no = refused(made, "bass/answer");
-    assert!(no.contains("could be 3 things"), "{no}");
-    for says in [
-        format!("the clip Answer ({}) at 1|1", song.answer),
-        format!("the clip Answer ({later}) at 9|1"),
-        format!("the clip Answer ({grid}) in Row 1, not heard until clips can be launched"),
-    ] {
-        assert!(no.contains(&says), "{no}");
-    }
+    assert_eq!(found(made, "bass/answer"), grid);
     let names = Names::new(made.song().records());
-    assert_eq!(names.name(grid), grid.to_string());
+    assert_eq!(names.name(grid), "Bass/Answer");
     assert_eq!(names.name(song.answer), "Bass@1");
     for clip in [song.answer, later, grid] {
         assert_eq!(found(made, &names.name(clip)), clip);
     }
-    // Once clips can be launched, it's the one in the grid.
-    let all = [song.answer, later, grid];
-    assert_eq!(names.the_one_if(&all, true), Some(grid));
-    assert_eq!(names.the_one_if(&all[..2], true), None);
+    // With two of them in the grid it's refused again.
+    let row = made.make(Kind::Row, [("name", "Row 2".into()), ("order", 2.0.into())]);
+    let second = made.grid_clip(song.bass, "Other", row);
+    made.set(second, "name", "Answer", "Robin");
+    let no = refused(made, "bass/answer");
+    assert!(no.contains("could be 4 things"), "{no}");
+    assert!(
+        no.contains(&format!("the clip Answer ({grid}) in Row 1")),
+        "{no}"
+    );
 }
 
 #[test]
@@ -324,13 +322,16 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
         ),
         made.make(Kind::Row, [("name", "MAIN".into()), ("order", 2.0.into())]),
     );
-    for name in ["main", "Main", "main.level"] {
+    for name in ["main", "Main", "main.name"] {
         let no = refused(made, name);
         let says = format!(
             "could be 3 things. Use the id of one: the section Main ({section}), the row MAIN ({row}); for the final mix, write Master."
         );
         assert!(no.ends_with(&says), "{no}");
     }
+    // The others have no level.
+    let level = |name| Names::new(made.song().records()).find(name).unwrap();
+    assert_eq!(level("main.level"), level("master.level"));
     assert_eq!(found(made, "master"), Id::MAIN);
     assert_eq!(Names::new(made.song().records()).name(Id::MAIN), "Master");
 

@@ -10,6 +10,7 @@ use crate::about::{few, in_order, info, inside, plain_spaces, shown_name, track_
 use crate::edit::{self, Tried};
 use crate::look::values::Reading;
 use crate::names::Names;
+use crate::performed::away;
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, Refusal};
 use asked::Asked;
@@ -19,7 +20,7 @@ use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
-pub(crate) use silence::Why;
+pub(crate) use silence::{Why, held_up};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::Stage;
 use std::collections::HashSet;
@@ -31,6 +32,7 @@ use time::{TICKS_PER_QUARTER, Ticks};
 mod asked;
 mod boxes;
 mod in_time;
+mod kick;
 mod push;
 mod recordings;
 mod say;
@@ -79,6 +81,8 @@ pub trait Sound {
     fn song(&self) -> &Records;
     /// The pitch of every note each of those tracks plays in there.
     fn pitches(&self) -> Vec<Vec<i64>>;
+    /// Where each note begins in there and its pitch, for every track, also one that isn't listened to. Only for bars.
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)>;
     /// Looks for the push that reaches an aim, by playing the same bars again. It's only asked of bars.
     fn find_push(&mut self, _: &Find) -> Result<Push, String> {
         Err("it can't try another push".into())
@@ -196,7 +200,10 @@ fn some_bars(
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = first_line(stage, bars, &heard) + &song.tried;
+    let mut first = first_line(stage, bars, &heard) + &song.tried;
+    if !away(stage).is_empty() {
+        first += "\nThis is the song's timeline. What's launched or stopped now isn't in it.";
+    }
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     let map = stage::time_map(records);
@@ -212,8 +219,11 @@ fn some_bars(
             ),
         ));
     }
+    let kick = kick::Kick::of(&names);
+    let (compared, fed) = compared(records, &tracks);
     let clashing = Clashing {
-        tracks: compared(records, &tracks),
+        tracks: compared,
+        fed,
         from,
         to,
         bars: names.bars().clone(),
@@ -258,6 +268,7 @@ fn some_bars(
             known,
             &heard,
             &clashing,
+            &kick,
             &not_loaded,
             aimed.as_ref(),
         ))
@@ -278,7 +289,8 @@ pub(crate) fn bar_ends(names: &Names, from: Ticks, (one, last): (i64, i64)) -> V
 
 /// Which of these tracks are compared for clashes, as places in the list. One that another of them goes into, by itself or
 /// through others, has that one's sound in it: a group, or a shared reverb. One that goes nowhere isn't heard.
-fn compared(records: &Records, tracks: &[Id]) -> Vec<usize> {
+/// The second list is those that are left out because another goes into them.
+fn compared(records: &Records, tracks: &[Id]) -> (Vec<usize>, Vec<usize>) {
     let reading = Reading::of(records);
     let mut fed = HashSet::new();
     for &track in tracks {
@@ -301,13 +313,18 @@ fn compared(records: &Records, tracks: &[Id]) -> Vec<usize> {
     let compared = tracks.iter().enumerate();
     let compared =
         compared.filter(|(_, track)| !fed.contains(*track) && !records.goes_nowhere(**track));
-    compared.map(|(place, _)| place).collect()
+    let compared = compared.map(|(place, _)| place).collect();
+    let others = tracks.iter().enumerate();
+    let others = others.filter(|(_, track)| fed.contains(*track) && !records.goes_nowhere(**track));
+    (compared, others.map(|(place, _)| place).collect())
 }
 
 /// What the words about clashes need, once the song has been let go.
 struct Clashing {
     /// The tracks that are compared, as places among those listened to.
     tracks: Vec<usize>,
+    /// Those that others go into.
+    fed: Vec<usize>,
     from: Ticks,
     to: Ticks,
     bars: Bars,
@@ -326,8 +343,18 @@ impl Clashing {
         self.bars.place(Ticks(one + part))
     }
 
-    /// The lines about clashes, or nothing if there aren't two tracks to compare that can be heard.
+    /// The lines about clashes, and about tracks with notes of their own that aren't compared.
     fn says(&self, known: &[String], heard: &Heard) -> String {
+        let own = self
+            .fed
+            .iter()
+            .filter(|&&place| heard.pitches.get(place).is_some_and(|all| !all.is_empty()));
+        let own: Vec<&str> = own.map(|&at| known[at].as_str()).collect();
+        self.found(known, heard) + &say::not_compared(&own)
+    }
+
+    /// Nothing if there aren't two tracks to compare that can be heard.
+    fn found(&self, known: &[String], heard: &Heard) -> String {
         let Some(found) = &heard.clashes else {
             return String::new();
         };
@@ -412,6 +439,7 @@ fn one_note(
             numbers: *alone,
             why_silent: broken_on(&heard, track).unwrap_or(why_silent),
             notes: None,
+            on_kick: None,
             spelled,
             goes_nowhere,
         };
@@ -661,6 +689,7 @@ fn reply(
     known: Vec<Track>,
     heard: &Heard,
     clashing: &Clashing,
+    kick: &kick::Kick,
     not_loaded: &[String],
     aimed: Option<&Aimed>,
 ) -> String {
@@ -669,6 +698,7 @@ fn reply(
     };
     let names: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
     let clashes = clashing.says(&names, heard);
+    let on_kick = kick.counts(&heard.starts);
     let tracks = known.into_iter().zip(each).zip(&heard.pitches);
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
@@ -678,6 +708,7 @@ fn reply(
                 numbers: *numbers,
                 why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
+                on_kick: on_kick.get(&track.id).copied(),
                 goes_nowhere: track.goes_nowhere,
                 spelled: track.spelled,
             }

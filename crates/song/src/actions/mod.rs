@@ -3,18 +3,22 @@
 //! know nothing of actions.
 //!
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
+mod clips;
 mod copy;
 mod curves;
+mod held;
 mod joining;
 mod marks;
 mod notes;
 mod outcome;
 mod swap;
 
+pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt};
 pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
 };
+pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
@@ -232,6 +236,17 @@ impl SongDraft<'_> {
         let id = self.new_id(Kind::Sample);
         self.step(Step::make(id, fields))?;
         Ok(id)
+    }
+
+    /// A row of the Clips grid, after the last one.
+    pub fn add_row(&mut self, name: &str) -> Result<Id, Refusal> {
+        self.whole(|draft| {
+            let order = draft.order_at(Kind::Row, Order::Last, None)?;
+            let row = draft.new_id(Kind::Row);
+            let fields = [("name", name.into()), ("order", order.into())];
+            draft.step(Step::make(row, fields))?;
+            Ok(row)
+        })
     }
 
     /// The first colour that no other track has. Once all are used, it goes round again.

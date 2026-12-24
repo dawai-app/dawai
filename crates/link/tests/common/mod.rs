@@ -24,9 +24,12 @@ pub struct Program {
     playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
+    /// The last change that's on its disk.
+    pub saved: u64,
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
+    pub run: u64,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -40,6 +43,12 @@ pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
 impl Dawai for Program {
     fn stage(&self) -> &Stage {
         &self.stage
+    }
+    fn run(&self) -> u64 {
+        self.run
+    }
+    fn opened_by(&self) -> Option<&str> {
+        (self.run > 0).then_some("Moss")
     }
     fn new_id(&mut self, kind: Kind) -> Id {
         self.stage.make_steps(|song| song.new_id(kind))
@@ -79,7 +88,7 @@ impl Dawai for Program {
             is_playing: self.stage.is_playing(),
             at: now.song,
             running: now.running,
-            ..self.playback
+            ..self.playback.clone()
         }
     }
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
@@ -88,12 +97,8 @@ impl Dawai for Program {
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
-    fn save(&mut self) -> Result<(), String> {
-        match &self.saving {
-            Saving::Yes => Ok(()),
-            Saving::Never => Err("nobody saves it".into()),
-            Saving::Failing(why) => Err(why.clone()),
-        }
+    fn saved(&self) -> u64 {
+        self.saved
     }
     fn people(&self) -> &[Someone] {
         &self.people
@@ -137,9 +142,11 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 saving: Saving::Yes,
+                saved: u64::MAX,
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                run: 0,
             };
             let mut is_right = true;
             for work in asked {
@@ -159,6 +166,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.look(&program);
+                    windows.tell_who_waits(&program);
                 }
             }
         });
