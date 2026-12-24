@@ -338,14 +338,12 @@ fn a_group_started_again_works_from_the_song_as_it_was_before_it() {
     let section =
         |at: i64| json!([{"do": "put_mark", "kind": "section", "at": at, "name": "Verse"}]);
     let sections = || {
-        let mut all = vec![];
         desk.does(|dawai| {
             let records = dawai.stage.song().records();
-            all = (records.of(Kind::Section))
-                .map(|(_, r)| r.get("at").and_then(song::Value::time).unwrap())
-                .collect();
-        });
-        all
+            let all = records.of(Kind::Section);
+            let all = all.map(|(_, r)| r.get("at").and_then(song::Value::time).unwrap());
+            all.collect::<Vec<_>>()
+        })
     };
     ask(json!({"steps": section(4)}));
     ask(json!({"steps": section(8), "again": true}));

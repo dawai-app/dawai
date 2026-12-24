@@ -325,7 +325,7 @@ impl Song {
         let facts = self.records.edit(steps);
         facts.map_err(|mut refusal| {
             let hangs_on = std::mem::take(&mut refusal.hangs_on);
-            self.name_causes(refusal, &hangs_on, gone)
+            self.name_causes(refusal, &hangs_on, gone, true)
         })
     }
 
@@ -597,7 +597,7 @@ impl Song {
         if let Some(oldest) = undoing.iter().min() {
             refusal = self.changed_since(refusal, &hangs_on, *oldest, undoing);
         }
-        self.name_causes(refusal, &hangs_on, undoing)
+        self.name_causes(refusal, &hangs_on, undoing, false)
     }
 
     fn name_causes(
@@ -605,11 +605,13 @@ impl Song {
         mut refusal: Refusal,
         hangs_on: &[(Id, Vec<Field>)],
         undoing: &[u64],
+        taken_back: bool,
     ) -> Refusal {
         for cause in refusal.causes.iter_mut().filter(|c| c.change.is_none()) {
             let fields = hangs_on.iter().find(|(id, _)| cause.id == Some(*id));
             if let Some((id, fields)) = fields {
-                self.say_who(cause, self.history.put_there(*id, fields, undoing));
+                let put = self.history.put_there(*id, fields, undoing, taken_back);
+                self.say_who(cause, put);
             }
         }
         for cause in &mut refusal.causes {
@@ -658,7 +660,7 @@ impl Song {
             // And someone may have made it since.
             let each = fields.iter().map(std::slice::from_ref);
             let each = [&[][..]].into_iter().chain(each);
-            let each = each.filter_map(|field| self.history.put_there(*id, field, undoing));
+            let each = each.filter_map(|field| self.history.put_there(*id, field, undoing, false));
             let put = each.max_by_key(|(_, change)| *change);
             let known = since.iter().any(|c: &Cause| c.id == Some(*id)) || listed(*id);
             if !known && put.is_some_and(|(_, change)| change > oldest) {
@@ -671,7 +673,7 @@ impl Song {
         let newest = |causes: &[Cause]| causes.iter().filter_map(|c| c.change).max();
         let listed = hangs_on.iter().filter(|(id, _)| listed(*id));
         let listed = listed.filter_map(|(id, fields)| {
-            let (_, change) = self.history.put_there(*id, fields, undoing)?;
+            let (_, change) = self.history.put_there(*id, fields, undoing, false)?;
             (change > oldest).then_some(change)
         });
         // What to do about an edit isn't what to do about an undo.

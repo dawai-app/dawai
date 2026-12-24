@@ -88,14 +88,19 @@ impl History {
     /// they were when it was made. A change that has been undone doesn't count, and nor does its undo.
     /// Nothing if they're from before the history, or if undoing these changes is what would put them
     /// as they'd be.
+    ///
+    /// With `taken_back` these changes aren't being undone: they're gone, as if they had been undone before. Then whatever
+    /// put there what they had changed is still the one to name.
     pub fn put_there(
         &self,
         id: Id,
         fields: &[Field],
         undoing: &[u64],
+        taken_back: bool,
     ) -> Option<(Option<Field>, u64)> {
         let trace = self.traces.get(&id)?;
         let oldest = undoing.iter().min().copied().unwrap_or(0);
+        let oldest = if taken_back { 0 } else { oldest };
         let set = fields
             .iter()
             .map(|field| (Some(*field), trace.field(*field)));

@@ -11,11 +11,11 @@ fn with_notes() -> (Song, [Id; 3]) {
     let notes = [(); 3].map(|()| song.new_id(Kind::Note));
     let mut steps = vec![
         make(bass, "name=Bass colour=1 order=1.0"),
-        make(clip, &format!("in={bass} name=Line at=0q for=4q")),
+        make(clip, &format!("in={bass} name=Line loop=4q from=0q at=0q for=4q")),
     ];
     for (n, id) in notes.iter().enumerate() {
         let fields = format!(
-            "in={clip} at={}q for=0.25q pitch=45.0 vel=100",
+            "in={clip} at={}q len=0.25q pitch=45 vel=100",
             n as f64 * 0.5
         );
         steps.push(make(*id, &fields));
