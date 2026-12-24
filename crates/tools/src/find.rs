@@ -467,10 +467,13 @@ mod tests {
   kind: Low, Band or High. Starts at Low. What it lets through. Low is a lowpass, High a highpass, Band a bandpass.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
-        let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
+        let saw = "saw, a source. A bright, buzzing tone at the pitch of the note. With several copies it's thick and wide.
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
-  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.";
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+  copies: 1 to 7. Starts at 1. How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.
+  detune: 0 st to +1 st. Starts at +0.2 st. How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more.
+  spread: 0 % to 100 %. Starts at 100 %. How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more.";
         let also = "Also found for \"filter\": follow.";
         assert_eq!(
             said(&["filter", "saw"]),
