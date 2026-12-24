@@ -171,7 +171,7 @@ fn a_limiter_that_cannot_answer_says_why_and_what_it_offers_works() {
     desk.does(json!([{"set": {"Master/Limiter.on": "on"}}]));
     desk.line("-20");
 
-    desk.does(json!([{"curve": "Master/Limiter.push", "are": "1 0, 2 3"}]));
+    desk.does(json!([{"curve": "Master/Limiter.push", "are": "1|1 0 dB\n2|1 3 dB"}]));
     let no = desk.refused(ask.clone());
     assert!(no.starts_with("Master/Limiter.push is automated"), "{no}");
     desk.does(json!([{"curve": "Master/Limiter.push", "are": ""}]));
