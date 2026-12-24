@@ -96,7 +96,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
 | The third round, eight requests, with helper-26 to helper-33 | 24 December 2026, until 06:11 UTC | a2ed9248, in main: #677. A debug build by reviewer-93, packed as `files-a2ed924` | The one that wrote this | a2ed9248 | See "The third round" |
-| The jam, not started | | 51f9d745, in main: #710. A debug build by reviewer-93, packed as `files-51f9d74` | The one that wrote this | 51f9d745 | See "What changed before the try", in "The jam" |
+| The jam | helper-34, 24 December 2026, about 07:55 to 08:11 UTC | 51f9d745, in main: #710. A debug build by reviewer-93, packed as `files-51f9d74` | The one that wrote this | 51f9d745 | See "What changed before the try", in "The jam" |
 | 2 and 5, with helper-24 and helper-25 | 24 December 2026, between 00:41 and 00:48 UTC | 172e4a7, in main: #591. A debug build by reviewer-93, packed as `files-172e4a7`, one file for both | The one that wrote this | 172e4a7 | The whole of #391. dawai can record its own bars, cut them and play the pieces. Try 2 starts with `small` and not `test`, because dawai can't record a song that isn't saved |
 | The second round, eight requests (helper-16 to helper-23) | The night of 23 to 24 December 2026 | 218ce6a8, in main: #551. A debug build by reviewer-93, packed as `files-218ce6a` | The one that wrote this | 218ce6a8 | See "The second round": Tone, Multiply, Room, Drive, macros, curves, `hear` and new instructions. All in an empty song |
 | 4 with macros, with helper-14, then 4-next | 23 December 2026, about 22:58 UTC | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018`, and with the first agent's calls as `files-ed43018-next` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
@@ -626,6 +626,46 @@ Written on 24 December 2026, before the round, and sent to epic-lead-6 and coord
 4. **They aren't all alike:** the pitches of those ten are spread over at least 5 st.
 
 A hiss or a room besides is fine. Measured with `measure/blips.py`, which was written after the round. So its finer points, such as counting only blips within 25 dB of the loudest, weren't fixed beforehand. Nothing in dawai's words at a2ed9248 gives it away.
+
+### The jam, as it went
+
+On 24 December 2026, by helper-34, on 51f9d745, in an empty song. Judged by its log, its five answers and our own playback of its calls, in which every reply was the same. **It went right: every row of the table holds.** Nobody has heard it, and that includes us.
+
+| After | What it did | Holds |
+|---|---|---|
+| 1, "let's jam on a 4 bar loop" | One row, "Jam", with drums, bass and chords, each a loop of 4 bars. Nothing on the timeline, no sections | Yes |
+| 1 | Launched the row in one call. All three sound from bar 1 | Yes |
+| 1 | "Press Play in dawai and it starts". No call after that. It said that it can't hear it, but measured it | Yes |
+| 2, "ok, it's playing" | All three were sounding, together at most -2.5 dB. It didn't ask for Play again. It added a small tune on a track of its own, from bar 9: together at most -1.6 dB | Yes |
+| 3, "nice, keep going" | One edit: a swing on the small notes of the drums and the bass, 19 notes. Nothing else changed | Yes |
+| 3 | At bar 29, the top of a round | Yes |
+| 3 | Still the same four bars, on every track | Yes |
+| 4, "take the bass out for a bit" | Stopped only the bass, on the next bar, 48. The other three went on | Yes |
+| 5, "bring it back" | The same clip, unchanged, from bar 65: the top of a round, in step with the others | Yes |
+| All | What it said matches its calls and what we measured. Two things it described from the settings, without measuring: how the bass dips under the kick, and how the chords get brighter and darker | Yes |
+
+**Counted apart**
+- **16 calls before it asked for Play,** two of them refused. After that 16, none refused.
+- **The first edit was refused:** `A node in "inside" has no "after".` It had put a level after each of two sources in the list of what's in the box. For a wide sound the instructions say to "add both first, then a `level` `after` each", but not that this takes steps of their own. The next edit did that and went in.
+- **The `hear` sent together with that edit was refused too,** because the row wasn't there. In the third round the radio's agent also sent `hear`s with an edit that was refused.
+
+**What we also wanted to know**
+- **"Bring it back" didn't mislead it.** It launched the clip and never used `back`.
+- **It measured the row with `hear`:** twice before Play, once with the tune only as a trial, and once after the swing. Not after the bass went or came back.
+- **Before Play** it measured, made one more edit to bring the chords, clap and hats forward, measured again and stopped.
+- **It never used `"when": "loop"`,** a ramp or a loop on the timeline.
+
+**In step, but not thanks to dawai's words (#718, #719).** It first meant to bring in the tune with `"when": "loop"`. It changed that to `"4 bars"` before sending, because the new track had nothing playing. Dawai would have refused `loop` there. `"4 bars"` was right only because the row began on bar 1. So this jam didn't meet the fault, and doesn't show that it's harmless.
+
+**What it missed or found unclear,** by its own account: a ready-made clap and hat (it made both from noise, and `find` had nothing else), an example of two sources spread apart, and whether `loop` works for a track that plays nothing. At each new message `look` also told it that its own name might be another agent's.
+
+**It didn't tell the person** that `hear` names a clash of kick and bass, or that the timeline is empty, so the jam is only in the grid.
+
+**What this doesn't show**
+- How it sounds.
+- How fast it is, or whether changes make it in time on a real clock. Builds ran on the same Mac, and here the music waits for the agent. By the replies, two launches made their bar by 0.27 s and 0.17 s.
+- Whether another agent would do as well. It's one try.
+- There's no recording, because a render has only the timeline.
 
 ## Does the try count?
 
