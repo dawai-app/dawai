@@ -28,6 +28,8 @@ cue {"me": "your name", "do": [{"launch": "bass/Idea"}], "when": "loop"}
 
 That's when the longest thing that goes round starts again: a launched clip, or the bars that loop. If nothing goes round, it's the same as `4 bars`. For a small change to a one-bar clip, `bar` is quicker.
 
+Launching can move a knob that someone has set by hand, if the clip has automation for it. Say so first.
+
 What's launched goes on until something else is launched on its track. This lets every track play the song again:
 
 cue {"me": "your name", "do": [{"back": true}]}
