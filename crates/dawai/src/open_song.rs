@@ -600,7 +600,10 @@ impl OpenSong {
 
     /// Makes clips of what was heard, as [`Stage::would_keep`] said it would. It lands at once, and nothing sounds different.
     pub fn keep(&mut self, keep: &Keep, ask: Ask) -> Result<Option<Asked>, Refused> {
-        let steps = self.stage.steps_to_keep(keep)?;
+        let steps = self.make_steps(|song| {
+            let mut draft = song.draft();
+            keep.put(&mut draft).map(|()| draft.steps().to_vec())
+        })?;
         self.edit(steps, ask.at(When::Now))
     }
 

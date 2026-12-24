@@ -1,12 +1,12 @@
 //! "Keep what I'm hearing": the last bars, as performed, become clips on the timeline. "Keep" in plan/tools.md has the rules.
 //!
-//! [`Stage::would_keep`] works it out from the log and the song, and changes nothing. [`Stage::steps_to_keep`] makes the steps of
-//! one edit from that. So what's asked first and what's then done are the same.
+//! [`Stage::would_keep`] works it out from the log and the song, and changes nothing. [`Keep::put`] makes one edit of that. So
+//! what's asked first and what's then done are the same.
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
 use crate::{OnTrack, Stage, time_map};
 use song::{Id, Kind, NewClip, Records, Refusal, SongDraft, Step};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
 mod bars;
@@ -51,6 +51,9 @@ pub struct Keep {
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
     puts: Vec<NewClip>,
+    /// Where the song was when it was worked out, and the tracks that followed the timeline then.
+    here: Ticks,
+    follow: BTreeSet<Id>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,6 +132,12 @@ impl Stage {
             left_out: vec![],
             over: BTreeMap::new(),
             puts: vec![],
+            here: self.now().song,
+            follow: tracks
+                .iter()
+                .copied()
+                .filter(|track| *self.on_tracks.of(*track) == OnTrack::Timeline)
+                .collect(),
         };
         for (track, spans) in heard {
             keep.writes(track, &spans, place != Some(at), song);
@@ -139,30 +148,29 @@ impl Stage {
         keep.says_what_it_replaces(song);
         Ok(keep)
     }
-
-    /// The steps that do it. They're for an edit that lands right away: which part of a clip that's cut in two goes on playing is
-    /// only known for now.
-    pub fn steps_to_keep(&mut self, keep: &Keep) -> Result<Vec<Step>, Refusal> {
-        let here = self.now().song;
-        let follows = |track: &Id| *self.on_tracks.of(*track) == OnTrack::Timeline;
-        let follow: Vec<Id> = keep.over.keys().copied().filter(follows).collect();
-        self.make_steps(|song| {
-            let mut draft = song.draft();
-            for (track, ranges) in &keep.over {
-                let here = Some(here).filter(|_| follow.contains(track));
-                for range in ranges {
-                    clears(&mut draft, *track, *range, here)?;
-                }
-            }
-            for clip in &keep.puts {
-                draft.put_clip(clip.clone())?;
-            }
-            Ok(draft.steps().to_vec())
-        })
-    }
 }
 
 impl Keep {
+    /// Makes the steps that do it, for an edit that lands right away and has nothing else in it: which part of a clip that's cut
+    /// in two goes on playing is only known for now.
+    pub fn put(&self, draft: &mut SongDraft<'_>) -> Result<(), Refusal> {
+        for (track, ranges) in &self.over {
+            let here = Some(self.here).filter(|_| self.follow.contains(track));
+            for range in ranges {
+                clears(draft, *track, *range, here)?;
+            }
+        }
+        for clip in &self.puts {
+            draft.put_clip(clip.clone())?;
+        }
+        Ok(())
+    }
+
+    /// The tracks it writes on.
+    pub fn tracks(&self) -> impl Iterator<Item = Id> {
+        self.over.keys().copied()
+    }
+
     /// Where it writes on this track: from and until.
     pub fn writes_on(&self, track: Id) -> &[(Ticks, Ticks)] {
         self.over.get(&track).map_or(&[], Vec::as_slice)

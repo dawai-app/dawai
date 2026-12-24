@@ -3,8 +3,8 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, curve, files, from_draft, lists, record, remove, shape, slices, swap,
-    values,
+    Making, Wanted, connect, curve, files, from_draft, keep, lists, record, remove, shape, slices,
+    swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, in_order, info, inside, time_in, timeline, track_of};
@@ -16,7 +16,7 @@ use song::{ClipAt, Id, Kind, NewNote, Record, RowAt};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, and add a sample";
+pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -106,6 +106,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             let reading = draft.reading();
             Err(way_round(&reading, fields, word))
         }
+        Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None => {
             let has: Vec<String> = fields.keys().map(|name| format!("\"{name}\"")).collect();

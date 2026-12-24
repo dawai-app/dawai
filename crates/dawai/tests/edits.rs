@@ -8,6 +8,8 @@ use tools::{Call, cue, edit, find, look, undo};
 
 #[path = "edits/help.rs"]
 mod help;
+#[path = "edits/keeps.rs"]
+mod keeps;
 #[path = "edits/slices.rs"]
 mod slices;
 
@@ -66,6 +68,11 @@ impl Desk {
             assert!(!reply.lines().any(is_one), "{reply}");
         }
         reply.split_once('\n').map_or("", |(_, rest)| rest).into()
+    }
+
+    /// Plays on by so many bars of four beats, at 120 beats a minute.
+    fn goes_on(&mut self, bars: usize) {
+        self.song.go_on(bars * 96_000, |_| ()).unwrap();
     }
 
     fn newest(&self) -> u64 {
