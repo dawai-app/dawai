@@ -857,6 +857,10 @@ impl OpenSong {
         }
         self.played = to;
         news |= self.hand_over_what_landed();
+        if !self.stage.is_playing() {
+            // A cue has just stopped it, so nothing may begin below.
+            return news;
+        }
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
             return news;
         };
