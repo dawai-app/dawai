@@ -285,7 +285,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
     points.sort();
     let lines = points.iter().map(|(at, point)| {
         let value = song.value(*point, "value");
-        let value = reading.value(setting, value.as_ref());
+        let value = reading.point(setting, value.as_ref());
         let then = song.value(*point, "then");
         let then = then.as_ref().and_then(Value::text).unwrap_or_default();
         Line {

@@ -566,7 +566,8 @@ fn recording_does_not_hold_up_the_song() {
         let _ = waits.recv_timeout(Duration::from_secs(3)); // held up, but not for ever if this fails
         tell.send(()).unwrap();
     });
-    Dawai::render(&mut desk.song, bars, listens).unwrap();
+    let song = desk.song.stage().song().records().clone();
+    Dawai::render(&mut desk.song, song, bars, listens).unwrap();
     desk.does(json!([{"set": {"bass.level": "-6 dB"}}]));
     assert!(told.try_recv().is_err(), "it was waited for");
     go.send(()).unwrap();

@@ -412,6 +412,37 @@ impl Records {
         self.places.own(track, part).next()
     }
 
+    /// The last node on the final mix, between its level and its way out, of the kind a new song is given
+    /// there, such as a limiter. With it comes the setting that makes it louder, as
+    /// [`Nodes::with_final_mix`] says. Nothing if there's none on the one way the sound takes there: where
+    /// two or more cables go into a node's sound, there's no one way.
+    ///
+    /// It finds the node also when it's switched off, or when something moves that setting. Whoever asks
+    /// looks at that.
+    pub fn final_mix_louder(&self) -> Option<(Id, &'static str)> {
+        let wanted = self.nodes.final_mix()?;
+        let level = self.own_node(Id::MAIN, Part::Level)?;
+        let mut at = self.own_node(Id::MAIN, Part::Out)?;
+        let mut seen = HashSet::new();
+        while seen.insert(at) && at != level {
+            // Only what goes into its own sound, and not into its trigger or a setting.
+            let sound = lookup::node(self, at)?.inputs.first().copied()?;
+            let mut into = self.naming_of(at, Kind::Cable).filter_map(|cable| {
+                let cable = self.get(cable)?;
+                let here = cable.get("to")?.id()? == at && cable.get("into")?.text()? == sound;
+                here.then(|| cable_from(cable))?
+            });
+            let (from, None) = (into.next()?, into.next()) else {
+                return None;
+            };
+            if self.get(from)?.get("is")?.text()? == wanted.is {
+                return Some((from, wanted.louder));
+            }
+            at = from;
+        }
+        None
+    }
+
     pub(crate) fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
         let cables = self.naming_of(id, Kind::Cable).map(|c| (c, &self.all[&c]));
         cables.filter(move |(_, cable)| cable_from(cable) == Some(id))

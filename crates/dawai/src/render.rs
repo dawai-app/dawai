@@ -6,6 +6,7 @@
 use crate::{Off, RATE};
 use ends::{Ends, HeldBack};
 use engine::{Note, Ready, Start};
+pub use push::{Push, Reach};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
 use std::path::Path;
@@ -15,6 +16,7 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
+mod push;
 
 /// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
 /// echoes and held notes from before are in them.

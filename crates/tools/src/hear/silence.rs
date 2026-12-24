@@ -1,15 +1,18 @@
 //! Why a track is silent. **A reason is only given when it's true all through what was played:** a wrong one sends an
 //! agent looking in the wrong place.
+use super::boxes::Boxes;
 use super::recordings::Recordings;
 use crate::about::{info, time_in, timeline, track_of};
 use crate::names::Names;
-use song::{Hold, Id, Kind, Part, Record, Value};
+use song::{Hold, Id, Kind, Part, Record, Records, Value};
 use time::Ticks;
 
 /// What to say of a track, once it's known which notes it played.
 pub struct Why {
     /// With no notes in those bars, and with some.
     each: [String; 2],
+    /// Which notes its Notes boxes play, if nothing else keeps it silent.
+    boxes: Option<Boxes>,
     /// Which of its notes have a recording, if that's all it plays and nothing else keeps it silent.
     recordings: Option<Recordings>,
 }
@@ -19,7 +22,12 @@ impl Why {
         let each = [0, 1].map(|notes| why(names, track, stretch, notes));
         let is_known = each[1] != unclear(names, track);
         let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
-        Why { each, recordings }
+        let boxes = (!is_known).then(|| Boxes::of(names, track)).flatten();
+        Why {
+            each,
+            boxes,
+            recordings,
+        }
     }
 
     pub fn says(&self, pitches: &[i64]) -> String {
@@ -27,11 +35,12 @@ impl Why {
         if pitches.is_empty() {
             return without.clone();
         }
-        let none = self
-            .recordings
-            .as_ref()
-            .and_then(|all| all.has_none_for(pitches));
-        none.unwrap_or_else(|| with.clone())
+        // A note outside its box is never heard, whatever recordings there are.
+        let boxes = self.boxes.as_ref();
+        let outside = boxes.and_then(|all| all.none_plays(pitches));
+        let recordings = self.recordings.as_ref();
+        let none = || recordings.and_then(|all| all.has_none_for(pitches));
+        outside.or_else(none).unwrap_or_else(|| with.clone())
     }
 }
 
@@ -140,6 +149,11 @@ fn is_still(
     let is = holds
         .zip(value)
         .is_some_and(|(it, value)| like(&it.holds, &value));
+    is && !is_moved(records, node, setting)
+}
+
+/// Whether a cable or automation changes this setting.
+pub(super) fn is_moved(records: &Records, node: Id, setting: &str) -> bool {
     let text = |id: Id, field| {
         records
             .get(id)
@@ -152,7 +166,7 @@ fn is_still(
     });
     let mut curves = records.naming_of(node, Kind::Curve);
     let automated = curves.any(|curve| text(curve, "setting") == Some(setting));
-    is && !moved && !automated
+    moved || automated
 }
 
 #[cfg(test)]
