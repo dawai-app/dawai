@@ -1,5 +1,6 @@
 //! What the log says, held against what was really there: each moment is written down here as it comes, in a simple way.
-use song::{By, Dice, Id, Kind, Records, Song, Step, Value, Who, allowed};
+use song::random::{Dice, allowed};
+use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::{Act, Ask, Did, Entry, Loops, OnTrack, Press, Stage, What, When};
 use std::collections::BTreeMap;
 use time::{Next, Ticks};
