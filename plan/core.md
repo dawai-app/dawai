@@ -116,7 +116,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **What a setting is set to,** first that applies: a hand, a ramp, a running player, what a player left there, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
-**For each setting that's moved or held, the list says** what did it (a hand, a ramp or a player), who, if it's still moving, and what it would go back to: a curve or the stored value. For each running player it says which settings have been taken back from it, and which it gives a value for that a hand or a ramp holds, with whose that is. The window is also told where each such number is, about 30 times a second while the song plays, so that a hand begins from there and not from the stored value.
+**For each setting that's moved or held, the list says** what did it (a hand, a ramp or a player), who, if it's still moving, and what it would go back to: a curve or the stored value. For each running player it says which settings have been taken back from it, and which it gives a value for that a hand or a ramp holds, with whose that is. The window is also told where each such number is, about 10 times a second while the song plays, so that a hand begins from there and not from the stored value.
 
 **Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. There are two ways back: someone gives the setting back, or launches a clip that has a curve for it.
 
