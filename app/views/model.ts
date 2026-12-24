@@ -159,7 +159,7 @@ export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");
 
 /** Why a track can't be heard, whatever is playing on it. */
-export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : t.silent ? "the sound is off" : undefined);
+export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : t.silent ? "sound off" : undefined);
 
 /** The clip the timeline has at a beat, unless it's still waiting to land. */
 export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
