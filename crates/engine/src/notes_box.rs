@@ -2,7 +2,7 @@
 use crate::gate::Gates;
 use crate::loudness::Shape;
 use crate::out::Out;
-use crate::place::{Both, Place};
+use crate::place::{Both, Coming, Place};
 use crate::plan::{Entry, NodeId};
 use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
@@ -250,6 +250,18 @@ impl NotesBox {
                 if tempo {
                     setting.moving.look_again();
                 }
+            }
+        }
+    }
+
+    /// The settings of the nodes in it will be as in `parts`, from a moment that's still to come.
+    pub fn sees(&mut self, parts: &Parts, coming: &Coming) {
+        for (node, next) in self.inside.iter_mut().zip(&parts.inside) {
+            let Some(at) = coming.at(node.place) else {
+                continue;
+            };
+            for (setting, next) in node.settings.iter_mut().zip(&next.settings) {
+                setting.moving.sees(&next.moving, at, coming);
             }
         }
     }

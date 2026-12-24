@@ -1,5 +1,5 @@
 //! `project`: from one song to another and back, in a real dawai. Every folder is made for the test.
-use super::agent::{Agent, person, song};
+use super::agent::{Agent, listed, person, song};
 use super::common::{Dawai, Place};
 use super::has;
 use serde_json::{Value, json};
@@ -176,6 +176,33 @@ fn who_missed_two_songs_hears_where_its_own_edits_are() {
     let said = fern.refused("edit", adds("Lost"));
     assert!(said.contains("are all in \"Rain\""), "{said}");
     assert!(!has(&song(&dawai, &place), "Lost"));
+}
+
+#[test]
+fn agents_stay_listed_when_another_song_opens() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let moss = Agent::joins(&place, &dawai);
+    let all = ["You", &fern.name, &moss.name];
+    assert_eq!(listed(&dawai, &place), all);
+    // Through two songs, too. Neither has done anything in them.
+    for name in ["Rain", "Snow"] {
+        let new = json!({"do": "new", "name": name, "anyway": true});
+        fern.does("project", new);
+        assert_eq!(listed(&dawai, &place), all, "in {name}");
+    }
+    let saved = || fs::read_to_string(place.at("songs/Snow.dawai/people.json")).unwrap_or_default();
+    assert!(!saved().contains(&moss.name), "{}", saved());
+    moss.does("look", json!({}));
+    moss.does("edit", adds("Lead"));
+    super::until("it's saved with the song", || saved().contains(&moss.name));
+    // Once each, and those who worked on the song come first.
+    let mut now = listed(&dawai, &place);
+    now.sort();
+    let mut all = all.map(String::from);
+    all.sort();
+    assert_eq!(now, all);
 }
 
 /// Nothing is left behind, and nothing outside the songs folder can be reached.

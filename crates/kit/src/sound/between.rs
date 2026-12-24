@@ -4,7 +4,7 @@ use std::f32::consts::PI;
 
 /// Between `b` and `c`, `part` of the way from 0 up to 1, as a smooth curve that also looks at their neighbours. At 0
 /// it's exactly `b`.
-pub(crate) fn smooth([a, b, c, d]: [f32; 4], part: f32) -> f32 {
+pub fn smooth([a, b, c, d]: [f32; 4], part: f32) -> f32 {
     let bend = 2.0 * a - 5.0 * b + 4.0 * c - d + part * (3.0 * (b - c) + d - a);
     b + 0.5 * part * (c - a + part * bend)
 }
