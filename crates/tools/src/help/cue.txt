@@ -15,6 +15,8 @@ Some bars can go round while you work on them. This loops two bars, and later le
 cue {"me": "your name", "do": [{"loop": "bars 1-2"}]}
 cue {"me": "your name", "do": [{"loop": "off"}], "when": "4 bars"}
 
+`"on"` brings the same bars back, and `"remove"` takes the loop away.
+
 There's one loop for everyone. It isn't saved in the song, and `hear` and an export don't have it. Clips launched from the grid keep their own length.
 
 A clip in the grid is launched by its name, or a whole row at once. This starts a row called Loops, and four bars later silences one track:

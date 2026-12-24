@@ -14,7 +14,7 @@
 //   A window that comes back can get that answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
-import type { Edit, Id, Kind, Kinds, Thing, Value } from "./records.ts";
+import type { Edit, Id, Kind, Kinds, Settings, Thing, Value } from "./records.ts";
 
 /** Goes up when a message changes so that the other side would get it wrong. Most additions don't need that: a field that a
  *  side doesn't know is left alone, and so is an `is` that the window doesn't know. A request that dawai doesn't know is
@@ -47,7 +47,13 @@ export interface PutPoint { at: number; value: Value; then: "hold" | "line" }
  *  - During a drag none is sent. The window shows its own draft, and asks once, when it lets go: an action says how far to move
  *    something, so sent with every move it would add up.
  *  - A new track or row gets the next free name: `Bass 3` for a copy of `Bass 2`. A `name` that's given is taken if it's free. A
- *    clip keeps the name it's given, as a copy does. */
+ *    clip keeps the name it's given, as a copy does.
+ *  - `shape`: `with` is what the tool is set to. All of them in one edit take 5,000 notes at most.
+ *  - `replace_stretch`: `within` makes few points of many, never further off than that share of the setting's range, from 0 to 1.
+ *    `goes_on` is for recording a knob: the last value goes on, if only this edit's `group` has made that curve and nothing comes
+ *    after it. If not, `came_back` in the answer has it.
+ *  - `hold_switch`: `in` is the track and `is` the type of node. If the track has none, one is added last in its sound, called
+ *    `name`. With several, `node` says which. `as` is the node. */
 export type Action =
   | ({ do: "put_mark"; as?: MadeUp } & ({ kind: "tempo" } & Kinds["tempo"] | { kind: "signature" } & Kinds["signature"] | { kind: "section" } & Kinds["section"]))
   | { do: "move_marks"; moves: { id: Ref; at: number }[] } // of tempos, signatures and sections
@@ -60,7 +66,27 @@ export type Action =
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
-  | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } }; // a track or a row
+  | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
+  // Notes. Their times are the clip's own, from its start, and `in` is the clip.
+  | { do: "put_notes"; in: Ref; notes: PutNote[] } // one where there's a note already gives that its length and velocity
+  | { do: "move_notes"; moves: { id: Ref; at: number; pitch: number }[] } // each in its clip. What else is there makes way
+  | { do: "move_row"; settings: { id: Ref; field: string }[]; to: number } // a drum to another note, with its hits. `settings`: all that say which note it's on
+  | { do: "shape"; in: Ref; tool: string; with?: Settings; notes?: Ref[]; from?: number; until?: number } // a note tool, on these notes, or on those that start in a stretch, or without either on all
+  // Curves. `in` is the clip, and without it it's the song's own.
+  | ({ do: "put_points"; as?: MadeUp; points: PutPoint[]; jump?: true } & OfCurve) // `as` is the curve. `jump`: one put on another makes a jump with it, and doesn't take its place
+  | { do: "move_points"; moves: { id: Ref; at: number; value: Value }[]; jump?: true } // `jump` only counts for one point by itself
+  | { do: "remove_points"; ids: Ref[] } // and the curve, with its last one
+  | ({ do: "replace_stretch"; as?: MadeUp; from: number; until: number; points: PutPoint[]; within?: number; goes_on?: true } & OfCurve)
+  // Holding a switch for a stretch of the song, such as a stutter for a fill. `with` is what else is set while it's held.
+  | { do: "hold_switch"; as?: MadeUp; in: Ref; node?: Ref; is: string; name: string; switch: string; with?: Settings; from: number; until: number }
+  | ({ do: "let_go" } & Holding) // there. The node stays
+  | ({ do: "move_held"; to: number } & Holding)
+  | ({ do: "resize_held"; to: { from: number; until: number } } & Holding)
+  | { do: "cut_held"; node: Ref; switch: string; at: number }; // it's pressed again there
+/** Which curve. */
+export interface OfCurve { node: Ref; setting: string; in?: Ref }
+/** What's held, and where. `with` has the names of what else is set. */
+export interface Holding { node: Ref; switch: string; with?: string[]; from: number; until: number }
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
  *  window makes it up, and dawai keeps those of different windows apart. */
@@ -82,9 +108,22 @@ export interface Asks {
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
    *  while nothing plays. `off` keeps the bars, for `on`. */
   loop: { from: number; to: number } | { set: "on" | "off" | "remove" };
+  /** A clip of the grid plays round and round on its track, in place of what the track played, or every clip of a row does.
+   *  While the song plays it begins on the next bar line, unless `when` says another moment. While nothing plays it starts the
+   *  music, from the start of the bar the song stands in, or of the bars that go round if that's later. That counts as the
+   *  person's Play, so it's heard. If the song plays with the sound off, the sound comes on at once. */
+  launch: ({ clip: Id } | { row: Id }) & { when?: Moment };
+  /** A track plays nothing, neither its timeline nor a clip, or `all` of them do. On the next bar line while the song plays,
+   *  unless `when` says another moment, and at once while nothing plays. The music goes on: `pause` stops that. */
+  stop: ({ track: Id } | { all: true }) & { when?: Moment };
+  /** "Back to the song": a track follows its timeline again, or `all` that don't. Its moment is as for `stop`. */
+  back: ({ track: Id } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
+/** When a launch, a stop or a way back happens, counted from when it's asked. `loop`: when the longest thing that goes round
+ *  begins again. */
+export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
 export interface Turned { set: Id; field: string; group: string }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
@@ -102,7 +141,7 @@ export interface Hello { is: "hello"; version: number; run: string; started: str
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
 
-/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. */
+/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. A number is then a whole one. */
 export type Moves = "semitones" | "times" | "evenly" | "never";
 export type Unit = "hz" | "semitones" | "db" | "level" | "percent" | "ms" | "beats" | "ratio" | "count" | "pitch" | "choice" | "switch" | "sample" | "text";
 export interface SettingInfo {
@@ -130,7 +169,17 @@ export interface NodeInfo {
   settings: SettingInfo[];
   list?: { id: string; help: string; each: SettingInfo[] };
 }
-export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
+/** What `shape` can use. A setting starts at its `start` each time a panel opens. */
+export interface NoteTool {
+  id: string; // what `shape` has in `tool`
+  name: string;
+  about: string;
+  pitch: boolean; // it can move notes to another pitch, which in a step grid would be another sound
+  settings: SettingInfo[];
+  main?: string; // the id of its main setting, if it has one
+  grid?: string; // the id of the one that's filled in from the Grid menu
+}
+export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
  *  in what's happened, and isn't shown as here. */
@@ -152,7 +201,17 @@ export interface Waiting {
   loading: string[]; // the recordings it waits for
   worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
   makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
+  does?: Does[]; // only a cue has it: what it will still do to what tracks play, one for each track. `who` asked for all of them
 }
+/** A clip that will be launched, on the track it's in. A track that will play nothing. Or one that will follow its timeline
+ *  again, or `all` that don't. */
+export type Does = { launch: Id } | { stop: Id } | { back: Id | "all" };
+
+/** What a track plays in place of its timeline: a clip of the grid, round and round, or nothing. A track that isn't in the
+ *  list follows its timeline. `by` asked for it. `at`: where the song was when it began. `since`: how much had been played in
+ *  all when the clip began. So where the clip is now is its `from`, plus the `running` of now less `since`, round its `loop`.
+ *  `gone`: the clip isn't on that track any more, so the track is silent. If that's undone, it plays on in step. */
+export type Plays = { track: Id; by: string; at: number } & ({ clip: Id; since: number; gone?: true } | { nothing: true });
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
@@ -182,7 +241,7 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
@@ -200,6 +259,7 @@ export interface WhatItDid {
   copied?: { id: Id; copy: Id }[]; // tracks, nodes and clips, not what's in them
   left_out?: Id[]; // what wasn't copied along, or didn't fit on another track: players, cables and curves
   no_place?: { node: Id; setting: string }[]; // the same, for curves of a clip that was given in full
+  came_back?: { node: Id; setting: string }[]; // asked to go on after a stretch, but what was there before came back
   automated?: { curve: Id; covers?: Id }[]; // settings that had no curve there. `covers`: the song's own, while the clip plays
   unautomated?: { node: Id; setting: string; in?: Id; follows?: Id }[]; // settings that have none there now, and the curve they follow instead
 }
@@ -216,6 +276,8 @@ export interface Moved { set: Id; field: string; now: Value; by: string; does: "
 export interface MovedNow { is: "moved"; moved: Moved[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
+/** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
+export interface PlaysNow { is: "plays"; plays: Plays[] }
 export interface LoopNow { is: "loop"; loop: Looping }
 export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
@@ -242,7 +304,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

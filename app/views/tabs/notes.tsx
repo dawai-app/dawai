@@ -1,20 +1,49 @@
 // Notes, or Steps on drums: the clip's notes, and the tools that change them.
 import { useState } from "react";
-import { Blank } from "../../look/index.ts";
+import { Blank, Button } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
 import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
-import { notYet } from "../model.ts";
+import { useKept } from "../kept.ts";
+import { NAME, NOTHING, reached, spanOf, type Chosen } from "../notes.ts";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
+import { LoopLength } from "../typed.tsx";
 
 export default tab({
   order: 10,
   name: (t) => (t.rows ? "Steps" : "Notes"),
   ofClip: true,
   Show: (p) => (p.openTrack ? <InOpenTrack {...p} /> : p.track.noNotes || !p.inClip ? <None {...p} /> : <Roll {...p} />),
-  Tools: (p) => <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>,
+  Tools: (p) => (<>
+    {p.openTrack && <div className="loop">{p.inClip && <Loop {...p} />}</div>}
+    <NoteTools {...p} />
+    {p.openTrack && <CopyToClips {...p} />}
+  </>),
 });
+
+/** The tools are told which notes are selected. */
+function NoteTools(p: TabPart) {
+  const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
+  const mine = clip && chosen.clip === p.inClip!.id ? reached(clip.notes, clip.beats).filter((n) => chosen.ids.has(n.id!)) : [];
+  return <div className="tools"><ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>;
+}
+
+/** Above the tools of an open track. The bar is the song's where the clip starts, and a clip from the grid has its own. */
+function Loop({ song, track, inClip, act }: TabPart) {
+  const { clip, id, from } = inClip!;
+  return <LoopLength key={id} song={song} clip={clip} at={track.placed.some((p) => p.clip === clip) ? from : undefined} act={act} />;
+}
+
+/** Under the tools of an open track. The clip there can be one from the grid, playing over the song. */
+function CopyToClips({ track, inClip, act }: TabPart) {
+  const id = inClip?.clip.id, inSong = id !== undefined && track.placed.some((p) => p.clip.id === id);
+  return (
+    <div className="with-tools apart">
+      <Button small disabled={id === undefined} cannot={id !== undefined && !inSong ? "This clip is in Clips already." : undefined} onPress={() => void act.copyToClips([id!])}>Copy to Clips</Button>
+    </div>
+  );
+}
 
 /** As high as the track's largest clip needs, and it stays so until the track is closed: whatever clip is in sight, and
  *  whatever anyone changes, the page below doesn't move. Only a first sound that plays notes makes it higher. */
@@ -27,5 +56,5 @@ function InOpenTrack(p: TabPart) {
 const says = (t: Pick<TabPart["track"], "nodes">) => (t.nodes.length ? "This track has nothing that plays notes." : "No sound yet.");
 /** Below Clips and Sound, in place of the notes: nothing plays them, or there's no clip. */
 function None({ track, act }: Pick<TabPart, "track" | "act">) {
-  return <div className="lane"><Blank title={track.noNotes ? says(track) : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", cannot: notYet(act, "addClip"), onPress: () => {} }} /></div>;
+  return <div className="lane"><Blank title={track.noNotes ? says(track) : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", onPress: () => void act.addClip(track.id) }} /></div>;
 }

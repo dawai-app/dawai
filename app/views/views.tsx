@@ -1,14 +1,15 @@
 // Clips and Sound: two more ways to draw the song. None of them keeps anything about it. Song is in song.tsx.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Amount, Blank, Box, Button, Cable, ClipTile, Drawing, Level, Mute, Solo, Stop, colours, drawNotes, failed, trackPaint, trackVars, useArrows, type MenuItem, type Point,
+  Amount, Blank, Button, Cable, ClipTile, Level, Mute, Solo, Stop, trackVars, useArrows, type Point,
 } from "../look/index.ts";
 import { clipMenu } from "./clipmenu.ts";
 import { Editor } from "./editor.tsx";
-import type { Keeping, Kept } from "./kept.ts";
-import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
+import type { Keeping } from "./kept.ts";
+import { lineOf, notYet, onLine, onRows, pitches, sounding, unheard, type Act, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
-import { openSound, useBox } from "./tabs/sound.tsx";
+import { openSound } from "./tabs/sound.tsx";
+import { SoundRow } from "./soundrow.tsx";
 
 /** What a view gets. `part`: all a tab gets that isn't about one track. `opened`: what a tab was asked to open, until it has. */
 export interface ViewProps { part: Omit<Part, "track" | "kept">; keeping: Keeping; selected?: string; onSelect: (track: string) => void; opened?: Opened }
@@ -45,7 +46,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
             return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
               waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show}
+              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show} onAdd={() => void act.addClip(t.id, r)}
               menu={c && clipMenu({ view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); } })} />;
           }))}
         </div>
@@ -84,14 +85,15 @@ function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; 
 
 export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) => HTMLElement | null | undefined }) {
   const { part: { song, now, act, open }, keeping, selected, onSelect } = p;
+  const [view, narrow] = useNarrow();
   if (!song.tracks.length) return <NoTracks act={act} />;
   const track = song.tracks.find((t) => t.id === selected);
   return (
     <>
-      <div className="sound scrolls">
-        <div className="sound-rows">
+      <div ref={view} className="sound scrolls">
+        <div className={"sound-rows" + (narrow ? " narrow" : "")}>
           <SoundCables song={song} now={now} selected={selected} macroAt={p.macroAt} />
-          {song.tracks.map((t) => <SoundRow key={t.id} {...{ song, now, act }} track={t} selected={t.id === selected} kept={keeping.of("sound", t.id)} onSelect={(box, panel) => { if (box) return openSound(open, t.id, { box, panel }); onSelect(t.id); p.onTab("notes"); }} />)}
+          {song.tracks.map((t) => <SoundRow key={t.id} {...{ song, now, act }} track={t} selected={t.id === selected} kept={keeping.of("sound", t.id)} onSelect={(box, panel, keys) => { if (box) return openSound(open, t.id, { box, panel, keys }); onSelect(t.id); p.onTab("notes"); }} />)}
         </div>
       </div>
       <Editor {...p} track={track} />
@@ -99,43 +101,19 @@ export function SoundView(p: ViewProps & WithEditor & { macroAt: (id: string) =>
   );
 }
 
-/** `onSelect` without a box: the track itself. `panel`: its whole panel, below. */
-function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean) => void }) {
-  const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept);
-  const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
-  return (
-    <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
-      {!t.unreached && <i className="wire" />}
-      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => { choose({}); onSelect(); }}>
-        <b>{t.name}</b>
-        <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
-          if (!clip) return;
-          drawNotes(c, onRows(t, clip.notes), { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);
-          c.fillStyle = colours.dark;
-          c.fillRect(now.clipAt(t, clip) * (w - 2), 0, 2, h);
-        }} />
-      </button>
-      <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows}>
-        {onLine(t).map(({ node: n, at: i, inside }) => <div key={n.id} data-node={i}><Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
-          onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
-           name={n.name} track={t.colour} state={n.state ?? failedIn(inside)} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === i))} onPress={() => onSelect(n.id)} /></div>)}
-      </div>
-      <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
-    </div>
-  );
+/** Narrow, the tracks' names take less, on every track alike so that their boxes start in line. */
+function useNarrow() {
+  const [narrow, set] = useState(false), watch = useRef<ResizeObserver>(null);
+  const view = useCallback((e: HTMLDivElement | null) => {
+    watch.current?.disconnect();
+    if (!e) return;
+    watch.current = new ResizeObserver(() => set(e.clientWidth < NARROW));
+    watch.current.observe(e);
+  }, []);
+  return [view, narrow] as const;
 }
-
-/** What's wrong in a Notes box, when what's in it isn't there to say so. */
-const failedIn = (inside: Node[]) => { const many = inside.filter((n) => failed(n.state)).length; return many ? `${many} failed` : undefined; };
-
-/** What can be done with a box from its row. Connecting it and moving it are for the patch, where there's room to see it. */
-const boxMenu = (act: Act, track: string, n: Node, open: () => void, rename: () => void): MenuItem[] => [
-  ...(failed(n.state) ? [{ name: "Start it again", cannot: notYet(act, "restart"), onPress: () => act.box(track, n.id, "restart") }] : []),
-  { name: "Open", keys: "↩", onPress: open }, { name: "Rename", keys: "⌘R", onPress: rename },
-  { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => act.box(track, n.id, "switch") },
-  { name: "Duplicate", keys: "⌘D", cannot: notYet(act, "duplicate"), onPress: () => act.box(track, n.id, "duplicate") }, { name: "Turn into a sample…", cannot: notYet(act, "sample"), onPress: () => act.box(track, n.id, "sample") },
-  { name: "Remove", keys: "⌫", cannot: notYet(act, "remove"), onPress: () => act.box(track, n.id, "remove") },
-];
+/** Under this, an ordinary track with five boxes doesn't fit beside the whole drawing of its notes. */
+const NARROW = 680;
 
 interface Way { kind: "control" | "trigger"; from: Point; by: Point[]; to: Point; track?: number; state?: "high" | "silent" | "faded" }
 
@@ -179,7 +157,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
         return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
       };
-      const boxAt = (track: string, node: number) => part(track, `[data-node="${node}"]`);
+      const boxAt = (track: string, node: number) => part(track, `:is([data-node="${node}"], [data-nodes~="${node}"])`); // or the “3 more” it's in
       // Each macro and each track that's listened to has its own place in the gap above a row.
       const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...(t.trigger ? [t.trigger] : [])]]));
       const gap = (track: string, who: string) => {
@@ -192,10 +170,12 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         if (!k || !column || middle < column.top || middle > column.bottom) return;
         const others = song.macros.length - 1, x = column.right + 2 + (others - i) * Math.min(4, 10 / Math.max(1, others));
         // One cable to each box, however much it moves in there.
-        const ends = new Map(m.moves.flatMap((to) => { const t = song.tracks.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1; return node < 0 ? [] : [[`${to.track} ${node}`, { track: to.track, node }]]; }));
+        const ends = new Map(m.moves.flatMap((to) => {
+          const t = song.tracks.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1, n = node < 0 ? undefined : boxAt(to.track, node);
+          return n ? [[`${to.track} ${n.left}`, { track: to.track, n }] as const] : [];
+        }));
         for (const to of ends.values()) {
-          const n = boxAt(to.track, to.node);
-          if (!n) continue;
+          const n = to.n;
           const y = gap(to.track, m.id), end = n.left + n.width / 2;
           if (end < left) continue; // it would come down over the macros
           found.push({ kind: "control", from: { x: k.right + 2, y: middle }, by: [{ x, y: middle }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
@@ -216,10 +196,12 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
     const watch = new ResizeObserver(measure);
     watch.observe(rows);
     watch.observe(scrolls);
+    rows.addEventListener("fitted", measure);
     addEventListener("scroll", measure, true); // whichever part scrolls: the tracks, the macros or the window
     void document.fonts.ready.then(measure);
     return () => {
       watch.disconnect();
+      rows.removeEventListener("fitted", measure);
       removeEventListener("scroll", measure, true);
     };
   }, [song.macros, song.tracks, selected, macroAt, now, playing, pointed]);

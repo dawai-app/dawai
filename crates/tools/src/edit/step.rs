@@ -7,7 +7,7 @@ use super::{
     swap, values,
 };
 use crate::Refusal;
-use crate::about::{few, in_order, info, inside, time_in, timeline, track_of};
+use crate::about::{few, in_order, info, inside, shown_name, time_in, timeline, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
@@ -17,8 +17,8 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
-disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, and \
-clear bars";
+disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample, copy a clip, bars or a \
+track, and clear bars";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -87,6 +87,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
             "row" => add::row(draft, fields).map(said),
+            "section" => add::section(draft, fields).map(said),
             "sample" if files::asks_for_one(step).is_some() => {
                 files::add(draft, fields).map(|act| vec![act])
             }
@@ -184,7 +185,8 @@ pub fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a s
 
 /// Settings and fields all at once, and then each list.
 fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
-    let (changes, lists) = values_of(&draft.reading(), fields)?;
+    let (mut changes, lists) = values_of(&draft.reading(), fields)?;
+    moved_onto(&draft.reading(), &mut changes)?;
     let mut acts = vec![];
     if !changes.is_empty() {
         let named = changes.iter().filter(|change| {
@@ -196,7 +198,11 @@ fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         acts.push(from_draft(draft, |draft| act.put(draft))?);
         // Each name was free before, but two of them can be the same.
         let reading = draft.reading();
-        for id in named {
+        // One that another section took the place of has no name to check.
+        for id in named
+            .into_iter()
+            .filter(|id| reading.song.get(*id).is_some())
+        {
             let name = reading.song.name(id).unwrap_or_default();
             values::can_be_called(&reading, id, name)?;
         }
@@ -211,6 +217,34 @@ fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         acts.push(Act::Said(lists::line(&name, &done)));
     }
     Ok(acts)
+}
+
+/// Two sections never start together: one that's moved to where another starts takes its place, and the reply names it.
+fn moved_onto(reading: &Reading, changes: &mut [Change]) -> Result<(), Refusal> {
+    let moves: Vec<(usize, Ticks)> = changes
+        .iter()
+        .enumerate()
+        .filter_map(|(n, change)| Some((n, change.moves_a_section()?)))
+        .collect();
+    let moving: Vec<Id> = moves.iter().map(|(n, _)| changes[*n].thing.id).collect();
+    for (n, (change, to)) in moves.iter().enumerate() {
+        if moves[..n].iter().any(|(_, other)| other == to) {
+            let place = reading.names.bars().place(*to);
+            let wrong = format!("Two sections would start at {place}");
+            return Err(Refusal::new(wrong, "Move one of them somewhere else"));
+        }
+        let there = reading.song.of(Kind::Section).map(|(id, _)| id);
+        let there = there.filter(|id| time_in(reading.song, *id, "at") == Some(*to));
+        let gone = there.filter(|id| !moving.contains(id)).map(|id| {
+            let name = shown_name(reading.song, id);
+            format!("the section {name} ({id})")
+        });
+        let gone: Vec<String> = gone.collect();
+        if !gone.is_empty() {
+            changes[*change].took = Some(few(&gone));
+        }
+    }
+    Ok(())
 }
 
 type Lists<'a> = Vec<(Thing, &'static str, &'a Json)>;
@@ -262,6 +296,7 @@ fn values_of<'a>(
             was: values::written(reading, thing),
             fields,
             same,
+            took: None,
         });
     }
     Ok((changes, lists))
@@ -505,7 +540,8 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
     };
     let row = match found {
         Ok(thing) if thing.part.is_none() && thing.id.kind() == Kind::Row => thing.id,
-        Ok(thing) => {
+        // A section's name is free for a row, so that's a row that isn't there.
+        Ok(thing) if thing.id.kind() != Kind::Section => {
             let kind = match thing.id.kind() {
                 Kind::Node if track_of(reading.song, thing.id).is_none() => "macro",
                 kind => kind.info().name,
@@ -520,7 +556,7 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
         }
         // It could be two things.
         Err(no) if names.is_called(name) => return Err(no),
-        Err(_) => {
+        _ => {
             let name: String = name.trim().chars().take(40).collect();
             let add = json!({"add": "row", "name": name});
             let rows = in_order(reading.song, Kind::Row).into_iter();
