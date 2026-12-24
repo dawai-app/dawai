@@ -17,7 +17,7 @@ Instruments lead: a phaser, the sweeping, hollow sound on the design's Bass.
 
 **What `run` does, at every sample**
 1. One `Edge` for all six filters, at `centre`, with a peak of 0.5.
-2. `u` is what came in, plus the last `y` times `feedback / 100`, after the limit below.
+2. `u` is what came in, plus **this sample's own `y`** times `feedback / 100`, after the limit below. (Corrected on 24 December, by builder-38's measurement: with the `y` of the sample before, noise at -90 % came out 12 dB louder.) So `y` has to be known before the filters run. What each filter gives is a fixed share of what goes in, plus what it remembers. All six together give `y = direct * u + remembered`, and with `f = feedback / 100` that's `y = (direct * came + remembered) / (1 - f * direct)`. `direct` is never below 0 or above 1, so that never divides by less than 0.1.
 3. **Six filters, one after the other,** starting with `u`. Each gives `x + bands.band * -4.0`, which is as loud as `x` at every pitch and only turns it in its cycle. (That's twice the band over the peak.) Each has a share from 0 to 1, and what goes on is `x` and that, by the share. The share goes to 1 for the first `dips` of them and to 0 for the rest, in 5 ms, so changing `dips` doesn't click. A new voice is there at once. What comes out is `y`.
 4. **The sound with dips:** `u + y`, times `(1 - feedback / 100) / 2` to the power of 0.75. Where `y` is `u` upside down there's nothing left: that's a dip. The power is worked out once a block, sliding to the next. It lies between keeping the lows as loud as they came (1) and keeping noise as loud (0.5).
 5. **Out:** what came in times `1 - mix / 100`, plus 4 times `mix / 100`. At 0 it's exactly what came in.
