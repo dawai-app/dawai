@@ -1312,6 +1312,23 @@ fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
     assert_eq!(is_told(&mut open), []);
 }
 
+/// Doing it again would cut what it plays.
+#[test]
+fn a_node_that_runs_again_by_then_is_left_alone() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
+    starts_again(&mut open, "bass/broken", None).unwrap();
+    played(&mut open, 200_000);
+    let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
+    // First the one that was for now. When the bar came there was nothing left to do.
+    assert_eq!(went, [vec![(broken, None)], vec![]]);
+}
+
 #[test]
 fn after_a_pause_play_gives_a_failed_node_another_try() {
     let mut open = open(1);

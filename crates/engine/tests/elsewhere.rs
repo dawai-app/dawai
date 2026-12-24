@@ -300,6 +300,43 @@ fn a_stop_takes_back_a_start_that_was_asked_for_before_it() {
     }
 }
 
+/// What was let go at the stop only rings out. It isn't held again besides the same note begun anew, which would be twice as loud.
+#[test]
+fn what_rings_out_after_a_stop_is_not_held_again_when_the_song_begins() {
+    let held = || plan(&[note(0, 900, 60, 100)], "test_count_up", 2_000.0, false);
+    let stop = || -> Ask { (8_000, Box::new(|remote| remote.stop_at(10_000).unwrap())) };
+    // The start of a block, 125 ms later.
+    let at = 16_000;
+    let rings = play_on(held(), START, &[stop()], 60_000);
+    assert!(rings[at][1] > 0.05, "it still rings: {}", rings[at][1]);
+    for to in [380, 400, 0] {
+        let again = begins(12_000, held(), at as i64, to, None);
+        let heard = play_on(held(), START, &[stop(), again], 60_000);
+        let from = Start {
+            at: Ticks(to),
+            round: None,
+        };
+        let anew = hear(held(), from, 60_000 - at);
+        for (i, new) in anew.iter().enumerate() {
+            let (is, should) = (heard[at + i][1], rings[at + i][1] + new[1]);
+            assert!((is - should).abs() < 1e-3, "{to}, {i}: {is}, not {should}");
+        }
+    }
+}
+
+/// A block that has both in it would play on from the one to the other.
+#[test]
+fn it_begins_again_a_whole_block_after_it_stopped_at_the_earliest() {
+    let ticks: Vec<i64> = (2_000..2_800).collect();
+    for asked in [10_014, 10_020, 10_044, 10_045] {
+        let stop: Ask = (8_000, Box::new(|remote| remote.stop_at(10_013).unwrap()));
+        let again = begins(9_000, pings(&ticks, false), asked, 2_000, None);
+        let heard = play_on(pings(&ticks, false), START, &[stop, again], 12_000);
+        let first = clicks(&heard)[0] - 10;
+        assert!((10_045..10_045 + 25).contains(&first), "{asked}: {first}");
+    }
+}
+
 /// Somebody changes the tempo in a pause, presses Play and at once Pause. When the song begins after that, it has stood still where
 /// it stopped all along, and not gone on to where the level is up.
 #[test]
@@ -323,11 +360,12 @@ fn a_new_tempo_that_never_began_leaves_the_song_where_it_stopped() {
         (8_000, Box::new(|remote| remote.stop_at(10_000).unwrap())),
         begins(10_500, 14_000),
         (13_000, Box::new(|remote| remote.stop().unwrap())),
-        begins(18_000, 20_000),
+        // Inside a block, and the part of it before that stands still too.
+        begins(18_000, 20_013),
     ];
     let heard = play_on(plan(120.0), START, &asks, 45_000);
-    // At 60 beats a minute a tick is 50 samples, so the level goes up at 42,000.
+    // At 60 beats a minute a tick is 50 samples, so the level goes up at 42,013.
     let moved = heard.iter().position(|x| (x[0] - heard[0][0]).abs() > 1e-6);
     let moved = moved.expect("the level goes up");
-    assert!((41_000..=42_000).contains(&moved), "{moved}");
+    assert!((41_000..=42_013).contains(&moved), "{moved}");
 }
