@@ -120,6 +120,35 @@ fn turned_off_it_plays_on() {
     assert!(loops.stage().looping().is_some_and(|now| !now.is_on));
 }
 
+/// Paused inside the loop and played again. It goes on round, on the same samples as when it's started there.
+#[test]
+fn play_after_a_pause_goes_on_round() {
+    let mut open = open();
+    let two = bars(&open, 1, 2);
+    open.cue("loop", two.clone(), person()).unwrap();
+    open.play().unwrap();
+    let end = sample(&open, bar(&open, 3));
+    // Once round, and most of the second time.
+    played(&mut open, 2 * end - 20_000);
+    open.pause().unwrap();
+    let at = open.sounding().at;
+    assert!(at < bar(&open, 3));
+    played(&mut open, 8 * RATE as usize); // what still rings
+    open.play().unwrap();
+    // As long as it takes for an edit by hand to be heard.
+    played(&mut open, 32 + 288 + 144);
+    let mut new = self::open();
+    new.cue("loop", two, person()).unwrap();
+    new.jump(at).unwrap();
+    new.play().unwrap();
+    let [heard, should] = [&mut open, &mut new].map(|each| played(each, end + 40_000));
+    let apart = heard.iter().zip(&should).map(|(a, b)| (a[0] - b[0]).abs());
+    let apart = apart.fold(0.0, f32::max);
+    assert!(apart < 0.001, "{apart}");
+    assert!(should.iter().any(|x| x[0].abs() > 0.05));
+    assert!(open.sounding().at < bar(&open, 3));
+}
+
 /// It isn't in the song: what's rendered goes straight through, and there's nothing to undo.
 #[test]
 fn it_is_not_in_the_song() {

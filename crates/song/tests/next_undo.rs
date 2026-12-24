@@ -167,3 +167,22 @@ fn what_someone_else_took_back_is_passed_over() {
     song.undo(new, by("a1")).unwrap();
     assert_eq!(song.next_undo(&p1), (None, None));
 }
+
+/// `p1` is what every person was called once. So whoever has the song open goes on where that one was, and nobody else does.
+#[test]
+fn what_any_person_did_is_yours() {
+    let mut song = Song::new(common::nodes());
+    let (you, anna) = (Who::new("p5e"), Who::new("p7a"));
+    let (first, _) = add(&mut song, "p1", None);
+    let (second, _) = add(&mut song, "p1", None);
+    let undone = song.undo(second, by("p1")).unwrap();
+    let (hers, _) = add(&mut song, "p7a", None);
+    assert_eq!(song.next_undo(&you), (Some(first), Some(undone)));
+    assert_eq!(song.next_undo(&anna), (Some(hers), None));
+    assert_eq!(song.next_undo(&Who::new("a1")), (None, None));
+
+    let back = song.undo(first, by("p5e")).unwrap();
+    assert_eq!(song.next_undo(&you), (None, Some(back)));
+    let again = song.undo(back, by("p5e")).unwrap();
+    assert_eq!(song.next_undo(&you), (Some(again), Some(undone)));
+}
