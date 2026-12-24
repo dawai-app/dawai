@@ -6,7 +6,7 @@ import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
-import { nameOf, side } from "./shown.ts";
+import { byOrder, nameOf, side } from "./shown.ts";
 import { trackActs } from "./tracks.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
 
@@ -18,7 +18,7 @@ import { asNumber, atPlace, signs, written } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "startSound", "ramp", "tools"];
+const NOT_YET = ["solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "startSound", "ramp", "tools"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
@@ -214,7 +214,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
@@ -249,6 +249,20 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     loop: (from, to) => loops({ from, to }),
     switchLoop: (on) => loops({ set: on ? "on" : "off" }),
     removeLoop: () => loops({ set: "remove" }),
+    // What's then on each track comes back from dawai, so nothing is shown before it does.
+    launch: (track, slot) => {
+      const t = dawai.known().music?.tracks.find((x) => x.id === track);
+      if (!t) return;
+      if (slot === "stop") return void ask("stop", { track: t.id as Id }).then((o) => tell(o, { name: t.name, done: "stopped", doing: "stopping" }));
+      const clip = t.clips[slot];
+      if (clip?.id) void ask("launch", { clip: clip.id as Id }).then((o) => tell(o, { name: clip.name, done: "launched", doing: "launching" }));
+    },
+    launchRow: (row) => {
+      if (row === "stop") return void ask("stop", { all: true }).then((o) => tell(o, { name: "Stop all", done: "done", doing: "doing" }));
+      const r = dawai.song.all("row").sort(byOrder)[row]; // as the grid has them
+      if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
+    },
+    backToSong: () => void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" })),
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
@@ -304,7 +318,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     // Their buttons are off and say so. Only their keys get here.
     solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing && !dawai.known().playback.silent ? " To stop the sound, press Pause." : ""}` }),
-    launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, startSound: nothing,
+    clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, startSound: nothing,
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }
