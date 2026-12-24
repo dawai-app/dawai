@@ -276,6 +276,53 @@ fn after_an_agents_stop_its_play_is_silent() {
     assert!(!silent(&ask(&device, 5_000)));
 }
 
+/// The echo of what the person heard still rings. Nothing of what the agent starts comes with it, and the echo fades at once.
+#[test]
+fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
+    let song = rendered();
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask_often(&device, 30_000);
+    open.wake();
+    open.pause().unwrap();
+    assert!(!silent(&ask_often(&device, 480)), "it rings");
+    open.play().unwrap();
+    // It fades over 5 ms.
+    let heard = ask_often(&device, 48_000);
+    assert!(silent(&heard[240..]));
+    open.wake();
+    assert!(open.sounding().is_playing && !open.sounding().is_heard);
+    // The person's own Play after that begins whole, and not with what nobody heard.
+    open.pause().unwrap();
+    open.jump(Ticks(0)).unwrap();
+    open.play_aloud().unwrap();
+    assert!(ask_often(&device, 4_800)[..] == song[..4_800]);
+}
+
+/// The person's own Play lets the echo ring on, on the device too.
+#[test]
+fn a_persons_play_after_their_pause_is_the_same_player() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask_often(&device, 30_000);
+    open.wake();
+    open.pause().unwrap();
+    let before = open.sounding().at;
+    ask_often(&device, 480);
+    open.play_aloud().unwrap();
+    // Another player would have begun by now, and it would have cut this in 5 ms.
+    let rings = ask_often(&device, 960);
+    open.wake();
+    assert_eq!(open.sounding().at, before);
+    assert!(!silent(&rings[480..]));
+    for _ in 0..20 {
+        ask_often(&device, 480);
+        open.wake();
+    }
+    assert!(open.sounding().is_heard && open.sounding().at > before);
+    assert_eq!(open.how_are_you().late.plans, 0);
+}
+
 #[test]
 fn started_muted_even_a_persons_play_is_silent_and_it_says_so() {
     let (device, mut open) = open(Out::MUTED);
@@ -857,10 +904,11 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
         ask(&device, 10 * RATE as usize); // what still rings
         loudest
     };
-    let first = plays(&mut open, 9_600);
+    // From the second on the song begins some 140 ms after Play, because the device asks for so much at once.
+    let first = plays(&mut open, 14_400);
     let second = plays(&mut open, 96_000);
-    let third = plays(&mut open, 9_600);
-    let fourth = plays(&mut open, 9_600);
+    let third = plays(&mut open, 14_400);
+    let fourth = plays(&mut open, 14_400);
     assert!(
         first + 3.0 < second && second < third + 0.01,
         "{first}, {second}, {third}"

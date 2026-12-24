@@ -38,8 +38,6 @@ pub struct Player {
     /// The last block, and how much of it has been handed over.
     sound: Sound<1>,
     handed: usize,
-    /// How many samples have been played when the song stops.
-    stops: i64,
     /// Room for what a node is given, outside a box and in one.
     spare: Spare<1>,
     eight: Spare<V>,
@@ -76,7 +74,6 @@ impl Player {
             places,
             sound: [Stereo::SILENCE; BLOCK],
             handed: BLOCK,
-            stops: i64::MAX,
             spare: Spare::new(ready.most),
             eight: Spare::new(ready.most),
             ready,
@@ -132,7 +129,10 @@ impl Player {
                     // What settings already slide to is still played.
                     let ahead = self.places.first().map_or(1, |places| places.len());
                     let last = self.played + ((ahead - 1) * BLOCK) as i64;
-                    self.stops = self.stops.min(at.map_or(last, |at| at.max(last)));
+                    self.way.stop(at.map_or(last, |at| at.max(last)));
+                    // Only what's asked for after this makes the song begin again.
+                    let waiting = self.waiting.iter_mut();
+                    waiting.for_each(|swap| swap.timing.never_begins());
                 }
                 Ask::Turn(knob) => self.turn(&knob),
                 // The other end never has more on their way than there's room for.

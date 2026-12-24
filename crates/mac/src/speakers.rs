@@ -113,6 +113,14 @@ impl Speakers {
         self.hands.rest();
     }
 
+    /// The song goes on with the player that's there already. If the device was closed for a while, it's opened again.
+    pub fn go_on(&self) {
+        self.hands.go_on();
+        if let Some(look) = &self.look {
+            let _ = look.send(()); // as for another player
+        }
+    }
+
     /// See [`Hands::keep`].
     pub fn keep(&mut self, seconds: u32, rate: u32, plays: bool) -> Result<Kept, String> {
         self.hands.keep(seconds, rate, plays)

@@ -78,6 +78,17 @@ fn own(open: &OpenSong, name: &str, part: Part) -> Id {
     records.own_node(track, part).unwrap()
 }
 
+/// What sounded before rings on over it, so it's only the same once that has faded. A sample early or late is much further from
+/// it.
+#[track_caller]
+fn is_the_same_once_it_has_rung_out(heard: &[[f32; 2]], should: &[[f32; 2]]) {
+    let much = |by: usize| {
+        let pairs = heard[10_000 + by..].iter().zip(&should[10_000..]);
+        pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()))
+    };
+    assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
+}
+
 /// The stage is ahead of what's heard, by no more than it has to be: a block, what the nodes delay, and the 6 ms
 /// that a plan is taken before its moment.
 #[track_caller]
@@ -207,18 +218,13 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
     played(&mut open, 2_000);
     open.jump(BEAT).unwrap();
     played(&mut open, AHEAD);
-    // What sounded before rings on over it, so it's only the same once that has faded.
-    let [heard, should] = [played(&mut open, 20_000), from(BEAT)];
-    let much = |by: usize| {
-        let pairs = heard[10_000 + by..].iter().zip(&should[10_000..]);
-        pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()))
-    };
-    assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
+    is_the_same_once_it_has_rung_out(&played(&mut open, 20_000), &from(BEAT));
 
     open.pause().unwrap();
     let at = open.sounding().at;
     open.play().unwrap();
-    assert!(played(&mut open, 20_000) == from(at));
+    played(&mut open, AHEAD);
+    is_the_same_once_it_has_rung_out(&played(&mut open, 20_000), &from(at));
     for nowhere in [Ticks(-1), Ticks(song::LONGEST + 1), Ticks(i64::MAX)] {
         assert!(open.jump(nowhere).is_err());
         is_in_step(&open);
@@ -286,8 +292,9 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     let mut new = a_new_one_with(&song);
     new.jump(at.song).unwrap();
     new.play().unwrap();
+    played(&mut open, AHEAD);
     let heard = played(&mut open, RATE as usize);
-    assert!(heard == played(&mut new, RATE as usize));
+    is_the_same_once_it_has_rung_out(&heard, &played(&mut new, RATE as usize));
     assert!(loudest(&heard) > 0.001, "{}", loudest(&heard));
 }
 
@@ -359,6 +366,65 @@ fn a_pause_lets_it_ring_and_playing_goes_on_from_there() {
     assert_eq!(open.sounding().at, at.at);
     played(&mut open, 5_000);
     is_in_step(&open);
+}
+
+/// The same player goes on, so what still rings isn't cut. From where the song begins it's as if it had been started there.
+#[test]
+fn play_after_a_pause_cuts_nothing_that_rings() {
+    let [mut open, mut same] = [1, 1].map(open);
+    for each in [&mut open, &mut same] {
+        each.play().unwrap();
+        played(each, 30_000);
+        each.pause().unwrap();
+        played(each, 1_000);
+    }
+    let at = open.sounding().at;
+    open.play().unwrap();
+    let rings = played(&mut same, 20_000);
+    assert!(loudest(&rings[..AHEAD]) > 0.001, "nothing rings");
+    // Up to where the song is heard again, to the sample.
+    assert!(played(&mut open, AHEAD - 32) == rings[..AHEAD - 32]);
+    played(&mut open, 32);
+    let mut new = self::open(1);
+    new.jump(at).unwrap();
+    new.play().unwrap();
+    let [heard, should] = [&mut open, &mut new].map(|each| played(each, 20_000));
+    // Both together are what's heard now, so there's no click between them either. The limiter has nothing to do here.
+    let over = heard.iter().zip(&should).zip(&rings[AHEAD..]);
+    let apart = over.map(|((heard, new), rings)| (heard[0] - new[0] - rings[0]).abs());
+    let apart = apart.fold(0.0, f32::max);
+    assert!(apart < 0.01, "{apart}");
+    is_the_same_once_it_has_rung_out(&heard, &should);
+    is_in_step(&open);
+}
+
+/// It's heard some 10 ms after Play here, so the first of these pauses come before that.
+#[test]
+fn a_pause_right_after_play_stands_still_and_stays_so() {
+    for ms in [0, 1, 5, 9, 10, 20, 60] {
+        let mut open = open(1);
+        open.play().unwrap();
+        played(&mut open, 30_000);
+        open.pause().unwrap();
+        played(&mut open, 1_000);
+        let before = open.stage().now();
+        open.play().unwrap();
+        played(&mut open, ms * RATE as usize / 1_000);
+        open.pause().unwrap();
+        let at = open.stage().now();
+        // Both clocks have gone on by what was heard, and that's nothing in the first three.
+        let gone = at.song.0 - before.song.0;
+        assert_eq!(gone, at.running.0 - before.running.0, "{ms} ms");
+        assert!(gone >= 0 && (ms > 9 || gone == 0), "{ms} ms: {gone}");
+        assert!(ms < 20 || gone > 0, "{ms} ms: {gone}");
+        let rest = played(&mut open, 4 * RATE as usize);
+        assert!(loudest(&rest[3 * RATE as usize..]) < 0.001, "{ms} ms");
+        assert_eq!(open.sounding().at, at.song, "{ms} ms");
+        open.play().unwrap();
+        played(&mut open, 5_000);
+        is_in_step(&open);
+        assert!(open.sounding().at > at.song, "{ms} ms");
+    }
 }
 
 /// The running clock and the song go back together at a pause. So a clip that's placed by one from the other stays in step.

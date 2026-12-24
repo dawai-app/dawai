@@ -411,6 +411,18 @@ pub(crate) struct Timing {
     pub course: Option<time::Course>,
     /// The running tick from which the plan has something new, if that can be before the moment it's asked for.
     pub since: Option<Ticks>,
+    /// The song has stopped, and begins again where the course does. That's said and not worked out: right where it stopped, the
+    /// course would look like the one before.
+    pub begins: bool,
+}
+
+impl Timing {
+    /// The song was stopped before it could begin again.
+    pub fn never_begins(&mut self) {
+        if std::mem::take(&mut self.begins) {
+            self.course = None;
+        }
+    }
 }
 
 /// The course of a song whose tempo can change while it plays, and the map it goes by.
@@ -420,6 +432,8 @@ pub(crate) struct Way {
     /// The running tick from which the song has gone on to `now` without going back.
     unbroken: Ticks,
     turn: Option<Turn>,
+    /// How many samples have been played when the song stops.
+    stops: i64,
 }
 
 /// Where another plan takes over.
@@ -427,6 +441,10 @@ struct Turn {
     /// How many samples have been played by then, and the song's tick there, by the course before.
     at: i64,
     tick: Spot,
+    /// What was played by the course before ends here. That's earlier than `at` if the song stood still.
+    over: i64,
+    /// The song stopped here, and begins again at `at`.
+    stopped: Option<i64>,
     /// The map until then.
     was: TimeMap,
     /// The course from there on, if it's another one.
@@ -448,6 +466,23 @@ impl Way {
             now: course,
             map,
             turn: None,
+            stops: i64::MAX,
+        }
+    }
+
+    /// The song stops once this many samples have been played, if it doesn't sooner. If it's about to begin again, it stops
+    /// there at the earliest, so that nothing of it is heard.
+    pub fn stop(&mut self, at: i64) {
+        let turn = self.turn.as_ref().filter(|turn| turn.stopped.is_some());
+        let first = turn.map_or(i64::MIN, |turn| turn.at);
+        self.stops = self.stops.min(at).max(first);
+    }
+
+    /// The first sample on which it can begin again. No block has both the stop and that in it, however late it runs.
+    pub fn may_begin(&self) -> i64 {
+        match self.stops {
+            i64::MAX => i64::MIN,
+            stops => stops + BLOCK as i64,
         }
     }
 
@@ -468,12 +503,18 @@ impl Way {
         let was = std::mem::replace(&mut self.map, map);
         let map = &self.map;
         let own = &self.now.of;
-        let next = own.next(at, &was);
+        let begins_again = timing.begins;
+        // Where it stood still nothing was played.
+        let over = if begins_again { at.min(self.stops) } else { at };
+        let next = own.next(over, &was);
         let heard = next.running;
         // Where the song is by the course that's given. If that's where it is already, nothing changes.
         let given = timing.course.take();
-        let given = given.filter(|given| timing.tempo || !given.agrees(own, at, map));
+        let given =
+            given.filter(|given| begins_again || timing.tempo || !given.agrees(own, at, map));
         let of = match &given {
+            // If it comes late, the song is where it would have been.
+            Some(given) if begins_again => Some(*given),
             Some(given) => Some(given.taken_at(at, heard, map)),
             None => timing.tempo.then(|| own.go_on(at, &was, map)),
         };
@@ -488,7 +529,7 @@ impl Way {
             before = own.pass_of(Ticks(begins_on.0 - 1));
         }
         // It isn't in any time round that the course before gets to.
-        let elsewhere = before.running != pass.running;
+        let elsewhere = begins_again || before.running != pass.running;
         let first = if pass.number > 0 || elsewhere {
             Ticks(pass.ticks.0.0 + pass.running)
         } else if before.number > 0 {
@@ -512,10 +553,12 @@ impl Way {
         self.turn = Some(Turn {
             at,
             tick: Spot {
-                song: self.now.tick_in_pass(at, &was),
-                running: own.pass(at.max(own.began())).running,
+                song: self.now.tick_in_pass(over, &was),
+                running: own.pass(over.max(own.began())).running,
             },
-            jumps: (more(follows.next(at, map)) != more(next)).then_some(next.tick),
+            over,
+            stopped: begins_again.then_some(self.stops),
+            jumps: (begins_again || more(follows.next(at, map)) != more(next)).then_some(next.tick),
             elsewhere,
             begins: Spot {
                 song: begins,
@@ -535,6 +578,9 @@ impl Way {
             }),
             was,
         });
+        if begins_again {
+            self.stops = i64::MAX;
+        }
         self.turn.as_ref().is_some_and(|turn| turn.then.is_some())
     }
 
@@ -559,8 +605,8 @@ impl Way {
         Some(turn.was)
     }
 
-    /// The block that starts once this many samples have been played.
-    pub fn block(&self, played: i64) -> Place {
+    /// The block that starts once this many samples have been played, if the song doesn't stop.
+    fn block(&self, played: i64) -> Place {
         let Some(turn) = &self.turn else {
             return self.now.block(played, &self.map).all_new();
         };
@@ -580,7 +626,7 @@ impl Way {
                 since: turn.since,
                 running_since: turn.running_since,
                 heard: turn.heard,
-                until: self.now.end_before(turn.at, turn.tick),
+                until: self.now.end_before(turn.over, turn.tick),
                 elsewhere: turn.elsewhere,
             }),
             count: 0,
@@ -588,8 +634,10 @@ impl Way {
             ..then
         };
         let was = self.now.block(played, &turn.was);
+        // While it stands still there's nothing before the moment.
+        let stood = turn.stopped.is_some_and(|stopped| stopped <= played);
         for s in was.stretches() {
-            if s.first < sample {
+            if s.first < sample && !stood {
                 place.add(s.until(sample, turn.tick.song, &self.now, played, &turn.was));
             }
         }
@@ -609,9 +657,12 @@ impl Way {
         place
     }
 
-    /// The same for a song that stops once this many have been played: it has nothing from there on. Nothing, if that's before
-    /// the block.
-    pub fn block_until(&self, played: i64, stops: i64) -> Option<Place> {
+    /// The same with nothing from where the song stops on. Nothing at all, if that's before the block or it hasn't begun again.
+    pub fn block_until(&self, played: i64) -> Option<Place> {
+        let stops = match &self.turn {
+            Some(turn) if turn.at >= played + BLOCK as i64 => self.stops_before(turn),
+            _ => self.stops,
+        };
         if played >= stops {
             return None;
         }
@@ -639,15 +690,23 @@ impl Way {
         Some(place)
     }
 
-    /// As [`Course::next`].
+    /// As [`Course::next`]. Where the song stands still, that's where it stopped.
     pub fn next(&self, played: i64) -> Next {
+        let stopped = played.min(self.stops);
         match &self.turn {
-            Some(turn) if played < turn.at => self.now.next(played, &turn.was),
+            Some(turn) if played < turn.at => self
+                .now
+                .next(played.min(self.stops_before(turn)), &turn.was),
             Some(Turn {
                 then: Some(then), ..
-            }) => then.next(played, &self.map),
-            _ => self.now.next(played, &self.map),
+            }) => then.next(stopped, &self.map),
+            _ => self.now.next(stopped, &self.map),
         }
+    }
+
+    /// When the course before this turn stops.
+    fn stops_before(&self, turn: &Turn) -> i64 {
+        self.stops.min(turn.stopped.unwrap_or(i64::MAX))
     }
 }
 
