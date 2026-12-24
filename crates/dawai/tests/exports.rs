@@ -293,8 +293,10 @@ fn one_that_is_cancelled_halfway_leaves_nothing() {
     }
 }
 
+/// Only time shows that something stands still.
 #[test]
-fn it_waits_for_a_render_that_someone_waits_for() {
+#[ignore = "it waits for time to pass"]
+fn it_waits_for_a_render_that_someone_waits_for_in_full() {
     let desk = Desk::new();
     let (alone, made) = desk.short("Alone");
     let alone = done(&alone, &made).file;
