@@ -26,7 +26,7 @@ const FAINT: f64 = -60.0; // dB
 
 /// What a step asks for.
 pub(crate) struct ToRecord {
-    step: usize,
+    pub step: usize,
     name: String,
     /// None of them is the whole song.
     tracks: Vec<Id>,

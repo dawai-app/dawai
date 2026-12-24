@@ -177,7 +177,7 @@ impl tools::Dawai for OpenSong {
         Ok(())
     }
 
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         let what = match what {
             ToHear::Bars {
                 from,
@@ -203,7 +203,7 @@ impl tools::Dawai for OpenSong {
                 long,
             },
         };
-        let render = self.to_hear(what);
+        let render = self.to_hear_in(song, what);
         self.renders()?.ask(move || match render.begin() {
             Ok(mut rendering) => listens(Ok(&mut rendering)),
             Err(why) => listens(Err(why)),

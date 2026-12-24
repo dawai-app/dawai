@@ -4,7 +4,7 @@ choices!(Shape: Sine, Triangle, Saw, Square);
 
 node! {
     id: "free_lfo", name: "Free LFO",
-    about: "Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO.",
+    about: "Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.",
     takes: [],
     gives: Control,
     settings: {

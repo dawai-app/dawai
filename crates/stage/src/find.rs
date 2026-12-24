@@ -1,8 +1,9 @@
-//! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes, and the
-//! song's samples. It names none of them, so a new node turns up by itself.
+//! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes,
+//! the note tools and the song's samples. It names none of them, so a new one turns up by itself.
 //!
-//! **For another source to join,** such as note tools: a line in [`Is`] and its words there, and its items in [`Things::of`].
+//! **For another source to join:** a line in [`Is`] and its words there, and its items in [`Things::of`].
 //! The matching never asks what an item is. `tools` then has a heading for it, and tools.json its word for `kind`.
+use note_tools::{Setting, Tool, tools};
 use song::{Id, Kind, Records};
 use translator::{About, AboutSetting, Added, Sort, about_nodes};
 
@@ -26,10 +27,23 @@ pub struct Item {
     has: Vec<(String, Vec<String>)>,
 }
 
+/// A note tool, in words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AboutTool {
+    pub id: &'static str,
+    /// As it's asked for: `octave up`.
+    pub name: String,
+    pub about: &'static str,
+    /// The id of its main setting, if it has one, and a value of that for an example.
+    pub amount: Option<(&'static str, String)>,
+    pub settings: Vec<AboutSetting>,
+}
+
 /// What an item is, for asking for only those.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Is {
     Node(Sort),
+    NoteTool,
     Sample,
 }
 
@@ -79,9 +93,10 @@ const SMALL: [&str; 16] = [
 const FITS_FROM: usize = 3;
 
 impl Things {
-    /// The nodes by id, then the song's samples in the order they came.
+    /// The nodes by id, the note tools by id, then the song's samples in the order they came.
     pub fn of(song: &Records) -> Things {
         let nodes = about_nodes().into_iter().map(|node| Item::node(&node));
+        let tools = tools().iter().map(|tool| Item::tool(&about(tool)));
         let samples = song.of(Kind::Sample).map(|(id, _)| {
             let name = song.name(id).unwrap_or_default();
             let item = Item::new(Is::Sample, &id.to_string(), name, "", []);
@@ -91,7 +106,7 @@ impl Things {
             }
         });
         Things {
-            all: nodes.chain(samples).collect(),
+            all: nodes.chain(tools).chain(samples).collect(),
         }
     }
 
@@ -181,6 +196,12 @@ impl Item {
         }
     }
 
+    fn tool(tool: &AboutTool) -> Item {
+        let settings = tool.settings.iter();
+        let has = settings.map(|setting| (setting.id, setting.help.to_string()));
+        Item::new(Is::NoteTool, tool.id, &tool.name, tool.about, has)
+    }
+
     /// The first place a word fits in. What it has comes after all of those.
     fn place(&self, word: &str) -> Option<usize> {
         let fits = |own: &[String]| own.iter().any(|own| fit(own, word));
@@ -215,6 +236,7 @@ impl Is {
     pub fn kind(self) -> &'static str {
         match self {
             Is::Node(_) => "node",
+            Is::NoteTool => "note tool",
             Is::Sample => "sample",
         }
     }
@@ -225,6 +247,7 @@ impl Is {
             Is::Node(Sort::Source) => "node source",
             Is::Node(Sort::Effect) => "node effect",
             Is::Node(Sort::Control) => "node control",
+            Is::NoteTool => "note tool",
             Is::Sample => "sample",
         }
     }
@@ -234,6 +257,36 @@ impl Found<'_> {
     /// Every node there is, by id, with all it says about itself.
     pub fn every_node() -> Vec<About> {
         about_nodes()
+    }
+
+    /// Every note tool there is, by id, with all it says about itself.
+    pub fn every_tool() -> Vec<AboutTool> {
+        tools().iter().map(about).collect()
+    }
+}
+
+fn about(tool: &'static Tool) -> AboutTool {
+    let example = || {
+        let (id, value) = (tool.amount?, tool.example.as_ref()?);
+        Some((id, tool.setting(id)?.written(value)))
+    };
+    AboutTool {
+        id: tool.id,
+        name: tool.called(),
+        about: tool.help,
+        amount: example(),
+        settings: tool.settings.iter().map(about_setting).collect(),
+    }
+}
+
+fn about_setting(setting: &Setting) -> AboutSetting {
+    AboutSetting {
+        id: setting.id,
+        range: setting.range(),
+        start: format!("Starts at {}", setting.written(&setting.start)),
+        help: setting.help,
+        choices: &[],
+        fast: false,
     }
 }
 
