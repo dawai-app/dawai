@@ -216,8 +216,8 @@ fn the_window_hears_of_an_agent_that_joins() {
     let place = Place::new();
     let dawai = Dawai::stepped(&place, "data", 1);
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let (_, whole) = window.greet(&secret(&place), None);
-    let you = json!({"id": "p1", "name": "You", "person": true});
+    let (hello, whole) = window.greet(&secret(&place), None);
+    let you = json!({"id": hello["you"], "name": "You", "person": true});
     assert_eq!(whole["people"], json!([you]));
 
     // The window asks for nothing, so what it hears next is because of the agent.

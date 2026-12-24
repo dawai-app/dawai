@@ -32,19 +32,22 @@ mod render;
 mod shelf;
 pub mod songs;
 mod test_song;
+mod you;
 
 pub use exports::{Export, Exports, ToExport};
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;
-pub use open_song::{Health, Late, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
+pub use open_song::{Health, Late, Loudness, Moves, Off, OpenSong, RATE, Sounding};
 pub use owner::Owner;
 pub use render::{Render, Rendered, Rendering, Renders, What};
 pub use shelf::Shelf;
 pub use test_song::test_song;
 pub use tools::{Exported, Find, HowItIs, Push, Reach};
+pub use you::{PERSON, You};
 
-/// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
-pub fn windows(run: String) -> link::Windows {
-    link::Windows::new(run, YOU, link::node_list(&translator::nodes()))
+/// What's known of the app's windows, with none there yet. `run` is new each time dawai starts, and `you` is the person who
+/// has them.
+pub fn windows(run: String, you: &You) -> link::Windows {
+    link::Windows::new(run, you.who.clone(), link::node_list(&translator::nodes()))
 }
