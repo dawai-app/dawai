@@ -417,12 +417,12 @@ mod tests {
     #[test]
     fn a_node_by_its_id_or_its_name() {
         let filter = "filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
-  kind: Low, Band or High. Starts at Low. What it lets through.
+  kind: Low, Band or High. Starts at Low. What it lets through. Low is a lowpass, High a highpass, Band a bandpass.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
 It plays notes, so it goes in a Notes box (notes).
-  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. A sound can move it.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
   level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.";
         assert_eq!(said(&["filter", "saw"]), format!("{filter}\n\n{saw}"));
         assert_eq!(said(&["SAW", " Saw "]), saw);
@@ -670,7 +670,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     /// An agent asked for it, and was told that there's no such node.
     #[test]
     fn a_settings_name_finds_the_node_that_has_it() {
-        let level = "  level, an effect: Sets how loud the sound is, and where it is between left and right.";
+        let level = "  level, an effect: Sets the volume: how loud the sound is, and where it is in stereo, between left and right.";
         let own = " Every track has its own, such as bass.pan.\n";
         let text = said(&["pan"]);
         assert!(text.starts_with("Found for \"pan\":\n"), "{text}");
@@ -692,6 +692,23 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let says = "\nEvery track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.\n  level: ";
         assert!(text.contains(says) && text.contains("\n  pan: "), "{text}");
         assert!(!said(&["filter"]).contains("Every track has"));
+    }
+
+    #[test]
+    fn words_people_use_find_the_node_that_does_it() {
+        for (words, ids) in [
+            (&["lowpass", "highpass", "bandpass"][..], &["filter"][..]),
+            (&["detune", "cents"], &["saw", "tone", "sampler"]),
+            (&["volume", "stereo"], &["level"]),
+            (&["granular"], &["grains"]),
+        ] {
+            for word in words {
+                let text = said(&[word]);
+                for id in ids {
+                    assert!(text.contains(&format!("\n  {id}, ")), "{word}: {text}");
+                }
+            }
+        }
     }
 
     /// Whatever it says about itself has to be a way to it.
