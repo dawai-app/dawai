@@ -209,7 +209,10 @@ fn all_of_a_node_and_a_setting() {
         ("E major", 440.7, "440.7 Hz (A4)"),
         ("E major", 441.0, "441 Hz"),
     ] {
-        desk.song.made.set(Id::SONG, "key", key, "me");
+        let records = desk.song.made.song().records();
+        if records.value(Id::SONG, "key") != Some(key.into()) {
+            desk.song.made.set(Id::SONG, "key", key, "me");
+        }
         let filter = desk.song.filter;
         desk.song.made.set(filter, "set.cutoff", hz, "me");
         for (at, before) in [
