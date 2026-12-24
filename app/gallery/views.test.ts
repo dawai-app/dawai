@@ -82,8 +82,8 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
-  await page.locator(".macros").evaluate((e) => e.scrollTo(0, 40));
-  assert.equal(await page.locator(".macros").evaluate((e) => e.scrollTop), 40);
+  await page.locator(".macros .bigs").evaluate((e) => e.scrollTo(0, 40));
+  assert.equal(await page.locator(".macros .bigs").evaluate((e) => e.scrollTop), 40);
   assert.ok((await off()) < 1, "after the macros scroll");
   await page.evaluate(() => scrollTo(100, 0));
   assert.equal(await page.evaluate(() => scrollX), 100);
