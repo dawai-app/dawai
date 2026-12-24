@@ -50,8 +50,8 @@ const OPEN: f64 = 0.98;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Note {
     /// The pitch it has for at least half of its energy. None when there's no clear one: noise, most
-    /// drums, several notes at once, a pitch that keeps moving, or a sound too short to tell. A drum
-    /// that rings on one pitch has that pitch. Two low plain tones less than 10 Hz apart have one
+    /// drums, several notes at once, a pitch that keeps sliding, or a sound too short to tell. A light
+    /// vibrato has the pitch it moves around. A drum that rings on one pitch has that pitch. Two low plain tones less than 10 Hz apart have one
     /// between them: they sound like one that swells and fades.
     pub pitch: Option<Pitch>,
     /// How its brightness moves. None when it's silent.

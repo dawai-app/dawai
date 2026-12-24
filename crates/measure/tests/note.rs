@@ -175,6 +175,14 @@ fn several_notes_at_once_have_no_pitch() {
             }
         }
     }
+    // Two plain tones high up and close together, which are nearest to one with a vibrato.
+    for root in [84.0, 96.0] {
+        for above in [0.5, 1.0] {
+            let two = |t: f64| 0.3 * (sine(hz(root) * t) + sine(hz(root + above) * t));
+            let got = measured(48_000, &sound(48_000, 0.3, two)).pitch;
+            assert_eq!(got, None, "sines on {root}, {above} apart");
+        }
+    }
 }
 
 #[test]
