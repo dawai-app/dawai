@@ -493,7 +493,7 @@ impl Stretch {
         Ok(self)
     }
 
-    /// `Bass/Filter.cutoff in the song, bars 17-24: 0 points → 2. Right before them it's 900 Hz, and at 25|1 it goes on from
+    /// `Bass/Filter.cutoff in the song, bars 17-24: 0 points → 2. Just before, it's 900 Hz, and at 25|1 it goes on from
     /// 900 Hz, as before`. Nothing if the setting or the clip is gone after the whole edit.
     pub fn line(&self, reading: &Reading) -> Option<String> {
         let song = reading.song;
@@ -535,7 +535,7 @@ impl Stretch {
                 Ticks(0) => format!("At {end} it goes on from {after}"),
                 from => {
                     let before = shown(&at(Ticks(from.0 - 1)));
-                    format!("Right before them it's {before}, and at {end} it goes on from {after}")
+                    format!("Just before, it's {before}, and at {end} it goes on from {after}")
                 }
             });
             // A later step of the edit may have drawn there too.
@@ -545,7 +545,7 @@ impl Stretch {
             let knob = value_at(song, self.node, setting, &[], self.until);
             if !self.had_curve && then == knob {
                 line.push_str(&format!(
-                    ". It had no curve, so outside those bars the curve now keeps it at {}, whatever you set",
+                    ". It had no curve before, so wherever you drew nothing the curve now keeps it at {}, whatever you set",
                     shown(&knob)
                 ));
             }

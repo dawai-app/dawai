@@ -34,7 +34,7 @@ fn some_bars_are_written_and_the_rest_stays() {
     let says = desk.does(json!([part("17-24", "17|1 500 Hz\n25|1 3 kHz")]));
     assert_eq!(
         says,
-        "Bass/Filter.cutoff in the song, bars 17-24: 1 point → 2. Right before them it's 500 Hz, and at 25|1 it goes on from 2 kHz, as before"
+        "Bass/Filter.cutoff in the song, bars 17-24: 1 point → 2. Just before, it's 500 Hz, and at 25|1 it goes on from 2 kHz, as before"
     );
     let after = shown(&mut desk);
     // Every point outside is still there.
@@ -66,7 +66,7 @@ fn some_bars_are_written_and_the_rest_stays() {
     );
     assert!(
         says.ends_with(
-            " → 0. Right before them it's 500 Hz, and at 25|1 it goes on from 2 kHz, as before"
+            " → 0. Just before, it's 500 Hz, and at 25|1 it goes on from 2 kHz, as before"
         ),
         "{says}"
     );
@@ -89,7 +89,7 @@ fn with_no_curve_before_the_reply_says_what_holds_outside() {
     ]));
     assert_eq!(
         says,
-        "Bass/Filter.cutoff in the song, bars 1-4: 0 points → 2. At 5|1 it goes on from 300 Hz, as before. It had no curve, so outside those bars the curve now keeps it at 300 Hz, whatever you set\nBass/Filter.cutoff in the song, bars 9-12: 0 points → 1. Right before them it's 300 Hz, and at 13|1 it goes on from 300 Hz, as before"
+        "Bass/Filter.cutoff in the song, bars 1-4: 0 points → 2. At 5|1 it goes on from 300 Hz, as before. It had no curve before, so wherever you drew nothing the curve now keeps it at 300 Hz, whatever you set\nBass/Filter.cutoff in the song, bars 9-12: 0 points → 1. Just before, it's 300 Hz, and at 13|1 it goes on from 300 Hz, as before"
     );
     let points = shown(&mut desk);
     for line in ["1|1 400 Hz line", "9|1 2 kHz hold"] {
@@ -107,7 +107,7 @@ fn a_clips_bars_are_its_own() {
     ]));
     assert_eq!(
         says,
-        "Bass/Filter.cutoff in Bass/Line, bars 2-3: 0 points → 3. Right before them it's 300 Hz, and at 4|1 it goes on from 300 Hz, as before. It had no curve, so outside those bars the curve now keeps it at 300 Hz, whatever you set. 1 of them is after its loop ends. While Bass/Line plays, this is heard instead of the curve in the song"
+        "Bass/Filter.cutoff in Bass/Line, bars 2-3: 0 points → 3. Just before, it's 300 Hz, and at 4|1 it goes on from 300 Hz, as before. It had no curve before, so wherever you drew nothing the curve now keeps it at 300 Hz, whatever you set. 1 of them is after its loop ends. While Bass/Line plays, this is heard instead of the curve in the song"
     );
     let no = desk.refuses(json!([
         {"curve": CUTOFF, "in": "bass/line", "bars": "2", "are": "3|2 1 kHz"}
