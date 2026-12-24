@@ -991,7 +991,7 @@ fn a_persons_keep_brings_the_change_along_that_waits_on_a_clip_it_cuts() {
 #[test]
 fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
     let loads = |song: &mut Song, track: Id| {
-        let has = |id: &Id| song.records().value(*id, "is") == Some(&"notes".into());
+        let has = |id: &Id| song.records().value(*id, "is") == Some("notes".into());
         let around = song
             .records()
             .naming_of(track, Kind::Node)
