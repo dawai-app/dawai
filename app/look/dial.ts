@@ -7,7 +7,7 @@ export interface Setting {
   value: number; // where it was left, 0 to 1
   text: string; // how it reads now, such as "420 Hz"
   live?: number; // where other things have moved it to
-  at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there
+  at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there, and it's drawn as `live` is, on every frame
   start?: number; // where Delete and double-click put it back
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
