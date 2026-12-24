@@ -500,10 +500,7 @@ fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
 
 /// Makes these steps as an agent would.
 fn agent_edits(open: &mut OpenSong, steps: serde_json::Value) {
-    for (tool, fields) in [
-        (look as fn(&mut Call) -> _, serde_json::json!({})),
-        (edit, steps),
-    ] {
+    for (looks, fields) in [(true, serde_json::json!({})), (false, steps)] {
         let mut call = Call {
             by: &Who::new("Juniper"),
             name: "Juniper",
@@ -512,7 +509,11 @@ fn agent_edits(open: &mut OpenSong, steps: serde_json::Value) {
             here: &[],
             dawai: &mut *open,
         };
-        tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
+        let did = match looks {
+            true => look(&mut call),
+            false => edit(&mut call),
+        };
+        did.unwrap_or_else(|no| panic!("{no}"));
     }
 }
 
