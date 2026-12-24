@@ -331,7 +331,9 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
         );
         assert!(no.ends_with(&says), "{no}");
     }
-    assert_eq!(found(made, "main.level"), found(made, "master.level")); // the others have none
+    // The others have no level.
+    let level = |name| Names::new(made.song().records()).find(name).unwrap();
+    assert_eq!(level("main.level"), level("master.level"));
     assert_eq!(found(made, "master"), Id::MAIN);
     assert_eq!(Names::new(made.song().records()).name(Id::MAIN), "Master");
 
