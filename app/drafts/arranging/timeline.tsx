@@ -12,7 +12,7 @@ import { snapTo, stepLong } from "./grid.tsx";
 import { Automation, Fills } from "./lanes.tsx";
 import { changeTimes } from "./times.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
-import { barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, useTimes, type Bar, type Clip, type Track } from "./song.ts";
+import { barAt, barsUntil, clips as usual, endOf, full, put, signatures, split, tempos, tracks as few, trim, useTimes, type Bar, type Clip, type Track } from "./song.ts";
 
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
 const EDGE = 7;
@@ -300,15 +300,6 @@ export function drawBars(c: CanvasRenderingContext2D, w: number, h: number, bars
 
 function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, bars: Bar[], view: { from: number; to: number }, at: number, jump?: Bar, moving?: { from: number; to: number }) {
   const beat = w / (view.to - view.from), x = (b: number) => (b - view.from) * beat;
-  font(c, true);
-  sections.forEach((s, i) => {
-    const l = Math.max(0, x(s.at)), r = Math.min(w, x(sections[i + 1]?.at ?? bars.at(-1)!.at + bars.at(-1)!.long));
-    if (r <= l) return;
-    c.fillStyle = i % 2 ? colours.raised : colours.lifted;
-    c.fillRect(l, 0, r - l - 1, 19);
-    c.fillStyle = colours.ink;
-    if (r - l > 24) c.fillText(fit(c, s.name, r - l - 12), l + 6, 14);
-  });
   font(c);
   const narrow = Math.min(...bars.filter((b) => b.at >= view.from && b.at < view.to).map((b) => b.long)) * beat, every = [1, 2, 4, 8, 16, 32].find((n) => n * narrow > 34) ?? 64;
   c.fillStyle = colours.dim;

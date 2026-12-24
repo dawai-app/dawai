@@ -6,7 +6,6 @@
 //! Nothing here writes over anything: a song is only made where nothing is.
 //!
 //! [`OpenSong::opens`]: crate::OpenSong::opens
-use crate::YOU;
 use crate::folder::Folder;
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
@@ -217,7 +216,7 @@ fn songs_in(folder: &Path) -> Result<Vec<PathBuf>, String> {
 /// How it got its name isn't in its history, because that begins once it's in its folder.
 fn named(mut song: Song, name: &str) -> Result<Song, String> {
     let steps = vec![Step::set(Id::SONG, "name", name.to_string())];
-    let done = song.edit(steps, By::new(&Who::new(YOU), 0, 1));
+    let done = song.edit(steps, By::new(&Who::new("dawai"), 0, 1));
     done.map_err(|why| format!("a song can't have this name: {why:?}"))?;
     Ok(song)
 }

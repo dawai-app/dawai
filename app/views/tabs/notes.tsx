@@ -21,11 +21,11 @@ export default tab({
 function InOpenTrack(p: TabPart) {
   const { track } = p, [sized, stay] = useState<{ high: number; most: number }>();
   if (!sized && !track.noNotes) { const most = mostRows(track); stay({ high: openHigh(rowsOf(track.rows, []), most), most }); }
-  return track.noNotes ? <div className="lane" style={{ height: sized?.high }}><p className="none inside">{NOTHING}</p></div> : <Roll {...p} sized={sized} />;
+  return track.noNotes ? <div className="lane" style={{ height: sized?.high }}><p className="none inside">{says(p.track)}</p></div> : <Roll {...p} sized={sized} />;
 }
 
-const NOTHING = "This track has nothing that plays notes.";
+const says = (t: Pick<TabPart["track"], "nodes">) => (t.nodes.length ? "This track has nothing that plays notes." : "No sound yet.");
 /** Below Clips and Sound, in place of the notes: nothing plays them, or there's no clip. */
 function None({ track, act }: Pick<TabPart, "track" | "act">) {
-  return <div className="lane"><Blank title={track.noNotes ? NOTHING : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", cannot: notYet(act, "addClip"), onPress: () => {} }} /></div>;
+  return <div className="lane"><Blank title={track.noNotes ? says(track) : "No clip yet"} action={track.noNotes ? undefined : { name: "Add a clip", cannot: notYet(act, "addClip"), onPress: () => {} }} /></div>;
 }

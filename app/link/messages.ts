@@ -79,7 +79,8 @@ export interface Asks {
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
   play: object;
-  pause: object;
+  pause: object; // what still rings goes on
+  silence: object; // it pauses if it plays, and cuts what rings. Like `pause`, nothing is heard until the next Play
   jump: { at: number };
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
    *  while nothing plays. `off` keeps the bars, for `on`. */
@@ -238,8 +239,9 @@ export interface Cause { id?: Ref; name?: string; field?: string; number?: numbe
 
 /** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
  *  knows any more what became of it. A window that connects later hears this after `hello`, instead of `nodes` and `whole`.
- *  `wrong` and `fix` are as in `refused`. */
-export interface Fault { is: "fault"; wrong: string; fix: string }
+ *  `wrong` and `fix` are as in `refused`. Only `silence` and `pause` are still done, and both silence it for good: then every
+ *  window hears this again, with `quiet`. */
+export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 

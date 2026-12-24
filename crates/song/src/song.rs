@@ -15,6 +15,9 @@ use std::sync::Arc;
 pub struct Who(Arc<str>);
 
 impl Who {
+    /// Every dawai called its person this before they had ids of their own. Whose it was isn't known any more.
+    pub const ANY_PERSON: &str = "p1";
+
     pub fn new(id: &str) -> Who {
         Who(id.into())
     }
@@ -29,6 +32,12 @@ impl Who {
 
     pub fn is_agent(&self) -> bool {
         self.0.starts_with('a')
+    }
+
+    /// Whether what this one did is `you`'s own: it's the same one, or it's [`ANY_PERSON`](Self::ANY_PERSON), who counts as
+    /// the person who has the song open.
+    pub fn counts_as(&self, you: &Who) -> bool {
+        self == you || (self.id() == Who::ANY_PERSON && you.is_person())
     }
 }
 
@@ -539,17 +548,17 @@ impl Song {
     /// Taking back what someone else did is something they did themselves, like an edit. Only undoing their own is
     /// going back, and bringing that back again is a redo. Nothing is left to redo once they've done something new.
     pub fn next_undo(&self, who: &Who) -> (Option<u64>, Option<u64>) {
-        let own = self.since(0).rev().filter(|c| c.by.who == *who);
+        let own = (self.since(0).rev()).filter(|c| c.by.who.counts_as(who));
         let (mut undo, mut redo, mut new) = (None, None, false);
         for change in own {
             let counts = self.undone_by(change.number).is_none();
-            match self.course(change) {
+            match self.course(change, who) {
                 Course::Back if counts && !new => redo = redo.or(Some(change.number)),
                 Course::Back => {}
                 Course::Again | Course::New if counts => undo = undo.or(Some(change.number)),
                 Course::Again | Course::New => {}
             }
-            new |= self.course(change) == Course::New;
+            new |= self.course(change, who) == Course::New;
             if undo.is_some() && (new || redo.is_some()) {
                 break;
             }
@@ -557,11 +566,11 @@ impl Song {
         (undo, redo)
     }
 
-    fn course<'a>(&'a self, mut change: &'a Change) -> Course {
-        let who = &change.by.who;
+    /// What one of `who`'s own changes was to them.
+    fn course<'a>(&'a self, mut change: &'a Change, who: &Who) -> Course {
         let mut back = 0;
         while let Some(undone) = change.undoes.first().and_then(|n| self.change(*n))
-            && undone.by.who == *who
+            && undone.by.who.counts_as(who)
         {
             back += 1;
             change = undone;
