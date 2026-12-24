@@ -505,7 +505,8 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
     };
     let row = match found {
         Ok(thing) if thing.part.is_none() && thing.id.kind() == Kind::Row => thing.id,
-        Ok(thing) => {
+        // A section's name is free for a row, so that's a row that isn't there.
+        Ok(thing) if thing.id.kind() != Kind::Section => {
             let kind = match thing.id.kind() {
                 Kind::Node if track_of(reading.song, thing.id).is_none() => "macro",
                 kind => kind.info().name,
@@ -520,7 +521,7 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
         }
         // It could be two things.
         Err(no) if names.is_called(name) => return Err(no),
-        Err(_) => {
+        _ => {
             let name: String = name.trim().chars().take(40).collect();
             let add = json!({"add": "row", "name": name});
             let rows = in_order(reading.song, Kind::Row).into_iter();

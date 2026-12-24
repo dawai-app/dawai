@@ -42,7 +42,7 @@ pub fn row(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         let names = draft.reading().names;
         match maybe(fields, "name")? {
             Some(name) => {
-                names.can_call(None, None, name)?;
+                names.can_call_a_row(name)?;
                 name.trim().to_string()
             }
             None => names.free_row(),
