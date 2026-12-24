@@ -154,6 +154,8 @@ struct Known {
 struct Pressed {
     by: Option<By>,
     what: What,
+    /// The cues it has taken out before it did anything else. They're in its entry, also if something lands in between.
+    took_out: Vec<u64>,
     /// The course and the running tick before it, and its number once it's in the row.
     before: Moves,
     running: Ticks,
@@ -168,6 +170,8 @@ pub(crate) struct Log {
     pressed: Option<Pressed>,
     /// The edits and the cues that have landed in the step that isn't over yet.
     landed: (Vec<Together>, Vec<u64>),
+    /// What a press had taken out before, for the entry that's written next.
+    took_out: Vec<u64>,
     /// The stage is only looking ahead, and will take all of it back. Nothing is written then, and nothing old goes.
     pub is_looking: bool,
     /// The entries that have facts of their own, with about how many bytes those are, and all of these together.
@@ -201,6 +205,7 @@ impl Log {
             },
             pressed: None,
             landed: (vec![], vec![]),
+            took_out: vec![],
             is_looking: false,
             own: VecDeque::new(),
             bytes: 0,

@@ -97,6 +97,10 @@ fn rendered() -> Vec<[f32; 2]> {
     sound
 }
 
+fn by() -> By {
+    By::new(&Who::new("p1"), 0, 1)
+}
+
 fn agent() -> By {
     By::new(&Who::new("agent"), 0, 1)
 }
@@ -170,7 +174,7 @@ fn an_agents_play_is_never_heard_by_itself() {
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
-    let (mut wants, mut lasts, mut by) = (false, false, None);
+    let (mut wants, mut lasts, mut whose) = (false, false, None);
     for walk in 0..5 * 5 * 5 {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
@@ -180,25 +184,25 @@ fn whether_its_heard_is_only_up_to_the_person() {
             };
             match what {
                 0 => {
-                    link::Dawai::play(&mut open).unwrap();
+                    link::Dawai::play(&mut open, by()).unwrap();
                     lasts = !was_playing || wants && lasts;
-                    (wants, by) = (true, Some("p1"));
+                    (wants, whose) = (true, Some("p1"));
                 }
                 1 => {
-                    link::Dawai::pause(&mut open).unwrap();
+                    link::Dawai::pause(&mut open, by()).unwrap();
                     wants = false;
                 }
                 2 => {
                     cue(Act::Play { from: None });
                     if !was_playing {
-                        by = Some("agent");
+                        whose = Some("agent");
                     }
                 }
                 3 => {
                     cue(Act::Stop);
                     wants &= lasts;
                 }
-                _ => link::Dawai::jump(&mut open, Ticks(960)).unwrap(),
+                _ => link::Dawai::jump(&mut open, Ticks(960), by()).unwrap(),
             }
             let now = link::Dawai::playback(&open);
             let is_playing = now.is_playing;
@@ -217,7 +221,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                 "{walk}: {what}"
             );
             let says = now.by.as_ref().map(Who::id);
-            assert_eq!(says, by.filter(|_| is_playing), "{walk}: {what}");
+            assert_eq!(says, whose.filter(|_| is_playing), "{walk}: {what}");
         }
         ask(&device, 128);
     }
@@ -229,7 +233,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
 fn an_agents_stop_and_jump_are_heard_right_on_the_bar_line() {
     let play = |act: Option<Act>, most: usize| {
         let (device, mut open) = open_asked(LOUD, |device, samples| ask_in(most, device, samples));
-        link::Dawai::play(&mut open).unwrap();
+        link::Dawai::play(&mut open, by()).unwrap();
         let mut sound = ask_in(most, &device, 4_800);
         open.wake();
         if let Some(act) = act {
@@ -283,7 +287,7 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     cue(&mut open, to_the_start(), When::Now);
     assert!(silent(&ask(&device, 5_000)), "nobody has pressed Play yet");
     cue(&mut open, Act::Stop, When::Now);
-    link::Dawai::play(&mut open).unwrap();
+    link::Dawai::play(&mut open, by()).unwrap();
     ask(&device, 5_000);
     cue(&mut open, to_the_start(), When::Now);
     assert!(!silent(&ask(&device, 5_000)), "a jump leaves it heard");
@@ -296,7 +300,7 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     // The person's Pause takes out what waits, and counts also if it comes just after an agent's stop.
     cue(&mut open, to_the_start(), When::Bar);
     cue(&mut open, Act::Stop, When::Now);
-    link::Dawai::pause(&mut open).unwrap();
+    link::Dawai::pause(&mut open, by()).unwrap();
     ask(&device, RATE as usize * 10);
     open.wake();
     assert!(!open.sounding().is_playing && open.has_everything_landed());
@@ -317,13 +321,13 @@ fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
         if plays_first {
             cue(&mut open, Act::Play { from: None });
         }
-        link::Dawai::play(&mut open).unwrap();
+        link::Dawai::play(&mut open, by()).unwrap();
         assert!(!silent(&ask(&device, 5_000)));
         cue(&mut open, Act::Stop);
         ask(&device, RATE as usize * 10); // what still rings
         cue(&mut open, Act::Play { from: None });
         assert_eq!(silent(&ask(&device, 20_000)), plays_first);
-        link::Dawai::pause(&mut open).unwrap();
+        link::Dawai::pause(&mut open, by()).unwrap();
         ask(&device, RATE as usize * 10);
     }
 }
@@ -338,7 +342,7 @@ fn without_a_window_what_an_agent_starts_is_silent_once_it_has_stopped() {
             open.cue("cue", vec![act], ask).unwrap();
         };
         open.has_window(true);
-        link::Dawai::play(&mut open).unwrap();
+        link::Dawai::play(&mut open, by()).unwrap();
         ask(&device, 5_000);
         if closes_first {
             open.has_window(false);
@@ -350,7 +354,7 @@ fn without_a_window_what_an_agent_starts_is_silent_once_it_has_stopped() {
         open.has_window(true);
         cue(&mut open, Act::Play { from: None });
         assert!(silent(&ask(&device, 20_000)), "{closes_first}");
-        link::Dawai::play(&mut open).unwrap();
+        link::Dawai::play(&mut open, by()).unwrap();
         assert!(!silent(&ask(&device, 5_000)), "one press turns it on");
     }
 }
