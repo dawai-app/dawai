@@ -43,6 +43,11 @@ fn speakers(device: &Pretend, out: Out) -> Moves {
 
 /// A test song on a device that has run evenly on silence for half a second.
 fn open(out: Out) -> (Pretend, OpenSong) {
+    open_asked(out, ask)
+}
+
+/// The same with a device that asks in this way.
+fn open_asked(out: Out, ask: impl Fn(&Pretend, usize) -> Vec<[f32; 2]>) -> (Pretend, OpenSong) {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let open = OpenSong::new(test_song(1).unwrap(), speakers(&device, out));
@@ -55,9 +60,19 @@ fn open(out: Out) -> (Pretend, OpenSong) {
 /// In pieces of a tenth of a second. A device that's quiet for a second counts as stopped, and on a busy computer working out
 /// a long piece takes longer than that.
 fn ask(device: &Pretend, samples: usize) -> Vec<[f32; 2]> {
+    ask_in(4_800, device, samples)
+}
+
+/// In pieces of a hundredth of a second, as a real device does. For how soon something is heard: that takes longer with
+/// longer pieces.
+fn ask_often(device: &Pretend, samples: usize) -> Vec<[f32; 2]> {
+    ask_in(480, device, samples)
+}
+
+fn ask_in(most: usize, device: &Pretend, samples: usize) -> Vec<[f32; 2]> {
     let mut sound = vec![];
     while sound.len() < samples {
-        let piece = device.ask((samples - sound.len()).min(4_800), 2);
+        let piece = device.ask((samples - sound.len()).min(most), 2);
         sound.extend(piece.chunks(2).map(|x| [x[0], x[1]]));
     }
     sound
@@ -474,10 +489,10 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
 
 #[test]
 fn edits_are_heard_on_the_device_while_it_plays() {
-    let (device, mut open) = open(LOUD);
+    let (device, mut open) = open_asked(LOUD, ask_often);
     open.play_aloud().unwrap();
     let louder = |sound: &[[f32; 2]]| sound.iter().fold(0.0, |most: f32, x| most.max(x[0].abs()));
-    let before = louder(&ask(&device, 24_000));
+    let before = louder(&ask_often(&device, 24_000));
     open.wake();
     let records = open.stage().song().records();
     let levels: Vec<_> = (records.of(Kind::Node))
@@ -487,15 +502,15 @@ fn edits_are_heard_on_the_device_while_it_plays() {
     let quiet = levels.iter().map(|id| Step::set(*id, "set.level", -60.0));
     open.edit(quiet.collect(), Ask::person(agent())).unwrap();
     // Within a tenth of a second.
-    ask(&device, 4_800);
+    ask_often(&device, 4_800);
     assert!(open.wake(), "the player has taken it");
     assert!(!open.wake(), "nothing is new");
-    assert!(louder(&ask(&device, 24_000)) < before / 30.0);
+    assert!(louder(&ask_often(&device, 24_000)) < before / 30.0);
     // A lot of edits, as when a knob is dragged, and each is freed again on this side.
     for i in 0..200 {
         let step = Step::set(levels[0], "set.level", -60.0 + f64::from(i) / 4.0);
         open.edit(vec![step], Ask::person(agent())).unwrap();
-        ask(&device, 256);
+        ask_often(&device, 256);
         open.wake();
     }
     let health = open.how_are_you();
@@ -512,7 +527,7 @@ fn first_song_turned(before: &[Step], turns: &[Step]) -> Vec<[f32; 2]> {
     let mut song = Song::new(translator::nodes());
     first_song(&mut song, FIRST).unwrap();
     let mut open = OpenSong::new(song, speakers(&device, LOUD));
-    ask(&device, 24_000);
+    ask_often(&device, 24_000);
     let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
     if !before.is_empty() {
         open.edit(before.to_vec(), person()).unwrap();
@@ -520,14 +535,14 @@ fn first_song_turned(before: &[Step], turns: &[Step]) -> Vec<[f32; 2]> {
     open.jump(Ticks::from_quarters(24.0 * 4.0)).unwrap();
     open.play_aloud().unwrap();
     let beat = 60.0 / 126.0 * f64::from(RATE);
-    ask(&device, (1.55 * beat) as usize);
+    ask_often(&device, (1.55 * beat) as usize);
     open.wake();
     let mut heard = vec![];
     for i in 0..10 {
         if let Some(turn) = turns.get(i) {
             open.edit(vec![turn.clone()], person()).unwrap();
         }
-        heard.extend(ask(&device, 480));
+        heard.extend(ask_often(&device, 480));
         open.wake();
     }
     assert_eq!(open.how_are_you().refused, None);

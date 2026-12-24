@@ -415,7 +415,9 @@ fn what_waits_keeps_its_moment_when_what_nobody_heard_is_taken_back() {
         tick: heard,
         running: heard,
     });
-    assert_eq!(t.lands(&soon), Some(lands[1]));
+    // The same tick, and as many samples later as are played again: 500, and 12 ticks of 25.
+    let (tick, sample) = lands[1];
+    assert_eq!(t.lands(&soon), Some((tick, sample + 800)));
     assert_eq!(t.stage.take_news(), [], "nobody has to be told");
     // It stays landed, and doesn't land again.
     t.stage.play();

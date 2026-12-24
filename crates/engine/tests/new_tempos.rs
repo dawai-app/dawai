@@ -115,9 +115,13 @@ fn however_late_a_new_tempo_comes_every_note_is_played_once_and_then_in_its_plac
                 .iter()
                 .map(|tick| clock.place_of(Ticks(*tick), &tempo(new)).0);
             let gone = asked + late as i64 + 32;
-            let should: Vec<_> = places
-                .clone()
-                .filter(|at| *at > gone && *at < 39_000)
+            // What the plan before played until then isn't played again, also if the new tempo has it later.
+            let played = course(start, &tempo(was)).running_tick(gone - 32, &tempo(was));
+            let should: Vec<_> = ticks
+                .iter()
+                .zip(places.clone())
+                .filter(|(tick, at)| **tick >= played.0 && *at > gone && *at < 39_000)
+                .map(|(_, at)| at)
                 .collect();
             let is: Vec<_> = clicks
                 .iter()
