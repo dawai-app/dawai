@@ -124,3 +124,93 @@ test("the key, what comes next, and what dawai refuses, in a narrow window", asy
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+/** 7/8 from bar 9, in the ruler's own row. */
+async function marked() {
+  const opened = await open(), { page } = opened;
+  await pretend(page, (p) => p.by("a2", { make: { id: "?s", kind: "signature", at: 32, top: 7, bottom: 8 } }));
+  const row = page.getByRole("slider", { name: "Tempo and signature changes" });
+  await row.waitFor();
+  await settled(page);
+  return { ...opened, row };
+}
+/** Where a bar starts, as a place on the screen in the row. */
+async function place(page: Page, bar: number) {
+  const box = (await page.getByRole("slider", { name: "Tempo and signature changes" }).boundingBox())!;
+  const share = await page.evaluate((bar) => {
+    const { time, bars } = (window as unknown as { dawai: { known: () => { music: { bars: number; time: { ticksAtBarBeat: (bar: number, beat: number) => number } } } } }).dawai.known().music;
+    return time.ticksAtBarBeat(bar, 1) / time.ticksAtBarBeat(bars + 17, 1); // the whole song shows, with 16 empty bars after it
+  }, bar);
+  return { x: box.x + share * box.width, y: box.y + box.height / 2 };
+}
+
+test("a mark is dragged to another bar with one request on letting go, and Escape asks for none", async () => {
+  const { page, faults } = await marked(), before = await music(page), from = await place(page, 9), to = await place(page, 13);
+  await page.mouse.move(from.x + 3, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 3, to.y, { steps: 5 });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await settled(page);
+  assert.equal((await changes(page)).length, 0, "Escape asks for nothing");
+  await page.mouse.move(from.x + 3, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 3, to.y, { steps: 5 });
+  assert.equal((await changes(page)).length, 0, "nothing before letting go");
+  assert.deepEqual(await problems(page), []);
+  await pretend(page, (p) => {
+    const id = [...p.song.values()].find((x) => x.kind === "signature" && x.at > 0)!.id;
+    p.acts = { did: [{ set: id, field: "at", was: 32, now: 48 }] };
+  });
+  await page.mouse.up();
+  await answered(page);
+  assert.deepEqual((await changes(page)).map((s) => s.map((x) => "do" in x && x.do === "move_marks" && x.moves.map((m) => m.at))), [[[48]]]);
+  await page.waitForFunction(() => document.querySelector(".marks-row")!.getAttribute("aria-valuetext") === "7/8 at bar 13");
+  assert.equal(await music(page), before, "no clip or note changed");
+  assert.deepEqual(faults, []);
+});
+
+test("a click on a mark opens the panel for its place, and a typed tempo is one edit, in a narrow window", async () => {
+  const { page, faults } = await marked();
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await pretend(page, (p) => p.looping({ now: { from: 0, to: 16, on: true, by: "a2", switched_by: "a2" } }));
+  await settled(page);
+  await pretend(page, (p) => p.by("a2", ...[33, 34, 35].map((at, i) => ({ make: { id: `?t${i}` as const, kind: "tempo" as const, at: at + 3, bpm: 140 + i, then: "line" as const } }))));
+  await settled(page);
+  assert.deepEqual(await problems(page), [], "marks close together");
+  const at = await place(page, 9);
+  await page.mouse.click(at.x + 3, at.y);
+  const tempo = panel(page).getByRole("textbox", { name: "Tempo" });
+  await panel(page).getByRole("region", { name: "Signature" }).getByText("From bar 9").waitFor();
+  assert.equal(await tempo.evaluate((e) => e === document.activeElement), true);
+  assert.deepEqual(await problems(page), [], "the panel");
+  const before = (await changes(page)).length;
+  await tempo.fill("90");
+  await page.mouse.click(700, 500);
+  await panel(page).waitFor({ state: "hidden" });
+  await answered(page);
+  assert.equal((await changes(page)).length, before + 1);
+  assert.deepEqual(faults, []);
+});
+
+test("the notice about clips goes once they're on a line again, whoever puts them there", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "1 clip no longer starts on a bar line." });
+  const make = async () => {
+    await button(page).click();
+    await panel(page).getByRole("button", { name: "Change the signature from bar 9 on" }).click();
+    await panel(page).getByRole("textbox", { name: "Beats in a bar" }).fill("7");
+    await panel(page).getByRole("textbox", { name: "Beats in a bar" }).press("Enter");
+    await notice.waitFor();
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "hidden" });
+    await answered(page);
+  };
+  await make();
+  await page.keyboard.press("Meta+z");
+  await notice.waitFor({ state: "detached" });
+  await pretend(page, (p) => p.by("a2", { remove: [...p.song.values()].find((x) => x.kind === "signature" && x.at > 0)!.id }));
+  await make();
+  await pretend(page, (p) => p.by("a2", { remove: [...p.song.values()].find((x) => x.kind === "signature" && x.at > 0)!.id }));
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
