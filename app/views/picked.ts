@@ -12,8 +12,11 @@ export interface Bars { tracks: readonly string[]; from: number; to: number }
 export interface Landing { id: string; track: string; at: number }
 /** A clip where it is now. */
 export interface There { id: string; track: string; is: Placed }
-/** Clips where they'd go, while nothing has been asked for or answered. `copy`: the ones they come from stay. */
-export interface Draft { to: readonly (Landing & { is: Placed })[]; copy: boolean; lifted: ReadonlySet<string> }
+/** Clips where they'd go, while nothing has been asked for or answered. `copy`: the ones they come from stay. `trim`: it's an
+ *  edge that moves. */
+export interface Draft { to: readonly (Landing & { is: Placed })[]; copy: boolean; trim?: true; lifted: ReadonlySet<string> }
+/** Where a clip starts and ends. */
+export interface Edges { id: string; at: number; until: number }
 
 /** A clip that was copied, in full, so it can be put down after the first one is gone. `down`: how many tracks below the highest.
  *  `after`: how many beats after where what was copied begins. */
@@ -32,11 +35,15 @@ export interface ClipActs {
   copyClips: (to: readonly Landing[]) => Promise<string[] | void> | void; // the copies, in the same order
   removeClips: (ids: readonly string[]) => Promise<void> | void;
   newClip: (track: string, room: Room) => Promise<string | void> | void; // an empty one
-  copyBars: (bars: Bars, to: number) => Promise<void> | void;
+  copyBars: (bars: Bars, to: number) => Promise<boolean> | void;
   clearBars: (bars: Bars, cut?: boolean) => Promise<void> | void;
   takeClips: (what: readonly string[] | Bars) => Copied | void; // to paste. It asks for nothing
-  pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], from: number) => Promise<string[] | void> | void; // `from`: the `song` they're from
-  lostClip: (id: string, name: string, copying: boolean) => void; // someone removed what was being dragged
+  // `from`: the `song` they're from. `left`: what there was no track for
+  pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], from: number, left?: { of: number; below: string }) => Promise<string[] | void> | void;
+  trimClips: (to: readonly Edges[]) => Promise<boolean> | void;
+  splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
+  renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
+  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
 }
 
 export class Picked {
@@ -99,7 +106,18 @@ export function landing(tracks: readonly string[], all: readonly There[], by: nu
   return all.map((c, i) => ({ id: c.id, track: tracks[rows[i]! + below]!, at: near(c.is.from + ahead), is: c.is }));
 }
 
-export const stayed = (to: Draft["to"], all: readonly There[]) => to.every((l, i) => l.track === all[i]!.track && Math.abs(l.at - all[i]!.is.from) < 1e-4);
+export const stayed = (to: Draft["to"], all: readonly There[]) => to.every((l, i) => l.track === all[i]!.track && Math.abs(l.at - all[i]!.is.from) < 1e-4 && Math.abs(l.is.beats - all[i]!.is.beats) < 1e-4);
+
+/** The least a clip is cut down to. */
+export const SHORTEST = 0.125; // beats
+
+/** A clip with one edge moved to `to`. The other stays where it is, and its notes stay where they are in the song. */
+export function trimmed({ id, track, is }: There, edge: "start" | "end", to: number): Draft["to"][number] {
+  const end = is.from + is.beats;
+  const at = near(edge === "start" ? Math.max(0, Math.min(to, end - SHORTEST)) : is.from), until = near(edge === "end" ? Math.max(to, at + SHORTEST) : end);
+  const loop = is.clip.beats, into = near((((is.into ?? 0) + at - is.from) % loop + loop) % loop);
+  return { id, track, at, is: { ...is, from: at, beats: near(until - at), into } };
+}
 
 /** The first beat of these clips, and the end of the last. */
 export const span = (all: readonly There[]): [number, number] => [Math.min(...all.map((c) => c.is.from)), Math.max(...all.map((c) => c.is.from + c.is.beats))];

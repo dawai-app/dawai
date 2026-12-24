@@ -565,6 +565,8 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         would_be_heard: call.would_be_heard(),
         at: playback.at,
         while_playing: heard::WHILE_PLAYING,
+        // A reply to an edit is only about the edit.
+        failed: &[],
         here: call.here,
         name_of: &|who| call.name_of(who),
     };
