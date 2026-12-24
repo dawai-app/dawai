@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part grid row launch jam
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part grid row launch jam slice sample
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
@@ -11,6 +11,8 @@ It's played as if it were launched at the start of the song, so the timeline's a
 
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
+
+A sample is measured slice by slice, without `bars`. The page `record` shows how.
 
 One note needs no clip. Give its pitch, its length in beats and its velocity. It's measured until it has rung out:
 

@@ -13,6 +13,8 @@ pub enum Asked {
     Bars(Bars),
     Grid(Grid),
     Note(Note),
+    /// A sample by itself, slice by slice.
+    Sample(Id),
 }
 
 /// Rows and clips of the grid, heard once round.
@@ -77,7 +79,10 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
         return Err(Refusal::new(wrong, fix));
     }
     match (text("bars"), text("note")) {
-        (None, None) => grid(names, &what).map(Asked::Grid),
+        (None, None) => match sample_alone(names, &what)? {
+            Some(sample) => Ok(Asked::Sample(sample)),
+            None => grid(names, &what).map(Asked::Grid),
+        },
         (Some(_), Some(_)) => Err(Refusal::new(
             r#""bars" and "note" don't go together"#,
             "Use one of them",
@@ -93,6 +98,12 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
                         r#"{} goes round by itself, so it takes no "bars""#,
                         grid.called(names)
                     );
+                    return Err(Refusal::new(wrong, "Leave them out"));
+                }
+                if let Some(sample) = sample_called(names, name).filter(|_| !is_track(names, name))
+                {
+                    let name = names.name(sample.of());
+                    let wrong = format!(r#"{name} is a sample, so it takes no "bars""#);
                     return Err(Refusal::new(wrong, "Leave them out"));
                 }
                 let track = track(names, name)?;
@@ -120,6 +131,12 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
             let [name] = what[..] else {
                 return Err(Refusal::new(one, fix));
             };
+            if let Some(sample) = sample_called(names, name).filter(|_| !is_track(names, name)) {
+                let name = names.name(sample.of());
+                let wrong = format!("{name} is a sample, and a note goes through a track");
+                let fix = r#"Name the track that plays it, or leave "note" out"#;
+                return Err(Refusal::new(wrong, fix));
+            }
             let track = track(names, name)?;
             if track == Id::MAIN {
                 let wrong = format!("{one}, and {} has no notes", names.name(track));
@@ -162,6 +179,61 @@ fn in_grid(names: &Names, name: &str) -> Option<InGrid> {
     let is_clip = id.kind() == Kind::Clip && thing.part.is_none();
     let record = names.records.get(id).filter(|_| is_clip)?;
     record.get("row").map(|_| InGrid::Clip(id))
+}
+
+/// A sample, or one slice of it.
+#[derive(Clone, Copy)]
+enum Sample {
+    Whole(Id),
+    Slice(Id),
+}
+
+impl Sample {
+    fn of(self) -> Id {
+        match self {
+            Sample::Whole(sample) | Sample::Slice(sample) => sample,
+        }
+    }
+}
+
+fn sample_called(names: &Names, name: &str) -> Option<Sample> {
+    let thing = names.find_one_of(name, &[Kind::Sample]).ok()?;
+    if thing.part.is_some() {
+        return None;
+    }
+    match thing.id.kind() {
+        Kind::Sample => Some(Sample::Whole(thing.id)),
+        // A sampler's list has entries too.
+        Kind::Entry => {
+            let of = names.records.get(thing.id)?.owner()?;
+            (of.kind() == Kind::Sample).then_some(Sample::Slice(of))
+        }
+        _ => None,
+    }
+}
+
+/// The sample that's asked for, without `bars` and `note`. A row or a clip of the grid comes first, and a track is
+/// refused there anyway.
+fn sample_alone(names: &Names, what: &[&str]) -> Result<Option<Id>, Refusal> {
+    let mut samples = what
+        .iter()
+        .filter(|name| in_grid(names, name).is_none())
+        .filter_map(|name| sample_called(names, name));
+    let Some(sample) = samples.next() else {
+        return Ok(None);
+    };
+    let name = names.name(sample.of());
+    if what.len() > 1 {
+        let wrong = format!("{name} is a sample, and hear takes one of those by itself");
+        return Err(Refusal::new(wrong, "Leave the others out"));
+    }
+    match sample {
+        Sample::Whole(sample) => Ok(Some(sample)),
+        Sample::Slice(_) => Err(Refusal::new(
+            "hear measures all the slices of a sample at once",
+            format!(r#"Use "what": [{}]"#, serde_json::json!(name)),
+        )),
+    }
 }
 
 fn is_track(names: &Names, name: &str) -> bool {

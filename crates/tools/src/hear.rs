@@ -26,7 +26,7 @@ use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
@@ -36,6 +36,7 @@ mod in_time;
 mod kick;
 mod push;
 mod recordings;
+mod sample;
 mod say;
 mod silence;
 
@@ -131,6 +132,7 @@ pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
         Asked::Bars(asked) => some_bars(call.dawai, song, asked, None, called),
         Asked::Grid(asked) => once_round(call.dawai, song, asked, called),
         Asked::Note(asked) => one_note(call.dawai, song, asked, called),
+        Asked::Sample(asked) => sample::hear(call.dawai, song, asked, called),
     }
 }
 
@@ -675,23 +677,33 @@ fn measured(
     dawai.render(song, what, listens).map_err(cant_play)?;
     Ok(Box::new(move |goes_on, too_long| {
         let _wanted = wanted;
-        let measured = loop {
-            let left = GIVES_UP.saturating_sub(called.elapsed());
-            match told.recv_timeout(left.min(LOOKS)) {
-                Ok(measured) => break measured,
-                Err(RecvTimeoutError::Timeout) if left <= LOOKS => return Err(busy()),
-                Err(RecvTimeoutError::Timeout) => goes_on()?,
-                Err(RecvTimeoutError::Disconnected) => {
-                    return Err(cant_play("there was a fault in dawai".into()));
-                }
-            }
-        };
+        let measured = waits(&told, called, goes_on, busy)?;
         measured.map_err(|stopped| match stopped {
             Stopped::Busy => busy(),
             Stopped::CantPlay(why) => cant_play(why),
             Stopped::TooLong(fits) => too_long(fits),
         })
     }))
+}
+
+/// Waits for what's measured elsewhere, for as long as someone waits for it and there's time.
+fn waits<T>(
+    told: &Receiver<T>,
+    called: Instant,
+    goes_on: GoesOn,
+    late: impl FnOnce() -> Refusal,
+) -> Result<T, Refusal> {
+    loop {
+        let left = GIVES_UP.saturating_sub(called.elapsed());
+        match told.recv_timeout(left.min(LOOKS)) {
+            Ok(measured) => return Ok(measured),
+            Err(RecvTimeoutError::Timeout) if left <= LOOKS => return Err(late()),
+            Err(RecvTimeoutError::Timeout) => goes_on()?,
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(cant_play("there was a fault in dawai".into()));
+            }
+        }
+    }
 }
 
 /// With the push for an aim, once the rest is measured.

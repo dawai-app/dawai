@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 mod copies;
+mod slices;
 mod slow;
 
 /// A program with an empty song.

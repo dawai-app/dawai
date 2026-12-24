@@ -86,7 +86,7 @@ pub fn note(
 const FALLS: f64 = 1.0; // dB
 
 /// Under this, its windows are longer than the sound is.
-const SHORT: f64 = 0.17; // seconds
+pub(super) const SHORT: f64 = 0.17; // seconds
 
 /// `It's loudest 8 ms in, and rings for 240 ms after the note ends.` Nothing if it's never heard. `ends` is when the note does, and
 /// `note` what's known of it while it's held.
@@ -444,7 +444,7 @@ fn samples(many: u64) -> String {
 }
 
 /// `-14.2`, `-1`: one decimal, if it isn't 0.
-fn tenths(x: f64) -> String {
+pub(super) fn tenths(x: f64) -> String {
     let x = (x * 10.0).round() / 10.0;
     (x + 0.0).to_string() // never "-0"
 }
@@ -454,7 +454,7 @@ fn whole(x: f64) -> String {
 }
 
 /// `190 Hz` or `1.8 kHz`. It's an average, so more digits would promise too much.
-fn hertz(x: f64) -> String {
+pub(super) fn hertz(x: f64) -> String {
     let short = x.round();
     match short < 1_000.0 {
         true => format!("{} Hz", whole(short)),
