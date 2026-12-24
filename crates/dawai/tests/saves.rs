@@ -17,8 +17,11 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[path = "common/agent.rs"]
+mod agent;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
+use agent::Agent;
 use window::Window;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
@@ -160,6 +163,30 @@ fn once_its_closed_it_says_how_the_last_save_went() {
     fs::rename(&away, &here).expect("it's ours");
     assert_eq!(song.close(), Ok(()));
     assert_eq!(song.saving(), Saving::Yes);
+}
+
+/// An agent reads it too.
+#[test]
+fn an_agent_is_told_while_its_folder_is_gone() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--song", "Song.dawai"]);
+    let agent = Agent::joins(&place, &dawai);
+    let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
+    fs::rename(&here, &away).expect("it's ours");
+    let edited = agent.does("edit", json!({"steps": [{"set": {"song.name": "One"}}]}));
+    // It's told once, in the first reply after saving has failed. That can be the edit's own.
+    let tells = |says: &str| says.contains("The song isn't being saved right now. ");
+    if !tells(&edited) {
+        until("it's told", || tells(&agent.does("look", json!({}))));
+    }
+    let says = agent.does("look", json!({}));
+    assert!(says.contains("\nNot being saved. "), "{says}");
+    assert!(!says.contains("right now"), "{says}");
+    fs::rename(&away, &here).expect("it's ours");
+    until("it's saved again", || {
+        let says = agent.does("look", json!({}));
+        says.contains("The song is being saved again.")
+    });
 }
 
 #[test]
