@@ -503,6 +503,10 @@ fn to_master(song: &Records) -> Result<Vec<(Id, NodeId)>, String> {
         }
         let track = ends(cable, "from").and_then(|from| song.track_of(from));
         let track = track.ok_or_else(|| format!("{id} comes from no track"))?;
+        // Nothing on Master is a stem.
+        if track == Id::MAIN {
+            continue;
+        }
         found.push((track, comes_from(song, id)?));
     }
     Ok(found)
