@@ -7,7 +7,8 @@ use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
 use engine::{
-    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, Note, Plan, Point, Set, Then, Track,
+    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Plan, Point, Set, Then,
+    Track,
 };
 use kit::describe::{Def, Setting, Unit, find};
 use song::{Fact, Id, Kind, Part, Record, Records, Value};
