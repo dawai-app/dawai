@@ -210,15 +210,15 @@ impl Stage {
         let turned = match act {
             Act::Play { from } => {
                 if let Some(to) = from {
-                    self.jump(*to);
+                    self.goes_to(*to);
                 }
                 if !was_playing {
-                    self.play();
+                    self.starts();
                 }
                 from.is_some() || !was_playing
             }
             Act::Stop => {
-                self.pause();
+                self.stops();
                 if was_playing {
                     did.stopped_by = Some(who.clone());
                 }

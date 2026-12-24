@@ -240,10 +240,15 @@ impl Stage {
 
     /// Starts from where the song is.
     pub fn play(&mut self) {
+        self.starts();
+        self.was_moved();
+    }
+
+    /// For a step that has an entry in the log already, such as a cue's.
+    pub(crate) fn starts(&mut self) {
         self.clock.playing = true;
         let before = self.clock.clone();
         self.work_out_again(&before, self.now().running);
-        self.was_moved();
     }
 
     /// Lands what's due before anything more is played, because its moment is right here. It's for whoever starts to play, and
@@ -264,16 +269,26 @@ impl Stage {
 
     /// What's waiting goes on waiting.
     pub fn pause(&mut self) {
-        self.clock.playing = false;
+        self.stops();
         self.was_moved();
+    }
+
+    /// As [`Stage::starts`].
+    pub(crate) fn stops(&mut self) {
+        self.clock.playing = false;
     }
 
     /// Goes to another place in the song, before anything more is played. If that's outside the loop, the loop goes off.
     pub fn jump(&mut self, to: Ticks) {
+        self.goes_to(to);
+        self.was_moved();
+    }
+
+    /// As [`Stage::starts`].
+    pub(crate) fn goes_to(&mut self, to: Ticks) {
         let before = self.clock.clone();
         self.clock.goes_to(to);
         self.work_out_again(&before, self.now().running);
-        self.was_moved();
     }
 
     /// Whatever played the song stopped before all it was given was heard, because it's paused or something else plays from
