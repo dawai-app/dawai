@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asNumber, atPlace, noteNames, place, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { asNumber, asValue, atPlace, noteNames, place, read, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -13,6 +13,9 @@ test("each value reads as it does in the core, and its knob points the same way"
   assert.equal(all.length, 12, "every unit but a recording and words, which have no number");
   for (const { values, ...s } of all) for (const v of values) {
     assert.equal(written(s, v.value), v.written, `${s.unit} ${v.value}`);
+    // And back: what's written reads as a value that's written the same.
+    const back = read(s, v.written);
+    assert.ok("value" in back && written(s, back.value) === v.written, `${s.unit} “${v.written}” reads as ${JSON.stringify(back)}`);
     assert.ok(Math.abs(place(s, v.value) - v.place) < 2e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
   }
 });
@@ -57,4 +60,34 @@ test("a key is written with ♭ and ♯, and each mode's menu has its own names"
   // However the song spells it, that's what the menu has in that note's place.
   assert.deepEqual([noteMenu("C# major")[1], noteMenu("Cb major")[11], noteMenu("E# minor")[5]], ["C#", "Cb", "E#"]);
   assert.deepEqual(noteMenu(undefined), keyNotes("major"));
+});
+
+// The cases of crates/kit/tests/units.rs.
+test("a value can be typed any way the core reads it", () => {
+  const at = (unit: SettingInfo["unit"], low = -1e6, high = 1e6, choices?: string[]): Scale => ({ unit, moves: "evenly", low, high, ...(choices && { choices }) });
+  const hz = at("hz", 1, 20000), pitch = at("pitch", 0, 127), ms = at("ms"), beats = at("beats"), semis = at("semitones");
+  for (const [s, text, value] of [
+    [hz, "400", 400], [hz, "400Hz", 400], [hz, " 1.23457kHz ", 1234.57], [hz, "2k", 2000], [semis, "-3", -3], [semis, "\u22123 semitones", -3], [at("level", -60, 6), "-60 dB", -60], [at("level", -60, 6), "OFF", -60],
+    [at("percent"), "35%", 35], [ms, "1.5 seconds", 1500], [ms, "1/4 s", 250], [at("ms", 0.1, 10), "0.1 ms", 0.1], [beats, "1/3 beats", 0.333333], [beats, "1/16 beats", 0.0625], [beats, "0.25", 0.25], [at("ratio", 1, 20), "4", 4],
+    [pitch, "60", 60], [pitch, "Db4", 61], [pitch, "D♭4", 61], [pitch, "bb3", 58], [pitch, "b3", 59], [pitch, "Cb4", 59], [pitch, "B#3", 60], [pitch, "F♯-1", 6],
+    [hz, "F1", 43.6535], [hz, "f#1", 46.2493], [hz, " Gb1 ", 46.2493], [hz, "A♭2", 103.826], [hz, "a4", 440], [hz, "43.6535 Hz (F1)", 43.6535], [hz, "1.76\u00a0kHz (A6)", 1760], [hz, "C-1", 8.1758],
+  ] as const) assert.deepEqual(read(s, text), { value }, `${s.unit} “${text}”`);
+  for (const [s, texts] of [
+    [hz, ["", "Hz", "400 dB", "400 Hz or so", "4 400 Hz", "1/0", "nan", "inf", "0x10", "off", "F", "H1", "(F1)", "400 Hz (or so)", "C100000", "1e3 Hz"]],
+    [semis, ["F1"]], [ms, ["120 ms (F1)"]], [at("db", -60, 0), ["off"]], [beats, ["2 bars", "1/16", "1/3"]], [at("ratio", 1, 20), ["4:2"]], [at("count", 1, 64), ["3 voices", "2.5"]],
+    [pitch, ["H2", "C", "C##4", "C999999999999", "C2000000000"]], [at("choice", 0, 0, ["Sine", "Saw"]), ["1", "Sin"]], [at("switch"), ["yes"]], [at("sample"), ["1"]], [at("text"), ["1"]],
+  ] as const) for (const text of texts) assert.ok("wrong" in read(s, text), `${s.unit} takes “${text}”`);
+});
+
+test("what's read goes into the song as it was typed", () => {
+  const scales: Scale[] = [...ALL, KIND, { unit: "switch", moves: "never" }, { unit: "pitch", moves: "never", low: 0, high: 127 }, { unit: "beats", moves: "times", low: 0, high: 64 }, { unit: "count", moves: "evenly", low: 0, high: 64 }];
+  for (const s of scales) { const x = s.unit === "hz" ? 1600 : 1; assert.equal(asNumber(s, asValue(s, x)), x, s.unit); }
+  assert.deepEqual([asValue(HZ, 1600), asValue(KIND, 2), asValue({ unit: "switch", moves: "never" }, 1)], [1600, "High", true]);
+});
+
+test("what can't be taken says why", () => {
+  const says = (s: Scale, text: string) => (read(s, text) as { wrong?: string }).wrong;
+  assert.deepEqual([says(HZ, ""), says(HZ, "3 dB"), says(HZ, "1 Hz"), says(LEVEL, "7"), says(KIND, "Saw"), says({ unit: "count", moves: "evenly", low: 1, high: 8 }, "2.5"), says({ unit: "beats", moves: "times", low: 0, high: 4 }, "1/4")], [
+    "Type a value such as 800 Hz or A2", "Type a value such as 800 Hz or A2", "From 20 Hz to 20 kHz", "From off to 6 dB", "One of Low, Band, High", "A whole number from 1 to 8", "A fraction needs its unit, such as 1/4 beat",
+  ]);
 });
