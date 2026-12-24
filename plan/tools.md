@@ -229,6 +229,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **A player on a clip it takes away whole goes with it,** and the reply names it. If a clip is cut in two, the part that plays stays that clip, with its players and whatever waits for it.
 - Only clips are kept so far. A clip's own automation goes with it, unless the clip has to be written out because it changed while it played, or the node is gone. The reply then names it. Settings that were moved come once the log has them. Those then stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
 - Kept where it was heard, a track that only played the timeline is left alone, also if its clips were edited since. The newer edit then stays. Soloing isn't kept.
+- **One thing can sound a little different:** if the clip before it on the timeline holds a note over the bar line, and what's kept has a note of the same pitch that began on the same tick, the first one goes on, as loud as it was. The engine plays any two clips of the timeline like that. When it was launched, the note began anew.
 
 ## `cue`
 

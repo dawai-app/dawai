@@ -255,7 +255,13 @@ fn random_notes(dice: &mut Dice, repeats: i64) -> Vec<NewNote> {
         // Each has a pitch of its own, so no two are the same note.
         all.push((at, 60 * dice.whole(1, 40), 40 + 7 * n));
     }
-    notes(&all)
+    let mut all = notes(&all);
+    // As loud in every clip. Where one clip of the timeline follows another, a held note that both have goes on as loud as it
+    // was, also if the second has it louder. That's the engine's rule, so what's kept can't differ.
+    for note in &mut all {
+        note.vel = 40 + note.pitch * 7 % 80;
+    }
+    all
 }
 
 /// Both tracks with clips on the timeline, and each with two in the grid.
@@ -370,6 +376,27 @@ fn has_edits(seed: u64) -> bool {
     seed.is_multiple_of(2)
 }
 
+/// Goes on for a bar and a half, or until the song comes to what was just kept, by a loop or because that lies ahead: there it's
+/// to be heard. Gives a moment before that, which is now if the song is there already and a track plays the timeline.
+fn goes_on_until_whats_kept(jam: &mut Jam, keep: &Keep) -> i64 {
+    let song = |jam: &Jam| jam.open.stage().now().song;
+    let is_kept = |place: Ticks| (keep.at..keep.until).contains(&place);
+    let plays = jam.open.stage().tracks();
+    let follows = |one: &stage::TrackPlays| matches!(one.plays, stage::OnTrack::Timeline);
+    if is_kept(song(jam)) && plays.iter().any(follows) {
+        return running(&jam.open);
+    }
+    let end = running(&jam.open) + BAR + BAR / 2;
+    while running(&jam.open) < end {
+        let (moment, place) = (running(&jam.open), song(jam));
+        jam.goes(STEP * 8);
+        if song(jam) < place || (is_kept(song(jam)) && !is_kept(place)) {
+            return moment;
+        }
+    }
+    end
+}
+
 /// How many were kept, and how many ticks of them were compared.
 fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize) {
     let (mut kept, mut long, mut ticks) = (0, 0, 0);
@@ -398,8 +425,9 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize) {
             other.heard == jam.heard,
             "{what}: a jam isn't the same twice"
         );
-        let _ = [&mut jam, &mut other].map(|jam| jam.goes(BAR + BAR / 2));
-        let differs = jam.heard.iter().zip(&other.heard).find(|(a, b)| a != b);
+        let until = [&mut jam, &mut other].map(|jam| goes_on_until_whats_kept(jam, &keep))[0];
+        let both = jam.heard.range(..until).zip(other.heard.range(..until));
+        let differs = both.into_iter().find(|(a, b)| a != b);
         assert_eq!(differs, None, "{what}: the press is heard");
 
         jam.open.undo(number, person().at(When::Now)).unwrap();
