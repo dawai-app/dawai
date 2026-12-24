@@ -156,7 +156,7 @@ impl Waits {
         let mut any = false;
         for tried in went {
             if tried.went.is_empty() {
-                says.push(format!("{} was running again already.", name(tried.node)));
+                says.push(nothing_to_do(tried.node, &name(tried.node)));
             }
             for (node, why) in &tried.went {
                 let name = name(*node);
@@ -188,6 +188,14 @@ impl Waits {
     }
 }
 
+/// A restart found nothing that was off. A track itself never fails, only what's on it.
+fn nothing_to_do(asked: Id, name: &str) -> String {
+    match asked.kind() {
+        Kind::Track => format!("what had failed on {name} was running again already."),
+        _ => format!("{name} was running again already."),
+    }
+}
+
 /// For whoever has read that something failed again.
 const DONT: &str = "Don't start it again as it is: change its settings, or swap it for another.";
 
@@ -196,10 +204,8 @@ pub fn told(records: &Records, tried: &Tried) -> Vec<String> {
     let names = Names::new(records);
     let number = tried.number;
     if tried.went.is_empty() {
-        let name = names.name(tried.node);
-        return vec![format!(
-            "#{number} did nothing: {name} was running again already."
-        )];
+        let what = nothing_to_do(tried.node, &names.name(tried.node));
+        return vec![format!("#{number} did nothing: {what}")];
     }
     let at = Bars::of_song(records).place(tried.at);
     let each = tried.went.iter().map(|(node, why)| {

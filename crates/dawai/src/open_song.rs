@@ -1097,6 +1097,8 @@ impl OpenSong {
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
         if self.paused.is_some() || self.heard.is_none() {
+            // What was to start again does so with that Play, and whoever asked is still told how it went.
+            self.starts_again(landed);
             return;
         }
         if let Some(heard) = self.heard.as_mut().filter(|_| !landed.afresh.is_empty()) {

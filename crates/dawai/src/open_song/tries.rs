@@ -32,6 +32,8 @@ struct Try {
     at: Ticks,
     /// Those that haven't failed again.
     nodes: BTreeSet<NodeId>,
+    /// Those that failed again before this was told, and that a later try has taken over.
+    failed: Vec<(Id, WhyFailed)>,
     plays: Plays,
     is_told: bool,
 }
@@ -100,6 +102,9 @@ impl Tries {
                 (song_id(*node), failed.map(|failed| why(failed.why)))
             };
             let mut went: Vec<_> = one.nodes.iter().map(how).collect();
+            let failed = std::mem::take(&mut one.failed).into_iter();
+            went.extend(failed.map(|(node, why)| (node, Some(why))));
+            went.sort_by_key(|(node, _)| *node);
             let has_failed = |(_, why): &(Id, Option<WhyFailed>)| why.is_some();
             if one.is_told {
                 // Two cues at one moment were about the same try, and one of them is enough.
@@ -109,6 +114,8 @@ impl Tries {
                     continue;
                 }
             } else if given - since < long && !went.iter().all(has_failed) {
+                let taken = went.into_iter().filter(|(id, _)| !one.nodes.iter().any(|node| song_id(*node) == *id));
+                one.failed = taken.filter_map(|(id, why)| Some((id, why?))).collect();
                 continue;
             }
             one.is_told = true;
@@ -122,7 +129,7 @@ impl Tries {
             };
             tell.push((one.who.clone(), tried));
         }
-        self.all.retain(|one| !one.nodes.is_empty());
+        self.all.retain(|one| !one.nodes.is_empty() || !one.failed.is_empty());
         for (who, what) in tell {
             self.tell(who, what, you);
         }
@@ -143,6 +150,10 @@ impl OpenSong {
     /// Those of the nodes that were to start again here that are still off begin anew in the next plan. The rest go on: somebody has
     /// started them already, and doing it again would only cut their sound.
     pub(super) fn starts_again(&mut self, landed: &Landed) {
+        if !landed.restarts.is_empty() {
+            // So that it's known which earlier tries the player already has.
+            self.look_at_tries();
+        }
         for one in &landed.restarts {
             let Some(heard) = &mut self.heard else {
                 return;
@@ -152,8 +163,9 @@ impl OpenSong {
                 id == one.node
                     || one.node.kind() == Kind::Track && sound.track_of(id) == Some(one.node)
             };
-            let off = heard.remote.off().into_iter().map(|failed| failed.node);
-            let nodes: BTreeSet<NodeId> = off.filter(|node| is_it(song_id(*node))).collect();
+            let off = heard.remote.off();
+            let off_now = off.iter().map(|failed| failed.node);
+            let nodes: BTreeSet<NodeId> = off_now.filter(|node| is_it(song_id(*node))).collect();
             let at = landed.at.song;
             if nodes.is_empty() {
                 let nothing = Tried {
@@ -169,6 +181,15 @@ impl OpenSong {
             // From now on it's this try that says how it goes.
             let told = self.tries.all.iter_mut().filter(|one| one.is_told);
             told.for_each(|one| one.nodes.retain(|node| !nodes.contains(node)));
+            // One that the player already has and that hasn't said so yet: for it, these have failed again.
+            let playing = |one: &&mut Try| !one.is_told && matches!(one.plays, Plays::Since(_));
+            for one in self.tries.all.iter_mut().filter(playing) {
+                let again = off.iter().filter(|failed| one.nodes.contains(&failed.node));
+                let again = again.filter(|failed| nodes.contains(&failed.node));
+                let again: Vec<_> = again.map(|f| (song_id(f.node), why(f.why))).collect();
+                one.nodes.retain(|node| !nodes.contains(node));
+                one.failed.extend(again);
+            }
             if self.tries.all.len() == MOST {
                 self.tries.all.remove(0);
             }
@@ -178,6 +199,7 @@ impl OpenSong {
                 asked: one.node,
                 at,
                 nodes,
+                failed: vec![],
                 plays: Plays::No,
                 is_told: false,
             });
