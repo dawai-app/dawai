@@ -1,6 +1,6 @@
 // The arranging mock-ups. Run `npx vite --config drafts/arranging/vite.config.ts` in app/, then open port 5313.
 // ?state=usual, picked, drag, waiting, full or empty. ?open=bass or kick opens a track. ?view=Clips&open=bass shows the editor below Clips.
-// With an open track: &notes selects two, &agent=waiting, landed or forward, &panel=Swing. &still stops the playhead, for pictures.
+// With an open track: &notes selects two, &agent=waiting, landed or forward. &still stops the playhead, for pictures.
 // &nokey has no key, &at=70 puts the playhead at a beat, &menu=bass opens a track's menu.
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -69,7 +69,7 @@ function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; 
   return (
     <>
       <ClipsView part={{ song: shown, now, act, grid, onGrid: setGrid, open: () => {} }} keeping={KEEPING} selected={id} onSelect={() => {}} tabs={slots.tabs} tab="notes" onTab={() => {}} openSlot={0} onSlot={() => {}} tall={{ onTall: () => {} }} />
-      {tab === "Automation" ? <section className="editor mine below" aria-label={`${track.name} editor`} style={trackVars(track.colour)}><div className="bar">{extra}<span>{first.clip.name}</span><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={SONG_LINE} /></div><Automation {...lane} /></section> : <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined} extra={extra} />}
+      {tab === "Automation" ? <section className="editor mine below" aria-label={`${track.name} editor`} style={trackVars(track.colour)}><div className="bar">{extra}<span>{first.clip.name}</span><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={SONG_LINE} /></div><Automation {...lane} /></section> : <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} extra={extra} />}
     </>
   );
 }
