@@ -6,7 +6,6 @@
 //! It doesn't notice work on an edit or a plan, nor a node that's in neither First song nor the tracks made here.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::Ask;
 use std::io::Write;
 use time::Ticks;
 
@@ -100,7 +99,7 @@ struct Sum {
 impl Sum {
     /// 8 MB, in as many lists as there are tracks.
     fn new() -> Sum {
-        let list = |n| (0..17_476).map(|i| ((n * 31 + i) % 97) as f32 * 0.01);
+        let list = |n| (0..17_476).map(move |i| ((n * 31 + i) % 97) as f32 * 0.01);
         Sum {
             lists: (0..TRACKS).map(|n| list(n).collect()).collect(),
             last: 0.0,
