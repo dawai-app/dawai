@@ -113,6 +113,7 @@ function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string
         inClip: clip && { ...along, clip, id: clipId(t, clip), from: here?.from ?? 0, until: here ? here.from + here.beats : end, into: here?.into ?? 0,
           heard: () => !unheard(t) && (!here || (t.launched === undefined && placedAt(t, now.beat()) === here)) }, // without `here` it's the one playing from Clips
       };
+      if (tab.Rows) return <Guard name={name}><tab.Rows {...p} /></Guard>;
       return <LaneRow name={name} head={<><h3>{name}</h3>{tab.Tools && <Guard small name="Tools"><tab.Tools {...p} /></Guard>}</>}><tab.Show {...p} /></LaneRow>;
     } })),
     ...forTrack(slots.lanes, t).map((lanes) => ({ order: lanes.order, id: `lanes/${lanes.id}`, show: () => <Guard name={lanes.name}><lanes.Show {...part(`lanes/${lanes.id}`)} /></Guard> })),

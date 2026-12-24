@@ -162,7 +162,7 @@ test("two that touch both get longer: the second starts where the first now ends
 });
 
 test("a split says which players stay with the first part, and one outside every clip asks for nothing", async () => {
-  const { act, said, asked, clip, pretend } = await start();
+  const { act, said, asked, clip, lead, pretend, dawai } = await start();
   assert.equal(await act.splitClips([clip], 4), undefined); // its start isn't inside it
   assert.deepEqual([asked().length, said.map((m) => m.text)], [0, ["“Rolling” can only be split somewhere inside it. Put the place or the playhead there."]]);
   const split = async (players: string[]) => {
@@ -176,6 +176,21 @@ test("a split says which players stay with the first part, and one outside every
   assert.deepEqual((await split(["Hat variations"]))[1], ["Split “Rolling”. Its player, Hat variations, stays with the first part."]);
   assert.deepEqual((await split(["Hats", "Fills"]))[1], ["Split “Rolling”. Its 2 players stay with the first part."]);
   assert.equal(said[0]!.actions![0]!.name, "Undo");
+  said.length = 0;
+  pretend.acts = { did: [{ made: { id: "y99", kind: "player", name: "Hats", on: clip, code: "", seed: 1, by: "a2" } } as never], ids: { "?part0": "c9001", "?part1": "c9002" }, outcome: { left_out: ["y99" as never] } };
+  pretend.by("a2", { make: { id: "?clip", kind: "clip", in: lead as never, name: "Under", loop: 8, from: 0, at: 4, for: 16 } });
+  await settled();
+  await act.splitClips([clip, dawai.song.all("clip").find((c) => c.name === "Under")!.id], 8);
+  assert.deepEqual(said.map((m) => m.text), ["Split 2 clips. Their player, Hats, stays with the first parts."]);
+});
+
+test("a typed loop is one plain edit, and a refusal gives its words to the field", async () => {
+  const { act, said, asked, clip, pretend } = await start();
+  assert.equal(await act.loopClip(clip, 16), undefined);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ set: clip, field: "loop", now: 16 }] });
+  pretend.refusal = { wrong: "That's too short", why: "not_allowed" };
+  assert.match((await act.loopClip(clip, 0.1))!, /That’s too short/);
+  assert.deepEqual(said, []);
 });
 
 test("a paste with fewer tracks says what was left out, a lost trim says who, and a refused copy of bars says it didn't happen", async () => {
