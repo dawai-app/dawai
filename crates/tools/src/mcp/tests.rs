@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+mod copies;
 mod slow;
 
 /// A program with an empty song.
@@ -22,6 +23,8 @@ struct Stand {
     holds: Arc<AtomicUsize>,
     run: u64,
     other: Option<crate::OtherSong>,
+    /// Hands out the songs there are, for tests that go to another.
+    songs: Option<Box<dyn Fn() -> Box<dyn crate::Songs> + Send>>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -107,6 +110,20 @@ impl Dawai for Stand {
     fn other_song(&mut self, _: &Who) -> Option<crate::OtherSong> {
         self.other.take()
     }
+
+    fn songs(&self, _: bool) -> Result<Box<dyn crate::Songs>, String> {
+        let songs = self.songs.as_ref().ok_or("there's only this song")?;
+        Ok(songs())
+    }
+
+    fn saved(&mut self) -> crate::Saved {
+        crate::Saved::All
+    }
+
+    fn opens(&mut self, _: crate::Other, _: &Who, _: &str) -> crate::Closing {
+        self.run += 1;
+        Box::new(Vec::new)
+    }
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {
@@ -119,6 +136,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         holds: Arc::default(),
         run: 0,
         other: None,
+        songs: None,
     }));
     let song = stand.clone();
     let bell = Bell::default();
