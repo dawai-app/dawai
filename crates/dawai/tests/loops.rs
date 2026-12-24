@@ -1,7 +1,7 @@
 //! Some bars of a song that go round, as they're heard. crates/stage has the rules, and tests them.
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::{By, Kind, Step, Who};
-use stage::{Act, Ask, Loops, When};
+use stage::{Act, Ask, Loops};
 use time::{BarBeat, Ticks};
 
 fn person() -> Ask {
