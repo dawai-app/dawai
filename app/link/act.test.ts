@@ -7,7 +7,7 @@ import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes } from "./now.ts";
+import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -221,6 +221,13 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
+});
+
+test("someone else who worked on the song has a name, and isn't here", async () => {
+  const { dawai } = await start(), known = { ...dawai.known(), you: "p5e", people: [{ id: "p7a", name: "Anna", person: true }, { id: "p5e", name: "You", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }] };
+  const who = peopleOf(known, new Shapes());
+  assert.deepEqual([...who.values()].map((p) => p.name), ["Anna", "You", "Moss"]);
+  assert.deepEqual(songOf(known, [], new Map(), who).people.map((p) => p.name), ["You", "Moss"]);
 });
 
 test("while bars go round: what's waiting counts them as they're heard, and what the song doesn't get to comes last", async () => {

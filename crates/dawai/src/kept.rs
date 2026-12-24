@@ -64,7 +64,7 @@ impl Kept {
         )
     }
 
-    fn path(&self) -> PathBuf {
+    pub(crate) fn path(&self) -> PathBuf {
         self.folder.join(self.name)
     }
 }

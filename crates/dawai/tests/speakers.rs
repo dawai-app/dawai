@@ -680,7 +680,7 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let owner = Owner::start(dawai::windows("run".into()), || {
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), || {
         OpenSong::new(test_song(1).unwrap(), moves)
     })
     .unwrap();
@@ -764,7 +764,7 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
     let make = || OpenSong::new(test_song(1).unwrap(), moves);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     ask(&device, 12_000);
     assert!(
@@ -1169,7 +1169,7 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let owner = Owner::start(dawai::windows("run".into()), || {
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), || {
         OpenSong::new(test_song(1).unwrap(), moves)
     })
     .unwrap();
@@ -1207,7 +1207,7 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
     let make = || OpenSong::new(test_song(1).unwrap(), moves);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let (secret, pages) = ("secret".to_string(), vec![]);

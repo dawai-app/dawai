@@ -326,7 +326,8 @@ mod tests {
     fn windows_hear_of_a_fault_and_are_still_answered() {
         let song = test_song(1).unwrap();
         let make = || OpenSong::new(song, Moves::Steps);
-        let owner = Owner::start(crate::windows("run".into()), make).unwrap();
+        let owner =
+            Owner::start(crate::windows("run".into(), &crate::You::nobody()), make).unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
         let (secret, pages) = ("secret".to_string(), vec![]);
@@ -414,7 +415,7 @@ mod in_turn {
 
     /// The song's thread, right after the bar came for some edits whose recordings aren't loaded.
     fn with_held_edits() -> Owner {
-        let owner = Owner::start(crate::windows("run".into()), || {
+        let owner = Owner::start(crate::windows("run".into(), &crate::You::nobody()), || {
             OpenSong::new(test_song(1).unwrap(), Moves::Steps)
         })
         .unwrap();

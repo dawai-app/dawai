@@ -229,7 +229,11 @@ A song is a folder, `Name.dawai`:
 - A sample's file goes only when neither the song nor its history uses it.
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
-**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
+**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list.
+
+**A person is the same one in every song too.** Their id is made once, at random as an agent's is, and kept with dawai's own files in `person.json`. If that file can't be read, dawai says so and doesn't start: with a new id, everything they had done would be someone else's. Someone who worked on the song in another dawai is shown by their name, and nobody else's undo takes back what they did. Before this, every person was `p1`. In an old song that counts as whoever has it open, in the log and for undo, and nothing in its files is changed for that.
+
+The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
 **A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
 
