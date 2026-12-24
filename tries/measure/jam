@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What a jam was at the end of each of its answers: jam <dawai.tar.gz> <log> <new folder>
+"""What a jam was at the end of each of its answers: jam <dawai.tar.gz> <log> <new folder> [fresh|fresh3]
 
 It makes the agent's calls again on a dawai of its own. Before each of the person's messages after the first, and at the end, it writes down
 what sounds bar by bar over one round of four bars, the song as an outline, and what `hear` says of each row. It prints them, with the calls
@@ -8,9 +8,9 @@ import json, re, subprocess, sys
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
-if len(sys.argv) != 4:
+if len(sys.argv) not in (4, 5):
     sys.exit(__doc__)
-packed, log, folder = sys.argv[1:]
+packed, log, folder, *song = sys.argv[1:]
 sys.dont_write_bytecode = True
 source = Path(__file__).resolve().parent.parent.joinpath("replay").read_text().rsplit("\n\nif len(sys.argv)", 1)[0]
 replay = {"__name__": "replay"}
@@ -57,8 +57,24 @@ def moment(title):
         write(my("hear", what=[row]))
 
 
+# Every bar that plays is noted, so that what a keep wrote can be held against what was heard. bars.txt has one line a bar.
+heard, plain = {}, dawai.goes_on
+
+
+def goes_on(samples, *first):
+    if first:
+        return plain(samples, *first)
+    while samples > 0:
+        plain(min(24_000, samples))
+        samples -= 24_000
+        now = json.loads(dawai.ask({"do": "what's sounding"}))
+        if now["playing"]:
+            heard[now["bar"]] = ", ".join(f"{c['name']} ({c['id']})" for c in now["clips"])
+
+
+dawai.goes_on = goes_on
 try:
-    dawai.start("fresh")
+    dawai.start(*(song or ["fresh"]))
     dawai.WAITS.unlink()  # here the log says when, and not the clock
     tools = {tool["name"] for tool in dawai.send("tools/list", {}, dawai.connect()["protocolVersion"])["result"]["tools"]}
     for line in text.split("\n"):
@@ -77,5 +93,8 @@ try:
                 named |= {step["name"]} if step.get("add") == "row" and "name" in step else set()
             write(f"\n{'REFUSED ' if code else ''}{was['tool']} {json.dumps(was['fields'], ensure_ascii=False)[:1500]}\n{said[:1500]}")
     moment(f"after answer {answer}, the last")
+    (folder / "bars.txt").write_text("".join(f"bar {n}: {heard[n]}\n" for n in sorted(heard)))
+    write("\n===== the timeline at the end")
+    write(my("look", at=["song"]))
 finally:
     replay["stop"](folder)

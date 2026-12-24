@@ -15,7 +15,7 @@ message="$(mktemp)"
 needs() { grep -q -- "$1" "$message" || { echo "The message doesn't have: $1" >&2; exit 1; }; }
 needs "When you've answered, end your turn."
 needs "Always tell the person in words"
-case "$1" in 1|2|3|4|4-next|5|5-half|synth|string|pad|bird|radio|reese|bell|jam|sketch|own) needs '"add": "track"';; esac  # the instructions of #396
+case "$1" in 1|2|3|4|4-next|5|5-half|synth|string|pad|bird|radio|reese|bell|jam|jamkeep|sketch|own) needs '"add": "track"';; esac  # the instructions of #396
 if grep -q "dawai-tools copy" "$message"; then echo "The message asks for a copy." >&2; exit 1; fi
 if grep -n -i -E "3 seconds|3000 ms|3 s\b" "$message"; then echo "The message has the length we judge a kick by. Look at the line above." >&2; exit 1; fi
 echo "Message: tries/brief $1 $commit"
@@ -23,7 +23,7 @@ echo "  $(wc -m < "$message") characters, sha256 $(sha256sum < "$message" | cut 
 echo "  first words: $(tail -1 "$message")"
 git diff --quiet HEAD -- tries || echo "This folder has changes that aren't committed."
 echo "Commit of this folder: $(git rev-parse --short HEAD)"
-if [[ "$1" =~ ^(1|4|synth|string|pad|bird|radio|reese|bell|jam|sketch|own)$ ]]; then
+if [[ "$1" =~ ^(1|4|synth|string|pad|bird|radio|reese|bell|jam|jamkeep|sketch|own)$ ]]; then
   echo "Send with it: if the agent asks something and has made nothing, send once: The person says: \"you choose\""
   echo "  If it asks again, the try ends there. If it made something and asks something too, send nothing."
 fi

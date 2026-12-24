@@ -14,6 +14,7 @@ PLAYS = HERE / "plays"  # there if the song plays. Then each call moves it on by
 MADE = PROGRAM.with_name("made")  # what an earlier agent did, for a song that ends in "-made"
 BEGINS, STEP = 960_000, 96_000  # samples: 20 seconds, and 2
 WAITS = HERE / "waits"  # there if the person presses Play between two of their messages, for a jam. It says "pressed" once they have
+FROM = HERE / "from"  # there if the person has the song standing somewhere else than the start when they press Play: the beat
 GAP = 120  # seconds without a call: the person has read the answer and written again
 PRESSES, PASSES = "the person presses Play", "time passes"  # as they are in the log
 
@@ -23,7 +24,7 @@ class NoAnswer(Exception): pass
 
 def start(song="test"):
     kept = ["--songs", HERE / "songs"]  # since #475. The small test songs aren't saved
-    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "fresh": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
+    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "fresh": ["--song", HERE / "songs/Untitled.dawai"], "fresh3": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
              "small": ["--song", HERE / "songs/Small song.dawai"]}  # the same music as "test", but saved, so that dawai can record it
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
@@ -47,8 +48,10 @@ def start(song="test"):
             if song.endswith("-playing"):
                 goes_on(BEGINS, {"do": "play"})
                 PLAYS.touch()
-            if song == "fresh":
+            if song.startswith("fresh"):
                 WAITS.touch()
+            if song == "fresh3":
+                FROM.write_text("8")  # bar 3, in 4/4
             return "Ready.", 0
     raise NoAnswer("dawai didn't start. " + (HERE / "wrong").read_text()[:500])
 
@@ -110,7 +113,10 @@ def person_presses_play():
                     return
         tell({"is": "hello", "version": 1, "secret": running["window_secret"]})
         hear("hello")
-        tell({"is": "play", "ask": 1})
+        if FROM.exists():
+            tell({"is": "jump", "ask": 1, "at": int(FROM.read_text())})
+            hear("answer")
+        tell({"is": "play", "ask": 2})
         hear("answer")
 
 
