@@ -14,6 +14,10 @@ export interface Window { say: (m: Said) => void; refuse: (row: string, why?: st
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
 
+/** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
+ *  break, and a press held through it still counts. */
+const lastPlay = new WeakMap<Dawai, { playing: boolean }>();
+
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
@@ -82,8 +86,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
   return {
     cannot,
     play: () => {
-      const { playing } = dawai.known().playback;
-      void dawai.ask(playing ? "pause" : "play", {}).then((o) => { if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${playing ? "pause" : "play"}. ${reason(o.why)}` }); });
+      // A press goes by what was last asked, so a second one before the answer takes the first back.
+      const { playing } = lastPlay.get(dawai) ?? dawai.known().playback, mine = { playing: !playing };
+      lastPlay.set(dawai, mine);
+      void dawai.ask(playing ? "pause" : "play", {}).then((o) => {
+        if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai); // answered, refused or lost: dawai's answer counts again
+        if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${playing ? "pause" : "play"}. ${reason(o.why)}` });
+      });
     },
     seek: (beat) => void dawai.ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => { const n = own(track, "level"); if (n) turn(n.id, "level", value, `${song.is(track as Ref, "track")?.name} level`); },

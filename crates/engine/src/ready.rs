@@ -2,6 +2,7 @@
 use crate::curve;
 use crate::gate::{Fade, Gate};
 use crate::joined::{Described, Joined, Known};
+use crate::levels::{Level, Levels};
 use crate::newest::Newest;
 use crate::notes_box::chokes::{Chokes, groups, range};
 use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared, TICKS};
@@ -38,6 +39,8 @@ pub struct Ready {
     /// What goes to the speakers, and how late its sound is.
     pub(crate) heard: Vec<Comes>,
     pub(crate) late: usize,
+    /// How loud each track is.
+    pub(crate) levels: Levels,
     /// The cables that can be shut while it plays, in the order of their ids.
     pub(crate) gates: Vec<(CableId, Gate)>,
     /// The cables that this plan brings to one that's playing, or takes from it.
@@ -136,8 +139,9 @@ impl Ready {
             cables,
             heard,
         } = plan;
-        let (mut nodes, mut scores) = (vec![], vec![]);
+        let (mut nodes, mut scores, mut loud) = (vec![], vec![], vec![]);
         for track in tracks {
+            loud.extend(track.loud);
             nodes.push(track.nodes);
             scores.push(Score::new(track.plays)?);
         }
@@ -156,6 +160,12 @@ impl Ready {
         let ends: Vec<(usize, usize)> = ends.collect::<Result<_, _>>()?;
         let heard = *(place.get(&heard)).ok_or(format!("there's no node {} to hear", heard.0))?;
         can_be_heard(nodes, heard)?;
+        let loud = loud.into_iter().map(|id| {
+            let at = *(place.get(&id)).ok_or(format!("there's no node {} to hear", id.0))?;
+            can_be_heard(nodes, at)?;
+            Ok((id, at))
+        });
+        let loud: Vec<(NodeId, usize)> = loud.collect::<Result<_, String>>()?;
 
         let mut wiring = Wiring::new(&mut joined, &cables, &ends, heard, before, samples)?;
         let nodes = &joined.nodes;
@@ -228,7 +238,9 @@ impl Ready {
             lines: std::mem::take(&mut make.wiring.lines),
             serial: before.serial,
         };
+        let level = |(id, at): (NodeId, usize)| Level::new(id, made[described.each[at].at].out);
         let ready = Ready {
+            levels: loud.into_iter().map(level).collect(),
             time,
             rate,
             late,

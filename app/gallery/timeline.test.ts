@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TimeMap, type SignatureChange } from "../time/map.ts";
 import { barAt, startOf } from "../views/bars.ts";
-import { Stretch, Timeline } from "../views/timeline.ts";
+import { ClipLine, Stretch, Timeline } from "../views/timeline.ts";
 
 const map = (...signatures: [beat: number, top: number, bottom: number][]) =>
   new TimeMap(signatures.map(([beat, top, bottom]): SignatureChange => ({ at: beat * 960, top, bottom })), [{ at: 0, bpm: 120, glides: false }]);
@@ -167,4 +167,75 @@ test("it says which bar the playhead is in while that's out of view, and tells o
   assert.deepEqual([told, line.away], [1, 6]);
   line.follow();
   assert.equal(line.away, 0);
+});
+
+const four = { long: 16, bar: 4, beat: 1 };
+const clipLine = (is = four) => { const line = new ClipLine(is); line.wide = 1600; return line; };
+
+test("a clip opens whole, and zooms down to a beat and back", () => {
+  const line = clipLine();
+  assert.deepEqual([view(line), line.zoomed, line.beat, bars(line)], [[0, 16], false, 100, [1, 2, 3, 4]]);
+  line.zoom(0.5, 12);
+  assert.deepEqual([view(line), line.zoomed, line.x(12)], [[6, 14], true, 1200]);
+  line.scroll(50);
+  assert.deepEqual(view(line), [8, 16]);
+  for (let i = 0; i < 20; i++) line.zoom(0.5);
+  assert.equal(line.view[1] - line.view[0], 1);
+  line.zoom(100);
+  assert.deepEqual([view(line), line.zoomed], [[0, 16], false]);
+  const short = clipLine({ long: 0.5, bar: 4, beat: 1 });
+  short.zoom(0.5);
+  assert.deepEqual([view(short), short.zoomed], [[0, 0.5], false], "less than a beat is always whole");
+});
+
+test("a clip gets longer or shorter: whole stays whole, and otherwise what's shown stays", () => {
+  const line = clipLine();
+  line.clip = { ...four, long: 32 };
+  assert.deepEqual([view(line), line.zoomed], [[0, 32], false]);
+  line.show(4, 12);
+  line.clip = four;
+  assert.deepEqual(view(line), [4, 12]);
+  line.clip = { ...four, long: 8 };
+  assert.deepEqual([view(line), line.zoomed], [[4, 12], true]);
+  line.clip = { ...four, long: 64 };
+  line.show(40, 48);
+  line.clip = four;
+  assert.deepEqual(view(line), [8, 16], "nothing of it was left in sight, so its end");
+  line.show(0, 8);
+  line.clip = { ...four, long: 6 };
+  assert.deepEqual([view(line), line.zoomed], [[0, 6], false], "all of it was in sight");
+  line.clip = { long: 7, bar: 3.5, beat: 0.5 };
+  assert.deepEqual([view(line), line.bars().map((b) => b.at)], [[0, 7], [0, 3.5]]);
+  let told = 0;
+  line.watch(() => told++);
+  line.clip = { long: 7, bar: 3.5, beat: 0.5 };
+  assert.equal(told, 0, "nothing changed");
+});
+
+test("a clip follows the playhead only when it's asked to, until it's asked again or something else is looked at", () => {
+  for (const long of [4, 32]) {
+    const line = clipLine({ ...four, long }), page = long / 4;
+    line.zoom(0.25, 0);
+    line.step(0, false);
+    line.step(long / 2, true); // Play, which would start Song's
+    assert.deepEqual(view(line), [0, page], "it doesn't by itself");
+    line.follow();
+    assert.ok(line.shows(long / 2));
+    for (let i = 0; i < 64; i++) { const at = (i * long) / 32 % long; line.step(at, true); assert.ok(line.shows(at), `${at} of ${long}`); }
+    line.follow();
+    const was = view(line);
+    line.step((line.view[0] + long / 2) % long, true);
+    assert.deepEqual(view(line), was, "off again");
+    line.follow();
+    line.scroll(line.view[0] ? -long : long);
+    assert.equal(line.following, false, "scrolled away");
+  }
+});
+
+test("following a clip in 7/8, a page starts with a bar", () => {
+  const line = clipLine({ long: 14, bar: 3.5, beat: 0.5 });
+  line.show(0, 3.5);
+  line.follow();
+  line.step(8, true);
+  assert.deepEqual(view(line), [7, 10.5]);
 });

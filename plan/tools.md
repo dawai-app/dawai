@@ -12,7 +12,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
 - **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,700 now.
 - **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
-- A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it renders a sample. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
+- A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it renders a sample or finds the hits in one. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
 ### Who's asking
 
@@ -49,7 +49,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - A place is `bar|beat`, both from 1. On the timeline a bar is the song's. In a clip, bars count from the clip's start.
 - **A beat is the signature's bottom number in places, note lengths, `loop`, `for` and `over`.** In 7/8, a note of length 1 is an eighth. **In a setting it's always a quarter note:** an LFO's `2 beats` is the same in any signature.
 - A timeline clip keeps the signature the song has where it starts. A grid clip has its own, or the song's first if it has none.
-- **A note is one line: start, pitch, length, velocity.** `2|3.5 Ab1 .5 v96`. Velocity can be left out, and is then 96. `1/3` and `1+1/3` work. On a track with rows, a row's name can be the pitch.
+- **A note is one line: start, pitch, length, velocity.** `2|3.5 Ab1 .5 v96`. Velocity can be left out, and is then 96. `1/3` and `1+1/3` work. On a track with rows, a row's name can be the pitch. dawai spells a note the way the song's key does: `Ab` in F minor, `F#` in E minor. It reads both in every key.
 - **A grid is one line for each row, with one pair of lines `|` for each bar:** `kick |x...x...x...x...|x...x...x..x.x..|`. `x` is 96, `X` is 120 and `o` is 60. A bar has a step for each sixteenth, so 16 in 4/4 and 14 in 7/8, or any other number of equal steps, such as 12 for triplets. With `bars`, the first bar of a grid is the first of those bars. Notes give their own bar. Agents can write either. dawai always replies with notes.
 - A length is `4 bars` or `2 beats`. A stretch is `17-24`, with both ends in it. **When it's about a clip it's the clip's own bars, otherwise the timeline's.** That holds for `look`, `edit` and `hear`.
 
@@ -91,13 +91,11 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 | Accepts | |
 |---|---|
-| `for` | A list of searches, in any words |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help` |
+| `for` | A list of searches, in any words. Without it, everything is listed |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
-
-The first version has `for`, with whole names of nodes or an empty list, which gives all the nodes that `edit` can add. The rest comes with #43.
 
 ## `edit`
 
@@ -112,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -203,6 +201,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
 - **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
+- **If someone changes those bars while they're recorded,** the recording is of how they were when it was asked for. Only what the edit itself changes is looked at again.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
 - `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
 - **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
@@ -264,7 +263,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 |---|---|---|
 | Each track | loudness, peak, brightness, width, balance, notes and their range, why it's silent | notes on a kick |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats | timing |
-| One note | the same as for a track, when it's loudest, how long it rings | which recording plays, pitch, brightness as it starts, at its brightest and once it settles |
+| One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles | which recording plays |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out.

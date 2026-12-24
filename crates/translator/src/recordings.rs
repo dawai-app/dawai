@@ -15,8 +15,8 @@ struct Loaded {
 }
 
 impl Recordings {
-    /// `file` is what a sample has in `file`, and `sound` is left and right.
-    pub fn add(&mut self, file: &str, rate: u32, sound: Vec<[f32; 2]>) {
+    /// `file` is what a sample has in `file`, and `sound` is left and right. One that's in an `Arc` already isn't copied.
+    pub fn add(&mut self, file: &str, rate: u32, sound: impl Into<Arc<[[f32; 2]]>>) {
         let loaded = Loaded {
             rate: rate as f32,
             sound: sound.into(),
@@ -26,6 +26,12 @@ impl Recordings {
 
     pub fn has(&self, file: &str) -> bool {
         self.0.contains_key(file)
+    }
+
+    /// Samples a second, and left and right. Nothing is copied.
+    pub fn sound(&self, file: &str) -> Option<(u32, Arc<[[f32; 2]]>)> {
+        let loaded = self.0.get(file)?;
+        Some((loaded.rate as u32, loaded.sound.clone()))
     }
 
     /// Plans that already have it keep it.

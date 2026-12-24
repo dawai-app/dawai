@@ -389,6 +389,63 @@ fn while_it_plays_the_place_alone_is_no_news() {
     assert_eq!(paused["playback"]["place"], *place);
 }
 
+/// Paused, an echo still comes back after a gap. The window hears of the gap once.
+#[test]
+fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let track = Id::new(Kind::Track, 10);
+    // It takes a moment until it's known, and what sounded before that doesn't count.
+    while !desk.sounds(&[(track, [0.5, 0.25])]) {}
+    let mut hears = || places.hears("place")["levels"].clone();
+    assert_eq!(hears(), json!({"t10": [0.5, 0.25]}));
+    for _ in 0..3 {
+        assert!(desk.sounds(&[(track, [0.00001, 0.0])]), "it goes on asking");
+    }
+    assert_eq!(hears(), json!({}));
+    assert!(desk.sounds(&[(track, [0.1, 0.0])]));
+    assert_eq!(hears(), json!({"t10": [0.1, 0.0]}));
+    // While it plays, it isn't silent only because nothing has been played since it was last asked.
+    desk.does(|dawai| dawai.stage.play());
+    // Each is read before the next: one that's too slow only gets the newest.
+    let plays_to = |sample, loud: f32| {
+        desk.does(move |dawai| dawai.stage.play_to(sample).len());
+        desk.sounds(&[(track, [loud; 2])]);
+    };
+    plays_to(4_800, 0.2);
+    assert_eq!(hears(), json!({"t10": [0.2, 0.2]}));
+    plays_to(4_800, 0.0);
+    let ask = window.asks(json!({"is": "save"}));
+    window.until(ask); // so there's time for one to come
+    plays_to(9_600, 0.3);
+    assert_eq!(hears(), json!({"t10": [0.3, 0.3]}));
+    plays_to(14_400, 0.0);
+    assert_eq!(hears(), json!({}));
+}
+
+/// A sound device that stops while the song plays doesn't leave the last level standing.
+#[test]
+#[ignore]
+fn nothing_new_for_a_while_is_silence_in_full() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let track = Id::new(Kind::Track, 10);
+    desk.does(|dawai| dawai.stage.play());
+    while !desk.sounds(&[(track, [0.5, 0.5])]) {}
+    while places.hears("place")["levels"] == json!({}) {}
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    desk.sounds(&[(track, [0.0; 2])]);
+    assert_eq!(places.hears("place")["levels"], json!({}));
+}
+
 #[test]
 fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let desk = Desk::new();

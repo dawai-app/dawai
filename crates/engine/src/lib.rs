@@ -29,7 +29,7 @@
 //!     ).map_err(|e| e.to_string())?,
 //!     tracks: vec![Track {
 //!         nodes: vec![plan::Node { set: vec![("level", Set::Still(25.0))], ..plan::Node::new(hum, find("hum")?) }],
-//!         plays: vec![],
+//!         ..Track::default()
 //!     }],
 //!     cables: vec![],
 //!     heard: hum,
@@ -46,6 +46,7 @@ mod gate;
 mod joined;
 mod kept;
 mod known;
+mod levels;
 mod loudness;
 mod newest;
 mod notes_box;

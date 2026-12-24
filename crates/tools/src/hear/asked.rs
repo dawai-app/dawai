@@ -91,35 +91,50 @@ pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal
 
 /// A whole track. For anything else it says which track to use.
 fn track(names: &Names, name: &str) -> Result<Id, Refusal> {
+    let cant = |what: &str| format!("hear can't take {what} yet");
+    track_for(names, name, "what", None, &cant)
+}
+
+/// The same for whatever takes tracks in this field. `bars` is what was asked for beside it, and `cant` says that it can't
+/// take `a clip`.
+pub fn track_for(
+    names: &Names,
+    name: &str,
+    field: &str,
+    bars: Option<&str>,
+    cant: &dyn Fn(&str) -> String,
+) -> Result<Id, Refusal> {
     let thing = names.find(name)?;
     let id = thing.id;
     if id.kind() == Kind::Track && thing.part.is_none() {
         return Ok(id);
     }
     let Some(track) = track_of(names.records, id) else {
+        if id.kind() == Kind::Row {
+            let fix = format!("Use the name of a track, such as \"{field}\": [\"bass\"]");
+            return Err(Refusal::new(cant("a row"), fix));
+        }
         let wrong = format!("\"{}\" isn't a track", name.trim());
-        return Err(Refusal::new(
-            wrong,
-            r#"Use the name of a track, such as "what": ["bass"]"#,
-        ));
+        let fix = format!("Use the name of a track, such as \"{field}\": [\"bass\"]");
+        return Err(Refusal::new(wrong, fix));
     };
-    let what = format!("\"what\": [\"{}\"]", names.name(track));
+    let what = format!("\"{field}\": [\"{}\"]", names.name(track));
+    let beside = bars.map_or(String::new(), |bars| format!(", \"bars\": \"{bars}\""));
     if id.kind() != Kind::Clip {
-        let fix = format!("Use its track: {what}");
-        return Err(Refusal::new("hear can't take a node yet", fix));
+        let fix = format!("Use its track: {what}{beside}");
+        return Err(Refusal::new(cant("a node"), fix));
     }
     let time = |field| time_in(names.records, id, field);
-    let wrong = "hear can't take a clip yet";
     Err(match time("at").zip(time("for")) {
         Some((at, long)) => {
             let bar = |at| names.bars().bar(at);
             let (first, last) = (bar(at), bar(Ticks(at.0 + long.0 - 1)));
             let bars = written(first, last);
             let fix = format!("Use its track and its bars: {what}, \"bars\": \"{bars}\"");
-            Refusal::new(wrong, fix)
+            Refusal::new(cant("a clip"), fix)
         }
         // In the grid it has no bars, and nobody hears it yet.
-        None => Refusal::new(wrong, format!("Use its track: {what}")),
+        None => Refusal::new(cant("a clip"), format!("Use its track: {what}{beside}")),
     })
 }
 

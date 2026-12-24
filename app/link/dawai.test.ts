@@ -146,6 +146,16 @@ test("when a new thing is refused, what was done to it goes along, and the rest 
   assert.equal(await outcome(other), "done");
 });
 
+test("what goes along with a refused change is taken off what's shown, also where it's about what was there before", async () => {
+  const { pretend, dawai, pitch } = await start({ holding: true });
+  void dawai.edit([CLIP]);
+  const more = dawai.edit([...set(61), note("?2", "?1")]);
+  assert.equal(pitch(), 61);
+  pretend.refusal = { wrong: "There's something there" };
+  pretend.answer(1);
+  assert.deepEqual([await outcome(more), pitch()], ["went along", 44]);
+});
+
 test("undo waits for every answer, and takes the number dawai gives", async () => {
   const { pretend, dawai, asks, pitch } = await start({ holding: true, next: { undo: 7 } });
   void dawai.edit(set(60));
@@ -231,6 +241,15 @@ test("a blink: nothing shows, and what was still to be sent is sent", async () =
   assert.deepEqual([turns(), shown()], [[50, 51], [51]]);
   pretend.answer();
   assert.equal(await outcome(last), "done");
+});
+
+test("back after a break, it says which answer it got last, so none is sent again", async () => {
+  const { pretend, time, dawai } = await start();
+  void dawai.edit(set(50)); void dawai.edit(set(51));
+  await settled();
+  pretend.cut();
+  await time.pass(300);
+  assert.equal((pretend.heard.findLast((m) => m.is === "hello") as WindowHello).back!.answered, 2);
 });
 
 test("play pressed during a blink is asked for when it's back, and during a longer break it isn't", async () => {
@@ -580,6 +599,23 @@ test("the place: exact when paused, by the song's tempo while it plays, and neve
   assert.equal(beat(), at);
   pretend.place(77);
   assert.equal(beat(), at);
+});
+
+test("how loud each track is: until the last thing has rung out, and nothing old after a break", async () => {
+  const { pretend, time, dawai } = await start(), says = (levels: Record<string, [number, number]>, turn?: number) => pretend.place(9, 9, turn, levels);
+  assert.equal(dawai.loud("t10"), 0);
+  await dawai.ask("play", {});
+  says({ t10: [0.2, 0.4] });
+  assert.deepEqual([dawai.loud("t10"), dawai.loud("t11")], [0.4, 0]);
+  await dawai.ask("pause", {});
+  says({ t10: [0.1, 0.05] });
+  assert.equal(dawai.loud("t10"), 0.1, "it rings");
+  says({}, pretend.playback.turn + 1);
+  assert.equal(dawai.loud("t10"), 0, "it counts before the window knows of the turn, or it would stay lit");
+  says({ t10: [0.3, 0.3] });
+  pretend.cut();
+  await time.pass(1);
+  assert.equal(dawai.loud("t10"), 0);
 });
 
 test("the tempo changes while it plays: it goes on from where it is", async () => {

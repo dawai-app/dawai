@@ -230,6 +230,14 @@ impl tools::Dawai for Timed {
         tools::Dawai::is_loaded(&self.open, sample)
     }
 
+    fn recording(&self, file: &str) -> Result<tools::Recording, tools::NotHere> {
+        tools::Dawai::recording(&self.open, file)
+    }
+
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        tools::Dawai::works(&mut self.open, job)
+    }
+
     fn render(&mut self, what: tools::ToHear, listens: tools::Listens) -> Result<(), String> {
         tools::Dawai::render(&mut self.open, what, listens)
     }
