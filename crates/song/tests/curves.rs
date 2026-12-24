@@ -318,16 +318,16 @@ fn whoever_asks_is_told_which_settings_got_a_curve_or_lost_one() {
         clip: Some(clip),
         ..in_song.clone()
     };
-    let value = || vec![timed(20, 80.0, false)];
-    let mut puts = |of: &CurveOf| {
-        let change = stretch(of.clone(), 10, 30, value());
+    let mut puts = |of: &CurveOf, value| {
+        let points = vec![timed(20, value, false)];
+        let change = stretch(of.clone(), 10, 30, points);
         let (done, outcome) = desk.does(|draft| draft.replace_stretch(change));
         (done.curve.unwrap(), outcome.automated)
     };
-    let (curve, told) = puts(&in_song);
+    let (curve, told) = puts(&in_song, 80.0);
     let covers = None;
     assert_eq!(told, [Automated { curve, covers }]);
-    let (other, told) = puts(&in_clip);
+    let (other, told) = puts(&in_clip, 80.0);
     let covers = Some(curve);
     assert_eq!(
         told,
@@ -336,7 +336,7 @@ fn whoever_asks_is_told_which_settings_got_a_curve_or_lost_one() {
             covers
         }]
     );
-    assert_eq!(puts(&in_clip), (other, vec![]), "it had one already");
+    assert_eq!(puts(&in_clip, 60.0), (other, vec![]), "it had one already");
 
     let mut empty = |curve: Id| {
         let points = desk.song.records().naming_of(curve, Kind::Point);

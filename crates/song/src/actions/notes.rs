@@ -99,7 +99,7 @@ impl SongDraft<'_> {
                 if let Some(other) = other.filter(|other| !moving.contains(other)) {
                     draft.step(Step::Remove(other))?;
                 }
-                draft.set_all(id, [("at", Value::Time(at)), ("pitch", pitch.into())])?;
+                draft.set_fields(id, [("at", Value::Time(at)), ("pitch", pitch.into())])?;
             }
             Ok(())
         })
@@ -182,7 +182,7 @@ impl SongDraft<'_> {
         {
             let (len, vel) = (Value::Time(len), Value::from(vel));
             if let Some(id) = there.get(&(at, pitch)) {
-                self.set_all(*id, [("len", len), ("vel", vel)])?;
+                self.set_fields(*id, [("len", len), ("vel", vel)])?;
                 continue;
             }
             let id = self.new_id(Kind::Note);
@@ -200,7 +200,7 @@ impl SongDraft<'_> {
     }
 
     /// Only what's different, so what stays as it was isn't changed.
-    pub(super) fn set_all(
+    pub(super) fn set_fields(
         &mut self,
         id: Id,
         fields: impl IntoIterator<Item = (&'static str, Value)>,

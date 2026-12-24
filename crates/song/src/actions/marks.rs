@@ -29,7 +29,7 @@ impl SongDraft<'_> {
             }
             if let Some(there) = draft.marks_at(kind, at).first().copied() {
                 draft.may_be_replaced(there, at)?;
-                draft.set_all(there, fields)?;
+                draft.set_fields(there, fields)?;
                 return Ok(there);
             }
             let id = draft.new_id(kind);

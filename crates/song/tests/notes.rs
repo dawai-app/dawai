@@ -115,14 +115,15 @@ fn notes_that_move_make_room_but_not_for_each_other() {
     desk.does(|draft| draft.move_notes(&moves));
     let is = notes(&desk, clip);
     assert_eq!(is, [((0, 48, 36), was[0].1), ((0, 60, 48), was[1].1)]);
-    let too_high = [up(was[0].1, 128)];
     let steps = {
         let mut draft = desk.song.draft();
-        let refused = draft.move_notes(&too_high).is_err();
-        assert!(refused, "no note is that high");
+        draft.move_notes(&[up(was[0].1, 128)]).unwrap();
         draft.done().0
     };
-    assert_eq!(steps, []);
+    assert!(
+        desk.song.edit(steps, by("anna")).is_err(),
+        "no note is that high"
+    );
     let gone = desk.refuses(|draft| draft.move_notes(&[up(was[2].1, 50)]));
     assert_eq!(gone.why, Why::NotThere);
 }

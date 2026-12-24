@@ -340,11 +340,11 @@ impl SongDraft<'_> {
     }
 
     fn stretch(&mut self, change: ReplaceStretch) -> Result<Stretched, Refusal> {
-        let ReplaceStretch { of, ends, .. } = &change;
+        let (of, points) = (&change.of, change.points);
         let (from, until) = (change.from.0, change.until.0);
         let setting = self.curved(of)?;
         let is_in = |point: &Timed| (from..=until).contains(&point.at.0);
-        if from < 0 || until <= from || !change.points.iter().all(is_in) {
+        if from < 0 || until <= from || !points.iter().all(is_in) {
             return refuse(
                 "a stretch begins at the start or later and ends after that, and every point is in it",
                 "Choose another stretch, or leave out the points that aren't in it",
@@ -352,7 +352,7 @@ impl SongDraft<'_> {
                 of.node,
             );
         }
-        let mut new = in_order(change.points);
+        let mut new = in_order(points);
         if let Some(within) = change.within {
             new = few_points(&setting, &new, within);
         }
@@ -363,7 +363,7 @@ impl SongDraft<'_> {
             new.push(last);
         }
         let curve = of.find(self.records());
-        let old = curve.map_or(vec![], |curve| points(self.records(), curve));
+        let old = curve.map_or(vec![], |curve| self::points(self.records(), curve));
         if curve.is_none() && new.is_empty() {
             let goes_on = false;
             return Ok(Stretched { curve, goes_on });
@@ -387,11 +387,11 @@ impl SongDraft<'_> {
                 new.insert(0, Timed { at, value, line });
             }
         }
-        let goes_on = match ends {
+        let goes_on = match change.ends {
             Ends::AsBefore => false,
             Ends::GoesOn { group } => {
                 let nothing_after = old.iter().all(|point| point.at < until);
-                has_new && nothing_after && self.is_all_by(of, *group)
+                has_new && nothing_after && self.is_all_by(of, group)
             }
         };
         if !goes_on
@@ -481,7 +481,7 @@ impl SongDraft<'_> {
             ("value", point.value.clone()),
             ("then", then(point.line)),
         ];
-        self.set_all(point.id, fields)
+        self.set_fields(point.id, fields)
     }
 
     fn make_curve(&mut self, of: &CurveOf) -> Result<Id, Refusal> {
