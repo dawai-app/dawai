@@ -23,4 +23,6 @@ A track is recorded with its effects, and with its part of an effect it's sent t
 
 `"from": "C2"` gives each slice a note of its own, from C2 up. With the box's `play` at `Mono`, each new slice cuts off the last, as in a chopped break. With `Poly` they overlap.
 
+Slices are called `chop/1`, `chop/2` and so on. They can also begin at places you choose, in beats: `{"set": {"chop.slices": [0, 0.75, 1.5]}}`.
+
 With `"hits"`, only the reply says how many slices there are and which notes they're on. So write the clip in a second edit.
