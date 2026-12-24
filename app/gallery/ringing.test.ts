@@ -97,7 +97,7 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await knob(page).focus();
   await press("a knob");
   // No control keeps Space for itself today. One that does still doesn't keep this from dawai.
-  await knob(page).evaluate((e) => e.addEventListener("keydown", (k) => { k.preventDefault(); k.stopPropagation(); }, { once: true }));
+  await knob(page).evaluate((e) => e.addEventListener("keydown", (k) => { k.preventDefault(); k.stopPropagation(); }));
   await press("a control that keeps its keys");
   await page.getByRole("button", { name: "Play", exact: true }).focus();
   await press("the Play button");
