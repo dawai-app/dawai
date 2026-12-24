@@ -1,0 +1,22 @@
+Measure how some bars or one note sound
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part
+
+`what` picks tracks. Without it you get all of them, and the whole mix.
+
+hear {"me": "your name", "bars": "1-2"}
+hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
+
+One note needs no clip. Give its pitch, its length in beats and its velocity. It's measured until it has rung out:
+
+hear {"me": "your name", "what": ["bass"], "note": "C2 2 v100"}
+
+Over several bars you get one number for all of them. To see how something moves along the song, such as a filter that opens, measure its first and its last bar:
+
+hear {"me": "your name", "what": ["bass"], "bars": "1"}
+hear {"me": "your name", "what": ["bass"], "bars": "8"}
+
+To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is:
+
+hear {"me": "your name", "what": ["bass"], "bars": "1-2", "steps": [{"set": {"bass/filter.cutoff": "900 Hz"}}]}
+
+One part of a track by itself works the same way: switch the others off in `steps`.

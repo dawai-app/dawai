@@ -1,14 +1,12 @@
 //! Reading a recording at any speed, so that nothing is heard that isn't in it.
+use super::shares::{Fades, PLACES};
 use crate::Audio;
 use std::array::from_fn;
-use std::f64::consts::PI;
 use std::sync::OnceLock;
 
 /// How many samples each one that's read is worked out from: half before it and half after.
 const POINTS: usize = 24;
 const HALF: usize = POINTS / 2;
-/// How many places between two samples the shares are worked out for. Between those they go in a straight line.
-const PLACES: usize = 128;
 /// How many steps the cut goes down by for each octave of speed, and how many octaves it follows.
 const STEPS: usize = 4;
 const OCTAVES: usize = 4;
@@ -183,51 +181,10 @@ fn cut(speed: f32) -> (usize, f32) {
     (octaves * STEPS + step, further)
 }
 
-/// The curve that goes through every sample and holds nothing above the cut, faded out over its points. (A Kaiser window
-/// on a sinc.)
+/// The shares for each step of the cut, one after another.
 fn table() -> Box<[Shares]> {
-    let fades: Vec<[f64; POINTS]> = (0..=PLACES)
-        .map(|place| {
-            from_fn(|i| {
-                let x = away(i, place) / HALF as f64;
-                bessel(STEEP * (1.0 - x * x).max(0.0).sqrt())
-            })
-        })
-        .collect();
-    let mut table = Vec::with_capacity((OCTAVES * STEPS + 1) * (PLACES + 1));
-    for step in 0..=OCTAVES * STEPS {
-        let cut = 2f64.powf(-(step as f64) / STEPS as f64);
-        for (place, fade) in fades.iter().enumerate() {
-            let each: [f64; POINTS] = from_fn(|i| {
-                let x = away(i, place);
-                let y = x * cut * PI;
-                if x == 0.0 {
-                    fade[i]
-                } else if step == 0 && x.fract() == 0.0 {
-                    0.0 // exactly, so that a whole sample comes out just as it is
-                } else {
-                    y.sin() / y * fade[i]
-                }
-            });
-            let all: f64 = each.iter().sum();
-            table.push(each.map(|x| (x / all) as f32));
-        }
-    }
-    table.into()
-}
-
-/// How far the point `i` is from a place between the two in the middle, in samples.
-fn away(i: usize, place: usize) -> f64 {
-    i as f64 - (HALF as f64 - 1.0) - place as f64 / PLACES as f64
-}
-
-/// The curve that a Kaiser window is made of: the modified Bessel function of order 0.
-fn bessel(x: f64) -> f64 {
-    let (mut sum, mut term, mut k) = (1.0, 1.0, 1.0);
-    while term > 1e-12 * sum {
-        term *= (x / 2.0 / k).powi(2);
-        sum += term;
-        k += 1.0;
-    }
-    sum
+    let fades = Fades::new(STEEP);
+    let steps = 0..=OCTAVES * STEPS;
+    let cuts = steps.map(|step| 2f64.powf(-(step as f64) / STEPS as f64));
+    cuts.flat_map(|cut| fades.shares(cut)).collect()
 }

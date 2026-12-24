@@ -1,0 +1,19 @@
+Send a track to another one as well, to share an effect or make a group
+also: several tracks one through bus parallel shared route
+
+{"add": "track", "name": "Space"}
+{"add": "node", "is": "room", "to": "space", "set": {"mix": "100 %"}}
+{"connect": "bass", "to": "space", "by": "-12 dB"}
+{"connect": "drums", "to": "space", "by": "-20 dB"}
+
+How much is sent is then a level of its own:
+
+{"set": {"bass/space.level": "-18 dB"}}
+
+What's sent follows the track's own level. With `"tap": "before"` in the step, it doesn't.
+
+For a group, the track goes there in full, and no longer to Main:
+
+{"add": "track", "name": "Group"}
+{"connect": "drums", "to": "group", "by": "0 dB"}
+{"disconnect": "drums", "from": "main"}

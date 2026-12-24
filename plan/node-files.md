@@ -29,8 +29,8 @@ node! {
     takes: [],
     gives: Control,
     settings: {
-        shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
-        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts.";
+        shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
+        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts. For a slower movement, draw a curve along the song. A Free LFO can go slower too, but begins again when the song starts or loops.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }
@@ -175,6 +175,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `gives` | `Sound`, `Control`, or `Control(fast)` for one that gives a value for every sample |
 | `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo, or no use there, such as a `feed`. Leave it out otherwise |
 | `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
+| `late_on_purpose: true` | Only for a node that's there to be late, such as a delay: nothing else is kept in time with it. It's a promise that nothing from its sound input leaves within 1 ms, whatever its numbers are, but for a trace up to 6 samples sooner, from reading between samples. Only following the note, in a Notes box, may make it shorter. Loops of cables will rely on it (#501), so a node with it needs the chief architect's word first. An effect that lets the plain sound through can't have it |
 | `only_sends: true` | Only for a node that does nothing but send sound on, such as `feed`. A send left going nowhere is removed |
 | `holds_nodes: true` | Only for the Notes box: other nodes go inside it, and the engine does its work. The shared tests refuse it on any other node |
 | `settings` | Each has an id, which never changes, in small letters, digits and _. Then a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
@@ -296,7 +297,7 @@ The rest is in `crates/kit/src/wide.rs`.
 | `x.sin_turn()` | The sine of so many whole turns: 0.25 gives 1. Much quicker than `x.sin()`, and within 5 millionths up to a few turns. It's less exact further on |
 | `Clip::new()`, then `clip.soft(sound)`, `clip.hard(sound)` or `clip.fold(sound)` at every sample | Pushes a sound too hard, for a drive. Turn it up first. `soft` rounds the tops off, `hard` cuts them off, and with `fold` what goes over the top comes back down. None ever passes 1, and a quiet sound goes through as it came. It comes out one and a half samples late. Clear it in `clear` |
 | `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
-| `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus or a plucked string. Clear it in `clear` |
+| `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus. `line.finely(n)` keeps the highs too, for what goes round many times, such as a plucked string: 6 samples back at the nearest, and it costs more. Clear it in `clear` |
 | `Passed::new(rate, 4.0)` for up to 4 beats, then `passed.next(io)` once in every block and `passed.ago(beats, i)` at a sample | How long ago something was in beats, for `line.back`. Make the line with `Line::new(passed.longest())`: that's enough at the slowest tempo there is. There's nothing to clear |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
 | `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
@@ -311,7 +312,7 @@ The rest is in `crates/kit/src/wide.rs`.
 `crates/nodes/src/every_node.rs` never names a node, and checks every one:
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
-- the same input gives the same output, and it's as late as it says
+- the same input gives the same output, and it's as late as it says. With `late_on_purpose`, nothing leaves within 1 ms, outside a Notes box
 - a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
 - one note never changes how another sounds, what it shows or when it ends
 - a `fast` setting is used at every sample
