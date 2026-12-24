@@ -1233,7 +1233,7 @@ mod breaks_when_told {
             State
         }
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-            if set.bad.at(0).any() {
+            if set.bad.at(0) {
                 io.sound = [Stereo::both(Wide::all(f32::NAN)); BLOCK];
             }
         }
