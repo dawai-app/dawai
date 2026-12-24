@@ -563,10 +563,12 @@ fn a_crash_anywhere_leaves_the_song_whole() {
     println!("{} crashes", count.crashes);
 }
 
+/// Song 7 was made before it was saved, and song 8 wasn't. It doesn't begin at song 1, because that has a player with 100,000
+/// letters of code and takes five times as long as these. checks/deep/song-saving has every song from 1 on.
 #[test]
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]
 fn a_crash_anywhere_leaves_the_song_whole_in_full() {
-    sessions(997, 1..3, |_, _| 0..0);
+    sessions(997, 7..9, |_, _| 0..0);
 }
 
 /// The disk says no when a change is in the history and has to be made certain. It's tried again, and a crash is still no
