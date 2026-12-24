@@ -339,6 +339,7 @@ impl Moving {
                 tick: first_tick(place),
                 since: first_tick(place),
                 heard: first_tick(place),
+                elsewhere: false,
             },
         };
         // What slides already takes the time it had left, unless it's set to something else.
