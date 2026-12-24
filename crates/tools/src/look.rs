@@ -78,7 +78,30 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     });
     let reply = read_with(call, &mut seen, is_first);
     call.dawai.keep_seen(call.by, seen);
-    reply
+    let unheard = unheard(&call.dawai.unheard(call.by));
+    reply.map(|text| unheard.map_or(String::new(), |line| line + "\n\n") + &text)
+}
+
+/// The agent was told that these landed, and it would wonder why nothing sounds different.
+fn unheard(numbers: &[u64]) -> Option<String> {
+    let more = numbers.len().saturating_sub(3);
+    let mut all: Vec<String> = numbers[more..].iter().map(|n| format!("#{n}")).collect();
+    if more > 0 {
+        all.push(format!("{more} more"));
+    }
+    let (last, others) = all.split_last()?;
+    let (which, is, them) = match others {
+        [] => (last.clone(), "isn't", "it"),
+        _ => (
+            format!("{} and {last}", others.join(", ")),
+            "aren't",
+            "them",
+        ),
+    };
+    let is_there = if them == "it" { "It's" } else { "They're" };
+    Some(format!(
+        "{which} {is} heard yet: dawai couldn't put {them} in while the song plays. {is_there} in the song, and heard the next time Play is pressed. If the person is waiting to hear {them}, tell them so."
+    ))
 }
 
 /// The same question [`news`] answers, and the agent's own ramps, or the refusal that `look` would give. Nothing counts as seen.
