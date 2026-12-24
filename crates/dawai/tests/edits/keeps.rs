@@ -265,5 +265,5 @@ fn it_lands_at_once_in_a_clip_that_a_change_waits_on() {
         .collect();
     assert_eq!(cut, [(1, 5), (6, 7), (8, 8)]);
     desk.goes_on(2);
-    assert_eq!(waiting(&desk), []);
+    assert!(waiting(&desk).is_empty());
 }

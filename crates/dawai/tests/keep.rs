@@ -828,7 +828,7 @@ fn a_keep_that_writes_too_much_is_refused() {
         jam.goes(BAR);
     }
     jam.goes(400);
-    assert!(2 * 1_301 > MOST_WRITTEN);
+    assert!(2 * 1_301 > stage::MOST_WRITTEN);
     assert_eq!(jam.would(2, None), Err(CantKeep::TooMuch { bars: 1 }));
     let before = jam.song();
     let press = KeepPress::New(ToKeep {
