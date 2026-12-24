@@ -693,7 +693,7 @@ fn random_songs_are_read(times: usize) {
             // Some are refused, and that's fine here.
             let _ = made.stage.edit(steps, Ask::person(by("Robin")));
         }
-        let mut seen = Seen::up_to(0);
+        let mut seen = Seen::kept(0, 0);
         read_song(&made, &mut seen, false, &[], None).unwrap();
         let records = made.song().records();
         for (id, _) in records.iter() {
