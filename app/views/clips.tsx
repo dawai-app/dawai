@@ -12,7 +12,7 @@ import { stepOf } from "./grid.tsx";
 import { Lane, says } from "./lane.tsx";
 import { aloud, bandOf } from "./loop.ts";
 import { closes, type Song } from "./model.ts";
-import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
+import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, stretched, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
 import type { LanePart, Part, Slots } from "./slot.ts";
 import { near, nextLine, snapTo } from "./snap.ts";
 import { useSeen, type Timeline } from "./timeline.ts";
@@ -199,8 +199,8 @@ export function useClips(given: Given) {
   /** By keyboard, the end of every selected clip goes to the next line. A key that's held down goes on from the draft. */
   function stretch(way: 1 | -1) {
     const drawn = picked.draft?.trim ? picked.draft.to : undefined, all = chosen().map((c): There => { const l = drawn?.find((x) => x.id === c.id); return l ? { ...c, is: l.is } : c; });
-    const to = all.map((c) => trimmed(c, "end", nextLine(latest.current.part.song, c.is.from + c.is.beats, step(), way)));
-    if (!all.length || stayed(to, all)) return;
+    const to = stretched(all, (c) => nextLine(latest.current.part.song, c.is.from + c.is.beats, step(), way));
+    if (!all.length || stayed(to, to.map((l) => all.find((c) => c.id === l.id)!))) return;
     void land({ ...lifts(to, false), trim: true });
     line.reveal(Math.max(...to.map((l) => l.at + l.is.beats)));
   }
@@ -214,7 +214,7 @@ export function useClips(given: Given) {
     picked.choose(made, place && { track: place.track, at: place.at + copied.long }); // so the next goes after it
     line.reveal(Math.min(...all.map((c) => c.at)));
   };
-  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, remove: () => remove() }) : []; };
+  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, toClips: () => void ask(() => act().copyToClips(all.map((c) => c.id))), remove: () => remove() }) : []; };
 
   /* ---- With the keyboard ---- */
 

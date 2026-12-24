@@ -33,6 +33,8 @@ export interface Tab extends Listed {
   /** It's about the clip, so the editor says which one. */
   ofClip?: boolean;
   Show: (p: TabPart) => ReactNode;
+  /** In an open track, in place of `Show`: any number of `LaneRow`s, from row.tsx, each with what's beside it. */
+  Rows?: (p: TabPart) => ReactNode;
   /** Its tools: under its name in an open track, and above it below Clips and Sound. */
   Tools?: (p: TabPart) => ReactNode;
 }

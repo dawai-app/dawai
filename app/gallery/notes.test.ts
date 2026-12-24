@@ -5,7 +5,7 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
 import { settled, theGallery } from "./open.ts";
-import { pretend, type Its } from "./pretending.ts";
+import { frames, pretend, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const top = (page: Page) => page.locator(".notes .rows").evaluate((e) => e.scrollTop);
@@ -595,4 +595,30 @@ test("in an open track the row keeps its clip while something is dragged, also w
   assert.deepEqual(await asked(page), []);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
+});
+
+test("a typed loop asks once, on Enter, and Escape asks nothing. It fits beside a long clip name", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend&tab=notes"), loop = page.getByRole("textbox", { name: "Loop", exact: true });
+  const asked = () => page.evaluate(() => (window as unknown as Its).pretend.changes.map((m) => (m.is === "edit" ? m.steps : [])));
+  const answered = async () => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
+  await loop.waitFor();
+  const was = await loop.inputValue();
+  await loop.fill("7");
+  await loop.press("Escape");
+  await loop.blur();
+  await answered();
+  assert.deepEqual([await asked(), await loop.inputValue()], [[], was]);
+  await loop.fill("2");
+  await loop.press("Enter");
+  await answered();
+  await loop.blur();
+  await answered();
+  assert.deepEqual((await asked()).map((s) => s.map((x) => ("set" in x && "now" in x ? [x.field, x.now] : x))), [[["loop", 8]]]);
+  assert.equal(await loop.inputValue(), "2");
+  await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "clip" ? [{ set: x.id, field: "name", now: "The answer to a very long question that was asked much earlier in the song" }] : []))));
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await answered();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
 });

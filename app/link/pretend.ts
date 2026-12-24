@@ -1,10 +1,10 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { Ask, Does, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -44,6 +44,7 @@ export class Pretend {
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
   waiting: Whole["waiting"] = [];
+  plays: Whole["plays"] = [];
   loop: Looping = {};
   bars: NextBar[] = [];
   saving: Whole["saving"] = { saving: "never" };
@@ -115,8 +116,8 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, loop, bars, saving, next, moved } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, loop, bars, playback, saving, next, moved, answers });
+    const { number, playback, people, waiting, plays, loop, bars, saving, next, moved } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, bars, playback, saving, next, moved, answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -157,6 +158,7 @@ export class Pretend {
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
     }
+    if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
     if (m.is === "loop") { // at once, wherever the song is
       const { now } = this.loop, on = "set" in m ? m.set === "on" : true;
       this.looping("from" in m ? { now: { from: m.from, to: m.to, on, by: "p1", switched_by: "p1" } } : m.set === "remove" || !now ? {} : { now: { ...now, on, switched_by: "p1" } });
@@ -164,6 +166,37 @@ export class Pretend {
     if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
     this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
+  }
+
+  /** Launch, stop and "Back to the song": at once while nothing plays, where a launch starts the music. Otherwise it waits
+   *  until the test says `land`. */
+  #cue(m: Extract<Ask, { is: "launch" | "stop" | "back" }>) {
+    const all = [...this.song.values()], number = ++this.number;
+    const does: Does[] = m.is === "launch" ? ("clip" in m ? [{ launch: m.clip }] : all.flatMap((x) => (x.kind === "clip" && x.row === m.row ? [{ launch: x.id as Id }] : [])))
+      : m.is === "stop" ? ("all" in m ? all.flatMap((x) => (x.kind === "track" && x.id !== "main" ? [{ stop: x.id as Id }] : [])) : [{ stop: m.track }]) : [{ back: "all" in m ? "all" : m.track }];
+    if (this.playback.playing) {
+      const { at, running } = this.playback.place, tracks = does.flatMap((d) => ("launch" in d ? this.#trackOf(d.launch) : "stop" in d ? d.stop : d.back === "all" ? [] : d.back));
+      this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: m.is, tracks, cue: true, asked: m.when ?? "bar", lands: { at: at + 4, running: running + 4 }, held: false, needs: [], loading: [], does }]) });
+    } else {
+      if (m.is === "launch") this.say({ is: "playback", playback: (this.playback = { playing: true, turn: this.playback.turn + 1, place: this.playback.place, unheard: false }) });
+      this.#land(does, "p1", this.playback.place);
+    }
+    return number;
+  }
+  /** All that's waiting for what tracks play happens now. */
+  land() {
+    const due = this.waiting.filter((w) => w.does);
+    this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => !w.does)) });
+    for (const w of due) this.#land(w.does!, w.who, w.lands!);
+  }
+  #trackOf(clip: Id) { const c = this.song.get(clip); return c?.kind === "clip" ? [c.in as Id] : []; }
+  #land(does: readonly Does[], by: string, { at, running: since }: { at: number; running: number }) {
+    for (const d of does) {
+      if ("launch" in d) for (const track of this.#trackOf(d.launch)) this.plays = [...this.plays.filter((p) => p.track !== track), { track, by, at, clip: d.launch, since }];
+      else if ("stop" in d) this.plays = [...this.plays.filter((p) => p.track !== d.stop), { track: d.stop, by, at, nothing: true }];
+      else this.plays = d.back === "all" ? [] : this.plays.filter((p) => p.track !== d.back);
+    }
+    this.say({ is: "plays", plays: this.plays });
   }
 
   looping(loop: Looping) { this.say({ is: "loop", loop: (this.loop = loop) }); }
