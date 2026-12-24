@@ -531,7 +531,16 @@ impl Session {
         } else {
             let waiting = self.stage.waiting();
             let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            assert!(waiting.iter().any(|line| line.acts.iter().any(there)));
+            let goes_there = waiting.iter().any(|line| line.acts.iter().any(there));
+            // Or it's turned off by then, which takes the place of going there. Off at a later bar doesn't.
+            let sound = self.stage.sound();
+            let next = self.course().moment(When::Bar, None, sound, &self.launched);
+            let next = next.unwrap().unwrap();
+            let off = |act: &Act| matches!(act, Act::Loop(loops) if !loops.starts());
+            let goes_off = waiting.iter().any(|line| {
+                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(off)
+            });
+            assert!(goes_there || goes_off, "{waiting:?}");
             count("its bars moved away from the song");
         }
     }
@@ -606,7 +615,8 @@ impl Session {
             self.cued.remove(cue);
             count("a cue landed");
         }
-        let lost = self.performed(now);
+        let clips = plain(self.stage.sound());
+        let lost = self.performed(now, clips);
         for _ in &lost {
             count("a person's went before an agent's");
         }
@@ -683,12 +693,13 @@ impl Session {
 
     /// What each track plays by the cues that landed. The last of them wins, but on a track that a person's is about, an
     /// agent's does nothing. Gives those agents, with the number of their cue and the track.
-    fn performed(&mut self, now: &Landed) -> BTreeSet<(Who, u64, Id)> {
+    /// `sounding`: the song as it's heard once this has landed.
+    fn performed(&mut self, now: &Landed, sounding: Plain) -> BTreeSet<(Who, u64, Id)> {
         // One it made itself only turns on the loop there is, and isn't among these.
         let acts = |cue: &u64| Some((*cue, self.acts.remove(cue)?));
         let all: Vec<_> = now.cues.iter().filter_map(acts).collect();
         let person = self.people[0].clone();
-        let clips = [self.stage.sound(), self.stage.song().records()].map(plain);
+        let clips = [sounding, plain(self.stage.song().records())];
         let of = |clips: &Plain, act: &Act| match act {
             Act::Launch { clip } => clips.get(clip)?.get("in")?.id(),
             Act::Silence { track } => Some(*track),
@@ -715,12 +726,13 @@ impl Session {
                     },
                 );
             }
-            self.does(&who, &acts, now.at.running);
+            self.does(&who, &acts, now.at.running, &clips[0]);
         }
         lost
     }
 
-    fn does(&mut self, who: &Who, acts: &[Act], since: Ticks) {
+    /// `clips`: what was sounding then.
+    fn does(&mut self, who: &Who, acts: &[Act], since: Ticks, clips: &Plain) {
         let by = who.clone();
         for act in acts {
             match *act {
@@ -738,7 +750,6 @@ impl Session {
                     self.chosen = self.chosen.map(|(chosen, _)| (chosen, on));
                 }
                 Act::Launch { clip } => {
-                    let clips = plain(self.stage.sound());
                     if let Some(track) = clips.get(&clip).and_then(|clip| clip.get("in")?.id()) {
                         let by = by.clone();
                         let plays = OnTrack::Clip { clip, since, by };
@@ -1116,10 +1127,12 @@ impl Session {
             if asked.landed.as_ref().is_some_and(changed) {
                 self.moved_right(&was);
             } else if asked.waiting.is_none() {
-                // It was like that already, so nothing else gets another moment.
+                // It was like that already, so nothing else gets another moment. At the end of the bars the song can go
+                // back now and not on, because it took the place of one that would have turned them off there.
                 for line in self.stage.waiting() {
                     let old = was.1.iter().find(|w| w.number == line.number).unwrap();
-                    assert_eq!(old.lands, line.lands);
+                    let moment = |line: &Waiting| line.lands.map(|at| (at.running, at.sample));
+                    assert_eq!(moment(old), moment(&line));
                 }
             }
         }
@@ -1131,7 +1144,8 @@ impl Session {
         match asked.landed {
             Some(landed) if asked.waiting.is_none() => {
                 assert!(at_once || self.stage.is_playing());
-                self.does(&who, &acts, landed.at.running);
+                let clips = plain(self.stage.sound());
+                self.does(&who, &acts, landed.at.running, &clips);
                 // What else goes round now, so what waits for `loop` can have another moment.
                 if !landed.afresh.is_empty() && landed.edits.is_empty() {
                     self.moved_right(&was);
@@ -1476,7 +1490,9 @@ impl Session {
                 self.lands_once(*n);
             });
             self.cued.retain(|cue, _| !now.cues.contains(cue));
-            self.performed(now);
+            // As it was then: a later one can have removed a clip that this one launched, or put it on another track.
+            let clips = self.sounding(&self.landed).unwrap();
+            self.performed(now, clips);
         }
         self.take_news();
         self.sounds_right();
