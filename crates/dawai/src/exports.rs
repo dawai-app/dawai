@@ -459,10 +459,6 @@ impl Exports {
     /// and whatever goes wrong, nothing of it is left.
     fn write_stems(&self, export: &Export, job: Job) -> Result<HowItIs, HowItIs> {
         let failed = |e: io::Error| HowItIs::Failed(why(&e));
-        let goes_on = || match export.goes_on() {
-            true => Ok(()),
-            false => Err(HowItIs::Cancelled),
-        };
         if !self.waits(export) {
             return Err(HowItIs::Cancelled);
         }
@@ -527,17 +523,19 @@ impl Exports {
         }
         let mut made = vec![];
         for stem in files {
-            goes_on()?;
+            // Each waits for the disk.
+            if !export.goes_on() {
+                return Err(HowItIs::Cancelled);
+            }
             // The disk may take two names for one that `begin` didn't, such as an é made of one letter or of two.
             let names = (1..).map(|number| file_name(&stem.name, number, ".wav"));
             let over = part.finish(stem.wav, names).map_err(failed)?;
             made.push((stem.track, over));
         }
-        // The last look. From here on it's there.
-        goes_on()?;
+        // It looks once more whether it's cancelled. From there on it's done.
         let names = (number..).map(|number| folder.join(file_name(&name, number, "")));
-        let given = part.give(names, |from, to| fs::rename(from, to));
-        let file = given.map_err(failed)?;
+        let given = part.give(names, || export.goes_on(), |from, to| fs::rename(from, to));
+        let file = given.map_err(failed)?.ok_or(HowItIs::Cancelled)?;
         export.now().file = file.clone();
         Ok(HowItIs::Done(says(&Exported {
             file,

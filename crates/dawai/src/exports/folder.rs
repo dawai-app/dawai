@@ -49,14 +49,19 @@ impl PartFolder {
     }
 
     /// All of it is there, so it gets the first of these names that's free, and this says which. They have to be in the
-    /// folder it was made in. `rename` is `fs::rename`, and something else only in a test.
+    /// folder it was made in. It looks whether that's still wanted right before, and if not this gives nothing and all of it
+    /// goes. `rename` is `fs::rename`, and something else only in a test.
     pub fn give(
         mut self,
         names: impl IntoIterator<Item = PathBuf>,
+        is_wanted: impl Fn() -> bool,
         rename: impl Fn(&Path, &Path) -> io::Result<()>,
-    ) -> io::Result<PathBuf> {
+    ) -> io::Result<Option<PathBuf>> {
         sync(&self.at);
         for name in names {
+            if !is_wanted() {
+                return Ok(None);
+            }
             // This takes the name, and fails in one go if anything has it. A rename alone would silently replace an empty
             // folder. It never replaces one with something in it.
             match fs::create_dir(&name) {
@@ -80,7 +85,7 @@ impl PartFolder {
             self.has_name = true;
             // It's there and whole, so if only this fails it isn't said to have failed.
             name.parent().map(sync);
-            return Ok(name);
+            return Ok(Some(name));
         }
         Err(io::Error::new(
             ErrorKind::AlreadyExists,
@@ -177,7 +182,10 @@ mod tests {
             fs::rename(from, to)
         };
         let [first, second, _] = exports.names();
-        assert_eq!(part.give(exports.names(), turns_up).unwrap(), second);
+        assert_eq!(
+            part.give(exports.names(), || true, turns_up).unwrap(),
+            Some(second)
+        );
         assert_eq!(fs::read(first.join("Notes.txt")).unwrap(), b"someone's");
         assert_eq!(
             exports.all(),
@@ -208,11 +216,26 @@ mod tests {
         );
     }
 
+    /// Cancelled when every file was finished already.
+    #[test]
+    fn one_that_nobody_wants_any_more_gets_no_name() {
+        let exports = Exports::new();
+        let part = exports.part();
+        let given = part.give(exports.names(), || false, |from, to| fs::rename(from, to));
+        assert_eq!(given.unwrap(), None);
+        assert_eq!(exports.all(), Vec::<String>::new());
+    }
+
     #[test]
     fn one_that_can_not_get_a_name_leaves_only_what_is_not_its_own() {
         let exports = Exports::new();
         let refuses = |_: &Path, _: &Path| Err(io::Error::from(ErrorKind::PermissionDenied));
-        assert!(exports.part().give(exports.names(), refuses).is_err());
+        assert!(
+            exports
+                .part()
+                .give(exports.names(), || true, refuses)
+                .is_err()
+        );
         assert_eq!(exports.all(), Vec::<String>::new());
 
         let part = exports.part();

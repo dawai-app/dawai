@@ -189,3 +189,120 @@ fn some(names: &[String]) -> String {
         [most @ .., last] => format!("{} and {last}", most.join(", ")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_song::Made;
+    use song::{Part, Step};
+    use std::path::PathBuf;
+
+    fn muted(made: &mut Made, track: Id) {
+        let mute = made.own(track, Part::Mute);
+        made.set(mute, "set.mute", true, "Robin");
+    }
+
+    /// The cable that a new track has.
+    fn to_master(made: &Made, track: Id) -> Id {
+        let records = made.song().records();
+        records.cables_from(track).next().unwrap().0
+    }
+
+    #[test]
+    fn every_track_has_a_name_of_its_own_in_the_folder() {
+        let mut made = Made::new();
+        let names = ["Bass", "bass", "Bass 2", "../Bass", "..."];
+        for (order, name) in names.iter().enumerate() {
+            made.track(name, order as f64);
+        }
+        let names = Names::new(made.song().records());
+        let called = stems(&names, "Set")
+            .unwrap()
+            .into_iter()
+            .map(|(_, name)| name);
+        let called: Vec<String> = called.collect();
+        assert_eq!(called, ["Bass", "bass 3", "Bass 2", "-Bass", "Track"]);
+    }
+
+    #[test]
+    fn sixty_four_at_most_without_those_that_are_muted() {
+        let mut made = Made::new();
+        let tracks: Vec<Id> = (0..65)
+            .map(|n| made.track(&format!("T{n}"), n.into()))
+            .collect();
+        let how_many = |made: &Made| {
+            let names = Names::new(made.song().records());
+            stems(&names, "Set").map(|all| all.len())
+        };
+        assert_eq!(
+            how_many(&made).unwrap_err().to_string(),
+            "That would be 65 files, and stems can be 64 at most. Tracks that go into one group come out as one file, so \
+             ask the person which ones can share one. Or export the whole mix: {\"do\": \"export\"}."
+        );
+        muted(&mut made, tracks[7]);
+        assert_eq!(how_many(&made), Ok(64));
+        // From before its mute it's heard all the same.
+        made.set(to_master(&made, tracks[7]), "tap", "raw", "Robin");
+        assert!(how_many(&made).is_err());
+    }
+
+    #[test]
+    fn with_everything_muted_there_is_nothing_to_make() {
+        let mut made = Made::new();
+        let bass = made.track("Bass", 1.0);
+        muted(&mut made, bass);
+        let names = Names::new(made.song().records());
+        assert_eq!(
+            stems(&names, "Night Drive stems").unwrap_err().wrong,
+            "Night Drive stems couldn't be exported: every track that goes to Master is silent. Nothing of it is left"
+        );
+    }
+
+    #[test]
+    fn the_reply_says_which_have_no_file_and_why() {
+        let mut made = Made::new();
+        let all = [
+            "Drums", "Kick", "Snare", "Hats", "Bass", "Lead", "Pads", "Idea",
+        ];
+        let mut next = 0.0;
+        let tracks = all.map(|name| {
+            next += 1.0;
+            made.track(name, next)
+        });
+        let [drums, kick, snare, hats, bass, lead, _pads, idea] = tracks;
+        for track in [kick, snare] {
+            made.set(to_master(&made, track), "to", drums, "Robin");
+        }
+        muted(&mut made, hats);
+        let gone = to_master(&made, idea);
+        made.edit(vec![Step::Remove(gone)], "Robin");
+        let names = Names::new(made.song().records());
+        let mut done = Exported {
+            file: PathBuf::from("/Songs/Exports/Night Drive stems"),
+            stems: vec![(drums, 0), (bass, 3), (lead, 1)],
+            seconds: 65.4,
+            over: 4,
+            silent: vec![],
+            still_sounding: false,
+            off: vec![],
+        };
+        assert_eq!(
+            says(&done, &names, "bars 17-24", "24-bit 48 kHz"),
+            "Exported Night Drive stems: bars 17-24, 3 files, each 1:05 long, 24-bit 48 kHz.\n\
+             /Songs/Exports/Night Drive stems\n\
+             Together they're what arrives at Master, so without its level, its limiter or anything else on it.\n\
+             No file for Kick and Snare: they only go to Drums. No file for Idea: it goes nowhere. \
+             No file for Hats: it's muted. No file for Pads: it's silent.\n\
+             Bass and Lead went over 0 dB and were cut off there. \
+             Export \"as\": \"32-bit float\" to keep them whole."
+        );
+        done.still_sounding = true;
+        let said = says(&done, &names, "all of the song", "24-bit 48 kHz");
+        assert!(
+            said.ends_with("\nThey never went quiet, so they fade out 30 s after the last clip."),
+            "{said}"
+        );
+        let many = ["A", "B", "C", "D", "E"].map(String::from);
+        assert_eq!(some(&many), "A, B, C and 2 more");
+    }
+}
