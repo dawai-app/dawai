@@ -440,6 +440,7 @@ fn one_note(
             why_silent: broken_on(&heard, track).unwrap_or(why_silent),
             notes: None,
             on_kick: None,
+            pieces: vec![],
             spelled,
             goes_nowhere,
         };
@@ -714,6 +715,7 @@ fn reply(
                 why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 on_kick: on_kick.get(&track.id).copied(),
+                pieces: heard.pieces.clone().unwrap_or_default(),
                 goes_nowhere: track.goes_nowhere,
                 spelled: track.spelled,
             }

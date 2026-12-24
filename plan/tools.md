@@ -274,7 +274,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 | | The first version | Added later |
 |---|---|---|
-| Each track | loudness, peak, brightness, width, balance, notes and their range, notes on a kick, why it's silent | |
+| Each track | loudness, peak, brightness, width, balance, notes and their range, notes on a kick, why it's silent. By itself also: into how many separate pieces it falls, and how long those are | |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats | timing |
 | One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles | which recording plays |
 
