@@ -44,6 +44,8 @@ export const SHARED = "Shared by the whole song";
 /** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
  *  `clips`: by the clip's id. */
 export interface Automates { id: string; name: string; group: string; steps?: true; song?: readonly Point[]; clips?: ReadonlyMap<string, readonly Point[]> }
+/** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
+export interface Hand { who: Person; on: boolean; value: number; text: string }
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
 
@@ -133,6 +135,7 @@ export interface Song {
   happened: Event[];
   players: Player[];
   people: Person[];
+  hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
 }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
