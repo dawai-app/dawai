@@ -94,12 +94,21 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
         song.get(*node)
             .is_some_and(|node| node.get("own").is_some())
     };
-    let own = inside(song, id, Kind::Node).filter(is_own);
+    let own = || inside(song, id, Kind::Node).filter(is_own);
+    text.extend(
+        reading
+            .how_it_failed(id)
+            .map(|how| format!("Part of it {how}")),
+    );
+    text.extend(own().filter_map(|node| {
+        let how = reading.how_it_failed(node)?;
+        Some(format!("{} {how}", reading.names.name(node)))
+    }));
     let joins = reading.sound_from(id);
     let mut blocks = vec![Block {
         name: reading.names.name(id),
         head: text.join("\n  "),
-        shows: own.chain([id]).chain(joins).collect(),
+        shows: own().chain([id]).chain(joins).collect(),
         ..Block::default()
     }];
     let mut holders = vec![id];
@@ -163,6 +172,9 @@ fn node(reading: &Reading, id: Id) -> Block {
     let triggers: Vec<String> = triggers.map(|from| reading.names.name(from)).collect();
     if !triggers.is_empty() {
         text.push_str(&format!(". It's triggered by {}", listed(&triggers)));
+    }
+    if let Some(how) = reading.how_it_failed(id) {
+        text.push_str(&format!(". It {how}"));
     }
     let mut lines = vec![];
     for list in &info.lists {

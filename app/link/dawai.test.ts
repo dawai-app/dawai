@@ -625,6 +625,27 @@ test("a fault in dawai: what was asked is over, the song goes, and it waits for 
   assert.equal(await outcome(dawai.edit(set(52))), "done");
 });
 
+test("in a fault quiet can still be asked for, and it's known once it is", async () => {
+  const { pretend, dawai, turns, time } = await start(), quiet = example<Fault>("dawai-fault-quiet");
+  pretend.say(example<Fault>("dawai-fault"));
+  pretend.quiet = quiet;
+  pretend.holding = true;
+  const asked = dawai.ask("silence", {});
+  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["silence"], undefined], "not before dawai says so");
+  pretend.holding = false;
+  pretend.answer();
+  assert.equal(await outcome(asked), "done");
+  assert.deepEqual([dawai.known().state, dawai.known().fault], ["fault", { wrong: quiet.wrong, fix: quiet.fix, quiet: true }]);
+  assert.equal(await outcome(dawai.ask("pause", {})), "done");
+  // The connection breaks before the answer, and then there's none.
+  pretend.holding = true;
+  const lost = dawai.ask("silence", {});
+  pretend.cut(true);
+  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("silence", {}))], ["unknown", "not made"]);
+  await time.pass(1000);
+  assert.equal(dawai.known().state, "fault");
+});
+
 test("a window that connects after a fault hears of it, and has no song", async () => {
   const pretend = new Pretend(SONG, NODES), time = new Time();
   pretend.whole = () => pretend.say(example<Fault>("dawai-fault"));

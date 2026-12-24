@@ -102,6 +102,16 @@ pub enum Act {
     EndRamp { node: Id, setting: String },
     /// Some bars go round, or no more. If the song isn't in them then, it goes to the first.
     Loop(Loops),
+    /// This node begins anew if it has failed, or everything on this track that has. Whoever plays the song knows which those are.
+    Restart { node: Id },
+}
+
+/// A cue that wants a node to begin anew, or what has failed on a track.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Restart {
+    pub number: u64,
+    pub who: Who,
+    pub node: Id,
 }
 
 /// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
@@ -132,6 +142,8 @@ pub struct Landed {
     pub afresh: Vec<Id>,
     /// The settings that something else sets from here on: given back to the song, or on a ramp that begins or ends here.
     pub settings: Vec<(Id, String)>,
+    /// What wants to begin anew from here on.
+    pub restarts: Vec<Restart>,
 }
 
 impl Landed {
@@ -146,6 +158,7 @@ impl Landed {
             goes_round: false,
             afresh: vec![],
             settings: vec![],
+            restarts: vec![],
         }
     }
 }

@@ -781,7 +781,8 @@ impl Session {
                 | Act::GiveBack { .. }
                 | Act::AutomationOn { .. }
                 | Act::Ramp { .. }
-                | Act::EndRamp { .. } => {}
+                | Act::EndRamp { .. }
+                | Act::Restart { .. } => {}
                 Act::Loop(Loops::These { from, to }) => self.chosen = Some(((from, to), true)),
                 Act::Loop(Loops::Remove) => self.chosen = None,
                 Act::Loop(what) => {

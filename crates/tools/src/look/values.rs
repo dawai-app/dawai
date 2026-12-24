@@ -1,5 +1,6 @@
 //! One setting as text: what it is now, what it is in the song if that's different, and what moves it.
 use super::Room;
+use crate::Failed;
 use crate::about::{few, info, note_at, shown_name, time_in};
 use crate::names::{Known, Names};
 use crate::performed::{moved_by, value_now};
@@ -55,6 +56,22 @@ impl<'a> Reading<'a> {
     /// Whether what's heard can be another than what's in the song.
     pub fn while_playing(&self) -> bool {
         self.room.is_some_and(|room| room.while_playing)
+    }
+
+    /// The nodes that failed and are off because of it, without those that aren't in the song any more.
+    pub fn failed(&self) -> impl Iterator<Item = &Failed> {
+        let all = self.room.map_or(&[][..], |room| room.failed);
+        all.iter()
+            .filter(move |one| self.song.get(one.node).is_some())
+    }
+
+    /// What there is to say of this one, if it has failed.
+    pub fn how_it_failed(&self, id: Id) -> Option<String> {
+        let one = self.failed().find(|one| one.node == id)?;
+        let why = one.why.says();
+        Some(format!(
+            "failed while it played, and is switched off: {why}"
+        ))
     }
 
     /// Without its name: `400 Hz`, `off`, or `nothing` for a recording that isn't chosen. In Hz with the note, if it's on one:
