@@ -4,7 +4,7 @@
 //! move or are copied together are never in each other's way.
 use super::copy::belonging;
 use super::{CurveOf, NewNote, PutPoints, SongDraft, refuse};
-use crate::{Id, Kind, Record, Records, Refusal, Step, Timed, Value, Why};
+use crate::{Id, Kind, LONGEST, Record, Records, Refusal, Step, Timed, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 
@@ -81,11 +81,17 @@ struct Span {
     until: i64,
 }
 
+/// Some time of a clip's. In a draft it can still lack one, or have one that no song has, because that's only looked at when it's
+/// all done. Neither counts, so whatever is worked out from these fits.
+fn time_of(clip: &Record, field: &str) -> Option<i64> {
+    let time = clip.get(field)?.time()?.0;
+    (-LONGEST..=LONGEST).contains(&time).then_some(time)
+}
+
 impl Span {
     fn of(clip: &Record) -> Option<Span> {
-        let time = |field| Some(clip.get(field)?.time()?.0);
-        let at = time("at")?;
-        let until = at + time("for")?;
+        let at = time_of(clip, "at")?;
+        let until = at + time_of(clip, "for")?;
         Some(Span { at, until })
     }
 
@@ -94,14 +100,24 @@ impl Span {
     }
 }
 
+/// Only a step of the same edit can leave a clip like that.
+fn unfinished<T>(clip: Id) -> Result<T, Refusal> {
+    refuse(
+        "that clip has no `from`, `loop` or track yet",
+        "Give a clip all it needs before you change where it plays",
+        Why::NotAllowed,
+        clip,
+    )
+}
+
 /// How far into its loop a clip is, this much later.
 fn later(clip: &Record, by: i64) -> Option<Ticks> {
+    let from = time_of(clip, "from")?;
     if by == 0 {
-        return clip.get("from")?.time();
+        return Some(Ticks(from));
     }
-    let time = |field| Some(clip.get(field)?.time()?.0);
-    let repeats = time("loop")?.max(1);
-    Some(Ticks((time("from")? + by).rem_euclid(repeats)))
+    let repeats = time_of(clip, "loop")?.max(1);
+    Some(Ticks((from + by).rem_euclid(repeats)))
 }
 
 fn signature(record: &Record) -> Option<(Value, Value)> {
@@ -454,7 +470,9 @@ impl SongDraft<'_> {
             let fields = fields.map(|(field, time)| (field, Some(Value::Time(time))));
             Some((clip.owner()?, fields.into()))
         });
-        let (track, place) = place.expect("whoever asks found it on a track's timeline");
+        let Some((track, place)) = place else {
+            return unfinished(clip);
+        };
         self.copy_clip(clip, track, place)
     }
 
@@ -462,7 +480,9 @@ impl SongDraft<'_> {
     fn trim(&mut self, clip: Id, at: i64, until: i64) -> Result<(), Refusal> {
         let record = self.records().get(clip);
         let into = record.and_then(|clip| later(clip, at - Span::of(clip)?.at));
-        let into = into.expect("whoever asks found it on a timeline");
+        let Some(into) = into else {
+            return unfinished(clip);
+        };
         let fields = [
             ("at", Ticks(at)),
             ("for", Ticks(until - at)),
