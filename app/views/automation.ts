@@ -1,6 +1,6 @@
 // The sums for a line of automation, without React or a canvas. Heights are those of a knob, 0 to 1, which is the setting's
 // own scale: dawai goes straight along the same one, so two points are joined with a straight line.
-import type { Point } from "./model.ts";
+import type { Automates, Clip, Point, Track } from "./model.ts";
 import { near } from "./snap.ts";
 
 /** Where the line turns. `waiting`: what leads to it hasn't landed yet. */
@@ -138,4 +138,18 @@ export function room(points: readonly Point[], moving: ReadonlySet<string>, ever
 export function said(name: string, points: readonly Point[] | undefined) {
   if (!points?.length) return `${name} automation, no line`;
   return `${name} automation, ${points.length} point${points.length > 1 ? "s" : ""}, from ${points[0]!.text} to ${points.at(-1)!.text}`;
+}
+
+/** The stretches of the song where a clip's own line for this setting plays in place of the song's: all of it, if that clip is
+ *  launched, and otherwise wherever one is placed. */
+export function covered(t: Pick<Track, "launched" | "clips" | "placed">, a: Pick<Automates, "clips">): [from: number, until: number][] {
+  const own = (clip: Clip | undefined) => !!clip?.id && !!a.clips?.has(clip.id);
+  if (t.launched !== undefined) return t.launched !== "stopped" && own(t.clips[t.launched]) ? [[-Infinity, Infinity]] : [];
+  const out: [number, number][] = [];
+  for (const p of t.placed) {
+    if (p.waiting || !own(p.clip)) continue;
+    const last = out.at(-1);
+    if (last && p.from <= last[1]) last[1] = Math.max(last[1], p.from + p.beats); else out.push([p.from, p.from + p.beats]);
+  }
+  return out;
 }

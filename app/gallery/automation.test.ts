@@ -5,6 +5,7 @@ import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { settled, theGallery } from "./open.ts";
 import { frames, type Its } from "./pretending.ts";
+import type { Id } from "../link/records.ts";
 
 const gallery = theGallery();
 
@@ -153,3 +154,44 @@ test("a first click puts a point where the knob is, a point's menu makes it hold
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+const lane = (page: Page) => page.getByRole("application", { name: "Filter: Cutoff line" });
+/** A hand on the bass's cutoff, or none. `who`: nothing for you, or an agent's name. */
+const hand = (page: Page, who?: string, on = true) => page.evaluate(([who, on]) => {
+  const { pretend } = window as unknown as Its, node = [...pretend.song.values()].find((t) => t.kind === "node" && t.is === "filter")!.id as Id;
+  const by = who === "" ? "p1" : pretend.people.find((p) => p.name === who)!.id;
+  pretend.moved = who === undefined ? [] : [{ set: node, field: "set.cutoff", now: 1600, by, does: "hand", on: on as boolean, back: "curve" }];
+  pretend.say({ is: "moved", moved: pretend.moved });
+}, [who, on] as const);
+
+test("the song's lane says so where a clip's own line plays", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=covered&open=bass");
+  await lane(page).scrollIntoViewIfNeeded();
+  await settled(page);
+  const drawing = () => lane(page).getByRole("img").getAttribute("aria-label");
+  assert.doesNotMatch((await drawing())!, /clip’s line plays/, "it starts on the clip's own");
+  await page.getByRole("radiogroup", { name: "Which Filter: Cutoff line to show" }).getByRole("radio", { name: "Song" }).click();
+  await settled(page);
+  assert.match((await drawing())!, /The clip’s line plays here\./);
+  await hand(page, "", false); // the lines are off, so nothing of the clip's plays
+  await settled(page);
+  assert.doesNotMatch((await drawing())!, /clip’s line plays/);
+  assert.equal(await lane(page).getByText("Held by").count(), 0, "the hand has let go");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+for (const [name, who, says] of [["you", "", "Held by you: 1.6 kHz"], ["an agent", "Moss", "Held by Moss: 1.6 kHz"]] as const) {
+  test(`a lane says while ${name} holds its setting`, async () => {
+    const { page, faults } = await gallery.open("view=Song&pretend=drawn&open=bass");
+    await lane(page).scrollIntoViewIfNeeded();
+    await settled(page);
+    await hand(page, who);
+    await lane(page).getByText(says).waitFor();
+    assert.deepEqual(await problems(page), []);
+    await hand(page);
+    await settled(page);
+    assert.equal(await lane(page).getByText("Held by").count(), 0);
+    assert.deepEqual(faults, []);
+  });
+}

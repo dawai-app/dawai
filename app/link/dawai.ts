@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, made, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type NextBar, type NodeInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type Moved, type NextBar, type NodeInfo, type Next, type PlaceNow, type Plays, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type WhatItDid, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -41,6 +41,7 @@ export interface Known {
   people: readonly Someone[];
   waiting: readonly Waiting[];
   plays: readonly Plays[]; // the tracks that don't follow the timeline
+  moved: readonly Moved[]; // the settings that aren't as the song has them
   loop?: Looping; // nothing from a dawai that can't loop
   looped: readonly Looped[]; // since this window opened, newest first
   bars: readonly NextBar[];
@@ -100,11 +101,13 @@ export class Dawai {
 
   /** Whose setting a lane of automation is, by its id. */
   lane(id: string) { return this.#shown?.lane(id); }
+  /** A setting that's moved or held, as a lane says it. */
+  hand = (moved: Moved) => this.#shown?.hand(moved);
 
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], plays: [], moved: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -391,7 +394,7 @@ export class Dawai {
       case "bars": return this.#tell({ bars: m.bars });
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "saving": return this.#tell({ saving: m.saving });
-      case "moved": this.#held.moves(m.moved); return this.#tell({});
+      case "moved": this.#held.moves(m.moved); return this.#tell({ moved: m.moved });
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.answer({ ask: this.#keyOf(m.ask), ids: m.ids }); // it was already as asked
@@ -427,7 +430,7 @@ export class Dawai {
     this.#jump = undefined;
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], loop: undefined, looped: [], bars: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], moved: [], loop: undefined, looped: [], bars: [], happened: [], last: undefined });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#noHands();
   }
@@ -467,7 +470,7 @@ export class Dawai {
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, plays: m.plays, loop: m.loop, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, plays: m.plays, moved: m.moved, loop: m.loop, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
