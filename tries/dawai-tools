@@ -3,7 +3,7 @@
 dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
 dawai-tools copy                packs the calls made since the last copy, and says how to print them
 dawai-tools part <copy> <part>  prints one part of a copy, as often as you like"""
-import base64, gzip, hashlib, http.client, json, os, subprocess, sys, time
+import base64, gzip, hashlib, http.client, json, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().with_name("dawai")
@@ -20,11 +20,14 @@ class NoAnswer(Exception): pass
 
 def start(song="test"):
     kept = ["--songs", HERE / "songs"]  # since #475. The small test songs aren't saved
-    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"]}
+    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"],
+             "small": ["--song", HERE / "songs/Small song.dawai"]}  # the same music as "test", but saved, so that dawai can record it
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
     (HERE / "data").mkdir(parents=True)
     (HERE / "songs").mkdir()
+    if song == "small":
+        shutil.copytree(PROGRAM.with_name("small-song"), HERE / "songs/Small song.dawai")
     os.mkfifo(HERE / "asks")
     asks = os.open(HERE / "asks", os.O_RDWR)  # for writing too, so that dawai's input never closes
     how = [PROGRAM, "--data", HERE / "data", "--agents-port", "0", "--window-port", "0", "--stepped"]

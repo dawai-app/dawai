@@ -29,7 +29,8 @@ as_built="$(size "$new/files/dawai")"
 strip "$new/files/dawai" 2>/dev/null || echo "It couldn't be stripped, so it's packed as it is." >&2
 cp "$here/start" "$here/dawai-tools" "$new/files/"
 chmod 755 "$new/files/"*
-names=(dawai dawai-tools start)
+cp -r "$here/small-song" "$new/files/"
+names=(dawai dawai-tools start small-song)
 if [ -n "${MADE:-}" ]; then
   python3 -I - "$here/replay" "$MADE" > "$new/files/made" <<'END'
 import json, re, sys

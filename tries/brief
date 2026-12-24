@@ -15,7 +15,7 @@ TRIES = {  # the song it starts with, and the person's first words
     "0-ask": (" first", "what's in this song, and how is the bass made?"),
     "0-final": (" first-playing", "make the bass darker"),
     "1": ("", HALF),
-    "2": ("", WHOLE),
+    "2": (" small", WHOLE),
     "3": (" new", "Make me a simple beat"),
     "4": ("", SYNTH + ", and a macro or two on top."),
     "synth": (" new", SYNTH + "."),

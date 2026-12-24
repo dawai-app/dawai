@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes a copy of an agent's song with only one hit in it, to measure: one-hit <dawai.tar.gz> <test|new|first> <log or copies> <clip> <pitch> <new folder>
+"""Makes a copy of an agent's song with only one hit in it, to measure: one-hit <dawai.tar.gz> <test|small|new|first> <log or copies> <clip> <pitch> <new folder>
 
 The clip is written as in an edit, such as "kick/Pattern", and the pitch as in a note, such as C2. It makes the agent's calls again on
 a dawai of its own, with the song standing still. Then it puts one short note at the start of that clip, a sixteenth long, in place of

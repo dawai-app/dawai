@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renders an agent's song again with one thing changed at a time: variants <dawai.tar.gz> <test|new|first> <log or copies> <changes.json> <new folder>
+"""Renders an agent's song again with one thing changed at a time: variants <dawai.tar.gz> <test|small|new|first> <log or copies> <changes.json> <new folder>
 
 changes.json is ours: a list of [name, steps], where steps are those of an edit. It makes the agent's calls again on a dawai of its own,
 with the song standing still. It renders before.wav and as-made.wav. For each change it makes the edit, renders <name>.wav and undoes

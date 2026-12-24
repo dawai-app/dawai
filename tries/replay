@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plays a fresh agent's calls again, to get its song out of its sandbox: replay <dawai.tar.gz> <test|new|first|first-playing|test-made> <what `copy` printed> <new folder>
+"""Plays a fresh agent's calls again, to get its song out of its sandbox: replay <dawai.tar.gz> <test|small|new|first|first-playing|test-made> <what `copy` printed> <new folder>
 
 Use the very file the agent had. The one with what was printed has every part that `dawai-tools part` printed in that try, in any order. It can also be the helper's own /work/try/.state/log, if nothing was packed. A part can
 be there twice: one that's whole is enough. It makes calls.txt and outline.txt, which can be read, before.wav, and a sound file
