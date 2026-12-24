@@ -9,9 +9,9 @@ use std::io;
 use std::net::TcpListener;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NoImporter, NotHere,
-    Other, OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound,
-    ToHear, Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
+    Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -190,8 +190,13 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(self.fresh()?))
     }
 
-    fn importer(&mut self) -> Result<Box<dyn tools::Importer>, NoImporter> {
-        Ok(Box::new(self.importer()?))
+    fn importer(&mut self) -> Option<Box<dyn tools::Importer>> {
+        Some(Box::new(self.importer()?))
+    }
+
+    fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.reads_files()?.ask(job);
+        Ok(())
     }
 
     fn is_loaded(&self, sample: Id) -> bool {

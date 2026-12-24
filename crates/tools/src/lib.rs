@@ -144,9 +144,14 @@ pub trait Dawai {
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
         Err("this song isn't saved in a folder".into())
     }
-    /// What brings a sound file from the Mac into the song's folder.
-    fn importer(&mut self) -> Result<Box<dyn Importer>, NoImporter> {
-        Err(NoImporter::NotYet)
+    /// What brings a sound file from the Mac into the song's folder. `None` if the song is in no folder.
+    fn importer(&mut self) -> Option<Box<dyn Importer>> {
+        None
+    }
+    /// As [`works`](Self::works), but for what reads a person's own files. The Mac can ask the person first whether dawai may, and
+    /// until they answer, nothing else that's asked for here gets done.
+    fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.works(job)
     }
     /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
@@ -216,7 +221,7 @@ pub trait Recorder: Send {
 
 /// See [`Dawai::importer`].
 pub trait Importer: Send {
-    /// Opens the file that an agent named, if it may be opened, copies it into the song's folder and reads the copy. It waits
+    /// Opens the file that an agent named, copies it into the song's folder and reads the copy. It waits
     /// for the disk, so never on the thread that has the song. It asks now and then whether it's still wanted.
     fn bring_in(&self, file: &str, is_wanted: &dyn Fn() -> bool) -> Result<Imported, NotImported>;
 }
@@ -234,25 +239,16 @@ pub struct Imported {
     pub loops: Option<(i64, i64)>,
 }
 
-/// Why no file at all can come in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoImporter {
-    /// The owner hasn't said yet from which folders one may.
-    NotYet,
-    /// The song has no folder to put it in.
-    NotInAFolder,
-}
-
 /// Why one file didn't come in. The texts have no path in them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotImported {
     NotWhole,
-    /// Not where files may come from. Whether it's there isn't said.
-    Outside,
-    /// It's another app's. The text says so, after "It".
-    Theirs(String),
     NotThere,
     NotAFile,
+    /// What's in it is online, as in iCloud, and dawai never fetches it.
+    OnlyOnline,
+    /// The Mac doesn't let dawai read it.
+    NotAllowed,
     NoAccess(String),
     NotSound,
     Unsupported(String),

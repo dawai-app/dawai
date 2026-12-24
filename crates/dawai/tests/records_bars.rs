@@ -510,8 +510,8 @@ fn each_refusal_says_what_to_do_instead() {
             ),
         ),
         (
-            json!({"add": "sample", "name": "A", "file": "~/a.wav"}),
-            "dawai can't bring in a file yet. Record some bars of the song with \"render\", or build the sound from nodes".into(),
+            json!({"add": "sample", "name": "A", "file": "a.wav"}),
+            "\"a.wav\" doesn't say where the file is. Use its whole path, from / or ~/".into(),
         ),
         (
             json!({"add": "sample", "name": "A", "render": "bass"}),

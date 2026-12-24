@@ -1,4 +1,4 @@
-//! Cutting a sample into slices. The samples are put in the song by hand: agents can't add one yet.
+//! Cutting a sample into slices. The samples are put in the song by hand.
 use super::*;
 use std::sync::mpsc::channel;
 use std::time::Duration;
