@@ -694,3 +694,84 @@ fn what_someone_else_changed_is_only_in_the_way_of_the_edit() {
     let first = "Someone else changed this, and you hadn't seen it yet:\n";
     assert!(no.starts_with(first), "{no}");
 }
+
+/// The tempo glides from 90 at the start to 150 at bar 5.
+fn glides_up(desk: &mut Desk) {
+    let faster = desk.song.make_steps(|song| song.new_id(Kind::Tempo));
+    let fields: [(&str, Value); 3] = [
+        ("at", Ticks(16 * 960).into()),
+        ("bpm", 150.0.into()),
+        ("then", "hold".into()),
+    ];
+    let first = Id::new(Kind::Tempo, 1);
+    desk.does(vec![
+        Step::set(first, "bpm", 90.0),
+        Step::set(first, "then", "line"),
+        Step::make(faster, fields),
+    ]);
+}
+
+#[test]
+fn a_loop_with_nothing_wrong_has_no_line_about_timing_while_the_tempo_glides() {
+    let mut desk = Desk::with_one_clash();
+    glides_up(&mut desk);
+    let said = desk.hears(json!({"bars": "1-4"}));
+    assert!(!said.contains("Notes that don't sound"), "{said}");
+}
+
+/// The same loop on a recording, which begins with 40 ms of silence or none.
+#[test]
+fn every_hit_of_a_recording_that_begins_with_silence_is_late_by_as_much() {
+    let mut desk = Desk::new();
+    let kit = json!({"steps": [
+        {"add": "track", "name": "Kit"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "kit", "inside": [{"is": "sampler", "name": "Pads"}]},
+        {"add": "clip", "to": "kit", "name": "Beat", "at": "1|1", "loop": "1 bar", "for": "4 bars",
+         "notes": "1|1 C2 1 v100\n1|2 C2 1 v100\n1|3 C2 1 v100\n1|4 C2 1 v100"}
+    ]});
+    desk.with_call(kit, edit).unwrap();
+    glides_up(&mut desk);
+
+    let records = desk.song.stage().song().records();
+    let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let pads = nodes.find(|id| records.name(*id) == Some("Pads")).unwrap();
+    drop(nodes);
+    let mut steps = vec![];
+    desk.song.make_steps(|song| {
+        let sample = song.new_id(Kind::Sample);
+        let fields: [(&str, Value); 5] = [
+            ("name", "late".into()),
+            ("file", "late.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 4_320i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        steps.push(Step::make(sample, fields));
+        let fields: [(&str, Value); 5] = [
+            ("in", pads.into()),
+            ("list", "samples".into()),
+            ("order", 0.0.into()),
+            ("set.sample", sample.into()),
+            ("set.follow", false.into()),
+        ];
+        steps.push(Step::make(song.new_id(Kind::Entry), fields));
+    });
+    desk.does(steps);
+    // 40 ms of nothing, and then a short burst.
+    let mut sound = vec![[0.0f32; 2]; 4_320];
+    for (i, sample) in sound[1_920..].iter_mut().enumerate() {
+        let level = 0.5 * (-(i as f32) / 400.0).exp();
+        *sample = [level * (i as f32 * 0.9).cos(); 2];
+    }
+    desk.song.loaded(vec![("late.wav", 48_000, sound)]);
+
+    let said = desk.hears(json!({"what": ["kit"], "bars": "1-2"}));
+    let off = line(
+        said.split_once("where they're written:").expect(&said).1,
+        "Kit",
+    );
+    assert_eq!(
+        off,
+        "Kit: 8 of 8 start 40 ms late, at 1|1, 1|2, 1|3 and 5 more"
+    );
+}

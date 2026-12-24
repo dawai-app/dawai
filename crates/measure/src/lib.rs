@@ -25,6 +25,7 @@ mod note;
 mod pieces;
 mod spectrum;
 mod swings;
+mod timing;
 mod tone;
 
 pub use clashes::{Clash, ClashMeter, Clashes, Unusable};
@@ -34,6 +35,7 @@ pub use note::{Falls, Moves, Note, NoteMeter, Pitch};
 pub use pieces::PieceMeter;
 use std::fmt;
 pub use swings::{Often, Swing, SwingMeter, Swings};
+pub use timing::{Timing, TimingMeter};
 pub use tone::BANDS;
 use tone::Tone;
 

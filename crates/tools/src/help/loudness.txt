@@ -1,0 +1,18 @@
+Find how far to push Master's limiter to reach a loudness
+also: louder lufs limiter push master mastering target aim
+
+`hear` with `aim` and `bars` tries it out where nobody hears it, and tells you the push:
+
+hear {"me": "your name", "bars": "1-2", "aim": "-9 LUFS"}
+
+Nothing in the song changes until you set it: {"set": {"main/limiter.push": "+5.1 dB"}}
+
+`"aim": "-9 LUFS"` is a loudness. `"aim": "song"` is the song's own, `song.aim`.
+
+Use all the bars you want to be that loud. A quiet part by itself needs more push than the whole song.
+
+If all of the bars don't fit, try a push yourself and look at the loudness. Change it by what's missing, and try again:
+
+hear {"me": "your name", "bars": "1-2", "steps": [{"set": {"main/limiter.push": "+5 dB"}}]}
+
+Setting it makes everything louder or quieter at once. If the person is listening, tell them first.
