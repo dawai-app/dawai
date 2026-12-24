@@ -1,0 +1,14 @@
+envelope, a control. Rises and falls with each note. At its top, a setting has moved as far as its connection says.
+It follows notes, so it goes in a Notes box (notes).
+  attack: 0.1 ms to 10 s. Starts at 5 ms. How long it takes to rise.
+  decay: 1 ms to 20 s. Starts at 300 ms. How long it would then take to fall all the way. On a level you hear less of it: the first 20 dB go in about a sixth of this time.
+  sustain: 0 % to 100 %. Starts at 0 %. Where it stops falling until the note is let go.
+  release: 1 ms to 20 s. Starts at 200 ms. How long it takes to fall from the top once the note is let go.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through. To make one source silent until it's played, set its level to off and connect this to it: by +48 dB, it reaches -12 dB.
+Also found for "envelope": connect, noise.
+
+filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
+  kind: Low, Band or High. Starts at Low. What it lets through. Low is a lowpass, High a highpass, Band a bandpass.
+  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
+  resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.
+Also found for "filter": follow.

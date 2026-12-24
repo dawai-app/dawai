@@ -1,0 +1,47 @@
+notes, a source. Holds nodes, and runs them once for each note.
+It can't go in another Notes box.
+  voices: 1 to 64. Starts at 16. How many notes can sound at once.
+  play: Poly, Mono or Legato. Starts at Poly. Poly plays chords. Mono plays one note at a time. Legato does too, and slides on without starting again if a note begins before the last one ends. Notes that only touch start again.
+  glide: 0.1 ms to 5 s. Starts at 0.1 ms. How long the pitch takes to slide from the last note, also called portamento. 0.1 ms means none.
+  lowest: C-1 to G9. Starts at C-1. The lowest note it plays.
+  highest: C-1 to G9. Starts at G9. The highest note it plays.
+  until: Let go or The end. Starts at Let go. Whether a note plays until it's let go, or to the end of its sound, as drums do.
+  velocity: 0 % to 100 %. Starts at 100 %. How much softer a softly played note is. One played as hard as can be is always at full loudness.
+  attack: 0.1 ms to 10 s. Starts at 1 ms. How long each note takes to rise.
+  decay: 1 ms to 20 s. Starts at 300 ms. How long it then takes to fall to the sustain.
+  sustain: 0 % to 100 %. Starts at 100 %. How loud it stays until it's let go.
+  release: 1 ms to 20 s. Starts at 20 ms. How long it takes to fade once it's let go.
+  rows, a list. Names for its notes, such as the drums of a kit. Set the whole list at once. Each entry has:
+    name: words. Starts empty. What it's called.
+    note: C-1 to G9. Starts at C2. The note that plays it.
+    choke: 0 to 16. Starts at 0. A new note ends the others with the same number here, in every Notes box on the track. 0 means no group.
+Also found for "notes": write notes, shape, drive, envelope, free_lfo.
+
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.
+
+room, an effect. A reverb: puts the sound in a space, from a small room to a huge hall.
+It can't go in a Notes box.
+  size: 0 % to 100 %. Starts at 50 %. How big the room is. Small is tight, large is a hall.
+  decay: 100 ms to 20 s. Starts at 1.8 s. How long it takes to fade by 60 dB.
+  tone: 500 Hz to 20 kHz. Starts at 6 kHz. Sounds above this fade sooner, so it gets duller as it goes.
+  wait: 0.1 ms to 500 ms. Starts at 10 ms. How long the sound waits before it goes into the room. The first echo comes a little later: 12 ms in a small room, 61 in a large one.
+  mix: 0 % to 100 %. Starts at 30 %. How much of the room is heard, against the sound as it came.
+
+random, a control. Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+Its trigger can be the sound of any track: {"connect": "drums", "to": "bass/random.trigger"}.
+  when: Beat, Pace, Note or Hit. Starts at Beat. When it takes a new value: on the beat, at a pace of its own, once for each note in a Notes box, or on each hit of its trigger.
+  every: 0.0625 beats to 64 beats. Starts at 1 beat. With Beat: how many beats each value lasts.
+  pace: 0.01 Hz to 50 Hz. Starts at 2 Hz. With Pace: how many new values a second, whatever the song's tempo.
+  uneven: 0 % to 100 %. Starts at 0 %. With Pace: how irregular it is. At 0 % it's steady, and at 100 % the gaps are of every length.
+  threshold: -60 dB to 0 dB. Starts at -30 dB. With Hit: how loud its trigger must be to count.
+  random: 0 % to 100 %. Starts at 100 %. How far each new value can land from value, either way. At 0 % it only takes and keeps value.
+  value: -100 % to 100 %. Starts at 0 %. The middle of the random values. Move it, and that's what it takes and keeps. A sound can move it.
+  slide: 0.1 ms to 10 s. Starts at 0.1 ms. How long it takes to get to each new value. A long one drifts.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.

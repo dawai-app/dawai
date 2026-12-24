@@ -1,0 +1,71 @@
+## edit {"me": "Juniper", "say": "a bird call: two sliding whistles, a run of chirps, then a trill, and a shorter answer", "steps": [{"add": "track", "name": "Bird"}, {"add": "node", "is": "notes", "name": "W
+#1 is in the song now. Nothing is playing.
+Added the track Bird (t12)
+Added Bird/Whistle (n21), a Notes box with Whistle tone (n23) and Flutter (n25) in it
+Connected Bird/Flutter to Bird/Whistle tone.tune, +0.25 st at full
+Added Bird/Chirp (n27), a Notes box with Chirp tone (n29) and Swoop (n31) in it
+Connected Bird/Swoop to Bird/Chirp tone.tune, +9 st at full
+Added Bird/Trill (n33), a Notes box with Trill tone (n35) and Throat (n37) in it
+Connected Bird/Throat to Bird/Trill tone.tune, +2.5 st at full
+Connected Bird/Throat to Bird/Trill tone.level, +5 dB at full
+Added Bird/Woods (n40)
+Added Bird/Call (c42) at 1|1, for 16 bars. It goes round every 8 bars, and has 20 notes
+Bird (t12) now:
+  Sound: Whistle (n21) → Woods (n40) → level
+  Sound: Chirp (n27) → Woods (n40)
+  Sound: Trill (n33) → Woods (n40)
+  In Whistle: Whistle tone (n23) → out
+  Flutter (n25) moves Bird/Whistle tone.tune +0.25 st
+  In Chirp: Chirp tone (n29) → out
+  Swoop (n31) moves Bird/Chirp tone.tune +9 st
+  In Trill: Trill tone (n35) → out
+  Throat (n37) moves Bird/Trill tone.tune +2.5 st, Bird/Trill tone.level +5 dB
+
+## hear {"me": "Juniper", "what": ["bird"], "bars": "1-2"}
+Bars 1-2 of Bird after #1. The other tracks played too, unheard.
+Together, as it leaves Master: loudness -19.5 LUFS, peak -14 dB, brightness 3.3 kHz, width 3 %, balance -101 -94 -92 -53 0 -15
+
+Each track by itself, after its level:
+Bird: loudness -19.5 LUFS, peak -14 dB, brightness 3.3 kHz, width 3 %, balance -101 -94 -92 -53 0 -15, 12 notes A5 to D8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bird"], "bars": "5-6"}
+Bars 5-6 of Bird after #1. The other tracks played too, unheard.
+Together, as it leaves Master: loudness -20.4 LUFS, peak -14.6 dB, brightness 3.2 kHz, width 3 %, balance -101 -94 -93 -75 0 -15
+
+Each track by itself, after its level:
+Bird: loudness -20.4 LUFS, peak -14.6 dB, brightness 3.2 kHz, width 3 %, balance -101 -94 -93 -75 0 -15, 8 notes G5 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bird"], "note": "A7 .2 v100"}
+A7 for 0.2 beats at v100, through Bird alone, after #1.
+Bird: loudness -29.7 LUFS, peak -18.5 dB, brightness 4.8 kHz, width 3 %, balance -93 -86 -84 -68 0 -27
+Together, as it leaves Master: loudness -29.7 LUFS, peak -18.5 dB, brightness 4.8 kHz, width 3 %, balance -93 -86 -84 -68 0 -27
+It's loudest 4 ms in. While it's held it settles 9.5 dB below its loudest, and is halfway there 53 ms in. It rings for 576 ms after the note ends.
+Its brightness is 5.3 kHz as it starts, which is its brightest, and 4 kHz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bird"], "note": "A5 1.4 v105"}
+A5 for 1.4 beats at v105, through Bird alone, after #1.
+Bird: loudness -19.5 LUFS, peak -15.5 dB, brightness 3.8 kHz, width 3 %, balance -110 -102 -99 -87 0 -88
+Together, as it leaves Master: loudness -19.5 LUFS, peak -15.5 dB, brightness 3.8 kHz, width 3 %, balance -110 -102 -99 -87 0 -88
+It's loudest 510 ms in, and rings for 751 ms after the note ends.
+Its brightness stays at about 3.8 kHz.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bird"], "note": "G7 .5 v105"}
+G7 for 0.5 beats at v105, through Bird alone, after #1.
+Bird: loudness -19.6 LUFS, peak -14.9 dB, brightness 3.1 kHz, width 3 %, balance -108 -101 -99 -84 0 -95
+Together, as it leaves Master: loudness -19.6 LUFS, peak -14.9 dB, brightness 3.1 kHz, width 3 %, balance -108 -101 -99 -84 0 -95
+It's loudest 202 ms in, and rings for 884 ms after the note ends.
+Its brightness stays at about 3.1 kHz.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

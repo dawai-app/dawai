@@ -1,0 +1,42 @@
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.
+
+connect, help. Let a control move a setting by itself, or stop it
+
+{"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
+
+A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself. Several on one setting add up.
+
+Connecting the same two again only changes how far:
+
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+5 st"}
+
+{"disconnect": "bass/slow", "from": "bass/filter.cutoff"}
+
+A node can also be connected to another on its track, or to the track. Then its sound goes there as well, and there's no `by`. So a sound can go two ways side by side, here once through an effect and once as it was:
+
+{"add": "node", "is": "drive", "name": "Rough", "to": "bass", "after": "voice"}
+{"connect": "bass/voice", "to": "bass"}
+
+Both are heard together, so it gets louder.
+
+write notes, help. Write, add or take out the notes of a clip
+
+Notes that start together are a chord. This replaces what's in bar 1 and leaves the rest:
+
+{"notes": "bass/Answer", "bars": "1", "are": "1|1 C2 1.5 v100\n1|3 Eb2 .5 v80\n1|3 G2 .5 v80"}
+
+A note with a start and pitch that's there already only gets the new length and velocity:
+
+{"notes": "bass/Answer", "also": "1|1 C2 1 v90\n2|4.5 C3 .5 v70"}
+
+To take one out, its start and pitch are enough:
+
+{"notes": "bass/Answer", "without": "2|4.5 C3"}

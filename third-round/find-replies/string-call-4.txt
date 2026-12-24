@@ -1,0 +1,52 @@
+room, an effect. A reverb: puts the sound in a space, from a small room to a huge hall.
+It can't go in a Notes box.
+  size: 0 % to 100 %. Starts at 50 %. How big the room is. Small is tight, large is a hall.
+  decay: 100 ms to 20 s. Starts at 1.8 s. How long it takes to fade by 60 dB.
+  tone: 500 Hz to 20 kHz. Starts at 6 kHz. Sounds above this fade sooner, so it gets duller as it goes.
+  wait: 0.1 ms to 500 ms. Starts at 10 ms. How long the sound waits before it goes into the room. The first echo comes a little later: 12 ms in a small room, 61 in a large one.
+  mix: 0 % to 100 %. Starts at 30 %. How much of the room is heard, against the sound as it came.
+
+eq, an effect. An equalizer: cuts or boosts parts of a sound, from bass to treble. A new one changes nothing.
+  low_cut: 20 Hz to 1 kHz. Starts at 20 Hz. Takes away what's below this. At 20 Hz it does nothing.
+  low: -15 dB to 15 dB. Starts at 0 dB. Turns the lows up or down: everything below low_at.
+  low_at: 20 Hz to 1 kHz. Starts at 100 Hz. Where the lows end. Right there it's half as many dB.
+  low_mid: -15 dB to 15 dB. Starts at 0 dB. Turns up or down what's around low_mid_at.
+  low_mid_at: 20 Hz to 20 kHz. Starts at 400 Hz. The middle of what low_mid moves.
+  low_mid_width: +1 st to +48 st. Starts at +12 st. How wide that is, from where it's half as many dB on one side to the other. 12 is an octave.
+  high_mid: -15 dB to 15 dB. Starts at 0 dB. Turns up or down what's around high_mid_at.
+  high_mid_at: 20 Hz to 20 kHz. Starts at 2.5 kHz. The middle of what high_mid moves.
+  high_mid_width: +1 st to +48 st. Starts at +12 st. How wide that is, from where it's half as many dB on one side to the other. 12 is an octave.
+  high: -15 dB to 15 dB. Starts at 0 dB. Turns the highs up or down: everything above high_at.
+  high_at: 1 kHz to 20 kHz. Starts at 8 kHz. Where the highs begin. Right there it's half as many dB.
+
+level, an effect. Sets the volume: how loud the sound is, and where it is in stereo, between left and right.
+Every track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.
+  level: off to 6 dB. Starts at 0 dB. How loud it is. A sound can move it.
+  pan: -100 % to 100 %. Starts at 0 %. Left or right. It only turns the other side down. A sound can move it.
+Also found for "level": noise, set, width.
+
+random, a control. Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+Its trigger can be the sound of any track: {"connect": "drums", "to": "bass/random.trigger"}.
+  when: Beat, Pace, Note or Hit. Starts at Beat. When it takes a new value: on the beat, at a pace of its own, once for each note in a Notes box, or on each hit of its trigger.
+  every: 0.0625 beats to 64 beats. Starts at 1 beat. With Beat: how many beats each value lasts.
+  pace: 0.01 Hz to 50 Hz. Starts at 2 Hz. With Pace: how many new values a second, whatever the song's tempo.
+  uneven: 0 % to 100 %. Starts at 0 %. With Pace: how irregular it is. At 0 % it's steady, and at 100 % the gaps are of every length.
+  threshold: -60 dB to 0 dB. Starts at -30 dB. With Hit: how loud its trigger must be to count.
+  random: 0 % to 100 %. Starts at 100 %. How far each new value can land from value, either way. At 0 % it only takes and keeps value.
+  value: -100 % to 100 %. Starts at 0 %. The middle of the random values. Move it, and that's what it takes and keeps. A sound can move it.
+  slide: 0.1 ms to 10 s. Starts at 0.1 ms. How long it takes to get to each new value. A long one drifts.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.
+
+write notes, help. Write, add or take out the notes of a clip
+
+Notes that start together are a chord. This replaces what's in bar 1 and leaves the rest:
+
+{"notes": "bass/Answer", "bars": "1", "are": "1|1 C2 1.5 v100\n1|3 Eb2 .5 v80\n1|3 G2 .5 v80"}
+
+A note with a start and pitch that's there already only gets the new length and velocity:
+
+{"notes": "bass/Answer", "also": "1|1 C2 1 v90\n2|4.5 C3 .5 v70"}
+
+To take one out, its start and pitch are enough:
+
+{"notes": "bass/Answer", "without": "2|4.5 C3"}

@@ -1,0 +1,61 @@
+Nothing found for "bubbling water". This is all there is. If you do without it, tell the person that dawai doesn't have it. Give a name to read it in full.
+Sources:
+  grains: Plays tiny overlapping pieces of a recording, around one place in it. That's granular synthesis.
+  kick: A drum made from one falling tone: kicks, toms and rims. In its Notes box, set until to The end, or a short note cuts it off.
+  noise: Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, set level to off and let an Envelope lift it.
+  notes: Holds nodes, and runs them once for each note.
+  sampler: Plays recordings, whole or chopped into slices, at the pitch of the note.
+  saw: A bright, buzzing tone at the pitch of the note.
+  tone: A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+Effects:
+  compressor: Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping.
+  delay: Gives the sound a moment later, for flangers, combs, tape wobble and tuned ringing. Only the later sound comes out: to hear both, let the plain sound go past it on a second cable.
+  drive: Distortion or saturation: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together.
+  echo: Repeats the sound again and again, in time with the song. A delay counted in beats.
+  eq: An equalizer: cuts or boosts parts of a sound, from bass to treble. A new one changes nothing.
+  filter: Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
+  gate: Lets the sound through only while it, or its trigger, is loud.
+  level: Sets the volume: how loud the sound is, and where it is in stereo, between left and right.
+  limiter: Stops the sound going over a ceiling. It looks ahead, so the sound comes out a little late.
+  multiply: Multiplies the sound by a number that anything can move. For ring modulation, set amount to 0 % and let another sound move it by 100 %.
+  room: A reverb: puts the sound in a space, from a small room to a huge hall.
+  stutter: While it's held, repeats the last slice of sound in time with the song, like a glitch.
+  width: Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own.
+Controls. Each moves the settings it's connected to:
+  envelope: Rises and falls with each note. At its top, a setting has moved as far as its connection says.
+  follow: Gives how loud its trigger is, to move anything with. A filter can open with the drums, or one sound can shape another.
+  free_lfo: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+  lfo: Moves a setting up and down in a repeating shape, such as a wobble. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+  macro: One knob that can move anything, other macros too.
+  random: Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+  touch: Moves something by how each note is played: how hard, or how high.
+Note tools. Each changes the notes of a clip:
+  and 7 more. Search for one by its name
+Help. Each page says how something is done, with examples:
+  and 22 more. Search for one by its name
+
+Found for "random pitch":
+  random, a control: Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+  write notes, help: Write, add or take out the notes of a clip
+  sampler, a source: Plays recordings, whole or chopped into slices, at the pitch of the note.
+  saw, a source: A bright, buzzing tone at the pitch of the note.
+  tone, a source: A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+  drive, an effect: Distortion or saturation: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together. Settings: shape.
+  echo, an effect: Repeats the sound again and again, in time with the song. A delay counted in beats. Settings: motion.
+  kick, a source: A drum made from one falling tone: kicks, toms and rims. In its Notes box, set until to The end, or a short note cuts it off. Settings: tune.
+  notes, a source: Holds nodes, and runs them once for each note. Settings: glide.
+  touch, a control: Moves something by how each note is played: how hard, or how high. Settings: follows.
+
+random, a control. Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+Its trigger can be the sound of any track: {"connect": "drums", "to": "bass/random.trigger"}.
+  when: Beat, Pace, Note or Hit. Starts at Beat. When it takes a new value: on the beat, at a pace of its own, once for each note in a Notes box, or on each hit of its trigger.
+  every: 0.0625 beats to 64 beats. Starts at 1 beat. With Beat: how many beats each value lasts.
+  pace: 0.01 Hz to 50 Hz. Starts at 2 Hz. With Pace: how many new values a second, whatever the song's tempo.
+  uneven: 0 % to 100 %. Starts at 0 %. With Pace: how irregular it is. At 0 % it's steady, and at 100 % the gaps are of every length.
+  threshold: -60 dB to 0 dB. Starts at -30 dB. With Hit: how loud its trigger must be to count.
+  random: 0 % to 100 %. Starts at 100 %. How far each new value can land from value, either way. At 0 % it only takes and keeps value.
+  value: -100 % to 100 %. Starts at 0 %. The middle of the random values. Move it, and that's what it takes and keeps. A sound can move it.
+  slide: 0.1 ms to 10 s. Starts at 0.1 ms. How long it takes to get to each new value. A long one drifts.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.
+
+Cut here. Ask again for: "sine tone", filter, "reverb", envelope, lfo, noise.

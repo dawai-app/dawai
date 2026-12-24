@@ -1,0 +1,221 @@
+## edit {"me": "Juniper", "say": "a synth from basic parts: saw, square and noise through a filter, moved by an envelope and an LFO", "steps": [{"set": {"song.key": "A minor"}}, {"add": "track", "name": "Synt
+Step 3: A tone has no "shape". Perhaps you mean wave. It has wave, tune, width, phase and level. Nothing was changed.
+
+## edit {"me": "Juniper", "say": "a synth from basic parts: saw, square and noise through a filter, moved by an envelope and an LFO", "steps": [{"set": {"song.key": "A minor"}}, {"add": "track", "name": "Synt
+#1 is in the song now. Nothing is playing.
+song.key is A minor. It was none
+Added the track Synth (t27)
+Added Synth/Voice (n36), a Notes box with Osc 1 (n38), Osc 2 (n40), Noise (n42), Filter (n44) and Filter env (n46) in it
+Added Synth/Filter LFO (n47)
+Connected Synth/Filter env to Synth/Filter.cutoff, +30 st at full
+Connected Synth/Filter LFO to Synth/Filter.cutoff, +7 st at full
+Added Synth/Phrase (c50) at 1|1, for 8 bars. It goes round every 4 bars, and has 14 notes
+Synth (t27) now:
+  Sound: Voice (n36) → level
+  Filter LFO (n47) moves Synth/Filter.cutoff +7 st
+  In Voice: Osc 1 (n38) → Filter (n44) → out
+  In Voice: Osc 2 (n40) → Filter (n44)
+  In Voice: Noise (n42) → Filter (n44)
+  Filter env (n46) moves Synth/Filter.cutoff +30 st
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #1.
+Together, as it leaves Master: loudness -20.9 LUFS, peak -8.4 dB, brightness 262 Hz, width 0 %, balance -7 -3 -7 -9 -23 -49
+
+Each track by itself, after its level:
+Synth: loudness -20.9 LUFS, peak -8.4 dB, brightness 262 Hz, width 0 %, balance -7 -3 -7 -9 -23 -49, 28 notes F2 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["synth"], "note": "A2 4 v110"}
+A2 for 4 beats at v110, through Synth alone, after #1.
+Synth: loudness -20.4 LUFS, peak -10.1 dB, brightness 198 Hz, width 0 %, balance -4 -4 -10 -10 -29 -56
+Together, as it leaves Master: loudness -20.4 LUFS, peak -10.1 dB, brightness 198 Hz, width 0 %, balance -4 -4 -10 -10 -29 -56
+It's loudest 16 ms in. While it's held it settles 2.2 dB below its loudest, and is halfway there 118 ms in. It rings for 237 ms after the note ends.
+Its brightness is 240 Hz as it starts, 248 Hz at its brightest, 32 ms in, and 187 Hz once it settles.
+Its pitch is A1.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"synth/noise.on": "off"}}]}
+Bars 1-4 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -20.9 LUFS, peak -9.3 dB, brightness 262 Hz, width 0 %, balance -7 -3 -7 -9 -23 -49
+
+Each track by itself, after its level:
+Synth: loudness -20.9 LUFS, peak -9.3 dB, brightness 262 Hz, width 0 %, balance -7 -3 -7 -9 -23 -49, 14 notes F2 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"synth/osc 1.on": "off", "synth/osc 2.on": "off"}}]}
+Bars 1-4 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -50.3 LUFS, peak -35.3 dB, brightness 1.3 kHz, width 50 %, balance -19 -12 -9 -2 -7 -25
+
+Each track by itself, after its level:
+Synth: loudness -50.3 LUFS, peak -35.3 dB, brightness 1.3 kHz, width 50 %, balance -19 -12 -9 -2 -7 -25, 14 notes F2 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"synth/filter lfo.on": "off"}}]}
+Bars 1-4 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -20.9 LUFS, peak -9 dB, brightness 264 Hz, width 0 %, balance -7 -3 -8 -8 -24 -52
+
+Each track by itself, after its level:
+Synth: loudness -20.9 LUFS, peak -9 dB, brightness 264 Hz, width 0 %, balance -7 -3 -8 -8 -24 -52, 14 notes F2 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1"}
+Bar 1 of the song after #1.
+Together, as it leaves Master: loudness -20.6 LUFS, peak -9.8 dB, brightness 269 Hz, width 0 %, balance -6 -3 -10 -9 -21 -46
+
+Each track by itself, after its level:
+Synth: loudness -20.6 LUFS, peak -9.8 dB, brightness 269 Hz, width 0 %, balance -6 -3 -10 -9 -21 -46, 4 notes A2 to A3
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "2"}
+Bar 2 of the song after #1.
+Together, as it leaves Master: loudness -20.7 LUFS, peak -9 dB, brightness 314 Hz, width 0 %, balance -40 -3 -5 -7 -25 -53
+
+Each track by itself, after its level:
+Synth: loudness -20.7 LUFS, peak -9 dB, brightness 314 Hz, width 0 %, balance -40 -3 -5 -7 -25 -53, 3 notes G3 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "3"}
+Bar 3 of the song after #1.
+Together, as it leaves Master: loudness -21 LUFS, peak -9.8 dB, brightness 230 Hz, width 0 %, balance -6 -3 -10 -9 -22 -47
+
+Each track by itself, after its level:
+Synth: loudness -21 LUFS, peak -9.8 dB, brightness 230 Hz, width 0 %, balance -6 -3 -10 -9 -22 -47, 4 notes F2 to A3
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "4"}
+Bar 4 of the song after #1.
+Together, as it leaves Master: loudness -21.3 LUFS, peak -9.9 dB, brightness 241 Hz, width 0 %, balance -7 -3 -7 -10 -28 -55
+
+Each track by itself, after its level:
+Synth: loudness -21.3 LUFS, peak -9.9 dB, brightness 241 Hz, width 0 %, balance -7 -3 -7 -10 -28 -55, 3 notes G2 to B3
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "bring out the noise, let the main oscillator lead, and make the filter move more", "steps": [{"set": {"synth/osc 1.level": "-13 dB", "synth/osc 2.level": "-24 dB", "synth/noi
+#2 is in the song now. Nothing is playing.
+Synth/Filter.cutoff is 500 Hz. It was 450 Hz. Synth/Filter env moves it, +36 st at full. Synth/Filter LFO moves it, +12 st at full
+Synth/Noise.level is -21 dB. It was -34 dB
+Synth/Osc 1.level is -13 dB. It was -15 dB
+Synth/Osc 2.level is -24 dB. It was -19 dB
+Synth/Filter env moves Synth/Filter.cutoff +36 st at full. It was +30 st
+Synth/Filter LFO moves Synth/Filter.cutoff +12 st at full. It was +7 st
+Synth (t27) now:
+  Sound: Voice (n36) → level
+  Filter LFO (n47) moves Synth/Filter.cutoff +12 st
+  In Voice: Osc 1 (n38) → Filter (n44) → out
+  In Voice: Osc 2 (n40) → Filter (n44)
+  In Voice: Noise (n42) → Filter (n44)
+  Filter env (n46) moves Synth/Filter.cutoff +36 st
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #2.
+Together, as it leaves Master: loudness -20.7 LUFS, peak -7.8 dB, brightness 391 Hz, width 1 %, balance -12 -3 -6 -8 -17 -28
+
+Each track by itself, after its level:
+Synth: loudness -20.7 LUFS, peak -7.8 dB, brightness 391 Hz, width 1 %, balance -12 -3 -6 -8 -17 -28, 28 notes F2 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "note": "A2 4 v110"}
+A note goes through one track. Use "what": ["bass"].
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"synth/osc 1.on": "off", "synth/osc 2.on": "off"}}]}
+Bars 1-4 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -34.5 LUFS, peak -20.7 dB, brightness 2.2 kHz, width 50 %, balance -20 -14 -11 -3 -4 -13
+
+Each track by itself, after its level:
+Synth: loudness -34.5 LUFS, peak -20.7 dB, brightness 2.2 kHz, width 50 %, balance -20 -14 -11 -3 -4 -13, 14 notes F2 to C4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}]}
+Bar 1 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.3 LUFS, peak -10.9 dB, brightness 300 Hz, width 1 %, balance -8 -2 -10 -8 -21 -40
+
+Each track by itself, after its level:
+Synth: loudness -21.3 LUFS, peak -10.9 dB, brightness 300 Hz, width 1 %, balance -8 -2 -10 -8 -21 -40, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "2", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}]}
+Bar 2 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.2 LUFS, peak -13.1 dB, brightness 199 Hz, width 0 %, balance -9 -2 -7 -13 -44 -64
+
+Each track by itself, after its level:
+Synth: loudness -21.2 LUFS, peak -13.1 dB, brightness 199 Hz, width 0 %, balance -9 -2 -7 -13 -44 -64, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "3", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}]}
+Bar 3 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.4 LUFS, peak -12.8 dB, brightness 275 Hz, width 1 %, balance -9 -2 -10 -8 -27 -48
+
+Each track by itself, after its level:
+Synth: loudness -21.4 LUFS, peak -12.8 dB, brightness 275 Hz, width 1 %, balance -9 -2 -10 -8 -27 -48, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "4", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}]}
+Bar 4 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.2 LUFS, peak -13.3 dB, brightness 198 Hz, width 0 %, balance -9 -2 -7 -13 -44 -64
+
+Each track by itself, after its level:
+Synth: loudness -21.2 LUFS, peak -13.3 dB, brightness 198 Hz, width 0 %, balance -9 -2 -7 -13 -44 -64, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}, {"set": {"synth/filter lfo.on": "off"}}]}
+Bar 1 of the song after #2. Your 2 steps are in it too, but not in the song.
+Together, as it leaves Master: loudness -21.3 LUFS, peak -10.9 dB, brightness 258 Hz, width 1 %, balance -9 -2 -9 -9 -23 -41
+
+Each track by itself, after its level:
+Synth: loudness -21.3 LUFS, peak -10.9 dB, brightness 258 Hz, width 1 %, balance -9 -2 -9 -9 -23 -41, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "2", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}, {"set": {"synth/filter lfo.on": "off"}}]}
+Bar 2 of the song after #2. Your 2 steps are in it too, but not in the song.
+Together, as it leaves Master: loudness -21.4 LUFS, peak -12.5 dB, brightness 235 Hz, width 0 %, balance -9 -2 -9 -9 -38 -57
+
+Each track by itself, after its level:
+Synth: loudness -21.4 LUFS, peak -12.5 dB, brightness 235 Hz, width 0 %, balance -9 -2 -9 -9 -38 -57, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "3", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}, {"set": {"synth/filter lfo.on": "off"}}]}
+Bar 3 of the song after #2. Your 2 steps are in it too, but not in the song.
+Together, as it leaves Master: loudness -21.4 LUFS, peak -12.9 dB, brightness 234 Hz, width 0 %, balance -9 -2 -9 -9 -38 -57
+
+Each track by itself, after its level:
+Synth: loudness -21.4 LUFS, peak -12.9 dB, brightness 234 Hz, width 0 %, balance -9 -2 -9 -9 -38 -57, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "4", "steps": [{"notes": "synth/Phrase", "are": "1|1 A2 16 v100"}, {"set": {"synth/filter lfo.on": "off"}}]}
+Bar 4 of the song after #2. Your 2 steps are in it too, but not in the song.
+Together, as it leaves Master: loudness -21.4 LUFS, peak -12.9 dB, brightness 234 Hz, width 0 %, balance -9 -2 -9 -9 -38 -57
+
+Each track by itself, after its level:
+Synth: loudness -21.4 LUFS, peak -12.9 dB, brightness 234 Hz, width 0 %, balance -9 -2 -9 -9 -38 -57, 1 note A2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["synth"], "note": "A2 4 v110"}
+A2 for 4 beats at v110, through Synth alone, after #2.
+Synth: loudness -20.1 LUFS, peak -9.2 dB, brightness 298 Hz, width 1 %, balance -8 -2 -10 -8 -21 -40
+Together, as it leaves Master: loudness -20.1 LUFS, peak -9.2 dB, brightness 298 Hz, width 1 %, balance -8 -2 -10 -8 -21 -40
+It's loudest 34 ms in. While it's held it settles 2.2 dB below its loudest, and is halfway there 139 ms in. It rings for 237 ms after the note ends.
+Its brightness is 442 Hz as it starts, 460 Hz at its brightest, 32 ms in, and 267 Hz once it settles.
+Its pitch is 5 cents above A1.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

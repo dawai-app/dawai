@@ -1,0 +1,8 @@
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.

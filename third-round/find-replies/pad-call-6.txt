@@ -1,0 +1,45 @@
+free_lfo, a control. Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+  shape: Sine, Triangle, Saw or Square. Starts at Sine. The wave: the shape of each cycle.
+  speed: 0.01 Hz to 50 Hz. Starts at 5 Hz. How many cycles a second, whatever the song's tempo.
+  start: 0 % to 100 %. Starts at 0 %. How far into the cycle it begins.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.
+
+eq, an effect. An equalizer: cuts or boosts parts of a sound, from bass to treble. A new one changes nothing.
+  low_cut: 20 Hz to 1 kHz. Starts at 20 Hz. Takes away what's below this. At 20 Hz it does nothing.
+  low: -15 dB to 15 dB. Starts at 0 dB. Turns the lows up or down: everything below low_at.
+  low_at: 20 Hz to 1 kHz. Starts at 100 Hz. Where the lows end. Right there it's half as many dB.
+  low_mid: -15 dB to 15 dB. Starts at 0 dB. Turns up or down what's around low_mid_at.
+  low_mid_at: 20 Hz to 20 kHz. Starts at 400 Hz. The middle of what low_mid moves.
+  low_mid_width: +1 st to +48 st. Starts at +12 st. How wide that is, from where it's half as many dB on one side to the other. 12 is an octave.
+  high_mid: -15 dB to 15 dB. Starts at 0 dB. Turns up or down what's around high_mid_at.
+  high_mid_at: 20 Hz to 20 kHz. Starts at 2.5 kHz. The middle of what high_mid moves.
+  high_mid_width: +1 st to +48 st. Starts at +12 st. How wide that is, from where it's half as many dB on one side to the other. 12 is an octave.
+  high: -15 dB to 15 dB. Starts at 0 dB. Turns the highs up or down: everything above high_at.
+  high_at: 1 kHz to 20 kHz. Starts at 8 kHz. Where the highs begin. Right there it's half as many dB.
+
+add clip, help. Put a new clip on a track, at a place in the song
+
+This one is two bars long and goes round twice:
+
+{"add": "clip", "to": "bass", "name": "Ending", "at": "17|1", "loop": "2 bars", "for": "4 bars", "notes": "1|1 C2 4 v90\n2|1 G1 4 v90"}
+
+With only `loop` or only `for`, it plays once. To move it or make it longer later, see `set`.
+
+touch, a control. Moves something by how each note is played: how hard, or how high.
+It follows notes, so it goes in a Notes box (notes).
+  follows: Velocity or Pitch. Starts at Velocity. What it follows. Velocity is how hard the note was played, from 0 to 1. Pitch is how high it is: 0 at C4 and 1 five octaves above, so an amount of +60 st follows the keys exactly.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.
+
+add macro, help. Add one knob that moves several settings, on any track
+
+The more it's turned up, the more of each `by` is added, and at 100 % all of it.
+
+{"add": "macro", "name": "Bite"}
+{"connect": "bite", "to": "bass/filter.cutoff", "by": "+24 st"}
+{"connect": "bite", "to": "drums.level", "by": "+3 dB"}
+
+To turn it, or to draw how it goes:
+
+{"set": {"bite": "40 %"}}
+
+{"curve": "bite", "are": "1|1 0 %\n9|1 100 %"}

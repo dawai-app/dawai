@@ -1,0 +1,61 @@
+Nothing found for "radio" or "dropout signal loss". This is all there is. If you do without them, tell the person that dawai doesn't have them. Give a name to read it in full.
+Sources:
+  grains: Plays tiny overlapping pieces of a recording, around one place in it. That's granular synthesis.
+  kick: A drum made from one falling tone: kicks, toms and rims. In its Notes box, set until to The end, or a short note cuts it off.
+  noise: Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, set level to off and let an Envelope lift it.
+  notes: Holds nodes, and runs them once for each note.
+  sampler: Plays recordings, whole or chopped into slices, at the pitch of the note.
+  saw: A bright, buzzing tone at the pitch of the note.
+  tone: A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+Effects:
+  compressor: Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping.
+  delay: Gives the sound a moment later, for flangers, combs, tape wobble and tuned ringing. Only the later sound comes out: to hear both, let the plain sound go past it on a second cable.
+  drive: Distortion or saturation: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together.
+  echo: Repeats the sound again and again, in time with the song. A delay counted in beats.
+  eq: An equalizer: cuts or boosts parts of a sound, from bass to treble. A new one changes nothing.
+  filter: Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
+  gate: Lets the sound through only while it, or its trigger, is loud.
+  level: Sets the volume: how loud the sound is, and where it is in stereo, between left and right.
+  limiter: Stops the sound going over a ceiling. It looks ahead, so the sound comes out a little late.
+  multiply: Multiplies the sound by a number that anything can move. For ring modulation, set amount to 0 % and let another sound move it by 100 %.
+  room: A reverb: puts the sound in a space, from a small room to a huge hall.
+  stutter: While it's held, repeats the last slice of sound in time with the song, like a glitch.
+  width: Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own.
+Controls. Each moves the settings it's connected to:
+  envelope: Rises and falls with each note. At its top, a setting has moved as far as its connection says.
+  follow: Gives how loud its trigger is, to move anything with. A filter can open with the drums, or one sound can shape another.
+  free_lfo: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+  lfo: Moves a setting up and down in a repeating shape, such as a wobble. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+  macro: One knob that can move anything, other macros too.
+  random: Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+  touch: Moves something by how each note is played: how hard, or how high.
+Note tools. Each changes the notes of a clip:
+  and 7 more. Search for one by its name
+Help. Each page says how something is done, with examples:
+  and 22 more. Search for one by its name
+
+Found for "bit crush sample rate":
+  drive, an effect: Distortion or saturation: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together. Settings: shape, amount.
+  sampler, a source: Plays recordings, whole or chopped into slices, at the pitch of the note.
+  record, help: Record bars of the song, cut the recording into slices, and play them
+  find, help: Look up nodes, this song's samples, and help
+  random, a control: Random values, kept until the next beat, note or hit, or at an uneven pace of their own: for steps, drift and irregular faults. Also sample and hold: turn random to 0 % and move value.
+  grains, a source: Plays tiny overlapping pieces of a recording, around one place in it. That's granular synthesis. Settings: sample.
+
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.
+
+delay, an effect. Gives the sound a moment later, for flangers, combs, tape wobble and tuned ringing. Only the later sound comes out: to hear both, let the plain sound go past it on a second cable.
+  time: 1 ms to 500 ms. Starts at 3.82226 ms. How much later the sound comes. A sound can move it.
+  follow: on or off. Starts off. In a Notes box, the time follows the note: it's for C4, and halves with each octave up. At 3.82226 ms what rings is in tune with the note. It never gets longer than 500 ms.
+  feedback: -120 % to 120 %. Starts at 50 %. How much goes round again. At 100 % sounds in tune with it keep adding up, and over 100 % it howls. Below 0 % it's hollow, and an octave lower.
+  tone: 200 Hz to 20 kHz. Starts at 20 kHz. Takes the highs off each time it goes round. At the top it does nothing.
+Also found for "delay": echo.
+
+Cut here. Ask again for: eq.

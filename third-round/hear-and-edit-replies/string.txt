@@ -1,0 +1,328 @@
+## edit {"me": "Juniper", "say": "a plucked string, with a short phrase to hear it on", "steps": [{"set": {"song.key": "A minor"}}, {"add": "track", "name": "String"}, {"add": "node", "is": "notes", "name": "
+#1 is in the song now. Nothing is playing.
+song.key is A minor. It was none
+Added the track String (t12)
+Added String/Pluck (n21), a Notes box with Pick (n23), Pick tone (n25), Ring (n27), Pick hit (n29) and Hardness (n30) in it
+Connected String/Pick hit to String/Pick.level, +54 dB at full
+Connected String/Hardness to String/Pick tone.cutoff, +18 st at full
+Added String/Body (n33)
+Added String/Room (n35)
+Added String/Phrase (c37) at 1|1, for 8 bars. It goes round every 4 bars, and has 23 notes
+String (t12) now:
+  Sound: Pluck (n21) → Body (n33) → Room (n35) → level
+  In Pluck: Pick (n23) → Pick tone (n25) → Ring (n27) → out
+  Pick hit (n29) moves String/Pick.level +54 dB
+  Hardness (n30) moves String/Pick tone.cutoff +18 st
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A2 4 v100"}
+A2 for 4 beats at v100, through String alone, after #1.
+String: loudness -41.9 LUFS, peak -16.9 dB, brightness 1.2 kHz, width 37 %, balance -40 -5 -7 -5 -8 -16
+Together, as it leaves Master: loudness -41.9 LUFS, peak -16.9 dB, brightness 1.2 kHz, width 37 %, balance -40 -5 -7 -5 -8 -16
+It's loudest 10 ms in. While it's held it settles 23.2 dB below its loudest, and is halfway there 649 ms in. It rings for 26 ms after the note ends.
+Its brightness is 2.3 kHz as it starts, which is its brightest, and 290 Hz once it settles.
+Its pitch is 12 cents below A2.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 4 v100"}
+A3 for 4 beats at v100, through String alone, after #1.
+String: loudness -38.5 LUFS, peak -15.3 dB, brightness 908 Hz, width 72 %, balance -37 -2 -14 -6 -8 -21
+Together, as it leaves Master: loudness -38.5 LUFS, peak -15.3 dB, brightness 908 Hz, width 72 %, balance -37 -2 -14 -6 -8 -21
+It's loudest 5 ms in, and over after 1.5 s, before the note ends.
+Its brightness is 1.5 kHz as it starts, which is its brightest, and 253 Hz once it settles.
+Its pitch is 5 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "E4 4 v100"}
+E4 for 4 beats at v100, through String alone, after #1.
+String: loudness -40.8 LUFS, peak -15.4 dB, brightness 1.6 kHz, width 53 %, balance -39 -30 -4 -5 -6 -18
+Together, as it leaves Master: loudness -40.8 LUFS, peak -15.4 dB, brightness 1.6 kHz, width 53 %, balance -39 -30 -4 -5 -6 -18
+It's loudest 3 ms in, and over after 935 ms, before the note ends.
+Its brightness is 1.9 kHz as it starts, which is its brightest, and 396 Hz once it settles.
+Its pitch is E4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A4 4 v100"}
+A4 for 4 beats at v100, through String alone, after #1.
+String: loudness -37.6 LUFS, peak -15.2 dB, brightness 1.6 kHz, width 24 %, balance -33 -28 -4 -6 -6 -15
+Together, as it leaves Master: loudness -37.6 LUFS, peak -15.2 dB, brightness 1.6 kHz, width 24 %, balance -33 -28 -4 -6 -6 -15
+It's loudest 3 ms in, and over after 643 ms, before the note ends.
+Its brightness is 1.6 kHz as it starts, which is its brightest, and 462 Hz once it settles.
+Its pitch is A4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 4 v50"}
+A3 for 4 beats at v50, through String alone, after #1.
+String: loudness -44.1 LUFS, peak -23.1 dB, brightness 696 Hz, width 73 %, balance -37 -2 -14 -6 -10 -26
+Together, as it leaves Master: loudness -44.1 LUFS, peak -23.1 dB, brightness 696 Hz, width 73 %, balance -37 -2 -14 -6 -10 -26
+It's loudest 5 ms in, and over after 1.2 s, before the note ends.
+Its brightness is 1.2 kHz as it starts, which is its brightest, and 255 Hz once it settles.
+Its pitch is 5 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A5 2 v100"}
+A5 for 2 beats at v100, through String alone, after #1.
+String: loudness -37.4 LUFS, peak -14.4 dB, brightness 1.6 kHz, width 84 %, balance -30 -28 -31 -1 -9 -14
+Together, as it leaves Master: loudness -37.4 LUFS, peak -14.4 dB, brightness 1.6 kHz, width 84 %, balance -30 -28 -31 -1 -9 -14
+It's loudest 2 ms in, and over after 386 ms, before the note ends.
+Its brightness stays at about 1.4 kHz.
+Its pitch is A5.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4"}
+Bars 1-4 of the song after #1.
+Together, as it leaves Master: loudness -33.9 LUFS, peak -14.5 dB, brightness 1.2 kHz, width 43 %, balance -36 -11 -6 -3 -8 -19
+
+Each track by itself, after its level:
+String: loudness -33.9 LUFS, peak -14.5 dB, brightness 1.2 kHz, width 43 %, balance -36 -11 -6 -3 -8 -19, 23 notes F2 to G4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A2 8 v100", "steps": [{"set": {"string/pick.kind": "Pink", "string/ring.feedback": "99.8 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "40 m
+A2 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -27.7 LUFS, peak -14.8 dB, brightness 241 Hz, width 2 %, balance -43 -1 -10 -11 -25 -45
+Together, as it leaves Master: loudness -27.7 LUFS, peak -14.8 dB, brightness 241 Hz, width 2 %, balance -43 -1 -10 -11 -25 -45
+It's loudest 177 ms in. While it's held it settles 10.5 dB below its loudest, and is halfway there 1.6 s in. It rings for 335 ms after the note ends.
+Its brightness is 303 Hz as it starts, which is its brightest, and 219 Hz once it settles.
+Its pitch is 11 cents below A2.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 8 v100", "steps": [{"set": {"string/pick.kind": "Pink", "string/ring.feedback": "99.8 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "40 m
+A3 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -27.2 LUFS, peak -15.7 dB, brightness 328 Hz, width 1 %, balance -50 -1 -10 -9 -23 -44
+Together, as it leaves Master: loudness -27.2 LUFS, peak -15.7 dB, brightness 328 Hz, width 1 %, balance -50 -1 -10 -9 -23 -44
+It's loudest 208 ms in. While it's held it settles 18.3 dB below its loudest, and is halfway there 1.6 s in. It rings for 129 ms after the note ends.
+Its brightness is 469 Hz as it starts, which is its brightest, and 255 Hz once it settles.
+Its pitch is 4 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 8 v50", "steps": [{"set": {"string/pick.kind": "Pink", "string/ring.feedback": "99.8 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "40 ms
+A3 for 8 beats at v50, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -32.3 LUFS, peak -21.1 dB, brightness 316 Hz, width 1 %, balance -50 -1 -10 -10 -26 -50
+Together, as it leaves Master: loudness -32.3 LUFS, peak -21.1 dB, brightness 316 Hz, width 1 %, balance -50 -1 -10 -10 -26 -50
+It's loudest 181 ms in. While it's held it settles 18.2 dB below its loudest, and is halfway there 1.6 s in. It rings for 97 ms after the note ends.
+Its brightness is 407 Hz as it starts, which is its brightest, and 254 Hz once it settles.
+Its pitch is 4 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 1 v100", "steps": [{"set": {"string/pick.kind": "Pink", "string/ring.feedback": "99.8 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "40 m
+A3 for 1 beat at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -23.8 LUFS, peak -15.7 dB, brightness 362 Hz, width 1 %, balance -47 -1 -10 -8 -20 -41
+Together, as it leaves Master: loudness -23.8 LUFS, peak -15.7 dB, brightness 362 Hz, width 1 %, balance -47 -1 -10 -8 -20 -41
+It's loudest 208 ms in. While it's held it settles 1.8 dB below its loudest, and is halfway there 207 ms in. It rings for 445 ms after the note ends.
+Its brightness is 469 Hz as it starts, which is its brightest, and 320 Hz once it settles.
+Its pitch is 5 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A4 8 v100", "steps": [{"set": {"string/pick.kind": "Pink", "string/ring.feedback": "99.8 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "40 m
+A4 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -22.4 LUFS, peak -12.3 dB, brightness 506 Hz, width 1 %, balance -45 -37 0 -12 -23 -42
+Together, as it leaves Master: loudness -22.4 LUFS, peak -12.3 dB, brightness 506 Hz, width 1 %, balance -45 -37 0 -12 -23 -42
+It's loudest 157 ms in. While it's held it settles 38.2 dB below its loudest, and is halfway there 1.6 s in. It rings for 10 ms after the note ends.
+Its brightness is 616 Hz as it starts, which is its brightest, and 442 Hz once it settles.
+Its pitch is A4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A5 4 v100", "steps": [{"set": {"string/pick.kind": "Pink", "string/ring.feedback": "99.8 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "40 m
+A5 for 4 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -20.3 LUFS, peak -8.4 dB, brightness 1 kHz, width 1 %, balance -51 -41 -46 0 -17 -35
+Together, as it leaves Master: loudness -20.3 LUFS, peak -8.4 dB, brightness 1 kHz, width 1 %, balance -51 -41 -46 0 -17 -35
+It's loudest 14 ms in, and over after 1.5 s, before the note ends.
+Its brightness is 1.2 kHz as it starts, which is its brightest, and 880 Hz once it settles.
+Its pitch is A5.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A2 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "12 
+A2 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -31.8 LUFS, peak -10.3 dB, brightness 384 Hz, width 2 %, balance -41 -2 -8 -8 -15 -30
+Together, as it leaves Master: loudness -31.8 LUFS, peak -10.3 dB, brightness 384 Hz, width 2 %, balance -41 -2 -8 -8 -15 -30
+It's loudest 9 ms in. While it's held it settles 14.5 dB below its loudest, and is halfway there 1.6 s in. It rings for 224 ms after the note ends.
+Its brightness is 754 Hz as it starts, which is its brightest, and 262 Hz once it settles.
+Its pitch is 12 cents below A2.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "12 
+A3 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -37.6 LUFS, peak -18.2 dB, brightness 531 Hz, width 1 %, balance -39 -2 -11 -8 -13 -26
+Together, as it leaves Master: loudness -37.6 LUFS, peak -18.2 dB, brightness 531 Hz, width 1 %, balance -39 -2 -11 -8 -13 -26
+It's loudest 5 ms in. While it's held it settles 26.2 dB below its loudest, and is halfway there 1.5 s in. It rings for 8 ms after the note ends.
+Its brightness is 1.3 kHz as it starts, which is its brightest, and 257 Hz once it settles.
+Its pitch is 5 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A4 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "12 kHz", "string/pick hit.decay": "12 
+A4 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -30.3 LUFS, peak -14.4 dB, brightness 693 Hz, width 1 %, balance -57 -41 -1 -8 -14 -26
+Together, as it leaves Master: loudness -30.3 LUFS, peak -14.4 dB, brightness 693 Hz, width 1 %, balance -57 -41 -1 -8 -14 -26
+It's loudest 3 ms in, and over after 2.5 s, before the note ends.
+Its brightness is 1 kHz as it starts, which is its brightest, and 443 Hz once it settles.
+Its pitch is A4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A2 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/pick hit.decay": "20 
+A2 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -29.9 LUFS, peak -9.9 dB, brightness 398 Hz, width 2 %, balance -41 -1 -11 -9 -14 -25
+Together, as it leaves Master: loudness -29.9 LUFS, peak -9.9 dB, brightness 398 Hz, width 2 %, balance -41 -1 -11 -9 -14 -25
+It's loudest 9 ms in. While it's held it settles 14.1 dB below its loudest, and is halfway there 1.6 s in. It rings for 247 ms after the note ends.
+Its brightness is 908 Hz as it starts, which is its brightest, and 252 Hz once it settles.
+Its pitch is 12 cents below A2.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/pick hit.decay": "20 
+A3 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -32 LUFS, peak -16.1 dB, brightness 600 Hz, width 1 %, balance -41 -2 -12 -8 -12 -23
+Together, as it leaves Master: loudness -32 LUFS, peak -16.1 dB, brightness 600 Hz, width 1 %, balance -41 -2 -12 -8 -12 -23
+It's loudest 9 ms in. While it's held it settles 25.3 dB below its loudest, and is halfway there 1.6 s in. It rings for 56 ms after the note ends.
+Its brightness is 1.5 kHz as it starts, which is its brightest, and 286 Hz once it settles.
+Its pitch is 5 cents below A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A4 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/pick hit.decay": "20 
+A4 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -26.5 LUFS, peak -12.3 dB, brightness 761 Hz, width 1 %, balance -50 -42 -1 -9 -12 -22
+Together, as it leaves Master: loudness -26.5 LUFS, peak -12.3 dB, brightness 761 Hz, width 1 %, balance -50 -42 -1 -9 -12 -22
+It's loudest 5 ms in, and over after 2.8 s, before the note ends.
+Its brightness is 1.2 kHz as it starts, which is its brightest, and 451 Hz once it settles.
+Its pitch is A4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A2 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/pick hit.decay": "12 
+A2 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -29.4 LUFS, peak -8.6 dB, brightness 450 Hz, width 2 %, balance -41 -2 -8 -7 -14 -28
+Together, as it leaves Master: loudness -29.4 LUFS, peak -8.6 dB, brightness 450 Hz, width 2 %, balance -41 -2 -8 -7 -14 -28
+It's loudest 9 ms in. While it's held it settles 13.6 dB below its loudest, and is halfway there 1.6 s in. It rings for 271 ms after the note ends.
+Its brightness is 830 Hz as it starts, which is its brightest, and 306 Hz once it settles.
+Its pitch is 6 cents below A2.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/pick hit.decay": "12 
+A3 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -35.8 LUFS, peak -17 dB, brightness 622 Hz, width 1 %, balance -39 -2 -12 -7 -11 -23
+Together, as it leaves Master: loudness -35.8 LUFS, peak -17 dB, brightness 622 Hz, width 1 %, balance -39 -2 -12 -7 -11 -23
+It's loudest 5 ms in. While it's held it settles 25 dB below its loudest, and is halfway there 1.6 s in. It rings for 27 ms after the note ends.
+Its brightness is 1.5 kHz as it starts, which is its brightest, and 291 Hz once it settles.
+Its pitch is A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A4 8 v100", "steps": [{"set": {"string/pick.kind": "White", "string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/pick hit.decay": "12 
+A4 for 8 beats at v100, through String alone, after #1. Your 5 steps are in it too, but not in the song.
+String: loudness -28.6 LUFS, peak -13.3 dB, brightness 793 Hz, width 1 %, balance -56 -42 -1 -7 -13 -24
+Together, as it leaves Master: loudness -28.6 LUFS, peak -13.3 dB, brightness 793 Hz, width 1 %, balance -56 -42 -1 -7 -13 -24
+It's loudest 5 ms in, and over after 2.6 s, before the note ends.
+Its brightness is 1.1 kHz as it starts, which is its brightest, and 461 Hz once it settles.
+Its pitch is 3 cents above A4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "let the string ring longer, with a clearer pick at the start", "steps": [{"set": {"string/ring.feedback": "99.7 %", "string/ring.tone": "16 kHz", "string/ring.time": "3.815 m
+#2 is in the song now. Nothing is playing.
+String/Body.high_mid is 3 dB. It was 0 dB
+String/Body.low_mid is 0 dB. It was 3 dB
+String/Pick hit.decay is 20 ms. It was 25 ms
+String/Pick tone.cutoff is 6 kHz. It was 2.5 kHz. String/Hardness moves it, +18 st at full. Soft pick moves it, -30 st at full
+String/Ring.feedback is 99.7 %. It was 99 %
+String/Ring.time is 3.815 ms. It was 3.82226 ms
+String/Ring.tone is 16 kHz. It was 7 kHz. Soft pick moves it, -18 st at full
+Added String/Pull (n136)
+Connected String/Pick hit to String/Pull.level, +54 dB at full
+String/Pick hit moves String/Pick.level +52 dB at full. It was +54 dB
+Added String/Middle (n139)
+Added the macro Soft pick (n141)
+Connected Soft pick to String/Pick tone.cutoff, -30 st at full
+Connected Soft pick to String/Ring.tone, -18 st at full
+String (t12) now:
+  Sound: Pluck (n21) → Body (n33) → Room (n35) → level
+  In Pluck: Pick (n23) → Pick tone (n25) → Ring (n27) → Middle (n139) → out
+  In Pluck: Pull (n136) → Pick tone (n25)
+  Pick hit (n29) moves String/Pick.level +52 dB, String/Pull.level +54 dB
+  Hardness (n30) moves String/Pick tone.cutoff +18 st
+Macros: Soft pick (n141) 0 %, moves String/Pick tone.cutoff -30 st, String/Ring.tone -18 st
+Soft pick is at 0 %, so it moves nothing until it's turned up
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #2.
+Together, as it leaves Master: loudness -19.6 LUFS, peak -4.1 dB, brightness 633 Hz, width 1 %, balance -42 -7 -3 -5 -13 -24
+
+Each track by itself, after its level:
+String: loudness -19.6 LUFS, peak -4.1 dB, brightness 633 Hz, width 1 %, balance -42 -7 -3 -5 -13 -24, 46 notes F2 to G4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A2 4 v100"}
+A2 for 4 beats at v100, through String alone, after #2.
+String: loudness -27.7 LUFS, peak -9.9 dB, brightness 410 Hz, width 2 %, balance -40 -1 -11 -9 -13 -25
+Together, as it leaves Master: loudness -27.7 LUFS, peak -9.9 dB, brightness 410 Hz, width 2 %, balance -40 -1 -11 -9 -13 -25
+It's loudest 9 ms in. While it's held it settles 7.2 dB below its loudest, and is halfway there 937 ms in. It rings for 376 ms after the note ends.
+Its brightness is 910 Hz as it starts, which is its brightest, and 267 Hz once it settles.
+Its pitch is 9 cents below A2.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 4 v100"}
+A3 for 4 beats at v100, through String alone, after #2.
+String: loudness -30.8 LUFS, peak -16 dB, brightness 604 Hz, width 1 %, balance -41 -2 -12 -8 -12 -23
+Together, as it leaves Master: loudness -30.8 LUFS, peak -16 dB, brightness 604 Hz, width 1 %, balance -41 -2 -12 -8 -12 -23
+It's loudest 9 ms in. While it's held it settles 13.1 dB below its loudest, and is halfway there 751 ms in. It rings for 175 ms after the note ends.
+Its brightness is 1.4 kHz as it starts, which is its brightest, and 313 Hz once it settles.
+Its pitch is A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "A3 4 v50"}
+A3 for 4 beats at v50, through String alone, after #2.
+String: loudness -36 LUFS, peak -22.5 dB, brightness 544 Hz, width 1 %, balance -41 -1 -12 -8 -12 -26
+Together, as it leaves Master: loudness -36 LUFS, peak -22.5 dB, brightness 544 Hz, width 1 %, balance -41 -1 -12 -8 -12 -26
+It's loudest 5 ms in. While it's held it settles 12.9 dB below its loudest, and is halfway there 773 ms in. It rings for 114 ms after the note ends.
+Its brightness is 1.1 kHz as it starts, which is its brightest, and 313 Hz once it settles.
+Its pitch is A3.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "E4 4 v100"}
+E4 for 4 beats at v100, through String alone, after #2.
+String: loudness -26.5 LUFS, peak -8.1 dB, brightness 593 Hz, width 3 %, balance -43 -35 -1 -8 -14 -25
+Together, as it leaves Master: loudness -26.5 LUFS, peak -8.1 dB, brightness 593 Hz, width 3 %, balance -43 -35 -1 -8 -14 -25
+It's loudest 3 ms in. While it's held it settles 18.7 dB below its loudest, and is halfway there 920 ms in. It rings for 167 ms after the note ends.
+Its brightness is 1.1 kHz as it starts, which is its brightest, and 372 Hz once it settles.
+Its pitch is E4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["string"], "note": "G4 4 v100"}
+G4 for 4 beats at v100, through String alone, after #2.
+String: loudness -24.4 LUFS, peak -5.7 dB, brightness 724 Hz, width 1 %, balance -39 -35 -2 -6 -13 -27
+Together, as it leaves Master: loudness -24.4 LUFS, peak -5.7 dB, brightness 724 Hz, width 1 %, balance -39 -35 -2 -6 -13 -27
+It's loudest 3 ms in. While it's held it settles 22.5 dB below its loudest, and is halfway there 856 ms in. It rings for 144 ms after the note ends.
+Its brightness is 1.2 kHz as it starts, which is its brightest, and 456 Hz once it settles.
+Its pitch is G4.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"soft pick": "100 %"}}]}
+Bars 1-4 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -22.4 LUFS, peak -8.3 dB, brightness 350 Hz, width 1 %, balance -39 -6 -2 -9 -27 -50
+
+Each track by itself, after its level:
+String: loudness -22.4 LUFS, peak -8.3 dB, brightness 350 Hz, width 1 %, balance -39 -6 -2 -9 -27 -50, 23 notes F2 to G4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

@@ -1,0 +1,5 @@
+level, an effect. Sets the volume: how loud the sound is, and where it is in stereo, between left and right.
+Every track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.
+  level: off to 6 dB. Starts at 0 dB. How loud it is. A sound can move it.
+  pan: -100 % to 100 %. Starts at 0 %. Left or right. It only turns the other side down. A sound can move it.
+Also found for "level": noise, set, width.

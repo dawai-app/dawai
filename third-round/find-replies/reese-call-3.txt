@@ -1,0 +1,79 @@
+drive, an effect. Distortion or saturation: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together.
+  shape: Soft, Hard, Fold or Crush. Starts at Soft. How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush, a bitcrusher, makes it coarser, not louder, and adds false pitches.
+  amount: 0 dB to 36 dB. Starts at 12 dB. How hard the sound is pushed into it. That also makes it louder: turning this up from 12 dB to 36 dB adds about 6 to 9 dB, so take level down as you do. With Crush, it's how coarse the sound gets, and hardly louder. A sound can move it.
+  tone: 200 Hz to 20 kHz. Starts at 20 kHz. Takes the highs off afterwards. At the top it does nothing.
+  mix: 0 % to 100 %. Starts at 100 %. How much of the bent sound is heard, against the sound as it came.
+  level: off to 6 dB. Starts at -9 dB. How loud it is afterwards.
+
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.
+
+level, an effect. Sets the volume: how loud the sound is, and where it is in stereo, between left and right.
+Every track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.
+  level: off to 6 dB. Starts at 0 dB. How loud it is. A sound can move it.
+  pan: -100 % to 100 %. Starts at 0 %. Left or right. It only turns the other side down. A sound can move it.
+Also found for "level": noise, set, width.
+
+add node, help. Add a source, an effect or a control, and say where it goes
+
+With `after`, an effect works on the sound of that one node. So with two Notes boxes on a track, it changes one layer and not the other:
+
+{"add": "node", "is": "compressor", "to": "bass", "after": "voice"}
+
+`"after": "level"` puts it after the track's level, and `"after": "in"` before everything else, on what comes from other tracks.
+
+A source added to a Notes box plays the same notes, and goes through the same effects:
+
+{"add": "node", "is": "tone", "name": "High", "to": "bass/voice", "set": {"tune": "12 st", "level": "-18 dB"}}
+
+In a box, `after` works on one source too. Add the sources first, and then what's only for one of them. Here only the higher one goes to the side:
+
+{"add": "node", "is": "level", "name": "Side", "to": "bass/voice", "after": "high", "set": {"pan": "60 %"}}
+
+connect, help. Let a control move a setting by itself, or stop it
+
+{"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
+
+A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself. Several on one setting add up.
+
+Connecting the same two again only changes how far:
+
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+5 st"}
+
+{"disconnect": "bass/slow", "from": "bass/filter.cutoff"}
+
+A node can also be connected to another on its track, or to the track. Then its sound goes there as well, and there's no `by`. So a sound can go two ways side by side, here once through an effect and once as it was:
+
+{"add": "node", "is": "drive", "name": "Rough", "to": "bass", "after": "voice"}
+{"connect": "bass/voice", "to": "bass"}
+
+Both are heard together, so it gets louder.
+
+add macro, help. Add one knob that moves several settings, on any track
+
+The more it's turned up, the more of each `by` is added, and at 100 % all of it.
+
+{"add": "macro", "name": "Bite"}
+{"connect": "bite", "to": "bass/filter.cutoff", "by": "+24 st"}
+{"connect": "bite", "to": "drums.level", "by": "+3 dB"}
+
+To turn it, or to draw how it goes:
+
+{"set": {"bite": "40 %"}}
+
+{"curve": "bite", "are": "1|1 0 %\n9|1 100 %"}
+
+Found for "phaser chorus":
+  tone, a source: A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+
+Found for "slope steep filter":
+  filter, an effect: Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
+  follow, a control: Gives how loud its trigger is, to move anything with. A filter can open with the drums, or one sound can shape another.
+Give a name to read it in full.

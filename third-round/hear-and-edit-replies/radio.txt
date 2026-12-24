@@ -1,0 +1,346 @@
+## edit {"me": "Juniper", "say": "a broken radio: static, a faint tune, a garbled announcer, a dial whistle and dropouts", "steps": [{"set": {"song.key": "F major"}}, {"add": "track", "name": "Radio"}, {"add"
+#1 is in the song now. Nothing is playing.
+song.key is F major. It was none
+Added the track Radio (t12)
+Added Radio/Static (n21), a Notes box with Hiss (n23), Crackle (n25) and Mains buzz (n27) in it
+Added Radio/Tune (n29), a Notes box with Horn (n31) and Reed (n33) in it
+Added Radio/Announcer (n35), a Notes box with Throat (n37), Mouth (n39) and Syllables (n41) in it
+Added Radio/Tongue (n43)
+Connected Radio/Throat to Radio/Mouth
+Connected Radio/Tongue to Radio/Syllables
+Disconnected Radio/Tongue from Radio/Mouth
+Added Radio/Whistle (n47), a Notes box with Squeal (n49) in it
+Added Radio/Tune signal (n51)
+Added Radio/Voice signal (n53)
+Added Radio/Torn speaker (n55)
+Added Radio/No bass (n57)
+Added Radio/No treble (n59)
+Added Radio/Loose wire (n61)
+Added Radio/Reception (n63)
+Connected Radio/Reception to Radio/Tune signal.amount, +45 % at full
+Connected Radio/Reception to Radio/Voice signal.amount, +40 % at full
+Connected Radio/Reception to Radio/Hiss.level, -8 dB at full
+Added Radio/Bad contact (n67)
+Connected Radio/Bad contact to Radio/Loose wire.amount, +100 % at full
+Added Radio/Drift (n69)
+Connected Radio/Drift to Radio/Horn.tune, +0.35 st at full
+Connected Radio/Drift to Radio/Reed.tune, +0.35 st at full
+Connected Radio/Drift to Radio/Squeal.tune, +3 st at full
+Added Radio/Speech (n73)
+Connected Radio/Speech to Radio/Syllables.amount, +100 % at full
+Added Radio/Vowels (n75)
+Connected Radio/Vowels to Radio/Mouth.cutoff, +7 st at full
+Connected Radio/Vowels to Radio/Tongue.cutoff, -8 st at full
+Connected Radio/Vowels to Radio/Throat.tune, +2.5 st at full
+Added the macro Tune in (n79)
+Connected Tune in to Radio/Hiss.level, -20 dB at full
+Connected Tune in to Radio/Crackle.level, -20 dB at full
+Connected Tune in to Radio/Squeal.level, -30 dB at full
+Connected Tune in to Radio/Loose wire.amount, +100 % at full
+Connected Tune in to Radio/Tune signal.amount, +45 % at full
+Connected Tune in to Radio/Voice signal.amount, +40 % at full
+Added Radio/Broken radio (c86) at 1|1, for 16 bars. It goes round every 8 bars, and has 38 notes
+Radio (t12) now:
+  Sound: Static (n21) → Torn speaker (n55) → No bass (n57) → No treble (n59) → Loose wire (n61) → level
+  Sound: Whistle (n47) → Torn speaker (n55)
+  Sound: Tune (n29) → Tune signal (n51) → Torn speaker (n55)
+  Sound: Announcer (n35) → Voice signal (n53) → Torn speaker (n55)
+  Reception (n63) moves Radio/Tune signal.amount +45 %, Radio/Voice signal.amount +40 %, Radio/Hiss.level -8 dB
+  Bad contact (n67) moves Radio/Loose wire.amount +100 %
+  Drift (n69) moves Radio/Horn.tune +0.35 st, Radio/Reed.tune +0.35 st, Radio/Squeal.tune +3 st
+  Speech (n73) moves Radio/Syllables.amount +100 %
+  Vowels (n75) moves Radio/Mouth.cutoff +7 st, Radio/Tongue.cutoff -8 st, Radio/Throat.tune +2.5 st
+  In Static: Hiss (n23) → out
+  In Static: Crackle (n25) → out
+  In Static: Mains buzz (n27) → out
+  In Tune: Horn (n31) → out
+  In Tune: Reed (n33) → out
+  In Announcer: Throat (n37) → Tongue (n43) → Syllables (n41) → out
+  In Announcer: Throat (n37) → Mouth (n39) → Syllables (n41)
+  In Whistle: Squeal (n49) → out
+Macros: Tune in (n79) 0 %, moves Radio/Hiss.level -20 dB, Radio/Crackle.level -20 dB, Radio/Squeal.level -30 dB, Radio/Loose wire.amount +100 %, Radio/Tune signal.amount +45 %, Radio/Voice signal.amount +40 %
+Tune in is at 0 %, so it moves nothing until it's turned up
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #1.
+Together, as it leaves Master: loudness -21.4 LUFS, peak -5.6 dB, brightness 1.1 kHz, width 10 %, balance -47 -19 -10 -1 -8 -28
+
+Each track by itself, after its level:
+Radio: loudness -21.4 LUFS, peak -5.6 dB, brightness 1.1 kHz, width 10 %, balance -47 -19 -10 -1 -8 -28, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"radio/tune.on": "off", "radio/announcer.on": "off", "radio/whistle.on": "off"}}]}
+Bars 1-8 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -26.2 LUFS, peak -10.4 dB, brightness 2.1 kHz, width 44 %, balance -41 -22 -13 -4 -3 -22
+
+Each track by itself, after its level:
+Radio: loudness -26.2 LUFS, peak -10.4 dB, brightness 2.1 kHz, width 44 %, balance -41 -22 -13 -4 -3 -22, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-3", "steps": [{"set": {"radio/static.on": "off", "radio/announcer.on": "off", "radio/whistle.on": "off"}}]}
+Bars 1-3 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -19.3 LUFS, peak -6.9 dB, brightness 668 Hz, width 0 %, balance -54 -18 -15 0 -16 -47
+
+Each track by itself, after its level:
+Radio: loudness -19.3 LUFS, peak -6.9 dB, brightness 668 Hz, width 0 %, balance -54 -18 -15 0 -16 -47, 22 notes C1 to A7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-6", "steps": [{"set": {"radio/static.on": "off", "radio/tune.on": "off", "radio/whistle.on": "off"}}]}
+Bars 5-6 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -25 LUFS, peak -7.3 dB, brightness 979 Hz, width 0 %, balance -67 -26 -7 -2 -10 -51
+
+Each track by itself, after its level:
+Radio: loudness -25 LUFS, peak -7.3 dB, brightness 979 Hz, width 0 %, balance -67 -26 -7 -2 -10 -51, 4 notes C1 to D7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "4-5", "steps": [{"set": {"radio/static.on": "off", "radio/tune.on": "off", "radio/announcer.on": "off"}}]}
+Bars 4-5 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.5 LUFS, peak -20.1 dB, brightness 1.6 kHz, width 0 %, balance -93 -79 -79 -1 -6 -87
+
+Each track by itself, after its level:
+Radio: loudness -21.5 LUFS, peak -20.1 dB, brightness 1.6 kHz, width 0 %, balance -93 -79 -79 -1 -6 -87, 7 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-3", "steps": [{"set": {"tune in": "100 %"}}]}
+Bars 1-3 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -16.2 LUFS, peak -6 dB, brightness 662 Hz, width 0 %, balance -51 -17 -9 -1 -16 -45
+
+Each track by itself, after its level:
+Radio: loudness -16.2 LUFS, peak -6 dB, brightness 662 Hz, width 0 %, balance -51 -17 -9 -1 -16 -45, 22 notes C1 to A7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-3", "steps": [{"set": {"tune in": "0 %"}}]}
+Bars 1-3 of the song after #1. Your step changes nothing, so this is the song as it is.
+Together, as it leaves Master: loudness -19.4 LUFS, peak -5.6 dB, brightness 930 Hz, width 7 %, balance -48 -18 -15 -1 -10 -30
+
+Each track by itself, after its level:
+Radio: loudness -19.4 LUFS, peak -5.6 dB, brightness 930 Hz, width 7 %, balance -48 -18 -15 -1 -10 -30, 22 notes C1 to A7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-6", "steps": [{"set": {"tune in": "0 %"}}]}
+Bars 5-6 of the song after #1. Your step changes nothing, so this is the song as it is.
+Together, as it leaves Master: loudness -22.6 LUFS, peak -7 dB, brightness 1.4 kHz, width 19 %, balance -45 -24 -9 -2 -6 -25
+
+Each track by itself, after its level:
+Radio: loudness -22.6 LUFS, peak -7 dB, brightness 1.4 kHz, width 19 %, balance -45 -24 -9 -2 -6 -25, 4 notes C1 to D7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"radio/tune.on": "off", "radio/announcer.on": "off", "radio/whistle.on": "off", "radio/crackle.on": "off", "radio/mains buzz.on": "off"}}]}
+Bars 1-8 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -26.6 LUFS, peak -13.5 dB, brightness 2.2 kHz, width 50 %, balance -60 -31 -16 -4 -2 -21
+
+Each track by itself, after its level:
+Radio: loudness -26.6 LUFS, peak -13.5 dB, brightness 2.2 kHz, width 50 %, balance -60 -31 -16 -4 -2 -21, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-6", "steps": [{"set": {"radio/static.on": "off", "radio/tune.on": "off", "radio/whistle.on": "off", "tune in": "100 %"}}]}
+Bars 5-6 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.7 LUFS, peak -7 dB, brightness 956 Hz, width 0 %, balance -77 -26 -8 -1 -11 -51
+
+Each track by itself, after its level:
+Radio: loudness -21.7 LUFS, peak -7 dB, brightness 956 Hz, width 0 %, balance -77 -26 -8 -1 -11 -51, 4 notes C1 to D7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "9-16", "steps": [{"set": {"tune in": "0 %"}}]}
+Bars 9-16 of the song after #1. Your step changes nothing, so this is the song as it is.
+Together, as it leaves Master: loudness -22 LUFS, peak -8.1 dB, brightness 856 Hz, width 4 %, balance -48 -18 -7 -1 -11 -32
+
+Each track by itself, after its level:
+Radio: loudness -22 LUFS, peak -8.1 dB, brightness 856 Hz, width 4 %, balance -48 -18 -7 -1 -11 -32, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "one small speaker, real dropouts, a softer whistle, more static and voice", "steps": [{"disconnect": "radio/bad contact", "from": "radio/loose wire.amount"}, {"disconnect": "
+Step 5: "120 dB" is too far for Radio/Loose wire.level. It can be from -66 dB to +66 dB. Nothing was changed.
+
+## hear {"me": "Juniper", "bars": "1-3"}
+Bars 1-3 of the song after #1.
+Together, as it leaves Master: loudness -19.4 LUFS, peak -5.6 dB, brightness 930 Hz, width 7 %, balance -48 -18 -15 -1 -10 -30
+
+Each track by itself, after its level:
+Radio: loudness -19.4 LUFS, peak -5.6 dB, brightness 930 Hz, width 7 %, balance -48 -18 -15 -1 -10 -30, 22 notes C1 to A7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-6"}
+Bars 5-6 of the song after #1.
+Together, as it leaves Master: loudness -22.6 LUFS, peak -7 dB, brightness 1.4 kHz, width 19 %, balance -45 -24 -9 -2 -6 -25
+
+Each track by itself, after its level:
+Radio: loudness -22.6 LUFS, peak -7 dB, brightness 1.4 kHz, width 19 %, balance -45 -24 -9 -2 -6 -25, 4 notes C1 to D7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #1.
+Together, as it leaves Master: loudness -21.4 LUFS, peak -5.6 dB, brightness 1.1 kHz, width 10 %, balance -47 -19 -10 -1 -8 -28
+
+Each track by itself, after its level:
+Radio: loudness -21.4 LUFS, peak -5.6 dB, brightness 1.1 kHz, width 10 %, balance -47 -19 -10 -1 -8 -28, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "9-16"}
+Bars 9-16 of the song after #1.
+Together, as it leaves Master: loudness -22 LUFS, peak -8.1 dB, brightness 856 Hz, width 4 %, balance -48 -18 -7 -1 -11 -32
+
+Each track by itself, after its level:
+Radio: loudness -22 LUFS, peak -8.1 dB, brightness 856 Hz, width 4 %, balance -48 -18 -7 -1 -11 -32, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"tune in": "100 %"}}]}
+Bars 1-8 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -18.2 LUFS, peak -6 dB, brightness 668 Hz, width 0 %, balance -49 -18 -6 -1 -15 -44
+
+Each track by itself, after its level:
+Radio: loudness -18.2 LUFS, peak -6 dB, brightness 668 Hz, width 0 %, balance -49 -18 -6 -1 -15 -44, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["radio"], "note": "C1 8 v100"}
+C1 for 8 beats at v100, through Radio alone, after #1.
+Radio: loudness -28.1 LUFS, peak -10 dB, brightness 1.9 kHz, width 39 %, balance -38 -20 -11 -4 -3 -22
+Together, as it leaves Master: loudness -28.1 LUFS, peak -10 dB, brightness 1.9 kHz, width 39 %, balance -38 -20 -11 -4 -3 -22
+It's loudest 938 ms in, and rings for 55 ms after the note ends.
+Its brightness stays at about 2 kHz.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "one small speaker, real dropouts, a softer whistle, more static and voice", "steps": [{"disconnect": "radio/bad contact", "from": "radio/loose wire.amount"}, {"disconnect": "
+#2 is in the song now. Nothing is playing.
+Disconnected Radio/Bad contact from Radio/Loose wire.amount
+Disconnected Tune in from Radio/Loose wire.amount
+Radio/Loose wire is a level now (n61). It couldn't keep amount 0 %
+Radio/Bad contact.value is 60 %. It was 75 %
+Radio/Hiss.level is -20 dB. It was -24 dB. Radio/Reception moves it, -8 dB at full. Tune in moves it, -20 dB at full
+Radio/Loose wire.level is -20 dB. It was 0 dB. Radio/Bad contact moves it, +66 dB at full. Tune in moves it, +66 dB at full
+Radio/Squeal.level is -31 dB. It was -26 dB. Tune in moves it, -30 dB at full
+Radio/Throat.level is -3 dB. It was -6 dB
+Radio/Torn speaker.level is -16 dB. It was -10 dB
+Connected Radio/Bad contact to Radio/Loose wire.level, +66 dB at full
+Connected Tune in to Radio/Loose wire.level, +66 dB at full
+Added Radio/One speaker (n127)
+Radio (t12) now:
+  Sound: Static (n21) → Torn speaker (n55) → No bass (n57) → No treble (n59) → Loose wire (n61) → One speaker (n127) → level
+  Sound: Whistle (n47) → Torn speaker (n55)
+  Sound: Tune (n29) → Tune signal (n51) → Torn speaker (n55)
+  Sound: Announcer (n35) → Voice signal (n53) → Torn speaker (n55)
+  Reception (n63) moves Radio/Tune signal.amount +45 %, Radio/Voice signal.amount +40 %, Radio/Hiss.level -8 dB
+  Bad contact (n67) moves Radio/Loose wire.level +66 dB
+  Drift (n69) moves Radio/Horn.tune +0.35 st, Radio/Reed.tune +0.35 st, Radio/Squeal.tune +3 st
+  Speech (n73) moves Radio/Syllables.amount +100 %
+  Vowels (n75) moves Radio/Mouth.cutoff +7 st, Radio/Tongue.cutoff -8 st, Radio/Throat.tune +2.5 st
+  In Static: Hiss (n23) → out
+  In Static: Crackle (n25) → out
+  In Static: Mains buzz (n27) → out
+  In Tune: Horn (n31) → out
+  In Tune: Reed (n33) → out
+  In Announcer: Throat (n37) → Tongue (n43) → Syllables (n41) → out
+  In Announcer: Throat (n37) → Mouth (n39) → Syllables (n41)
+  In Whistle: Squeal (n49) → out
+Macros: Tune in (n79) 0 %, moves Radio/Hiss.level -20 dB, Radio/Crackle.level -20 dB, Radio/Squeal.level -30 dB, Radio/Tune signal.amount +45 %, Radio/Voice signal.amount +40 %, Radio/Loose wire.level +66 dB
+Tune in is at 0 %, so it moves nothing until it's turned up
+
+## hear {"me": "Juniper", "bars": "1-3"}
+Bars 1-3 of the song after #2.
+Together, as it leaves Master: loudness -19.1 LUFS, peak -7.1 dB, brightness 938 Hz, width 0 %, balance -46 -18 -15 -1 -9 -29
+
+Each track by itself, after its level:
+Radio: loudness -19.1 LUFS, peak -7.1 dB, brightness 938 Hz, width 0 %, balance -46 -18 -15 -1 -9 -29, 22 notes C1 to A7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "4-4"}
+Bar 4 of the song after #2.
+Together, as it leaves Master: loudness -23.7 LUFS, peak -11.5 dB, brightness 1.1 kHz, width 0 %, balance -41 -21 -3 -5 -7 -30
+
+Each track by itself, after its level:
+Radio: loudness -23.7 LUFS, peak -11.5 dB, brightness 1.1 kHz, width 0 %, balance -41 -21 -3 -5 -7 -30, 6 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-6"}
+Bars 5-6 of the song after #2.
+Together, as it leaves Master: loudness -20.8 LUFS, peak -4.8 dB, brightness 1.3 kHz, width 0 %, balance -47 -25 -9 -2 -6 -26
+
+Each track by itself, after its level:
+Radio: loudness -20.8 LUFS, peak -4.8 dB, brightness 1.3 kHz, width 0 %, balance -47 -25 -9 -2 -6 -26, 4 notes C1 to D7
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #2.
+Together, as it leaves Master: loudness -20.6 LUFS, peak -7.1 dB, brightness 1.1 kHz, width 0 %, balance -45 -19 -9 -2 -8 -27
+
+Each track by itself, after its level:
+Radio: loudness -20.6 LUFS, peak -7.1 dB, brightness 1.1 kHz, width 0 %, balance -45 -19 -9 -2 -8 -27, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "9-16"}
+Bars 9-16 of the song after #2.
+Together, as it leaves Master: loudness -21.3 LUFS, peak -8.8 dB, brightness 866 Hz, width 0 %, balance -45 -18 -7 -2 -10 -31
+
+Each track by itself, after its level:
+Radio: loudness -21.3 LUFS, peak -8.8 dB, brightness 866 Hz, width 0 %, balance -45 -18 -7 -2 -10 -31, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"tune in": "100 %"}}]}
+Bars 1-8 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -17.7 LUFS, peak -4.7 dB, brightness 680 Hz, width 0 %, balance -49 -18 -6 -1 -15 -44
+
+Each track by itself, after its level:
+Radio: loudness -17.7 LUFS, peak -4.7 dB, brightness 680 Hz, width 0 %, balance -49 -18 -6 -1 -15 -44, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["radio"], "note": "C1 8 v100"}
+C1 for 8 beats at v100, through Radio alone, after #2.
+Radio: loudness -27.1 LUFS, peak -13.7 dB, brightness 2 kHz, width 0 %, balance -39 -21 -12 -4 -3 -22
+Together, as it leaves Master: loudness -27.1 LUFS, peak -13.7 dB, brightness 2 kHz, width 0 %, balance -39 -21 -12 -4 -3 -22
+It's loudest 162 ms in. While it's held it settles 3.2 dB below its loudest, and is halfway there 343 ms in. It rings for 55 ms after the note ends.
+Its brightness stays at about 2 kHz.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"radio/tune.on": "off", "radio/announcer.on": "off", "radio/whistle.on": "off"}}]}
+Bars 1-8 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -24.6 LUFS, peak -11.6 dB, brightness 2.1 kHz, width 0 %, balance -42 -23 -13 -4 -3 -21
+
+Each track by itself, after its level:
+Radio: loudness -24.6 LUFS, peak -11.6 dB, brightness 2.1 kHz, width 0 %, balance -42 -23 -13 -4 -3 -21, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"radio/static.on": "off", "radio/tune.on": "off", "radio/whistle.on": "off"}}]}
+Bars 1-8 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -25.1 LUFS, peak -7.6 dB, brightness 945 Hz, width 0 %, balance -57 -25 -7 -2 -10 -48
+
+Each track by itself, after its level:
+Radio: loudness -25.1 LUFS, peak -7.6 dB, brightness 945 Hz, width 0 %, balance -57 -25 -7 -2 -10 -48, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"radio/static.on": "off", "radio/announcer.on": "off", "radio/tune.on": "off"}}]}
+Bars 1-8 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -27.9 LUFS, peak -24.8 dB, brightness 1.4 kHz, width 0 %, balance -66 -58 -54 -1 -8 -67
+
+Each track by itself, after its level:
+Radio: loudness -27.9 LUFS, peak -24.8 dB, brightness 1.4 kHz, width 0 %, balance -66 -58 -54 -1 -8 -67, 38 notes C1 to C8
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

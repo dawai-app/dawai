@@ -1,0 +1,9 @@
+level, an effect. Sets the volume: how loud the sound is, and where it is in stereo, between left and right.
+Every track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.
+  level: off to 6 dB. Starts at 0 dB. How loud it is. A sound can move it.
+  pan: -100 % to 100 %. Starts at 0 %. Left or right. It only turns the other side down. A sound can move it.
+Also found for "level": noise, set, width.
+
+width, an effect. Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own.
+  width: 0 % to 200 %. Starts at 100 %. 0 % is mono, 100 % is as it came, and 200 % is twice as wide. Wider is also louder: at 200 % by 1 to 4 dB for most sounds. A sound can move it.
+Also found for "width": tone.

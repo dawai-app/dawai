@@ -1,0 +1,149 @@
+## edit {"me": "Juniper", "say": "a bell that rings out, with a few notes to hear it", "steps": [{"set": {"song.key": "D minor"}}, {"add": "track", "name": "Bell"}, {"add": "node", "is": "notes", "name": "Str
+#1 is in the song now. Nothing is playing.
+song.key is D minor. It was none
+Added the track Bell (t12)
+Added Bell/Strike (n21), a Notes box with Hum (n23), Strike left (n25), Strike right (n27), Minor third (n29), Fifth (n31), Octave (n33), Twelfth (n35), Two octaves (n37), Clang (n39), Ting (n41), then 5 more in it
+Connected Bell/Long to Bell/Hum.level, +38 dB at full
+Connected Bell/Long to Bell/Strike left.level, +40 dB at full
+Connected Bell/Long to Bell/Strike right.level, +40 dB at full
+Connected Bell/Middle to Bell/Minor third.level, +37 dB at full
+Connected Bell/Middle to Bell/Fifth.level, +31 dB at full
+Connected Bell/Middle to Bell/Octave.level, +41 dB at full
+Connected Bell/Short to Bell/Twelfth.level, +34 dB at full
+Connected Bell/Short to Bell/Two octaves.level, +34 dB at full
+Connected Bell/Hit to Bell/Clang.level, +33 dB at full
+Connected Bell/Hit to Bell/Ting.level, +29 dB at full
+Bell/Short.depth is 75 %. It was 100 %. Bell/Hardness moves it, +25 % at full
+Connected Bell/Hardness to Bell/Short.depth, +25 % at full
+Bell/Hit.depth is 75 %. It was 100 %. Bell/Hardness moves it, +25 % at full
+Connected Bell/Hardness to Bell/Hit.depth, +25 % at full
+Added Bell/Strike left side (n60)
+Added Bell/Strike right side (n62)
+Added Bell/Twelfth side (n64)
+Added Bell/Two octaves side (n66)
+Added Bell/Air (n68)
+Added Bell/Ringing (c70) at 1|1, for 8 bars. It goes round every 4 bars, and has 6 notes
+Bell (t12) now:
+  Sound: Strike (n21) → Air (n68) → level
+  In Strike: Hum (n23) → out
+  In Strike: Minor third (n29) → out
+  In Strike: Fifth (n31) → out
+  In Strike: Octave (n33) → out
+  In Strike: Clang (n39) → out
+  In Strike: Ting (n41) → out
+  In Strike: Strike left (n25) → Strike left side (n60) → out
+  In Strike: Strike right (n27) → Strike right side (n62) → out
+  In Strike: Twelfth (n35) → Twelfth side (n64) → out
+  In Strike: Two octaves (n37) → Two octaves side (n66) → out
+  Long (n43) moves Bell/Hum.level +38 dB, Bell/Strike left.level +40 dB, Bell/Strike right.level +40 dB
+  Middle (n44) moves Bell/Minor third.level +37 dB, Bell/Fifth.level +31 dB, Bell/Octave.level +41 dB
+  Short (n45) moves Bell/Twelfth.level +34 dB, Bell/Two octaves.level +34 dB
+  Hit (n46) moves Bell/Clang.level +33 dB, Bell/Ting.level +29 dB
+  Hardness (n47) moves Bell/Short.depth +25 %, Bell/Hit.depth +25 %
+
+## hear {"me": "Juniper", "what": ["bell"], "note": "D5 1 v110"}
+D5 for 1 beat at v110, through Bell alone, after #1.
+Bell: loudness -25.8 LUFS, peak -9.8 dB, brightness 763 Hz, width 9 %, balance -49 -37 -7 -1 -16 -66
+Together, as it leaves Master: loudness -25.8 LUFS, peak -9.8 dB, brightness 763 Hz, width 9 %, balance -49 -37 -7 -1 -16 -66
+It's loudest 27 ms in. While it's held it settles 4.8 dB below its loudest, and is halfway there 139 ms in. It rings for 6 s after the note ends.
+Its brightness is 873 Hz as it starts, 910 Hz at its brightest, 192 ms in, and 701 Hz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bell"], "note": "D5 1 v50"}
+D5 for 1 beat at v50, through Bell alone, after #1.
+Bell: loudness -39 LUFS, peak -24.1 dB, brightness 728 Hz, width 9 %, balance -49 -37 -7 -1 -20 -70
+Together, as it leaves Master: loudness -39 LUFS, peak -24.1 dB, brightness 728 Hz, width 9 %, balance -49 -37 -7 -1 -20 -70
+It's loudest 27 ms in. While it's held it settles 4.6 dB below its loudest, and is halfway there 139 ms in. It rings for 3.5 s after the note ends.
+Its brightness is 785 Hz as it starts, 866 Hz at its brightest, 192 ms in, and 683 Hz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bell"], "note": "D4 1 v110"}
+D4 for 1 beat at v110, through Bell alone, after #1.
+Bell: loudness -26.4 LUFS, peak -10.3 dB, brightness 385 Hz, width 7 %, balance -44 -7 -3 -5 -27 -66
+Together, as it leaves Master: loudness -26.4 LUFS, peak -10.3 dB, brightness 385 Hz, width 7 %, balance -44 -7 -3 -5 -27 -66
+It's loudest 54 ms in. While it's held it settles 7 dB below its loudest, and is halfway there 203 ms in. It rings for 5.3 s after the note ends.
+Its brightness stays at about 394 Hz.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4"}
+Bars 1-4 of the song after #1.
+Together, as it leaves Master: loudness -23.9 LUFS, peak -9.4 dB, brightness 755 Hz, width 8 %, balance -50 -17 -6 -1 -17 -36
+
+Each track by itself, after its level:
+Bell: loudness -23.9 LUFS, peak -9.4 dB, brightness 755 Hz, width 8 %, balance -50 -17 -6 -1 -17 -36, 6 notes A4 to F5
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "a brighter, clearer strike on the bell, and a slower shimmer in the ring", "steps": [{"connect": "bell/hit", "to": "bell/clang.level", "by": "+45 dB"}, {"connect": "bell/hit"
+#2 is in the song now. Nothing is playing.
+Bell/Hit moves Bell/Clang.level +45 dB at full. It was +33 dB
+Bell/Hit moves Bell/Ting.level +42 dB at full. It was +29 dB
+Bell/Short moves Bell/Twelfth.level +40 dB at full. It was +34 dB
+Bell/Short moves Bell/Two octaves.level +40 dB at full. It was +34 dB
+Bell/Long moves Bell/Strike right.level +36 dB at full. It was +40 dB
+Bell/Long moves Bell/Strike left.level +39 dB at full. It was +40 dB
+Bell/Strike left.tune is -0.02 st. It was -0.03 st
+Bell/Strike right.tune is +0.02 st. It was +0.03 st
+Bell (t12) now:
+  Sound: Strike (n21) → Air (n68) → level
+  In Strike: Hum (n23) → out
+  In Strike: Minor third (n29) → out
+  In Strike: Fifth (n31) → out
+  In Strike: Octave (n33) → out
+  In Strike: Clang (n39) → out
+  In Strike: Ting (n41) → out
+  In Strike: Strike left (n25) → Strike left side (n60) → out
+  In Strike: Strike right (n27) → Strike right side (n62) → out
+  In Strike: Twelfth (n35) → Twelfth side (n64) → out
+  In Strike: Two octaves (n37) → Two octaves side (n66) → out
+  Long (n43) moves Bell/Hum.level +38 dB, Bell/Strike left.level +39 dB, Bell/Strike right.level +36 dB
+  Middle (n44) moves Bell/Minor third.level +37 dB, Bell/Fifth.level +31 dB, Bell/Octave.level +41 dB
+  Short (n45) moves Bell/Twelfth.level +40 dB, Bell/Two octaves.level +40 dB
+  Hit (n46) moves Bell/Clang.level +45 dB, Bell/Ting.level +42 dB
+  Hardness (n47) moves Bell/Short.depth +25 %, Bell/Hit.depth +25 %
+
+## hear {"me": "Juniper", "what": ["bell"], "note": "D5 1 v110"}
+D5 for 1 beat at v110, through Bell alone, after #2.
+Bell: loudness -25.6 LUFS, peak -7.7 dB, brightness 1.1 kHz, width 8 %, balance -52 -38 -7 -2 -9 -51
+Together, as it leaves Master: loudness -25.6 LUFS, peak -7.7 dB, brightness 1.1 kHz, width 8 %, balance -52 -38 -7 -2 -9 -51
+It's loudest 27 ms in. While it's held it settles 8.1 dB below its loudest, and is halfway there 213 ms in. It rings for 5.5 s after the note ends.
+Its brightness is 1.8 kHz as it starts, which is its brightest, and 896 Hz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bell"], "note": "D5 1 v50"}
+D5 for 1 beat at v50, through Bell alone, after #2.
+Bell: loudness -39.7 LUFS, peak -23.1 dB, brightness 862 Hz, width 8 %, balance -52 -38 -7 -1 -13 -56
+Together, as it leaves Master: loudness -39.7 LUFS, peak -23.1 dB, brightness 862 Hz, width 8 %, balance -52 -38 -7 -1 -13 -56
+It's loudest 27 ms in. While it's held it settles 6.9 dB below its loudest, and is halfway there 235 ms in. It rings for 3.4 s after the note ends.
+Its brightness is 1.2 kHz as it starts, which is its brightest, and 804 Hz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bell"], "note": "D5 4 v110"}
+D5 for 4 beats at v110, through Bell alone, after #2.
+Bell: loudness -25.7 LUFS, peak -7.7 dB, brightness 1 kHz, width 8 %, balance -53 -38 -7 -2 -10 -51
+Together, as it leaves Master: loudness -25.7 LUFS, peak -7.7 dB, brightness 1 kHz, width 8 %, balance -53 -38 -7 -2 -10 -51
+It's loudest 27 ms in. While it's held it settles 16.7 dB below its loudest, and is halfway there 427 ms in. It rings for 4.8 s after the note ends.
+Its brightness is 1.8 kHz as it starts, which is its brightest, and 583 Hz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #2.
+Together, as it leaves Master: loudness -23.3 LUFS, peak -7.1 dB, brightness 1 kHz, width 7 %, balance -52 -17 -7 -2 -10 -25
+
+Each track by itself, after its level:
+Bell: loudness -23.3 LUFS, peak -7.1 dB, brightness 1 kHz, width 7 %, balance -52 -17 -7 -2 -10 -25, 12 notes A4 to F5
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

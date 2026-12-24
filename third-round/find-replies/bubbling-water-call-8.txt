@@ -1,0 +1,17 @@
+eq, an effect. An equalizer: cuts or boosts parts of a sound, from bass to treble. A new one changes nothing.
+  low_cut: 20 Hz to 1 kHz. Starts at 20 Hz. Takes away what's below this. At 20 Hz it does nothing.
+  low: -15 dB to 15 dB. Starts at 0 dB. Turns the lows up or down: everything below low_at.
+  low_at: 20 Hz to 1 kHz. Starts at 100 Hz. Where the lows end. Right there it's half as many dB.
+  low_mid: -15 dB to 15 dB. Starts at 0 dB. Turns up or down what's around low_mid_at.
+  low_mid_at: 20 Hz to 20 kHz. Starts at 400 Hz. The middle of what low_mid moves.
+  low_mid_width: +1 st to +48 st. Starts at +12 st. How wide that is, from where it's half as many dB on one side to the other. 12 is an octave.
+  high_mid: -15 dB to 15 dB. Starts at 0 dB. Turns up or down what's around high_mid_at.
+  high_mid_at: 20 Hz to 20 kHz. Starts at 2.5 kHz. The middle of what high_mid moves.
+  high_mid_width: +1 st to +48 st. Starts at +12 st. How wide that is, from where it's half as many dB on one side to the other. 12 is an octave.
+  high: -15 dB to 15 dB. Starts at 0 dB. Turns the highs up or down: everything above high_at.
+  high_at: 1 kHz to 20 kHz. Starts at 8 kHz. Where the highs begin. Right there it's half as many dB.
+
+touch, a control. Moves something by how each note is played: how hard, or how high.
+It follows notes, so it goes in a Notes box (notes).
+  follows: Velocity or Pitch. Starts at Velocity. What it follows. Velocity is how hard the note was played, from 0 to 1. Pitch is how high it is: 0 at C4 and 1 five octaves above, so an amount of +60 st follows the keys exactly.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.

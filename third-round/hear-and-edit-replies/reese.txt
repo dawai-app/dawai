@@ -1,0 +1,120 @@
+## edit {"me": "Juniper", "say": "a reese bass: two detuned saws grinding against each other over a steady sub, with a slow line in F minor", "steps": [{"set": {"song.key": "F minor"}}, {"add": "track", "name
+#1 is in the song now. Nothing is playing.
+song.key is F minor. It was none
+Added the track Reese (t12)
+Added Reese/Saws (n21), a Notes box with Saw low (n23) and Saw high (n25) in it
+Added Reese/Left (n27)
+Added Reese/Right (n29)
+Added Reese/Grit (n31)
+Added Reese/Low cut (n33)
+Added Reese/Tone (n35)
+Added Reese/Drift (n37)
+Connected Reese/Drift to Reese/Tone.cutoff, +9 st at full
+Added Reese/Sub (n39), a Notes box with Sine (n41) in it
+Added the macro Growl (n43)
+Connected Growl to Reese/Tone.cutoff, +24 st at full
+Connected Growl to Reese/Grit.amount, +10 dB at full
+Added Reese/Line (c46) at 1|1, for 16 bars. It goes round every 4 bars, and has 9 notes
+Reese (t12) now:
+  Sound: Saws (n21) → Grit (n31) → Low cut (n33) → Tone (n35) → level
+  Sound: Sub (n39) → level
+  Drift (n37) moves Reese/Tone.cutoff +9 st
+  In Saws: Saw low (n23) → Left (n27) → out
+  In Saws: Saw high (n25) → Right (n29) → out
+  In Sub: Sine (n41) → out
+Macros: Growl (n43) 0 %, moves Reese/Tone.cutoff +24 st, Reese/Grit.amount +10 dB
+Growl is at 0 %, so it moves nothing until it's turned up
+
+## hear {"me": "Juniper", "bars": "1-4"}
+Bars 1-4 of the song after #1.
+Together, as it leaves Master: loudness -17.7 LUFS, peak -3.2 dB, brightness 95 Hz, width 1 %, balance -2 -6 -12 -17 -42 -68
+
+Each track by itself, after its level:
+Reese: loudness -17.7 LUFS, peak -3.2 dB, brightness 95 Hz, width 1 %, balance -2 -6 -12 -17 -42 -68, 9 notes Db1 to C2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["reese"], "note": "F1 8"}
+F1 for 8 beats at v96, through Reese alone, after #1.
+Reese: loudness -18.8 LUFS, peak -5.2 dB, brightness 112 Hz, width 1 %, balance -2 -7 -11 -14 -39 -65
+Together, as it leaves Master: loudness -18.8 LUFS, peak -5.2 dB, brightness 112 Hz, width 1 %, balance -2 -7 -11 -14 -39 -65
+It's loudest 2.5 s in. While it's held it settles 3.6 dB below its loudest, and is halfway there 2.6 s in. It rings for 88 ms after the note ends.
+Its brightness is 105 Hz as it starts, 188 Hz at its brightest, 1.2 s in, and 120 Hz once it settles.
+Its pitch is F1.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"growl": "100 %"}}]}
+Bars 1-4 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -14.3 LUFS, peak -1 dB, brightness 184 Hz, width 2 %, balance -4 -4 -11 -12 -21 -41
+
+Each track by itself, after its level:
+Reese: loudness -14.1 LUFS, peak 0.3 dB, brightness 184 Hz, width 2 %, balance -4 -4 -11 -12 -21 -41, 34 samples over 0 dB, 9 notes Db1 to C2
+A track may go over 0 dB. Only what leaves Master can clip
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"reese/sine.level": "off"}}]}
+Bars 1-4 of the song after #1. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -20.1 LUFS, peak -4.4 dB, brightness 207 Hz, width 2 %, balance -10 -2 -7 -12 -37 -63
+
+Each track by itself, after its level:
+Reese: loudness -20.1 LUFS, peak -4.4 dB, brightness 207 Hz, width 2 %, balance -10 -2 -7 -12 -37 -63, 9 notes Db1 to C2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "bring the grinding saws forward over the sub, spread them wider, and keep the line out of the very lowest notes", "steps": [{"set": {"reese/sine.level": "-17 dB", "reese/tone
+#2 is in the song now. Nothing is playing.
+Reese.level is -2 dB. It was 0 dB
+Reese/Left.pan is -75 %. It was -45 %
+Reese/Right.pan is 75 %. It was 45 %
+Reese/Sine.level is -17 dB. It was -12 dB
+Reese/Tone.cutoff is 1 kHz. It was 600 Hz. Reese/Drift moves it, +9 st at full. Growl moves it, +24 st at full
+Growl moves Reese/Grit.amount +8 dB at full. It was +10 dB
+Reese/Line: 9 notes → 9, with 6 added and 6 taken out
+Reese (t12) now:
+  Sound: Saws (n21) → Grit (n31) → Low cut (n33) → Tone (n35) → level
+  Sound: Sub (n39) → level
+  Drift (n37) moves Reese/Tone.cutoff +9 st
+  In Saws: Saw low (n23) → Left (n27) → out
+  In Saws: Saw high (n25) → Right (n29) → out
+  In Sub: Sine (n41) → out
+Macros: Growl (n43) 0 %, moves Reese/Tone.cutoff +24 st, Reese/Grit.amount +8 dB
+
+## hear {"me": "Juniper", "bars": "1-4"}
+Bars 1-4 of the song after #2.
+Together, as it leaves Master: loudness -20.3 LUFS, peak -6.6 dB, brightness 170 Hz, width 11 %, balance -7 -2 -9 -12 -31 -57
+
+Each track by itself, after its level:
+Reese: loudness -20.3 LUFS, peak -6.6 dB, brightness 170 Hz, width 11 %, balance -7 -2 -9 -12 -31 -57, 9 notes F1 to Eb2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["reese"], "note": "F1 8"}
+F1 for 8 beats at v96, through Reese alone, after #2.
+Reese: loudness -23 LUFS, peak -8 dB, brightness 177 Hz, width 10 %, balance -3 -5 -10 -11 -28 -54
+Together, as it leaves Master: loudness -23 LUFS, peak -8 dB, brightness 177 Hz, width 10 %, balance -3 -5 -10 -11 -28 -54
+It's loudest 2.5 s in. While it's held it settles 3.8 dB below its loudest, and is halfway there 2.5 s in. It rings for 86 ms after the note ends.
+Its brightness is 142 Hz as it starts, 283 Hz at its brightest, 1.1 s in, and 193 Hz once it settles.
+Its pitch is F1.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"growl": "100 %"}}]}
+Bars 1-4 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -16.4 LUFS, peak -2.4 dB, brightness 267 Hz, width 16 %, balance -9 -2 -9 -10 -18 -32
+
+Each track by itself, after its level:
+Reese: loudness -16.4 LUFS, peak -2.4 dB, brightness 267 Hz, width 16 %, balance -9 -2 -9 -10 -18 -32, 9 notes F1 to Eb2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-4", "steps": [{"set": {"reese/sine.level": "off"}}]}
+Bars 1-4 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -21.6 LUFS, peak -6.7 dB, brightness 235 Hz, width 17 %, balance -12 -2 -7 -10 -29 -55
+
+Each track by itself, after its level:
+Reese: loudness -21.6 LUFS, peak -6.7 dB, brightness 235 Hz, width 17 %, balance -12 -2 -7 -10 -29 -55, 9 notes F1 to Eb2
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

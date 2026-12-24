@@ -1,0 +1,179 @@
+## edit {"me": "Juniper", "say": "a wide pad whose brightness, sides and upper layer slowly drift", "steps": [{"set": {"song.key": "D minor"}}, {"add": "track", "name": "Pad"}, {"add": "node", "is": "notes", 
+#1 is in the song now. Nothing is playing.
+song.key is D minor. It was none
+Added the track Pad (t12)
+Added Pad/Voice (n21), a Notes box with Left saw (n23), Right saw (n25), Hollow (n27) and Shine (n29) in it
+Added Pad/Left filter (n31)
+Added Pad/Left side (n33)
+Added Pad/Right filter (n35)
+Added Pad/Right side (n37)
+Added Pad/Hollow filter (n39)
+Added Pad/Shine place (n41)
+Added Pad/Clean lows (n43)
+Added Pad/Hall (n45)
+Added Pad/Open (n47)
+Added Pad/Lean (n48)
+Added Pad/Shimmer (n49)
+Added Pad/Breathe (n50)
+Added Pad/Drift (n51)
+Connected Pad/Open to Pad/Left filter.cutoff, +14 st at full
+Connected Pad/Open to Pad/Right filter.cutoff, +14 st at full
+Connected Pad/Open to Pad/Hollow filter.cutoff, +9 st at full
+Connected Pad/Lean to Pad/Left filter.cutoff, +7 st at full
+Connected Pad/Lean to Pad/Right filter.cutoff, -7 st at full
+Connected Pad/Shimmer to Pad/Shine.level, +9 dB at full
+Connected Pad/Lean to Pad/Shine place.pan, -60 % at full
+Connected Pad/Breathe to Pad/Hollow.width, +30 % at full
+Connected Pad/Drift to Pad/Left saw.tune, +0.05 st at full
+Connected Pad/Drift to Pad/Right saw.tune, -0.05 st at full
+Added Pad/Slow chords (c62) at 1|1, for 32 bars. It goes round every 16 bars, and has 20 notes
+Pad (t12) now:
+  Sound: Voice (n21) → Clean lows (n43) → Hall (n45) → level
+  Open (n47) moves Pad/Left filter.cutoff +14 st, Pad/Right filter.cutoff +14 st, Pad/Hollow filter.cutoff +9 st
+  Lean (n48) moves Pad/Left filter.cutoff +7 st, Pad/Right filter.cutoff -7 st, Pad/Shine place.pan -60 %
+  Shimmer (n49) moves Pad/Shine.level +9 dB
+  Breathe (n50) moves Pad/Hollow.width +30 %
+  Drift (n51) moves Pad/Left saw.tune +0.05 st, Pad/Right saw.tune -0.05 st
+  In Voice: Left saw (n23) → Left filter (n31) → Left side (n33) → out
+  In Voice: Right saw (n25) → Right filter (n35) → Right side (n37) → out
+  In Voice: Hollow (n27) → Hollow filter (n39) → out
+  In Voice: Shine (n29) → Shine place (n41) → out
+
+## hear {"me": "Juniper", "bars": "1-4"}
+Bars 1-4 of the song after #1.
+Together, as it leaves Master: loudness -18.4 LUFS, peak -7.1 dB, brightness 322 Hz, width 32 %, balance -52 -5 -2 -9 -34 -58
+
+Each track by itself, after its level:
+Pad: loudness -18.4 LUFS, peak -7.1 dB, brightness 322 Hz, width 32 %, balance -52 -5 -2 -9 -34 -58, 5 notes D3 to F4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-8"}
+Bars 5-8 of the song after #1.
+Together, as it leaves Master: loudness -16.6 LUFS, peak -5.4 dB, brightness 412 Hz, width 30 %, balance -53 -4 -4 -6 -21 -44
+
+Each track by itself, after its level:
+Pad: loudness -16.6 LUFS, peak -5.4 dB, brightness 412 Hz, width 30 %, balance -53 -4 -4 -6 -21 -44, 5 notes Bb2 to C5
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "9-12"}
+Bars 9-12 of the song after #1.
+Together, as it leaves Master: loudness -16.9 LUFS, peak -5.9 dB, brightness 439 Hz, width 29 %, balance -54 -5 -4 -6 -21 -44
+
+Each track by itself, after its level:
+Pad: loudness -16.9 LUFS, peak -5.9 dB, brightness 439 Hz, width 29 %, balance -54 -5 -4 -6 -21 -44, 5 notes G2 to A4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "13-16"}
+Bars 13-16 of the song after #1.
+Together, as it leaves Master: loudness -17.8 LUFS, peak -6.7 dB, brightness 286 Hz, width 27 %, balance -48 -4 -3 -10 -37 -59
+
+Each track by itself, after its level:
+Pad: loudness -17.8 LUFS, peak -6.7 dB, brightness 286 Hz, width 27 %, balance -48 -4 -3 -10 -37 -59, 5 notes A2 to E4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "29-32"}
+Bars 29-32 of the song after #1.
+Together, as it leaves Master: loudness -17.8 LUFS, peak -6 dB, brightness 287 Hz, width 29 %, balance -54 -4 -3 -10 -37 -58
+
+Each track by itself, after its level:
+Pad: loudness -17.8 LUFS, peak -6 dB, brightness 287 Hz, width 29 %, balance -54 -4 -3 -10 -37 -58, 5 notes A2 to E4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "make the pad wider, with less low weight and a little more light at its darkest", "steps": [{"add": "node", "is": "width", "name": "Spread", "to": "pad", "after": "clean lows
+#2 is in the song now. Nothing is playing.
+Added Pad/Spread (n83)
+Pad.level is -3 dB. It was 0 dB
+Pad/Clean lows.low is -4 dB. It was 0 dB
+Pad/Clean lows.low_at is 200 Hz. It was 100 Hz
+Pad/Hollow.level is -28 dB. It was -25 dB
+Pad/Left filter.cutoff is 1.2 kHz. It was 900 Hz. Pad/Open moves it, +14 st at full. Pad/Lean moves it, +7 st at full
+Pad/Right filter.cutoff is 1.2 kHz. It was 900 Hz. Pad/Open moves it, +14 st at full. Pad/Lean moves it, -7 st at full
+Pad (t12) now:
+  Sound: Voice (n21) → Clean lows (n43) → Spread (n83) → Hall (n45) → level
+  Open (n47) moves Pad/Left filter.cutoff +14 st, Pad/Right filter.cutoff +14 st, Pad/Hollow filter.cutoff +9 st
+  Lean (n48) moves Pad/Left filter.cutoff +7 st, Pad/Right filter.cutoff -7 st, Pad/Shine place.pan -60 %
+  Shimmer (n49) moves Pad/Shine.level +9 dB
+  Breathe (n50) moves Pad/Hollow.width +30 %
+  Drift (n51) moves Pad/Left saw.tune +0.05 st, Pad/Right saw.tune -0.05 st
+  In Voice: Left saw (n23) → Left filter (n31) → Left side (n33) → out
+  In Voice: Right saw (n25) → Right filter (n35) → Right side (n37) → out
+  In Voice: Hollow (n27) → Hollow filter (n39) → out
+  In Voice: Shine (n29) → Shine place (n41) → out
+
+## hear {"me": "Juniper", "bars": "1-4"}
+Bars 1-4 of the song after #2.
+Together, as it leaves Master: loudness -20.9 LUFS, peak -8.5 dB, brightness 379 Hz, width 52 %, balance -56 -7 -2 -7 -28 -54
+
+Each track by itself, after its level:
+Pad: loudness -20.9 LUFS, peak -8.5 dB, brightness 379 Hz, width 52 %, balance -56 -7 -2 -7 -28 -54, 5 notes D3 to F4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "5-8"}
+Bars 5-8 of the song after #2.
+Together, as it leaves Master: loudness -19.4 LUFS, peak -6.3 dB, brightness 509 Hz, width 47 %, balance -55 -6 -4 -5 -17 -38
+
+Each track by itself, after its level:
+Pad: loudness -19.4 LUFS, peak -6.3 dB, brightness 509 Hz, width 47 %, balance -55 -6 -4 -5 -17 -38, 5 notes Bb2 to C5
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "9-12"}
+Bars 9-12 of the song after #2.
+Together, as it leaves Master: loudness -19.5 LUFS, peak -7.5 dB, brightness 531 Hz, width 46 %, balance -56 -6 -4 -5 -17 -39
+
+Each track by itself, after its level:
+Pad: loudness -19.5 LUFS, peak -7.5 dB, brightness 531 Hz, width 46 %, balance -56 -6 -4 -5 -17 -39, 5 notes G2 to A4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "13-16"}
+Bars 13-16 of the song after #2.
+Together, as it leaves Master: loudness -20.7 LUFS, peak -8.7 dB, brightness 351 Hz, width 49 %, balance -52 -6 -3 -8 -30 -55
+
+Each track by itself, after its level:
+Pad: loudness -20.7 LUFS, peak -8.7 dB, brightness 351 Hz, width 49 %, balance -52 -6 -3 -8 -30 -55, 5 notes A2 to E4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "17-20"}
+Bars 17-20 of the song after #2.
+Together, as it leaves Master: loudness -20.6 LUFS, peak -8.9 dB, brightness 376 Hz, width 51 %, balance -54 -7 -2 -7 -28 -51
+
+Each track by itself, after its level:
+Pad: loudness -20.6 LUFS, peak -8.9 dB, brightness 376 Hz, width 51 %, balance -54 -7 -2 -7 -28 -51, 5 notes D3 to F4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "21-24"}
+Bars 21-24 of the song after #2.
+Together, as it leaves Master: loudness -19.1 LUFS, peak -7.6 dB, brightness 516 Hz, width 47 %, balance -52 -6 -4 -5 -17 -39
+
+Each track by itself, after its level:
+Pad: loudness -19.1 LUFS, peak -7.6 dB, brightness 516 Hz, width 47 %, balance -52 -6 -4 -5 -17 -39, 5 notes Bb2 to C5
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "25-28"}
+Bars 25-28 of the song after #2.
+Together, as it leaves Master: loudness -19.6 LUFS, peak -7.3 dB, brightness 494 Hz, width 46 %, balance -54 -5 -4 -5 -18 -38
+
+Each track by itself, after its level:
+Pad: loudness -19.6 LUFS, peak -7.3 dB, brightness 494 Hz, width 46 %, balance -54 -5 -4 -5 -18 -38, 5 notes G2 to A4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "29-32"}
+Bars 29-32 of the song after #2.
+Together, as it leaves Master: loudness -20.6 LUFS, peak -8.5 dB, brightness 352 Hz, width 50 %, balance -57 -6 -2 -8 -31 -55
+
+Each track by itself, after its level:
+Pad: loudness -20.6 LUFS, peak -8.5 dB, brightness 352 Hz, width 50 %, balance -57 -6 -2 -8 -31 -55, 5 notes A2 to E4
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+

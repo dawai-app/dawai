@@ -1,0 +1,12 @@
+noise, a source. Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, set level to off and let an Envelope lift it.
+It sounds all the time. Inside a Notes box, it sounds with each note.
+  kind: White, Pink or Crackle. Starts at White. White is bright, pink is softer, crackle is scattered clicks.
+  level: off to 6 dB. Starts at -12 dB. How loud it is. A sound can move it.
+
+room, an effect. A reverb: puts the sound in a space, from a small room to a huge hall.
+It can't go in a Notes box.
+  size: 0 % to 100 %. Starts at 50 %. How big the room is. Small is tight, large is a hall.
+  decay: 100 ms to 20 s. Starts at 1.8 s. How long it takes to fade by 60 dB.
+  tone: 500 Hz to 20 kHz. Starts at 6 kHz. Sounds above this fade sooner, so it gets duller as it goes.
+  wait: 0.1 ms to 500 ms. Starts at 10 ms. How long the sound waits before it goes into the room. The first echo comes a little later: 12 ms in a small room, 61 in a large one.
+  mix: 0 % to 100 %. Starts at 30 %. How much of the room is heard, against the sound as it came.

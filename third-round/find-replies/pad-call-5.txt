@@ -1,0 +1,46 @@
+connect, help. Let a control move a setting by itself, or stop it
+
+{"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
+
+A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself. Several on one setting add up.
+
+Connecting the same two again only changes how far:
+
+{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+5 st"}
+
+{"disconnect": "bass/slow", "from": "bass/filter.cutoff"}
+
+A node can also be connected to another on its track, or to the track. Then its sound goes there as well, and there's no `by`. So a sound can go two ways side by side, here once through an effect and once as it was:
+
+{"add": "node", "is": "drive", "name": "Rough", "to": "bass", "after": "voice"}
+{"connect": "bass/voice", "to": "bass"}
+
+Both are heard together, so it gets louder.
+
+width, an effect. Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own.
+  width: 0 % to 200 %. Starts at 100 %. 0 % is mono, 100 % is as it came, and 200 % is twice as wide. Wider is also louder: at 200 % by 1 to 4 dB for most sounds. A sound can move it.
+Also found for "width": tone.
+
+add node, help. Add a source, an effect or a control, and say where it goes
+
+With `after`, an effect works on the sound of that one node. So with two Notes boxes on a track, it changes one layer and not the other:
+
+{"add": "node", "is": "compressor", "to": "bass", "after": "voice"}
+
+`"after": "level"` puts it after the track's level, and `"after": "in"` before everything else, on what comes from other tracks.
+
+A source added to a Notes box plays the same notes, and goes through the same effects:
+
+{"add": "node", "is": "tone", "name": "High", "to": "bass/voice", "set": {"tune": "12 st", "level": "-18 dB"}}
+
+In a box, `after` works on one source too. Add the sources first, and then what's only for one of them. Here only the higher one goes to the side:
+
+{"add": "node", "is": "level", "name": "Side", "to": "bass/voice", "after": "high", "set": {"pan": "60 %"}}
+
+delay, an effect. Gives the sound a moment later, for flangers, combs, tape wobble and tuned ringing. Only the later sound comes out: to hear both, let the plain sound go past it on a second cable.
+  time: 1 ms to 500 ms. Starts at 3.82226 ms. How much later the sound comes. A sound can move it.
+  follow: on or off. Starts off. In a Notes box, the time follows the note: it's for C4, and halves with each octave up. At 3.82226 ms what rings is in tune with the note. It never gets longer than 500 ms.
+  feedback: -120 % to 120 %. Starts at 50 %. How much goes round again. At 100 % sounds in tune with it keep adding up, and over 100 % it howls. Below 0 % it's hollow, and an octave lower.
+  tone: 200 Hz to 20 kHz. Starts at 20 kHz. Takes the highs off each time it goes round. At the top it does nothing.
+Also found for "delay": echo.

@@ -1,0 +1,27 @@
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.
+
+notes, a source. Holds nodes, and runs them once for each note.
+It can't go in another Notes box.
+  voices: 1 to 64. Starts at 16. How many notes can sound at once.
+  play: Poly, Mono or Legato. Starts at Poly. Poly plays chords. Mono plays one note at a time. Legato does too, and slides on without starting again if a note begins before the last one ends. Notes that only touch start again.
+  glide: 0.1 ms to 5 s. Starts at 0.1 ms. How long the pitch takes to slide from the last note, also called portamento. 0.1 ms means none.
+  lowest: C-1 to G9. Starts at C-1. The lowest note it plays.
+  highest: C-1 to G9. Starts at G9. The highest note it plays.
+  until: Let go or The end. Starts at Let go. Whether a note plays until it's let go, or to the end of its sound, as drums do.
+  velocity: 0 % to 100 %. Starts at 100 %. How much softer a softly played note is. One played as hard as can be is always at full loudness.
+  attack: 0.1 ms to 10 s. Starts at 1 ms. How long each note takes to rise.
+  decay: 1 ms to 20 s. Starts at 300 ms. How long it then takes to fall to the sustain.
+  sustain: 0 % to 100 %. Starts at 100 %. How loud it stays until it's let go.
+  release: 1 ms to 20 s. Starts at 20 ms. How long it takes to fade once it's let go.
+  rows, a list. Names for its notes, such as the drums of a kit. Set the whole list at once. Each entry has:
+    name: words. Starts empty. What it's called.
+    note: C-1 to G9. Starts at C2. The note that plays it.
+    choke: 0 to 16. Starts at 0. A new note ends the others with the same number here, in every Notes box on the track. 0 means no group.
+Also found for "notes": write notes, shape, drive, envelope, free_lfo.

@@ -1,0 +1,4 @@
+touch, a control. Moves something by how each note is played: how hard, or how high.
+It follows notes, so it goes in a Notes box (notes).
+  follows: Velocity or Pitch. Starts at Velocity. What it follows. Velocity is how hard the note was played, from 0 to 1. Pitch is how high it is: 0 at C4 and 1 five octaves above, so an amount of +60 st follows the keys exactly.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.

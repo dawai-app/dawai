@@ -1,0 +1,8 @@
+width, an effect. Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own.
+  width: 0 % to 200 %. Starts at 100 %. 0 % is mono, 100 % is as it came, and 200 % is twice as wide. Wider is also louder: at 200 % by 1 to 4 dB for most sounds. A sound can move it.
+Also found for "width": tone.
+
+saw, a source. A bright, buzzing tone at the pitch of the note.
+It plays notes, so it goes in a Notes box (notes).
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.

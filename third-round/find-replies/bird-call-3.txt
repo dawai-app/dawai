@@ -1,0 +1,91 @@
+envelope, a control. Rises and falls with each note. At its top, a setting has moved as far as its connection says.
+It follows notes, so it goes in a Notes box (notes).
+  attack: 0.1 ms to 10 s. Starts at 5 ms. How long it takes to rise.
+  decay: 1 ms to 20 s. Starts at 300 ms. How long it would then take to fall all the way. On a level you hear less of it: the first 20 dB go in about a sixth of this time.
+  sustain: 0 % to 100 %. Starts at 0 %. Where it stops falling until the note is let go.
+  release: 1 ms to 20 s. Starts at 200 ms. How long it takes to fall from the top once the note is let go.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through. To make one source silent until it's played, set its level to off and connect this to it: by +48 dB, it reaches -12 dB.
+Also found for "envelope": connect, noise.
+
+tone, a source. A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.
+It plays notes, so it goes in a Notes box (notes).
+  wave: Sine, Triangle or Square. Starts at Sine. The shape of each cycle.
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents. A sound can move it.
+  width: 5 % to 95 %. Starts at 50 %. The pulse width: how much of each cycle a square is up. It changes nothing on the other two. A sound can move it.
+  phase: -400 % to 400 %. Starts at 0 %. Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+Also found for "tone": kick, saw.
+
+free_lfo, a control. Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+  shape: Sine, Triangle, Saw or Square. Starts at Sine. The wave: the shape of each cycle.
+  speed: 0.01 Hz to 50 Hz. Starts at 5 Hz. How many cycles a second, whatever the song's tempo.
+  start: 0 % to 100 %. Starts at 0 %. How far into the cycle it begins.
+  depth: 0 % to 100 %. Starts at 100 %. How much of the movement comes through.
+
+notes, a source. Holds nodes, and runs them once for each note.
+It can't go in another Notes box.
+  voices: 1 to 64. Starts at 16. How many notes can sound at once.
+  play: Poly, Mono or Legato. Starts at Poly. Poly plays chords. Mono plays one note at a time. Legato does too, and slides on without starting again if a note begins before the last one ends. Notes that only touch start again.
+  glide: 0.1 ms to 5 s. Starts at 0.1 ms. How long the pitch takes to slide from the last note, also called portamento. 0.1 ms means none.
+  lowest: C-1 to G9. Starts at C-1. The lowest note it plays.
+  highest: C-1 to G9. Starts at G9. The highest note it plays.
+  until: Let go or The end. Starts at Let go. Whether a note plays until it's let go, or to the end of its sound, as drums do.
+  velocity: 0 % to 100 %. Starts at 100 %. How much softer a softly played note is. One played as hard as can be is always at full loudness.
+  attack: 0.1 ms to 10 s. Starts at 1 ms. How long each note takes to rise.
+  decay: 1 ms to 20 s. Starts at 300 ms. How long it then takes to fall to the sustain.
+  sustain: 0 % to 100 %. Starts at 100 %. How loud it stays until it's let go.
+  release: 1 ms to 20 s. Starts at 20 ms. How long it takes to fade once it's let go.
+  rows, a list. Names for its notes, such as the drums of a kit. Set the whole list at once. Each entry has:
+    name: words. Starts empty. What it's called.
+    note: C-1 to G9. Starts at C2. The note that plays it.
+    choke: 0 to 16. Starts at 0. A new note ends the others with the same number here, in every Notes box on the track. 0 means no group.
+Also found for "notes": write notes, shape, drive, envelope, free_lfo.
+
+curve, help. Draw how a setting changes along the song
+
+A track's level and pan can have one too, and so can a macro:
+
+{"curve": "bass.level", "are": "1|1 -40 dB\n5|1 -6 dB"}
+
+For a jump, put `hold` on the point before it:
+
+{"curve": "bass.level", "are": "1|1 -12 dB hold\n5|1 -6 dB"}
+
+Each `curve` replaces all the points that were there. While a setting has a curve, that decides what's heard, and not what you `set`. With `in`, it's drawn in a clip, in the clip's own bars:
+
+{"curve": "bass/filter.cutoff", "in": "bass/Answer", "are": "1|1 300 Hz\n2|1 900 Hz"}
+
+An empty `are` takes a curve away:
+
+{"curve": "bass.level", "are": ""}
+
+noise, a source. Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, set level to off and let an Envelope lift it.
+It sounds all the time. Inside a Notes box, it sounds with each note.
+  kind: White, Pink or Crackle. Starts at White. White is bright, pink is softer, crackle is scattered clicks.
+  level: off to 6 dB. Starts at -12 dB. How loud it is. A sound can move it.
+
+filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
+  kind: Low, Band or High. Starts at Low. What it lets through. Low is a lowpass, High a highpass, Band a bandpass.
+  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
+  resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.
+Also found for "filter": follow.
+
+Found for "reverb":
+  room, an effect: A reverb: puts the sound in a space, from a small room to a huge hall.
+Give a name to read it in full.
+
+delay, an effect. Gives the sound a moment later, for flangers, combs, tape wobble and tuned ringing. Only the later sound comes out: to hear both, let the plain sound go past it on a second cable.
+  time: 1 ms to 500 ms. Starts at 3.82226 ms. How much later the sound comes. A sound can move it.
+  follow: on or off. Starts off. In a Notes box, the time follows the note: it's for C4, and halves with each octave up. At 3.82226 ms what rings is in tune with the note. It never gets longer than 500 ms.
+  feedback: -120 % to 120 %. Starts at 50 %. How much goes round again. At 100 % sounds in tune with it keep adding up, and over 100 % it howls. Below 0 % it's hollow, and an octave lower.
+  tone: 200 Hz to 20 kHz. Starts at 20 kHz. Takes the highs off each time it goes round. At the top it does nothing.
+Also found for "delay": echo.
+
+echo, an effect. Repeats the sound again and again, in time with the song. A delay counted in beats.
+It can't go in a Notes box.
+  time: 0.03125 beats to 4 beats. Starts at 0.75 beats. How long after the sound each repeat comes. A sound can move it.
+  feedback: 0 % to 120 %. Starts at 50 %. How much of each repeat comes back in the next. At 100 % they go on and on, and over 100 % they grow until it howls.
+  tone: 200 Hz to 20 kHz. Starts at 5 kHz. Takes the highs off, so each repeat is duller than the last. At the top it does nothing.
+  sides: 0 % to 100 %. Starts at 0 %. How far repeats go to the side: the first to the left, the next to the right, and so on.
+  motion: Slide or Fade. Starts at Slide. What happens when the time is turned. Slide bends the pitch, as tape does. Fade keeps it. When the tempo moves, both bend a little, to stay on the beat.
+  mix: 0 % to 100 %. Starts at 30 %. How much of the echo is heard, against the sound as it came.

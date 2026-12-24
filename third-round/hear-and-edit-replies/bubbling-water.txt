@@ -1,0 +1,122 @@
+## edit {"me": "Juniper", "say": "bubbling water: rising bubbles over a soft gurgling flow", "steps": [{"add": "track", "name": "Bubbles"}, {"add": "node", "is": "notes", "name": "Big", "to": "bubbles", "set"
+#1 is in the song now. Nothing is playing.
+Added the track Bubbles (t12)
+Added Bubbles/Big (n21), a Notes box with Big tone (n23), Big place (n25), Big rise (n27), Big pitch (n28) and Big side (n29) in it
+Connected Bubbles/Big rise to Bubbles/Big tone.tune, +11 st at full
+Connected Bubbles/Big pitch to Bubbles/Big tone.tune, +3 st at full
+Connected Bubbles/Big side to Bubbles/Big place.pan, +35 % at full
+Added Bubbles/Small (n33), a Notes box with Small tone (n35), Small place (n37), Small rise (n39), Small pitch (n40) and Small side (n41) in it
+Connected Bubbles/Small rise to Bubbles/Small tone.tune, +8 st at full
+Connected Bubbles/Small pitch to Bubbles/Small tone.tune, +3 st at full
+Connected Bubbles/Small side to Bubbles/Small place.pan, +75 % at full
+Added Bubbles/Pool (n45)
+Added Bubbles/Bubbling (c47) at 1|1, for 16 bars. It goes round every 8 bars, and has 182 notes
+Added the track Water (t230)
+Added Water/Flow (n239), a Notes box with Noise (n241), Filter (n243) and Gurgle (n245) in it
+Connected Water/Gurgle to Water/Filter.cutoff, +12 st at full
+Added Water/Flowing (c247) at 1|1, for 16 bars. It goes round every 16 bars, and has 1 note
+Bubbles (t12) now:
+  Sound: Big (n21) → Pool (n45) → level
+  Sound: Small (n33) → Pool (n45)
+  In Big: Big tone (n23) → Big place (n25) → out
+  Big rise (n27) moves Bubbles/Big tone.tune +11 st
+  Big pitch (n28) moves Bubbles/Big tone.tune +3 st
+  Big side (n29) moves Bubbles/Big place.pan +35 %
+  In Small: Small tone (n35) → Small place (n37) → out
+  Small rise (n39) moves Bubbles/Small tone.tune +8 st
+  Small pitch (n40) moves Bubbles/Small tone.tune +3 st
+  Small side (n41) moves Bubbles/Small place.pan +75 %
+Water (t230) now:
+  Sound: Flow (n239) → level
+  In Flow: Noise (n241) → Filter (n243) → out
+  Gurgle (n245) moves Water/Filter.cutoff +12 st
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #1.
+Together, as it leaves Master: loudness -22.4 LUFS, peak -6.6 dB, brightness 484 Hz, width 8 %, balance -36 -7 -3 -7 -16 -40
+No clashes among the loudest sounds. To look closer at two tracks, name just those two in `what`.
+
+Each track by itself, after its level:
+Bubbles: loudness -22.4 LUFS, peak -6.8 dB, brightness 463 Hz, width 5 %, balance -40 -6 -3 -7 -16 -83, 182 notes F3 to D7
+Water: loudness -33 LUFS, peak -21.7 dB, brightness 717 Hz, width 50 %, balance -27 -13 -5 -2 -17 -29, 1 note C3
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bubbles"], "note": "C4 0.5 v100"}
+C4 for 0.5 beats at v100, through Bubbles alone, after #1.
+Bubbles: loudness -28 LUFS, peak -13.5 dB, brightness 349 Hz, width 5 %, balance -49 -22 0 -17 -68 -81
+Together, as it leaves Master: loudness -28 LUFS, peak -13.5 dB, brightness 349 Hz, width 5 %, balance -49 -22 0 -17 -68 -81
+It's loudest 4 ms in. While it's held it settles 14.7 dB below its loudest, and is halfway there 96 ms in. It rings for 431 ms after the note ends.
+Its brightness is 322 Hz as it starts, 432 Hz at its brightest, 107 ms in, and 415 Hz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "what": ["bubbles"], "note": "C6 0.3 v100"}
+C6 for 0.3 beats at v100, through Bubbles alone, after #1.
+Bubbles: loudness -35.3 LUFS, peak -19.5 dB, brightness 1.3 kHz, width 7 %, balance -79 -67 -57 0 -58 -86
+Together, as it leaves Master: loudness -35.3 LUFS, peak -19.5 dB, brightness 1.3 kHz, width 7 %, balance -79 -67 -57 0 -58 -86
+It's loudest 4 ms in. While it's held it settles 13.5 dB below its loudest, and is halfway there 53 ms in. It rings for 345 ms after the note ends.
+Its brightness is 1.2 kHz as it starts, 1.5 kHz at its brightest, 64 ms in, and 1.3 kHz once it settles.
+It has no clear pitch, like most drums, noise and chords.
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## edit {"me": "Juniper", "say": "more small bubbles, less boom, more water around them", "steps": [{"set": {"bubbles/small tone.level": "-9 dB", "bubbles/big tone.level": "-12 dB", "water.level": "4 dB"}}, {
+#2 is in the song now. Nothing is playing.
+Bubbles/Big tone.level is -12 dB. It was -9 dB
+Bubbles/Small tone.level is -9 dB. It was -15 dB. Boil moves it, +5 dB at full
+Water.level is 4 dB. It was 0 dB. Boil moves it, +2 dB at full
+Bubbles/Big side moves Bubbles/Big place.pan +60 % at full. It was +35 %
+Bubbles/Small side moves Bubbles/Small place.pan +100 % at full. It was +75 %
+Added the macro Boil (n249)
+Connected Boil to Bubbles/Small tone.level, +5 dB at full
+Connected Boil to Bubbles/Small tone.tune, +5 st at full
+Connected Boil to Water/Filter.cutoff, +14 st at full
+Connected Boil to Water.level, +2 dB at full
+Bubbles (t12) now:
+  Sound: Big (n21) → Pool (n45) → level
+  Sound: Small (n33) → Pool (n45)
+  In Big: Big tone (n23) → Big place (n25) → out
+  Big rise (n27) moves Bubbles/Big tone.tune +11 st
+  Big pitch (n28) moves Bubbles/Big tone.tune +3 st
+  Big side (n29) moves Bubbles/Big place.pan +60 %
+  In Small: Small tone (n35) → Small place (n37) → out
+  Small rise (n39) moves Bubbles/Small tone.tune +8 st
+  Small pitch (n40) moves Bubbles/Small tone.tune +3 st
+  Small side (n41) moves Bubbles/Small place.pan +100 %
+Water (t230) now:
+  Sound: Flow (n239) → level
+  In Flow: Noise (n241) → Filter (n243) → out
+  Gurgle (n245) moves Water/Filter.cutoff +12 st
+Macros: Boil (n249) 0 %, moves Bubbles/Small tone.level +5 dB, Bubbles/Small tone.tune +5 st, Water/Filter.cutoff +14 st, Water.level +2 dB
+Boil is at 0 %, so it moves nothing until it's turned up
+
+## hear {"me": "Juniper", "bars": "1-8"}
+Bars 1-8 of the song after #2.
+Together, as it leaves Master: loudness -22 LUFS, peak -9.1 dB, brightness 874 Hz, width 18 %, balance -33 -9 -5 -3 -10 -35
+Clashes, the worst first:
+Bubbles and Water: 286 Hz to 360 Hz, -13.5 dB, at 5|3.25 to 5|3.5, 5|4.75 to 6|1.25
+Bubbles and Water: 720 Hz to 907 Hz, -14.7 dB, at 4|4.75 to 5|1
+A clash is two tracks that are loud in the same range at the same moment. It's a place to look, not a fault: a kick and a snare on one beat can be one. -3 dB is the most there can be, -15 the least told here. The range is blurred, so it can reach past the notes. Quieter clashes aren't told: to look closer at two tracks, name just those two in `what`.
+
+Each track by itself, after its level:
+Bubbles: loudness -22.8 LUFS, peak -9.4 dB, brightness 919 Hz, width 8 %, balance -43 -9 -5 -4 -9 -80, 182 notes F3 to D7
+Water: loudness -29 LUFS, peak -17.7 dB, brightness 717 Hz, width 50 %, balance -27 -13 -5 -2 -17 -29, 1 note C3
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
+## hear {"me": "Juniper", "bars": "1-8", "steps": [{"set": {"boil": "100 %"}}]}
+Bars 1-8 of the song after #2. Your step is in it too, but not in the song.
+Together, as it leaves Master: loudness -17.9 LUFS, peak -4.6 dB, brightness 1.6 kHz, width 17 %, balance -40 -13 -9 -3 -5 -29
+Clashes, the worst first:
+Bubbles and Water: 2.3 kHz to 2.9 kHz, -14.8 dB, at 2|4.5 to 2|4.75
+Bubbles and Water: 1.1 kHz to 1.4 kHz, -15 dB, at 5|2.25 to 5|2.5
+A clash is two tracks that are loud in the same range at the same moment. It's a place to look, not a fault: a kick and a snare on one beat can be one. -3 dB is the most there can be, -15 the least told here. The range is blurred, so it can reach past the notes. Quieter clashes aren't told: to look closer at two tracks, name just those two in `what`.
+
+Each track by itself, after its level:
+Bubbles: loudness -18.6 LUFS, peak -4.5 dB, brightness 1.6 kHz, width 10 %, balance -46 -12 -8 -4 -5 -78, 182 notes F3 to D7
+Water: loudness -25.4 LUFS, peak -16.5 dB, brightness 1.6 kHz, width 50 %, balance -34 -21 -15 -1 -6 -21, 1 note C3
+
+Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to see how it moves within a sound, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.
+
