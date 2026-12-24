@@ -39,6 +39,8 @@ pub(crate) struct Fades {
     pub serial: u64,
     /// If not, it fades out.
     pub opens: bool,
+    /// It's silent until the plan's moment and then opens without a fade, because what comes by it begins there.
+    pub at_once: bool,
 }
 
 /// It goes to another wait.
@@ -386,21 +388,24 @@ impl Described {
                         serial
                     }),
                     opens: false,
+                    at_once: false,
                 });
             }
             lines.push(old);
         }
 
-        let sounds = sounding(joined, order, &lines);
+        let (sounds, begins) = sounding(joined, order, &lines);
         for (line, _) in lines.iter_mut().zip(&taken).filter(|(_, taken)| !**taken) {
             let new = |i: usize| joined.was[nodes.outermost(i)].is_none();
             let inside = (line.to).is_some_and(|to| nodes.stays((line.from, to), line.into));
             let moves = matches!(line.into, Goes::Setting(..));
-            if !inside && !moves && !line.to.is_some_and(new) && sounds[line.from] {
+            let (sounds, begins) = (sounds[line.from], begins[line.from]);
+            if !inside && !moves && !line.to.is_some_and(new) && (sounds || begins) {
                 serial += 1;
                 line.fade = Some(Fades {
                     serial,
                     opens: true,
+                    at_once: !sounds,
                 });
             }
         }
@@ -436,8 +441,9 @@ fn rings(joined: &Joined) -> Vec<bool> {
 }
 
 /// Whether each node of the plan may be giving sound already when the plan takes over: it goes on, or something that does
-/// comes through it. A new box is silent until its first note.
-fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> Vec<bool> {
+/// comes through it. A new box is silent until its first note. And whether something new that isn't a box comes through it, which
+/// may give sound as soon as it runs.
+fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> (Vec<bool>, Vec<bool>) {
     let nodes = &joined.nodes;
     let mut from = vec![vec![]; nodes.all.len()];
     for line in lines.iter().filter(|line| !line.old) {
@@ -446,9 +452,12 @@ fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> Vec<bool> {
         }
     }
     let mut sounds = vec![false; nodes.all.len()];
+    let mut begins = sounds.clone();
     for &i in order {
         let through = || !nodes.all[i].is.holds_nodes && from[i].iter().any(|&from| sounds[from]);
         sounds[i] = joined.was[i].is_some() || through();
+        let through = || from[i].is_empty() || from[i].iter().any(|&from| begins[from]);
+        begins[i] = joined.was[i].is_none() && !nodes.all[i].is.holds_nodes && through();
     }
-    sounds
+    (sounds, begins)
 }

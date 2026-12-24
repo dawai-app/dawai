@@ -15,7 +15,7 @@ pub(crate) struct Gate {
     goal: f32,
     /// How far it goes in one block.
     each: f32,
-    /// Once this many samples have been played, it goes there instead.
+    /// By the block that has this sample in it, it has gone there instead.
     waits: Option<(i64, f32)>,
     /// How many samples late whatever it leads to runs. What's asked for on a sample is heard there that much later.
     late: usize,
@@ -46,6 +46,14 @@ impl Gate {
             from: 0.0,
             to: 0.0,
             ..Gate::open(rate)
+        }
+    }
+
+    /// Shut, and it opens from one block to the next.
+    pub fn opens_at_once(rate: SampleRate) -> Self {
+        Gate {
+            each: f32::INFINITY,
+            ..Gate::opens(rate)
         }
     }
 
@@ -102,14 +110,18 @@ impl Gate {
     }
 
     fn goes_by(&mut self, goal: f32, sample: i64, played: i64) {
-        let heard = sample + self.late as i64;
-        let blocks = (1.0 / self.each).round() as i64;
-        let begins = (heard.div_euclid(BLOCK as i64) - blocks) * BLOCK as i64;
-        if begins > played {
-            self.waits = Some((begins, goal));
+        if self.begins(sample) > played {
+            self.waits = Some((sample, goal));
         } else {
             (self.goal, self.waits) = (goal, None);
         }
+    }
+
+    /// How many samples have been played when it has to begin, to be there by the block that has this one in it.
+    fn begins(&self, sample: i64) -> i64 {
+        let heard = sample + self.late as i64;
+        let blocks = (1.0 / self.each).round() as i64;
+        (heard.div_euclid(BLOCK as i64) - blocks) * BLOCK as i64
     }
 
     /// As it's asked to be, with no fade: for before anything has played.
@@ -119,8 +131,10 @@ impl Gate {
 
     /// Once before every block, with how many samples have been played before it.
     pub fn next(&mut self, played: i64) {
-        if let Some((_, goal)) = self.waits.take_if(|(begins, _)| *begins <= played) {
-            self.goal = goal;
+        if let Some((sample, goal)) = self.waits
+            && self.begins(sample) <= played
+        {
+            (self.goal, self.waits) = (goal, None);
         }
         self.from = self.to;
         let left = self.goal - self.to;
@@ -130,6 +144,9 @@ impl Gate {
         } else {
             self.to + self.each.copysign(left)
         };
+        if self.each.is_infinite() {
+            self.from = self.to;
+        }
     }
 
     /// Nothing gets through, or everything does, just as it is.

@@ -75,9 +75,16 @@ fn own(open: &OpenSong, name: &str, part: Part) -> Id {
 /// that a plan is taken before its moment.
 #[track_caller]
 fn is_in_step(open: &OpenSong) {
-    let ahead = open.stage().now().song.0 - open.sounding().at.0;
-    let most = if open.sounding().is_playing { 55 } else { 0 };
-    assert!((0..=most).contains(&ahead), "{ahead} ticks ahead");
+    let map = open.stage().time_map();
+    let samples = |at: Ticks| map.seconds(at).0 * f64::from(RATE);
+    let ahead = samples(open.stage().now().song) - samples(open.sounding().at);
+    // Each says the next tick, so they can be one further apart.
+    let tick = samples(Ticks(1));
+    let most = match open.sounding().is_playing {
+        true => (32 + 288 + 144) as f64 + tick + 1.0,
+        false => 0.0,
+    };
+    assert!((0.0..=most).contains(&ahead), "{ahead} samples ahead");
 }
 
 #[test]

@@ -12,6 +12,9 @@ const LONGEST_SLIDE_MS: f64 = 4_000.0;
 /// How long the fade takes for what's further.
 const FADE_MS: f32 = 20.0;
 
+/// To read between two samples, one more is needed on each side.
+const AROUND: usize = 2;
+
 #[derive(Clone, Debug)]
 pub(crate) struct Shift {
     /// No two shifts or fades of a player have the same.
@@ -28,6 +31,9 @@ pub(crate) struct Shift {
     furthest: f64,
     /// How many blocks a fade takes.
     blocks: usize,
+    /// How many samples back there's sound to be had, and how many it can need. What waited for nothing has kept nothing.
+    kept: usize,
+    needs: usize,
 }
 
 /// It fades from where it stands to another place.
@@ -52,17 +58,21 @@ impl Shift {
             each: slid * BLOCK as f64,
             furthest: slid * LONGEST_SLIDE_MS / 1_000.0 * f64::from(rate.0),
             blocks: (rate.samples(FADE_MS) / BLOCK).max(1),
+            kept: from,
+            needs: from.max(goal) + AROUND,
         }
     }
 
     /// Another plan takes over in the middle of it. It goes on from where it is, to where that plan wants it.
     pub fn go_on_from(&mut self, was: &Shift) {
         (self.from, self.to, self.fading) = (was.from, was.to, was.fading);
+        self.kept = was.kept;
     }
 
     /// Once before every block.
     pub fn next(&mut self) {
         self.from = self.to;
+        self.kept = (self.kept + BLOCK).min(self.needs.max(self.kept));
         if let Some(fading) = &mut self.fading {
             if fading.gone < self.blocks {
                 fading.gone += 1;
@@ -73,6 +83,10 @@ impl Shift {
         }
         let left = self.goal as f64 - self.to;
         if left.abs() > self.furthest {
+            // Until then it stays where it is, or it would fade to silence.
+            if self.kept < self.goal + AROUND {
+                return;
+            }
             self.fading = Some(Fading {
                 to: self.goal,
                 gone: 1,
@@ -133,7 +147,7 @@ mod tests {
         }
         // 4.8 ms are 230.4 samples.
         assert!(blocks(&mut Shift::new(1, 0, 230, RATE)) > 5_900);
-        assert!(blocks(&mut Shift::new(1, 0, 231, RATE)) <= 32);
+        assert!(blocks(&mut Shift::new(1, 0, 231, RATE)) <= 32 + 8);
     }
 
     #[test]
@@ -146,9 +160,32 @@ mod tests {
         assert!((1_000..=1_002).contains(&blocks(&mut second)));
         // A fade isn't broken off.
         let mut first = Shift::new(1, 0, 500, RATE);
-        (0..10).for_each(|_| first.next());
+        (0..30).for_each(|_| first.next());
         let mut second = Shift::new(1, 500, 0, RATE);
         second.go_on_from(&first);
-        assert!((50..=53).contains(&blocks(&mut second)));
+        assert!((45..=48).contains(&blocks(&mut second)));
+    }
+
+    #[test]
+    fn a_fade_waits_until_there_is_sound_to_fade_to() {
+        let mut first = Shift::new(1, 0, 500, RATE);
+        // 502 samples are 16 blocks.
+        for _ in 0..15 {
+            first.next();
+            assert!(first.fading.is_none() && first.to == 0.0);
+        }
+        first.next();
+        assert!(first.fading.is_some());
+        // Another plan comes meanwhile, and wants it further back. It has five blocks already, and needs 19.
+        let mut first = Shift::new(1, 0, 500, RATE);
+        (0..5).for_each(|_| first.next());
+        let mut second = Shift::new(1, 500, 600, RATE);
+        second.go_on_from(&first);
+        for _ in 0..13 {
+            second.next();
+            assert!(second.fading.is_none() && second.to == 0.0);
+        }
+        second.next();
+        assert!(second.fading.is_some());
     }
 }

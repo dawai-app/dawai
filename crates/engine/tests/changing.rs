@@ -123,7 +123,57 @@ fn a_setting_has_slid_by_the_moment_of_the_plan() {
         assert!(heard[at..].iter().all(|x| x[0] == 900.0), "{at}");
         let step = heard.windows(2).map(|w| w[1][0] - w[0][0]);
         // 600 Hz in 5 ms is 2.5 a sample.
-        assert!(step.clone().all(|x| (-0.01..3.2).contains(&x)));
+        assert!(step.clone().all(|x| (-0.01..2.7).contains(&x)));
+    }
+}
+
+#[test]
+fn a_setting_begins_to_slide_when_a_plan_comes_late() {
+    let plan = |x| probe("test_hz_fast", "x", still(x)).0;
+    for (at, when) in [
+        (10_016, When::Now),
+        (10_240, When::Now),
+        (10_016, When::At(9_990)),
+    ] {
+        let heard = play_on(plan(300.0), START, &[change(at, plan(900.0), when)], 20_000);
+        // The next block it plays, and 5 ms from there.
+        let begins = at.next_multiple_of(kit::BLOCK);
+        assert!(heard[..begins].iter().all(|x| x[0] == 300.0), "{at}");
+        assert!(heard[begins + 40][0] > 300.0 && heard[begins + 200][0] < 900.0);
+        assert!(heard[at + SETTLED..].iter().all(|x| x[0] == 900.0));
+        let mut step = heard.windows(2).map(|w| w[1][0] - w[0][0]);
+        // 600 Hz in 5 ms is 2.5 a sample.
+        assert!(step.all(|x| (-0.01..2.7).contains(&x)), "{at}");
+    }
+}
+
+/// It's on its way to the step when the plan is taken. It goes on there, and then to what the plan sets, and never past either.
+#[test]
+fn a_step_in_a_curve_right_before_a_plan_is_still_on_time() {
+    let steps = curve(&[(0, 300.0), (400, 600.0)], Then::Hold);
+    let old = || probe("test_hz_fast", "x", steps.clone()).0;
+    let alone = play_on(old(), START, &[], 12_000);
+    let step = 400 * 25;
+    for blocks in 1..=8 {
+        for more in [0, 13] {
+            let at = step + blocks * kit::BLOCK + more;
+            let new = probe("test_hz_fast", "x", still(900.0)).0;
+            let heard = play_on(
+                old(),
+                START,
+                &[change(9_000, new, When::At(at as i64))],
+                12_000,
+            );
+            let block = step - step % kit::BLOCK;
+            assert!(heard[..block] == alone[..block], "{at}");
+            assert!(
+                heard[block..at]
+                    .iter()
+                    .all(|x| (599.9..900.1).contains(&x[0])),
+                "{at}"
+            );
+            assert!(heard[at..].iter().all(|x| x[0] == 900.0), "{at}");
+        }
     }
 }
 

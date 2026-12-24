@@ -293,6 +293,7 @@ impl Wiring {
                     Fades {
                         serial: *serial,
                         opens: false,
+                        at_once: false,
                     }
                 });
             }

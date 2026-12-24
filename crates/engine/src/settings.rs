@@ -207,12 +207,14 @@ impl Moving {
         }
         self.will = Some(next.set_from(coming.tick));
         self.changed.ahead = true;
-        if self.gone > 0.0 {
-            // It's on its way to a step already, so it goes on from there.
-            self.changed.movers = true;
-        } else {
+        if self.gone == 0.0 {
             self.since = 0;
+            return;
         }
+        // It's on its way to a step already. If that comes first it goes on there, and then to this one. If not, it turns back.
+        let step = self.steps.iter().position(Option::is_some);
+        let moment = (at - coming.played) as usize / BLOCK;
+        self.changed.movers |= step.is_none_or(|step| step > moment);
     }
 
     /// Whether anything about what sets it is another once `next` takes over.
