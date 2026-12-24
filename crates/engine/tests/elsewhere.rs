@@ -105,6 +105,32 @@ fn it_goes_elsewhere_right_on_its_sample_and_every_note_there_is_heard_once() {
     }
 }
 
+/// The song is then where it would have been with a plan in time, and nothing is made up for.
+#[test]
+fn a_plan_that_comes_late_goes_to_where_the_song_would_be_by_then() {
+    let ticks: Vec<i64> = (0..100).map(|i| i * 40).collect();
+    for (at, to) in [(10_000, 0), (10_007, 2_400)] {
+        let (course, from) = goes(at, to, None);
+        let play = |played: i64| {
+            let asks = [follow(played as usize, pings(&ticks, false), from, course)];
+            let heard = play_on(pings(&ticks, false), START, &asks, 40_000);
+            clicks(&heard)
+        };
+        let in_time = play(at - 1_500);
+        for late in [1, 32, 1_000, 5_000] {
+            let gone = (at + late + kit::BLOCK as i64 + 10) as usize;
+            let after = |all: Vec<usize>| -> Vec<usize> {
+                all.into_iter().filter(|click| *click > gone).collect()
+            };
+            assert_eq!(
+                after(play(at + late)),
+                after(in_time.clone()),
+                "{late} late"
+            );
+        }
+    }
+}
+
 #[test]
 fn what_sounds_is_let_go_and_what_is_held_there_plays_the_rest() {
     // One is held as it goes away, one is held over the place it goes to, and that's also where the song goes round from.
