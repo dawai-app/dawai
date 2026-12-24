@@ -1,0 +1,31 @@
+# What the fresh agents are asked
+
+Each wish goes to three fresh agents, so twelve in all. Each gets `page.txt`, the song, one wish and how to try. Nobody helps them. They're Sonnet, the smallest model we'd expect in dawai: if it works for them, it works for the rest.
+
+**The song, as they're told it:** 126 BPM, 4/4, in A minor. Every track plays from bar 1 to bar 32.
+- Kick: one bar, four on the floor (36)
+- Drums: one bar. Hats (42), open hats (46), claps (39)
+- Bass: two bars
+- Chord: four bars. Echo: four bars
+- Pad: an empty clip of four bars
+
+**The wishes, word for word**
+
+| | |
+|---|---|
+| `hats` | Every four bars the hats and open hats get a new pattern, and repeat it for those four bars. The claps stay as they are |
+| `repeats` | The bass plays its two bars three times as written, and every fourth time an octave higher |
+| `plan` | For the first 8 bars only the kick and the drums. At bar 9 the bass comes in, at bar 17 the chord and the echo. For the last 8 of the 32 bars the drums and the bass are out. Do it with a player |
+| `melody` | The pad plays a melody you make up, in the song's key, that goes on changing and never plays the same four bars twice. At least a note a bar |
+
+**How they try:** they write a file whose first line is what the player is on (`song`, or a track, for the clip on it), with the code below it. Then they run `four_players try <wish> <file>` and read the reply, as often as they like, at most five times. They're asked not to read anything else, and to stop when they think it's done.
+
+**How it's counted**
+- **Works on the first or second go:** the reply isn't a refusal, and `.judged` says yes for that go.
+- **Works, but not as wished,** is counted apart, with what was wrong. That's the kind an agent doesn't notice.
+- For each that went wrong, one word for why: *remembering* (a variable kept between loops), *random* (new luck in every loop where it should stay), *place* (it needed to know the bar), *shape* (what it gave back), *key*, or *other*.
+- **An agent that asks for something a player isn't given** is noted, whatever else it did.
+
+**What would change the plan**
+- Two or more of the twelve stumble over the same thing: the page or what a player is given has to change. The new page is then tried once more on that wish, with three new agents.
+- Fewer than ten of the twelve have a working player by their second go: tell the chief architect before #140 starts.
