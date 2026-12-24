@@ -140,6 +140,18 @@ export function said(name: string, points: readonly Point[] | undefined) {
   return `${name} automation, ${points.length} point${points.length > 1 ? "s" : ""}, from ${points[0]!.text} to ${points.at(-1)!.text}`;
 }
 
+/** A stroke so far, with the pointer now at `to`. It has one value at each moment: what it passes over again, either way, takes
+ *  the new one. `from`: where the pointer was, if it has been anywhere. */
+export function stroked(stroke: ReadonlyMap<number, number>, from: number | undefined, to: { at: number; value: number }): Map<number, number> {
+  const [low, high] = from === undefined || from < to.at ? [from ?? to.at, to.at] : [to.at, from];
+  const out = new Map([...stroke].filter(([at]) => at === from || at < low || at > high));
+  return out.set(to.at, to.value);
+}
+
+/** Whether a point put at `at` lands on another, at another height: the two then make a jump. `not`: the one that's put. */
+export const onto = (points: readonly Point[], at: number, value: number | undefined, not: string) =>
+  points.some((p) => p.id !== not && Math.abs(p.at - at) < TICK / 2 && (value === undefined || Math.abs(p.value - value) > 1e-6));
+
 /** The stretches of the song where a clip's own line for this setting plays in place of the song's: all of it, if that clip is
  *  launched, and otherwise wherever one is placed. */
 export function covered(t: Pick<Track, "launched" | "clips" | "placed">, a: Pick<Automates, "clips">): [from: number, until: number][] {

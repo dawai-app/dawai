@@ -25,12 +25,16 @@ export interface DrumRow { name: string; note: number }
 
 /** One line: a setting's, by `Automates.id`, in the song or in the clip with this id. */
 export interface LineOf { id: string; clip?: string }
+/** What's drawn by hand: from `from` to `until`, in the order of its beats. */
+export interface Stroke { from: number; until: number; points: readonly { at: number; value: number }[] }
 /** What a person does to the points of a line. Heights are a knob's, 0 to 1. Without one, a point goes where the knob is.
  *  `jump`: one put where another is makes a jump with it. */
 export interface PointActs {
   putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<unknown>;
   movePoints: (line: LineOf, moves: { id: string; at: number; value: number }[], jump?: boolean) => Promise<unknown>;
   removePoints: (line: LineOf, ids: readonly string[]) => Promise<unknown>;
+  /** A freehand stroke, in place of what's from its first beat to its last. dawai makes few points of its many. */
+  drawLine: (line: LineOf, stroke: Stroke) => Promise<unknown>;
   setThen: (line: LineOf, ids: readonly string[], then: Point["then"]) => Promise<unknown>;
   /** What the setting would be at a height: a whole number or a choice has steps. */
   heightAt: (id: string, height: number) => { value: number; text: string };
