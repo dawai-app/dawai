@@ -25,6 +25,8 @@ pub(crate) struct Line {
     /// It isn't in the plan any more.
     pub old: bool,
     pub fade: Option<Fades>,
+    /// It waited longer or shorter in a plan before, and may still be on its way.
+    pub shift: Option<Shifts>,
     /// Someone can shut it, because it goes from one track to another.
     pub shuts: bool,
     /// Nothing comes by it any more, because it would have closed a loop. What it gave last fades.
@@ -37,6 +39,16 @@ pub(crate) struct Fades {
     pub serial: u64,
     /// If not, it fades out.
     pub opens: bool,
+}
+
+/// It goes to another wait.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Shifts {
+    pub serial: u64,
+    /// How long it waited in the plan before, which it may not have got to.
+    pub from: usize,
+    /// The longest it can still be waiting on its way.
+    pub reach: usize,
 }
 
 /// What a plan was made into: all that has to be known of it when the next one comes.
@@ -92,7 +104,7 @@ pub(crate) struct Joined {
 }
 
 impl Described {
-    /// Leaves out what has fallen silent: these fades out and these boxes, by their numbers. What led only there goes too.
+    /// Leaves out what has fallen silent, and what has got to where it was going, by their numbers. What led only there goes too.
     pub fn forget(&mut self, over: &[u64]) {
         let is_over = |serial: u64| over.contains(&serial);
         let each = &self.each;
@@ -102,6 +114,7 @@ impl Described {
         });
         for line in &mut self.lines {
             line.fade = line.fade.filter(|f| !f.opens || !is_over(f.serial));
+            line.shift = line.shift.filter(|shift| !is_over(shift.serial));
         }
         // From the last back to what led to it.
         loop {
@@ -315,6 +328,10 @@ impl Described {
                 old: true,
                 ..*line
             };
+            old.shift = line.shift.map(|shift| Shifts {
+                from: line.wait,
+                ..shift
+            });
             if to.is_some_and(leaves) {
                 lines.push(old);
                 continue;
@@ -328,14 +345,32 @@ impl Described {
             if !leaves(from) && !line.old {
                 let there = same.get_mut(&way);
                 let there = there.and_then(|all| {
-                    let same =
-                        |&i: &usize| lines[i].wait == line.wait && lines[i].shuts == line.shuts;
+                    let same = |&i: &usize| lines[i].shuts == line.shuts;
                     let at = all.iter().position(same)?;
                     Some(all.remove(at))
                 });
                 if let Some(there) = there {
                     taken[there] = true;
-                    lines[there].fade = line.fade;
+                    let now = &mut lines[there];
+                    now.fade = line.fade;
+                    if line.shift.is_some() || now.wait != line.wait {
+                        // Something late has come or gone, so it goes to the new timing from where it is.
+                        now.shift = Some(Shifts {
+                            serial: line.shift.map_or_else(
+                                || {
+                                    serial += 1;
+                                    serial
+                                },
+                                |shift| shift.serial,
+                            ),
+                            from: line.wait,
+                            reach: line
+                                .shift
+                                .map_or(0, |s| s.reach)
+                                .max(line.wait)
+                                .max(now.wait),
+                        });
+                    }
                     continue;
                 }
             }

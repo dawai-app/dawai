@@ -1,7 +1,7 @@
 //! Where every cable goes, in which order nodes run, and how late each one is. A Notes box counts as one node among the
 //! others, and has an order of its own inside.
 use crate::gate::Gate;
-use crate::joined::{Described, Fades, Joined, Line};
+use crate::joined::{Described, Fades, Joined, Line, Shifts};
 use crate::order::{Knot, lateness, order};
 use crate::plan::{Cable, CableId, Goes, Node, NodeId};
 use crate::ready::name;
@@ -27,6 +27,8 @@ pub(crate) struct Comes {
     pub gate: Option<usize>,
     /// Which of the fades it goes through, if another plan has just brought it or takes it away.
     pub fade: Option<usize>,
+    /// Which of the shifts says how long it waits, if that's another time than in the plan before.
+    pub shift: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -63,6 +65,8 @@ pub(crate) struct Wiring {
     pub lines: Vec<Line>,
     /// The fades, and for each one whose cable is cut, which node it came from and how long it waited.
     pub fades: Vec<(Fades, Option<(usize, usize)>)>,
+    /// The cables that are on their way to another wait, each with that.
+    pub shifts: Vec<(Shifts, usize)>,
     /// What goes to the speakers.
     pub heard: Vec<Comes>,
 }
@@ -144,6 +148,7 @@ impl Wiring {
             gates: vec![],
             lines: vec![],
             fades: vec![],
+            shifts: vec![],
             heard: vec![],
         };
         wiring.order_boxes(nodes, ends, 0..count)?;
@@ -235,6 +240,7 @@ impl Wiring {
                 wait: by - (self.late[from] + self.delays[from]),
                 old: false,
                 fade: None,
+                shift: None,
                 shuts: cable.into == Goes::Sound && nodes.tracks[from] != nodes.tracks[to],
                 cut: false,
             }
@@ -247,6 +253,7 @@ impl Wiring {
             wait: 0,
             old: false,
             fade: None,
+            shift: None,
             shuts: false,
             cut: false,
         };
@@ -364,6 +371,12 @@ impl Wiring {
                 &mut self.longest_wait[from]
             };
             *longest = line.wait.max(*longest);
+            let shift = line.shift.map(|shift| {
+                // Between two samples it takes in two more.
+                *longest = (shift.reach + 2).max(*longest);
+                self.shifts.push((shift, line.wait));
+                self.shifts.len() - 1
+            });
             let fade = line.fade.map(|fade| {
                 let cut = line.cut.then_some((from, line.wait));
                 self.fades.push((fade, cut));
@@ -376,6 +389,7 @@ impl Wiring {
                 wait: line.wait,
                 gate: id.and_then(gate),
                 fade,
+                shift,
             };
             let Some(to) = line.to else {
                 self.heard.push(comes);

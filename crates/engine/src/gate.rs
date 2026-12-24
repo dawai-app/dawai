@@ -1,5 +1,6 @@
 //! Shuts and opens a sound cable while it plays: when someone asks for it, and when another plan brings or takes it.
 use crate::plan::CableId;
+use crate::shift::Shift;
 use kit::{BLOCK, SampleRate, Sound, Stereo};
 
 /// How long it takes to shut or open, so that it doesn't click.
@@ -105,10 +106,11 @@ pub(crate) struct Fade {
     pub told: bool,
 }
 
-/// Everything that can shut a cable in this block.
+/// Everything that changes what comes by a cable in this block.
 #[derive(Clone, Copy)]
 pub(crate) struct Gates<'a> {
     /// The cables between two tracks, in the order of their ids.
     pub cables: &'a [(CableId, Gate)],
     pub fades: &'a [Fade],
+    pub shifts: &'a [Shift],
 }

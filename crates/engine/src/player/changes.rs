@@ -159,7 +159,7 @@ impl Player {
     }
 }
 
-/// How open every cable is goes on from where it was.
+/// How open every cable is, and how long it waits, goes on from where it was.
 fn carry_gates(now: &mut Ready, was: &Ready) {
     // Both are in the order of their ids.
     let mut old = was.gates.iter().peekable();
@@ -179,6 +179,11 @@ fn carry_gates(now: &mut Ready, was: &Ready) {
         if let Some(old) = was.fades.iter().find(|old| old.serial == fade.serial) {
             fade.gate.go_on_from(&old.gate);
             fade.tail = fade.tail.and(old.tail).or(fade.tail);
+        }
+    }
+    for shift in &mut now.shifts {
+        if let Some(old) = was.shifts.iter().find(|old| old.serial == shift.serial) {
+            shift.go_on_from(old);
         }
     }
 }
