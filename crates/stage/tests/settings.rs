@@ -4,6 +4,7 @@ use nodes as _;
 use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
 use stage::{Act, Ask, Asked, IsSet, Long, Loops, Stage, Taker, Told, When};
 use time::{BarBeat, Ticks};
+use translator::Translator;
 
 #[path = "settings/random.rs"]
 mod random;
@@ -326,7 +327,10 @@ fn undoing_a_hands_turns_brings_back_what_a_ramp_had_left_there() {
         let line = &stage.settings()[0].line;
         assert!(matches!(line.by, Taker::Ramp { .. }), "{line:?}");
         assert_eq!(line.who, Who::new("a1"));
-        assert_eq!(stage.moving(), [(filter, "cutoff".to_string(), 4_000.0)]);
+        assert_eq!(
+            stage.moving(&mut Translator::default()),
+            [(filter, "cutoff".to_string(), 4_000.0)]
+        );
     };
     left(&stage);
     let turn = |stage: &mut Stage, x: f64| {
@@ -468,7 +472,7 @@ fn a_hands_edit_that_has_to_wait_is_heard_until_it_lands() {
 #[test]
 fn a_setting_that_something_moves_is_told_with_where_it_is() {
     let moving = |stage: &Stage| {
-        let all = stage.moving().into_iter();
+        let all = stage.moving(&mut Translator::default()).into_iter();
         all.map(|(_, setting, is)| (setting, is.round()))
             .collect::<Vec<_>>()
     };
@@ -1008,4 +1012,45 @@ fn a_ramp_waits_for_play_and_giving_back_does_not() {
     stage.play();
     stage.play_to(3 * SAMPLES);
     assert_eq!(is(&stage, filter), 4_000.0);
+}
+
+/// On a track that a person stops for the same moment, an agent's launch does nothing at all: it gives back none of the
+/// track's settings either.
+#[test]
+fn a_launch_that_a_person_goes_before_gives_nothing_back() {
+    let (mut stage, filter, clip) = with_a_clip();
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+    stage.play_to(2 * SAMPLES + 100);
+    let before = list(&stage);
+    assert!(!before.is_empty());
+    let track = stage.song().records().get(clip).unwrap().owner().unwrap();
+    let launch = cue(&mut stage, vec![Act::Launch { clip }]);
+    let theirs = Ask::person(by("p1")).at(When::Bar);
+    let stop = vec![Act::Silence { track }];
+    stage.cue("stop", stop, theirs).unwrap();
+    stage.take_news();
+    let landed = stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(landed[0].settings, []);
+    assert_eq!(list(&stage), before);
+    let plays = stage.tracks().into_iter().find(|one| one.track == track);
+    let by = Who::new("p1");
+    assert_eq!(
+        plays.unwrap().plays,
+        stage::OnTrack::Nothing { by: by.clone() }
+    );
+    let news = stage.take_news();
+    let told: Vec<_> = news
+        .iter()
+        .map(|one| (&one.to, one.number, &one.what))
+        .collect();
+    let (does, rest, waited) = (Act::Silence { track }, false, false);
+    let what = Told::PersonsTrack {
+        track,
+        by,
+        does,
+        waited,
+        rest,
+    };
+    assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);
 }

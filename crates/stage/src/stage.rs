@@ -98,6 +98,11 @@ pub(crate) struct Cue {
 }
 
 impl Item {
+    /// Whether it gets a new moment if its own goes by while it's held.
+    pub fn can_be_late(&self, is_playing: bool) -> bool {
+        !self.person && is_playing && self.asked != When::Now
+    }
+
     /// One that's about nothing yet, and has no moment.
     pub fn new(who: Who) -> Item {
         Item {
@@ -400,7 +405,7 @@ impl Stage {
             .any(|file| !self.landing.loaded.contains(*file));
         let mut late = vec![];
         for (number, item) in &mut self.queue {
-            let can_be_late = !item.person && self.clock.playing && item.asked != When::Now;
+            let can_be_late = item.can_be_late(self.clock.playing);
             let mut lacks = item.lacks.files.clone();
             // This decides when it lands, so it can't wait for the list.
             if is_new && item.due && can_be_late && self.unlisted.contains(number) {
@@ -420,6 +425,15 @@ impl Stage {
         }
         let files = files.iter().map(|file| Arc::from(*file));
         self.landing.loaded.extend(files);
+        self.get_new_moments(late);
+        self.step_begins();
+        let landed = self.settle_what_is_due(true);
+        self.notes(None, None, What::Landing);
+        landed
+    }
+
+    /// Their own have gone by while they were held, and nothing of an agent's lands partway through a bar.
+    pub(crate) fn get_new_moments(&mut self, late: Vec<u64>) {
         let now = self.now().running;
         for number in late {
             let item = &self.queue[&number];
@@ -434,10 +448,6 @@ impl Stage {
             self.unlisted.remove(&number);
             self.tell(&who, number, Told::Moved { from, to });
         }
-        self.step_begins();
-        let landed = self.settle_what_is_due(true);
-        self.notes(None, None, What::Landing);
-        landed
     }
 
     /// A recording can't be heard any more, or has to be loaded again.
