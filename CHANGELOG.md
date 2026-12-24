@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Settings can now be given as a few points instead of many values, and there are two new controls, Follow and Random. Counting back in beats works, and the long tests are quicker. ([#586](https://github.com/dawai-app/dawai/pull/586))
+- An agent can record bars of the song, chop them, and cut a sample at its hits. Agents are now told they can do this. ([#591](https://github.com/dawai-app/dawai/pull/591))
 - Each track's level moves with the sound while the song plays, and the note editor zooms like Song does. An open track keeps its height, and notes light up only when they're heard. ([#573](https://github.com/dawai-app/dawai/pull/573))
 
 ## 2026-12-23
