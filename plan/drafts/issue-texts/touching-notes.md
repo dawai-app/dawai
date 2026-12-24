@@ -16,7 +16,7 @@ Instruments lead: when a bass line's notes follow each other with no gap, findin
 - Everything found before is still found, at the same places, and nothing new is found where no note begins.
 - The words on `hits` say what it does with notes that touch.
 
-**What to measure.** Twenty lines of each kind, with other starts for the waves, from E1 to E3, with notes of 125 ms and 250 ms:
+**What to measure.** Three to six lines of each kind, with other starts for the waves, from E1 to E3, with notes of 125 ms and 250 ms:
 - One saw, two saws a little out of tune, a square, a sine, and a saw through a filter at 300 Hz.
 - 4 ms between the notes, none, and 5 ms and 20 ms where both sound.
 - Steps of a semitone, a fifth and an octave. An octave is the hardest: the higher note's waves are all in the lower one's too.
@@ -33,7 +33,15 @@ Give found, missed and extra for each kind, before and after.
 
 **It must not lose, or add to,** what the tests already hold: First song (224 of 224 drums from each of 24 starts, 18 of 18 in beats 0 to 8, nothing extra), reviewer-95's 252 tries, the drums, and the full mixes.
 
-**Rough approach. Only thought out: nobody has tried it.**
+**Settled with builder-35 on 24 December,** from small sums (`plan/drafts/turns` on aaw/builder-35-low-grid, and the comment of that day). Where this differs from the rough approach below, this counts:
+- **The shape in that comment is right.** It finds 94 % within 15 ms and 84 % within 5.
+- **Glides:** a false hit in about 6 of 360, nearly all in glides of an octave, is accepted. The words on `hits` say so.
+- **`clear` doesn't count for these hits,** because it asks how much louder something gets. The words on `hits` say that too.
+- **How strong such a hit is:** `added` compares with what was there before, so a change of a semitone would come out at almost nothing and be the first to go when there are more than 64. The old note has ended, so all of the new one is new. Count its lows after the change in full, without taking away what was there before.
+- **Louder or quieter changes nothing,** as `hits` promises. So no limit is a fixed number: each goes by the loudest value in the whole sound. In the trial, `loud < 1e-4` and `1e-16` are fixed.
+- **Full mixes:** hits it adds there are counted in two lots. One where a bass note really changes, within 15 ms, is fine. Any other isn't. If there are more than a few of those, this look stays out of such sounds: tell the instruments lead before going further.
+
+**Rough approach. Only thought out: nobody had tried it.**
 1. **Ask whether the sound repeats.** Below 400 Hz, compare a stretch of about 35 ms with the same stretch 9 to 33 ms earlier. The distance where they match best is the length of one wave, so that's the pitch. If they never match well, it isn't one note at a time: leave this look out there. That should keep it away from drums, chords and full mixes.
 2. **Find where it stops repeating, and then repeats again.** That's a change if the two wave lengths are a semitone or more apart, or if the length is the same but the wave starts again somewhere else.
 3. **Find the place.** Take the sound one wave earlier away from the sound. While the note goes on, almost nothing is left. The change is where that suddenly grows.
@@ -53,7 +61,7 @@ An octave up needs care: the higher note also matches at twice its own wave. Tak
 - **Record it with short gaps:** make the notes a little shorter before recording them. Most are then found: in 240 notes of one saw with 80 ms between them, one was missed.
 - **Give the places by hand** (#403, its first pull request): `{"set": {"chop.slices": [0, 0.75, 1.5]}}`. For a line the agent recorded itself this is the best way, because it knows where each note begins.
 
-**Its own tests:** a few lines of each kind in quick, and all of them in a twin with `in_full` in its name, as checks/AGENTS.md says. One test for each sound that must have no extra hits.
+**Its own tests:** a few lines of each kind in quick, and the rest in a twin with `in_full` in its name, as checks/AGENTS.md says. Keep that one short too. One test for all the sounds that must have no extra hits.
 
 **Checks that prove it:** the tests above. Break it in three ways and see it noticed: it takes vibrato for a change, it takes an octave for the same note, and it looks in chords too.
 
@@ -65,7 +73,7 @@ An octave up needs care: the higher note also matches at twice its own wave. Tak
 
 **Needs:** #468 in main, because both change the same file. opus.
 
-**When:** right after #468, and before timing (#182).
+**When:** after #468, which is in main. Timing (#182) doesn't wait for it.
 
 Read against #465 at 059bc68, with main at d30042d.
 
