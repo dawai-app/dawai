@@ -88,7 +88,7 @@ fn tries(stage: &mut Stage, does: impl FnOnce(&mut Stage)) -> usize {
 fn each_recording_to_come_is_no_more_work_than_the_one_before() {
     let mut stage = stage();
     let each: Vec<usize> = (0..60)
-        .map(|n| tries(&mut stage, |stage| drop(add_sample(stage, n))))
+        .map(|n| tries(&mut stage, |stage| _ = add_sample(stage, n)))
         .collect();
     assert!(each.iter().all(|tries| *tries == each[0]), "{each:?}");
     assert_eq!(stage.waiting().len(), 60);
