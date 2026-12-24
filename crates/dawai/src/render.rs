@@ -177,7 +177,7 @@ impl Render {
                 });
                 each.collect()
             }
-            What::Song | What::Note { .. } => vec![],
+            What::Song | What::Note { .. } | What::Arriving { .. } => vec![],
         };
         let places = tracks.iter().map(|(_, out)| *out).chain(also);
         let places: Vec<_> = places.map(node_id).collect();
