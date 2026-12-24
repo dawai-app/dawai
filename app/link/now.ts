@@ -1,9 +1,9 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import { landsAt, type Ahead, type Change, type Event, type Looping, type Song } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Event, type Hand, type Looping, type Song } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
-import type { Known } from "./dawai.ts";
+import type { Dawai, Known } from "./dawai.ts";
 import { backOf, playingOf } from "./plays.ts";
 import type { NextBar, Waiting } from "./messages.ts";
 import type { Music } from "./shown.ts";
@@ -109,6 +109,11 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
     ...(undone && { undone: by(who.get(undone.who) ?? SOMEONE) }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }]);
   return [...events, ...until(-Infinity)];
+}
+
+/** The settings that hands have moved, by their lanes. `read`: see `Dawai.hand`. */
+export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>, read: Dawai["hand"]): ReadonlyMap<string, Hand> {
+  return new Map(moved.flatMap((m) => { const at = read(m); return at ? [[at.id, { who: who.get(m.by) ?? SOMEONE, on: m.on, value: at.value, text: at.text }]] : []; }));
 }
 
 /** All of it. */

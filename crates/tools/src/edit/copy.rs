@@ -197,7 +197,9 @@ pub fn copy(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         return bars(draft, fields);
     }
     let name = needed(fields, "copy", COPY)?;
-    let id = draft.reading().names.find(name)?.id;
+    // What can be copied, so that a section with a track's name doesn't make it unclear.
+    let names = draft.reading().names;
+    let id = names.find_one_of(name, &[Kind::Track, Kind::Clip])?.id;
     match id.kind() {
         Kind::Clip => clip(draft, fields, id),
         Kind::Track => track(draft, fields, id),

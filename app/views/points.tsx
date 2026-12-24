@@ -101,7 +101,8 @@ export function usePoints(given: Given) {
     });
   }
 
-  /** A new point. Where there's no line yet a click puts it where the knob is, so that nothing sounds different. */
+  /** A new point. Where the setting has no line yet, in the clip or the song, a click puts it where the knob is, so that nothing
+   *  sounds different. */
   function add(e: Press<HTMLElement>) {
     const { clip } = latest.current, start = where(e);
     if (clip && (start.beat < clip.from || start.beat >= clip.until)) return;
@@ -113,7 +114,7 @@ export function usePoints(given: Given) {
     const first = made(e);
     follows(e, (m) => ({ moved: new Map(), added: made(m) }), (how, shown) => {
       if (how === "dropped") return;
-      const p = shown?.added ?? first, value = how === "click" && !points().length ? undefined : p.value;
+      const p = shown?.added ?? first, value = how === "click" && !points().length && !latest.current.a.song ? undefined : p.value;
       void land(value === undefined ? undefined : { moved: new Map(), added: p },
         () => latest.current.part.act.putPoints(of, [{ at: p.at, then: p.then, ...(value !== undefined && { value }) }], jumps(p.at, value, NEW)));
     });
