@@ -109,6 +109,7 @@ fn makes_one(
             from: x,
             to: y,
             begins: Begins::Fresh,
+            lets_go: false,
             source: Some(first.clone()),
             is_song: true,
         };

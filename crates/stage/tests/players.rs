@@ -3,7 +3,7 @@
 use common::{all_nodes, by, plain};
 use players::{Gave, Note, Stopped};
 use song::{Id, Kind, Song, Step, Value};
-use stage::{Act, Ask, Did, Ended, Landed, LoopPlays, PlayerIs, Ran, Stage, Told, When};
+use stage::{Act, Ask, Did, Ended, Landed, LoopPlays, Next, PlayerIs, Ran, Stage, Told, When};
 use time::Ticks;
 
 mod common;
@@ -913,4 +913,48 @@ fn what_the_tracks_play_is_worked_out_once_for_ten_loops_that_begin_together() {
     assert_eq!(worked_out.len(), 10);
     worked_out.dedup_by(|one, other| std::sync::Arc::ptr_eq(one, other));
     assert_eq!(worked_out.len(), 1);
+}
+
+/// The stage is ahead of what's heard, so a pause right after the clip's end goes back into its last loop.
+#[test]
+fn its_last_loop_is_over_where_the_clip_ends_and_plays_again_if_a_pause_goes_back_into_it() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Now);
+    let end = BARS * BAR;
+    t.plays_on(BARS * SAMPLES - 480, hat);
+    let last = t.in_loop(0);
+    assert_eq!(last.map(|(_, given)| given), Some(true));
+    let sounds = t.sounds();
+    assert_eq!(sounds.0, end - BAR);
+    t.plays_on(BARS * SAMPLES + 400, hat);
+    assert_eq!((t.in_loop(0), t.sounds()), (None, (end, None)));
+    t.stage.pause();
+    t.stage.was_heard_to(Next {
+        tick: Ticks(end - 7),
+        running: Ticks(end - 7),
+    });
+    assert_eq!((t.in_loop(0), t.sounds()), (last, sounds));
+    t.stage.play();
+    t.plays_on(t.stage.played() + 960, hat);
+    assert_eq!((t.in_loop(0), t.sounds()), (None, (end, None)));
+}
+
+/// What's written goes on into the next clip, so nothing is over where a loop ends in which that played.
+#[test]
+fn nothing_is_over_where_a_loop_ends_with_whats_written() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.plays_on((BARS - 2) * SAMPLES + 480, hat);
+    let (n, given) = t.in_loop(0).unwrap();
+    assert!(given);
+    // The last one never comes.
+    let answer = |of| hat(of).filter(|_| of <= n);
+    t.plays_on(BARS * SAMPLES - 480, answer);
+    assert_eq!(t.in_loop(0), Some((n + 1, false)));
+    t.plays_on(BARS * SAMPLES + 480, answer);
+    assert_eq!(t.in_loop(0), None);
+    // The one before was the player's.
+    assert_eq!(t.sounds(), ((BARS - 1) * BAR, None));
 }

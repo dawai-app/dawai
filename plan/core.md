@@ -169,6 +169,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 - **When it's started, its first run decides.** If that fails, or runs out of time or memory, it isn't started, and whoever asked is told why.
 - **Once it's running, using up its time only makes it late,** because a busy Mac can do that to a good player. Three in a row stops it, so code that never ends doesn't go on for long. An error in its code, running out of memory or giving too many notes stops it at once.
 - **A loop gives 5,000 notes at most,** all its tracks together. That's far more than busy music has, and it keeps huge plans away from the engine.
+- **A loop that a player gave ends for good, also where its clip ends.** Its notes are let go and ring out, and none goes on into the next clip. What that clip holds there plays its rest.
 - **When a player leaves something out, or is stopped or failed,** the next one in that order is heard. If there's none, the written notes play again, but a setting stays where it was ("Nothing goes back by itself", above).
 
 **Players run in a helper,** a process of its own, because some of JavaScript's own functions can't be stopped from inside. Only `players` starts it and speaks to it. It's dawai's own program, started with one extra word, which is looked at before anything else. So it never opens a song, a port or a sound device.

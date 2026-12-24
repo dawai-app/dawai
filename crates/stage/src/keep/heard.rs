@@ -94,6 +94,9 @@ pub(super) struct Span {
     pub from: i64,
     pub to: i64,
     pub begins: Begins,
+    /// What sounded before it is let go, because a player gave that or gives this. Only a clip that begins here plays the rest of
+    /// what's held.
+    pub lets_go: bool,
     pub source: Option<Source>,
     /// It followed the timeline.
     pub is_song: bool,
@@ -250,11 +253,13 @@ fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64]) -> Vec<Sp
             // They're in order and never share a moment.
             let near = loops.partition_point(|one| one.until.is_some_and(|until| until.0 <= from));
             let gave = loops.get(near).filter(|one| one.from.0 <= from);
+            let lets_go = lets_go(loops, near, from);
             let gave = gave.and_then(|one| gave_in(one, span.source.as_ref()?));
             all.push(Span {
                 from,
                 to,
                 begins,
+                lets_go,
                 is_song: span.is_song && gave.is_none(),
                 source: gave.or_else(|| span.source.clone()),
             });
@@ -262,6 +267,17 @@ fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64]) -> Vec<Sp
         }
     }
     all
+}
+
+/// Whether all that sounded on the track is over here, as the engine is told it: a loop begins or ends for which its player gave the
+/// notes. `near` is the first loop that isn't over by then.
+fn lets_go(loops: &[&LoopPlayed], near: usize, at: i64) -> bool {
+    let next = loops.get(near).filter(|one| one.from.0 == at);
+    let before = near.checked_sub(1).map(|before| loops[before]);
+    let ended = before.filter(|one| one.notes.is_some() && one.until == Some(Ticks(at)));
+    // Its player can also have begun to give others partway through the same loop.
+    let goes_on = |one: &LoopPlayed| next.is_some_and(|next| next.begins == one.begins);
+    next.is_some_and(|next| next.over.0 == at) || ended.is_some_and(|one| !goes_on(one))
 }
 
 /// What a clip played in one loop of its player. Nothing if that was what's written.
@@ -342,6 +358,7 @@ impl<'a> Walk<'a> {
             from,
             to,
             begins,
+            lets_go: false,
             source,
             is_song,
         };
@@ -578,14 +595,17 @@ pub(super) fn sounded(spans: &[Span]) -> (Vec<Sounded>, Vec<i64>) {
     for span in spans {
         let from = span.from;
         let held = held(span);
-        let all_sound = held.iter().all(|h| on.iter().any(|(key, _)| *key == h.key));
+        let goes_on = |key: Key| !span.lets_go && on.iter().any(|(other, _)| *other == key);
+        let all_sound = held.iter().all(|h| goes_on(h.key));
         let is_fresh = span.begins == Begins::Fresh || span.begins == Begins::Resumed && !all_sound;
         let plays_the_rest = is_fresh || span.begins == Begins::Clip;
         if is_fresh || plays_the_rest && !all_sound {
             breaks.push(from);
         }
         for (key, n) in std::mem::take(&mut on) {
-            let same = held.iter().find(|h| h.key == key && !is_fresh);
+            let same = held
+                .iter()
+                .find(|h| h.key == key && !is_fresh && !span.lets_go);
             if let Some(same) = same {
                 all[n].end = same.end;
                 on.push((key, n));
@@ -678,6 +698,7 @@ impl<'a> There<'a> {
             from,
             to,
             begins: Begins::Clip,
+            lets_go: false,
             source,
             is_song: true,
         };

@@ -918,6 +918,45 @@ fn a_players_chord_thats_held_into_the_kept_bar_is_kept_and_the_player_goes_on()
     }
 }
 
+/// The player gives one of the notes that the next clip holds over the edge, begun on the same tick, and the other is only written.
+/// Its own is let go there, so both play their rest. If what's written played, they'd go on.
+#[test]
+fn whats_held_into_the_clip_after_a_players_is_kept_as_it_was_heard() {
+    let (mut song, tracks) = two_tracks();
+    let held = [(BAR - 480, 1_440, 50), (BAR - 480, 1_440, 57)];
+    let mut place = |at: i64, repeats, from| {
+        let to = ClipAt::Song {
+            track: tracks[0],
+            at: Ticks(at),
+            long: Some(Ticks(BAR)),
+        };
+        put(&mut song, to, (repeats, from), notes(&held))
+    };
+    let line = place(0, BAR, 0);
+    place(BAR, 2 * BAR, BAR);
+    let player = song.new_id(Kind::Player);
+    let code = "function loop({notes}) { return notes.filter(note => note.pitch == 50) }";
+    let fields: [(&str, Value); 5] = [
+        ("name", "Line".into()),
+        ("on", line.into()),
+        ("code", code.into()),
+        ("seed", 1.into()),
+        ("by", "Fern".into()),
+    ];
+    edit(&mut song, vec![Step::make(player, fields)]);
+    let mut jam = Jam::new(song);
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.plays();
+    jam.goes(2 * BAR + 200);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.heard, (Ticks(0), Ticks(2 * BAR)));
+    // One note before the edge, and two after it.
+    let is = |tick: i64| jam.heard[&tick][0];
+    assert!(is(BAR - 100) > 0.0 && is(BAR + 100) > is(BAR - 100));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "the edge") > 3_000);
+}
+
 /// A loop of two beats whose curve goes up, jumps, and goes on towards a point beyond its end. A player gives other notes in each,
 /// so the clip is written out, and its curve with it: what's heard is the same, and the points count.
 #[test]
