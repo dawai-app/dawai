@@ -1,5 +1,5 @@
 Play the song, stop it, go to another place in it, loop bars, launch clips, or take back what's waiting
-also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live repeat round bars
+also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live repeat round bars restart failed broken
 
 Music that you start is silent until the person has pressed Play in dawai's window, and again after they pause. Then only they can turn the sound on, so if they should hear it, ask them to press Play. While it plays silently, that button says "Hear it": then the sound lasts until the music stops, whoever stops it, and what you start after that is silent again. From their Play until their pause, what you start is heard at once, also after a stop of your own. So `hear` what's new before you start the music with it. When another song is opened, by anyone, it's silent there until the person presses Play. The reply to `play` says each time whether it's heard.
 
@@ -33,6 +33,8 @@ cue {"me": "your name", "do": [{"back": true}]}
 That leaves every setting where it is. To move a setting slowly, or turn its automation back on, see `ramp`.
 
 `{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
+
+A node that fails while the song plays is switched off, and `look` says so. `{"restart": "bass/phaser"}` gives it one more try, from nothing: an echo that was in it is gone. With the name of a track, it's for everything on it that failed. If it fails again, change its settings or swap it.
 
 Stopping a track is for playing live, and isn't saved in the song. To silence it in the song itself, turn on its mute:
 

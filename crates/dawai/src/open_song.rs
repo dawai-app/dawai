@@ -7,7 +7,7 @@ use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What};
-use engine::{Player, Ready, Remote, Start, Why};
+use engine::{NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Someone};
 use mac::{Speakers, State};
@@ -27,6 +27,7 @@ mod another;
 mod hands;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tries;
 
 /// The id of the person at this Mac.
 pub const YOU: &str = "p1";
@@ -141,6 +142,8 @@ pub struct OpenSong {
     heard: Option<Heard>,
     /// The knobs that hands are on in the windows.
     hands: hands::Hands,
+    /// The nodes that an agent has started again after they failed, and how that went.
+    tries: tries::Tries,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
     /// What each agent has seen of the song.
@@ -205,11 +208,12 @@ struct Heard {
     /// The bars and tempos that are heard, and the clips that play, from where to where.
     time: TimeMap,
     clips: Vec<(Id, Ticks, Ticks)>,
-    off: Vec<Off>,
     /// The stage's running ticks from which something is missing here that has landed: the first and the last.
     missing: Option<(Ticks, Ticks)>,
     /// The tracks that play something else by what's missing. They're kept until the player gets a plan with that in it.
     afresh: BTreeSet<Id>,
+    /// The nodes that have failed and begin anew by what's missing. They're kept just as long.
+    anew: BTreeSet<NodeId>,
     /// A cue or a person has had the song go elsewhere since, and no plan has brought the player there yet.
     went: bool,
     /// What goes round is another since, or nothing, and no plan has said so yet. The song stays where it is.
@@ -296,7 +300,7 @@ pub struct Health {
     pub saving: Saving,
     /// What was wrong with the song when it was opened, and what's wrong with its disk now although everything is saved.
     pub notes: Vec<String>,
-    /// Nodes that are switched off since it last started playing, because they went wrong.
+    /// The nodes that went wrong while they played, and are still switched off because of it.
     pub off: Vec<Off>,
     /// How far it is with the recording of each sample.
     pub recordings: Vec<(Id, recordings::State)>,
@@ -342,6 +346,7 @@ impl OpenSong {
             turn: 1,
             heard: None,
             hands: hands::Hands::default(),
+            tries: tries::Tries::default(),
             keeping: None,
             seen: HashMap::new(),
             known: People::default(),
@@ -910,6 +915,7 @@ impl OpenSong {
                 heard.goes_round = true;
             }
         }
+        self.starts_again(landed);
         if let Some(turn) = landed.turn {
             self.follow(landed, turn);
         }
@@ -992,6 +998,7 @@ impl OpenSong {
     /// The stage runs ahead of the sound, so the plan is there before its moment. If it isn't, or has to wait for another, it's
     /// a little late. The plan brings the song's place along, so the player and the stage are never apart after that.
     fn hand_over(&mut self) -> bool {
+        self.look_at_tries();
         let is_playing = self.stage.is_playing();
         let Some(heard) = self.heard.as_mut().filter(|_| is_playing) else {
             return false;
@@ -1032,10 +1039,12 @@ impl OpenSong {
         };
         let afresh = heard.afresh.iter();
         let afresh: Vec<usize> = afresh.filter_map(|t| place_in_plan(sound, *t)).collect();
+        let anew: Vec<NodeId> = heard.anew.iter().copied().collect();
         let told = plan.and_then(|plan| {
             let time = plan.time.clone();
             let before = heard.remote.late();
-            let number = (heard.remote).change_course_at(plan, (from, last), &afresh, course)?;
+            let begin = (&afresh[..], &anew[..]);
+            let number = (heard.remote).change_course_at(plan, (from, last), begin, course)?;
             Ok((number, time, before.max(heard.remote.late())))
         });
         match told {
@@ -1044,6 +1053,8 @@ impl OpenSong {
                 let tempo = !time.has_the_tempo_of(last);
                 (heard.missing, heard.refused) = (None, None);
                 heard.afresh.clear();
+                heard.anew.clear();
+                self.tries.are_handed_over(number);
                 heard.goes_round = false;
                 let goes = std::mem::take(&mut heard.went);
                 if let Some(by_hand) = heard.by_hand.as_mut().filter(|_| goes) {
@@ -1462,9 +1473,9 @@ impl OpenSong {
             early,
             time,
             clips,
-            off: vec![],
             missing: None,
             afresh: BTreeSet::new(),
+            anew: BTreeSet::new(),
             went: false,
             goes_round: false,
             by_hand: None,
@@ -1473,6 +1484,7 @@ impl OpenSong {
             was_free: 0,
             refused: None,
         });
+        self.tries.has_another_player();
         let started = self.started(course);
         if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
             keeping.starts(started);
@@ -1685,12 +1697,14 @@ impl OpenSong {
         self.stage.waiting().is_empty()
     }
 
+    /// The nodes that went wrong while they played, and are still switched off because of it.
+    pub(crate) fn off(&mut self) -> Vec<Off> {
+        let heard = self.heard.as_mut();
+        heard.map_or(vec![], Heard::off)
+    }
+
     pub fn how_are_you(&mut self) -> Health {
-        let off = self.heard.as_mut().map(|heard| {
-            let new = std::iter::from_fn(|| heard.remote.failed());
-            heard.off.extend(new.map(Off::from));
-            heard.off.clone()
-        });
+        let off = self.off();
         let speakers = match &self.moves {
             Moves::Speakers(speakers) => Some(speakers),
             _ => None,
@@ -1706,7 +1720,7 @@ impl OpenSong {
                 let warning = self.saver.as_ref().and_then(|s| s.state().warning);
                 self.notes.iter().cloned().chain(warning).collect()
             },
-            off: off.unwrap_or_default(),
+            off,
             recordings: self.recordings(),
             refused: self.heard.as_ref().and_then(|heard| heard.refused.clone()),
             device: speakers.and_then(Speakers::state),
@@ -1764,6 +1778,11 @@ impl Heard {
             }
         }
         self.away.len() < away
+    }
+
+    /// The nodes that failed and are still off. One that begins anew in a plan is no longer in it once that's handed over.
+    fn off(&mut self) -> Vec<Off> {
+        self.remote.off().into_iter().map(Off::from).collect()
     }
 
     /// The song has gone elsewhere, and the player isn't there yet.

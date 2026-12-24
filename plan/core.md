@@ -212,7 +212,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **Another player is only made** for Play, for another rate, and for a jump that the one playing can't follow: it has refused a plan, or there's no sound device that runs.
 - **What goes round lasts at least 5 ms.** If a new tempo makes it shorter, the song plays on through its end.
 - **A plan says which tracks begin afresh,** as with a launch. There the rest of a held note plays from the moment on. An edit never does that.
-- **A node that failed stays off when plans change.** Switched off and on again, it gets another try.
+- **A node that failed stays off when plans change.** Switched off and on again, or by `restart`, it gets another try: as a new node, with nothing in it. In a Notes box that's the whole box, and what sounds rings out in the old one.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - **The tempo must be able to move while the song plays,** smoothly and many times a second. That isn't built yet (#429), but nothing may make it harder. So a changed tempo never needs another player, or the engine to start again. And nothing that comes from beats or bars is worked out in samples once and then kept: it follows the tempo of now.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.

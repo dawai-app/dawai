@@ -165,6 +165,116 @@ fn a_node_that_failed_stays_off_until_it_is_switched_off_and_on() {
     assert_eq!(after(&mut remote, Some(true)), Some(failed));
 }
 
+/// One in a Notes box and one outside it break at tick 200. Whoever wants to know which nodes are off is told of each for as long as
+/// it's so: until it's made again or taken out. Another plan that leaves it as it was changes nothing about it.
+#[test]
+fn it_says_which_nodes_are_off_until_they_begin_anew_or_are_gone() {
+    let build = |on: bool, outside: bool, level: f32| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[]);
+        let sound = w.inside(holds, "test_ping", &[]);
+        let breaks = [("how", breaks_at(200, NOT_A_NUMBER))];
+        let inside = w.inside(holds, "test_breaks", &breaks);
+        w.find(inside).on = on;
+        w.chain(&[sound, inside, holds]);
+        // New ones all the time, because what sounds plays on in the box it began in.
+        w.plays(once((0..100).map(|i| note(i * 40, 30, 60, 100))));
+        let last = w.node("test_level", &[("x", Set::Still(level))]);
+        let mut broken = None;
+        if outside {
+            let node = w.node("test_breaks", &breaks);
+            w.chain(&[holds, node, last]);
+            broken = Some(node);
+        } else {
+            w.chain(&[holds, last]);
+        }
+        (w.plan(tempo(120.0), last), inside, broken)
+    };
+    let (first, inside, broken) = build(true, true, 0.0);
+    let broken = broken.unwrap();
+    let (mut player, mut remote) = Player::new(Ready::new(first, RATE).unwrap(), START).unwrap();
+    let mut sound = vec![[0.0; 2]; 6_400];
+    let mut plays = |remote: &mut Remote| {
+        player.fill(&mut sound);
+        let off = remote.off().into_iter().map(|failed| failed.node);
+        let mut off: Vec<NodeId> = off.collect();
+        off.sort();
+        assert_eq!(remote.off().len(), off.len(), "asking changes nothing");
+        off
+    };
+    let both = {
+        let mut both = vec![inside, broken];
+        both.sort();
+        both
+    };
+    assert_eq!(remote.off(), []);
+    assert_eq!(plays(&mut remote), both);
+    let mut change = |remote: &mut Remote, on, outside, level| {
+        let plan = build(on, outside, level).0;
+        remote.change(plan, When::Now, &[]).unwrap();
+        let asked: Vec<NodeId> = remote.off().iter().map(|failed| failed.node).collect();
+        (asked.len(), plays(remote))
+    };
+    // Only a number is another one.
+    assert_eq!(change(&mut remote, true, true, -6.0), (2, both));
+    // Somebody switched the one in the box off, and then on again. It fails again.
+    assert_eq!(change(&mut remote, false, true, -6.0), (1, vec![broken]));
+    let (asked, after) = change(&mut remote, true, true, -6.0);
+    assert_eq!((asked, after.len()), (1, 2));
+    // The other one is taken out.
+    assert_eq!(change(&mut remote, true, false, -6.0), (1, vec![inside]));
+}
+
+/// A tone of its own breaks at tick 200 and would be well again from tick 300 on. It stays silent until a plan names it, and then it
+/// plays from nothing. The plan after that lets it be.
+#[test]
+fn a_node_that_failed_begins_anew_when_a_plan_names_it() {
+    let build = |level: f32| {
+        let mut w = Write::default();
+        let points = [(-1_000_000, 0.0), (200, NOT_A_NUMBER), (300, 0.0)];
+        let tone = w.node("test_breaks_sound", &[("how", curve(&points, Then::Hold))]);
+        let last = w.node("level", &[("level", Set::Still(level))]);
+        w.chain(&[tone, last]);
+        (w.plan(tempo(120.0), last), tone)
+    };
+    let (first, tone) = build(0.0);
+    let (mut player, mut remote) = Player::new(Ready::new(first, RATE).unwrap(), START).unwrap();
+    let mut plays = |samples: usize| {
+        let mut sound = vec![[0.0; 2]; samples];
+        player.fill(&mut sound);
+        sound.into_iter().map(|x| x[0]).collect::<Vec<f32>>()
+    };
+    let course = Course::begin(Ticks(0), None, (0, Ticks(0)), &tempo(120.0), RATE as f64);
+    let change = |remote: &mut Remote, tick: i64, level: f32, anew: &[NodeId]| {
+        let at = (Ticks(tick), Ticks(tick));
+        let plan = build(level).0;
+        remote
+            .change_course_at(plan, at, (&[], anew), course)
+            .unwrap();
+    };
+    plays(8_000);
+    assert_eq!(remote.off().len(), 1);
+    // Another plan alone doesn't bring it back.
+    change(&mut remote, 360, -1.0, &[]);
+    plays(1_600);
+    assert!(plays(400).iter().all(|x| *x == 0.0));
+    // On tick 480, which is after 12,000 samples.
+    change(&mut remote, 480, -2.0, &[tone]);
+    assert_eq!(remote.off(), []);
+    let mut sound = plays(10_000);
+    change(&mut remote, 1_000, -3.0, &[]);
+    sound.extend(plays(10_000));
+    let begins = sound.iter().position(|x| *x != 0.0).expect("it's back");
+    assert!((1_500..=2_100).contains(&begins), "{begins}");
+    let peak = |sound: &[f32]| sound.iter().fold(0.0, |most: f32, x| most.max(x.abs()));
+    // That's 2 dB down.
+    assert!((0.79..=0.8).contains(&peak(&sound)), "{}", peak(&sound));
+    // At 50 Hz it never goes further than this in a sample, unless something clicks or begins again.
+    let step = sound.windows(2).position(|w| (w[1] - w[0]).abs() > 0.02);
+    assert_eq!(step.map(|i| (i, &sound[i - 3..i + 5])), None);
+    assert_eq!(remote.off(), []);
+}
+
 #[test]
 fn the_place_stays_true_when_what_delays_the_sound_goes() {
     let build = |late: bool| {
