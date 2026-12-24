@@ -365,14 +365,18 @@ fn a_chord_that_swells_in_has_none_in_full() {
 }
 
 fn swells_have_none(seeds: u32) {
-    for seed in 1..=seeds {
-        let hits = held(48_000, 0.1, 0.4, seed).hits();
-        assert_eq!(hits, [], "seed {seed}");
-        // An octave lower, its waves come so slowly that each is nearly a hit.
-        let mut low = Made::new(48_000, 3.3);
-        chord_from(45.0, &mut low, 0.1, 3.0, 0.06, 0.4, seed);
-        assert_eq!(low.hits(), [], "low, seed {seed}");
-    }
+    std::thread::scope(|all| {
+        for seed in 1..=seeds {
+            all.spawn(move || {
+                let hits = held(48_000, 0.1, 0.4, seed).hits();
+                assert_eq!(hits, [], "seed {seed}");
+                // An octave lower, its waves come so slowly that each is nearly a hit.
+                let mut low = Made::new(48_000, 3.3);
+                chord_from(45.0, &mut low, 0.1, 3.0, 0.06, 0.4, seed);
+                assert_eq!(low.hits(), [], "low, seed {seed}");
+            });
+        }
+    });
 }
 
 #[test]
@@ -596,9 +600,17 @@ fn rates_agree(rates: &[u32]) {
         let at = hits.iter().map(|hit| hit.frame as f64 / rate as f64);
         at.collect::<Vec<_>>()
     };
-    let usual = seconds(48_000);
-    for &rate in rates {
-        let other = seconds(rate);
+    let (usual, others) = std::thread::scope(|all| {
+        let others: Vec<_> = rates
+            .iter()
+            .map(|&rate| all.spawn(move || seconds(rate)))
+            .collect();
+        let others = others
+            .into_iter()
+            .map(|one| one.join().expect("it's found"));
+        (seconds(48_000), others.collect::<Vec<_>>())
+    });
+    for (&rate, other) in rates.iter().zip(others) {
         assert_eq!(other.len(), usual.len(), "{rate}");
         for (a, b) in other.iter().zip(&usual) {
             assert!((a - b).abs() <= 0.001, "{rate}: {a} s, not {b} s");
