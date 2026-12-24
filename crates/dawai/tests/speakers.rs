@@ -17,9 +17,9 @@ const RATE: u32 = 48_000;
 const TICKS_A_SECOND: i64 = 1_456;
 /// The stage says where the next tick is, so it can be this many samples further.
 const TICK: i64 = 33;
-/// How far the stage is ahead of what the device was given: its longest piece in these tests, 30 ms, a block, and what the
-/// limiter on the final mix delays.
-const AHEAD: i64 = 4_800 + 1_440 + 32 + 144;
+/// How far the stage is ahead of what the device was given: its longest piece in these tests, 30 ms, a block, what the
+/// limiter on the final mix delays, and how much earlier a plan is taken than its moment.
+const AHEAD: i64 = 4_800 + 1_440 + 32 + 144 + 288;
 const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
@@ -134,8 +134,6 @@ fn an_agents_play_is_never_heard_by_itself() {
     open.play().unwrap();
     assert!(open.sounding().is_playing && !open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
-    open.jump(Ticks(0)).unwrap();
-    assert!(silent(&ask(&device, 20_000)), "nor after a jump");
     // A person presses Play in the window. It doesn't start again.
     open.play_aloud().unwrap();
     assert!(open.sounding().is_heard);
@@ -144,6 +142,8 @@ fn an_agents_play_is_never_heard_by_itself() {
     // An agent that presses it as well doesn't turn the sound off for them, and a jump doesn't either.
     open.play().unwrap();
     open.jump(Ticks(0)).unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    open.wake();
     assert!(!silent(&ask(&device, 5_000)));
 
     open.pause().unwrap();
@@ -154,6 +154,9 @@ fn an_agents_play_is_never_heard_by_itself() {
         silent(&ask(&device, 20_000)),
         "that was only until the pause"
     );
+    open.jump(Ticks(0)).unwrap();
+    open.wake();
+    assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
 /// What plays is heard once the person asks for it, until it stops. A walk through every order of three of these.

@@ -1,6 +1,7 @@
 //! What a node gave, for whatever its cables go to.
 use crate::kept::Kept;
 use kit::describe::Gives;
+use kit::engine::smooth;
 use kit::{BLOCK, Io, Sound, Stereo, Which, Wide};
 use std::array::from_fn;
 
@@ -122,6 +123,37 @@ impl<const V: usize> Out<V> {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// The same for a wait that isn't a whole number of samples: `at` says how long it is for each sample of the block, and
+    /// how much of it is wanted. There has to be room for two samples more.
+    pub fn add_between(&self, sound: &mut Sound<V>, at: impl Fn(usize) -> (f64, f32)) {
+        let Out::Sound {
+            kept: Some(kept), ..
+        } = self
+        else {
+            return;
+        };
+        for (i, sample) in sound.iter_mut().enumerate() {
+            let (wait, much) = at(i);
+            let (whole, part) = (wait as usize, wait.fract() as f32);
+            let [b, c] = [whole, whole + 1].map(|wait| kept.ago(wait, i));
+            let between = if whole == 0 {
+                // What comes after it isn't there yet.
+                b + (c + b * -1.0) * part
+            } else {
+                let [a, d] = [whole - 1, whole + 2].map(|wait| kept.ago(wait, i));
+                let side = |of: fn(Stereo<V>) -> Wide<V>| {
+                    let [a, b, c, d] = [a, b, c, d].map(|x| of(x).0);
+                    Wide(from_fn(|v| smooth([a[v], b[v], c[v], d[v]], part)))
+                };
+                Stereo {
+                    left: side(|x| x.left),
+                    right: side(|x| x.right),
+                }
+            };
+            *sample = *sample + between * much;
         }
     }
 
