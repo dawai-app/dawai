@@ -1,6 +1,7 @@
 //! What an agent has seen of what others did, so that it's told of everything once, and never changes something without
 //! knowing that someone else has.
-use song::{Change, Id, Kind, Song, Value, Who};
+use crate::names::Numbered;
+use song::{Change, Fact, Id, Kind, Record, Song, Value, Who};
 use std::collections::HashMap;
 
 #[cfg(test)]
@@ -20,6 +21,9 @@ pub struct Seen {
     /// Whether the agent still has to be told so.
     say_forgotten: bool,
 }
+
+/// What a sample's slices are called where they count as one thing.
+pub const SLICES: &str = "slices";
 
 /// What a reply showed, as it is in the song.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -165,6 +169,67 @@ impl Seen {
             }
         }
         unseen
+    }
+
+    /// Every change by someone else that this agent hasn't seen to the slices of this sample, newest first, if this number
+    /// meant another slice before them, or none.
+    pub fn renumbered<'a>(&self, song: &'a Song, me: &Who, one: Numbered) -> Vec<&'a Change> {
+        let Numbered {
+            sample,
+            number,
+            slice,
+        } = one;
+        let records = song.records();
+        if records.get(sample).is_none() {
+            return vec![];
+        }
+        let at = |slice: &Record| slice.get("set.at").and_then(|at| at.whole()).unwrap_or(0);
+        let of = |slice: &Record| slice.owner() == Some(sample);
+        let slices = records.naming_of(sample, Kind::Entry);
+        let slices = slices.filter_map(|id| Some((id, records.get(id)?)));
+        // Where each starts, going back from how it is now.
+        let mut was: HashMap<Id, i64> = slices
+            .filter(|(_, slice)| of(slice))
+            .map(|(id, slice)| (id, at(slice)))
+            .collect();
+        // A slice that's gone can't be shown, so all of them count as one thing: the sample, or its slices.
+        let after = match self.forgotten {
+            0 => self.listed,
+            _ => 0,
+        };
+        let changes = song.others_since(me, after).rev();
+        let unseen = changes.filter(|c| self.is_unseen(me, sample, SLICES, c));
+        let mut all = vec![];
+        for change in unseen {
+            let mut is_about = false;
+            for fact in change.facts.iter().rev() {
+                is_about |= match fact {
+                    Fact::Made(id, _) => was.remove(id).is_some(),
+                    Fact::Gone(id, slice) if id.kind() == Kind::Entry && of(slice) => {
+                        was.insert(*id, at(slice));
+                        true
+                    }
+                    Fact::Set {
+                        id, field, was: to, ..
+                    } if field.to_string() == "set.at" => {
+                        let to = to.as_ref().and_then(|at| at.whole());
+                        let there = was.get_mut(id).zip(to);
+                        there.map(|(there, to)| *there = to).is_some()
+                    }
+                    _ => false,
+                };
+            }
+            if is_about {
+                all.push(change);
+            }
+        }
+        let mut was: Vec<(i64, Id)> = was.into_iter().map(|(id, at)| (at, id)).collect();
+        was.sort();
+        let meant = number.checked_sub(1).and_then(|n| was.get(n));
+        match meant.is_some_and(|(_, id)| *id == slice) {
+            true => vec![],
+            false => all,
+        }
     }
 
     fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {

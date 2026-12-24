@@ -15,7 +15,7 @@
 use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
-use crate::names::Known;
+use crate::names::{Known, Numbered};
 use crate::slow::{self, Turn};
 use crate::{Call, Refusal, heard};
 use act::Act;
@@ -131,6 +131,10 @@ struct Whole {
     /// Which of the agent's steps each of those is part of.
     of: Vec<usize>,
     outcome: Outcome,
+    /// The slices it names by a number that isn't of its own making.
+    numbers: Vec<Numbered>,
+    /// The samples it cuts, whose new slices the reply names.
+    cut: HashSet<Id>,
 }
 
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
@@ -158,7 +162,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             return Ok(Turn::Waits(waits?));
         }
     };
-    unseen::check(call, &whole.steps)?;
+    unseen::check(call, &whole.steps, &whole.numbers)?;
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
     if let Some(late) = gone_by(call, &ask).and_then(|bar| too_late(&found, bar)) {
         return Err(late);
@@ -192,6 +196,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             }
         }
     })?;
+    unseen::has_cut(call, &whole.cut);
     let first = match &asked {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
@@ -247,7 +252,7 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
 /// Every step after the other, up to one that needs something first. The song is as it was afterwards.
 fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put, Refusal> {
     let mut making = Making::new(song, found);
-    let (mut acts, mut of) = (vec![], vec![]);
+    let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
@@ -257,8 +262,12 @@ fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put,
         if let Some(wanted) = wants.map_err(|no| in_step(n, all, no))? {
             return Ok(Put::Wants(wanted));
         }
+        // From the step after a cut on, a number means one of the new slices.
+        let cut = making.cut.clone();
         let done = step::step(&mut making, step);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
+        let used = making.known.take_numbers().into_iter();
+        numbers.extend(used.filter(|one| !cut.contains(&one.sample)));
         let draft = &making.draft;
         for made in &draft.steps()[of.len()..] {
             if let Step::Make { id, .. } = made
@@ -270,6 +279,7 @@ fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put,
         }
         of.resize(draft.steps().len(), n);
     }
+    let cut = making.cut;
     let (steps, outcome) = making.draft.done();
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
     let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
@@ -287,6 +297,8 @@ fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put,
         steps,
         of,
         outcome,
+        numbers,
+        cut,
     }))
 }
 
@@ -315,6 +327,8 @@ pub(crate) struct Making<'a> {
     step: usize,
     /// What was worked out for them.
     found: &'a [Found],
+    /// The samples that the steps so far have cut.
+    cut: HashSet<Id>,
 }
 
 impl<'a> Making<'a> {
@@ -324,6 +338,7 @@ impl<'a> Making<'a> {
             known: Known::default(),
             step: 0,
             found,
+            cut: HashSet::new(),
         }
     }
 
@@ -359,7 +374,7 @@ fn from_draft<T>(
     let done = act(&mut making.draft);
     let new = &making.draft.steps()[before..];
     if done.is_err() || !new.iter().all(keeps_names_and_bars) {
-        making.known = Known::default();
+        making.known = making.known.renewed();
         can_be_counted(making.records())?;
     }
     done.map_err(|no| act::why(&making.reading(), &no))

@@ -6,7 +6,7 @@ use crate::about::{
 };
 use crate::places::{Bars, plain};
 use song::{Id, Kind, NoteNames, Part, Record, Records};
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use time::Ticks;
@@ -85,6 +85,31 @@ type ByName = HashMap<(Option<Id>, String), Vec<Id>>;
 pub struct Known {
     bars: Rc<OnceCell<Bars>>,
     all: Rc<OnceCell<ByName>>,
+    /// Kept when the rest has to be worked out again.
+    numbers: Rc<RefCell<Vec<Numbered>>>,
+}
+
+/// A slice that an agent named by its number, such as `break/3`, and which one that was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Numbered {
+    pub sample: Id,
+    pub number: usize,
+    pub slice: Id,
+}
+
+impl Known {
+    /// For a song whose names or bars are different now.
+    pub fn renewed(&self) -> Known {
+        Known {
+            numbers: self.numbers.clone(),
+            ..Known::default()
+        }
+    }
+
+    /// Every slice that was named by its number since this was last asked.
+    pub fn take_numbers(&self) -> Vec<Numbered> {
+        self.numbers.take()
+    }
 }
 
 /// Every name in a song, to look things up in.
@@ -152,7 +177,7 @@ impl<'a> Names<'a> {
         // The part comes after the last dot that a letter follows. Any other is in a place, such as `bass@17|3.5`.
         let mut dots = text.match_indices('.').map(|(n, _)| n).rev();
         let part = dots.find(|n| text[n + 1..].starts_with(char::is_alphabetic));
-        match part {
+        let found = match part {
             None => Ok(Thing {
                 id: self.whole(text)?,
                 part: None,
@@ -166,6 +191,29 @@ impl<'a> Names<'a> {
                 };
                 self.part(id, part)
             }
+        }?;
+        // By its own id it always means that one.
+        if text.contains('/') && self.records.is_slice(found.id) {
+            self.was_numbered(found.id);
+        }
+        Ok(found)
+    }
+
+    fn was_numbered(&self, slice: Id) {
+        let Some(sample) = self.records.get(slice).and_then(Record::owner) else {
+            return;
+        };
+        let at = slices(self.records, sample)
+            .iter()
+            .position(|id| *id == slice);
+        if let Some(at) = at {
+            let number = at + 1;
+            let numbered = Numbered {
+                sample,
+                number,
+                slice,
+            };
+            self.known.numbers.borrow_mut().push(numbered);
         }
     }
 

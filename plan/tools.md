@@ -140,6 +140,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 - **A new thing's name works in later steps.**
 - The reply has one line for each step: what it was and what it is now, new ids, and anything that isn't obvious.
 - **It's refused if someone else changed the same thing and this agent hasn't [seen](#look) it.** The same thing is one field of one record, never a whole clip, so a person and an agent can change different notes in one clip. The reply says who and what, and **gives the thing in full as it is now,** so the agent can fit its edit to it. Sending the same edit again replaces theirs. The reply counts as having seen it.
+- **The same for a slice's number,** such as `break/3`: it's refused if that means another slice since someone else cut the sample again and this agent hasn't seen it. A slice's own id always means that slice.
 - **Taking something away counts everything in it.** `remove`, `clear`, `swap`, `over`, `keep`, `are` for notes or a curve, `set` for a list or a sample's `file`, and `disconnect` when it takes a send's `feed`, are refused if someone changed anything they'd take away. So nobody's work goes without a word.
 - Adding a signature in the middle moves later bar lines. The reply lists the clips that no longer start on one.
 - A setting that a curve moves, or that a person, a ramp or a player is moving or has left where it is, can still be edited. The reply says what's hiding it, and that it won't be heard until then.

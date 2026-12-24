@@ -485,6 +485,109 @@ fn hits_that_cannot_be_found_say_why() {
     assert!(no.starts_with(long), "{no}");
 }
 
+/// Someone else cut the sample again, so a number the agent knows can mean another slice (#488).
+#[test]
+fn a_number_that_means_another_slice_is_refused_until_it_has_been_seen() {
+    let mut desk = desk(Some(8.0));
+    desk.does(cut(json!("4 equal")));
+    let cuts = |desk: &mut Desk, to: Json| {
+        // What it takes away can be what Robin plays.
+        desk.call("Juniper", look, json!({})).unwrap();
+        desk.does(cut(to));
+    };
+    let robin = |desk: &mut Desk, steps: &Json| desk.call("Robin", edit, json!({"steps": steps}));
+    let looks = |desk: &mut Desk| desk.call("Robin", look, json!({})).unwrap();
+    let kit = |slice: &str| json!([{"set": {"kit/sampler.samples": [line(slice, "C2")]}}]);
+    let grains = |slice: &str| json!([{"set": {"kit/grains.sample": slice}}]);
+    looks(&mut desk);
+
+    // A later cut moves only the numbers after it.
+    cuts(&mut desk, json!([0, 2, 4, 5, 6]));
+    robin(&mut desk, &kit("break/2")).unwrap();
+    for steps in [kit("break/4"), grains("break/4")] {
+        let before = desk.records().clone();
+        let number = desk.newest();
+        let no = robin(&mut desk, &steps).unwrap_err();
+        assert!(before == *desk.records());
+        for part in [
+            "Someone else changed this, and you hadn't seen it yet:\n",
+            "\n  #",
+            "\nHow it is now:\n",
+            "slice 5",
+            "Break/4 doesn't mean what it did when you last saw Break. Take the number or id you mean from the list above and \
+             send your edit again. The same edit again uses Break/4 as it is now. Nothing was changed.",
+        ] {
+            assert!(no.contains(part), "{part}: {no}");
+        }
+        assert!(!no.contains("replaces"), "{no}");
+        // It has seen them now.
+        robin(&mut desk, &steps).unwrap();
+        assert_ne!(desk.newest(), number);
+        // For the next one, someone does it once more after a look.
+        cuts(&mut desk, json!([0, 2, 4, 6]));
+        looks(&mut desk);
+        cuts(&mut desk, json!([0, 2, 4, 5, 6]));
+    }
+
+    // There were four, so five meant nothing. By its id it's always the same.
+    let no = robin(&mut desk, &kit("break/5")).unwrap_err();
+    assert!(no.contains("Break/5 doesn't mean"), "{no}");
+    cuts(&mut desk, json!([0, 1, 2, 4, 5, 6]));
+    let five = desk.slices()[4].1;
+    robin(&mut desk, &kit(&five.to_string())).unwrap();
+
+    // The first is gone, so two is one it has seen under another number. Two at once are named together.
+    looks(&mut desk);
+    cuts(&mut desk, json!([1, 2, 4, 5, 6]));
+    let two =
+        json!([{"set": {"kit/sampler.samples": [line("break/2", "C2"), line("break/3", "D2")]}}]);
+    let no = robin(&mut desk, &two).unwrap_err();
+    assert!(
+        no.contains("Break/2 and Break/3 don't mean what they did when you last saw Break. "),
+        "{no}"
+    );
+
+    // Cut again, and back as it was: every number means what it did.
+    looks(&mut desk);
+    cuts(&mut desk, json!("16 equal"));
+    desk.undoes(None);
+    robin(&mut desk, &kit("break/3")).unwrap();
+}
+
+/// What an agent cuts itself it knows, whoever cut it before.
+#[test]
+fn after_its_own_cut_every_number_is_known() {
+    let mut desk = desk(Some(8.0));
+    let cuts = |desk: &mut Desk, to: Json| {
+        // What it takes away can be what Robin plays.
+        desk.call("Juniper", look, json!({})).unwrap();
+        desk.does(cut(to));
+    };
+    let robin = |desk: &mut Desk, steps: Json| desk.call("Robin", edit, json!({"steps": steps}));
+    let kit = |slice: &str| json!({"set": {"kit/sampler.samples": [line(slice, "C2")]}});
+    desk.call("Robin", look, json!({})).unwrap();
+    cuts(&mut desk, json!("4 equal"));
+    // In one edit, and in the one after it. Nothing that was there is taken away.
+    robin(
+        &mut desk,
+        json!([{"set": {"break.slices": "8 equal"}}, kit("break/3")]),
+    )
+    .unwrap();
+    robin(&mut desk, json!([kit("break/4")])).unwrap();
+
+    // Someone's work and a number in one edit: one refusal says both.
+    desk.does(json!([{"set": {"kit.level": "-3 dB"}}, {"set": {"break.slices": "16 equal"}}]));
+    let both = json!([{"set": {"kit.level": "-6 dB"}}, kit("break/2")]);
+    let no = robin(&mut desk, both.clone()).unwrap_err();
+    let first = "The same edit again uses Break/2 as it is now. Fit your edit to that and send it again. Sending the same \
+                 edit again replaces ";
+    assert!(
+        no.contains(first) && no.ends_with(" work. Nothing was changed."),
+        "{no}"
+    );
+    robin(&mut desk, both).unwrap();
+}
+
 /// The song's thread asks for slow work and goes on at once, whatever that work takes.
 #[test]
 fn slow_work_does_not_hold_up_the_song() {
