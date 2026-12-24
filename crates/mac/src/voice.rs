@@ -29,6 +29,8 @@ pub(crate) struct Handed {
     first: [[f32; 2]; BLOCK],
     kept: usize,
     heard: Arc<AtomicI64>,
+    /// How many had been heard when its song last began.
+    song_began: Arc<AtomicI64>,
     /// Whether anyone may hear it, and how far that has got: from 0 to 1.
     aloud: Arc<AtomicBool>,
     loud: f32,
@@ -47,6 +49,7 @@ impl Handed {
             first,
             kept: BLOCK,
             heard: Arc::default(),
+            song_began: Arc::default(),
             aloud: Arc::new(AtomicBool::new(aloud)),
             loud: if aloud { 1.0 } else { 0.0 },
         }
@@ -89,6 +92,7 @@ impl Handed {
 pub struct Heard {
     number: u64,
     samples: Arc<AtomicI64>,
+    song_began: Arc<AtomicI64>,
     aloud: Arc<AtomicBool>,
 }
 
@@ -107,6 +111,11 @@ impl Heard {
     /// Whether anyone may hear it. A device that's muted stays silent whatever this says.
     pub fn is_aloud(&self) -> bool {
         self.aloud.load(Relaxed)
+    }
+
+    /// After a pause its song begins again, and this sample is the first that's heard of it.
+    pub fn song_begins(&self, sample: i64) {
+        self.song_began.store(sample, Relaxed);
     }
 
     /// Turns its sound on while it plays.
@@ -137,6 +146,7 @@ impl Hands {
         let heard = Heard {
             number: handed.number,
             samples: handed.heard.clone(),
+            song_began: handed.song_began.clone(),
             aloud: handed.aloud.clone(),
         };
         let full = |_| "the sound device hasn't kept up with what it was asked to play";
@@ -150,6 +160,11 @@ impl Hands {
     pub fn rest(&self) {
         self.rest.new.store(true, Relaxed);
         self.rest.now.store(true, Relaxed);
+    }
+
+    /// The song goes on with the player that was handed over last.
+    pub fn go_on(&self) {
+        self.rest.now.store(false, Relaxed);
     }
 
     /// Keeps so many seconds of what the device would be given if it weren't muted. It begins with the player that was
@@ -316,6 +331,12 @@ impl Voice {
     /// How many samples of what plays now the device has been given.
     pub fn begun(&self) -> i64 {
         self.now.as_ref().map_or(0, |now| now.heard.load(Relaxed))
+    }
+
+    /// The same since its song last began. It's below 0 until then.
+    pub fn since_play(&self) -> i64 {
+        let now = self.now.as_ref();
+        now.map_or(0, |now| self.begun() - now.song_began.load(Relaxed))
     }
 
     /// The next part of it, if it [`plays`](Voice::plays): its own sound, and in `heard` what may be heard of it, with the end of the one before. Both are

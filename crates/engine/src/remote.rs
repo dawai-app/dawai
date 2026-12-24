@@ -217,6 +217,14 @@ fn knobs(described: &Described) -> Knobs {
     (0..nodes.all.len()).filter(stays).map(knob).collect()
 }
 
+/// Where the song goes with a plan. Without a course it goes on from where it is. The rest is as in [`Timing`].
+#[derive(Default)]
+struct Follows {
+    course: Option<time::Course>,
+    since: Option<Ticks>,
+    begins: bool,
+}
+
 impl Remote {
     /// Shuts a sound cable between two tracks, or opens it again, from the next block on. It fades over 5 ms, but
     /// what's shut before the first block starts shut.
@@ -243,7 +251,7 @@ impl Remote {
     }
 
     /// Stops the song a few milliseconds from now, and it stands still there. Every note is let go, and the player goes on
-    /// giving what still rings.
+    /// giving what still rings, until [`begin_again`](Self::begin_again).
     pub fn stop(&mut self) -> Result<(), String> {
         self.ask(Ask::Stop(None))
     }
@@ -262,7 +270,7 @@ impl Remote {
     /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
     /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
-        self.swap(plan, when, afresh, None, None)
+        self.swap(plan, when, afresh, Follows::default())
     }
 
     /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
@@ -296,7 +304,30 @@ impl Remote {
         course: time::Course,
     ) -> Result<u64, String> {
         let at = When::At(course.sample_of(at.max(from), &plan.time));
-        let number = self.swap(plan, at, afresh, Some(course), Some(from))?;
+        let follows = Follows {
+            course: Some(course),
+            since: Some(from),
+            begins: false,
+        };
+        let number = self.swap(plan, at, afresh, follows)?;
+        self.start.round = course.round();
+        Ok(number)
+    }
+
+    /// After a [`stop`](Self::stop) the song begins again, where this course does and right on its first sample. Every track
+    /// begins afresh, what's held there plays the rest, and what still rings rings on over it. The course can begin on a running
+    /// tick that was played already.
+    ///
+    /// If the plan is late, the song is where it would have been, as after a late jump. A stop that's asked for after this takes it
+    /// back, if the song hasn't begun by then.
+    pub fn begin_again(&mut self, plan: Plan, course: time::Course) -> Result<u64, String> {
+        let all: Vec<usize> = (0..plan.tracks.len()).collect();
+        let follows = Follows {
+            course: Some(course),
+            since: None,
+            begins: true,
+        };
+        let number = self.swap(plan, When::At(course.began()), &all, follows)?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -306,8 +337,7 @@ impl Remote {
         plan: Plan,
         when: When,
         afresh: &[usize],
-        course: Option<time::Course>,
-        since: Option<Ticks>,
+        follows: Follows,
     ) -> Result<u64, String> {
         self.tidy();
         if self.away == WAITING {
@@ -332,8 +362,9 @@ impl Remote {
             timing: Timing {
                 map: Some(time.clone()),
                 tempo: !time.has_the_tempo_of(&self.time),
-                course,
-                since,
+                course: follows.course,
+                since: follows.since,
+                begins: follows.begins,
             },
             afresh: afresh.to_vec(),
             places: ready.latenesses.iter().map(room).collect(),

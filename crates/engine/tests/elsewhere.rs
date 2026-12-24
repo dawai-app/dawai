@@ -209,3 +209,93 @@ fn a_held_note_is_let_go_right_where_the_song_stops() {
         "{before} {heard} {after}"
     );
 }
+
+type Round = Option<(Ticks, Ticks)>;
+
+/// Asked for once `played`, the song begins again on tick `to` once `at` have been played, and may go round. As the running clock
+/// counts that's tick 380, and it had got further.
+fn begins<'a>(played: usize, plan: Plan, at: i64, to: i64, round: Round) -> Ask<'a> {
+    let map = tempo(120.0);
+    let course = Course::begin(Ticks(to), round, (at, Ticks(380)), &map, RATE as f64);
+    let ask = move |remote: &mut Remote| {
+        remote.begin_again(plan.clone(), course).unwrap();
+    };
+    (played, Box::new(ask))
+}
+
+/// The samples on which there's a click, one every 40 ticks up to 4,000, if the song begins on tick `to` at sample `at`.
+fn from_there(at: i64, to: i64, round: Round, samples: i64) -> Vec<i64> {
+    let mut tick = to;
+    let mut clicks = vec![];
+    for sample in (at..samples).step_by(25) {
+        if let Some((from, _)) = round.filter(|(_, end)| tick == end.0) {
+            tick = from.0;
+        }
+        if tick % 40 == 0 && tick < 4_000 {
+            clicks.push(sample);
+        }
+        tick += 1;
+    }
+    clicks
+}
+
+/// It stopped on tick 400. The first of these places is where it would go on by both clocks. The last two are inside what goes
+/// round, and it's heard over the place where it goes back.
+#[test]
+fn after_a_stop_it_begins_again_right_on_its_sample_wherever_that_is() {
+    let ticks: Vec<i64> = (0..100).map(|i| i * 40).collect();
+    let round = Some((Ticks(200), Ticks(600)));
+    let places = [
+        (380, None),
+        (400, None),
+        (0, None),
+        (2_400, None),
+        (380, round),
+        (590, round),
+    ];
+    for late in [false, true] {
+        let by = delay(late) as i64;
+        for (to, round) in places {
+            for at in [10_040, 10_500, 14_007] {
+                let stop: Ask = (8_000, Box::new(|remote| remote.stop_at(10_000).unwrap()));
+                let again = begins(at as usize - 1_500, pings(&ticks, late), at, to, round);
+                let heard = play_on(pings(&ticks, late), START, &[stop, again], 40_000);
+                let clicks = clicks(&heard).into_iter().map(|x| x as i64 - 10 - by);
+                let mut should = from_there(0, 0, None, 10_000);
+                should.extend(from_there(at, to, round, 40_000 - 10 - by));
+                let clicks: Vec<i64> = clicks.collect();
+                assert_eq!(clicks, should, "{to} at {at}, {round:?}, late: {late}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stop_takes_back_a_start_that_was_asked_for_before_it() {
+    let ticks: Vec<i64> = (0..100).map(|i| i * 40).collect();
+    let plan = || pings(&ticks, false);
+    // The song would begin at 12,000, and it's stopped again before that, right around it and after it.
+    for again in [
+        10_000, 11_000, 11_600, 11_700, 11_720, 11_999, 12_100, 13_000,
+    ] {
+        let stop = |played| -> Ask { (played, Box::new(|remote| remote.stop().unwrap())) };
+        let asks = [
+            stop(8_000),
+            begins(10_000, plan(), 12_000, 0, None),
+            stop(again),
+            begins(18_000, plan(), 20_000, 0, None),
+        ];
+        let heard = play_on(plan(), START, &asks, 30_000);
+        let clicks: Vec<i64> = clicks(&heard).iter().map(|x| *x as i64 - 10).collect();
+        let (before, after) = clicks.split_at(clicks.partition_point(|x| *x < 20_000));
+        assert_eq!(after, from_there(20_000, 0, None, 29_990), "{again}");
+        // It gets as far as what the settings slide to already.
+        let most = again as i64 + 600;
+        let wrong = before.iter().filter(|x| **x > 8_600 && **x > most);
+        assert_eq!(wrong.count(), 0, "{again}: {before:?}");
+        assert!(
+            again > 11_600 || before.iter().all(|x| *x < 8_600),
+            "{again}"
+        );
+    }
+}
