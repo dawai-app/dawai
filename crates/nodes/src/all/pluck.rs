@@ -20,8 +20,8 @@ const HIGHEST: f32 = 5_000.0;
 /// What goes round loses what's above this much more quickly, as on a real string.
 const DULLS_ABOVE: f32 = 5_000.0;
 /// What the pluck puts in: a ramp over one trip along the string, which is what a real pluck leaves on it, and some noise.
-const RAMP: f32 = 0.2;
-const NOISE: f32 = 0.08;
+const RAMP: f32 = 0.17;
+const NOISE: f32 = 0.068;
 /// How far through its ring it is before it's plucked for the first time.
 const NEVER: f64 = 2.0;
 /// 60 dB, as the power of e: `decay` is how long it takes to get that much quieter.
@@ -337,4 +337,38 @@ fn a_harder_note_is_brighter() {
     };
     let (soft, hard) = (bright(0.3), bright(1.0));
     assert!(hard > 1.5 * soft, "soft {soft}, hard {hard}");
+}
+
+/// It's fed by itself as it rings, so it's held to never getting louder than it began.
+#[test]
+fn it_never_grows_louder_by_itself() {
+    let loudest = |sound: &[f32]| sound.iter().fold(0f32, |most, x| most.max(x.abs()));
+    for (key, rate) in [
+        (12.0, 48_000.0),
+        (45.0, 44_100.0),
+        (84.0, 48_000.0),
+        (127.0, 96_000.0),
+    ] {
+        for (brightness, position) in [(0.0, 50.0), (100.0, 5.0), (100.0, 50.0)] {
+            let pluck = Try::node("pluck").alone().note(key, 16.0).rate(rate);
+            let pluck = pluck
+                .set("decay", 20000.0)
+                .set("brightness", brightness)
+                .set("position", position);
+            // Also with its pitch on the move all the while.
+            let moving = pluck.moves("tune", 12.0, |t| (t * 7.0 * f64::from(TAU)).sin() as f32);
+            for (what, pluck) in [("still", pluck), ("moving", moving)] {
+                let sound = pluck.play(12.0).sound;
+                let second = rate as usize;
+                let began = loudest(&sound[..second]);
+                for (n, later) in sound.chunks(second).enumerate().skip(1) {
+                    let most = loudest(later);
+                    assert!(
+                        most <= began,
+                        "key {key}, {what}, {brightness} {position}: {most} in second {n}, {began} in the first"
+                    );
+                }
+            }
+        }
+    }
 }
