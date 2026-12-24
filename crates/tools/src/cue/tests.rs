@@ -12,7 +12,7 @@ mod looping;
 struct Pretend {
     song: Small,
     is_wanted: bool,
-    /// They only pressed "Hear it".
+    /// No window is open, so what's wanted ends when the music stops.
     only_this_time: bool,
     no_sound: Option<String>,
     has_window: bool,
@@ -679,4 +679,71 @@ fn an_edit_of_a_moved_setting_says_it_is_not_heard() {
 fn where_a_ramp_is_has_no_more_digits_than_say_something() {
     let is = [606.146, 46.2524, -28.4961, 0.0, 15_234.0].map(crate::performed::on_the_way);
     assert_eq!(is, [606.0, 46.3, -28.5, 0.0, 15_200.0]);
+}
+
+/// An agent's launch and a person's stop for the same bar and track: the agent reads it with its next reply.
+#[test]
+fn an_agent_is_told_that_a_person_went_first_on_a_track() {
+    for (theirs, did) in [
+        (Act::Silence { track: Id::MAIN }, "stopped that track"),
+        (
+            Act::Back { track: None },
+            "gave that track back to the song",
+        ),
+        (Act::Launch { clip: Id::MAIN }, "launched Bass/Idea"),
+    ] {
+        let mut song = playing();
+        let (bass, idea) = (song.song.bass, song.song.idea);
+        let said = song.cues(json!({"do": [{"launch": "bass/idea"}], "when": "bar"}));
+        let number: u64 = said[1..].split(' ').next().unwrap().parse().unwrap();
+        let theirs = match theirs {
+            Act::Silence { .. } => Act::Silence { track: bass },
+            Act::Launch { .. } => Act::Launch { clip: idea },
+            back => back,
+        };
+        let ask = Ask::person(by("Fern")).at(When::Bar);
+        song.song
+            .made
+            .stage
+            .cue("theirs", vec![theirs], ask)
+            .unwrap();
+        song.song.made.stage.play_to(96_001);
+        let mut all = song.told(&who("me")).into_iter();
+        let (of, what) = all.next().unwrap();
+        assert_eq!(of, number);
+        let fields = Map::new();
+        let call = Call {
+            by: &who("me"),
+            name: "Juniper",
+            is_new: false,
+            fields: &fields,
+            here: &[],
+            dawai: &mut song,
+        };
+        let said = settings::told(&call, number, &what).unwrap();
+        let should = format!(
+            "#{number} did nothing on Bass: Fern {did} for the same moment, and a person goes first."
+        );
+        assert_eq!(said, should);
+        // Its clip wasn't ready at its own moment, and what's beside it happened.
+        let Told::PersonsTrack {
+            track, by, does, ..
+        } = what
+        else {
+            panic!("{what:?}");
+        };
+        let (waited, rest) = (true, true);
+        let late = Told::PersonsTrack {
+            track,
+            by,
+            does,
+            waited,
+            rest,
+        };
+        let said = settings::told(&call, number, &late).unwrap();
+        let ends = format!(
+            "{did} while #{number} was still waiting, and a person goes first. The rest of #{number} happened."
+        );
+        assert!(said.ends_with(&ends), "{said}");
+    }
 }

@@ -97,6 +97,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       if (s.disabled || e.metaKey || e.ctrlKey || e.altKey) return;
       const d = drag.current;
       if (e.key === "Escape" && d) {
+        e.preventDefault(); // nothing round it takes it too
         drag.current = null;
         setTurning(false);
         if (!d.begins) turn(d.from); // nothing was turned yet, and what's stored can be far from what's heard

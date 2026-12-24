@@ -93,13 +93,12 @@ impl Moves {
     }
 }
 
-/// How long the person wants to hear the song. Only a press of theirs takes it further down this list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Whether the person wants to hear the song. Only a press of theirs changes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wanted {
     No,
-    /// They pressed "Hear it" for what an agent had started.
-    UntilItStops,
-    /// They pressed Play. An agent can stop the song and start it again, and it's heard.
+    /// They pressed Play, or "Hear it" for what an agent had started. An agent can stop the song and start it again, and it's
+    /// heard.
     UntilTheyPause,
 }
 
@@ -692,7 +691,15 @@ impl OpenSong {
             jumped.map_err(cant)?;
         }
         // It waits for the song to play, and lands with its first sample.
-        let asked = self.cue(title, acts, ask.at(When::Now))?;
+        let asked = match self.cue(title, acts, ask.at(When::Now)) {
+            Ok(asked) => asked,
+            Err(refused) => {
+                if line != stands {
+                    let _ = self.pressed(by, Press::Jump, |open| open.jump(stands));
+                }
+                return Err(refused);
+            }
+        };
         let started = self.pressed(by.clone(), Press::Play, Self::play_aloud);
         if let Err(why) = started {
             // Or it would be launched by whoever starts the song next.
@@ -927,6 +934,7 @@ impl OpenSong {
                     | Told::OtherLoop { .. }
                     | Told::WentBy { .. }
                     | Told::KnobTaken { .. }
+                    | Told::PersonsTrack { .. }
                     | Told::RampTaken { .. }
                     | Told::RampDoesntFit { .. }
             );
@@ -1329,8 +1337,8 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If this starts it, what an agent
-    /// starts later is heard too, until the person pauses. If it plays silently already, its sound comes on until it stops.
+    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If it plays silently
+    /// already, its sound comes on. Either way, what an agent starts later is heard too, until the person pauses.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
     }
@@ -1368,11 +1376,7 @@ impl OpenSong {
         self.can_play()?;
         let was_wanted = self.wanted;
         if aloud {
-            let now = match self.stage.is_playing() {
-                true => Wanted::UntilItStops,
-                false => Wanted::UntilTheyPause,
-            };
-            self.wanted = self.wanted.max(now);
+            self.wanted = Wanted::UntilTheyPause;
         }
         if let Some(PlayedBy::Device(heard)) = self.heard.as_ref().map(|heard| &heard.by)
             && self.stage.is_playing()
@@ -1475,8 +1479,22 @@ impl OpenSong {
             let next = heard.next();
             self.start_from(to, next)?;
             self.turn += 1;
+            // What waits for this very place, such as a launch for the bar that begins here, has to be in the player from
+            // its first sample: this one can't be told in time, so it's made again with that in it.
+            let mut came = false;
+            while let Some(landed) = self.stage.land_whats_due_here() {
+                self.has_landed(Some(&landed));
+                came = true;
+            }
+            // What landed can have taken the song elsewhere, so it begins where the song is now.
+            let now = self.stage.now();
+            let begun = match came && self.stage.is_playing() {
+                true => self.start(now.song, now.running),
+                false => Ok(()),
+            };
+            // If it couldn't be made, the first one still gets what landed.
             self.wake();
-            return Ok(());
+            return begun;
         }
         self.turn += 1;
         let now = self.stage.now().running;

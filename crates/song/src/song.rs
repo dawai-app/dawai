@@ -1,8 +1,10 @@
 use crate::aside::{Aside, Numbers};
 use crate::history::History;
-use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed};
+use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed, what_was_done};
 use crate::value::Field;
-use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules};
+use crate::{
+    Cause, Deed, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules,
+};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -294,7 +296,7 @@ impl Song {
     /// Does every step or none, and returns the change's number. `None` if everything was already
     /// as asked, so there's nothing to undo.
     pub fn edit(&mut self, steps: Vec<Step>, by: By) -> Result<Option<u64>, Refusal> {
-        self.edit_in(None, steps, by)
+        self.edit_in(None, steps, by, None)
     }
 
     /// The song as [`edit`](Song::edit) would leave it with these steps, or its refusal of them. Nothing changes, and it takes no
@@ -328,7 +330,19 @@ impl Song {
         steps: Vec<Step>,
         by: By,
     ) -> Result<Option<u64>, Refusal> {
-        self.edit_in(Some(group.into()), steps, by)
+        self.edit_in(Some(group.into()), steps, by, None)
+    }
+
+    /// The same as both, for an edit that may have been one larger action: [`Outcome::deed`](crate::Outcome::deed). Only its
+    /// title is made with that. Its words are kept, and the action isn't.
+    pub fn edit_as(
+        &mut self,
+        deed: Option<&Deed>,
+        group: Option<&str>,
+        steps: Vec<Step>,
+        by: By,
+    ) -> Result<Option<u64>, Refusal> {
+        self.edit_in(group.map(Arc::from), steps, by, deed)
     }
 
     /// The next number from the one count that changes, cues and landings share. Never given out
@@ -355,13 +369,14 @@ impl Song {
         group: Option<Arc<str>>,
         steps: Vec<Step>,
         by: By,
+        deed: Option<&Deed>,
     ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
         let facts = self.done(steps)?;
         if facts.is_empty() {
             return Ok(None);
         }
-        let words = what_changed(&self.records, &facts);
+        let words = what_was_done(&self.records, &facts, deed);
         let number = self.new_number();
         let group = group.map(|name| {
             let key = (by.who.clone(), name.clone());
