@@ -62,6 +62,9 @@ pub struct SettingTaken {
     pub is: IsSet,
     /// A hand is on it, or a ramp hasn't arrived yet.
     pub is_moving: bool,
+    /// The node in the song has it in the same unit. If not, a swap of it waits, and the number means nothing to a window, which
+    /// shows the new one.
+    pub is_in_the_songs_unit: bool,
     /// It has a curve in the arrangement or in any clip, so its automation is off. Without one, it would go back to what's
     /// stored.
     pub has_curve: bool,
@@ -117,6 +120,7 @@ impl Stage {
                     Taker::Ramp { to, .. } => now < to.0,
                     Taker::Left { .. } => false,
                 },
+                is_in_the_songs_unit: self.is_in_the_songs_unit(*node, setting),
                 has_curve: has_curve(self.sound(), *node, setting),
                 line: line.clone(),
             })
@@ -212,6 +216,12 @@ impl Stage {
     /// worth something in the same unit.
     fn unit(&self, node: Id, id: &str) -> Option<&'static str> {
         setting(self.sound(), node, id).map(|setting| setting.unit)
+    }
+
+    /// Whether the node that sounds has this setting in the same unit as the one in the song. It may not while a swap waits.
+    fn is_in_the_songs_unit(&self, node: Id, id: &str) -> bool {
+        let in_song = setting(self.song.records(), node, id).map(|setting| setting.unit);
+        in_song.is_some() && in_song == self.unit(node, id)
     }
 
     /// Where a setting is just before whatever comes next, by the same sum as the sound: before cables move it, in its own unit,

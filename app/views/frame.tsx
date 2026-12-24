@@ -6,7 +6,7 @@ import {
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, closes, kept, notYet, type Act, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, closes, kept, landsAt, notYet, type Act, type Change, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -20,7 +20,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
 
 export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, changing, connecting, onView, onChanging, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; changing: boolean; connecting: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void; onConnecting: (on: boolean) => void }) {
   const keep = useRef<HTMLSpanElement>(null);
-  const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
+  const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble;
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
@@ -30,7 +30,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!none && <Times song={song} now={now} act={act} />}
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
+      {away.length > 0 && !off && <Button title={upToThree(away)} onPress={act.backToSong}>Back to the song</Button>}
       {!off && <LoopButton song={song} now={now} act={act} />}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
       {unheard && !off && <NotHeard playing={now.playing} />}
@@ -44,6 +44,9 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
     </header>
   );
 }
+
+/** "Bass", "Bass and Hats", "Bass, Hats, Perc and 4 more". */
+const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);
 
 /** There for as long as there's a band. With little room it only says "Looping" or "Loop", and never goes away. */
 function LoopButton({ song, now, act }: { song: Song; now: Now; act: Act }) {
@@ -121,6 +124,8 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
 }
 
 const AHEAD = 8; // bars
+/** A ramp that's under way. It can only be stopped where it is. */
+const running = (c: Change) => !!c.long && c.bar <= 0;
 
 export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
 
@@ -134,18 +139,25 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     watch.observe(strip.current!);
     return () => watch.disconnect();
   }, []);
-  // Two lines of labels. What doesn't fit on them is counted at the end of the second, which then ends sooner.
+  // Paused, the end of the second line says that what waits needs Play. It's measured, so labels can make room.
+  const paused = !now.playing && song.coming.some((c) => !running(c)), note = useRef<HTMLSpanElement>(null);
+  const [noteWide, measureNote] = useState(0);
+  useLayoutEffect(() => { measureNote(note.current ? note.current.offsetWidth + 14 : 0); });
+  // Two lines of labels. A person's own get their places first, then agents' in what's left. What doesn't fit is counted at
+  // the end of the second line, which then ends sooner.
+  const first = song.coming.filter((c) => !c.when).sort((a, b) => Number(a.who.shape !== 0) - Number(b.who.shape !== 0) || landsAt(a) - landsAt(b));
   const place = (ends: [number, number]) => {
-    const full = [-1, -1];
-    return song.coming.filter((c) => !c.when).map((c) => {
-      const line = full.findIndex((to, i) => to <= c.bar && (AHEAD - c.bar) * wide - ends[i]! >= 60);
-      if (line >= 0) full[line] = c.bar + ((c.long ? Math.max(60, c.long * wide) : Math.min(280, c.text.length * 6.6 + 30)) + 4) / wide;
-      return { ...c, line, end: ends[line], on: !!c.long && c.bar + c.long > AHEAD - (ends[line] ?? 0) / wide };
+    const taken: [number, number][][] = [[], []];
+    return first.map((c) => {
+      const at = landsAt(c), to = at + ((c.long ? Math.max(60, c.long * wide) : Math.min(280, c.text.length * 6.6 + 30)) + 4) / wide;
+      const line = taken.findIndex((there, i) => (AHEAD - at) * wide - ends[i]! >= 60 && there.every(([a, z]) => z <= at || a >= to));
+      if (line >= 0) taken[line]!.push([at, to]);
+      return { ...c, at, line, end: ends[line], on: !!c.long && at + c.long > AHEAD - (ends[line] ?? 0) / wide };
     });
   };
-  let shown = place([4, 4]);
-  if (shown.some((c) => c.line < 0)) shown = place([4, 76]);
-  const hidden = shown.filter((c) => c.line < 0);
+  let shown = place([4, 4 + noteWide]);
+  if (shown.some((c) => c.line < 0)) shown = place([4, 76 + noteWide]);
+  const hidden = shown.filter((c) => c.line < 0), across = shown.filter((c) => c.line >= 0).sort((a, b) => a.at - b.at || a.line - b.line); // as the arrows go
   useFrame(() => {
     const text = String(nextBars(song, now, AHEAD).into), style = strip.current?.style;
     if (style && style.getPropertyValue("--into") !== text) style.setProperty("--into", text);
@@ -181,26 +193,45 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
       }} />
       {unused && <p className="for">What’s about to change shows up here, in the bar where it lands.</p>}
       <div role="group" aria-label="The next 8 bars" {...arrows}>
-        {shown.filter((c) => c.line >= 0).map((c) => {
+        {across.map((c) => {
           const track = song.tracks.find((t) => t.id === c.track);
-          return <div key={c.id} className={"landing" + (c.long ? " lasts" : "") + (c.on ? " on" : "")} style={{ "--bar": c.bar, "--long": c.long, "--line": c.line, right: c.end } as CSSProperties}><WaitingLabel who={c.who} text={c.text} track={track?.colour} lasts={!!c.long} onPress={() => onOpen(c.id)} /></div>;
+          return <div key={c.id} className={"landing" + (c.long ? " lasts" : "") + (c.on ? " on" : "")} style={{ "--bar": c.at, "--long": c.long, "--line": c.line, right: c.end } as CSSProperties}><WaitingLabel who={c.who} text={c.text} track={track?.colour} lasts={!!c.long} onPress={() => onOpen(c.id)} /></div>;
         })}
       </div>
-      {hidden.length > 0 && <div className="more"><WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} /></div>}
+      {(paused || hidden.length > 0) && <div className="road-end">
+        {paused && <span className="paused" ref={note}>Paused. These land once you press Play.</span>}
+        {hidden.length > 0 && <WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} />}
+      </div>}
     </div>
   );
 }
 
-export function AgentsPanel({ song, act, agents, onConnect }: { song: Song; act: Act; agents: boolean; onConnect: () => void }) {
+export function AgentsPanel({ song, playing = true, act, agents, onConnect }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
-  const inBars = (n: number) => (n <= 1 ? "next bar" : `in ${Math.ceil(n)} bars`);
+  const inBars = (n: number) => (n <= 1 ? (playing ? "next bar" : "on Play") : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
+  const when = (c: Change) => (c.loading ? "when loaded" : c.when ?? (running(c) ? barsLeft(c.bar + c.long!) : inBars(c.bar)));
+  // Why a change couldn't be cancelled. When other waiting changes need it, "Show it" goes to their lines.
+  const stays = (c: Change) => {
+    const said = refusal(c.id, c.refused);
+    const causes = c.needs?.flatMap((id) => song.coming.filter((o) => o.id === id)).map((o) => ({
+      text: `${o.text}, by ${o.who.shape === 0 ? "you" : o.who.name}`,
+      onShow: () => document.getElementById(changeRow(o.id))?.focus({ focusVisible: true } as FocusOptions),
+    }));
+    if (!said || !causes?.length) return said;
+    return causes.length > 1 ? { ...said, causes } : { ...said, actions: [{ name: "Show it", label: `Show it: ${causes[0]!.text}`, onPress: causes[0]!.onShow }] };
+  };
   return (
     <>
       {act.connect && !agents && <ConnectAgent onConnect={onConnect} />}
       <section>
         <LiveList heading="About to land" count={song.coming.length} empty="Nothing is waiting to land." gone="No longer waiting">
-          {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} refusal={refusal(c.id, c.refused)} when={c.when ?? (c.bar <= 0 && c.long ? barsLeft(c.bar + c.long) : inBars(c.bar))} actions={[{ name: "Cancel", cannot: notYet(act, "cancel"), label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
+          {song.coming.map((c) => {
+            const does = running(c) ? "Stop" : "Cancel";
+            return <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} refusal={stays(c)} when={when(c)} actions={[{ name: does, cannot: notYet(act, "cancel"), label: `${does}: ${c.text}`, onPress: () => act.cancel(c.id) }]}>
+              {c.waits && <span className="waits">Waits for {c.waits}</span>}
+            </Row>;
+          })}
         </LiveList>
       </section>
       <section>
