@@ -948,7 +948,8 @@ fn after_a_fault_pause_and_silence_cut_the_music_in_5_ms() {
         device.world().settles = true;
         let moves = speakers(&device, LOUD);
         let make = || OpenSong::new(test_song(1).unwrap(), moves);
-        let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
+        let owner =
+            Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
         let (mut window, port) = window_to(&owner);
         ask(&device, 24_000);
         owner.ask(OpenSong::play_aloud).unwrap().unwrap();

@@ -375,7 +375,7 @@ mod tests {
         let (ask, asked) = channel::<Work>();
         let thread = thread::spawn(move || {
             let mut song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
-            let mut windows = crate::windows("run".into());
+            let mut windows = crate::windows("run".into(), &crate::You::nobody());
             let cut = |_: &mut OpenSong| -> () { panic!("another fault, for a test") };
             after_a_fault(&mut song, &mut windows, &asked, cut);
         });
