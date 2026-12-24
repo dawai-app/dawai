@@ -175,7 +175,7 @@ An agent's edit is in the song at once and heard later, so the editor shows both
 - **Waiting:** what's new has dashed edges. What's about to go stays, also with a dashed edge, and says "going" when you point at it (A). A row at the top of the editor: ▲ Moss, thin out the low notes: 2 new, 2 going, in 3 bars. [Cancel]. It's the shared `Row`, on one line. If there are more: the soonest, then "2 more".
 - **You change something it touches:** yours is heard at once, and what's needed of theirs comes with it. The row says "Came forward with your change".
 - **Just landed:** ▲ Moss, changed 4 notes. [Undo], for 5 seconds. Your selection and scroll position stay. Nothing flashes.
-- **Someone removes what you're dragging:** "Moss removed this clip while you were moving it." [Undo theirs]
+- **Someone removes what you're dragging:** "▲ Moss removed “Rolling”, so it wasn't moved." [Undo theirs]. An Option-drag ends "so it wasn't copied."
 - **An agent removes the track you have open:** it closes, and the notice says who, with Undo.
 
 ## When it's finished
