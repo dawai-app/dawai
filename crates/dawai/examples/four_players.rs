@@ -5,6 +5,9 @@
 //!   does what was wished goes into `<file>.judged`, which the agent isn't told about.
 //! - `... -- late <minutes> <busy threads> [stuck]` runs ten players against the clock, each asked half a second ahead.
 //!
+//! - `... -- jump` is something else, for the chief architect: a launched clip has to sound the same whether the song jumps
+//!   under it or not.
+//!
 //! dawai can't play players yet (#140). Here a loop's notes come in as an edit that lands where the loop begins, asked for
 //! half a second before. So the runner, the landing, the plans and the engine are the real ones, and what starts and stops
 //! players isn't there.
@@ -63,6 +66,7 @@ fn main() -> Result<(), No> {
     match words[..] {
         [] => jobs(),
         ["helper"] => help(),
+        ["jump"] => jump(),
         ["try", wish, file] => try_it(wish, file),
         ["late", minutes, busy] => late(minutes.parse()?, busy.parse()?, false),
         ["late", minutes, busy, "stuck"] => late(minutes.parse()?, busy.parse()?, true),
@@ -406,22 +410,12 @@ fn as_written(trial: &Trial, player: &Player, loops: &[Gave]) -> Result<Sound, N
     desk.end()
 }
 
-/// The 32-bar plan as cues, all made before bar 2. They launch clips and stop tracks. Ramps aren't there yet (#130).
+/// The 32-bar plan as cues, all made before bar 2. They launch clips and stop tracks.
 fn as_cues(trial: &Trial) -> Result<Sound, No> {
     let mut desk = Desk::new(trial.song.clone());
     let records = trial.song.records();
-    let track = |name| named(records, Kind::Track, name).expect("a track");
-    let launch = |name| {
-        let fits = |id: &Id| {
-            let clip = records.get(*id).expect("it's there");
-            clip.owner() == Some(track(name)) && clip.get("at").is_none()
-        };
-        let clip = records.of(Kind::Clip).map(|(id, _)| id).find(fits);
-        Act::Launch {
-            clip: clip.expect("a clip in the grid"),
-        }
-    };
-    let silence = |name| Act::Silence { track: track(name) };
+    let launch = |name| launches(records, name);
+    let silence = |name| silences(records, name);
     let starts = vec![silence("Bass"), silence("Chord"), silence("Echo")];
     desk.cue(starts, When::Now)?;
     desk.open.play()?;
@@ -431,6 +425,65 @@ fn as_cues(trial: &Trial) -> Result<Sound, No> {
     let waiting = desk.open.stage().waiting().len();
     println!("  {waiting} cues wait in the list, and each can be cancelled by itself");
     desk.end()
+}
+
+fn silences(records: &Records, name: &str) -> Act {
+    let track = named(records, Kind::Track, name);
+    Act::Silence {
+        track: track.expect("a track"),
+    }
+}
+
+/// The track's clip in the grid.
+fn launches(records: &Records, name: &str) -> Act {
+    let track = named(records, Kind::Track, name);
+    let fits = |id: &Id| {
+        let clip = records.get(*id).expect("it's there");
+        clip.owner() == track && clip.get("at").is_none()
+    };
+    let clip = records.of(Kind::Clip).map(|(id, _)| id).find(fits);
+    Act::Launch {
+        clip: clip.expect("a clip in the grid"),
+    }
+}
+
+/// Bass, chord and pad are launched, and nothing else plays. The pad holds its notes over every bar line. The first is played
+/// straight on, and the others jump on the way.
+fn jump() -> Result<(), No> {
+    let trial = trial(false)?;
+    let records = trial.song.records();
+    let mut all = vec![];
+    // By a cue on a bar line, and by hand in the middle of a beat.
+    for how in ["no jump", "a cue's jump", "a jump by hand"] {
+        let mut desk = Desk::new(trial.song.clone());
+        let quiet = ["Kick", "Drums", "Echo"].map(|name| silences(records, name));
+        let plays = ["Bass", "Chord", "Pad"].map(|name| launches(records, name));
+        desk.cue(quiet.into(), When::Now)?;
+        desk.open.play()?;
+        desk.cue(plays.into(), When::AtBar(2))?;
+        desk.play_to(beats(18.3), 0.0)?;
+        // To places that are another distance into the loops of all three.
+        match how {
+            "a cue's jump" => {
+                let from = Some(beats(20.0 * 4.0 + 1.5));
+                desk.cue(vec![Act::Play { from }], When::Bar)?;
+            }
+            "a jump by hand" => desk.open.jump(beats(90.7))?,
+            _ => {}
+        }
+        let left = 12 * RATE as usize - desk.sound.len();
+        let sound = &mut desk.sound;
+        (desk.open).go_on(left, |piece| sound.extend_from_slice(piece))?;
+        println!(
+            "  With {how} the song is at {:?}",
+            desk.open.stage().now().song
+        );
+        all.push((how, desk.sound));
+    }
+    for (how, sound) in &all[1..] {
+        compare(&format!("With {how}, against none"), sound, &all[0].1);
+    }
+    Ok(())
 }
 
 fn compare(what: &str, a: &Sound, b: &Sound) {

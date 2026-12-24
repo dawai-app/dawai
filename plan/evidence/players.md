@@ -21,7 +21,7 @@
 | What | How it's judged |
 |---|---|
 | **1 and 3.** One player for each job, played live through the real runner, stage, plans and engine | Each does what was wished, bar by bar. The sound is the same, sample for sample, as when the same loops are written down beforehand. If it differs, the notes are compared first: the same notes with a difference that can be explained is a finding, and different notes are a fault |
-| **The 32-bar plan both ways** | The same sound from cues and from a player. Cues only launch and stop: ramps aren't there yet (#130, #134) |
+| **The 32-bar plan both ways** | The same sound from cues and from a player. These cues only launch and stop. Ramps came into main while this was written, and a player can't move a setting yet, so there's nothing to compare them with |
 | **A player that gives back what it's given** | The same sound as with no player |
 | **2.** Four fresh agents, one for each job. Eight more only if those leave a doubt | [How it's counted](experiments/four-players/wishes.md) |
 | **4.** Ten players for a minute, each loop asked for half a second ahead. On a calm Mac, on a busy one, and on a busy one with a stuck player every four bars. Longer only if the slowest comes near half a second. The Tester, last | No loop is late with the ten alone. With the stuck one, how many are |
