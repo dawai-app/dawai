@@ -174,6 +174,12 @@ impl Stage {
         self.queue.contains_key(&undo) && !self.queue.contains_key(&edit)
     }
 
+    /// What a setting's numbers are in, on the node that sounds. A swapped node keeps its id, so a number from before is only
+    /// worth something in the same unit.
+    fn unit(&self, node: Id, id: &str) -> Option<&'static str> {
+        setting(self.sound(), node, id).map(|setting| setting.unit)
+    }
+
     /// Where a setting is just before whatever comes next, by the same sum as the sound: before cables move it, in its own unit,
     /// a switch as 0 or 1 and a choice as which one. So what takes it over from there begins without a jump.
     pub fn is_at(&self, node: Id, setting: &str) -> Option<f32> {
@@ -235,18 +241,24 @@ impl Stage {
         if let Some(Line {
             by: Taker::Ramp { cue, to, .. },
             who: ramps,
+            unit,
             ..
         }) = line
             && self.now().running < to.0
             && ramps != who
             && let Some(here) = self.is_at(node, id)
         {
-            let ended = Told::RampTaken {
-                node,
-                setting: id.to_string(),
-                by: who.clone(),
-                here: here.into(),
-                there: to.1,
+            let (setting, by) = (id.to_string(), who.clone());
+            // While its node is swapped for one that has this in another unit, the ramp moves nothing. It won't be back.
+            let ended = match self.unit(node, id) == Some(*unit) {
+                true => Told::RampTaken {
+                    node,
+                    setting,
+                    by,
+                    here: here.into(),
+                    there: to.1,
+                },
+                false => Told::KnobTaken { node, setting, by },
             };
             let (ramps, cue) = (ramps.clone(), *cue);
             self.tell(&ramps, cue, ended);
