@@ -7,6 +7,7 @@ crate that doesn't compile doesn't stop the others that can, and one step that f
 import os, re, subprocess, sys
 from pathlib import Path
 
+# Everything goes to one stream: GitHub mixes up the order of two.
 os.chdir(Path(__file__).resolve().parent.parent)
 # Everything that the Rust tests build, so nothing is built twice after this.
 built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
@@ -15,7 +16,8 @@ if built.returncode:
     dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
     print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
     broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
-    sys.exit(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
+    print(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
+    sys.exit(1)
 failed = []
 for step in sorted(Path("checks/quick").iterdir()):
     if not step.is_file() or not os.access(step, os.X_OK):
@@ -26,5 +28,6 @@ for step in sorted(Path("checks/quick").iterdir()):
         failed.append(str(step))
         print(ran.stdout, flush=True)
 if failed:
-    sys.exit(f"FAILED: {', '.join(failed)}")
+    print(f"FAILED: {', '.join(failed)}")
+    sys.exit(1)
 print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
