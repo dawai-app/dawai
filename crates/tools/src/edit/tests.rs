@@ -509,7 +509,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
         dawai: desk,
     };
     let steps = std::slice::from_ref(step);
-    match in_song(&mut call, |song| put_together(song, steps, &[])).unwrap() {
+    match in_song(&mut call, |song| put_together(song, steps, &[], false)).unwrap() {
         Put::Whole(whole) => whole.steps,
         Put::Wants(_) => panic!("nothing here is slow"),
     }
@@ -783,4 +783,29 @@ fn every_step_there_is_has_a_page() {
         });
         assert!(has_it, "no page has an example with {step}");
     }
+}
+
+/// An agent wrote `shape` on a tone, whose wave is what has one.
+#[test]
+fn a_setting_that_isnt_there_says_which_was_meant() {
+    assert_eq!(stage::meant("tone", "shape"), ["wave"]);
+    assert!(stage::meant("tone", "zzz").is_empty());
+    let step = json!({"add": "node", "is": "filter", "name": "Edge", "to": "bass", "set": {"cutof": "1 kHz"}});
+    let said = desk()
+        .call(crate::edit, json!({"steps": [step]}))
+        .unwrap_err();
+    let meant = "has no \"cutof\". Perhaps you mean cutoff or resonance. It has ";
+    assert!(said.contains(meant), "{said}");
+}
+
+#[test]
+fn the_same_note_twice_says_what_to_do_instead() {
+    let step = json!({"notes": "bass/Answer", "are": "1|1 C4 2\n1|1 C4 1"});
+    let said = desk()
+        .call(crate::edit, json!({"steps": [step]}))
+        .unwrap_err();
+    assert!(
+        said.contains("and a clip can only have one. Write it once, with the longer length."),
+        "{said}"
+    );
 }

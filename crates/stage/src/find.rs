@@ -249,6 +249,11 @@ impl Item {
     pub fn found_by(&self, asked: &str) -> Vec<&str> {
         let mut words = words(asked);
         words.retain(|word| self.place(word) == Some(self.places.len()));
+        self.has_with(&words)
+    }
+
+    /// Those of its settings that have one of these words, in a name, a choice or what they say of themselves.
+    fn has_with(&self, words: &[String]) -> Vec<&str> {
         let fits = |own: &[String]| {
             words
                 .iter()
@@ -256,6 +261,21 @@ impl Item {
         };
         let has = self.has.iter().filter(|(_, own)| fits(own));
         has.map(|(name, _)| name.as_str()).collect()
+    }
+}
+
+/// The settings of this node that someone who wrote `written` may have meant. None if there are more than three, because
+/// then it says nothing.
+pub fn meant(node: &str, written: &str) -> Vec<String> {
+    let all = about_nodes();
+    let Some(node) = all.iter().find(|one| one.id == node) else {
+        return vec![];
+    };
+    let item = Item::node(node);
+    let meant = item.has_with(&words(written));
+    match meant.len() {
+        1..=3 => meant.into_iter().map(String::from).collect(),
+        _ => vec![],
     }
 }
 

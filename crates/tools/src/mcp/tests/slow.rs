@@ -344,6 +344,10 @@ impl Steady {
 }
 
 impl crate::Sound for Steady {
+    fn starts(&self) -> Vec<(song::Id, Vec<(time::Ticks, i64)>)> {
+        vec![]
+    }
+
     fn rate(&self) -> u32 {
         RATE
     }
