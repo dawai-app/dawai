@@ -7,7 +7,7 @@ use crate::places::{Bars, plain};
 use crate::undo::whose;
 use crate::{Call, Refusal};
 use song::{Id, Kind, Records};
-use stage::{Act, Asked, OnTrack, TrackPlays};
+use stage::{Act, Asked, OnTrack};
 use std::collections::BTreeMap;
 
 /// The row a clip is in, if it's in the grid.
@@ -146,7 +146,6 @@ pub fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Re
 
 /// How things were before a cue, for saying what it changes and what it doesn't.
 pub struct Before {
-    away: Vec<TrackPlays>,
     /// The tracks that a `stop` or a `back` leaves as they are, in the order of the call. Nothing for `back` of all of them.
     same: Vec<(Option<Id>, bool)>,
     /// How many of its acts are such.
@@ -232,7 +231,6 @@ impl Before {
             again: again.copied().collect(),
             files: files.collect(),
             makers: launched.iter().filter_map(maker).collect(),
-            away,
             same,
             unchanged,
             rows: rows.to_vec(),

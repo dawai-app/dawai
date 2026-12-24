@@ -864,7 +864,7 @@ fn a_track_says_what_it_plays_instead_of_the_timeline() {
         },
     );
     stage.play_to(2 * 96_000 + 1);
-    let mut looks = |song: &Small, at: &[&str]| {
+    let looks = |song: &Small, at: &[&str]| {
         read_song(&song.made, &mut Seen::default(), true, at, None).unwrap()
     };
     let says = "): plays Idea from the grid since bar 1, by Marlow. ";

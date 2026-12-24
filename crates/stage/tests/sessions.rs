@@ -514,7 +514,7 @@ impl Session {
                 Act::Play { .. } | Act::Stop => {}
                 Act::Launch { clip } => {
                     let clips = plain(self.stage.sound());
-                    if let Some(track) = clips.get(&clip).and_then(|r| r.owner()) {
+                    if let Some(track) = clips.get(&clip).and_then(|clip| clip.get("in")?.id()) {
                         let by = by.clone();
                         let plays = OnTrack::Clip { clip, since, by };
                         self.launched.insert(track, plays);

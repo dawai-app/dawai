@@ -285,10 +285,11 @@ fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {
     let steps = vec![Step::make(kick, sample), Step::make(node, grains)];
     song.edit(steps, by()).unwrap();
     let mut open = OpenSong::new(song, Moves::Steps);
-    let before = told(&open.plan().unwrap());
+    let here = open.stage().now();
+    let before = told(&open.plan(here).unwrap());
     let kick = ("kick.wav", RATE, vec![[0.5; 2]; 100]);
     assert_eq!(open.loaded(vec![kick]), None);
-    assert!(told(&open.plan().unwrap()) != before);
+    assert!(told(&open.plan(here).unwrap()) != before);
 }
 
 /// Cancelling seldom makes anything land, and then it's easily forgotten.

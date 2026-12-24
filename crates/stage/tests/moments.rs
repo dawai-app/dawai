@@ -1927,7 +1927,8 @@ fn a_launch_lands_on_its_tick_and_the_latest_of_two_wins() {
 fn where_a_clip_began_follows_the_songs_course() {
     let mut t = tried();
     t.stage.play_to(1_000);
-    cued(&mut t, &[Act::Launch { clip: t.beat }], agent(When::Bar));
+    let beat = t.beat;
+    cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
     t.stage.play_to(SAMPLES + 24_000);
     let began = |t: &Tried| match t.stage.playing(t.stage.now())[&t.track] {
         translator::Plays::Clip { began, .. } => began.0,
@@ -1994,10 +1995,12 @@ fn only_the_clip_whose_recording_is_loading_waits_for_it() {
 fn a_launch_waits_for_play_and_one_whose_clip_is_gone_is_told() {
     let mut t = tried();
     t.stage.pause();
-    let launch = cued(&mut t, &[Act::Launch { clip: t.beat }], agent(When::Bar));
+    let beat = t.beat;
+    let launch = cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
     assert!(launch.landed.is_none());
     // Silencing doesn't wait then.
-    let quiet = cued(&mut t, &[Act::Silence { track: t.track }], agent(When::Bar));
+    let track = t.track;
+    let quiet = cued(&mut t, &[Act::Silence { track }], agent(When::Bar));
     assert_eq!(quiet.landed.unwrap().afresh, [t.track]);
     let gone = t.stage.edit(vec![Step::Remove(t.beat)], person());
     assert!(gone.unwrap().unwrap().landed.is_some());

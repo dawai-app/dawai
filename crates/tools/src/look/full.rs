@@ -1,6 +1,5 @@
 //! One thing in full, for `at`: everything it has, as `edit` takes it. What's on a track is here, and the rest is in
 //! `others`.
-use super::Room;
 use super::others::{a_macro, other, whole_song};
 use super::outline::{ends, mix, patch, waiting, with_what_it_plays};
 use super::page::{Block, Line, Rest};

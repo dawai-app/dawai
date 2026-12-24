@@ -37,7 +37,7 @@ fn a_song(eighths: i64) -> Song {
 }
 
 /// Where a bar begins.
-fn bar(song: &Song, bar: u32) -> Ticks {
+fn bar(song: &Song, bar: i64) -> Ticks {
     let map = stage::time_map(song.records());
     map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 }).unwrap()
 }
