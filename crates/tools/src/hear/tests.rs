@@ -500,4 +500,8 @@ fn a_row_says_that_the_timelines_automation_is_in_it() {
     let said = hears(&mut dawai, json!({"what": ["Row 1"], "steps": [bass]})).unwrap();
     let line = "The timeline's automation is in it, as at bar 1: it sets Bass.level there. Launched at another place in the song, this can sound different.";
     assert!(said.lines().any(|one| one == line), "{said}");
+    // A macro that goes into Bass's filter.
+    let energy = json!({"curve": "Energy", "are": "1|1 20 %"});
+    let said = hears(&mut dawai, json!({"what": ["Row 1"], "steps": [energy]})).unwrap();
+    assert!(said.contains(": it sets Energy there."), "{said}");
 }

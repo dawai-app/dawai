@@ -389,8 +389,17 @@ fn automated(names: &Names, heard: &[Track], last: i64) -> String {
         let Some((node, setting)) = node.zip(setting) else {
             continue;
         };
-        let track = track_of(records, node);
-        if !track.is_some_and(|on| on == Id::MAIN || heard.iter().any(|one| one.id == on)) {
+        let is_heard = |node| {
+            let track = track_of(records, node);
+            track.is_some_and(|on| on == Id::MAIN || heard.iter().any(|one| one.id == on))
+        };
+        // A macro is on no track: it counts when it goes into one that's heard.
+        let mut cables = records.naming_of(node, Kind::Cable);
+        let moves = cables.any(|cable| {
+            let end = |field| records.value(cable, field).and_then(|end| end.id());
+            end("from") == Some(node) && end("to").is_some_and(is_heard)
+        });
+        if !is_heard(node) && !(track_of(records, node).is_none() && moves) {
             continue;
         }
         let name = names.setting(node, setting);
