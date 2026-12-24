@@ -193,8 +193,10 @@ fn an_agent_gets_a_folder_with_a_file_for_each_track() {
         "edit",
         json!({"steps": [
             {"add": "track", "name": "Hats"},
+            {"add": "node", "is": "notes", "to": "hats", "inside": [{"is": "saw"}]},
             {"set": {"hats.mute": true}},
             {"add": "track", "name": "Room"},
+            {"add": "node", "is": "notes", "to": "room", "inside": [{"is": "saw"}]},
             {"add": "track", "name": "Group"},
             {"connect": "lead", "to": "group"},
             {"connect": "room", "to": "group"},
