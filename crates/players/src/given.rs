@@ -13,6 +13,8 @@ pub struct Ask {
     pub seed: u64,
     /// Which loop, from 1.
     pub n: u64,
+    /// The bar of the song in which this loop begins, from 1.
+    pub bar: i64,
     /// How long the loop is, in quarter notes.
     pub beats: f64,
     /// Such as "F minor".
@@ -40,6 +42,7 @@ impl Ask {
         };
         let mut given = json!({
             "n": self.n,
+            "bar": self.bar,
             "beats": self.beats,
             "key": self.key,
             // In the song's order, which names alone wouldn't keep.
