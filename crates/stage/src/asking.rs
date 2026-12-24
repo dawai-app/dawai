@@ -2,6 +2,7 @@
 use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
 use crate::stage::{Cue, Item};
+use crate::taken::can_ramp;
 use crate::{Act, Ask, Asked, Cancelled, OnTrack, Refused, Stage, Told, When};
 use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
@@ -35,7 +36,7 @@ impl Stage {
     /// there, and it comes back in [`Landed::cues`](crate::Landed::cues). If a clip it launches is still being made by a
     /// waiting change, that comes forward. If that has to wait for a recording, only this clip waits for it too.
     ///
-    /// While playback is paused only a launch waits, unless it's asked for `now` or the same cue plays the song.
+    /// While playback is paused only a launch or a ramp waits, unless it's asked for `now` or the same cue plays the song.
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         for act in &acts {
             self.can_be(act, &ask.by.who)?;
@@ -45,9 +46,9 @@ impl Stage {
         let clips: Vec<Id> = tracks.iter().flat_map(|id| self.plays_now(*id)).collect();
         let asked = ask.moment();
         let has = |what: fn(&Act) -> bool| acts.iter().any(what);
-        let launches = has(|act| matches!(act, Act::Launch { .. }));
+        let waits = has(|act| matches!(act, Act::Launch { .. } | Act::Ramp { .. }));
         let plays = has(|act| matches!(act, Act::Play { .. }));
-        let at_once = !self.is_playing() && (plays || !launches);
+        let at_once = !self.is_playing() && (plays || !waits);
         let moment = match at_once {
             true => Some(self.now().running),
             false => self.work_out(asked, &clips)?,
@@ -89,7 +90,16 @@ impl Stage {
                 "That clip isn't in the song",
                 "Name one that is",
             ),
-            Act::GiveBack { node, setting } => {
+            Act::Ramp {
+                node, setting, to, ..
+            } if !can_ramp(self.song.records(), *node, setting, *to) => (
+                false,
+                "That isn't a value a setting of that node can go to",
+                "Name one that's in its range",
+            ),
+            Act::GiveBack { node, setting }
+            | Act::EndRamp { node, setting }
+            | Act::Ramp { node, setting, .. } => {
                 let hand = self.hand_on(*node, setting);
                 (
                     is_there(node, Kind::Node) && hand.is_none_or(|hand| hand == who),
@@ -117,7 +127,9 @@ impl Stage {
         for act in acts {
             match act {
                 Act::Play { .. } | Act::Stop => {}
-                Act::GiveBack { node, .. } => tracks.extend(self.song.records().track_of(*node)),
+                Act::GiveBack { node, .. } | Act::Ramp { node, .. } | Act::EndRamp { node, .. } => {
+                    tracks.extend(self.song.records().track_of(*node))
+                }
                 Act::AutomationOn { track } => {
                     let settings = self.with_automation_off(*track).into_iter();
                     tracks.extend(settings.filter_map(|(node, _)| self.sound().track_of(node)));

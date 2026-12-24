@@ -63,7 +63,7 @@ use stage::Stage;
 use std::sync::Arc;
 use time::Ticks;
 
-/// A cue leaves this setting alone, because someone has taken hold of it since the cue was asked for.
+/// Someone has taken hold of a setting that a cue had something to do with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KnobTaken {
     /// The cue's.
@@ -71,6 +71,9 @@ pub struct KnobTaken {
     pub node: Id,
     pub setting: String,
     pub by: Who,
+    /// If a ramp was on its way: where that was, and where it was going. Otherwise the cue was still waiting, and leaves the
+    /// setting alone.
+    pub ramp: Option<(f64, f64)>,
 }
 
 /// What the tools need of the program. Whoever has the song does it.

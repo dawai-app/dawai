@@ -140,7 +140,12 @@ impl Stage {
                 away.retain(|one| track.is_none_or(|track| track == *one));
                 (away, OnTrack::Timeline)
             }
-            Act::Play { .. } | Act::Stop | Act::GiveBack { .. } | Act::AutomationOn { .. } => {
+            Act::Play { .. }
+            | Act::Stop
+            | Act::GiveBack { .. }
+            | Act::AutomationOn { .. }
+            | Act::Ramp { .. }
+            | Act::EndRamp { .. } => {
                 return vec![];
             }
         };

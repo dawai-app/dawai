@@ -662,11 +662,30 @@ impl OpenSong {
             match what {
                 Told::PersonFirst => self.taken_out.entry(to).or_default().push(number),
                 Told::KnobTaken { node, setting, by } => {
+                    let ramp = None;
                     let taken = tools::KnobTaken {
                         number,
                         node,
                         setting,
                         by,
+                        ramp,
+                    };
+                    self.knobs_taken.entry(to).or_default().push(taken);
+                }
+                Told::RampTaken {
+                    node,
+                    setting,
+                    by,
+                    here,
+                    there,
+                } => {
+                    let ramp = Some((here, there));
+                    let taken = tools::KnobTaken {
+                        number,
+                        node,
+                        setting,
+                        by,
+                        ramp,
                     };
                     self.knobs_taken.entry(to).or_default().push(taken);
                 }
@@ -821,7 +840,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
-        if landed.facts.iter().any(can_be_heard) || !landed.given_back.is_empty() {
+        if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
             self.sounds_different(landed.at.running);
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.

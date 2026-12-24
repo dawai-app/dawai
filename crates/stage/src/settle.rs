@@ -3,6 +3,7 @@ use crate::clock::time_map;
 use crate::landing::{Done, Lacks};
 use crate::moments::moves_moments;
 use crate::stage::Item;
+use crate::taken::Ramps;
 use crate::{Act, Landed, Place, Stage, Told, Turn, When};
 use song::{Fact, Id, Who};
 use std::collections::BTreeSet;
@@ -17,8 +18,9 @@ struct Did {
     turned: bool,
     /// The tracks that play something else.
     afresh: BTreeSet<Id>,
-    /// The settings that are the song's again.
-    given_back: BTreeSet<(Id, String)>,
+    /// The settings that something else sets.
+    settings: BTreeSet<(Id, String)>,
+    ramps: Ramps,
 }
 
 impl Stage {
@@ -35,6 +37,7 @@ impl Stage {
     /// Lands everything that's due and can. The rest is told what it waits for.
     pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         self.bring_forward();
+        let ramps = self.ramps_that_are_due();
         let (mut cues, mut edits) = (vec![], BTreeSet::new());
         for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
             match item.cue {
@@ -82,8 +85,13 @@ impl Stage {
             self.work_out_again(&before, at.running);
         }
         // Last, so that everything that's still waiting gets its moment by the bars and tempos of now.
-        let mut did = Did::default();
+        let mut did = Did {
+            ramps,
+            ..Did::default()
+        };
         cues.retain(|number| self.does_all(*number, &mut did));
+        let began = self.begin(std::mem::take(&mut did.ramps));
+        did.settings.extend(began);
         let turn = did.turned.then(|| Turn {
             is_playing: self.is_playing(),
             at: self.now().song,
@@ -94,7 +102,7 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
-        let performed = !did.afresh.is_empty() || !did.given_back.is_empty();
+        let performed = !did.afresh.is_empty() || !did.settings.is_empty();
         let nothing = landed.is_empty() && cues.is_empty() && !performed;
         let landed = (!nothing).then(|| Landed {
             at,
@@ -103,7 +111,7 @@ impl Stage {
             facts,
             turn,
             afresh: did.afresh.into_iter().collect(),
-            given_back: did.given_back.into_iter().collect(),
+            settings: did.settings.into_iter().collect(),
         });
         (landed, done)
     }
@@ -142,6 +150,7 @@ impl Stage {
         let spares = spares.unwrap_or_default();
         let (mut later, mut lacks) = (vec![], Lacks::default());
         for act in acts.into_iter().flatten() {
+            did.ramps.asked(number, &item.who, &act);
             let maker = match act {
                 Act::Launch { clip } => self.maker(clip),
                 _ => None,
@@ -202,22 +211,29 @@ impl Stage {
                 did.afresh.extend(&tracks);
                 if let Act::Launch { clip } = act {
                     let own = self.moved_by(*clip);
-                    did.given_back.extend(self.gives_back(own, who, spares));
+                    did.settings.extend(self.gives_back(own, who, spares));
                 }
                 return !tracks.is_empty();
             }
             Act::GiveBack { node, setting } => {
                 let one = vec![(*node, setting.clone())];
                 let given_back = self.gives_back(one, who, spares);
-                did.given_back.extend(given_back.iter().cloned());
+                did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }
             Act::AutomationOn { track } => {
                 let off = self.with_automation_off(*track);
                 let given_back = self.gives_back(off, who, spares);
-                did.given_back.extend(given_back.iter().cloned());
+                did.settings.extend(given_back.iter().cloned());
                 return !given_back.is_empty();
             }
+            Act::EndRamp { node, setting } => {
+                let ended = self.ends_ramp(*node, setting);
+                did.settings.extend(ended.then(|| (*node, setting.clone())));
+                return ended;
+            }
+            // It begins once everything else is done.
+            Act::Ramp { .. } => return true,
         };
         did.turned |= turned;
         turned

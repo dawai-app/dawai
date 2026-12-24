@@ -10,6 +10,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::IsSet;
 
+mod ramp;
+pub(crate) use ramp::{Ramps, can_ramp};
+
 /// Who has a setting, and what they set it to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Taker {
@@ -183,9 +186,17 @@ impl Stage {
         true
     }
 
-    /// Nothing that waits does anything to this setting any more, or it would be pulled away from whoever took it later.
+    /// Nothing that waits does anything to this setting any more, or it would be pulled away from whoever took it later. Call it
+    /// before the hand has the setting, so that whoever had a ramp on it is told how far that got.
     pub(crate) fn a_hand_took(&mut self, node: Id, id: &str, who: &Who) {
-        let is_it = |act: &Act| matches!(act, Act::GiveBack { node: of, setting } if *of == node && setting == id);
+        let is_it = |act: &Act| match act {
+            Act::GiveBack { node: of, setting }
+            | Act::EndRamp { node: of, setting }
+            | Act::Ramp {
+                node: of, setting, ..
+            } => *of == node && setting == id,
+            _ => false,
+        };
         let mut told = vec![];
         self.queue.retain(|number, item| {
             let Some(cue) = &mut item.cue else {
@@ -199,6 +210,26 @@ impl Stage {
             }
             !cue.acts.is_empty()
         });
+        let line = self.taken.0.get(&(node, id.to_string()));
+        if let Some(Line {
+            by: Taker::Ramp { cue, to, .. },
+            who: ramps,
+            ..
+        }) = line
+            && self.now().running < to.0
+            && ramps != who
+            && let Some(here) = self.is_at(node, id)
+        {
+            let ended = Told::RampTaken {
+                node,
+                setting: id.to_string(),
+                by: who.clone(),
+                here: here.into(),
+                there: to.1,
+            };
+            let (ramps, cue) = (ramps.clone(), *cue);
+            self.tell(&ramps, cue, ended);
+        }
         for (asked, number) in told {
             let (setting, by) = (id.to_string(), who.clone());
             self.tell(&asked, number, Told::KnobTaken { node, setting, by });
