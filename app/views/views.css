@@ -194,6 +194,15 @@
 .row-of:has(.lane.drums) .row-head { padding-right: 52px; }
 .inside .lane { height: 72px; }
 .inside .lane.fills { height: 80px; }
+.inside .lane.auto { height: 96px; }
+.lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.lane-head h3 { padding: 2px 0; }
+.lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+.lane-head .line-up .button { padding: 0 8px; }
+.lane-name { display: block; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lane-head .choices button { min-height: 24px; }
+.pair-row.auto-one { flex: 1; min-height: 0; }
+.auto-one > .row-head { padding-left: 0; }
 .inside .lane.patch, .inside .lane.box-panel { height: auto; max-height: 270px; overflow: auto; }
 
 /* Clips */
