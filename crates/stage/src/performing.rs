@@ -1,12 +1,12 @@
 //! What's performed beside the song: never saved in it, undone or exported. "Performing" in plan/core.md has the rules.
 //!
-//! So far that's what each track plays, and in `taken` the settings that aren't set by the song now.
+//! So far that's what each track plays, which tracks are soloed, and in `taken` the settings that aren't set by the song now.
 use crate::log::What;
 use crate::{Act, Stage};
 use song::{Id, Kind, Records, Who};
 use std::collections::BTreeMap;
 use time::Ticks;
-use translator::{Performed, Plays};
+use translator::{Performed, Plays, unheard_but};
 
 /// What a track was told to play, and who did that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -160,6 +160,8 @@ impl Stage {
             Act::Play { .. }
             | Act::Stop
             | Act::Loop(_)
+            | Act::Solo { .. }
+            | Act::Unsolo { .. }
             | Act::GiveBack { .. }
             | Act::AutomationOn { .. }
             | Act::Ramp { .. }
@@ -173,6 +175,40 @@ impl Stage {
             self.on_tracks.set(*track, plays.clone(), at);
         }
         tracks
+    }
+
+    /// The tracks that are soloed, with who did it. It stays through a pause, a jump and another player, and anyone can take
+    /// it off again. **One that isn't sounding doesn't count until it's back,** and isn't in here: its edit is still waiting
+    /// to land, or it was removed.
+    pub fn soloed(&self) -> Vec<(Id, Who)> {
+        let sounding = |(track, _): &(&Id, &Who)| self.sound().get(**track).is_some();
+        let all = self.soloed.iter().filter(sounding);
+        all.map(|(track, by)| (*track, by.clone())).collect()
+    }
+
+    /// The same without who did it: what the translator's `shut_all_but` is given for the copy that's sounding. Only tracks
+    /// that are there may go to it, or it shuts everything.
+    pub fn heard_alone(&self) -> Vec<Id> {
+        self.soloed().into_iter().map(|(track, _)| track).collect()
+    }
+
+    /// The tracks that nothing is heard of because others are soloed. None if nothing is.
+    pub fn unheard_by_solo(&self) -> Vec<Id> {
+        unheard_but(self.sound(), &self.heard_alone())
+    }
+
+    /// Solos a track or takes that off, now. Says whether anything is different by it. Being soloed doesn't un-mute a track.
+    pub(crate) fn solos(&mut self, act: &Act, by: &Who) -> bool {
+        match act {
+            // Whoever did it first stays the one who did.
+            Act::Solo { track } if !self.soloed.contains_key(track) => {
+                self.soloed.insert(*track, by.clone());
+                true
+            }
+            Act::Unsolo { track: Some(track) } => self.soloed.remove(track).is_some(),
+            Act::Unsolo { track: None } => !std::mem::take(&mut self.soloed).is_empty(),
+            _ => false,
+        }
     }
 
     /// From now on this track plays that. It changes nothing in the song.

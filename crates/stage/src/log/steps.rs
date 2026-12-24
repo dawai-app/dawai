@@ -253,6 +253,11 @@ impl Stage {
                 did.push(Did::Track { track, was, now });
             }
         }
+        if self.soloed != known.soloed {
+            let was = std::mem::replace(&mut known.soloed, self.soloed.clone());
+            let now = self.soloed.clone();
+            did.push(Did::Solo { was, now });
+        }
         let cues = self.queue.iter().filter(|(_, item)| item.cue.is_some());
         let cues: BTreeSet<u64> = cues.map(|(number, _)| *number).collect();
         let gone = known.cues.difference(&cues).copied();
@@ -366,6 +371,7 @@ impl Noted {
             match (did, &more) {
                 (Did::Course { now, .. }, Did::Course { now: newer, .. }) => *now = *newer,
                 (Did::Loop { now, .. }, Did::Loop { now: newer, .. }) => now.clone_from(newer),
+                (Did::Solo { now, .. }, Did::Solo { now: newer, .. }) => now.clone_from(newer),
                 (
                     Did::Track { track, now, .. },
                     Did::Track {

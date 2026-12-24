@@ -45,6 +45,8 @@ pub struct Stage {
     /// anything older is waiting.
     pub(crate) never_landed: BTreeSet<u64>,
     pub(crate) on_tracks: OnTracks,
+    /// The tracks that are soloed, and who did it. One that's gone from the song stays in here, for when it's back.
+    pub(crate) soloed: BTreeMap<Id, Who>,
     pub(crate) taken: Taken,
     pub(crate) log: Log,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
@@ -161,6 +163,7 @@ impl Stage {
             queue: BTreeMap::new(),
             never_landed: BTreeSet::new(),
             on_tracks: OnTracks::default(),
+            soloed: BTreeMap::new(),
             taken: Taken::default(),
             log: Log::new(),
             recent: VecDeque::new(),
@@ -332,6 +335,7 @@ impl Stage {
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
         let (on_tracks, taken) = (self.on_tracks.clone(), self.taken.clone());
+        let soloed = self.soloed.clone();
         // A cue the stage makes itself on the way gets the same number again when it's really made.
         let number = self.song.next_number();
         self.log.is_looking = true;
@@ -343,6 +347,7 @@ impl Stage {
         }
         (self.queue, self.clock) = (queue, clock);
         (self.on_tracks, self.taken) = (on_tracks, taken);
+        self.soloed = soloed;
         (self.recent, self.news) = (recent, news);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);

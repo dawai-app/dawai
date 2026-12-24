@@ -28,6 +28,8 @@ struct Did {
     ramps: Ramps,
     /// What wants to begin anew.
     restarts: Vec<Restart>,
+    /// Other tracks are soloed.
+    solo: bool,
 }
 
 impl Stage {
@@ -119,7 +121,7 @@ impl Stage {
         self.note_what_landed(each.collect(), &cues);
         let performed = !did.afresh.is_empty() || !did.settings.is_empty();
         // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
-        let moved = did.turned || did.goes_round || performed;
+        let moved = did.turned || did.goes_round || performed || did.solo;
         let nothing = landed.is_empty() && cues.is_empty() && !moved;
         let landed = (!nothing).then(|| Landed {
             at,
@@ -132,6 +134,7 @@ impl Stage {
             afresh: did.afresh.into_iter().collect(),
             settings: did.settings.into_iter().collect(),
             restarts: did.restarts,
+            solo: did.solo,
         });
         (landed, done)
     }
@@ -252,6 +255,11 @@ impl Stage {
                     did.settings.extend(self.gives_back(own, spares));
                 }
                 return !tracks.is_empty();
+            }
+            Act::Solo { .. } | Act::Unsolo { .. } => {
+                let changed = self.solos(act, who);
+                did.solo |= changed;
+                return changed;
             }
             Act::GiveBack { node, setting } => {
                 let one = vec![(*node, setting.clone())];
