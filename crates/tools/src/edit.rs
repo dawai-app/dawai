@@ -259,11 +259,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
-    // A keep always lands at once, also in a clip that a change waits on: the part that plays stays that clip.
-    let ask = match keep {
-        None => ask.cutting(&whole.outcome.cut),
-        Some(_) => ask,
-    };
+    let ask = ask.cutting(&whole.outcome.cut);
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
         new => call.dawai.edit_with(whole.steps.clone(), ask, new),
@@ -285,6 +281,10 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             .iter()
             .flat_map(|act| act.lines(reading, &whole.outcome, &mut told))
             .collect();
+        let is_waiting = asked.as_ref().is_some_and(|asked| asked.waiting.is_some());
+        if keep.is_some() && is_waiting {
+            lines.insert(0, keep::NOT_YET.into());
+        }
         lines.extend(told.more());
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();

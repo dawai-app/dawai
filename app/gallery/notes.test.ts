@@ -815,3 +815,28 @@ test("a typed loop asks once, on Enter, and Escape asks nothing. It fits beside 
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });
+
+/* ---- Note tools ---- */
+
+test("the note tools are dawai's list: a new one shows up, drums have no octaves, Snap is off with the Grid, and a press sends the selected notes", async () => {
+  const { page, faults, click, id, notes } = await writing(), tool = (name: string) => page.locator(".editor").getByRole("button", { name, exact: true });
+  await pretend(page, (p) => { p.noteTools = [...p.noteTools, { id: "stutter", name: "Stutter", about: "Cuts each note in four.", pitch: false, settings: [] }]; p.cut(); });
+  await tool("Stutter").waitFor();
+  assert.equal(await tool("Stutter").getAttribute("title"), "Cuts each note in four.");
+  await click(0.6, 36);
+  await acts(page);
+  await tool("Snap to grid").click();
+  await edits(page, 1);
+  assert.deepEqual(await asked(page), [[{ do: "shape", in: id, tool: "snap", with: { grid: "1/16" }, notes: [notes[0]] }]]);
+  assert.equal(await tool("Swing").getAttribute("aria-disabled"), "true"); // its panel isn't built
+  assert.deepEqual(await problems(page), []);
+  await page.getByRole("button", { name: /^Grid:/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Off" }).or(page.getByRole("menuitem", { name: "Off" })).or(page.getByRole("menuitemradio", { name: "Off" })).click();
+  assert.deepEqual([await tool("Snap to grid").isDisabled(), await tool("Snap to grid").getAttribute("title"), await tool("Reverse").isDisabled()], [true, "The grid is off", false]);
+  await tool("Octave up").waitFor();
+  await page.getByRole("button", { name: "Drums", exact: true }).click();
+  await tool("Reverse").waitFor();
+  assert.equal(await page.locator(".editor").getByRole("button", { name: /^Octave/ }).count(), 0);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});

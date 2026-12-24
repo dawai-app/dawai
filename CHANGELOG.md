@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- The note tools now have buttons in the window: transpose, octaves, swing, humanise, reverse and snap. ([#938](https://github.com/dawai-app/dawai/pull/938))
 - Keep turns the last bars, as they were heard, into clips in the song. ([#932](https://github.com/dawai-app/dawai/pull/932))
 - Stutter fills, and fills from the keyboard. You can set automation by hand and with keys. ([#927](https://github.com/dawai-app/dawai/pull/927))
 - New sounds: Metal noise and an FM pair. You can draw automation, and the automation notes are clearer. ([#926](https://github.com/dawai-app/dawai/pull/926))

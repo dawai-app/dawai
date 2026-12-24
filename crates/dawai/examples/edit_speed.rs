@@ -347,6 +347,53 @@ fn says_keeps(
     Ok(())
 }
 
+/// Changes a first keep for one that cuts every track's clip, after so many edits. With `waits` an agent's change waits on one of
+/// those clips, so both are tried on a copy of the stage first.
+fn says_a_change_that_cuts(what: &str, song: &Song, edits: usize) -> Result<(), String> {
+    for waits in [false, true, false, true] {
+        let mut open = a_jam(song, 16, 0)?;
+        let records = open.stage().song().records();
+        let note = records.of(Kind::Note).find(|(note, _)| {
+            let clip = records.get(*note).and_then(|note| note.owner());
+            clip.is_some_and(|clip| records.value(clip, "at").is_some())
+        });
+        let note = note.ok_or("a clip of the timeline has a note")?.0;
+        for n in 0..edits {
+            let vel = Step::set(note, "vel", 1 + n as i64 % 100);
+            let ask = Ask::person(by()).at(When::Now);
+            open.edit(vec![vel], ask).map_err(|no| words(&no))?;
+        }
+        let bars = WhichBars::Last(7);
+        let new = KeepPress::New(ToKeep {
+            bars,
+            moment: open.stage().now().running,
+            at: Some(Ticks(3_840 * 400)),
+        });
+        let first = open.keep(&new, Ask::person(by()));
+        let of = first.map_err(|no| words(&no))?.1.number;
+        if waits {
+            let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::FourBars);
+            let asked = open.edit(vec![Step::set(note, "pitch", 50)], ask);
+            asked.map_err(|no| words(&no))?;
+        }
+        let (_, copies) = took(|| open.stage().clone());
+        let at = Some(Ticks(3_840 * 40));
+        let press = KeepPress::Instead { of, bars, at };
+        let (did, changes) = took(|| open.keep(&press, Ask::person(by())));
+        let landed = did.map_err(|no| words(&no))?.1.landed;
+        println!(
+            "{what}, after {edits} edits, {}: to change a keep of 7 bars {changes:.1} ms, and {} landed. A copy of the stage alone takes {copies:.1} ms",
+            if waits {
+                "a change waits"
+            } else {
+                "nothing waits"
+            },
+            landed.map_or(0, |landed| landed.edits.len()),
+        );
+    }
+    Ok(())
+}
+
 /// An agent's call, and how long it took in milliseconds.
 fn asks(
     open: &mut dyn tools::Dawai,
@@ -762,6 +809,9 @@ fn main() -> Result<(), String> {
             }
         }
         return Ok(());
+    }
+    if std::env::args().any(|word| word == "keep-cuts") {
+        return says_a_change_that_cuts("200 tracks", &large(200)?, 3_000);
     }
     if std::env::args().any(|word| word == "turns") {
         return says_turns("200 tracks", &large(200)?);
