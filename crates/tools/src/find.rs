@@ -413,12 +413,12 @@ It plays notes, so it goes in a Notes box (notes).
             list.starts_with("Give a name to see its settings.\nSources:\n  "),
             "{list}"
         );
-        let two = said(&["reverb", "delay"]);
-        let begins = "Nothing found for \"reverb\" or \"delay\". This is all there is. ";
+        let two = said(&["zither", "delay"]);
+        let begins = "Nothing found for \"zither\" or \"delay\". This is all there is. ";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["", "  "]), list);
         assert_eq!(in_song(Made::new().song().records(), json!({})), list);
-        assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
+        assert_eq!(said(&["saw", "zither"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, can_be_added(&node), "{}", node.id);
@@ -584,7 +584,7 @@ It plays notes, so it goes in a Notes box (notes).
     #[test]
     fn any_words_find_nodes_and_an_exact_name_gives_only_that() {
         let vibrato = "Found for \"vibrato\":
-  free_lfo, a control: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO.
+  free_lfo, a control: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
 ";
         let give = "Give a name to see its settings.";
         assert_eq!(said(&["vibrato"]), format!("{vibrato}{give}"));
@@ -598,8 +598,8 @@ It plays notes, so it goes in a Notes box (notes).
         assert!(two.starts_with(&format!("{vibrato}\n{saw}")), "{two}");
         assert!(two.ends_with(&format!("\n{give}")) && two.matches(give).count() == 1);
         // The others are still answered when one finds nothing.
-        let two = said(&["reverb", "vibrato"]);
-        assert!(two.starts_with("Nothing found for \"reverb\". "), "{two}");
+        let two = said(&["zither", "vibrato"]);
+        assert!(two.starts_with("Nothing found for \"zither\". "), "{two}");
         assert!(two.ends_with(vibrato.trim_end()), "{two}");
     }
 
@@ -618,7 +618,7 @@ It plays notes, so it goes in a Notes box (notes).
         let text = said(&["square"]);
         assert!(text.contains("\n  tone, a source: "), "{text}");
         assert!(
-            text.contains(" repeating shape. Settings: shape.\n"),
+            text.contains(" the same for every note. Settings: shape.\n"),
             "{text}"
         );
         // Its own line has this word, so there's nothing to explain.
