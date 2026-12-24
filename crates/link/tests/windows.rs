@@ -1208,7 +1208,7 @@ fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
     let ask = window.asks(json!({"is": "launch", "clip": clip}));
     let all = window.until(ask);
     let waits = &last(&all, "waiting")["waiting"][0];
-    assert_eq!(waits["title"], "launch Bass/Idea");
+    assert_eq!(waits["title"], "Launch “Idea” on Bass");
     assert_eq!(waits["who"], "p1");
     assert_eq!(waits["asked"], "bar");
     assert_eq!(waits["does"], json!([{ "launch": clip }]));
@@ -1232,7 +1232,7 @@ fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
     let ask = window.asks(json!({"is": "launch", "row": row, "when": "4 bars"}));
     let all = window.until(ask);
     let waits = &last(&all, "waiting")["waiting"][0];
-    assert_eq!(waits["title"], "launch Loops");
+    assert_eq!(waits["title"], "Launch row “Loops”");
     assert_eq!(waits["does"], json!([{ "launch": clip }]));
 }
 

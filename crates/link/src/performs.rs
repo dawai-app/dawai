@@ -47,8 +47,8 @@ pub fn read<'a>(
             }
             let track = records.get(clip).and_then(|clip| clip.owner());
             let title = match track {
-                Some(track) => format!("launch {}/{}", name(track), name(clip)),
-                None => format!("launch {}", name(clip)),
+                Some(track) => format!("Launch “{}” on {}", name(clip), name(track)),
+                None => format!("Launch “{}”", name(clip)),
             };
             (title, vec![Act::Launch { clip }])
         }
@@ -60,28 +60,33 @@ pub fn read<'a>(
             if acts.is_empty() {
                 return Err("that row has no clips".into());
             }
-            (format!("launch {}", name(row)), acts)
+            // One that still has the name it was given, "Row 2", reads as "row 2".
+            let title = match name(row).strip_prefix("Row ") {
+                Some(number) => format!("Launch row {number}"),
+                None => format!("Launch row “{}”", name(row)),
+            };
+            (title, acts)
         }
         "stop" if all => {
             let tracks = records.of(Kind::Track).map(|(track, _)| track);
             let tracks = tracks.filter(|track| *track != Id::MAIN);
             let acts = tracks.map(|track| Act::Silence { track }).collect();
-            ("stop every track".into(), acts)
+            ("Stop all".into(), acts)
         }
         "stop" => {
             let track = one(field("track"), Kind::Track, records)?;
             (
-                format!("stop {}", name(track)),
+                format!("Stop {}", name(track)),
                 vec![Act::Silence { track }],
             )
         }
         "back" if all => {
-            let title = "give every track back to the song".into();
+            let title = "Back to the song".into();
             (title, vec![Act::Back { track: None }])
         }
         "back" => {
             let track = one(field("track"), Kind::Track, records)?;
-            let title = format!("give {} back to the song", name(track));
+            let title = format!("{} back to the song", name(track));
             (title, vec![Act::Back { track: Some(track) }])
         }
         _ => return Err("it doesn't say what to do".into()),
