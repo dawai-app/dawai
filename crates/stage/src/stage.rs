@@ -83,6 +83,15 @@ pub(crate) struct Cue {
 }
 
 impl Item {
+    /// The clips it launches.
+    pub fn launches(&self) -> impl Iterator<Item = Id> {
+        let acts = self.cue.iter().flat_map(|cue| &cue.acts);
+        acts.filter_map(|act| match act {
+            Act::Launch { clip } => Some(*clip),
+            _ => None,
+        })
+    }
+
     /// Whether it goes to another place in the song.
     pub fn jumps(&self) -> bool {
         let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
@@ -200,11 +209,12 @@ impl Stage {
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
+        let on_tracks = self.on_tracks.clone();
         let (landed, done) = self.run(sample, usize::MAX);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
-        (self.queue, self.clock) = (queue, clock);
+        (self.queue, self.clock, self.on_tracks) = (queue, clock, on_tracks);
         (self.recent, self.news) = (recent, news);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);
@@ -259,6 +269,7 @@ impl Stage {
                 self.landing.forget_old(*number);
                 lacks = self.landing.lacks(*number).files;
             }
+            // A launch waits for what makes its clip, and gets its moment by its own `when`.
             let waited = item.due && !lacks.is_empty();
             for file in files {
                 lacks.remove(*file);
@@ -389,6 +400,19 @@ impl Stage {
         }
         let played = self.clock.played();
         self.recent.extend(numbers.into_iter().map(|n| (played, n)));
+    }
+
+    /// The waiting change that makes this clip, if it isn't there yet.
+    pub(crate) fn maker(&self, clip: Id) -> Option<u64> {
+        if self.sound().get(clip).is_some() || self.song.records().get(clip).is_none() {
+            return None;
+        }
+        // Undoing its removal makes it too, so the newest is what it is now.
+        let waiting = self.queue.iter().rev();
+        let mut edits = waiting.filter(|(_, item)| item.cue.is_none());
+        let makes = |fact: &song::Fact| matches!(fact, song::Fact::Made(made, _) if *made == clip);
+        let maker = edits.find(|(number, _)| self.change(**number).facts.iter().any(makes));
+        maker.map(|(number, _)| *number)
     }
 
     pub(crate) fn tell(&mut self, to: &Who, number: u64, what: Told) {

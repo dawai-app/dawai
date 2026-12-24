@@ -60,6 +60,12 @@ pub enum Act {
     Play { from: Option<Ticks> },
     /// The song stands still.
     Stop,
+    /// This clip plays from its beginning on its track, round and round, in the place of whatever the track played.
+    Launch { clip: Id },
+    /// Nothing plays on this track.
+    Silence { track: Id },
+    /// This track follows the timeline again, or every track if none is named.
+    Back { track: Option<Id> },
 }
 
 /// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
@@ -81,6 +87,8 @@ pub struct Landed {
     pub facts: Vec<Fact>,
     /// If a cue changed the song's course. Everything else here landed before that.
     pub turn: Option<Turn>,
+    /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
+    pub afresh: Vec<Id>,
 }
 
 /// What became of something that was asked for.
@@ -131,7 +139,8 @@ pub enum Told {
         from: Option<Place>,
         to: Option<Place>,
     },
-    /// It landed early, because this change of a person's needed it. Both are told.
+    /// It landed early, because this change of a person's needed it, or this cue launched a clip that it makes. Both are
+    /// told.
     CameForward { because: u64 },
     /// It's still waiting, but this undo brought back the value it sets. Both are told.
     HeardEarly { because: u64 },
@@ -144,6 +153,8 @@ pub enum Told {
     Cancelled { by: Who },
     /// It would have started, stopped or moved the song, and a person did that first.
     PersonFirst,
+    /// It would have launched this clip, but that's not in the song any more.
+    ClipIsGone { clip: Id },
 }
 
 /// What a cancelled edit or cue left behind.

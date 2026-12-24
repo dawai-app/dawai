@@ -58,6 +58,11 @@ impl OnTracks {
         self.0.get(&track).unwrap_or(&OnTrack::Timeline)
     }
 
+    /// The tracks that don't follow the timeline.
+    pub fn away(&self) -> Vec<Id> {
+        self.0.keys().copied().collect()
+    }
+
     /// Whether any track was told to play this clip, also if it's gone: it's heard again as soon as an undo that brings it back
     /// lands, so that has to wait for its moment.
     pub fn is_launched(&self, clip: Id) -> bool {
