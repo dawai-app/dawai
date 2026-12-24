@@ -2,7 +2,7 @@
 // what a track is dragged by.
 import { useRef, useState } from "react";
 import { Actions, ActionsAt, Button, Launch, Level, Mute, Rename, Solo, useArrows, useMenu, type MenuItem } from "../look/index.ts";
-import { closes, notYet, unheard, type Act, type Now, type Track } from "./model.ts";
+import { closes, notYet, unheard, wayBack, type Act, type Now, type Track } from "./model.ts";
 
 /** Where this track stands among the others, and what opens it, drags it and names it. */
 export interface HeadOf {
@@ -41,8 +41,8 @@ export function Head(p: HeadOf) {
       <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={items} /></span>
       <Launches track={t} playing={playing} act={act} />
       <div className="mix">
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
-        <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
+        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} back={wayBack(act, t.levelBack)} />
+        <span className="two"><Mute track={t.name} on={!!t.muted} back={wayBack(act, t.muteBack)} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
       </div>
       {menu}
     </div>

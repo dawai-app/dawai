@@ -12,6 +12,29 @@ const nothing = () => {};
 const Item = ({ says, wide, children }: { says?: string; wide?: boolean; children: ReactNode }) => (
   <div className={"item" + (wide ? " side" : "")}>{children}{says && <small>{says}</small>}</div>
 );
+/** A way back that goes when it's taken. */
+function useBack(more: { since?: string } = {}) {
+  const [on, set] = useState(true);
+  return on ? { ...more, onBack: () => set(false) } : undefined;
+}
+/** Every place at once: with room for the words, and where an "A" stands for them. */
+function Off() {
+  const knob = useBack(), ramped = useBack({ since: "Moss's ramp" }), played = useBack({ since: "Pico's player" }), small = useBack({ since: "Moss's ramp" });
+  const lying = useBack(), upright = useBack(), pan = useBack(), mute = useBack(), send = useBack();
+  const [level, set] = useState(0.6), [at, turn] = useState(0.3), [amount, give] = useState(0.7), [muted, hush] = useState(false);
+  return (<>
+    <Item says="A knob, moved by a hand"><Dial name="Cutoff" first={0.6} words={hz} back={knob} /></Item>
+    <Item says="After a ramp"><Dial name="Space" size="large" first={0.4} back={ramped} /></Item>
+    <Item says="While a player runs"><Dial name="Grain" first={0.5} movedBy={played && "Pico"} back={played} /></Item>
+    <Item says="A small knob"><Dial name="Drive" size="small" first={0.5} back={small} /></Item>
+    <Item says="A level lying down"><div style={{ width: 128 }}><Level along="right" name="Bass level" value={level} text="−8.0 dB" meter={() => 0.2} back={lying} onTurn={set} /></div></Item>
+    <Item says="An upright level, as Master’s"><div style={{ width: 44 }}><Level name="Master level" value={level} text="0.0 dB" meter={() => 0.6} back={upright} onTurn={set} /></div></Item>
+    <Item says="A pan"><Amount name="Hats pan" value={at} text="40 left" showText={false} back={pan} onTurn={turn} /></Item>
+    <Item says="Mute"><Mute track="Kick" on={muted} back={mute} onPress={() => hush(!muted)} /></Item>
+    <Item says="A send has room for the words"><Amount name="Echo send" value={amount} text="70 %" back={send} onTurn={give} /></Item>
+  </>);
+}
+
 const Section = ({ name, children }: { name: string; children: ReactNode }) => <section><h2>{name}</h2><div className="shelf">{children}</div></section>;
 
 const hz = (v: number) => {
@@ -250,8 +273,7 @@ export function Controls() {
       <Item says="A macro. Right-click or Cmd Enter for its menu"><Macro /></Item>
       <Item says="Pale: where you left it. Grey: what Energy adds"><Dial name="Dirt" size="large" first={0.2} live={0.36} movedBy="Energy" /></Item>
       <Item says="Ramping to a mark"><Dial name="Space" size="large" first={0.3} ramp={{ to: 0.9, text: "to 90 %, 3 bars left" }} /></Item>
-      <Item says="Held by hand. The song has another value"><Dial name="Energy" size="large" first={0.6} held={{ text: "Held", back: "Back to 35 %", onBack: nothing }} /></Item>
-      <Item says="Held, where a line moves it"><Dial name="Cutoff" first={0.6} words={hz} held={{ text: "Held", back: "Back to automation", onBack: nothing }} /></Item>
+      <Item says="Held by hand. It has no automation, and the song has another value"><Dial name="Energy" size="large" first={0.6} back={{ held: "35 %", onBack: nothing }} /></Item>
       <Item says="Ordinary"><Dial name="Cutoff" first={0.6} words={hz} /></Item>
       <Item says="Zero in the middle"><Dial name="Pitch" first={0.7} centre words={(v) => signed(v * 24 - 12, "st")} /></Item>
       <Item says="Moss just changed it"><Dial name="Drive" first={0.4} changedBy={moss} /></Item>
@@ -261,6 +283,8 @@ export function Controls() {
       <Item says="Holds a recording: nothing to turn"><Holds name="Sample" text="Break 1" /></Item>
       <Item says="On a node"><Dial name="Reso" size="small" first={0.45} live={0.6} movedBy="LFO" /></Item>
     </Section>
+
+    <Section name="Automation off"><Off /></Section>
 
     <Section name="Levels, amounts and readings">
       <Item says="Colour is the sound, the pale handle is the level"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>

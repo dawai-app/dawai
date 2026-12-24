@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Button, Cable, Heading, Holds, Knob, failed, type Point } from "../../look/index.ts";
 import { useKept, useOpened, type Kept } from "../kept.ts";
-import { whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
+import { wayBack, whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. `keys`: the keyboard goes to the box. */
@@ -32,7 +32,7 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
       <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
       <Heading>{node.name}</Heading>
       {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
-      {node.settings.length ? <div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} live={s.live} text={s.text} movedBy={s.movedBy} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : <p className="dim">Nothing to set here.</p>}
+      {node.settings.length ? <div className="all">{node.settings.map((s, i) => s.words ? <Holds key={s.name} name={s.name} text={s.text} /> : <Knob key={s.name} name={s.name} value={s.value} at={s.at} live={s.live} text={s.text} movedBy={s.movedBy} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : <p className="dim">Nothing to set here.</p>}
     </div>
   );
 }
@@ -84,7 +84,7 @@ function Patch({ song, track, act, box: chosen, back, shows, take, onBox }: { so
   }, [shows]);
   // `i` is its place among all of the box's settings, also when some aren't here.
   const knobs = (n: number, control: boolean) => { const { settings, holds } = (control ? track.controls : track.nodes)[n]!; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
-    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} live={s.live} text={s.text} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
+    s.words ? <Holds key={s.name} size="small" name={s.name} text={s.text} /> : <Knob key={s.name} size="small" name={s.name} value={s.value} at={s.at} live={s.live} text={s.text} back={wayBack(act, s.back)} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
   return (
     <div className="lane patch">
       <div className="inner" ref={box}>
