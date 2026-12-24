@@ -1,4 +1,4 @@
-// Above the song: the Grid and "Whole song", then the sections, the bar numbers, the playhead and the way back to it.
+// Above the song: the Grid and "Whole song", then the sections (sections.tsx), the bar numbers, the playhead and the way back to it.
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { Button, Drawing, colours, drawPlayhead, letters, useMenu, type BarStart, type MenuItem } from "../look/index.ts";
 import { SECTIONS, drawBand, useBand } from "./band.ts";
@@ -6,6 +6,7 @@ import { barAt, beatFrom, startOf } from "./bars.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
 import { bandAt, inWords, pressLoop } from "./loop.ts";
 import { notYet, type Act, type Band, type Now, type Song } from "./model.ts";
+import { Sections } from "./sections.tsx";
 import { useSeen, useWide, type Stretch, type Timeline } from "./timeline.ts";
 
 /** For a button that comes and goes. If it goes while it has the keyboard, that goes to what `to` finds. Put `keeps` on what's round it. */
@@ -34,6 +35,7 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline }) {
   const ruler = () => strip.current!, keeps = useKeeps(!!away, ruler);
   return (
     <div className="ruler-place" {...keeps}>
+      <Sections {...p} />
       <Strip {...p} strip={strip} covers={covers} />
       {away !== 0 && <div ref={back} className={"way-back" + (away < 0 ? " left" : "")}>
         <Button small label={`Follow the playhead, bar ${bar}`} title="Follow the playhead (F)" onPress={() => { line.follow(); ruler().focus({ preventScroll: true }); }}>Bar {bar}</Button>
@@ -91,14 +93,6 @@ function Strip({ song, now, act, line, strip, covers }: { song: Song; now: Now; 
 }
 
 function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, dim: boolean, draft?: Band) {
-  c.font = `${letters.strong} 12px ${letters.font}`;
-  song.sections.forEach((s, i) => {
-    const l = line.x(startOf(song, s.bar + 1)), r = line.x(startOf(song, s.bar + s.bars + 1));
-    c.fillStyle = i % 2 ? colours.raised : colours.lifted;
-    c.fillRect(l, 0, r - l - 1, 19);
-    c.fillStyle = colours.ink;
-    if (r - Math.max(0, l) > c.measureText(s.name).width + 10) c.fillText(s.name, Math.max(6, l + 6), 14);
-  });
   const { now, waiting } = song.loop ?? {}, bright = draft ?? (now?.on ? now : undefined);
   if (now && !draft) drawBand(c, h, line, now, now.on ? "on" : "off");
   if (waiting && !draft) drawBand(c, h, line, waiting, "waiting");

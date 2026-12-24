@@ -41,7 +41,7 @@ function Page() {
   const agents = state === "empty" ? [] : [{ id: "c1", who: moss, text: "Lead: bring back “Bell line”", track: "lead", bar: 3 }];
   const time = useMemo(() => new TimeMap(signatures.map((s) => ({ ...s, at: s.at * TICKS_PER_QUARTER })), tempos.map((t) => ({ at: t.at * TICKS_PER_QUARTER, bpm: t.bpm, glides: t.then === "line" }))), [changed]); // eslint-disable-line
   const song: Song = {
-    name: "Sevens", bars: 200, time, tempos: tempos.map((t, i) => ({ id: `b${i}`, at: t.at, bpm: t.bpm, glides: t.then === "line" })), signatures: signatures.map((s, i) => ({ ...s, id: `g${i}` })), key: key && `${key.note} ${key.mode}`, sections: sections.map((s) => ({ name: s.name, bar: barAt(all, s.at).number - 1, bars: 8 })),
+    name: "Sevens", bars: 200, time, tempos: tempos.map((t, i) => ({ id: `b${i}`, at: t.at, bpm: t.bpm, glides: t.then === "line" })), signatures: signatures.map((s, i) => ({ ...s, id: `g${i}` })), key: key && `${key.note} ${key.mode}`, sections: sections.map((s, i) => ({ id: `s${i}`, name: s.name, at: s.at, bar: barAt(all, s.at).number - 1, bars: 8 })),
     tracks: [{ id: "lead", name: "Lead", colour: 5, clips: [], placed: [], level: 0.7, levelText: "", nodes: [], controls: [], fills: [] }],
     macros: [["Energy", 0.35], ["Dirt", 0.2], ["Space", 0.3]].map(([name, value]) => ({ id: name as string, name: name as string, value: value as number, text: `${Math.round((value as number) * 100)} %`, moves: [], movesMacros: [] })),
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],

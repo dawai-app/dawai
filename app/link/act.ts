@@ -109,6 +109,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     if (!elsewhere()) return reason(o.why);
     tell(o, { name: was, done: "renamed", doing: "renaming" });
   };
+  /** A section's new name, or a new section. The field stays open until dawai has said yes. */
+  const naming = async (what: What, step: Step) => {
+    const o = await change([step]);
+    if (o.is === "refused" && !elsewhere()) return reason(o.why);
+    tell(o, what);
+  };
+  const section = (id: string) => song.is(id as Ref, "section");
   /** One change from the panel for tempo, signature and key. What's wrong is for the panel to say, or a notice once it's gone. */
   const mark = async (what: What, step: Step) => {
     const o = await change([step]);
@@ -172,6 +179,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     },
     renameMacro: rename,
     renameBox: (_, box, name) => rename(box, name),
+    addSection: (at, name) => naming({ name, done: "added", doing: "adding" }, { make: { id: "?section", kind: "section", at, name } }),
+    renameSection: (id, name) => naming({ name: section(id)?.name ?? name, done: "renamed", doing: "renaming" }, { set: id as Ref, field: "name", now: name }),
+    moveSection: (id, at) => {
+      const s = section(id), { music } = dawai.known();
+      if (!s || !music) return;
+      // The window can't yet take the other one's place (#685), and dawai would keep both.
+      const there = music.sections.find((x) => x.id !== id && Math.abs(x.at - at) < 0.001);
+      if (there) return say({ id: "section there", text: `“${there.name}” already starts at bar ${barAt(music, at)}, so “${s.name}” stays where it was.` });
+      void edit({ name: s.name, done: "moved", doing: "moving" }, [{ set: s.id, field: "at", now: at }]);
+    },
+    removeSection: (id) => { const s = section(id); if (s) void edit({ name: s.name, done: "removed", doing: "removing" }, [{ remove: s.id }]); },
     setTempo: (id, to) => mark(changed("Tempo"), "bpm" in to ? { set: id as Ref, field: "bpm", now: to.bpm } : { set: id as Ref, field: "then", now: to.glides ? "line" : "hold" }),
     addTempo: (at, bpm, glides) => mark(changed("Tempo"), { make: { id: "?tempo", kind: "tempo", at, bpm, then: glides ? "line" : "hold" } }),
     setSignature: (id, to) => bars(changed("Signature"), "top" in to ? { set: id as Ref, field: "top", now: to.top } : { set: id as Ref, field: "bottom", now: to.bottom }),
