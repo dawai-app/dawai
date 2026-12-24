@@ -1,7 +1,6 @@
 // A track in Sound: its name, its boxes, and its level at the end.
 import { useLayoutEffect, useRef, useState } from "react";
-import { Box, Drawing, Level, Mute, colours, drawNotes, failed, trackPaint, trackVars, useArrows, type MenuItem } from "../look/index.ts";
-import { fit, LEAST, type Fit, type Width } from "../look/fit.ts";
+import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type MenuItem, type Width } from "../look/index.ts";
 import type { Kept } from "./kept.ts";
 import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
