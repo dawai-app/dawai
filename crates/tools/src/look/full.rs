@@ -215,10 +215,10 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let mut about = vec![
         format!("{}, a clip on {on} {place}", reading.names.with_id(id)),
         match from.0 {
-            0 => format!("It goes round every {}", count.length(round)),
+            0 => format!("It goes round every {}", count.round(round)),
             _ => format!(
                 "It goes round every {}, and starts {} into that",
-                count.length(round),
+                count.round(round),
                 count.length(from)
             ),
         },

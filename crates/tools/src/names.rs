@@ -466,6 +466,25 @@ impl<'a> Names<'a> {
         !self.called(None, name).is_empty()
     }
 
+    /// The row with this name, where only a row makes sense. Then it doesn't matter what else has it, such as a section.
+    pub fn row_called(&self, name: &str) -> Option<Id> {
+        let id = plain(name).parse::<Id>().ok();
+        if id.is_some_and(|id| id != Id::MAIN && self.records.get(id).is_some()) {
+            return None;
+        }
+        let all = self.called(None, name).iter();
+        let mut rows = all.filter(|id| id.kind() == Kind::Row);
+        let one = rows.next().filter(|_| rows.next().is_none());
+        one.copied()
+    }
+
+    /// What to call a row where only a row makes sense. Two with the same name go by their ids.
+    pub fn row(&self, row: Id) -> String {
+        let name = self.records.name(row).map(str::to_string);
+        let name = name.filter(|name| self.row_called(name) == Some(row));
+        name.unwrap_or_else(|| self.name(row))
+    }
+
     /// `Row 1`, or the first number that's free.
     pub fn free_row(&self) -> String {
         let mut all = (1..).map(|n| format!("Row {n}"));

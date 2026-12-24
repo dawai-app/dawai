@@ -345,6 +345,19 @@ fn a_clip_and_a_row_are_launched_and_tracks_stopped_and_given_back() {
 }
 
 /// The last one counts, whoever asked for it.
+/// In First song a section, a row and the final mix are called Main.
+#[test]
+fn a_row_counts_before_what_cannot_be_launched() {
+    let mut song = playing();
+    let records = song.song.made.song().records();
+    let row = records.of(Kind::Row).next().unwrap().0;
+    song.song
+        .made
+        .edit(vec![Step::set(row, "name", "Main")], "Robin");
+    let said = song.cues(json!({"do": [{"launch": "main"}]}));
+    assert!(said.contains(": launch Main. "), "{said}");
+}
+
 #[test]
 fn who_launches_last_is_told_whose_launch_goes() {
     let mut song = playing();

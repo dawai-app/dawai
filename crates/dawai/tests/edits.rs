@@ -194,7 +194,7 @@ fn a_kick_ducks_the_bass() {
     let expected = "\
 Added the track Drums
 Added Drums/Kick, a Notes box with Body in it
-Added Drums/Four at 1|1, for 4 bars. It goes round every 1 bar, and has 4 notes
+Added Drums/Four at 1|1, for 4 bars. It goes round every bar, and has 4 notes
 Added Bass/Compressor
 Connected Drums/Kick to Bass/Compressor.trigger
 Bass now:

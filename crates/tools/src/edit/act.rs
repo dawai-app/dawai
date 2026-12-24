@@ -202,7 +202,7 @@ fn added(reading: &Reading, id: Id, in_a_new_row: bool) -> String {
         "Added {} {}{long}{is_new}. It goes round every {}, and has {notes}{}{own}",
         reading.names.with_id(id),
         reading.names.clip_place(id),
-        length("loop").unwrap_or_default(),
+        time_in(song, id, "loop").map_or(String::new(), |long| bars.round(long)),
         never_heard(reading, id)
     )
 }

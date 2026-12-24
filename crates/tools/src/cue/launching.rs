@@ -1,7 +1,7 @@
 //! What `cue` does to tracks: `launch`, `stop` and `back`. How they're read, and what a reply says besides when it lands.
 use super::{Action, Does};
 use crate::about::{in_order, inside, listed, shown_name, time_in};
-use crate::names::Names;
+use crate::names::{Names, Thing};
 use crate::performed::{away, is_playing, loading, recording, together};
 use crate::places::{Bars, plain};
 use crate::undo::whose;
@@ -21,9 +21,20 @@ fn owner(records: &Records, clip: Id) -> Option<Id> {
 
 /// A clip in the grid, or all of a row.
 pub fn launch(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
-    let thing = names.find(name)?;
+    // What else could have a row's name can't be launched: a section, a track or the final mix.
+    let thing = match names.row_called(name) {
+        Some(row) => Thing {
+            id: row,
+            part: None,
+        },
+        None => names.find(name)?,
+    };
     let is_whole = thing.part.is_none();
-    let (id, called) = (thing.id, names.name(thing.id));
+    let id = thing.id;
+    let called = match id.kind() {
+        Kind::Row => names.row(id),
+        _ => names.name(id),
+    };
     let mut all: Vec<Id> = records.of(Kind::Clip).map(|(clip, _)| clip).collect();
     all.retain(|clip| row_of(records, *clip).is_some());
     match id.kind() {
@@ -80,8 +91,8 @@ fn nothing_in(row: Id, records: &Records, names: &Names) -> Refusal {
         clips.any(|(clip, _)| row_of(records, clip) == Some(*row))
     };
     let rows = in_order(records, Kind::Row).into_iter().filter(has_some);
-    let rows: Vec<String> = rows.map(|row| names.name(row)).collect();
-    let called = names.name(row);
+    let rows: Vec<String> = rows.map(|row| names.row(row)).collect();
+    let called = names.row(row);
     match rows.is_empty() {
         true => Refusal::new(
             format!("{called} has no clips, and no other row has"),
@@ -268,7 +279,7 @@ impl Before {
             let mut others = in_order(records, Kind::Track);
             others.retain(|track| *track != Id::MAIN && !has(track));
             let all: Vec<String> = others.iter().map(|track| names.name(*track)).collect();
-            let row = names.name(*row);
+            let row = names.row(*row);
             says.extend(match all.len() {
                 0 => None,
                 1 => Some(format!(

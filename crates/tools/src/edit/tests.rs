@@ -350,6 +350,27 @@ fn a_row_with_a_clip_for_each_track_is_one_edit() {
     );
 }
 
+/// In First song a section, a row and the final mix are called Main.
+#[test]
+fn a_rows_name_means_the_row_where_only_a_row_is_asked_for() {
+    let mut desk = desk();
+    let records = desk.song.made.song().records();
+    let row = records.of(Kind::Row).next().unwrap().0;
+    desk.song
+        .made
+        .edit(vec![Step::set(row, "name", "Main")], "Robin");
+    let clip = |to: &str, row: &str| json!([{"add": "clip", "to": to, "name": "Round", "row": row, "loop": "1 bar"}]);
+    let no = desk.refuses(clip("pads", "Verse"));
+    assert!(no.contains("Or use one there is: Main. "), "{no}");
+    let no = desk.refuses(clip("bass", "Main"));
+    assert!(no.contains("already has a clip in Main: "), "{no}");
+    let says = no_ids(&desk.does(clip("pads", "main")));
+    assert!(
+        says.contains("Added Pads/Round in Main. It goes round every bar, and"),
+        "{says}"
+    );
+}
+
 #[test]
 fn a_clip_goes_in_the_first_row_where_its_track_has_none() {
     let mut desk = empty();
