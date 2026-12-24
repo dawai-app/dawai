@@ -315,9 +315,8 @@ The first version has `change` and `when`.
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export that's still going |
-
-Stems come later, with [#185](https://github.com/dawai-app/dawai/issues/185).
 
 - **The song that's opened is open for everyone,** paused, and silent until the person presses Play there, also if they had pressed it in the song before. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
