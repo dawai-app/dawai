@@ -85,6 +85,7 @@ export interface Said extends Message { kept?: boolean }
 export interface Now {
   playing: boolean;
   silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
+  agentsHeard?: boolean; // nothing plays, and if an agent starts it, it's heard
   beat: () => number; // in the song
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
@@ -108,6 +109,7 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 export interface Act {
   cannot?: ReadonlySet<string>;
   play: () => void;
+  stayQuiet: () => void; // what an agent starts is silent again
   seek: (beat: number) => void;
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;

@@ -52,10 +52,14 @@ pub struct Playback {
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
     pub is_heard: bool,
-    /// It plays, and the person hasn't asked to hear it. The two after this only say something while it plays.
+    /// It plays, and the person hasn't asked to hear it.
     pub silent: bool,
-    /// Who started it last, or turned its sound on.
+    /// Who started it last, or turned its sound on. Only while it plays.
     pub by: Option<Who>,
+    /// Nothing plays, and if an agent starts it, it's heard.
+    pub would_be_heard: bool,
+    /// Which agent stopped it, while that's so.
+    pub stopped_by: Option<Who>,
 }
 
 /// What becomes of the song.

@@ -39,12 +39,12 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
   newest.current = known;
   const now = useMemo<Now>(() => ({
-    playing: playback.playing, silent, beat: dawai.beat,
+    playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
     ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, silent, level]);
+  }), [dawai, playback.playing, playback.would_be_heard, silent, level]);
 
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
   // go before anyone can press them, and before what's below says anything new.
@@ -57,6 +57,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   }, [known.songs]);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
+  useStopped(known, who, act, say, unsay);
   useArrivals(known, say);
   useLooped(known, who, act, say, unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
@@ -151,6 +152,17 @@ function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => 
   const on = who !== undefined, there = state === "on";
   useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Hear it”.` }); else unsay("silent"); }, [on]);
   useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
+}
+
+/** Says so while nothing plays and an agent can start it again with sound. It stays until that's over, or it's answered. */
+function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>, act: Act, say: (m: Said) => void, unsay: (id: string) => void) {
+  const on = !!playback.would_be_heard, there = state === "on", by = useRef<string>(undefined);
+  by.current = who.get(playback.stopped_by ?? "")?.name;
+  useEffect(() => {
+    if (!on) return unsay("stopped");
+    say({ id: "stopped", stays: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
+  }, [on]);
+  useEffect(() => { if (!there) unsay("stopped"); }, [there]); // nobody would hear of "Stay quiet" then
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
