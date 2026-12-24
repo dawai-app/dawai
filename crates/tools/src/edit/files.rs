@@ -24,7 +24,7 @@ const FIELDS: [&str; 3] = ["add", "name", "file"];
 
 /// A step whose file isn't here yet, and what's wrong with it otherwise.
 pub(crate) struct ToRead {
-    step: usize,
+    pub step: usize,
     right: Result<(), Refusal>,
 }
 
