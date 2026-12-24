@@ -82,7 +82,8 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             "\"render\" needs \"bars\": which bars of the timeline to record, such as \"17-18\"";
         return Err(Refusal::new(wrong, format!("Use {EXAMPLE}")));
     };
-    if making.step > 0 {
+    // One that's only tried is refused for what it would take, wherever it stands.
+    if making.step > 0 && !making.is_tried {
         let earlier = making.found.iter();
         let earlier = earlier.filter_map(Found::recorded).next().is_some();
         return Err(match earlier {
@@ -386,7 +387,7 @@ fn has_effects(records: &Records) -> bool {
 
 /// `It's muted`: why nothing is heard from a track.
 fn why(track: &Track, pitches: &[i64]) -> String {
-    let says = track.why.says(pitches);
+    let says = track.why.reason(pitches);
     let rest = says.strip_prefix("silent").unwrap_or(&says);
     let rest = rest.strip_prefix(", and ").or(rest.strip_prefix(". "));
     capital(rest.unwrap_or(&says))

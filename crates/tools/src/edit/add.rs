@@ -3,7 +3,7 @@ use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
 use super::{Making, from_draft, lists, values};
 use crate::Refusal;
-use crate::about::{capital, few, info, inside, kind_name, shown_name, track_of};
+use crate::about::{capital, few, info, inside, kind_name, no_such_setting, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
@@ -376,10 +376,8 @@ pub fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal>
                         "notes" => "notes box".into(),
                         kind => kind.replace('_', " "),
                     }));
-                    Refusal::new(
-                        format!("{} has no \"{name}\"", capital(&what)),
-                        format!("It has {}", few(&has)),
-                    )
+                    let fix = no_such_setting(kind, name, format!("It has {}", few(&has)));
+                    Refusal::new(format!("{} has no \"{name}\"", capital(&what)), fix)
                 })?
         };
         let thing = Thing {

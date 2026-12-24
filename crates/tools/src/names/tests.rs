@@ -88,7 +88,7 @@ fn every_part_of_a_thing() {
         assert_eq!(names.find(name), Ok(Thing { id, part }), "{name}");
     }
     let no = refused(&song.made, "bass/filter.cutof");
-    let says = "Bass/Filter has no \"cutof\". It has kind, cutoff, name, on, x, y.";
+    let says = "Bass/Filter has no \"cutof\". Perhaps you mean cutoff or resonance. It has kind, cutoff, name, on, x, y.";
     assert_eq!(no, says);
     // What something belongs to can't be named.
     assert!(refused(&song.made, "bass/filter.in").contains("has no \"in\""));

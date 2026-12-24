@@ -452,6 +452,11 @@ fn each_refusal_says_what_to_do_instead() {
     let first = "Step 2: A step with \"render\" comes first in its edit, because it hears the song as it was before the \
                  edit. Put it first, or send it as an edit of its own. Nothing was changed.";
     assert_eq!(second, first);
+    // `hear` can't try a recording wherever it stands, so it doesn't send the agent to move it first.
+    let steps = json!({"steps": [{"set": {"song.tempo": 124}}, chop()], "bars": "1"});
+    let tried = desk.call(|call| tools::hear(call).map(|_| String::new()), steps);
+    let cant = "Step 2: hear can't try that yet, because it takes work of its own first. Leave it out, or make it with edit.";
+    assert_eq!(tried.unwrap_err(), cant);
     let mut again = chop();
     again["name"] = "Twin".into();
     let twice = desk.refuses(json!([chop(), again]));
