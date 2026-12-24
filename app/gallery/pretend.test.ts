@@ -196,7 +196,12 @@ test("a refused cancel says so under its row", async () => {
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
-    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1", "Put in the song"] : ["Launch Reply"])]) {
+    // A dawai that can't launch: one that takes none of those requests.
+    await knob(page).waitFor();
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back"].includes(t)); p.cut(); });
+    await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
+    await settled(page);
+    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
       if (name === "Swing" && view === "Song") continue; // no track is open
       const button = page.getByRole("button", { name, exact: true });
       assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("title")], [name, "true", "dawai can’t do this yet."]);
@@ -212,11 +217,6 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     assert.equal(moved, false);
     for (const gone of [page.locator(".ramp-box"), page.getByRole("button", { name: "Record moves" })]) assert.equal(await gone.count(), 0);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
-    if (view === "Clips") { // for a track without any clip
-      await pretend(page, (p) => { const all = [...p.song.values()], chords = all.find((x) => x.kind === "track" && x.name === "Chords")!; p.by("a2", ...all.flatMap((x) => (x.kind === "clip" && x.in === chords.id ? [{ remove: x.id }] : []))); });
-      await page.locator(".clips .names").getByRole("button", { name: "Chords" }).click();
-      assert.equal(await page.getByRole("button", { name: "Add a clip" }).getAttribute("title"), "dawai can’t do this yet.");
-    }
     // Their keys name them, since nobody points at a button then. Twice is still one notice.
     const notice = page.locator(".notice");
     await page.locator("body").press("s");

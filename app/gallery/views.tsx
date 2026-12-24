@@ -430,6 +430,12 @@ export function Views() {
       setSignature: (id, to) => retimed((o) => ({ signatures: o.signatures.map((x) => (x.id === id ? { ...x, ...to } : x)) })),
       addSignature: (at, top, bottom) => retimed((o) => ({ signatures: [...o.signatures, { id: `g${at}`, at, top, bottom }].sort((a, b) => a.at - b.at) })),
       removeMark: (id) => retimed((o) => ({ tempos: o.tempos.filter((x) => x.id !== id), signatures: o.signatures.filter((x) => x.id !== id) })),
+      moveMarks: (ids, at) => {
+        if (at <= 0) return;
+        const moved = <T extends { id: string; at: number }>(all: T[]) => (all.some((x) => ids.includes(x.id)) ? all.flatMap((x) => (ids.includes(x.id) ? [{ ...x, at }] : x.at === at ? [] : [x])).sort((a, b) => a.at - b.at) : all);
+        retimed((o) => ({ tempos: moved(o.tempos), signatures: moved(o.signatures) }));
+      },
+      removeMarks: (ids) => retimed((o) => ({ tempos: o.tempos.filter((x) => !ids.includes(x.id)), signatures: o.signatures.filter((x) => !ids.includes(x.id)) })),
       setKey: (key) => set((o) => ({ ...o, key })),
       giveBack: (id) => set((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, held: undefined, value: m.id === "energy" ? 0.35 : m.value } : m)) })),
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
@@ -444,7 +450,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
-      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {},
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, trimClips() {}, splitClips() {}, renameClip() {}, lostClip() {}, loopClip() {}, putInSong() {}, copyToClips() {}, addClip() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

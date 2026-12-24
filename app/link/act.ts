@@ -7,7 +7,7 @@ import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { byName, peopleOf, Shapes } from "./now.ts";
-import { nameOf, side } from "./shown.ts";
+import { byOrder, nameOf, side } from "./shown.ts";
 import { trackActs } from "./tracks.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
 
@@ -19,17 +19,22 @@ import { asNumber, atPlace, signs, written } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void; quit?: string }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "startSound", "ramp", "tools", "putInSong", "addClip"];
+const NOT_YET = ["solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "startSound", "ramp", "tools"];
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
 const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
+/** How many clips were off a bar line before the change that the notice about them is for. */
+const fewest = new WeakMap<Dawai, number>();
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
 /** How many clips on the timeline don't start on a bar line. */
 const offBar = (song?: Pick<Song, "time" | "tracks">) => song?.tracks.reduce((n, t) => n + t.placed.filter((p) => !p.waiting && Math.abs(startOf(song, barAt(song, p.from)) - p.from) > 0.001).length, 0) ?? 0;
+/** Whether no more clips are off a bar line than before the change whose notice says they are, whoever put them back. */
+export const linedUp = (dawai: Dawai) => offBar(dawai.known().music) <= (fewest.get(dawai) ?? 0);
+const and = (all: string[]) => all.join(" and ");
 /** dawai's sentences as the window shows them: can’t for its can't, and a note such as "Ab1" as "A♭1". */
 export const curly = (text: string) => signs(text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’"));
 export const sentence = (text?: string) => (text ? ` ${curly(text)}${/[.!?…]$/.test(text) ? "" : "."}` : "");
@@ -65,18 +70,22 @@ export function telling(say: Window["say"]) {
 }
 
 export type Notice = ReturnType<typeof noticing>;
-/** A notice about a change, with the way back. */
+/** A notice about a change, with the way back from it. `number`: that change, and the notice goes once it's undone. `name`:
+ *  what's said not to be undone, if the way back doesn't work. */
 export const noticing = (dawai: Dawai, ask: Dawai["ask"], tell: ReturnType<typeof telling>, { say, unsay }: Pick<Window, "say" | "unsay">) =>
-  (id: string, text: string, number?: number, back = "Undo") => say({ id, text, actions: number === undefined || !dawai.known().takes.has("undo") ? [] : [{ name: back, onPress: () => {
-    unsay?.(id);
-    void ask("undo", { number }).then((o) => tell(o, { name: "That change", done: "undone", doing: "undoing" }));
-  } }] });
+  (id: string, text: string, number?: number, { back = "Undo", name = "That change", clip, stays }: { back?: string; name?: string; clip?: string; stays?: boolean } = {}) => {
+    const way = number !== undefined && dawai.known().takes.has("undo") ? { change: number, actions: [{ name: back, onPress: () => {
+      unsay?.(id);
+      void ask("undo", { number }).then((o) => tell(o, { name, done: "undone", doing: "undoing" }));
+    } }] } : { actions: [] };
+    say({ id, text, ...(clip !== undefined && { clip }), ...(stays && { stays }), ...way });
+  };
 
 export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay, quit: how }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
-  const { song } = dawai, tell = telling(say), { takes } = dawai.known();
+  const { song } = dawai, tell = telling(say), { takes } = dawai.known(), notice = noticing(dawai, ask, tell, { say, unsay });
   const edit = (what: What, steps: Step[], group?: string) => change(steps, group, group ? letGo() : undefined).then((o) => (tell(o, what), o));
   const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
   /** What a box is called on screen. */
@@ -101,7 +110,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     if (!made || !t?.curved?.includes(setting)) return;
     const until = letGo(), name = t.name;
     void made.then(async (o) => {
-      if (o.is === "done" && (await until) !== "back") say({ id: `overruled ${track} ${setting}`, text: `${name} ${is()}. The automation for that is off now.`, ...(takes.has("undo") && { actions: [{ name: "Undo", onPress: () => back("undo") }] }) });
+      if (o.is === "done" && (await until) !== "back") say({ id: `overruled ${track} ${setting}`, change: o.number, text: `${name} ${is()}. The automation for that is off now.`, ...(takes.has("undo") && { actions: [{ name: "Undo", onPress: () => back("undo") }] }) });
     });
   };
   /** A level or a pan of a track, or Master's level. */
@@ -128,25 +137,52 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     tell(o, what);
   };
   const section = (id: string) => song.is(id as Ref, "section");
-  /** One change from the panel for tempo, signature and key. What's wrong is for the panel to say, or a notice once it's gone. */
-  const mark = async (what: What, step: Step) => {
-    const o = await change([step]);
+  /** A change from the panel for tempo, signature and key, or from a mark in the ruler. What's wrong is for the panel to say,
+   *  or a notice once it's gone. */
+  const mark = async (what: What, steps: Step[]) => {
+    const o = await change(steps);
     if (o.is === "refused" && panelOpen?.() !== false) return reason(o.why);
     tell(o, what);
+    return undefined;
   };
-  /** How many clips were off a bar line before the change that the notice is about. */
-  let fewest = 0;
-  /** The same for one that can move bar lines. It says how many more clips start off one now, and takes that back once they're not. */
-  const bars = async (what: What, step: Step) => {
-    const before = offBar(dawai.known().music), o = await change([step]);
+  /** The same for one that can move bar lines. It says how many more clips start off one now, after `first` if there's more
+   *  to say. */
+  const bars = async (what: What, steps: Step[], first?: (music: NonNullable<ReturnType<Dawai["known"]>["music"]>) => string) => {
+    const before = offBar(dawai.known().music), o = await change(steps);
     if (o.is === "refused" && panelOpen?.() !== false) return reason(o.why);
     tell(o, what);
-    const more = offBar(dawai.known().music) - before;
-    if (o.is !== "done") return;
-    if (more <= 0) return void (offBar(dawai.known().music) <= fewest && unsay?.("off bar"));
-    fewest = before;
-    const { number } = o, undo = number === undefined || !takes.has("undo") ? [] : [{ name: "Undo", onPress: () => { unsay?.("off bar"); void ask("undo", { number }).then((u) => tell(u, { name: what.name, done: "undone", doing: "undoing" })); } }];
-    say({ id: "off bar", text: `${more === 1 ? "1 clip no longer starts" : `${more} clips no longer start`} on a bar line.`, actions: undo });
+    const { music } = dawai.known(), more = offBar(music) - before;
+    if (o.is !== "done" || !music) return undefined;
+    if (more > 0) {
+      fewest.set(dawai, before);
+      const count = `${more === 1 ? "1 clip no longer starts" : `${more} clips no longer start`} on a bar line.`;
+      notice("off bar", first ? `${first(music)} ${count}` : count, o.number, what);
+    } else if (first) notice("mark there", first(music), o.number, what);
+    return undefined;
+  };
+  const signature = (id: string) => song.is(id as Ref, "signature");
+  const marksWhat = (ids: string[], done: string, doing: string): What => ({ name: ids.some(signature) ? "Signature change" : "Tempo change", done, doing });
+  const removeMarks = (ids: string[]) => (ids.some(signature) ? bars : mark)(marksWhat(ids, "removed", "removing"), ids.map((id) => ({ remove: id as Ref })));
+  /** Moves a mark of the ruler. What it lands on takes its place, and the start is never replaced. */
+  const moveMarks = async (ids: string[], at: number) => {
+    const { music } = dawai.known(), signs = ids.some(signature);
+    if (!music) return;
+    if (at < 0.001) return void say({ id: "no mark at start", text: `The ${signs ? "signature" : "tempo"} at the start can’t be replaced. Change it in the panel instead.` });
+    // What's there now, looked up before asking, by kind: the signature first.
+    const moved: string[] = [], replaced: string[] = [];
+    const replaces = <T extends { id: string; at: number }>(all: T[], words: (x: T) => string) => {
+      const one = all.find((x) => ids.includes(x.id)), there = all.find((x) => !ids.includes(x.id) && Math.abs(x.at - at) < 0.001);
+      if (one && there) { moved.push(words(one)); replaced.push(words(there)); }
+    };
+    replaces(music.signatures, (s) => `${s.top}/${s.bottom}`);
+    replaces(music.tempos, (t) => `${t.bpm} bpm`);
+    const what = marksWhat(ids, "moved", "moving"), steps: Step[] = [{ do: "move_marks", moves: ids.map((id) => ({ id: id as Ref, at })) }];
+    const took = replaced.length ? (now: NonNullable<typeof music>) => `${and(moved)} took the place of ${and(replaced)} at bar ${barAt(now, at)}.` : undefined;
+    if (signs) return void (await bars(what, steps, took));
+    const o = await change(steps);
+    tell(o, what);
+    const now = dawai.known().music;
+    if (o.is === "done" && took && now) notice("mark there", took(now), o.number, what);
   };
   /** Refused, it says so under the row. Otherwise the row changes or goes by itself. */
   const row = async (id: string, request: Promise<Outcome>, what: What) => {
@@ -166,8 +202,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const undone = happened.some((h) => h.change.edit === was.number && h.undone);
       const at = !undone && was.lands && dawai.running() >= was.lands.running - 1 ? was.lands.at : undefined, music = dawai.known().music;
       const landed = at === undefined || !music ? "It’s no longer waiting." : `It landed at bar ${barAt(music, at)}.`;
-      const undo = at !== undefined && !was.cue && takes.has("undo") ? [{ name: "Undo", onPress: () => { unsay?.("too late"); void ask("undo", { number: was.number }).then((u) => tell(u, { name, done: "undone", doing: "undoing" })); } }] : [];
-      return say({ id: "too late", stays: true, text: `Too late to cancel “${name}”. ${landed}`, actions: undo });
+      return notice("too late", `Too late to cancel “${name}”. ${landed}`, at !== undefined && !was.cue ? was.number : undefined, { name, stays: true });
     }
     const causes = new Set(o.why.causes?.map((c) => c.number)), needing = waiting.filter((w) => causes.has(w.number) && String(w.number) !== id);
     if (!needing.length) return refuse(key, reason(o.why));
@@ -178,12 +213,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]], ["launch", ["launch", "launchRow"]], ["stop", ["launch", "launchRow"]], ["back", ["backToSong"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
-    ...pointActs({ dawai, change, tell, notice: noticing(dawai, ask, tell, { say, unsay }) }),
-    ...trackActs({ dawai, change, tell, rename, notice: noticing(dawai, ask, tell, { say, unsay }), window: { gesture } }),
+    ...pointActs({ dawai, change, tell, notice }),
+    ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.
@@ -214,6 +249,20 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     loop: (from, to) => loops({ from, to }),
     switchLoop: (on) => loops({ set: on ? "on" : "off" }),
     removeLoop: () => loops({ set: "remove" }),
+    // What's then on each track comes back from dawai, so nothing is shown before it does.
+    launch: (track, slot) => {
+      const t = dawai.known().music?.tracks.find((x) => x.id === track);
+      if (!t) return;
+      if (slot === "stop") return void ask("stop", { track: t.id as Id }).then((o) => tell(o, { name: t.name, done: "stopped", doing: "stopping" }));
+      const clip = t.clips[slot];
+      if (clip?.id) void ask("launch", { clip: clip.id as Id }).then((o) => tell(o, { name: clip.name, done: "launched", doing: "launching" }));
+    },
+    launchRow: (row) => {
+      if (row === "stop") return void ask("stop", { all: true }).then((o) => tell(o, { name: "Stop all", done: "done", doing: "doing" }));
+      const r = dawai.song.all("row").sort(byOrder)[row]; // as the grid has them
+      if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
+    },
+    backToSong: () => void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" })),
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
@@ -243,17 +292,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       void change([{ do: "move_marks", moves: [{ id: s.id, at }] }]).then((o) => {
         tell(o, what);
         if (o.is !== "done") return;
-        const { number } = o, undo = number === undefined || !takes.has("undo") ? [] : [{ name: "Undo", onPress: () => { unsay?.("section there"); void ask("undo", { number }).then((u) => tell(u, { name: s.name, done: "undone", doing: "undoing" })); } }];
-        say({ id: "section there", text, actions: undo });
+        notice("section there", text, o.number, { name: s.name });
       });
     },
     removeSection: (id) => { const s = section(id); if (s) void edit({ name: s.name, done: "removed", doing: "removing" }, [{ remove: s.id }]); },
-    setTempo: (id, to) => mark(changed("Tempo"), "bpm" in to ? { set: id as Ref, field: "bpm", now: to.bpm } : { set: id as Ref, field: "then", now: to.glides ? "line" : "hold" }),
-    addTempo: (at, bpm, glides) => mark(changed("Tempo"), { make: { id: "?tempo", kind: "tempo", at, bpm, then: glides ? "line" : "hold" } }),
-    setSignature: (id, to) => bars(changed("Signature"), "top" in to ? { set: id as Ref, field: "top", now: to.top } : { set: id as Ref, field: "bottom", now: to.bottom }),
-    addSignature: (at, top, bottom) => bars(changed("Signature"), { make: { id: "?signature", kind: "signature", at, top, bottom } }),
-    removeMark: (id) => (song.is(id as Ref, "signature") ? bars : mark)({ name: song.is(id as Ref, "signature") ? "Signature change" : "Tempo change", done: "removed", doing: "removing" }, { remove: id as Ref }),
-    setKey: (key) => mark(changed("Key"), { set: "song", field: "key", ...(key && { now: key }) }),
+    setTempo: (id, to) => mark(changed("Tempo"), ["bpm" in to ? { set: id as Ref, field: "bpm", now: to.bpm } : { set: id as Ref, field: "then", now: to.glides ? "line" : "hold" }]),
+    addTempo: (at, bpm, glides) => mark(changed("Tempo"), [{ make: { id: "?tempo", kind: "tempo", at, bpm, then: glides ? "line" : "hold" } }]),
+    setSignature: (id, to) => bars(changed("Signature"), ["top" in to ? { set: id as Ref, field: "top", now: to.top } : { set: id as Ref, field: "bottom", now: to.bottom }]),
+    addSignature: (at, top, bottom) => bars(changed("Signature"), [{ make: { id: "?signature", kind: "signature", at, top, bottom } }]),
+    removeMark: (id) => removeMarks([id]),
+    moveMarks, removeMarks,
+    setKey: (key) => mark(changed("Key"), [{ set: "song", field: "key", ...(key && { now: key }) }]),
     box: (_, box, does) => {
       const n = song.is(box as Ref, "node");
       if (does === "switch" && n) void edit({ name: named(box)!, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
@@ -268,7 +317,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     // Their buttons are off and say so. Only their keys get here.
     solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing && !dawai.known().playback.silent ? " To stop the sound, press Pause." : ""}` }),
-    launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, startSound: nothing,
+    clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, startSound: nothing,
     ...(takes.has("address") && { connect: () => ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

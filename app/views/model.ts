@@ -134,8 +134,8 @@ export interface Song {
 }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
- *  happened. */
-export interface Said extends Message { kept?: string }
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
+export interface Said extends Message { kept?: string; clip?: string; change?: number }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -205,6 +205,8 @@ export interface Act extends ClipActs, TrackActs, PointActs {
   setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
   addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
   removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
+  removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;

@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- You can copy between Song and Clips. The log says who pressed Play, Pause or a jump. ([#848](https://github.com/dawai-app/dawai/pull/848))
+- For building dawai: the full check is faster, a saw with one copy costs less to play, and a screen test that failed now and then is steadier. ([#843](https://github.com/dawai-app/dawai/pull/843))
+- Tempo and signature changes show in the ruler. Turning Chorus's feedback down quickly no longer makes a louder moment. ([#829](https://github.com/dawai-app/dawai/pull/829))
 - After a fault in dawai, Pause and Shift Space still stop the music, and quitting stops the sound even if the song's thread hangs. The window now shows tracks. ([#820](https://github.com/dawai-app/dawai/pull/820))
 - In Song you can trim, split and rename clips, and make sections. The waiting list says what a change waits for. A sound device that is working is no longer closed and opened again. ([#815](https://github.com/dawai-app/dawai/pull/815))
 - Play after a pause cuts nothing that still rings. Shift Space silences what rings, and a notice offers it when something is still loud after a stop. ([#800](https://github.com/dawai-app/dawai/pull/800))

@@ -106,8 +106,15 @@ test("renaming from the menu: the field stands on the clip, a drag in it moves n
   assert.deepEqual(await asked(page), []);
   await field.fill("Hook");
   await pretend(page, (p) => { p.acts = { did: [] }; });
+  // As on a busy computer: the field goes long after the next frame. React draws from a message, so that's held back.
+  await page.evaluate(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) { setTimeout(() => post.call(this, message), 300); };
+    Object.assign(window, { prompt_again: () => { MessagePort.prototype.postMessage = post; } });
+  });
   await field.press("Enter");
   await field.waitFor({ state: "detached" });
+  await page.evaluate(() => (window as unknown as { prompt_again: () => void }).prompt_again());
   assert.deepEqual(await asked(page), [[{ set: ids.answer, field: "name", now: "Hook" }]]);
   await page.waitForFunction(() => document.activeElement?.getAttribute("data-lane"));
   await page.keyboard.press("Meta+r");
@@ -160,9 +167,9 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   if (!/Answer/.test((await spoken(page).textContent())!)) await page.keyboard.press("Meta+ArrowLeft");
   await saying(page, "Bass, 9.1, “Answer” selected");
   await page.keyboard.press("Meta+Enter");
-  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Delete"]);
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Rename", "Duplicate", "Split", "Copy", "Copy to Clips", "Delete"]);
   assert.deepEqual(await problems(page), []);
-  await page.getByRole("menuitem", { name: "Copy" }).click();
+  await page.getByRole("menuitem", { name: "Copy", exact: true }).click();
   await lane(page, "Bass").focus();
   await page.keyboard.press("Backspace");
   await saying(page, "Bass, 9.1, empty");
@@ -176,6 +183,34 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
   assert.equal(((await asked(page)).at(-1) as { name: string }[])[0]!.name, "Clip");
+  assert.deepEqual(faults, []);
+});
+
+/** The next clip that's asked for goes in this track's first row without one. `of`: the clip it's a copy of. */
+const putsInGrid = (page: Page, track: string, name: "?clip" | "?copy0", of?: string) => page.evaluate(({ track, name, of }) => {
+  const { pretend: p } = window as unknown as Its, all = [...p.song.values()];
+  const rows = all.flatMap((x) => (x.kind === "row" ? [x] : [])).sort((a, b) => a.order - b.order), taken = new Set(all.flatMap((x) => (x.kind === "clip" && x.in === track ? [x.row] : [])));
+  const row = rows.find((r) => !taken.has(r.id))?.id ?? ("r9000" as never), made = rows.some((r) => r.id === row) ? [] : [{ made: { id: row, kind: "row", name: "", order: rows.length + 1 } }];
+  const { at: _, for: __, ...from } = (of ? p.song.get(of as never) : { name: "Clip", loop: 4, from: 0 }) as Record<string, unknown>;
+  p.acts = { did: [...made, { made: { ...from, id: "c9000", kind: "clip", in: track, row } }] as never, ids: { [name]: "c9000" as never } };
+}, { track, name, of });
+const openTile = (page: Page, name: RegExp) => page.waitForFunction((name) => new RegExp(name).test(document.activeElement?.matches(".clips .tile.open") ? document.activeElement.getAttribute("aria-label")! : ""), name.source);
+
+test("Copy to Clips from a clip's menu, then Show it. And a double-click on an empty slot makes a clip and opens it, without a launch", async () => {
+  const { page, faults, ids, x, y } = await open();
+  await putsInGrid(page, ids.bass, "?copy0", ids.answer);
+  await page.mouse.click(x(10), await y("Bass"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Copy to Clips" }).click();
+  await page.getByRole("button", { name: "Show it" }).click();
+  await openTile(page, /^Answer, Bass/);
+  assert.equal(await page.getByRole("button", { name: "Show it" }).count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await putsInGrid(page, ids.chords, "?clip");
+  await page.getByRole("button", { name: "Empty slot on Chords" }).first().dblclick();
+  await openTile(page, /^Clip, Chords/);
+  assert.deepEqual((await asked(page)).map((steps) => steps.map((s) => ("do" in s ? s.do : s))), [["copy_clips"], ["put_clip"]]);
+  assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.some((m) => (m.is as string) === "launch")), false);
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 

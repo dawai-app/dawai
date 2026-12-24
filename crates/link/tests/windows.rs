@@ -3,7 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
 use song::{
     AddNode, AddTrack, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place, PutPoints,
-    Records, Song, Step, Timed,
+    Records, RowAt, Song, Step, Timed,
 };
 use stage::{Ask, Stage, When};
 use time::{TICKS_PER_QUARTER, Ticks};
@@ -1401,4 +1401,109 @@ fn a_window_loops_some_bars_and_is_told_what_comes() {
     let ask = window.asks(json!({"is": "loop", "set": "off"}));
     let all = window.until(ask);
     assert_eq!(all[1]["loop"]["now"]["on"], false);
+}
+
+/// It plays a song with a track that has one clip in a row of the grid: the desk, the window, the track, the clip and the row.
+fn with_a_clip_in_the_grid() -> (Desk, Window, [String; 3]) {
+    let mut song = Song::new(common::song_tests::all_nodes());
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, agent()).unwrap();
+    let mut draft = song.draft();
+    let clip = NewClip {
+        name: "Idea".into(),
+        repeats: Ticks::from_quarters(4.0),
+        from: Ticks(0),
+        notes: vec![],
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Grid {
+            track,
+            row: RowAt::New("Loops".into()),
+        },
+    };
+    let clip = draft.put_clip(clip).unwrap().clip;
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, agent()).unwrap();
+    let row = song.records().value(clip, "row").unwrap().id().unwrap();
+    let desk = Desk::with(song);
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    (desk, window, [track, clip, row].map(|id| id.to_string()))
+}
+
+/// The newest message of one kind.
+fn last<'a>(all: &'a [Value], is: &str) -> &'a Value {
+    let found = all.iter().rev().find(|one| one["is"] == is);
+    found.unwrap_or_else(|| panic!("no {is} in {:?}", are(all)))
+}
+
+#[test]
+fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
+    let (desk, mut window, [track, clip, row]) = with_a_clip_in_the_grid();
+    // On the next bar line, so until then it waits, and says for which track.
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
+    let ask = window.asks(json!({"is": "launch", "clip": clip}));
+    let all = window.until(ask);
+    let waits = &last(&all, "waiting")["waiting"][0];
+    assert_eq!(waits["title"], "Launch “Idea” on Bass");
+    assert_eq!(waits["who"], "p1");
+    assert_eq!(waits["asked"], "bar");
+    assert_eq!(waits["does"], json!([{ "launch": clip }]));
+    assert_eq!(last(&all, "answer")["ask"], ask);
+    // A bar later it plays, since the running tick it landed on.
+    desk.does(|dawai| drop(dawai.stage.play_to(200_000)));
+    let ask = window.asks(json!({"is": "stop", "track": track, "when": "now"}));
+    let all = window.until(ask);
+    let launched = all.iter().find(|one| one["is"] == "plays").unwrap();
+    let line = &launched["plays"][0];
+    assert_eq!(
+        (&line["track"], &line["clip"]),
+        (&json!(track), &json!(clip))
+    );
+    assert_eq!((&line["by"], &line["at"]), (&json!("p1"), &line["since"]));
+    assert!(line["since"].as_f64().unwrap() > 0.0, "{line}");
+    let stopped = &last(&all, "plays")["plays"][0];
+    assert_eq!(stopped["nothing"], true);
+    assert_eq!(stopped.get("clip"), None);
+    let ask = window.asks(json!({"is": "back", "all": true, "when": "now"}));
+    let all = window.until(ask);
+    assert_eq!(last(&all, "plays")["plays"], json!([]));
+    // A row launches each of its clips.
+    let ask = window.asks(json!({"is": "launch", "row": row, "when": "4 bars"}));
+    let all = window.until(ask);
+    let waits = &last(&all, "waiting")["waiting"][0];
+    assert_eq!(waits["title"], "Launch row “Loops”");
+    assert_eq!(waits["does"], json!([{ "launch": clip }]));
+}
+
+#[test]
+fn a_launch_that_cant_be_read_says_why() {
+    let (desk, mut window, [track, clip, _]) = with_a_clip_in_the_grid();
+    for (ask, why) in [
+        (json!({"is": "launch"}), "That row isn't in the song"),
+        (
+            json!({"is": "launch", "clip": track}),
+            "That clip isn't in the song",
+        ),
+        (
+            json!({"is": "launch", "clip": clip, "when": "bar 9"}),
+            "It doesn't say a moment that there is",
+        ),
+        (json!({"is": "stop"}), "That track isn't in the song"),
+        (
+            json!({"is": "stop", "track": clip}),
+            "That track isn't in the song",
+        ),
+        (json!({"is": "back"}), "That track isn't in the song"),
+    ] {
+        let number = window.asks(ask.clone());
+        let all = window.until(number);
+        let refused = last(&all, "refused");
+        assert_eq!(refused["wrong"], why, "{ask}");
+    }
+    let waiting = desk.does(|dawai| dawai.stage.waiting().len());
+    assert_eq!(waiting, 0);
 }
