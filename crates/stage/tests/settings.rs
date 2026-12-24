@@ -217,6 +217,25 @@ fn a_number_for_a_node_that_isnt_heard_yet_never_goes_to_the_one_that_is() {
     }
 }
 
+/// It lets go on what the new node has stored, so there's no edit that would bring the swap forward.
+#[test]
+fn a_hand_that_lets_go_while_a_swap_waits_is_off() {
+    let (mut stage, node) = tried("drive");
+    does(&mut stage, Step::set(node, "set.amount", 6.0));
+    stage.play_to(100);
+    assert!(stage.turns(node, "amount", 10.0.into(), &hand()));
+    let swap = vec![Step::set(node, "is", "multiply")];
+    let swap = stage.edit(swap, Ask::agent(by("a1"))).unwrap().unwrap();
+    assert!(!stage.turns(node, "amount", 90.0.into(), &hand()));
+    let same = vec![Step::set(node, "set.amount", 6.0)];
+    let went = stage.edit(same, Ask::person(by("p1"))).unwrap();
+    assert!(went.is_none());
+    assert_eq!(list(&stage), []);
+    stage.undo(swap.number, Ask::person(by("p1"))).unwrap();
+    stage.play_to(SAMPLES + 100);
+    assert_eq!(list(&stage), []);
+}
+
 #[test]
 fn a_setting_goes_back_to_a_curve_wherever_it_is() {
     let (mut stage, filter) = tried("filter");

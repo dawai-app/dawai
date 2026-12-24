@@ -122,7 +122,8 @@ impl Stage {
             let Some(now) = self.song.records().value(*node, &format!("set.{id}")) else {
                 continue;
             };
-            if self.turns(*node, id, now, who) {
+            // One that isn't heard, because a swap waits, still ends what a hand did to the node before it.
+            if self.turns(*node, id, now, who) || !self.is_in_the_songs_unit(*node, id) {
                 self.lets_go(*node, id, edit);
             }
         }
