@@ -2,7 +2,7 @@ use super::*;
 use crate::test_song::{Small, by, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
-use song::{By, Id, Song, Step, Who};
+use song::{By, Id, Kind, Song, Step, Who};
 use stage::{Ask, Asked, Cancelled, OnTrack, Stage, When};
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
