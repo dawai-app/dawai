@@ -2,7 +2,7 @@
 //! can have heard.
 use super::Room;
 use song::Who;
-use stage::Since;
+use stage::{PlayedSince, Since};
 
 /// The most stretches of bars it names.
 const MOST: usize = 4;
@@ -14,18 +14,25 @@ pub(super) fn since_your_last(room: &Room, me: &Who) -> Option<String> {
         return None;
     }
     let played = room.stage.played_since(number, room.heard_up_to)?;
+    Some(says(number, &played))
+}
+
+fn says(number: u64, played: &PlayedSince) -> String {
     let since = match played.since {
         Since::Landed => format!("Since your last change, #{number}"),
-        Since::TooLongAgo => "In the last ten minutes of playing".into(),
+        Since::TooLongAgo => {
+            "As far back as dawai remembers, ten minutes of playing at most".into()
+        }
         Since::Opened => "Since this song was opened".into(),
     };
-    Some(match played.bars.is_empty() {
-        true => format!("{since}, no whole bar has been played with the sound on."),
-        false => format!(
+    match &played.bars[..] {
+        [] => format!("{since}, no whole bar has been played with the sound on."),
+        [bar] => format!("{since}, this bar was played with the sound on: {bar}."),
+        bars => format!(
             "{since}, these bars were played with the sound on: {}.",
-            in_stretches(&played.bars)
+            in_stretches(bars)
         ),
-    })
+    }
 }
 
 /// `1-4, 9, 17-24`: in the order of the song. The bar that was played last comes last in `bars`. If there are too many
@@ -55,12 +62,31 @@ fn in_stretches(bars: &[i64]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::in_stretches;
+    use super::{PlayedSince, Since, in_stretches, says};
+
+    #[test]
+    fn it_says_since_when_and_whether_its_one_bar() {
+        let line = |since, bars: &[i64]| {
+            let bars = bars.to_vec();
+            says(41, &PlayedSince { since, bars })
+        };
+        assert_eq!(
+            line(Since::TooLongAgo, &[45]),
+            "As far back as dawai remembers, ten minutes of playing at most, this bar was played with the sound on: 45."
+        );
+        assert_eq!(
+            line(Since::Opened, &[1, 2]),
+            "Since this song was opened, these bars were played with the sound on: 1-2."
+        );
+        assert_eq!(
+            line(Since::Landed, &[]),
+            "Since your last change, #41, no whole bar has been played with the sound on."
+        );
+    }
 
     #[test]
     fn bars_are_named_as_stretches_and_the_oldest_are_left_out() {
         let says = |bars: &[i64]| in_stretches(bars);
-        assert_eq!(says(&[17]), "17");
         assert_eq!(says(&[17, 18, 19, 1, 2, 9]), "1-2, 9, 17-19");
         // It went round bars 3 and 4, so 3 was played after 4.
         assert_eq!(says(&[1, 2, 4, 3]), "1-4");
