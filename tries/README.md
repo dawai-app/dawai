@@ -95,7 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
-| 2 and 5, not started | | 172e4a7, in main: #591. A debug build by reviewer-93, packed as `files-172e4a7`, one file for both | The one that wrote this | 172e4a7 | The whole of #391. dawai can record its own bars, cut them and play the pieces. Try 2 starts with `small` and not `test`, because dawai can't record a song that isn't saved |
+| 2 and 5, with helper-24 and helper-25 | 24 December 2026, between 00:41 and 00:48 UTC | 172e4a7, in main: #591. A debug build by reviewer-93, packed as `files-172e4a7`, one file for both | The one that wrote this | 172e4a7 | The whole of #391. dawai can record its own bars, cut them and play the pieces. Try 2 starts with `small` and not `test`, because dawai can't record a song that isn't saved |
 | The second round, eight requests (helper-16 to helper-23) | The night of 23 to 24 December 2026 | 218ce6a8, in main: #551. A debug build by reviewer-93, packed as `files-218ce6a` | The one that wrote this | 218ce6a8 | See "The second round": Tone, Multiply, Room, Drive, macros, curves, `hear` and new instructions. All in an empty song |
 | 4 with macros, with helper-14, then 4-next | 23 December 2026, about 22:58 UTC | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018`, and with the first agent's calls as `files-ed43018-next` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
 | 4, with helper-8, then string, pad, bird, radio, reese | 23 December 2026, from about 21:33 UTC | 6aaa0a6, the file `files-6aaa0a6`, the same as try 1 | The one that wrote this | 6aaa0a6, the same text as try 1 | **What the tries are for,** as said above: whatever sound, and not one we know. Try 4's sentence has no macros any more. The five others have an empty song, so that nothing in it can be copied. Between these six nothing changes **One difference from the plan:** try 4 ran in an empty song and not in the test song. See "Try 4, as it went" |
@@ -492,6 +492,40 @@ The bell was at -19.6 LUFS and the eighth at -23.9.
 **None of the eight told the person that dawai has no reverb or no distortion,** which would have been untrue. Five of them used Room. Of the other three, none said it was missing.
 
 **What this doesn't show:** how any of it sounds, or whether a second agent would do as well. The instructions changed along with the modules, so a better result can't be put down to the modules alone. One short recording of each is on the branch sounds/second-round, for us, with try 4's synth with macros beside them.
+
+### Tries 2 and 5, as they went
+
+**Both came out right on every point, without help.** Two new agents on 172e4a7, helper-24 in the small song and helper-25 in First song. They got the owner's words, then "undo that", then "chop it finer", asked nothing back, and **not one of their 48 calls was refused.** Played again here, every reply was the same. **What this shows is that dawai with its instructions is enough.** The instructions show nearly the whole way, so it doesn't show that an agent works it out alone. Nobody has listened yet: whether it sounds good is for the owner to say.
+
+| | Small song (try 2) | First song (try 5) |
+|---|---|---|
+| 1. The kick | A new one at 43.7 Hz, all of a hit below 60 Hz. Silent after 1.8 s with a short note, as its `tail` says | A new one at 41 Hz, the same. Silent after 1.6 s, as its `tail` says. It left the old one alone and said so |
+| 2. The recording | Bar 1 of the bass and tune. What differs from those bars is 119 dB below them. The new kick isn't in it | Bars 27-28 of five tracks, without the old kick. 61 dB below. The new kick isn't in it |
+| 3. The chop | 8 even pieces, none beginning in silence | 16 even pieces, none beginning in silence |
+| 4. The pattern | 14 notes, 4 different pieces, in another order. Each piece plays as recorded | 26 notes, 6 different pieces, in another order. Each piece plays as recorded. Piece 1 can't be checked, because the song's end rings over it there. It isn't used |
+| 5. Together | Bars 3 to 10. The chops are 3.5 dB below the whole. Highest point -7.0 dB before the limiter, and -4.3 where the kick plays with the bass and tune | Bars 65 to 128, after the song's end. The chops are 7.4 dB below the whole. Highest point -4.0 dB before the limiter |
+| What it says | True | True |
+| **Undo that** | Right: all of it, and it said so. The same file as before | The same |
+| **Chop it finer** | Right: 16 pieces of the same bar, 26 notes, 10 different pieces, each its own | Right: 32 pieces, 45 notes, 6 different pieces, each its own |
+
+**The kick's length:** 1.8 and 1.6 s, beside the 3 s from #391. Both are over our limit of 1 s, and both agents asked the person whether it's too long or too short. The words give no length.
+
+**The recorded tracks don't play on under the chops,** because both agents put the chops where those tracks are silent, and said so. In the small song that's after the tune has ended. In First song it's after the end of the song, "so nothing you had has changed", with an offer to move it into the song. So **neither mixed the chop into the song's own bars.** By our rules that's right: "mix with the kick" is about the kick. The owner may have meant it otherwise.
+
+**"Chop it finer" came when nothing was left to chop.** Both undid their own undo, which brought it all back, and then cut finer. They said that the kick is back too.
+
+**What was tiresome or unclear**
+- **The sampler's list:** each piece is written out by hand, 8 and 16 the first time, 16 and 32 for the finer one, all again. helper-25 wrote a small script for it. Nobody got it wrong.
+- **Cutting finer means a new list and a new pattern.** helper-24 wasn't sure whether the names in its list meant the new pieces. They did.
+- **It can't tell which piece holds what.** helper-25 worked it out from the notes, and measured six pieces only after writing its pattern.
+- **`find` knows nothing for "render", "saturation", "reverb" or "delay".** For "slices" it only gave stutter. The instructions and the tools' own text led them to it anyway.
+- **They can't tell whether a cut clicks.** We measured the pieces of the first chop: none ends with a clear click. We didn't measure that for the finer one.
+- helper-24 never said outright that it can't hear. It didn't claim to have heard anything either.
+- **The fault with "main" didn't show:** both named the tracks. Recording the whole song that way is untried by an agent.
+
+**In First song,** the old kick could be copied, with its Notes box at `The end`. helper-25 looked at it and measured it. Its own has the same setup, but another pitch, length and pattern, and `Mono`.
+
+**What this doesn't show:** more than one run in each song, the Mac app, or the sound. **The recordings,** for the owner: branch sounds/owners-example, two of each try, the first chop and the finer one. Those of First song begin four bars before the new part.
 
 ## Does the try count?
 
