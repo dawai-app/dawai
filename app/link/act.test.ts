@@ -293,7 +293,7 @@ test("changing a level that a curve decides says so, with Undo, once it's let go
   off();
   for (let i = 0; i < 5; i++) await settled();
   // One notice, under one name: the last one said stays, with where the hand let go.
-  assert.deepEqual([[...new Set(said.map((m) => m.id))].length, said.at(-1)!.text], [1, "Bass level is set to -27 dB. Where it’s automated, you hear the automation."]);
+  assert.deepEqual([[...new Set(said.map((m) => m.id))].length, said.at(-1)!.text], [1, "Bass level is set to -27 dB. The automation for that is off now."]);
   assert.deepEqual(said.at(-1)!.actions?.map((a) => a.name), ["Undo"]);
 });
 

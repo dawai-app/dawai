@@ -79,13 +79,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     return made;
   };
   const back: NonNullable<Act["back"]> = (which) => void (here() ? dawai.back(which) : gone()).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" }));
-  /** A line decides it where the line plays, so what was just set isn't heard there, and that's said once the hand is off. */
+  /** A hand wins over a line, which is off from then on. Nothing else says so, so it's said once the hand is off. */
   const overruled = (track: string, setting: Curved, made: Promise<Outcome> | undefined, is: () => string) => {
     const t = dawai.known().music?.tracks.find((x) => x.id === track);
     if (!made || !t?.curved?.includes(setting)) return;
     const until = letGo(), name = t.name;
     void made.then(async (o) => {
-      if (o.is === "done" && (await until) !== "back") say({ id: `overruled ${track} ${setting}`, text: `${name} ${is()}. Where it’s automated, you hear the automation.`, ...(takes.has("undo") && { actions: [{ name: "Undo", onPress: () => back("undo") }] }) });
+      if (o.is === "done" && (await until) !== "back") say({ id: `overruled ${track} ${setting}`, text: `${name} ${is()}. The automation for that is off now.`, ...(takes.has("undo") && { actions: [{ name: "Undo", onPress: () => back("undo") }] }) });
     });
   };
   /** A level or a pan of a track, or Master's level. */
