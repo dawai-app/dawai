@@ -14,8 +14,8 @@ pub struct Ask {
     pub when: Option<When>,
     /// The name of the group an edit is part of.
     pub group: Option<String>,
-    /// The clips it cuts in two, each with the new clip that's its second part: [`song::Outcome::cut`]. What waits on such a clip
-    /// has to land before the cut or with it, because the second part has it already.
+    /// The clips it cuts in two, each with the new clip that's its other part: [`song::Outcome::cut`]. What waits on such a clip
+    /// has to land before the cut or with it, because the new part has it already.
     pub cuts: Vec<(Id, Id)>,
     /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
     pub again: bool,

@@ -38,7 +38,7 @@ pub use actions::{
     AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, ClipAt, CopyBars, CopyNode,
     CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip,
     NewCurve, NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes, ReplaceStretch, RowAt,
-    SongDraft, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
+    SecondStays, SongDraft, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
 };
 pub use few::{Timed, few_points};
 pub use id::Id;
