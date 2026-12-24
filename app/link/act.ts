@@ -139,7 +139,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]], ["silence", ["silence"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
     ...clipActs({ dawai, change, ask, tell, named, rename, window: { say, unsay } }),
@@ -155,6 +155,18 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       });
     },
     stayQuiet: () => void ask("pause", {}).then((o) => { if (o.is === "refused") say({ id: "stay quiet", stays: true, text: `Agents can still start the music with sound. ${reason(o.why)}` }); }),
+    // An emergency stop: it isn't about the song that was open when a key went down, so it's asked even then.
+    silence: () => {
+      unsay?.("ringing");
+      unsay?.("not silenced");
+      const mine = { heard: false }; // a Play pressed after this is a Play, also before this is answered
+      lastPlay.set(dawai, mine);
+      void dawai.ask("silence", {}).then((o) => {
+        if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai);
+        const why = o.is === "refused" ? reason(o.why) : o.is === "not made" || o.is === "unknown" ? "The connection to dawai broke." : undefined;
+        if (why) say({ id: "not silenced", stays: true, text: `It’s still ringing. ${why}` });
+      });
+    },
     loop: (from, to) => loops({ from, to }),
     switchLoop: (on) => loops({ set: on ? "on" : "off" }),
     removeLoop: () => loops({ set: "remove" }),
