@@ -159,8 +159,8 @@ const lane = (page: Page) => page.getByRole("application", { name: "Filter: Cuto
 /** A hand on the bass's cutoff, or none. `who`: nothing for you, or an agent's name. */
 const hand = (page: Page, who?: string, on = true) => page.evaluate(([who, on]) => {
   const { pretend } = window as unknown as Its, node = [...pretend.song.values()].find((t) => t.kind === "node" && t.is === "filter")!.id as Id;
-  const by = who === "" ? "p1" : pretend.people.find((p) => p.name === who)!.id;
-  pretend.moved = who === undefined ? [] : [{ set: node, field: "set.cutoff", now: 1600, by, does: "hand", on: on as boolean, back: "curve" }];
+  const by = () => (who ? pretend.people.find((p) => p.name === who)!.id : "p1");
+  pretend.moved = who === undefined ? [] : [{ set: node, field: "set.cutoff", now: 1600, by: by(), does: "hand", on: on as boolean, back: "curve" }];
   pretend.say({ is: "moved", moved: pretend.moved });
 }, [who, on] as const);
 
