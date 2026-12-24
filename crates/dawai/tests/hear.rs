@@ -325,6 +325,30 @@ fn a_track_by_itself_says_how_it_moves_while_a_note_is_held() {
     assert!(moves(&still).0 < 0.5, "{still}");
 }
 
+/// A quarter of an LFO's round, so it only goes up.
+#[test]
+fn a_filter_that_opens_along_the_bars_is_said_to_get_brighter() {
+    let mut desk = Desk::new();
+    let steps = json!({"steps": [
+        {"add": "track", "name": "Sweep"},
+        {"add": "node", "is": "notes", "to": "sweep", "name": "Voice", "inside": [
+            {"is": "saw", "name": "Saw"},
+            {"is": "filter", "name": "Tone", "set": {"cutoff": "400 Hz"}},
+            {"is": "free_lfo", "name": "Rise", "set": {"speed": "0.06 Hz"}}]},
+        {"connect": "sweep/rise", "to": "sweep/tone.cutoff", "by": "+24 st"},
+        {"add": "clip", "to": "sweep", "name": "Long", "at": "1|1", "loop": "2 bars", "for": "2 bars",
+         "notes": "1|1 A2 8"}]});
+    desk.with_call(steps, edit).unwrap();
+    let bars = json!({"what": ["sweep"], "bars": "1-2"});
+    let said = desk.hears(bars.clone());
+    let opens = line(&said, "Sweep");
+    assert!(opens.ends_with(" times brighter along the bars"), "{said}");
+    assert!(number(opens, ", gets ") >= 1.2, "{said}");
+    desk.sets("sweep/rise.on", json!("off"));
+    let still = desk.hears(bars);
+    assert!(!still.contains(" along the bars"), "{still}");
+}
+
 #[test]
 fn a_note_without_a_recording_says_so() {
     let mut desk = Desk::new();
