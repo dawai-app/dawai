@@ -1,0 +1,34 @@
+// Runs all the screen tests, for checks/full/look and `npm run screens`. `node --test` starts the files by name. Then three of
+// the longest come last, and everything else has to wait for them: that took a quarter longer.
+import { readdirSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { Readable } from "node:stream";
+import { run } from "node:test";
+import { spec, type TestEvent } from "node:test/reporters";
+import { fileURLToPath } from "node:url";
+import times from "./times.ts";
+
+/** Those that take longest, the longest first. When this isn't true any more, nothing is missed and it only takes longer: the
+ *  note at the end says how long each took. */
+const FIRST = ["states", "window", "views", "pretend", "trouble", "speed", "notes", "still", "gallery", "saving", "connect", "loop"];
+
+const here = fileURLToPath(new URL(".", import.meta.url)), end = ".test.ts";
+const all = readdirSync(here).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();
+const gone = FIRST.filter((name) => !all.includes(name));
+if (gone.length) throw new Error(`There's no ${gone.join(", ")}${end} any more. Take it out of FIRST in gallery/run.ts.`);
+const files = [...FIRST, ...all.filter((name) => !FIRST.includes(name))].map((name) => here + name + end);
+
+// By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
+const events: AsyncIterable<TestEvent> = run({ files, concurrency: Math.max(2, availableParallelism() - 1) }), seen: TestEvent[] = [];
+process.exitCode = 1; // until all of it has passed
+async function* kept() {
+  for await (const event of events) {
+    seen.push(event);
+    yield event;
+  }
+}
+for await (const text of Readable.from(kept()).compose(new spec())) process.stdout.write(text);
+for await (const text of times(seen)) process.stdout.write(text);
+// One whose file ends early fails too, and so does the whole if a file said nothing at all.
+const done = new Set(seen.flatMap((event) => (event.type === "test:summary" && event.data.file ? [event.data.file] : [])));
+if (files.every((file) => done.has(file)) && !seen.some((event) => event.type === "test:fail")) process.exitCode = 0;

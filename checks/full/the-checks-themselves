@@ -469,8 +469,14 @@ class SideBySide(unittest.TestCase):
         with said.open("w") as out:
             subprocess.run([sys.executable, "-B", "-c", code, str(REAL / "checks")], cwd=self.work, stdout=out, check=True)
 
-    def test_what_runs_alone_is_still_there(self):
-        for name in programs.ALONE:
+    def test_what_takes_longest_starts_first(self):
+        all_four = [self.program(name, f"echo {name} >> order") for name in ("a", "b", "long", "words")]
+        all_four[2].name, all_four[3].crate = programs.FIRST[0], ""
+        programs.run_all(all_four, 1)
+        self.assertEqual((self.work / "order").read_text().split(), ["words", "long", "a", "b"])
+
+    def test_what_runs_first_or_alone_is_still_there(self):
+        for name in [*programs.FIRST, *programs.ALONE]:
             self.assertTrue((REAL / "crates" / name.replace(", ", "/")).exists(), name)
 
 

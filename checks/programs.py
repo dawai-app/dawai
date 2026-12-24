@@ -2,7 +2,7 @@
 
 cargo itself runs one after another, and most of them wait for one slow test.
 """
-import json, os, re, signal, subprocess, sys, threading
+import json, os, re, signal, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +12,19 @@ ALONE = {
     "players": "a player is stopped by how much processor time it uses, and that grows on a busy computer",
     "dawai, tests/runs_players.rs": "it runs players too",
 }
+
+# These take longest, so they start first. When one of them comes last, everything has to wait for it. If this isn't true any
+# more, nothing is missed and it only takes longer: `most` says which took longest.
+FIRST = [
+    "song, tests/saving.rs",
+    "dawai, tests/together.rs",
+    "song, tests/sessions.rs",
+    "stage, tests/sessions.rs",
+    "nodes, src/lib.rs",
+    "dawai, tests/hear.rs",
+    "dawai, tests/launches.rs",
+    "dawai, tests/speakers.rs",
+]
 
 # After so many seconds a program is named while it still runs. ./check stops a step that takes too long, and then shows this.
 LONG = 15
@@ -38,6 +51,8 @@ class Went:
     why: str
     """What went wrong, if anything did."""
     processor: float
+    took: float
+    """By the clock."""
 
     def count(self, what):
         return sum(int(n) for n in re.findall(rf"^test result: ok\..* (\d+) {what}", self.said, re.M))
@@ -62,6 +77,7 @@ def built(*which):
 
 
 def run(program, words):
+    since = time.monotonic()
     p = subprocess.Popen([*program.start, *words], cwd=program.folder, env=program.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     slow = threading.Timer(LONG, print, [f"{program.name} is still running after {LONG} s."], {"flush": True})
     slow.start()
@@ -76,18 +92,23 @@ def run(program, words):
     else:
         # One that ends by itself halfway says nothing about it.
         why = "" if "test result: ok." in said else "ended before its tests were done"
-    return Went(program.name, said, why, used.ru_utime + used.ru_stime)
+    return Went(program.name, said, why, used.ru_utime + used.ru_stime, time.monotonic() - since)
 
 
 def most(went):
-    """The programs that took most processor time, so that growth is seen."""
-    most = sorted(went, key=lambda each: -each.processor)[:5]
-    return f"Note: most processor time: {'; '.join(f'{each.name} {each.processor:.1f} s' for each in most)}."
+    """The programs that took most processor time and longest by the clock, so that growth is seen."""
+    said = []
+    for what, much in (("most processor time", lambda each: each.processor), ("longest by the clock", lambda each: each.took)):
+        some = sorted(went, key=much, reverse=True)[:6]
+        said.append(f"Note: {what}: {'; '.join(f'{each.name} {much(each):.1f} s' for each in some)}.")
+    return "\n".join(said)
 
 
 def run_all(programs, at_once, *words):
     """Runs them all, also when one fails. Then it ends the check if any did, and shows everything that those said."""
     together = [program for program in programs if not program.is_alone()]
+    # Before them all what's cargo's own, which still has to build something.
+    together.sort(key=lambda program: -1 if not program.crate else FIRST.index(program.name) if program.name in FIRST else len(FIRST))
     with ThreadPoolExecutor(at_once) as side_by_side:
         went = list(side_by_side.map(lambda program: run(program, words), together))
     went += [run(program, words) for program in programs if program.is_alone()]
