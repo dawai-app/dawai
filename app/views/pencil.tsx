@@ -146,6 +146,16 @@ export function usePencil(given: Given) {
   const rowCount = (c: Now) => latest.current.part.track.rows!.length + (onRow(c.clip.notes, undefined).length ? 1 : 0);
   const hits = (c: Now, row: readonly Note[], box: Cell, { cells, view }: { cells: readonly Cell[]; view: readonly [number, number] }) => hitsOf(row, box, cells, c.loop, c.until, view);
 
+  /** Where on the line the place's box is, in the first repeat that has it. */
+  const beatOf = (c: Now, at: number) => { const on = c.from - c.into + at; return (on < c.from - 1e-4 ? on + c.loop.every : on) + 1e-4; };
+  /** The hits of the box at the place, on drums. Nothing if there's no place, or no box there. */
+  const hitsHere = () => {
+    const c = now(), place = c?.sel.place, { rows } = latest.current.part.track;
+    if (!c || !place || !rows) return undefined;
+    const beat = beatOf(c, place.at), on = cells(c, [beat, beat]), box = boxUnder(on.cells, beat);
+    return box && hits(c, onRow(c.notes, rows.find((r) => r.note === place.pitch)?.note), box, on);
+  };
+
   /** The press decides: if its box has hits the drag clears, and otherwise it paints. It stays on its row, and every box it
    *  passes is done. */
   function paint(e: Press<HTMLElement>, c: Now, beat: number, index: number) {
@@ -195,9 +205,7 @@ export function usePencil(given: Given) {
     const indexOf = (pitch: number) => { const i = rows.findIndex((r) => r.note === pitch); return i < 0 ? rows.length : i; };
     /** The box at the place, in the first repeat that has it. */
     const boxAt = () => {
-      if (!place) return undefined;
-      const on = c.from - c.into + place.at;
-      return boxUnder(all, (on < c.from - 1e-4 ? on + c.loop.every : on) + 1e-4);
+      return place && boxUnder(all, beatOf(c, place.at));
     };
     const goTo = (box: Cell, index: number) => {
       choose(c.id, [], { at: inLoop(box.at, c.loop), pitch: rowOf(index) ?? -1 });
@@ -371,16 +379,18 @@ export function usePencil(given: Given) {
     });
   }
 
-  /** The notes whose velocity ↑ and ↓ change on the strip: the selected ones, or the one at the place. */
+  /** The notes whose velocity ↑ and ↓ change on the strip, and ⌘↑ and ⌘↓ on the grid: the selected ones, or the one at
+   *  the place. On drums, the hits of the box at the place. */
   const toLouden = (c: Now) => {
+    if (latest.current.part.track.rows) return (hitsHere() ?? []).filter((n) => n.id !== undefined);
     const chosen = mine(c), { place } = c.sel, there = !chosen.length && place ? noteAt(c.notes, place.at, place.pitch) : undefined;
     return there?.id === undefined ? chosen : [there];
   };
   function loudKey(e: KeyboardEvent) {
     const name = keyName(e), way = name.endsWith("↑") ? 1 : name.endsWith("↓") ? -1 : 0, c = now();
-    if (!way || !c || !/^⇧?[↑↓]$/.test(name)) return;
+    if (!way || !c || !/^⇧?⌘?[↑↓]$/.test(name)) return;
     e.preventDefault();
-    const notes = toLouden(c).map((n) => ({ ...n, loud: Math.max(1, Math.min(127, Math.round(n.loud * 127) + way * (e.shiftKey ? 10 : 1))) / 127 }));
+    const notes = toLouden(c).map((n) => ({ ...n, loud: Math.max(1, Math.min(127, Math.round(n.loud * 127) + way * (e.shiftKey ? 1 : 10))) / 127 }));
     if (!notes.length || drag.current || (e.repeat && asking.current)) return;
     const draft: Draft = { clip: c.id, lifted: new Set(notes.map((n) => n.id!)), notes };
     shows(draft);
@@ -500,6 +510,7 @@ export function usePencil(given: Given) {
   function key(e: KeyboardEvent) {
     const c = now(), name = keyName(e);
     if (!c) return;
+    if (/^⇧?⌘[↑↓]$/.test(name)) return loudKey(e);
     if (latest.current.part.track.rows) return drumKey(e, c, name);
     const once = (does: () => unknown) => { if (!e.repeat && !drag.current) does(); };
     if (/^[⌥⇧]*[←→↑↓]$|^⌘[←→]$/.test(name)) {
@@ -554,5 +565,5 @@ export function usePencil(given: Given) {
   }, [line]);
   useEffect(() => () => { boxing.current?.stop(); lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
 
-  return { press, twice, key, point, louder, loudKey, loudness };
+  return { press, twice, key, point, louder, loudKey, loudness, hitsHere };
 }

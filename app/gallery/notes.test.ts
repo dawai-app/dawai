@@ -720,13 +720,15 @@ test("on drums by keyboard: Enter puts a hit in the box, and Enter again takes i
   await page.keyboard.press("ArrowRight");
   await said.filter({ hasText: "Hat" }).waitFor();
   await page.keyboard.press("ArrowDown");
-  await said.filter({ hasText: "Snare" }).waitFor();
+  await said.filter({ hasText: /^Snare, .*, empty$/ }).waitFor();
   await page.evaluate((id) => { (window as unknown as Its).pretend.acts = { did: [{ made: { id: "x900", kind: "note", in: id, at: 0, pitch: 38, len: 0.25, vel: 96 } as never }] }; }, clip);
   await page.keyboard.press("Enter");
   await edits(page, 1);
+  await said.filter({ hasText: /, velocity 96$/ }).waitFor();
   await settled(page);
   await page.keyboard.press("Enter");
   await edits(page, 2);
+  await said.filter({ hasText: /, empty$/ }).waitFor();
   assert.deepEqual(await asked(page), [[{ do: "put_notes", in: clip, notes: hits(0) }], [{ remove: "x900" }]]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
@@ -778,7 +780,12 @@ test("a velocity bar dragged asks once. Painting across three sends three in one
   await acts(page);
   await page.locator(".editor .notes .rows").focus(); await page.keyboard.press("Meta+a");
   await page.getByRole("slider", { name: "Velocity" }).focus();
-  await page.keyboard.press("Shift+ArrowUp"); await edits(page, 4);
+  await page.keyboard.press("ArrowDown"); await edits(page, 4);
+  const vels = async (n: number) => [...new Set((await asked(page))[n]!.map((s) => "set" in s && s.now))];
+  assert.deepEqual(await vels(3), [54, 22, 117]); // the one dragged, the painted and the rest, each by 10. With Shift by 1
+  await acts(page);
+  await page.locator(".editor .notes .rows").focus(); await page.keyboard.press("Shift+Meta+ArrowDown"); await edits(page, 5);
+  assert.deepEqual(await vels(4), [63, 31, 126]);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });

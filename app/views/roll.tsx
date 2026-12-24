@@ -62,7 +62,10 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
     if (ids.size > 1) return `${ids.size} notes selected`;
     const one = ids.size ? clip.notes.find((n) => ids.has(n.id!)) : undefined, at = place ?? one;
     const row = track.rows ? (track.rows.find((r) => r.note === at?.pitch)?.name ?? OTHER) : at && pitchName(at.pitch);
-    return at ? `${row}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${one ? "selected" : "the place"}` : "";
+    if (!at) return "";
+    // On drums it says what's in the box, so switching it is heard.
+    const there = pencil.hitsHere(), held = there && (there.length > 1 ? `${there.length} hits` : there.length ? `velocity ${Math.round(there[0]!.loud * 127)}` : "empty");
+    return `${row}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${held ?? (one ? "selected" : "the place")}`;
   });
   /** The row whose velocities show on drums: the one the place is on, or the top one. -1 for "Other notes". */
   const stripRow = () => { const place = chosen().place; return !track.rows ? undefined : !place ? track.rows[0]?.note : (track.rows.find((r) => r.note === place.pitch)?.note ?? -1); };
