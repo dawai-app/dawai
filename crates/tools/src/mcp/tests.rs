@@ -97,8 +97,8 @@ impl Dawai for Stand {
         Ok(Box::new(slow::Counts(self.holds.clone())))
     }
 
-    fn importer(&mut self) -> Result<Box<dyn crate::Importer>, crate::NoImporter> {
-        Ok(Box::new(slow::Counts(self.holds.clone())))
+    fn importer(&mut self) -> Option<Box<dyn crate::Importer>> {
+        Some(Box::new(slow::Counts(self.holds.clone())))
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
@@ -485,7 +485,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         (json!({"for": []}), "Give a name to read it in full.", false),
         (
             json!({"for": ["zzz"]}),
-            "Nothing found for \"zzz\". This is all there is. If you do without it, tell the person that dawai doesn't have it. Give a name to read it in full.",
+            "Nothing found for \"zzz\". Try plainer words, or look through the list below. If you do without it, tell the person you didn't find it. Give a name to read it in full.",
             false,
         ),
         (

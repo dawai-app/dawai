@@ -1,11 +1,11 @@
 //! What's performed beside the song: never saved in it, undone or exported. "Performing" in plan/core.md has the rules.
 //!
-//! So far that's what each track plays.
+//! So far that's what each track plays, and in `taken` the settings that aren't set by the song now.
 use crate::{Act, Stage};
 use song::{Id, Kind, Records, Who};
 use std::collections::BTreeMap;
 use time::Ticks;
-use translator::{Playing, Plays};
+use translator::{Performed, Plays};
 
 /// What a track was told to play, and who did that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -49,6 +49,11 @@ impl OnTrack {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct OnTracks(BTreeMap<Id, (OnTrack, Ticks)>);
 
+fn is_on(sound: &Records, clip: Id, track: Id) -> bool {
+    let clip = sound.get(clip);
+    clip.is_some_and(|clip| clip.owner() == Some(track))
+}
+
 impl OnTracks {
     pub fn set(&mut self, track: Id, plays: OnTrack, told_at: Ticks) {
         match plays {
@@ -75,13 +80,24 @@ impl OnTracks {
         all.any(|(plays, _)| plays.clip() == Some(clip))
     }
 
+    /// The clips that go round, and the running tick each was launched on. One that isn't on its track any more doesn't.
+    pub fn launched(&self, sound: &Records) -> impl Iterator<Item = (Id, Ticks)> {
+        self.0
+            .iter()
+            .filter_map(move |(track, (plays, _))| match plays {
+                OnTrack::Clip { clip, since, .. } if is_on(sound, *clip, *track) => {
+                    Some((*clip, *since))
+                }
+                _ => None,
+            })
+    }
+
     fn line(&self, track: Id, sound: &Records) -> TrackPlays {
         let plays = self.of(track).clone();
-        let is_on_it = |clip| sound.get(clip).is_some_and(|r| r.owner() == Some(track));
         TrackPlays {
             track,
             told_at: self.0.get(&track).map(|(_, at)| *at),
-            is_gone: plays.clip().is_some_and(|clip| !is_on_it(clip)),
+            is_gone: plays.clip().is_some_and(|clip| !is_on(sound, clip, track)),
             plays,
         }
     }
@@ -96,11 +112,11 @@ impl Stage {
             .collect()
     }
 
-    /// The same for the translator, for a player that began when the running clock said `began`.
+    /// Everything that's performed, for the translator, and for a player that began when the running clock said `began`.
     ///
     /// **This is the one place where the stage's running ticks become the player's own,** which count from its beginning. A
     /// clip that was launched before that has played since a tick below 0.
-    pub fn playing(&self, began: Ticks) -> Playing {
+    pub fn performed(&self, began: Ticks) -> Performed {
         let each = self.on_tracks.0.iter().map(|(track, (plays, _))| {
             let plays = match plays {
                 OnTrack::Timeline => Plays::Timeline,
@@ -112,7 +128,10 @@ impl Stage {
             };
             (*track, plays)
         });
-        each.collect()
+        Performed {
+            tracks: each.collect(),
+            settings: self.settings_for(began).into_iter().collect(),
+        }
     }
 
     /// Changes what a track plays, now. Gives the tracks that play something else by it, or the same from its beginning.
@@ -137,7 +156,15 @@ impl Stage {
                 away.retain(|one| track.is_none_or(|track| track == *one));
                 (away, OnTrack::Timeline)
             }
-            Act::Play { .. } | Act::Stop => return vec![],
+            Act::Play { .. }
+            | Act::Stop
+            | Act::Loop(_)
+            | Act::GiveBack { .. }
+            | Act::AutomationOn { .. }
+            | Act::Ramp { .. }
+            | Act::EndRamp { .. } => {
+                return vec![];
+            }
         };
         let at = self.now().song;
         for track in &tracks {

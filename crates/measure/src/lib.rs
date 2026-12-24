@@ -22,6 +22,7 @@
 mod clashes;
 mod hits;
 mod note;
+mod pieces;
 mod spectrum;
 mod timing;
 mod tone;
@@ -30,6 +31,7 @@ pub use clashes::{Clash, ClashMeter, Clashes, Unusable};
 use ebur128::{EbuR128, Mode};
 pub use hits::{CLEAR, Hit, cuts, hits};
 pub use note::{Falls, Moves, Note, NoteMeter, Pitch};
+pub use pieces::PieceMeter;
 use std::fmt;
 pub use timing::{Timing, TimingMeter};
 pub use tone::BANDS;

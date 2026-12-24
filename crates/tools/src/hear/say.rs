@@ -27,6 +27,8 @@ pub struct Track {
     pub notes: Option<(usize, i64, i64)>,
     /// How many of those begin with a kick's note. Nothing if the song has no kick, or all it plays is the kick.
     pub on_kick: Option<usize>,
+    /// Where each separate piece of it begins and ends, in seconds. None unless it's the only track listened to.
+    pub pieces: Vec<(f64, f64)>,
     /// How the song's key spells them.
     pub spelled: NoteNames,
     pub goes_nowhere: bool,
@@ -351,11 +353,44 @@ pub fn clashes(
 
 /// A line for each track, and once that they may go over 0 dB, if one does.
 pub fn tracks(tracks: &[Track]) -> String {
-    let mut lines: Vec<String> = tracks.iter().map(Track::line).collect();
+    let mut lines: Vec<String> = vec![];
+    for track in tracks {
+        lines.push(track.line());
+        lines.extend(pieces(&track.name, &track.pieces));
+    }
     if tracks.iter().any(|track| track.numbers.over > 0) {
         lines.push("A track may go over 0 dB. Only what leaves Master can clip".into());
     }
     lines.join("\n")
+}
+
+/// From more pieces than this on, only the shortest and the longest are told.
+const PIECES: usize = 5;
+
+/// `Bird is heard as 2 separate pieces, 2 s and 1.7 s long.` and what counts as a gap. Nothing if there's no piece.
+fn pieces(name: &str, all: &[(f64, f64)]) -> Option<String> {
+    let mut lengths: Vec<f64> = all.iter().map(|(from, to)| to - from).collect();
+    let many = lengths.len();
+    let heard = match many {
+        0 => return None,
+        1 => "one piece, without a gap".into(),
+        2..=PIECES => {
+            let each: Vec<String> = lengths.into_iter().map(long).collect();
+            format!("{many} separate pieces, {} long", few(&each))
+        }
+        _ => {
+            lengths.sort_by(f64::total_cmp);
+            let (shortest, longest) = (long(lengths[0]), long(lengths[many - 1]));
+            let each = match shortest == longest {
+                true => format!("each {longest}"),
+                false => format!("{shortest} to {longest}"),
+            };
+            format!("{many} separate pieces, {each} long")
+        }
+    };
+    Some(format!(
+        "{name} is heard as {heard}.\nA gap is 50 ms or more at least 20 dB below its loudest."
+    ))
 }
 
 impl Track {
@@ -466,6 +501,7 @@ mod tests {
             why_silent: "silent. It's muted".into(),
             notes: Some((48, 36, 42)),
             on_kick: None,
+            pieces: vec![],
             spelled: NoteNames::default(),
             goes_nowhere: false,
         }
@@ -486,6 +522,44 @@ mod tests {
         track.numbers.over = 12;
         let more = ", 12 samples over 0 dB, goes nowhere, so it isn't in the mix";
         assert_eq!(track.line(), format!("{line}{more}"));
+    }
+
+    #[test]
+    fn a_track_by_itself_says_into_how_many_pieces_it_falls() {
+        let says = |lengths: &[f64]| {
+            let pieces = lengths.iter().enumerate();
+            let pieces = pieces.map(|(at, long)| (at as f64 * 9.0, at as f64 * 9.0 + long));
+            let track = Track {
+                pieces: pieces.collect(),
+                ..drums(DRUMS)
+            };
+            let said = tracks(std::slice::from_ref(&track));
+            let more = said
+                .strip_prefix(&track.line())
+                .expect("its line comes first");
+            more.to_string()
+        };
+        let gap = "A gap is 50 ms or more at least 20 dB below its loudest.";
+        let heard = |how: &str| format!("\nDrums is heard as {how}.\n{gap}");
+        assert_eq!(says(&[]), "");
+        assert_eq!(says(&[1.0]), heard("one piece, without a gap"));
+        assert_eq!(
+            says(&[2.0, 1.7]),
+            heard("2 separate pieces, 2 s and 1.7 s long")
+        );
+        let some = [0.32, 0.09, 0.1, 0.1, 0.1, 0.1];
+        assert_eq!(
+            says(&some[..3]),
+            heard("3 separate pieces, 320 ms, 90 ms and 100 ms long")
+        );
+        assert_eq!(
+            says(&some),
+            heard("6 separate pieces, 90 ms to 320 ms long")
+        );
+        assert_eq!(
+            says(&[0.09; 32]),
+            heard("32 separate pieces, each 90 ms long")
+        );
     }
 
     #[test]

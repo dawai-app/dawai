@@ -6,7 +6,6 @@ use song::random::{Dice, allowed};
 use song::{Fact, Who};
 use stage::When;
 use std::collections::BTreeMap;
-use translator::Playing;
 
 #[path = "../../../translator/tests/common/mod.rs"]
 mod common;
@@ -15,8 +14,8 @@ mod common;
 #[track_caller]
 fn nothing_was_missed(open: &mut OpenSong, by: &str) {
     let kept = told(&open.plan(Ticks(0)).unwrap());
-    let sound = open.stage.sound();
-    let new = Translator::default().plan(sound, &Playing::new(), &open.recordings);
+    let (sound, performed) = (open.stage.sound(), open.stage.performed(Ticks(0)));
+    let new = Translator::default().plan(sound, &performed, &open.recordings);
     assert!(kept == told(&new.unwrap()), "missed by {by}");
 }
 
@@ -329,6 +328,46 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     nothing_was_missed(&mut open, "cancelling");
 }
 
+/// An agent only hears of what became of its loop or its bar with its next call, so it's kept until then. The person sees it.
+#[test]
+fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
+    let ask = |who: &str| Ask::agent(By::new(&Who::new(who), 0, 1));
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let map = open.stage.time_map().clone();
+    let bars = |first: i64, last: i64| {
+        let start = |bar| map.ticks_at_bar_beat(time::BarBeat { bar, beat: 1.0 });
+        let (from, to) = (start(first).unwrap(), start(last + 1).unwrap());
+        vec![Act::Loop(stage::Loops::These { from, to })]
+    };
+    open.cue("loop", bars(1, 2), ask("a1").at(When::Now))
+        .unwrap();
+    open.play().unwrap();
+    open.go_on(300_000, |_| {}).unwrap();
+    let level = open.stage.sound().own_node(Id::MAIN, song::Part::Level);
+    let louder = Step::set(level.unwrap(), "set.level", -3.0);
+    let asked = open.edit(vec![louder], ask("a2").at(When::AtBar(1)));
+    let waits = asked.unwrap().unwrap().number;
+    let theirs = open.cue("loop", bars(5, 6), ask("a1").at(When::AtBar(1)));
+    let theirs = theirs.unwrap().number;
+    let person = Ask::person(By::new(&Who::new(YOU), 0, 1));
+    open.cue("loop", bars(7, 8), person.at(When::Now)).unwrap();
+    let mut told = |who: &str| open.told(&Who::new(who));
+    let first = told("a1");
+    assert!(
+        matches!(&first[..], [(number, Told::OtherLoop { .. })] if *number == theirs),
+        "{first:?}"
+    );
+    let second = told("a2");
+    assert!(
+        matches!(&second[..], [(number, Told::WentBy { bar: 1, .. })] if *number == waits),
+        "{second:?}"
+    );
+    assert_eq!(
+        (told("a1"), told("a2"), told(YOU)),
+        (vec![], vec![], vec![])
+    );
+}
+
 /// No song that's valid is known to do this, so here it's only said that the player refused one.
 #[test]
 fn only_what_the_player_refused_waits_for_the_next_play() {
@@ -378,4 +417,108 @@ fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
     let pairs = heard.iter().zip(&whole[12_000..]).skip(10_000);
     let apart = pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()));
     assert!(apart < 1e-3, "{apart} apart");
+}
+
+/// A song that plays, with a filter whose cutoff goes up and down all the time if it's `moved`.
+fn with_a_filter(cutoff: f64, moved: bool) -> (OpenSong, Id) {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let mut filters = open.stage.song().records().of(Kind::Node);
+    let filter = filters.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+    let filter = filter.unwrap().0;
+    drop(filters);
+    // Whatever moves it in this song goes.
+    let curves = open.stage.song().records().naming_of(filter, Kind::Curve);
+    let mut steps: Vec<Step> = curves.map(Step::Remove).collect();
+    steps.push(Step::set(filter, "set.cutoff", cutoff));
+    if moved {
+        let curve = open.make_steps(|song| song.new_id(Kind::Curve));
+        steps.push(Step::make(
+            curve,
+            [("node", filter.into()), ("setting", "cutoff".into())],
+        ));
+        for i in 0..64 {
+            let point = open.make_steps(|song| song.new_id(Kind::Point));
+            let fields = [
+                ("in", curve.into()),
+                ("at", Value::Time(Ticks(i * 240))),
+                ("value", if i % 2 == 0 { 200.0 } else { 6_000.0 }.into()),
+                ("then", "line".into()),
+            ];
+            steps.push(Step::make(point, fields));
+        }
+    }
+    // By an agent, so that nobody's hand has the cutoff.
+    open.edit(steps, Ask::agent(by()).at(When::Now)).unwrap();
+    open.play().unwrap();
+    (open, filter)
+}
+
+fn plays(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
+    let mut heard = vec![];
+    open.go_on(samples, |piece| heard.extend_from_slice(piece))
+        .unwrap();
+    heard
+}
+
+/// How far apart two sounds are at most.
+fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
+    let pairs = a.iter().zip(b);
+    pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()))
+}
+
+#[test]
+fn a_knob_that_a_curve_moves_is_heard_where_the_hand_has_it() {
+    let (mut open, filter) = with_a_filter(1_000.0, true);
+    let (mut still, _) = with_a_filter(700.0, false);
+    let (mut curve, _) = with_a_filter(1_000.0, true);
+    let drag = || Ask::person(by()).in_group("drag");
+    let to = |x: f64| Step::set(filter, "set.cutoff", x);
+    let all = |[a, b, c]: [&mut OpenSong; 3], samples| {
+        [plays(a, samples), plays(b, samples), plays(c, samples)]
+    };
+
+    let [a, _, c] = all([&mut open, &mut still, &mut curve], 9_600);
+    assert_eq!(apart(&a, &c), 0.0);
+    open.hand_turns(to(500.0), drag()).unwrap();
+    open.hand_turns(to(700.0), drag()).unwrap();
+    assert!(!open.is_unheard(), "it needs no other plan");
+    // It takes a moment until the filter has forgotten what it was at.
+    all([&mut open, &mut still, &mut curve], 9_600);
+    let [a, b, c] = all([&mut open, &mut still, &mut curve], 9_600);
+    assert!(apart(&a, &b) < 1e-3 && apart(&a, &c) > 1e-2);
+
+    // Let go, it stays, and not even a moment is different.
+    let asked = open.hand_lets_go(to(700.0), drag()).unwrap().unwrap();
+    let [a, b, _] = all([&mut open, &mut still, &mut curve], 24_000);
+    assert!(apart(&a, &b) < 1e-3);
+    open.undo(asked.number, Ask::person(by())).unwrap();
+    all([&mut open, &mut still, &mut curve], 24_000);
+    let [a, _, c] = all([&mut open, &mut still, &mut curve], 24_000);
+    assert!(apart(&a, &c) < 1e-3);
+}
+
+#[test]
+fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
+    let (mut open, filter) = with_a_filter(1_000.0, false);
+    let drag = |name| Ask::person(by()).in_group(name);
+    let to = |x: f64| Step::set(filter, "set.cutoff", x);
+    let stored = |open: &OpenSong| open.stage.song().records().value(filter, "set.cutoff");
+    open.hand_turns(to(500.0), drag("one")).unwrap();
+    open.hand_turns(to(700.0), drag("two")).unwrap();
+    assert_eq!(open.hand_lets_go(to(500.0), drag("one")).unwrap(), None);
+    open.hand_gives_up(filter, "set.cutoff", &drag("one"));
+    assert_eq!(stored(&open), Some(1_000.0.into()));
+    // Someone types a value while the other one holds still.
+    let types = |open: &mut OpenSong, x| open.edit(vec![to(x)], Ask::person(by())).unwrap();
+    let typed = types(&mut open, 300.0).unwrap();
+    assert_eq!(open.hand_lets_go(to(700.0), drag("two")).unwrap(), None);
+    assert_eq!(stored(&open), Some(300.0.into()));
+    let newest = open.stage.song().since(typed.number).count();
+    assert_eq!(newest, 0, "nothing was added");
+    // One that moves again has it again. And the song is about to close with that hand still on the knob.
+    open.hand_turns(to(500.0), drag("three")).unwrap();
+    types(&mut open, 400.0).unwrap();
+    open.hand_turns(to(600.0), drag("three")).unwrap();
+    open.all_let_go();
+    assert_eq!(stored(&open), Some(600.0.into()));
 }

@@ -249,7 +249,7 @@ pub(crate) fn record(
         .iter()
         .map(|&track| Track {
             name: names.name(track),
-            why: Why::new(&names, track, (from, to)),
+            why: Why::new(&names, track, Some((from, to))),
             goes_nowhere: records.goes_nowhere(track),
             held_up: held_up(&names, track),
         })
@@ -305,6 +305,7 @@ pub(crate) fn record(
             to,
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         },
         false => ToHear::Arriving { from, to, tracks },
     };
