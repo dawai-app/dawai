@@ -25,6 +25,10 @@ pub(crate) struct Expected {
     ask: Option<Ask>,
 }
 
+/// A player is given what's on the other tracks for this much of its loop at most: 256 beats. A clip's loop can be millions of beats
+/// long, and beside it another can come round many times in each.
+const TRACKS_FOR: i64 = 256 * time::TICKS_PER_QUARTER;
+
 fn given(notes: &[translator::Note]) -> Vec<Note> {
     let note = |note: &translator::Note| Note {
         at: note.at.quarters(),
@@ -202,7 +206,7 @@ impl Stage {
                     (translator::Plays::Clip { clip, since }, running)
                 }
             };
-            let part = (Ticks(from), Ticks(from + long.0));
+            let part = (Ticks(from), Ticks(from + long.0.min(TRACKS_FOR)));
             given(&translator::notes_between(sound, track, plays, part))
         };
         let each = tracks.into_iter();

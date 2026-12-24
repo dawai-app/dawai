@@ -780,3 +780,41 @@ fn one_that_runs_goes_on_if_starting_it_again_goes_wrong() {
         "{told:?}"
     );
 }
+
+/// Beside a loop of a million beats this one comes round a million times.
+#[test]
+fn of_a_very_long_loop_its_given_what_the_tracks_play_in_the_first_256_beats() {
+    let mut t = tried();
+    let (track, mut steps) = t.stage.make_steps(|song| song.new_track("Hats", 1, 2.0));
+    let (clip, hat) = t
+        .stage
+        .make_steps(|song| (song.new_id(Kind::Clip), song.new_id(Kind::Note)));
+    let player = t.players[0];
+    let of_clip = [
+        ("in", track.into()),
+        ("name", "Hats".into()),
+        ("loop", time(960)),
+        ("from", time(0)),
+        ("at", time(0)),
+        ("for", time(1_000_000 * 960)),
+    ];
+    let of_note = [
+        ("in", clip.into()),
+        ("at", time(0)),
+        ("pitch", 42i64.into()),
+        ("len", time(240)),
+        ("vel", 100i64.into()),
+    ];
+    steps.extend([
+        Step::make(clip, of_clip),
+        Step::make(hat, of_note),
+        Step::set(t.clip, "loop", time(1_000_000 * 960)),
+    ]);
+    let ask = Ask::person(by("person")).at(When::Now);
+    t.stage.edit(steps, ask).unwrap();
+    t.stage.play();
+    t.cue(Act::StartPlayer { player }, When::Now);
+    let asks = t.stage.loops_to_run();
+    let (_, given) = &asks[0].1.tracks[1];
+    assert_eq!((given.len(), given[255].at), (256, 255.0));
+}
