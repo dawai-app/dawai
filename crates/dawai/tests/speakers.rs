@@ -727,6 +727,29 @@ fn silence_works_while_the_songs_thread_hangs() {
     assert_eq!(owner.stop(), Ok(()));
 }
 
+/// The sound is cut before anyone has looked at the request. One without a number is dropped then.
+#[test]
+fn after_a_silence_that_was_dropped_play_is_still_heard() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let (mut window, _) = window_to(&owner);
+    ask(&device, 24_000);
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    window.say(&json!({"is": "silence"}));
+    until("it stands still", || {
+        !owner.ask(|song| song.sounding().is_playing).unwrap()
+    });
+    ask(&device, 1_000);
+    assert!(silent(&ask(&device, 5_000)));
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    assert_eq!(owner.stop(), Ok(()));
+}
+
 /// The new device has another rate, so there's another player by then, and that's the one that's cut.
 #[test]
 fn silence_after_the_device_has_changed_and_play_on_the_new_one() {

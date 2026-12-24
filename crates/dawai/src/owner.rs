@@ -213,7 +213,11 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => {
+                let was_cut = heard.is_emergency();
                 windows.heard(heard, song);
+                if was_cut {
+                    song.follows_a_cut();
+                }
                 song.has_window(windows.is_anyone_there());
             }
             Some(Work::Stop(told)) => return stop(song, windows, &told),

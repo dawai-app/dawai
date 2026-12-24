@@ -1782,6 +1782,16 @@ impl OpenSong {
         }
     }
 
+    /// The sound was cut from elsewhere, and the request that came with it may have been dropped, such as from a window that has
+    /// gone. Then the song stands still all the same, or the next Play would go on with a player that nobody hears.
+    pub(crate) fn follows_a_cut(&mut self) {
+        let is_cut = matches!(&self.moves, Moves::Speakers(speakers) if speakers.is_let_go());
+        if is_cut && self.heard.is_some() {
+            self.a_person_went_first();
+            self.silence();
+        }
+    }
+
     /// Quiet at once and for good, after a fault: it cuts what plays in 5 ms and lets go of the sound device. It reads nothing of
     /// the song, which can be half changed.
     pub(crate) fn cut(&mut self) {
