@@ -102,6 +102,8 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await page.getByRole("button", { name: "Play", exact: true }).focus();
   await press("the Play button");
   await page.getByRole("button", { name: /^Tempo, signature and key/ }).click();
+  // The panel takes the keyboard to its first field a moment after it's open. Before that, it would take it back from here.
+  await page.locator(":popover-open input:focus").waitFor();
   await page.locator(":popover-open").getByRole("button").first().focus();
   await press("a panel that's open");
   await page.keyboard.press("Escape");
