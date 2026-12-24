@@ -159,12 +159,12 @@ fn an_agents_play_is_never_heard_by_itself() {
     assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
-/// One thing is remembered: whether the person wants to hear it. A walk through every order of three of these.
+/// Their Play lasts until they pause, and their "Hear it" until it stops. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
-    let (mut wants, mut by) = (false, None);
+    let (mut wants, mut lasts, mut by) = (false, false, None);
     for walk in 0..5 * 5 * 5 {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
@@ -175,6 +175,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
             match what {
                 0 => {
                     link::Dawai::play(&mut open).unwrap();
+                    lasts = !was_playing || wants && lasts;
                     (wants, by) = (true, Some("p1"));
                 }
                 1 => {
@@ -187,7 +188,10 @@ fn whether_its_heard_is_only_up_to_the_person() {
                         by = Some("agent");
                     }
                 }
-                3 => cue(Act::Stop),
+                3 => {
+                    cue(Act::Stop);
+                    wants &= lasts;
+                }
                 _ => link::Dawai::jump(&mut open, Ticks(960)).unwrap(),
             }
             let now = link::Dawai::playback(&open);
@@ -282,6 +286,30 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     assert!(!open.sounding().is_playing && open.has_everything_landed());
     cue(&mut open, to_the_start(), When::Now);
     assert!(silent(&ask(&device, 20_000)));
+}
+
+/// They only asked for that one time.
+#[test]
+fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
+    let (device, mut open) = open(LOUD);
+    open.has_window(true);
+    let cue = |open: &mut OpenSong, act| {
+        let ask = Ask::agent(agent()).at(When::Now);
+        open.cue("cue", vec![act], ask).unwrap();
+    };
+    for plays_first in [true, false] {
+        if plays_first {
+            cue(&mut open, Act::Play { from: None });
+        }
+        link::Dawai::play(&mut open).unwrap();
+        assert!(!silent(&ask(&device, 5_000)));
+        cue(&mut open, Act::Stop);
+        ask(&device, RATE as usize * 10); // what still rings
+        cue(&mut open, Act::Play { from: None });
+        assert_eq!(silent(&ask(&device, 20_000)), plays_first);
+        link::Dawai::pause(&mut open).unwrap();
+        ask(&device, RATE as usize * 10);
+    }
 }
 
 /// The window can close without stopping the sound. Whoever opens it again later has the first sound again.

@@ -12,6 +12,8 @@ mod looping;
 struct Pretend {
     song: Small,
     is_wanted: bool,
+    /// They only pressed "Hear it".
+    only_this_time: bool,
     no_sound: Option<String>,
 }
 
@@ -52,6 +54,10 @@ impl Dawai for Pretend {
 
     fn is_wanted(&self) -> bool {
         self.is_wanted
+    }
+
+    fn is_wanted_after_a_stop(&self) -> bool {
+        self.is_wanted && !self.only_this_time
     }
 
     fn no_sound(&self) -> Option<String> {
@@ -134,6 +140,7 @@ fn paused() -> Pretend {
     Pretend {
         song: small(),
         is_wanted: false,
+        only_this_time: false,
         no_sound: None,
     }
 }
@@ -146,6 +153,7 @@ fn playing() -> Pretend {
     Pretend {
         song,
         is_wanted: true,
+        only_this_time: false,
         no_sound: None,
     }
 }
@@ -217,7 +225,10 @@ fn a_jump_and_a_stop_wait_for_the_bar() {
         after_number(&said),
         "lands at bar 5, in 7.5 s: stop the music."
     );
-    assert_eq!(song.waits(), 2);
+    song.only_this_time = true;
+    let said = song.cues(json!({"do": [{"stop": true}], "when": "bar 9"}));
+    assert!(said.ends_with(STAYS_SILENT), "{said}");
+    assert_eq!(song.waits(), 3);
     song.song.made.stage.play_to(96_001);
     assert_eq!(song.playback().at.0, 2 * 3840 + 1);
 }

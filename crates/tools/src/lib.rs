@@ -96,10 +96,14 @@ pub trait Dawai {
     }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Whether the person wants to hear it: they pressed Play or "Hear it" in the window, and haven't paused since. If not, what
-    /// an agent starts is silent. It can be so while nothing plays.
+    /// Whether the person wants to hear it. If not, what an agent starts is silent. It can be so while nothing plays: they had
+    /// pressed Play, and an agent stopped it.
     fn is_wanted(&self) -> bool {
         false
+    }
+    /// The same for what an agent starts after one has stopped the song. If they only pressed "Hear it", it's silent then.
+    fn is_wanted_after_a_stop(&self) -> bool {
+        self.is_wanted()
     }
     /// Why nothing comes out of the speakers, even if the person wants to hear it.
     fn no_sound(&self) -> Option<String> {

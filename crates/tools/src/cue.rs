@@ -162,14 +162,15 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     }
     // A launch that waits for Play neither starts nor stops anything.
     let stops = turns && !will_play;
-    match (is_wanted, no_sound) {
-        (false, _) if will_play => said += &format!(" {SILENT}"),
-        (false, _) if stops => said += &format!(" {STAYS_SILENT}"),
-        (true, Some(why)) if will_play && !was_playing => {
-            said += &format!(" It plays, but no sound comes out. {why}");
-        }
-        (true, None) if will_play && !was_playing => said += &format!(" {HEARD}"),
-        _ => {}
+    let starts = will_play && !was_playing;
+    if stops && !call.dawai.is_wanted_after_a_stop() {
+        said += &format!(" {STAYS_SILENT}");
+    } else if will_play && !is_wanted {
+        said += &format!(" {SILENT}");
+    } else if starts && let Some(why) = no_sound {
+        said += &format!(" It plays, but no sound comes out. {why}");
+    } else if starts {
+        said += &format!(" {HEARD}");
     }
     Ok(said)
 }
