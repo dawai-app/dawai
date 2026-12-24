@@ -119,8 +119,9 @@ pub struct OpenSong {
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// Each agent's cues that a person's Play, Pause or jump took out, until it's told.
     pub(crate) taken_out: HashMap<Who, Vec<u64>>,
-    /// Whether the person wants to hear it: they pressed Play in the window, and haven't paused since. Nothing an agent does
-    /// changes it, and it's the only thing that says whether what plays is heard.
+    /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since,
+    /// whoever stopped it. So it's never on while nothing plays, and what an agent starts is silent. It's the only thing that
+    /// says whether what plays is heard.
     is_wanted: bool,
     /// Who started what plays, or turned its sound on. Nobody, if it was started from outside.
     started_by: Option<Who>,
@@ -385,8 +386,8 @@ impl OpenSong {
         Ok(asked)
     }
 
-    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's only heard if the
-    /// person wants to hear it: see [`play_aloud`](Self::play_aloud).
+    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's silent until the person
+    /// wants to hear it: see [`play_aloud`](Self::play_aloud). If they're hearing it already, they still do after a jump.
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         let was_playing = self.stage.is_playing();
         let before = self.stage.now().song;
@@ -427,6 +428,8 @@ impl OpenSong {
             return went;
         }
         self.stage.pause();
+        // What an agent starts after this is silent.
+        self.is_wanted = false;
         if let Some(heard) = &mut self.heard {
             if let Err(why) = &went {
                 heard.refused = Some(why.clone());
@@ -781,13 +784,13 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. From then on an agent's Play
-    /// is heard too, until the person pauses. If it plays silently already, its sound comes on and it goes on.
+    /// The same, and it's heard until it stops. Only for a person who pressed Play or "Hear it" in the window. If it plays
+    /// silently already, its sound comes on and it goes on.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
     }
 
-    /// Whether the person wants to hear what plays, or what an agent starts next.
+    /// Whether the person wants to hear what plays. Never while nothing does.
     pub(crate) fn is_wanted(&self) -> bool {
         self.is_wanted
     }
@@ -824,7 +827,7 @@ impl OpenSong {
         if !self.stage.is_playing() {
             let at = self.stage.now().song;
             if let Err(why) = self.start(at) {
-                // Or it would be heard whenever an agent gets it to play, which can be much later.
+                // Or what an agent starts later would be heard.
                 self.is_wanted = was_wanted;
                 return Err(why);
             }
@@ -856,7 +859,6 @@ impl OpenSong {
                 self.stage.jump(at);
             }
         }
-        // Also if an agent had just stopped it.
         self.is_wanted = false;
         Ok(())
     }

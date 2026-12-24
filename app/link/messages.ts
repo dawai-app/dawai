@@ -113,7 +113,7 @@ export interface Place { at: number; running: number }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
- *  "Hear it", since they last paused. And `by`: who started it last, or turned its sound on, if that's known. */
+ *  "Hear it", since it last stopped. And `by`: who started it last, or turned its sound on, if that's known. */
 export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean; silent?: boolean; by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };

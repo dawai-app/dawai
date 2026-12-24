@@ -68,7 +68,7 @@ For example, two bars of a clip written again:
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
-- **`cue` plays the song, stops it, or goes to another place in it.** Music that you start is silent until the person has pressed Play, and again after they pause. Only they can turn the sound on, so if they should hear it, ask them to press Play. While they listen, stop or jump only if they asked for that.
+- **`cue` plays the song, stops it, or goes to another place in it.** Music that you start is always silent, also if they pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they listen, stop or jump only if they asked for that: after your stop, only they can start it with sound.
 
 ## A new sound
 
