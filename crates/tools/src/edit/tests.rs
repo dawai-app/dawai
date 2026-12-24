@@ -579,11 +579,20 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample, copy a clip, bars or a track, and clear bars. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "tempo", "bpm": 90}), format!("dawai can't add a tempo yet. {there_is}")),
         (json!({"remove": "tempo@1"}), format!("dawai can't remove a tempo yet. {there_is}")),
-        (json!({"keep": "bass", "at": "17|1"}), format!("dawai can't keep yet. {there_is}")),
+        (
+            json!({"keep": "bass", "at": "17|1"}),
+            "\"bass\" doesn't say which bars. Use {\"keep\": \"last 8 bars\"}, or {\"keep\": \"bars 17-24\", \"at\": \"33|1\"}. \
+             Nothing was changed.".into(),
+        ),
+        (
+            json!({"keep": "last 8 bars"}),
+            "Not one whole bar has been heard yet. Send {\"play\": true} with `cue`, and try again after a bar or more. \
+             Nothing was changed.".into(),
+        ),
         (json!({}), format!("This step is empty. {there_is}")),
         (
             json!({"set": {"bass/filter.cutoff": "30000 Hz"}}),
