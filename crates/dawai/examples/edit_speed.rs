@@ -163,7 +163,7 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
     let (mut each, mut many) = (vec![], 0);
     for _ in 0..40 {
         open.go_on(4_800, |_| {})?;
-        let (all, long) = took(|| open.stage().moving());
+        let (all, long) = took(|| link::Dawai::moving(&mut open));
         many = all.len();
         each.push(long);
     }

@@ -2290,6 +2290,10 @@ impl link::Dawai for OpenSong {
             .collect()
     }
 
+    fn moving(&mut self) -> Vec<(Id, String, f32)> {
+        self.stage.moving(&mut self.translator)
+    }
+
     fn saving(&self) -> Saving {
         self.saving()
     }

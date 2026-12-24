@@ -4,6 +4,7 @@ use nodes as _;
 use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
 use stage::{Act, Ask, Asked, IsSet, Long, Loops, Stage, Taker, Told, When};
 use time::{BarBeat, Ticks};
+use translator::Translator;
 
 #[path = "settings/random.rs"]
 mod random;
@@ -326,7 +327,10 @@ fn undoing_a_hands_turns_brings_back_what_a_ramp_had_left_there() {
         let line = &stage.settings()[0].line;
         assert!(matches!(line.by, Taker::Ramp { .. }), "{line:?}");
         assert_eq!(line.who, Who::new("a1"));
-        assert_eq!(stage.moving(), [(filter, "cutoff".to_string(), 4_000.0)]);
+        assert_eq!(
+            stage.moving(&mut Translator::default()),
+            [(filter, "cutoff".to_string(), 4_000.0)]
+        );
     };
     left(&stage);
     let turn = |stage: &mut Stage, x: f64| {
@@ -468,7 +472,7 @@ fn a_hands_edit_that_has_to_wait_is_heard_until_it_lands() {
 #[test]
 fn a_setting_that_something_moves_is_told_with_where_it_is() {
     let moving = |stage: &Stage| {
-        let all = stage.moving().into_iter();
+        let all = stage.moving(&mut Translator::default()).into_iter();
         all.map(|(_, setting, is)| (setting, is.round()))
             .collect::<Vec<_>>()
     };
