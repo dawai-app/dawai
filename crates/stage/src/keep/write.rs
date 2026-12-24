@@ -25,7 +25,15 @@ impl Keep {
                 continue; // it only played what's written
             }
             let near = all.partition_point(|one| one.start < y);
-            let heard = part(&all[..near], x, y);
+            let mut heard = part(&all[..near], x, y);
+            let anew = all[near..].iter().take_while(|one| one.start == y);
+            let anew: Vec<&Sounded> = anew.filter(|one| one.since > 0).collect();
+            for one in heard.iter_mut().filter(|one| one.end == y) {
+                // In two clips side by side the same note goes on. It was let go here, so it ends a tick before.
+                if one.end - one.start > 1 && anew.iter().any(|new| new.is_same_note(one)) {
+                    one.end -= 1;
+                }
+            }
             let (at, until) = (x + by, y + by);
             let there = on_the_song.plays(at, until);
             let has_notes = heard.iter().map(|one| Sounded {

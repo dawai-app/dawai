@@ -112,6 +112,13 @@ pub(super) struct Sounded {
     pub since: i64,
 }
 
+impl Sounded {
+    /// Whether they're written on the same tick with the same pitch.
+    pub fn is_same_note(&self, other: &Sounded) -> bool {
+        (self.start - self.since, self.pitch) == (other.start - other.since, other.pitch)
+    }
+}
+
 fn ticks(record: &Record, field: &str) -> Option<i64> {
     Some(record.get(field)?.time()?.0)
 }
