@@ -208,6 +208,9 @@ pub enum Told {
     ClipIsGone { clip: Id },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
     KnobTaken { node: Id, setting: String, by: Who },
+    /// Its ramp didn't begin: the node was swapped while it waited, and the setting has another unit now, can't go there, or is
+    /// gone.
+    RampDoesntFit { node: Id, setting: String },
     /// Its ramp was on the way there, and someone took hold of the knob when it was here. It's over.
     RampTaken {
         node: Id,

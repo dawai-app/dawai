@@ -696,6 +696,7 @@ impl OpenSong {
                     | Told::WentBy { .. }
                     | Told::KnobTaken { .. }
                     | Told::RampTaken { .. }
+                    | Told::RampDoesntFit { .. }
             );
             if is_told && news.to != Who::new(YOU) {
                 let all = self.news.entry(news.to).or_default();

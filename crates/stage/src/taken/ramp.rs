@@ -1,7 +1,8 @@
 //! Ramps: a setting goes from where it is to another value, evenly on its own scale, and stays there.
 use super::{Line, Taker, setting};
 use crate::said::Long;
-use crate::{Act, Stage};
+use crate::stage::Item;
+use crate::{Act, Stage, Told};
 use song::{Hold, Id, Records, Scale, Who};
 use std::collections::BTreeMap;
 use time::{BarBeat, Ticks};
@@ -20,6 +21,7 @@ struct Ramp {
     cue: u64,
     who: Who,
     to: f64,
+    unit: Option<&'static str>,
     over: Long,
 }
 
@@ -35,8 +37,22 @@ pub(crate) fn can_ramp(records: &Records, node: Id, id: &str, to: f64) -> bool {
     })
 }
 
+/// What the numbers in these ramps are in.
+pub(crate) fn units(records: &Records, acts: &[Act]) -> BTreeMap<(Id, String), &'static str> {
+    let ramps = acts.iter().filter_map(|act| match act {
+        Act::Ramp {
+            node, setting: id, ..
+        } => {
+            let unit = setting(records, *node, id)?.unit;
+            Some(((*node, id.clone()), unit))
+        }
+        _ => None,
+    });
+    ramps.collect()
+}
+
 impl Ramps {
-    pub fn asked(&mut self, number: u64, who: &Who, act: &Act) {
+    pub fn asked(&mut self, number: u64, item: &Item, act: &Act) {
         let Act::Ramp {
             node,
             setting,
@@ -46,13 +62,16 @@ impl Ramps {
         else {
             return;
         };
+        let which = (*node, setting.clone());
+        let units = item.cue.as_ref().map(|cue| &cue.units);
         let ramp = Ramp {
             cue: number,
-            who: who.clone(),
+            who: item.who.clone(),
             to: *to,
+            unit: units.and_then(|units| units.get(&which).copied()),
             over: *over,
         };
-        self.begin.insert((*node, setting.clone()), ramp);
+        self.begin.insert(which, ramp);
     }
 
     /// The settings that this cue has a ramp for.
@@ -89,13 +108,20 @@ impl Stage {
             let is_held = self
                 .hand_on(*node, id)
                 .is_some_and(|hand| *hand != ramp.who);
-            if is_held || !can_ramp(self.sound(), *node, id, ramp.to) {
+            if is_held {
+                continue;
+            }
+            // 30 % of one node would be 30 dB of the next.
+            let unit = self.unit(*node, id);
+            if unit.is_none() || unit != ramp.unit || !can_ramp(self.sound(), *node, id, ramp.to) {
+                let (node, setting) = which;
+                self.tell(&ramp.who, ramp.cue, Told::RampDoesntFit { node, setting });
                 continue;
             }
             // What has only just come into the song was nowhere before, nor was a setting whose node was swapped here for one that
             // has it in another unit.
             let was = ramps.was.get(&which);
-            let was = was.filter(|(unit, _)| Some(*unit) == self.unit(*node, id));
+            let was = was.filter(|(was_in, _)| Some(*was_in) == unit);
             let Some(from) = was.map(|(_, was)| *was).or_else(|| self.is_at(*node, id)) else {
                 continue;
             };
