@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipBars, clipId, type Keeping } from "./kept.ts";
-import { notYet, runs, sounding, type Clip, type Tall, type Track } from "./model.ts";
+import { changeBar } from "./bars.ts";
+import { runs, sounding, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
 import { PAUSE, zoomKey } from "./scroll.ts";
@@ -53,7 +54,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
         {on.ofClip && shown && <span className="clip-name" title={shown.name}>{shown.name}</span>}
         <span className="gap" />
         {on.ofClip && shown && zoomed && <Button small onPress={() => whole.whole()}>Whole clip</Button>}
-        {on.ofClip && clip && <Button cannot={notYet(p.act, "putInSong")}>Put in the song</Button>}
+        {on.ofClip && clip && <Button onPress={() => void p.act.putInSong(clip.id!, changeBar(song, now.beat(), true).at)}>Put in the song</Button>}
       </div>
       {on.Tools && <Guard key={`${on.id} ${track.id} tools`} small name="Tools"><on.Tools {...p} /></Guard>}
       <Guard key={`${on.id} ${track.id}`} name={on.name(track)}><on.Show {...p} /></Guard>

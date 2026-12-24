@@ -13,7 +13,7 @@ export interface Waiting { who: Person; text: string } // "Next bar", "Stops nex
 const NONE: Note[] = [];
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, hint, menu: items, onPress, onOpen }: {
+export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, hint, menu: items, onPress, onOpen, onAdd }: {
   name?: string; // none: an empty slot
   track: number;
   trackName: string;
@@ -32,12 +32,13 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
   onPress: () => void;
   onOpen?: () => void; // Option with a click or Enter: only opens it in the editor
+  onAdd?: () => void; // an empty slot's: a double-click, or Enter or a screen reader's click. One click only selects
 }) {
   const { props: opens, menu } = useMenu(name ?? "", items);
   const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard, [low, high] = pitches;
   const runs = useMemo(() => [{ notes, from: 0, until: length, every: length, pitches: [low, high] as [number, number] }], [notes, length, low, high]);
   if (name === undefined) {
-    return <button type="button" className="tile empty" data-item aria-label={`Empty slot on ${trackName}`} onClick={onPress}><span aria-hidden>+</span></button>;
+    return <button type="button" className="tile empty" data-item aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>+</span></button>;
   }
   const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
   return (<>
