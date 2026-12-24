@@ -27,7 +27,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
 }) {
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
-  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => !kept.current.some((k) => k.key === e.key)).length : 0;
+  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => e.type !== Day && !kept.current.some((k) => k.key === e.key)).length : 0;
   const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined }))) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
   // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.

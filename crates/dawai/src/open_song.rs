@@ -28,6 +28,7 @@ use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, son
 
 mod another;
 mod hands;
+mod runs;
 #[cfg(test)]
 mod tests;
 pub(crate) mod tries;
@@ -139,6 +140,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// Where players are run.
+    runs: runs::Runs,
     /// In steps, the player that was let go, while it fades.
     leaves: Option<Leaves>,
     /// The knobs that hands are on in the windows.
@@ -387,6 +390,7 @@ impl OpenSong {
             late: Late::default(),
             turn: 1,
             heard: None,
+            runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             keeping: None,
@@ -837,6 +841,8 @@ impl OpenSong {
             self.may_be_silent_again();
             return Ok(());
         }
+        // What players have ready is in it too.
+        self.players_go_on();
         let now = self.stage.now();
         let next = Next {
             tick: now.song,
@@ -1002,6 +1008,9 @@ impl OpenSong {
                     | Told::PersonsTrack { .. }
                     | Told::RampTaken { .. }
                     | Told::RampDoesntFit { .. }
+                    | Told::PlayerIsGone { .. }
+                    | Told::PlayerDidntStart { .. }
+                    | Told::PlayerEnded { .. }
             );
             if is_told && news.to != self.you.who {
                 let all = self.news.entry(news.to).or_default();
@@ -1165,7 +1174,8 @@ impl OpenSong {
         if landed.stopped_by.is_some() {
             self.stopped_by = landed.stopped_by.clone();
         }
-        if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
+        let is_heard = landed.facts.iter().any(can_be_heard);
+        if is_heard || !landed.settings.is_empty() || !landed.loops.is_empty() {
             self.sounds_different(landed.at.running);
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
@@ -1331,6 +1341,7 @@ impl OpenSong {
     /// The stage runs ahead of the sound, so the plan is there before its moment. If it isn't, or has to wait for another, it's
     /// a little late. The plan brings the song's place along, so the player and the stage are never apart after that.
     fn hand_over(&mut self) -> bool {
+        self.players_go_on();
         self.look_at_tries();
         let is_playing = self.stage.is_playing();
         let Some(heard) = self.heard.as_mut().filter(|_| is_playing) else {
@@ -1526,6 +1537,7 @@ impl OpenSong {
             && aloud
         {
             heard.let_it_be_heard();
+            self.notes_the_sound(self.heard_up_to());
         }
         if !self.stage.is_playing() {
             let at = self.stage.now().song;
@@ -1911,6 +1923,7 @@ impl OpenSong {
             landed: vec![],
         });
         self.tries.has_another_player();
+        self.notes_the_sound(running);
         let started = self.started(course);
         if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
             keeping.starts(started);
@@ -2122,6 +2135,29 @@ impl OpenSong {
 
     // What can be asked.
 
+    /// Whether the player's sound comes out of the speakers. What's wanted can be something else, while nothing plays.
+    fn is_aloud(&self) -> bool {
+        match (&self.moves, self.heard.as_ref().map(|heard| &heard.by)) {
+            (Moves::Speakers(speakers), Some(PlayedBy::Device(device))) => {
+                !speakers.is_muted() && device.is_aloud()
+            }
+            _ => false,
+        }
+    }
+
+    /// Tells the stage whether what's heard from this running tick on is aloud, so that an agent can ask what was.
+    fn notes_the_sound(&mut self, running: Ticks) {
+        self.stage.sound_goes(running, self.is_aloud());
+    }
+
+    /// The stage's running tick that's heard now. The stage itself is ahead of that while it plays.
+    pub(crate) fn heard_up_to(&self) -> Ticks {
+        match self.heard.as_ref().filter(|_| self.stage.is_playing()) {
+            Some(heard) => heard.next().running,
+            None => self.stage.now().running,
+        }
+    }
+
     /// What's sounding now.
     pub fn sounding(&self) -> Sounding {
         let is_playing = self.stage.is_playing();
@@ -2130,15 +2166,9 @@ impl OpenSong {
             None => (self.stage.now().song, self.stage.time_map(), &[][..]),
         };
         let here = |clip: &&(Id, Ticks, Ticks)| (clip.1..clip.2).contains(&at);
-        let is_heard = match (&self.moves, &self.heard) {
-            (Moves::Speakers(speakers), Some(heard)) if is_playing && !speakers.is_muted() => {
-                matches!(&heard.by, PlayedBy::Device(device) if device.is_aloud())
-            }
-            _ => false,
-        };
         Sounding {
             is_playing,
-            is_heard,
+            is_heard: is_playing && self.is_aloud(),
             at,
             place: time.bar_beat(at),
             clips: clips.iter().filter(here).map(|clip| clip.0).collect(),
@@ -2410,10 +2440,7 @@ impl link::Dawai for OpenSong {
         let now = self.sounding();
         let would_be_heard = !now.is_playing && self.is_wanted() && self.no_sound().is_none();
         // As it's heard, like the place.
-        let running = match self.heard.as_ref().filter(|_| now.is_playing) {
-            Some(heard) => heard.next().running,
-            None => self.stage.now().running,
-        };
+        let running = self.heard_up_to();
         link::Playback {
             is_playing: now.is_playing,
             turn: self.turn,

@@ -1,0 +1,115 @@
+//! Where the loops of a clip begin, by what its track plays and where the song goes.
+use crate::{OnTrack, Stage};
+use song::{Id, Value};
+use time::Ticks;
+
+/// One time round of a clip while it plays. When the song goes back or elsewhere it's another, also in the same place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Round {
+    /// A launched clip goes by the running clock.
+    pub is_launched: bool,
+    /// Where it begins, by the clock the clip goes by. That can be before the clip does, or before the song came here.
+    pub from: Ticks,
+    pub long: Ticks,
+    /// How much further the running clock is than that one.
+    pub apart: i64,
+}
+
+/// A sixteenth of a beat. On a shorter loop what's written plays: a loop of one tick would come round about two thousand times a
+/// second, and each would have to be asked for and planned.
+const SHORTEST: i64 = time::TICKS_PER_QUARTER / 16;
+
+/// How a clip plays now.
+struct Plays {
+    is_launched: bool,
+    from: i64,
+    to: i64,
+    long: i64,
+    /// Where one of its rounds would begin.
+    zero: i64,
+}
+
+impl Plays {
+    fn is_on(&self, at: i64) -> bool {
+        (self.from..self.to).contains(&at)
+    }
+
+    /// The first place from here on, and before the end, where one of its loops begins or the last one ends.
+    fn next(&self, from: i64, end: i64) -> Option<i64> {
+        let at = match from <= self.from {
+            true => self.from,
+            false => {
+                let rounds = (from - self.zero + self.long - 1).div_euclid(self.long);
+                (self.zero + rounds * self.long).min(self.to)
+            }
+        };
+        (from <= at && at < end).then_some(at)
+    }
+}
+
+impl Stage {
+    /// Nothing if its track plays something else, or if its loop is too short for a player.
+    fn plays_clip(&self, clip: Id) -> Option<Plays> {
+        let record = self.sound().get(clip)?;
+        let time = |field| record.get(field).and_then(Value::time).map(|at| at.0);
+        let long = time("loop").filter(|long| *long >= SHORTEST)?;
+        let into = time("from").unwrap_or(0).rem_euclid(long);
+        let (is_launched, from, to) = match self.on_tracks.of(record.owner()?) {
+            OnTrack::Timeline => (false, time("at")?, time("at")? + time("for")?),
+            OnTrack::Clip {
+                clip: on, since, ..
+            } if *on == clip => (true, since.0, i64::MAX),
+            OnTrack::Clip { .. } | OnTrack::Nothing { .. } => return None,
+        };
+        Some(Plays {
+            is_launched,
+            from,
+            to,
+            long,
+            zero: from - into,
+        })
+    }
+
+    /// The loop of this clip that a running tick is in.
+    pub(super) fn round_at(&self, clip: Id, running: Ticks) -> Option<Round> {
+        let plays = self.plays_clip(clip)?;
+        let apart = match plays.is_launched {
+            true => 0,
+            false => self.course().pass_of(running).running,
+        };
+        let at = running.0 - apart;
+        plays.is_on(at).then(|| Round {
+            is_launched: plays.is_launched,
+            from: Ticks(plays.zero + (at - plays.zero).div_euclid(plays.long) * plays.long),
+            long: Ticks(plays.long),
+            apart,
+        })
+    }
+
+    /// The next running tick on which a loop of a running player begins, or its clip ends.
+    pub(crate) fn next_loop(&self) -> Option<Ticks> {
+        let after = self.players.seen;
+        let clips = self.players.runs.keys().filter_map(|id| self.clip_of(*id));
+        clips.filter_map(|clip| self.next_of(clip, after)).min()
+    }
+
+    fn next_of(&self, clip: Id, after: Ticks) -> Option<Ticks> {
+        let plays = self.plays_clip(clip)?;
+        if plays.is_launched {
+            return plays.next(after.0 + 1, i64::MAX).map(Ticks);
+        }
+        let first = self.course().pass_of(after);
+        let begins = after.0 + 1 - first.running;
+        if let Some(at) = plays.next(begins, first.ticks.1.0) {
+            return Some(Ticks(at + first.running));
+        }
+        // Where the song goes back a loop begins too, if the clip plays there. After that time round it's all the same.
+        let next = self.course().after(&first)?;
+        let (from, end) = (next.ticks.0.0, next.ticks.1.0);
+        let at = match plays.is_on(from) {
+            true => Some(from),
+            false => plays.next(from, end),
+        };
+        at.map(|at| Ticks(at + next.running))
+    }
+}

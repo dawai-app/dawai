@@ -108,6 +108,27 @@ fn all_fail(attempts: &[&(&str, &str)]) {
 }
 
 #[test]
+fn one_thats_let_go_before_its_turn_never_runs() {
+    let runner = Runner::new(helper(), LONG);
+    // It takes a while, so the others are still waiting.
+    runner.play(0, ask("while (true);"));
+    runner.play(1, ask("return 1"));
+    runner.play(2, ask("return 2"));
+    runner.let_go(1);
+    // That one isn't there, and this one has never been.
+    runner.let_go(7);
+    let mut all: Vec<_> = (0..3).map(|_| runner.wait(LONG).unwrap()).collect();
+    all.sort_by_key(|answer| answer.id);
+    let went: Vec<_> = all.into_iter().map(|answer| answer.went).collect();
+    assert!(
+        matches!(went[0], Err(Stopped::OutOfTime { .. })),
+        "{went:?}"
+    );
+    assert_eq!(went[1], Err(Stopped::LetGo));
+    assert_eq!(went[2], number(2.0));
+}
+
+#[test]
 fn only_the_player_that_failed_is_stopped() {
     let runner = Runner::new(helper(), LONG);
     // All asked before any has run, with a good one just before each bad one.
@@ -525,3 +546,16 @@ const REACHES: &str = "AggregateError Array ArrayBuffer AsyncDisposableStack Ato
     Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakSet decodeURI decodeURIComponent \
     encodeURI encodeURIComponent escape eval globalThis isFinite isNaN loop parseFloat \
     parseInt queueMicrotask undefined unescape";
+
+/// Songs that are saved go by these, so a change to the sums would make every player play something else.
+#[test]
+fn chance_gives_exactly_these_numbers() {
+    let runner = Runner::new(helper(), LONG);
+    let own = text(went(&runner, "return [random(), random()].join(' ')"));
+    assert_eq!(own, "0.6336157205615396 0.46492582560740736");
+    let kept = text(went(
+        &runner,
+        "return [random(3), random('hat', 2)].join(' ')",
+    ));
+    assert_eq!(kept, "0.6773052359636378 0.31633753367335415");
+}

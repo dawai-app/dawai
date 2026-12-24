@@ -43,7 +43,7 @@ impl Stage {
     pub fn can_change(&self, number: u64) -> Option<&Keep> {
         let kept = self.keeps.iter().find(|(one, _)| *one == number);
         let (_, keep) = kept.filter(|_| self.song.undone_by(number).is_none())?;
-        (keep.heard.0 >= self.log_goes_back_to()).then_some(keep)
+        (keep.heard.0 >= self.loops_go_back_to()).then_some(keep)
     }
 
     /// What it would do to keep other bars instead, or somewhere else, from the same press. Nothing changes.

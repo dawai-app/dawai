@@ -105,7 +105,7 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
   const loops = looped.map((l) => ({ ...l, person: who.get(l.who) ?? SOMEONE })).filter((l) => music && l.person.shape !== 0);
   const until = (edit: number) => loops.splice(0, loops.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => ({ id: `loop ${l.id}`, who: l.person, text: `${l.on ? "" : "stopped "}${l.on ? "looped" : "looping"} ${inWords(music!, l)}`, when: "", edit: false }));
   const events = all.flatMap(({ change: c, undone, together }): Event[] => [...until(c.edit), {
-    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: signs(together ?? c.called ?? c.title), when: `bar ${c.bar}`, edit: true,
+    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: signs(together ?? c.called ?? c.title), when: `bar ${c.bar}`, edit: true, date: c.date,
     ...(undone && { undone: by(who.get(undone.who) ?? SOMEONE) }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }]);
   return [...events, ...until(-Infinity)];

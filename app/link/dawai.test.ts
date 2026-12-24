@@ -5,8 +5,9 @@ import { Dawai, type Clock, type Outcome } from "./dawai.ts";
 import { example } from "./examples.ts";
 import { NODES, NOTE_TOOLS, large } from "./songs.ts";
 import type { Ask, Asks, Changed, Fault, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
-import type { Id } from "./records.ts";
+import type { Edit, Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
+import { removedBy } from "./who.ts";
 
 /** Everything that's to happen without time going by. */
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -245,6 +246,41 @@ test("undo waits for every answer, and takes the number dawai gives", async () =
   // One pressed in the list goes first, or both would undo the same.
   void dawai.ask("undo", { number: 503 }); void dawai.back("undo");
   assert.equal(asks().length, 4);
+});
+
+/** What the list shows of each, so that two windows can be compared. */
+const linesOf = (dawai: Dawai) => dawai.known().happened.map((h) => [h.change.edit, h.change.who, h.together ?? h.change.called ?? h.change.title, h.change.bar, h.undone, h.redone]);
+
+test("a window that opens later lists what one that was there all along does", async () => {
+  const early = await start(), change = (edit: number, more: Partial<Edit> = {}): Edit => ({ edit, after: edit - 1, who: "p1", date: 0, bar: edit - 600, title: `change ${edit}`, lines: [], undoes: [], did: [], ...more });
+  const drag = (edit: number, first: number) => change(edit, { group: { first, name: `drag ${first}`, place: edit - first + 1 } });
+  const all: { change: Edit; together?: string }[] = [
+    { change: change(601, { who: "a2", called: "opened it up" }) }, { change: drag(602, 602) }, { change: drag(603, 602), together: "from 0 to 2" }, { change: drag(604, 604) }, { change: drag(605, 604), together: "from 2 to 5" },
+    { change: change(606, { undoes: [601] }) }, { change: change(607, { undoes: [605, 604] }) }, { change: change(608, { undoes: [606], who: "a2" }) }, { change: change(609) },
+  ];
+  for (const one of all) early.pretend.say({ is: "change", ...one });
+  // What dawai says of them later: of a group only the last, and nothing of what they did.
+  const happened = all.filter(({ change: { edit } }) => edit !== 602 && edit !== 604).map(({ change: { edit, who, date, bar, called, title, undoes, group }, together }) => ({ change: { edit, who, date, bar, title, undoes: undoes.filter((n) => n !== 604), ...(called && { called }), ...(group && { group: { first: group.first } }) }, ...(together && { together }) }));
+  const late = await start({ happened });
+  assert.deepEqual(linesOf(late.dawai), linesOf(early.dawai));
+  assert.deepEqual(linesOf(late.dawai).map((l) => [l[0], l[2], !!l[4], l[5]]), [[609, "change 609", false, undefined], [605, "from 2 to 5", true, undefined], [603, "from 0 to 2", false, undefined], [601, "opened it up", false, 608]]);
+  assert.equal(removedBy(late.dawai.known().happened, "x33"), undefined, "it isn't told what they did");
+  // What comes next goes on from there, also with one of those.
+  for (const { pretend } of [early, late]) pretend.say({ is: "change", change: change(610, { undoes: [607] }) }, { is: "change", change: change(611, { undoes: [609] }) });
+  assert.deepEqual(linesOf(late.dawai), linesOf(early.dawai));
+  // It falls behind, and is told everything again. What it knew of those it was there for, it still knows.
+  early.pretend.by("a2", { set: "x33", field: "vel", now: 3 });
+  const known = early.dawai.known().happened;
+  const { edit, who, date, bar, title } = known[0]!.change;
+  early.pretend.happened = [...happened, ...[{ edit: 610, undoes: [607] }, { edit: 611, undoes: [609] }].map((o) => ({ change: { ...o, who: "p1", date: 0, bar: 1, title: "undid it" } })), { change: { edit, who, date, bar, title, undoes: [] } }];
+  early.pretend.whole();
+  assert.deepEqual(early.dawai.known().happened, known);
+});
+
+test("an agent's loop goes above what was done before the window opened", async () => {
+  const happened = [{ change: { edit: 400, who: "a2", date: 0, bar: 1, title: "changed it", undoes: [] } }], { pretend, dawai } = await start({ happened });
+  pretend.looping({ now: { from: 0, to: 16, on: true, by: "a2", switched_by: "a2" } });
+  assert.ok(dawai.known().looped[0]!.after >= 400);
 });
 
 test("an undone change that was redone and is undone again stays one line", async () => {

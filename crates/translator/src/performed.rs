@@ -1,7 +1,7 @@
 //! What's performed beside the song, as whoever knows hands it over: who did it and what wins was worked out there.
 use crate::clips::Plays;
 use crate::values::number;
-use engine::{Clock, Curve, CurvePattern, Point, Set, Then};
+use engine::{Clock, Curve, CurvePattern, Note, Point, Set, Then};
 use kit::describe::Setting;
 use song::{Id, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -17,8 +17,31 @@ const NEVER_AGAIN: Ticks = Ticks(1 << 60);
 pub struct Performed {
     /// What each track plays. One that isn't here plays the timeline.
     pub tracks: HashMap<Id, Plays>,
+    /// The tracks that a player gives notes for, or has.
+    pub players: HashMap<Id, ByPlayer>,
     /// By node, and then by setting. One that isn't here is set by the song.
     pub settings: HashMap<Id, BTreeMap<String, IsSet>>,
+}
+
+/// What a player does on a track.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ByPlayer {
+    /// What began before this running tick of whoever plays it is over, and rings out: its loops are other ones each time.
+    pub over: Ticks,
+    /// What plays now. Without it that's what's written.
+    pub given: Option<Given>,
+}
+
+/// The notes a player gave for one time round of a clip. Everywhere else the clip plays what's written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Given {
+    pub clip: Id,
+    /// Where that time round begins, also if the clip begins after that: in the song, or for a launched clip on the running
+    /// clock of whoever plays it.
+    pub from: Ticks,
+    pub long: Ticks,
+    /// Counted from there, and in order.
+    pub notes: Arc<[Note]>,
 }
 
 /// What a setting is set to in the place of its curves and what's stored.

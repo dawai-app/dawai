@@ -34,15 +34,17 @@ pub fn what_changed(records: &Records, facts: &[Fact]) -> Words {
     what_was_done(records, facts, None)
 }
 
+/// The title for facts from longer ago. What they set is told as they left it.
+pub(crate) fn what_changed_then(records: &Records, facts: &[Fact]) -> String {
+    let items = Items::between(Sides::as_they_left_it(records, facts), facts, false);
+    cut(&items.title_of_all())
+}
+
 /// The same for an edit that was one larger action, if it's known which.
 pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
     let title = deed.and_then(|deed| items.title_of_deed(deed));
-    let title = title.unwrap_or_else(|| match &items.all[..] {
-        [] => "changed nothing in the end".into(),
-        [one] => items.title(one),
-        several => items.title_of_several(several),
-    });
+    let title = title.unwrap_or_else(|| items.title_of_all());
     Words {
         title: cut(&title),
         lines: items.lines(facts),
@@ -132,6 +134,14 @@ pub(crate) fn cut(text: &str) -> String {
 }
 
 impl Items<'_> {
+    fn title_of_all(&self) -> String {
+        match &self.all[..] {
+            [] => "changed nothing in the end".into(),
+            [one] => self.title(one),
+            several => self.title_of_several(several),
+        }
+    }
+
     fn title(&self, item: &Item) -> String {
         let sides = &self.sides;
         match *item {
