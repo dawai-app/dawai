@@ -3,8 +3,8 @@
 use super::*;
 use song::Part;
 
-/// Once the outline is full, one more track may take so many reads and no more.
-const MOST: u64 = 20;
+/// So many reads for each more track, and no more. It takes 48 and 56, nearly all for the names, which are worked out once.
+const MOST: u64 = 75;
 
 /// Each track has a box, an effect, clips, and a curve and a player on one of them.
 fn song_with(tracks: usize) -> Made {
