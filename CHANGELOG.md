@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- You can copy between Song and Clips. The log says who pressed Play, Pause or a jump. ([#848](https://github.com/dawai-app/dawai/pull/848))
+- For building dawai: the full check is faster, a saw with one copy costs less to play, and a screen test that failed now and then is steadier. ([#843](https://github.com/dawai-app/dawai/pull/843))
+- Tempo and signature changes show in the ruler. Turning Chorus's feedback down quickly no longer makes a louder moment. ([#829](https://github.com/dawai-app/dawai/pull/829))
+- After a fault in dawai, Pause and Shift Space still stop the music, and quitting stops the sound even if the song's thread hangs. The window now shows tracks. ([#820](https://github.com/dawai-app/dawai/pull/820))
+- In Song you can trim, split and rename clips, and make sections. The waiting list says what a change waits for. A sound device that is working is no longer closed and opened again. ([#815](https://github.com/dawai-app/dawai/pull/815))
+- Play after a pause cuts nothing that still rings. Shift Space silences what rings, and a notice offers it when something is still loud after a stop. ([#800](https://github.com/dawai-app/dawai/pull/800))
+- In Song you can select, move, copy and delete clips. Each note of a bass line is now a hit, and notes are named by the song's key. Nothing is lit while paused. ([#787](https://github.com/dawai-app/dawai/pull/787))
 - New sounds: Phaser and Chorus, and the saw can now be several copies at once. The window has a mixer strip and a panel for tempo, signature and key. ([#775](https://github.com/dawai-app/dawai/pull/775))
 - `hear` says how a track moves while a note is held, and whether it gets brighter or duller along the bars. A knob you let go of after a swap no longer makes the new sound suddenly loud. ([#757](https://github.com/dawai-app/dawai/pull/757))
 - Agents can bring any sound file on the Mac into the song. Once you've pressed Play, an agent can stop and start the music and you hear it, until you pause. A knob you take up starts where the sound is, not at the song's value. ([#742](https://github.com/dawai-app/dawai/pull/742))

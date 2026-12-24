@@ -26,7 +26,7 @@
 .connect { position: relative; flex: none; display: flex; }
 .connect .words { position: absolute; visibility: hidden; white-space: nowrap; }
 .steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.popover .says:focus-visible, .steps:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
+.popover .says:focus-visible, .steps:focus-visible, .road:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
 .steps li > * { margin: 0 0 8px; }
@@ -115,18 +115,33 @@
 .broken span { color: var(--alarm); }
 
 /* Song */
-.song { flex: 1; scroll-padding-top: 42px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
+.song { flex: 1; scroll-padding-top: 52px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
 .pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
 .timeline { position: relative; }
 .timeline canvas { position: absolute; inset: 0; }
+.rename-clip { position: absolute; top: 2px; z-index: 1; margin-left: 3px; }
 .timeline { user-select: none; -webkit-user-select: none; } /* a drag selects bars, not words */
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ruler { position: sticky; top: 0; z-index: 3; height: 42px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
+.ruler { position: sticky; top: 0; z-index: 3; height: 52px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
 .corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
 .corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */
 .ruler-place { position: relative; min-width: 0; }
-.ruler-strip { height: 38px; cursor: pointer; }
-.way-back { position: absolute; right: 0; top: 18px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
+.ruler-strip { position: relative; z-index: 1; height: 48px; cursor: pointer; }
+.sections-drawn, .sections-row { position: absolute; left: 0; right: 0; top: 0; height: 24px; } /* drawn under the ruler's canvas, and taken over it */
+.sections-drawn canvas { position: absolute; inset: 0; }
+.sections-row { z-index: 2; }
+/* The changes of tempo and signature, in a row under the bar numbers. Its drawing starts higher, for the line while one is dragged. */
+.ruler:has(.marks-row) { height: 72px; }
+.song:has(.marks-row) { scroll-padding-top: 72px; }
+.ruler-place:has(.marks-row) { height: 72px; }
+.marks-drawn { position: absolute; left: 0; right: 0; top: 24px; height: 44px; z-index: 2; pointer-events: none; }
+.marks-drawn canvas { position: absolute; inset: 0; }
+.marks-row, .marks-under { position: absolute; top: 48px; height: 24px; } /* drawn 20 high. The 4 below that are pressed too */
+.marks-row { left: 0; right: 0; z-index: 2; }
+.marks-under { width: 1px; pointer-events: none; }
+.section-name { position: absolute; top: 0; z-index: 4; }
+.section-name .rename { width: 140px; }
+.way-back { position: absolute; z-index: 3; right: 0; top: 23px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
 .way-back.left { right: auto; left: 0; }
 .way-back .button:focus-visible { outline-offset: -2px; } /* or it would cover the section's name */
 .way-back .button::before, .way-back .button::after { width: 5px; height: 5px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; }
@@ -137,7 +152,7 @@
 .song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
 .song-track.open > .pair-row { margin-bottom: 6px; }
 .song-track.selected .head::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
-.head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 2px 8px; }
+.head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 24px auto; align-content: center; align-items: center; gap: 2px 8px; }
 .head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .song-track.open .track-name::before { transform: rotate(45deg); }
@@ -151,6 +166,20 @@
 .head .level { position: static; }
 .head .level .clipped { position-anchor: --name; top: anchor(top); right: anchor(right); }
 .mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
+.head .track-name { touch-action: none; user-select: none; }
+.head .rename { width: 100%; }
+/* its room is always kept */
+.more-button { opacity: 0; }
+.more-button .button { width: 24px; padding: 0; }
+.song-track:hover .more-button, .more-button:focus-within, .more-button:has(:popover-open) { opacity: 1; }
+/* a track that's dragged by its name, and where it would go */
+.song-track.moving .head { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--size-radius); }
+.song-track.drop-before { box-shadow: inset 0 2px 0 var(--ink); }
+.song-track.drop-after { box-shadow: inset 0 -2px 0 var(--ink); }
+.lane-of { position: relative; display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; }
+.lane-of > .none { position: absolute; top: 50%; left: 8px; transform: translateY(-50%); margin: 0; padding: 2px 6px; background: var(--well); pointer-events: none; }
+.add-track { padding: 8px 0 24px; border-top: 1px solid var(--line); }
+.add-track .button { justify-self: start; }
 .two { display: flex; gap: 3px; min-width: 0; }
 .two .button { flex: 1 1 auto; min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
 .inside, .row-of { display: grid; gap: 8px; }
@@ -159,6 +188,7 @@
 .inside .tools { padding-left: 18px; gap: 4px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
+.row-head .with-tools.apart { padding-top: 12px; } /* a different kind of thing from the tools */
 .inside .lane.notes { margin-left: calc(-1 * var(--strip)); }
 .row-of:has(.lane.notes) .row-head { padding-right: 26px; } /* room for the strip */
 .row-of:has(.lane.drums) .row-head { padding-right: 52px; }

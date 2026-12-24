@@ -74,7 +74,7 @@ pub struct Numbers {
     pub would: f32,
     /// The loudest sample the device was given.
     pub out: f32,
-    /// As `would`, but only of the player that was handed over last: in each tenth of a second, from its first sample.
+    /// As `would`, but only since the song last began to play: in each tenth of a second, from its first sample.
     pub after_play: [f32; TENTHS],
 }
 
@@ -183,15 +183,17 @@ impl Counts {
         self.callbacks.fetch_add(1, Relaxed);
     }
 
-    /// One sample that's given to the device, or would be: which one it is of the player that plays.
+    /// One sample that's given to the device, or would be: which one it is since the song began to play. Below 0 it only waits
+    /// for that.
     pub(crate) fn after_play(&self, sample: i64, rate: u32, sides: [f32; 2]) {
         if sample == 0 {
             for tenth in &self.after_play {
                 tenth.store(0, Relaxed);
             }
         }
-        let tenth = sample as u64 * 10 / rate.max(1) as u64;
-        if let Some(most) = self.after_play.get(tenth as usize) {
+        let tenth = sample.max(0) as u64 * 10 / rate.max(1) as u64;
+        let tenth = self.after_play.get(tenth as usize);
+        if let Some(most) = tenth.filter(|_| sample >= 0) {
             louder(most, sides[0].abs().max(sides[1].abs()));
         }
     }

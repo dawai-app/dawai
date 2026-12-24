@@ -1,0 +1,4 @@
+#!/bin/sh
+# The same command as the step, so nothing is done twice. What it finds is the step's to say, and this never fails: or one
+# unused name would keep every other check from running. With --keep-going it still does all the crates it can.
+checks/quick/rust-lint --keep-going >/dev/null 2>&1 || true
