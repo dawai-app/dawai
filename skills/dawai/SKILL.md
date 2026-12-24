@@ -70,7 +70,7 @@ For example, two bars of a clip written again:
 - `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
 - **`cue` plays the song, stops it, goes to another place in it, or loops some of its bars.** Music that you start is silent until the person has pressed Play, and again after they pause. So if they should hear it, ask them to press Play. While it plays silently that button says "Hear it", and then the sound lasts only until the music stops, also if you stop it. From their Play until their pause it's heard at once, so `hear` what's new before you start it. Each reply to `play` says which it is. Go by that, and never say that they can hear it when they can't. While they listen, stop, jump or loop only if they asked for that.
-- **A clip in the grid plays only when it's launched.** Then it goes round until something else is launched on its track, or the track is stopped or given back. That's for playing live, and nothing of it is saved in the song. When the person is done with it, give back what you launched: `{"back": "bass"}`.
+- **A clip in the grid plays only when it's launched.** Then it goes round until something else is launched on its track, or the track is stopped or given back. That's for playing live, and nothing of it is saved in the song. When the person is done with it, give back what you launched: `{"back": "bass"}`. Launching can move a knob that someone has set by hand, if the clip has automation for it. Say so first.
 
 ## A new sound
 
