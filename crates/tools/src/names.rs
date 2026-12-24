@@ -501,9 +501,9 @@ impl<'a> Names<'a> {
         self.is_free_for(is.map(Id::kind), is, on, name)
     }
 
-    /// The same for a row that isn't there yet. It can have a section's name.
-    pub fn can_call_a_row(&self, name: &str) -> Result<(), Refusal> {
-        self.is_free_for(Some(Kind::Row), None, None, name)
+    /// The same for a row or a section that isn't there yet. Either can have the other's name, and a section another's.
+    pub fn can_call_a_new(&self, kind: Kind, name: &str) -> Result<(), Refusal> {
+        self.is_free_for(Some(kind), None, None, name)
     }
 
     fn is_free_for(

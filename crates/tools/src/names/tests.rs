@@ -203,11 +203,12 @@ fn a_section_can_share_a_name_with_a_row_or_a_section_only() {
     let names = Names::new(made.song().records());
     let row = Some(song.row);
     let can = |is, name: &str| names.can_call(is, None, name);
-    assert_eq!(names.can_call_a_row("Hook"), Ok(()));
+    assert_eq!(names.can_call_a_new(Kind::Row, "Hook"), Ok(()));
     assert_eq!(can(row, "Hook"), Ok(()));
     assert_eq!(can(Some(verse), "Hook"), Ok(()));
     assert_eq!(can(Some(verse), "Row 1"), Ok(()));
-    assert!(names.can_call_a_row("Row 1").is_err());
+    assert!(names.can_call_a_new(Kind::Row, "Row 1").is_err());
+    assert_eq!(names.can_call_a_new(Kind::Section, "Row 1"), Ok(()));
     // A new track, macro, player or sample.
     for is in [None, Some(song.bass), Some(song.energy)] {
         let no = can(is, "hook").unwrap_err().to_string();
