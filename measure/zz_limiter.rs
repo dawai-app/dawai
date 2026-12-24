@@ -29,7 +29,12 @@ fn takes(song: &Song, edit: Option<serde_json::Value>) -> [f64; 4] {
     assert_eq!(open.how_are_you().refused, None);
     each.sort_by(f64::total_cmp);
     let all = each.iter().sum::<f64>() / each.len() as f64;
-    [all, each[each.len() / 2], each[each.len() * 99 / 100], each[each.len() - 1]]
+    [
+        all,
+        each[each.len() / 2],
+        each[each.len() * 99 / 100],
+        each[each.len() - 1],
+    ]
 }
 
 #[test]
@@ -38,8 +43,14 @@ fn a_limiter_comes() {
     for _ in 0..3 {
         for (what, edit) in [
             ("nothing changes", None),
-            ("a knob changes", Some(json!({"set": {"Track 100.level": "-3 dB"}}))),
-            ("a limiter comes", Some(json!({"add": "node", "is": "limiter", "to": "Track 100"}))),
+            (
+                "a knob changes",
+                Some(json!({"set": {"Track 100.level": "-3 dB"}})),
+            ),
+            (
+                "a limiter comes",
+                Some(json!({"add": "node", "is": "limiter", "to": "Track 100"})),
+            ),
         ] {
             let [mean, middle, slow, slowest] = takes(&song, edit);
             println!(

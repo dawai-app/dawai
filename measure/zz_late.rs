@@ -12,12 +12,15 @@ mod big;
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
 
-const SCENES: [&str; 4] = [
+const SCENES: [&str; 5] = [
     "nothing",
     "a knob dragged",
     "agents' edits for the next bar",
     "the largest edit",
+    HELD_UP,
 ];
+/// To see that lateness is noticed at all.
+const HELD_UP: &str = "on purpose: the song's thread held up for 100 ms";
 
 fn ms(micros: &AtomicU64) -> f64 {
     micros.load(Relaxed) as f64 / 1_000.0
@@ -31,6 +34,9 @@ fn runs(what: &str, song: &Song) {
         muted: false,
     };
     for scene in SCENES {
+        if scene == HELD_UP && what != "First song" {
+            continue;
+        }
         let device = Pretend::with(1, 48_000);
         device.world().settles = true;
         let moves = Moves::Speakers(Speakers::open(device.clone(), out).unwrap());
@@ -77,19 +83,29 @@ fn runs(what: &str, song: &Song) {
             let nodes = song.records().of(Kind::Node);
             let filters = nodes.filter(|(_, n)| n.get("is") == Some(&"filter".into()));
             let filters: Vec<_> = filters.map(|(id, _)| id).collect();
-            let whole = big::largest(song, 1_000);
+            let whole = big::largest(song, 2_500);
+            owner
+                .ask(|open| big::asks(open, tools::look, serde_json::json!({})))
+                .unwrap()
+                .unwrap();
             let began = Instant::now();
             let (mut held, mut n) = (0.0f64, 0usize);
-            while began.elapsed() < Duration::from_secs(6) {
+            while began.elapsed() < Duration::from_secs(5) {
                 let every = match scene {
                     "nothing" => 500,
                     "a knob dragged" => 33,
+                    HELD_UP => 250,
                     "the largest edit" => 750,
                     _ => 100,
                 };
                 let started = Instant::now();
+                if scene == HELD_UP && n % 2 == 1 {
+                    owner
+                        .ask(|_| std::thread::sleep(Duration::from_millis(100)))
+                        .unwrap();
+                }
                 if scene == "the largest edit" && n % 2 == 0 {
-                    let steps = serde_json::json!({ "steps": whole.clone() });
+                    let steps = serde_json::json!({ "steps": whole.clone(), "when": "now" });
                     let went = owner.ask(move |open| big::asks(open, tools::edit, steps).map(drop));
                     if let Err(no) = went.unwrap() {
                         println!("refused: {no}");
@@ -99,7 +115,9 @@ fn runs(what: &str, song: &Song) {
                     let went = owner.ask(|open| {
                         let newest = open.stage().song().since(0).next_back().unwrap().number;
                         let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1));
-                        open.undo(newest, ask).map(drop).map_err(|no| no.to_string())
+                        open.undo(newest, ask)
+                            .map(drop)
+                            .map_err(|no| no.to_string())
                     });
                     went.unwrap().unwrap();
                 } else if scene != "nothing" {
@@ -111,7 +129,9 @@ fn runs(what: &str, song: &Song) {
                     };
                     let step = Step::set(id, "set.cutoff", 500.0 + (n % 50) as f64);
                     let went = owner.ask(move |open| {
-                        open.edit(vec![step], ask).map(drop).map_err(|no| no.to_string())
+                        open.edit(vec![step], ask)
+                            .map(drop)
+                            .map_err(|no| no.to_string())
                     });
                     went.unwrap().unwrap();
                 }
@@ -139,5 +159,6 @@ fn how_late() {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST).unwrap();
     runs("First song", &first);
+    runs("100 tracks", &big::large(100).unwrap());
     runs("200 tracks", &big::large(200).unwrap());
 }
