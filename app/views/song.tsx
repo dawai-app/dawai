@@ -126,7 +126,8 @@ function Inside({ slots, part, at, opened, showClip, onClose }: { slots: Slots; 
     ...forTrack(slots.lanes, t).map((lanes) => ({ order: lanes.order, id: `lanes/${lanes.id}`, show: () => <Guard name={lanes.name}><lanes.Show {...part(`lanes/${lanes.id}`)} /></Guard> })),
   ].sort((a, b) => a.order - b.order);
   return <div className="inside" ref={box} onKeyDown={(e) => { // only if nothing in the rows took it
-    if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select, [popover] *")) return;
+    // A menu that's open takes Escape, also in the moment before the keyboard has gone into it.
+    if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select") || document.querySelector(":popover-open")) return;
     e.preventDefault();
     onClose();
   }}>{rows.map((r) => <div key={r.id} data-tab={r.id} className="row-of">{r.show()}</div>)}</div>;
