@@ -32,13 +32,19 @@ const WITHIN: f64 = 40.0;
 /// So many semitones apart it's another note.
 const ANOTHER: f64 = 0.7;
 /// The same note goes on if the wave before still fits this well, so many waves later. Below that, it was played again.
-const SAME: f64 = 0.8;
+const SAME: f64 = 0.7;
+/// The same if the new wave is two or three of the old one: then a note an octave down can't fit this well, but one whose
+/// lowest tone only gets clearer does.
+const SAME_IN_MORE: f64 = 0.55;
 /// Under this part of the loudest there's nothing to follow: −40 dB.
 const FAINT: f64 = 0.01;
 /// How much of the energy is new, once the wave before is taken away, where the new note begins. It's also so many
 /// times what was left before.
 const NEW: f64 = 0.03;
 const GROWS: f64 = 4.0;
+/// From one wave to the other takes no more than so many ms. After a longer gap the new note gets louder, and is found
+/// by that.
+const OVER: f64 = 40.0;
 /// Between two notes with a gap, it's quieter than this part of both.
 const GAP: f64 = 0.02;
 /// And the new one begins where it's this loud again.
@@ -151,21 +157,28 @@ impl Lows {
             let is_steady = following.iter().all(|look| is_near(look, wave));
             is_steady.then_some((then_end, wave))
         })?;
-        if then.semitones_from(wave) < ANOTHER {
+        let times = (then.exact / wave.exact).round().max(1.0);
+        let multiple = Wave {
+            exact: wave.exact * times,
+            ..wave
+        };
+        if times <= 3.0 && then.semitones_from(multiple) < ANOTHER {
             // Compared over as many whole waves as lie between the two.
-            let average = (wave.exact + then.exact) / 2.0;
-            let waves = ((then_end - end) as f64 / wave.exact).round().max(1.0);
+            let average = (multiple.exact + then.exact) / 2.0;
+            let waves = ((then_end - end) as f64 / average).round().max(1.0);
             let far = (waves * average).round() as usize;
-            let same = (far - 1..=far + 1).map(|far| self.alike(then_end - part..then_end, far));
-            if same.fold(0.0, f64::max) > SAME {
+            let fits = (far - 1..=far + 1).map(|far| self.alike(then_end - part..then_end, far));
+            let same = if times == 1.0 { SAME } else { SAME_IN_MORE };
+            if fits.fold(0.0, f64::max) > same {
                 return None;
             }
         }
-        Some(self.place(end, wave, then_end, then))
+        self.place(end, wave, then_end, then)
     }
 
-    /// Exactly where: `end` and `then_end` are the ends of the last look at the one wave and the first at the other.
-    fn place(&self, end: usize, wave: Wave, then_end: usize, then: Wave) -> usize {
+    /// Exactly where, or None if it takes too long. `end` and `then_end` are the ends of the last look at the one wave and
+    /// the first at the other.
+    fn place(&self, end: usize, wave: Wave, then_end: usize, then: Wave) -> Option<usize> {
         let length = self.values.len();
         let part = self.ms(PART);
         let short = self.ms(2.0);
@@ -198,19 +211,22 @@ impl Lows {
         let from = place.saturating_sub(short) + 1;
         let start = (from..=first).rev().take_while(repeats).last();
         let start = start.unwrap_or(first);
-        if start <= place || start - place >= self.ms(30.0) {
-            return place;
+        let usual = was.min(is);
+        if start <= place {
+            return Some(place);
+        }
+        if start - place > self.ms(OVER) {
+            return None;
         }
         // If it's quieter between the two, they don't touch, and the new one begins where it's loud again.
         let tiny = self.ms(1.0);
         let around = |i: usize| average(i..(i + tiny).min(length));
         let least = (place..start).map(around).fold(f64::INFINITY, f64::min);
-        let usual = was.min(is);
         if least >= GAP * usual {
-            return place;
+            return Some(place);
         }
         let lowest = (place..start).rfind(|&i| around(i) <= least * 1.01);
         let mut again = lowest.unwrap_or(place)..start;
-        again.find(|&i| around(i) >= AGAIN * usual).unwrap_or(start)
+        Some(again.find(|&i| around(i) >= AGAIN * usual).unwrap_or(start))
     }
 }

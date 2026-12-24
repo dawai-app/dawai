@@ -55,10 +55,12 @@ pub struct Hit {
 /// - **Very low, buzzing sounds** can break both rules, because each of their waves is a small hit. Of
 ///   made-up bare saws, held or swelling in, about a fifth still gave false hits at 41 Hz, and one in
 ///   80 from 55 Hz up.
-/// - **Low notes that follow each other with no gap** are found by their wave, from 30 to 180 Hz and only where one
-///   note plays at a time: NUMBERS. Under drums and in chords they aren't. The same note played again is found if its wave begins anew, which SAME.
-///   `clear` doesn't count for these, since nothing gets louder. In the last 70 ms there's too little after a change to tell.
-///   A glide has none, but a very fast one can: about 2 in 100 of those over an octave in 0.2 to 0.3 seconds.
+/// - **Low notes that follow each other with no gap** are found by their wave, from 30 to 180 Hz and
+///   where only one note plays at a time. Of made-up bass lines, 92 in 100 were within 15 ms and 74
+///   within 5, with 2 false hits in 1,000 notes. The same note played again isn't heard as new if its
+///   wave happens to go on: 7 to 9 in 10 were found. Under drums and in chords, most aren't.
+///   `clear` doesn't count for these, since nothing gets louder, and in the last 70 ms there's too
+///   little left to tell. A glide has no hit, but 2 in 100 very fast ones did.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
 /// - A hit in the last few milliseconds isn't found.
