@@ -22,15 +22,43 @@ struct Tries {
     told: TriedLoops,
 }
 
+/// One at a time, in a helper of its own.
+#[derive(Default)]
+struct Line {
+    /// Nothing until the first loop is asked for.
+    runner: Option<Runner>,
+    /// How many loops were asked for and aren't answered.
+    away: usize,
+}
+
+impl Line {
+    fn runner(&mut self, helper: Option<&Helper>) -> Option<&Runner> {
+        if self.runner.is_none() {
+            self.runner = Some(Runner::new(helper?.clone(), PATIENCE));
+        }
+        self.runner.as_ref()
+    }
+
+    fn answer(&mut self, waits: bool) -> Option<Answer> {
+        let runner = self.runner.as_ref().filter(|_| self.away > 0)?;
+        let answer = match waits {
+            // It ends each one itself long before that.
+            true => runner.wait(PATIENCE * 10),
+            false => runner.answer(),
+        };
+        self.away -= usize::from(answer.is_some());
+        answer
+    }
+}
+
 /// Where players are run.
 #[derive(Default)]
 pub(super) struct Runs {
     /// How a helper is started. Without it no player can run.
     helper: Option<Helper>,
-    /// Nothing until the first loop is asked for.
-    runner: Option<Runner>,
-    /// How many loops were asked for and aren't answered.
-    away: usize,
+    playing: Line,
+    /// Apart from those that play, so that a stuck one that's only tried never holds them up. Its helper is gone when it's done.
+    trying: Line,
     tries: Vec<Tries>,
     /// How many loops were tried so far.
     tried: u64,
@@ -45,17 +73,9 @@ impl Runs {
         }
     }
 
-    fn runner(&mut self) -> Option<&Runner> {
-        if self.runner.is_none() {
-            let helper = self.helper.clone()?;
-            self.runner = Some(Runner::new(helper, PATIENCE));
-        }
-        self.runner.as_ref()
-    }
-
     /// Whether an answer is still to come.
     pub fn is_busy(&self) -> bool {
-        self.away > 0
+        self.playing.away + self.trying.away > 0
     }
 
     /// How a loop went that was only tried. Once all of them are there, whoever asked is told.
@@ -76,14 +96,15 @@ impl Runs {
     }
 
     fn answer(&mut self, waits: bool) -> Option<Answer> {
-        let runner = self.runner.as_ref().filter(|_| self.away > 0)?;
-        let answer = match waits {
-            // It ends each one itself long before that.
-            true => runner.wait(PATIENCE * 10),
-            false => runner.answer(),
-        };
-        self.away -= usize::from(answer.is_some());
-        answer
+        let played = self.playing.answer(waits);
+        if played.is_some() {
+            return played;
+        }
+        let tried = self.trying.answer(waits);
+        if self.trying.away == 0 {
+            self.trying.runner = None;
+        }
+        tried
     }
 }
 
@@ -97,19 +118,20 @@ impl OpenSong {
         OpenSong { runs, ..self }
     }
 
-    /// Runs these loops after those that are about to play, and hands over how they went.
+    /// Runs these loops beside those that are about to play, and hands over how they went.
     pub(crate) fn tries_players(
         &mut self,
         loops: Vec<Ask>,
         told: TriedLoops,
     ) -> Result<(), String> {
         let first = TRIED + self.runs.tried;
-        let runner = self.runs.runner().ok_or(NO_HELPER)?;
+        let runner = self.runs.trying.runner(self.runs.helper.as_ref());
+        let runner = runner.ok_or(NO_HELPER)?;
         let count = loops.len();
         for (id, ask) in (first..).zip(loops) {
             runner.try_out(id, ask);
         }
-        self.runs.away += count;
+        self.runs.trying.away += count;
         self.runs.tried += count as u64;
         self.runs.tries.push(Tries {
             first,
@@ -128,10 +150,10 @@ impl OpenSong {
             self.has_landed(moved.as_ref());
             let mut came = vec![];
             for (id, ask) in self.stage.loops_to_run() {
-                match self.runs.runner() {
+                match self.runs.playing.runner(self.runs.helper.as_ref()) {
                     Some(runner) => {
                         runner.play(id, ask);
-                        self.runs.away += 1;
+                        self.runs.playing.away += 1;
                     }
                     None => {
                         let went = Err(Stopped::Late(NO_HELPER.into()));

@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "trim_clip", "id": "c1", "at": 4, "until": 20}]
+}

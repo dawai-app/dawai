@@ -263,6 +263,54 @@ fn a_clip_takes_the_curves_along_that_fit() {
     assert!(desk.song.records().get(player).is_some());
 }
 
+/// Cutting bars out and copying them is for clips. What the song's own curves do there stays, also where bars are put.
+#[test]
+fn the_songs_automation_stays_when_bars_are_copied_or_cleared() {
+    let mut desk = Desk::new(all_nodes());
+    let track = desk.track("Bass");
+    let node = desk.adds(Place::In(track), "wobbler", "Wobble");
+    let own = desk.song.records().own_node(track, Part::Level).unwrap();
+    desk.does(|draft| draft.put_clip(new("Line", 20, on(track, 0, 40))));
+    for (node, setting) in [(node, "depth"), (own, "level")] {
+        let of = CurveOf {
+            node,
+            setting: setting.into(),
+            clip: None,
+        };
+        let points = [5, 25, 50].map(|at| Timed {
+            at: Ticks(at),
+            value: (at as f64 / 10.0).into(),
+            line: true,
+        });
+        let put = PutPoints {
+            of,
+            points: points.into(),
+            jump: false,
+        };
+        desk.does(|draft| draft.put_points(put));
+    }
+    let curves = |desk: &Desk| {
+        let records = desk.song.records();
+        let all = [Kind::Curve, Kind::Point].map(|kind| {
+            let all = records.of(kind).map(|(id, record)| (id, record.clone()));
+            all.collect::<Vec<_>>()
+        });
+        all.concat()
+    };
+    let before = curves(&desk);
+    assert_eq!(before.len(), 8);
+    let copy = CopyBars {
+        tracks: vec![track],
+        from: Ticks(0),
+        until: Ticks(30),
+        to: Ticks(60),
+    };
+    desk.does(|draft| draft.copy_bars(copy));
+    assert_eq!(curves(&desk), before);
+    desk.does(|draft| draft.clear(&[track], Ticks(0), Ticks(80)));
+    assert_eq!(curves(&desk), before);
+}
+
 #[test]
 fn a_clip_goes_to_the_grid_and_back() {
     let mut desk = Desk::new(all_nodes());
@@ -283,6 +331,9 @@ fn a_clip_goes_to_the_grid_and_back() {
     let records = desk.song.records();
     let row = |clip| records.value(clip, "row").unwrap().id().unwrap();
     assert_ne!(row(copies[0]), row(copies[1]));
+    let names = copies.iter().map(|clip| records.name(row(*clip)).unwrap());
+    let names: Vec<&str> = names.collect();
+    assert_eq!(names, ["Row", "Row 2"], "each gets a name of its own");
     assert_eq!(
         records.value(copies[0], "top"),
         None,

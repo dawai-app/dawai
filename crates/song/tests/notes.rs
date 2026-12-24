@@ -1,8 +1,9 @@
 //! Changing the notes of a clip, a drum's note, and what stands along the song. "Larger actions" in plan/song-format.md has the
 //! rules.
 use common::desk::Desk;
-use common::{all_nodes, by};
+use common::{all_nodes, by, setting, with_tracks};
 use song::*;
+use std::sync::Arc;
 use time::Ticks;
 
 mod common;
@@ -185,6 +186,62 @@ fn a_drum_never_takes_the_hits_of_another() {
     desk.does(|draft| draft.step(Step::set(drums[1], "set.count", 4i64)));
     desk.does(|draft| draft.move_row(row(&drums, 6)));
     assert_eq!(places(&desk, clip), [(0, 6, 90), (10, 5, 80)]);
+}
+
+/// A box says which notes it plays by its lowest and its highest one. One that plays more than the drum that's moved isn't
+/// that drum's note.
+#[test]
+fn a_drum_in_a_box_of_its_own_is_only_in_the_way_of_its_own_note() {
+    let whole = |id, start: i64| setting(id, Hold::Whole { low: 0, high: 127 }, start, None);
+    let keys = NodeInfo {
+        id: "keys",
+        gives_sound: true,
+        settings: vec![whole("low", 0), whole("high", 127)],
+        ..NodeInfo::default()
+    };
+    let mut desk = Desk::new(Arc::new(with_tracks(vec![keys])));
+    let track = desk.track("Drums");
+    let boxes = [("Kick", 36i64, 36i64), ("Snare", 38, 38), ("All", 0, 127)];
+    let [kick, snare, all] = boxes.map(|(name, low, high)| {
+        let id = desk.adds(Place::In(track), "keys", name);
+        desk.does(|draft| {
+            // Something has to change, also for the one that's like that from the start.
+            draft.step(Step::set(id, "x", 1.0))?;
+            draft.step(Step::set(id, "set.low", low))?;
+            draft.step(Step::set(id, "set.high", high))
+        });
+        id
+    });
+    let clip = clip(&mut desk, track, 0);
+    let hits = vec![note(0, 36, 90), note(10, 38, 80), note(20, 60, 70)];
+    desk.does(|draft| draft.put_notes(clip, hits));
+    let kick_to = |to| MoveRow {
+        settings: vec![(kick, "set.low".into()), (kick, "set.high".into())],
+        to,
+    };
+    let refusal = desk.refuses(|draft| draft.move_row(kick_to(38)));
+    assert_eq!((refusal.id, refusal.why), (Some(snare), Why::InTheWay));
+
+    desk.does(|draft| draft.move_row(kick_to(40)));
+    assert_eq!(
+        places(&desk, clip),
+        [(0, 40, 90), (10, 38, 80), (20, 60, 70)]
+    );
+    let plays = |desk: &Desk, node| {
+        let note = |field| desk.song.records().value(node, field);
+        [note("set.low"), note("set.high")].map(|note| note.unwrap().whole().unwrap())
+    };
+    assert_eq!(plays(&desk, kick), [40, 40]);
+    assert_eq!(plays(&desk, all), [0, 127]);
+
+    // One that plays only some notes would lose the hits. Naming it too would put all of its notes on one.
+    desk.does(|draft| draft.step(Step::set(all, "set.high", 50i64)));
+    let refusal = desk.refuses(|draft| draft.move_row(kick_to(60)));
+    assert_eq!(refusal.id, Some(all));
+    assert!(
+        refusal.fix.contains("which notes that one plays"),
+        "{refusal}"
+    );
 }
 
 #[test]

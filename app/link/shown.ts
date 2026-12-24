@@ -6,7 +6,7 @@ import type { Note } from "../look/index.ts";
 import type { Held, Of } from "./held.ts";
 import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
-import { asNumber, place, written } from "./units.ts";
+import { asNumber, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros">;
@@ -29,6 +29,7 @@ export class Shown {
   readonly #placed = new Map<Ref, Placed>();
   readonly #tracks = new Map<Ref, Track>();
   #song: Music | undefined;
+  #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. */
@@ -68,7 +69,10 @@ export class Shown {
     for (const id of this.#notes.keys()) if (!this.#held.is(id, "clip")) this.#notes.delete(id);
     // A track's place in another's sound, or its name, can show there: only its own macros and triggers, which are few.
     const all = this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder), rows = this.#held.all("row").sort(byOrder);
-    const everyone = first || has.has("row") || has.has("sample");
+    // A note in a box's settings is named by the key.
+    const key = this.#held.is("song", "song")?.key, renamed = !first && (key || undefined) !== this.#song!.key;
+    this.#names = noteNames(key ?? "No key");
+    const everyone = first || renamed || has.has("row") || has.has("sample");
     for (const id of this.#tracks.keys()) if (!this.#held.is(id, "track")) this.#tracks.delete(id);
     const tracks = kept(this.#song?.tracks, all.map((t) => {
       const was = this.#tracks.get(t.id);
@@ -273,7 +277,7 @@ export class Shown {
     if (s.unit === "sample") return { value: 0, words: true, text: value && typeof value === "object" && "id" in value ? this.#recording(value.id) : "Nothing" };
     if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
-    return { value: place(s, x), text: written(s, x) };
+    return { value: place(s, x), text: written(s, x, this.#names) };
   }
 
   /** Asked for when a hand takes it, and never drawn: it's elsewhere on every frame. */

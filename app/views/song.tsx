@@ -1,9 +1,10 @@
 // Song: every track's clips along the song, and what's inside the one that's open.
 import { useLayoutEffect, useRef, useState } from "react";
 import { ActionsAt, Button, Launch, Level, Mute, Solo, trackVars, useArrows, type MenuItem } from "../look/index.ts";
+import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
 import { clipId } from "./kept.ts";
-import { Lane, says } from "./lane.tsx";
-import { nearest, notYet, placedAt, unheard, type Act, type Placed, type Track } from "./model.ts";
+import { nearest, notYet, placedAt, unheard, type Act, type Track } from "./model.ts";
+import type { Picked } from "./picked.ts";
 import { LaneRow, Guard } from "./row.tsx";
 import { Corner, Ruler } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
@@ -14,9 +15,22 @@ import { NoTracks, type ViewProps } from "./views.tsx";
 /** The track that's open. `at`: at the clip that starts there, not the one that's playing. */
 export interface OpenTrack { track: string; at?: number }
 
-export function SongView({ slots, part, keeping, selected, onSelect, opened, open, onOpen, line }: ViewProps & { slots: Slots; open?: OpenTrack; onOpen: (open?: OpenTrack) => void; line: Timeline }) {
+export function SongView({ slots, part, keeping, selected, onSelect, opened, open, onOpen, line, picked }: ViewProps & { slots: Slots; open?: OpenTrack; onOpen: (open?: OpenTrack) => void; line: Timeline; picked: Picked }) {
   const page = useRef<HTMLDivElement>(null), { song } = part;
   useScrolling(page, line, () => page.current!.querySelector(".ruler-strip")!.getBoundingClientRect().left, !!song.tracks.length);
+  /** At the clip there, or without a beat, opens or closes it. */
+  const opens = (track: string, at?: number) => {
+    const isOpen = open?.track === track;
+    onSelect(track);
+    if (at === undefined && isOpen) return onOpen();
+    if (!isOpen) line.open(at);
+    else if (!line.shows(at!)) {
+      line.reveal(at!);
+      if (!line.shows(part.now.beat())) line.following = false;
+    }
+    onOpen({ track, at });
+  };
+  const lanes = useClips({ page, part, line, picked, selected, onOpen: opens });
   if (!song.tracks.length) return <NoTracks act={part.act} />;
   return (
     <div className="song scrolls" ref={page}>
@@ -26,33 +40,22 @@ export function SongView({ slots, part, keeping, selected, onSelect, opened, ope
       </div>
       {song.tracks.map((t) => {
         const isOpen = open?.track === t.id;
-        return <SongTrack key={t.id} slots={slots} open={isOpen ? open : undefined} selected={t.id === selected} onSelect={() => onSelect(t.id)} opened={opened?.track === t.id ? opened : undefined}
+        return <SongTrack key={t.id} slots={slots} lanes={lanes} open={isOpen ? open : undefined} selected={t.id === selected} onSelect={() => onSelect(t.id)} opened={opened?.track === t.id ? opened : undefined}
           part={(slot) => ({ ...part, track: t, line, kept: keeping.of(slot, t.id) })}
-          onOpen={(at) => {
-            onSelect(t.id);
-            if (at === undefined && isOpen) return onOpen();
-            if (!isOpen) line.open(at);
-            else if (!line.shows(at!)) {
-              line.reveal(at!);
-              if (!line.shows(part.now.beat())) line.following = false;
-            }
-            onOpen({ track: t.id, at });
-          }} />;
+          onOpen={() => opens(t.id)} />;
       })}
+      <Spoken song={song} picked={picked} />
+      {lanes.menu}
     </div>
   );
 }
 
-/** `part`: for one slot, by its name. `onOpen`: opens it at the clip there, or without a beat, opens or closes it. */
-function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { slots: Slots; part: (slot: string) => LanePart; open?: OpenTrack; selected: boolean; opened: TabPart["opened"]; onSelect: () => void; onOpen: (at?: number) => void }) {
-  const p = part("over"), { track: t, now, act, line } = p, playing = typeof t.launched === "number" ? t.launched : -1;
+/** `part`: for one slot, by its name. `onOpen`: opens or closes it. */
+function SongTrack({ slots, lanes, part, open, selected, opened, onSelect, onOpen }: { slots: Slots; lanes: Lanes; part: (slot: string) => LanePart; open?: OpenTrack; selected: boolean; opened: TabPart["opened"]; onSelect: () => void; onOpen: () => void }) {
+  const p = part("over"), { track: t, now, act } = p, playing = typeof t.launched === "number" ? t.launched : -1;
   return (
     <section className={"song-track" + (open ? " open" : "") + (selected ? " selected" : "")} style={trackVars(t.colour)} aria-label={t.name}
-      onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }} // by keyboard, the name does
-      onDoubleClick={(e) => {
-        const lane = (e.target as Element).closest(".timeline"), clip = lane && clipThere(t, line.beatAt(e.clientX - lane.getBoundingClientRect().left));
-        if (clip) onOpen(clip.from);
-      }}>
+      onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }}> {/* by keyboard, the name does */}
       <div className="pair-row">
         <div className="head">
           <button type="button" className="track-name" aria-expanded={!!open} aria-current={selected || undefined} onClick={() => onOpen()}>{t.name}</button>
@@ -62,12 +65,7 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
             <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
           </div>
         </div>
-        <div className="timeline" onPointerMove={(e) => { // pointing at a clip says in full what may not fit on it
-          const on = clipThere(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && says(on);
-          e.currentTarget.title = words ? `${on.name}: ${words}` : "";
-        }}>
-          <Lane part={p} over={slots.over} />
-        </div>
+        <ClipLane lanes={lanes} part={p} over={slots.over} />
       </div>
       {open && <Inside slots={slots} part={part} at={open.at} opened={opened} />}
     </section>
@@ -93,8 +91,6 @@ function Launches({ track: t, playing, act }: { track: Track; playing: number; a
     {at && <ActionsAt at={at} label={`${t.name} clips`} items={items} onClose={() => open(undefined)} />}
   </>);
 }
-
-const clipThere = (t: Track, beat: number): Placed | undefined => t.placed.find((p) => beat >= p.from && beat < p.from + p.beats);
 
 /** The rows of an open track: every tab, and the lanes among them. */
 function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string) => LanePart; at?: number; opened: TabPart["opened"] }) {
