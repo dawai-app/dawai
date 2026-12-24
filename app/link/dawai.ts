@@ -67,7 +67,7 @@ export type Turn = { set: Id; field: string; now: number };
 /** What an edit is if a hand makes it: it's still on, or it's off, and then it may be as if it had never been there. */
 type Turning = "on" | "off" | "back";
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
-interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; again?: boolean; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
 
 const addressIn = ({ address, key, new_key }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }) } : undefined);
 
@@ -128,18 +128,20 @@ export class Dawai {
   running = () => this.#place().running;
 
   /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. What becomes
-   *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand. */
-  edit(steps: Step[], group?: string, letGo?: Promise<unknown>, turn?: Turning): Promise<Outcome> {
+   *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand.
+   *  `again`: what the group has done is taken back first, so the steps work from the song as it was before it. */
+  edit(steps: Step[], group?: string, letGo?: Promise<unknown>, turn?: Turning, again?: boolean): Promise<Outcome> {
     const last = this.#pending.at(-1);
     if (group && last && last.ask === undefined && last.steps && last.group === group) {
       last.steps = steps;
       last.turn = turn;
       last.letGo = letGo;
+      last.again = again;
       this.#held.ask(last.key, steps);
       this.#tell({});
       return last.until;
     }
-    const p = this.#add(this.#pending, { steps, group, letGo, turn });
+    const p = this.#add(this.#pending, { steps, group, letGo, turn, again });
     this.#held.ask(p.key, steps);
     for (const o of this.#under) if (group && o.group === group) this.#follow(o, p);
     this.#tell({});
@@ -551,8 +553,8 @@ export class Dawai {
 }
 
 /** The request for these steps. */
-function asked({ steps, group, turn }: Pending, ask: number): Ask {
-  if (!turn) return { is: "edit", ask, steps: steps!, ...(group && { group }) };
+function asked({ steps, group, again, turn }: Pending, ask: number): Ask {
+  if (!turn) return { is: "edit", ask, steps: steps!, ...(group && again ? { group, again } : group ? { group } : {}) };
   const { set, field, now } = steps![0] as Turn;
   const which = { ask, set, field, group: group! };
   return turn === "on" ? { is: "turn", ...which, now } : { is: "let_go", ...which, ...(turn === "back" ? { back: true } : { now }) };

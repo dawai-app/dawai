@@ -141,9 +141,10 @@ export class Pretend {
     }
     if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
-    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group);
+    const back = m.is === "edit" && m.again ? this.#takenBack(m.group) : [];
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group, back);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
-      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group);
+      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group, back);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
       this.say({ is: "change", change, answer: { ask: m.ask, ids } });
       if (m.is === "let_go") this.say({ is: "moved", moved: this.moved });
@@ -213,17 +214,27 @@ export class Pretend {
 
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
-  #act(ask: number, group?: string) {
+  #act(ask: number, group?: string, back: Fact[] = []) {
     if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
     const { did, ids, outcome } = this.acts;
     this.acts = undefined;
     for (const fact of did) this.#apply(fact);
-    const change = this.#log("p1", did, `changed ${did.length} things`, [], group ? { first: this.number + 1, name: group, place: 1 } : undefined), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    const change = this.#log("p1", [...back, ...did], `changed ${did.length} things`, [], this.#group("p1", group)), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
     this.#sent.push({ is: "answer", number: change.edit, ...answer });
     this.say({ is: "change", change, answer });
   }
 
-  #edit(who: string, steps: readonly Step[], ids: Record<MadeUp, Id>, group?: string): Edit {
+  #group(who: string, name?: string): Edit["group"] {
+    return name ? { first: this.#past.find((e) => e.who === who && e.group?.name === name)?.edit ?? this.number + 1, name, place: 1 } : undefined;
+  }
+  /** `again`: what the person's group has done is taken back first, and that's part of the change that then comes. */
+  #takenBack(name?: string): Fact[] {
+    const gone = this.#undone(), did = this.#past.filter((e) => e.who === "p1" && e.group?.name === name && !gone.has(e.edit)).reverse().flatMap((e) => inverse(e.did));
+    did.forEach((f) => this.#apply(f));
+    return did;
+  }
+
+  #edit(who: string, steps: readonly Step[], ids: Record<MadeUp, Id>, group?: string, back: Fact[] = []): Edit {
     const real = <T>(x: T): T => (typeof x === "string" && x in ids ? (ids[x as unknown as MadeUp] as T) : x), did: Fact[] = [];
     for (const s of steps) {
       if ("do" in s) throw new Error("only the person's window asks for actions");
@@ -238,8 +249,7 @@ export class Pretend {
       }
       this.#apply(did.at(-1)!);
     }
-    const first = group && (this.#past.find((e) => e.who === who && e.group?.name === group)?.edit ?? this.number + 1);
-    return this.#log(who, did, `changed ${steps.length} ${steps.length === 1 ? "thing" : "things"}`, [], first ? { first, name: group!, place: 1 } : undefined);
+    return this.#log(who, [...back, ...did], `changed ${steps.length} ${steps.length === 1 ? "thing" : "things"}`, [], this.#group(who, group));
   }
   #apply(f: Fact) {
     if ("made" in f) this.song.set(f.made.id, f.made);
@@ -263,7 +273,7 @@ export class Pretend {
     if (!it) return undefined;
     const gone = this.#undone(), all = this.#past.filter((e) => (e === it || (it.group && e.who === it.who && e.group?.first === it.group.first)) && !gone.has(e.edit)).reverse();
     if (!all.length) return "already";
-    const did = all.flatMap((e) => [...e.did].reverse()).map((f): Fact => ("made" in f ? { gone: f.made } : "gone" in f ? { made: f.gone } : { ...f, was: f.now, now: f.was }));
+    const did = all.flatMap((e) => inverse(e.did));
     did.forEach((f) => this.#apply(f));
     return this.#log("p1", did, `undid: ${it.title}`, all.map((e) => e.edit));
   }
@@ -279,3 +289,6 @@ export class Pretend {
     return { ...(undo && { undo }), ...(last && undoes(last) && { redo: last.edit }) };
   }
 }
+
+/** What takes these back, in the order to do it. */
+const inverse = (did: readonly Fact[]): Fact[] => [...did].reverse().map((f): Fact => ("made" in f ? { gone: f.made } : "gone" in f ? { made: f.gone } : { ...f, was: f.now, now: f.was }));
