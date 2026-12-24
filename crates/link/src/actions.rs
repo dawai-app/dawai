@@ -3,9 +3,11 @@
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
-    AddTrack, ClipAt, CopyBars, CopyTrack, Id, Kind, LONGEST, NewClip, NewCurve, NewNote, Order,
-    Refusal, RowAt, SongDraft, Timed,
+    AddTrack, ClipAt, CopyBars, CopyTrack, CurveOf, Ends, Hold, HoldSwitch, Id, Kind, LONGEST,
+    MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, PutPoints, Refusal,
+    ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
 };
+use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
 
 /// Why an action wasn't done: it couldn't be read, or the song refused it.
@@ -31,6 +33,12 @@ pub struct Doing<'a> {
     pub draft: SongDraft<'a>,
     /// Each node and setting with a curve that has no place on the track of a clip that was given in full.
     pub no_place: Vec<(Id, String)>,
+    /// Each node and setting that was recorded, where what was there before came back after it.
+    pub came_back: Vec<(Id, String)>,
+    /// The first change of the group that this edit goes in, if there is one already.
+    pub group: Option<u64>,
+    /// How many notes the note tools have been given so far.
+    pub shaped: usize,
 }
 
 /// What an action made that a window may want to name.
@@ -43,7 +51,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 12] = [
+const ACTIONS: [(&str, Does); 25] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -56,6 +64,19 @@ const ACTIONS: [(&str, Does); 12] = [
     ("add_track", add_track),
     ("copy_track", copy_track),
     ("reorder", reorder),
+    ("put_notes", put_notes),
+    ("move_notes", move_notes),
+    ("move_row", move_row),
+    ("shape", shape),
+    ("put_points", put_points),
+    ("move_points", move_points),
+    ("remove_points", remove_points),
+    ("replace_stretch", replace_stretch),
+    ("hold_switch", hold_switch),
+    ("let_go", let_go),
+    ("move_held", move_held),
+    ("resize_held", resize_held),
+    ("cut_held", cut_held),
 ];
 
 /// Does one step that has `do`, and keeps what its new things are called.
@@ -153,6 +174,20 @@ impl Fields<'_> {
             None => Err(wrong_field(format!("`{field}` can't have {name} in it"))),
         });
         all.collect()
+    }
+
+    /// Only there if it's on, as `true`.
+    fn is_on(&mut self, field: &str) -> Result<bool, Wrong> {
+        let on = self.may(field, |fields, field| fields.read(field, Json::as_bool))?;
+        Ok(on.unwrap_or_default())
+    }
+
+    /// Settings with their values. None if it isn't there.
+    fn settings(&mut self, field: &str) -> Result<Map<String, Json>, Wrong> {
+        let all = self.may(field, |fields, field| {
+            fields.read(field, |holds| holds.as_object().cloned())
+        })?;
+        Ok(all.unwrap_or_default())
     }
 
     /// A list of things that have fields of their own.
@@ -256,15 +291,17 @@ fn point(fields: &mut Fields) -> Result<Timed, Wrong> {
     })
 }
 
+fn note(fields: &mut Fields) -> Result<NewNote, Wrong> {
+    Ok(NewNote {
+        at: fields.time("at")?,
+        pitch: fields.whole("pitch")?,
+        len: fields.time("len")?,
+        vel: fields.whole("vel")?,
+    })
+}
+
 fn put_clip(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
-    let notes = fields.each("notes", |note| {
-        Ok(NewNote {
-            at: note.time("at")?,
-            pitch: note.whole("pitch")?,
-            len: note.time("len")?,
-            vel: note.whole("vel")?,
-        })
-    })?;
+    let notes = fields.each("notes", note)?;
     let curves = fields.may("curves", |fields, field| {
         fields.each(field, |curve| {
             Ok(NewCurve {
@@ -372,5 +409,239 @@ fn reorder(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         _ => fields.inside("place", place, |place| Ok(Order::After(place.id("after")?)))?,
     };
     doing.draft.reorder(id, place)?;
+    Ok(Made::Nothing)
+}
+
+fn put_notes(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (clip, notes) = (fields.id("in")?, fields.each("notes", note)?);
+    doing.draft.put_notes(clip, notes)?;
+    Ok(Made::Nothing)
+}
+
+fn move_notes(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let moves = fields.each("moves", |one| {
+        Ok(MoveNote {
+            id: one.id("id")?,
+            at: one.time("at")?,
+            pitch: one.whole("pitch")?,
+        })
+    })?;
+    doing.draft.move_notes(&moves)?;
+    Ok(Made::Nothing)
+}
+
+fn move_row(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let settings = fields.each("settings", |one| Ok((one.id("id")?, one.text("field")?)))?;
+    let to = fields.whole("to")?;
+    doing.draft.move_row(MoveRow { settings, to })?;
+    Ok(Made::Nothing)
+}
+
+/// Which notes: all of the clip's, those that start in a stretch of it, or the ones that are named.
+fn which(fields: &mut Fields) -> Result<Which, Wrong> {
+    let chosen = fields.may("notes", |fields, field| fields.ids(field))?;
+    let from = fields.may("from", |fields, field| fields.time(field))?;
+    let until = fields.may("until", |fields, field| fields.time(field))?;
+    match (chosen, from, until) {
+        (None, None, None) => Ok(Which::All),
+        (Some(notes), None, None) => Ok(Which::Chosen(notes)),
+        (None, Some(from), Some(until)) => Ok(Which::Stretch(from, until)),
+        _ => Err(wrong_field(
+            "it takes `notes`, or `from` and `until`, or neither",
+        )),
+    }
+}
+
+/// A tool says itself what it can be set to, so here it's only made into the sort of value that goes there.
+fn tool_setting(tool: &'static NoteTool, name: &str, to: &Json) -> Option<(&'static str, Value)> {
+    let setting = tool.setting(name)?;
+    let value = match setting.holds {
+        Hold::Whole { .. } => to.as_i64()?.into(),
+        Hold::Number { .. } => to.as_f64()?.into(),
+        Hold::Switch => to.as_bool()?.into(),
+        _ => to.as_str()?.into(),
+    };
+    Some((setting.id, value))
+}
+
+fn shape(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let clip = fields.id("in")?;
+    let tool = fields.text("tool")?;
+    let Some(tool) = NoteTool::find(&tool) else {
+        return Err(wrong_field(format!("there's no note tool \"{tool}\"")).into());
+    };
+    let mut settings = vec![];
+    for (name, to) in fields.settings("with")? {
+        let Some(one) = tool_setting(tool, &name, &to) else {
+            let what = format!("`{name}` of {} can't be {to}", tool.name);
+            return Err(wrong_field(what).into());
+        };
+        settings.push(one);
+    }
+    let which = which(fields)?;
+    let shaped = stage::shape(&mut doing.draft, clip, &which, tool, &settings);
+    let shaped = shaped.map_err(|no| match no {
+        NotShaped::Song(refusal) => No::Song(refusal),
+        NotShaped::Tool(no) => {
+            let fix = match no {
+                ToolRefusal::NoNotes => "Choose some notes, or another part of the clip",
+                ToolRefusal::OutOfRange { .. } => "Move them less far, or choose other notes",
+                _ => "app/link/messages.ts says what each action has",
+            };
+            let said = no.to_string();
+            let said = said.trim_end_matches(" Nothing was changed.");
+            let wrong = said.trim_end_matches('.').to_string();
+            Wrong { wrong, fix }.into()
+        }
+    })?;
+    doing.shaped += shaped.given;
+    if doing.shaped > MOST_SHAPED {
+        let wrong = format!(
+            "that's {} notes for note tools in one go, and {MOST_SHAPED} is the most",
+            doing.shaped
+        );
+        let fix = "Choose fewer notes, and do the rest after that";
+        return Err(Wrong { wrong, fix }.into());
+    }
+    Ok(Made::Nothing)
+}
+
+/// Which curve: `in` is the clip, and without it it's the song's own.
+fn curve(fields: &mut Fields) -> Result<CurveOf, Wrong> {
+    Ok(CurveOf {
+        node: fields.id("node")?,
+        setting: fields.text("setting")?,
+        clip: fields.may("in", |fields, field| fields.id(field))?,
+    })
+}
+
+fn made(curve: Option<Id>) -> Made {
+    curve.map_or(Made::Nothing, Made::One)
+}
+
+fn put_points(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let put = PutPoints {
+        of: curve(fields)?,
+        points: fields.each("points", point)?,
+        jump: fields.is_on("jump")?,
+    };
+    Ok(made(doing.draft.put_points(put)?))
+}
+
+fn move_points(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let moves = fields.each("moves", |one| {
+        let holds = one.need("value")?;
+        Ok(MovePoint {
+            id: one.id("id")?,
+            at: one.time("at")?,
+            value: value(Id::new(Kind::Point, 0), "value", holds, one.new)?,
+        })
+    })?;
+    let jump = fields.is_on("jump")?;
+    doing.draft.move_points(&moves, jump)?;
+    Ok(Made::Nothing)
+}
+
+fn remove_points(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let ids = fields.ids("ids")?;
+    doing.draft.remove_points(&ids)?;
+    Ok(Made::Nothing)
+}
+
+fn replace_stretch(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let of = curve(fields)?;
+    let goes_on = fields.is_on("goes_on")?;
+    let group = doing.group;
+    let change = ReplaceStretch {
+        of: of.clone(),
+        from: fields.time("from")?,
+        until: fields.time("until")?,
+        points: fields.each("points", point)?,
+        within: fields.may("within", |fields, field| {
+            fields.read(field, |within| {
+                within.as_f64().filter(|x| (0.0..=1.0).contains(x))
+            })
+        })?,
+        ends: match goes_on {
+            true => Ends::GoesOn { group },
+            false => Ends::AsBefore,
+        },
+    };
+    let done = doing.draft.replace_stretch(change)?;
+    if goes_on && !done.goes_on && done.curve.is_some() {
+        doing.came_back.push((of.node, of.setting));
+    }
+    Ok(made(done.curve))
+}
+
+/// The node's name is what it gets if one has to be added.
+fn hold_switch(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let track = fields.id("in")?;
+    let name = fields.text("name")?;
+    let mut with = vec![];
+    for (setting, holds) in fields.settings("with")? {
+        // As a point has it: what each setting takes is only known once there's a node.
+        let holds = value(Id::new(Kind::Point, 0), "value", holds, fields.new)?;
+        with.push((setting, holds));
+    }
+    let hold = HoldSwitch {
+        track,
+        node: fields.may("node", |fields, field| fields.id(field))?,
+        is: fields.text("is")?,
+        name: doing.draft.records().free_name(track, &name),
+        switch: fields.text("switch")?,
+        with,
+        from: fields.time("from")?,
+        until: fields.time("until")?,
+    };
+    Ok(Made::One(doing.draft.hold_switch(hold)?.node))
+}
+
+/// `with` has the names of what else is set while it's held.
+fn switched(fields: &mut Fields) -> Result<(Switched, Ticks, Ticks), Wrong> {
+    let with = fields.may("with", |fields, field| {
+        fields.read(field, |all| {
+            let all = all.as_array()?.iter();
+            all.map(|name| name.as_str().map(String::from)).collect()
+        })
+    })?;
+    let of = Switched {
+        node: fields.id("node")?,
+        switch: fields.text("switch")?,
+        with: with.unwrap_or_default(),
+    };
+    Ok((of, fields.time("from")?, fields.time("until")?))
+}
+
+fn let_go(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (of, from, until) = switched(fields)?;
+    doing.draft.let_go(&of, from, until)?;
+    Ok(Made::Nothing)
+}
+
+fn move_held(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (of, from, until) = switched(fields)?;
+    let to = fields.time("to")?;
+    doing.draft.move_held(&of, from, until, to)?;
+    Ok(Made::Nothing)
+}
+
+fn resize_held(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (of, from, until) = switched(fields)?;
+    let to = fields.need("to")?;
+    let to = fields.inside("to", to, |to| Ok((to.time("from")?, to.time("until")?)))?;
+    doing.draft.resize_held(&of, (from, until), to)?;
+    Ok(Made::Nothing)
+}
+
+/// Anywhere in what's held, so it says where and not which stretch.
+fn cut_held(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let of = Switched {
+        node: fields.id("node")?,
+        switch: fields.text("switch")?,
+        with: vec![],
+    };
+    let at = fields.time("at")?;
+    doing.draft.cut_held(&of, at)?;
     Ok(Made::Nothing)
 }
