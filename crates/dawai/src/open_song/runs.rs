@@ -161,6 +161,11 @@ impl OpenSong {
                     }
                 }
             }
+            for id in self.stage.loops_let_go() {
+                if let Some(runner) = &self.runs.runner {
+                    runner.let_go(id);
+                }
+            }
             came.extend(self.runs.answer(waits));
             if came.is_empty() {
                 return;
