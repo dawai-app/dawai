@@ -22,12 +22,16 @@ fn sine(turns: f64) -> f64 {
 
 /// A saw at one moment, with each harmonic turned up or down by its frequency.
 fn saw(hz: f64, t: f64, level: impl Fn(f64) -> f64) -> f64 {
-    let harmonics = 1..=(18_000.0 / hz) as usize;
-    let each = harmonics.map(|n| n as f64);
-    // What's 80 dB down says nothing here, and leaving it out makes these tests far quicker.
-    let each = each.map(|n| (n, level(n * hz))).filter(|at| at.1 > 1e-4);
-    each.map(|(n, level)| 0.3 * level * sine(n * hz * t) / n)
-        .sum()
+    // Each harmonic's sine comes from the two before it, which is far quicker than working out hundreds of them.
+    let (now, turn) = (TAU * (hz * t).fract()).sin_cos();
+    let (mut before, mut sine) = (0.0, now);
+    let mut all = 0.0;
+    for n in 1..=(18_000.0 / hz) as usize {
+        let n = n as f64;
+        all += level(n * hz) * sine / n;
+        (before, sine) = (sine, 2.0 * turn * sine - before);
+    }
+    0.3 * all
 }
 
 /// `notes` in seconds, each with its pitch.
