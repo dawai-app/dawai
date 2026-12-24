@@ -168,3 +168,18 @@ fn the_first_adds_the_node_and_the_last_takes_only_the_curves() {
     let far = (Ticks(50), Ticks(60));
     desk.refuses(|draft| draft.resize_held(&of, (Ticks(10), Ticks(20)), far));
 }
+
+/// A person can take the last point of a curve away by itself, and then the curve is still there.
+#[test]
+fn a_curve_without_points_holds_nothing() {
+    let mut desk = Desk::new(all_nodes());
+    let track = desk.track("Hats");
+    let node = desk.adds(Place::In(track), "wobbler", "Wobble");
+    let curve = desk.song.new_id(Kind::Curve);
+    let fields = [("node", node.into()), ("setting", "hold".into())];
+    desk.does(|draft| draft.step(Step::make(curve, fields)));
+    desk.refuses(|draft| draft.cut_held(&of(node), Ticks(10)));
+    let whole = (Ticks(0), Ticks(10));
+    desk.does(|draft| draft.resize_held(&of(node), whole, (Ticks(0), Ticks(5))));
+    assert_eq!(desk.song.records().get(curve), None);
+}

@@ -1,6 +1,6 @@
 //! Holding a switch for a stretch of the song, such as a stutter for a fill. It's made from curves alone, so there's nothing new
 //! in the song: "Fills" in plan/song-format.md has the rules.
-use super::curves::{points, value_at};
+use super::curves::{points as points_of, value_at};
 use super::{AddNode, CurveOf, Ends, Place, ReplaceStretch, SongDraft, refuse};
 use crate::{Hold, Id, Kind, Record, Refusal, Step, Timed, Value, Why};
 use time::Ticks;
@@ -211,8 +211,11 @@ impl SongDraft<'_> {
     fn held_at(&self, of: &Switched, setting: &str, at: i64) -> Option<(Value, bool)> {
         let curve = curve_of(of, setting);
         let info = self.curved(&curve).ok()?;
-        match curve.find(self.records()) {
-            Some(curve) => Some(value_at(&info, &points(self.records(), curve), at)),
+        let points = curve.find(self.records());
+        let points = points.map(|curve| points_of(self.records(), curve));
+        // A curve without a point changes nothing.
+        match points.filter(|points| !points.is_empty()) {
+            Some(points) => Some(value_at(&info, &points, at)),
             None => {
                 let stored = self.records().value(of.node, &format!("set.{setting}"))?;
                 Some((stored, false))
@@ -235,7 +238,7 @@ impl SongDraft<'_> {
                 line,
             };
             let curve = curve_of(of, setting).find(self.records());
-            let more = curve.map(|curve| points(self.records(), curve));
+            let more = curve.map(|curve| points_of(self.records(), curve));
             let more = more.into_iter().flatten();
             let more = more.filter(|point| from.0 < point.at && point.at < until.0);
             let more = more.map(|point| Timed {
@@ -297,7 +300,7 @@ impl SongDraft<'_> {
         };
         let on = Value::Switch(true);
         let stored = records.value(of.node, &format!("set.{}", of.switch));
-        let is_held = points(records, switch)
+        let is_held = points_of(records, switch)
             .iter()
             .any(|point| point.value == on);
         // Without the curve, one that's on by itself would be held all the time.
