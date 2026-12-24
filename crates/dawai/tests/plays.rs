@@ -510,6 +510,32 @@ fn a_jump_by_hand_cuts_nothing() {
     assert!((0..200).contains(&at), "{at}");
 }
 
+/// It's heard some 10 ms after it's asked for here, so the first two pauses come before that.
+#[test]
+fn a_pause_right_after_a_jump_by_hand_stands_where_the_person_went() {
+    let to = Ticks(5 * 960);
+    for (ms, heard) in [(0, false), (5, false), (60, true)] {
+        let mut open = open(1);
+        open.play().unwrap();
+        played(&mut open, 30_000);
+        open.jump(to).unwrap();
+        played(&mut open, ms * RATE as usize / 1_000);
+        open.pause().unwrap();
+        let at = open.sounding().at;
+        let map = open.stage().time_map();
+        let past = (map.seconds(at).0 - map.seconds(to).0) * f64::from(RATE);
+        // Of the 60 ms it has played what's left after it was heard.
+        let should = if heard { (2_880 - AHEAD) as f64 } else { 0.0 };
+        assert!((past - should).abs() < 70.0, "{ms} ms: {past}");
+        assert!(heard || at == to);
+        // And Play goes on from there.
+        open.play().unwrap();
+        played(&mut open, 5_000);
+        is_in_step(&open);
+        assert!(open.sounding().at > at);
+    }
+}
+
 /// What waits for a bar is there when someone jumps right onto one.
 #[test]
 fn what_waits_for_a_bar_comes_with_a_jump_onto_one() {

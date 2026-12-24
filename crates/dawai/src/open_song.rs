@@ -185,6 +185,8 @@ struct Heard {
     afresh: BTreeSet<Id>,
     /// A cue or a person has had the song go elsewhere since, and no plan has brought the player there yet.
     went: bool,
+    /// Where a person last had the song go, and from which running tick of the stage's on. It may not be heard yet.
+    by_hand: Option<Next>,
     /// The plans on their way to the player.
     away: VecDeque<Away>,
     /// From which of its samples on it can take another plan.
@@ -1031,7 +1033,12 @@ impl OpenSong {
     pub fn pause(&mut self) -> Result<(), String> {
         self.wake();
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
-            let next = heard.next();
+            let mut next = heard.next();
+            if let Some(there) = heard.by_hand.filter(|there| next.running <= there.running) {
+                // They went there and paused before it was heard. It stands where they want it, and what was launched stays
+                // in step, because the running clock is still what was heard.
+                next.tick = there.tick;
+            }
             heard.remote.stop()?;
             self.stage.pause();
             self.stage.was_heard_to(next);
@@ -1076,6 +1083,10 @@ impl OpenSong {
         self.sounds_different(now);
         if let Some(heard) = &mut self.heard {
             heard.went = true;
+            heard.by_hand = Some(Next {
+                tick: to,
+                running: now,
+            });
         }
         // What's for this very place comes with it, such as what waits for a bar when someone jumps onto one.
         while let Some(landed) = self.stage.land_whats_due_here() {
@@ -1317,6 +1328,7 @@ impl OpenSong {
             missing: None,
             afresh: BTreeSet::new(),
             went: false,
+            by_hand: None,
             away: VecDeque::new(),
             free: 0,
             was_free: 0,
