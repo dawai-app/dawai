@@ -98,6 +98,14 @@ fn what_the_reply_says_is_true_of_the_file() {
     );
     let why = fern.refused("project", json!({"do": "cancel"}));
     assert!(why.starts_with("`cancel` needs `name`"), "{why}");
+
+    let small = fern.does(
+        "project",
+        json!({"do": "export", "name": "Small", "bars": "1-1", "as": "16-bit 44.1 kHz"}),
+    );
+    assert!(small.contains("16-bit 44.1 kHz."), "{small}");
+    let small = small.lines().nth(1).unwrap();
+    assert_eq!(SoundFile::open(&PathBuf::from(small)).unwrap().rate, 44_100);
 }
 
 #[test]
