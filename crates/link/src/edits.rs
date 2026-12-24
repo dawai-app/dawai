@@ -20,6 +20,8 @@ pub struct Told {
     pub outcome: Outcome,
     /// Each node and setting with a curve that has no place on the track of a clip that was given in full.
     pub no_place: Vec<(Id, String)>,
+    /// Each node and setting that was recorded, where what was there before came back after it.
+    pub came_back: Vec<(Id, String)>,
 }
 
 pub enum Not {
@@ -51,11 +53,12 @@ impl Edit {
     }
 }
 
-pub fn put_together(song: &mut Song, steps: Vec<Json>) -> Result<Edit, Not> {
+/// `group` is the first change of the group that this edit goes in, if there is one already.
+pub fn put_together(song: &mut Song, steps: Vec<Json>, group: Option<u64>) -> Result<Edit, Not> {
     let new = steps::new_names(&steps)?.into_iter();
     let new: MadeUp = new.map(|(name, kind)| (name, song.new_id(kind))).collect();
     if steps.iter().any(|step| step.get("do").is_some()) {
-        return with_actions(song, steps, new);
+        return with_actions(song, steps, new, group);
     }
     let steps = steps.into_iter().map(|step| steps::read_step(step, &new));
     let steps = steps.collect::<Result<Vec<_>, _>>()?;
@@ -64,7 +67,7 @@ pub fn put_together(song: &mut Song, steps: Vec<Json>) -> Result<Edit, Not> {
     let goes = steps.iter().all(|step| draft.step(step.clone()).is_ok());
     let told = goes.then(|| Told {
         outcome: draft.done().1,
-        no_place: vec![],
+        ..Told::default()
     });
     Ok(Edit {
         of: (0..steps.len()).collect(),
@@ -74,13 +77,21 @@ pub fn put_together(song: &mut Song, steps: Vec<Json>) -> Result<Edit, Not> {
     })
 }
 
-fn with_actions(song: &mut Song, steps: Vec<Json>, mut new: MadeUp) -> Result<Edit, Not> {
+fn with_actions(
+    song: &mut Song,
+    steps: Vec<Json>,
+    mut new: MadeUp,
+    group: Option<u64>,
+) -> Result<Edit, Not> {
     let (mut of, mut refused) = (vec![], None);
     // The song is lent to `doing` for as long as that's there.
-    let (draft, no_place) = {
+    let (draft, no_place, came_back) = {
         let mut doing = Doing {
             draft: song.draft(),
             no_place: vec![],
+            came_back: vec![],
+            group,
+            shaped: 0,
         };
         for (n, step) in steps.into_iter().enumerate() {
             match one(step, &mut new, &mut doing) {
@@ -92,7 +103,7 @@ fn with_actions(song: &mut Song, steps: Vec<Json>, mut new: MadeUp) -> Result<Ed
                 }
             }
         }
-        (doing.draft, doing.no_place)
+        (doing.draft, doing.no_place, doing.came_back)
     };
     if let Some((step, mut refusal)) = refused {
         drop(draft);
@@ -103,7 +114,11 @@ fn with_actions(song: &mut Song, steps: Vec<Json>, mut new: MadeUp) -> Result<Ed
         return Err(Not::Refused { refusal, step, new });
     }
     let (steps, outcome) = draft.done();
-    let told = Some(Told { outcome, no_place });
+    let told = Some(Told {
+        outcome,
+        no_place,
+        came_back,
+    });
     Ok(Edit {
         steps,
         of,

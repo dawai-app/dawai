@@ -109,5 +109,67 @@
         ]
       }
     }
+  ],
+  "note_tools": [
+    {
+      "id": "snap",
+      "name": "Snap to grid",
+      "about": "Moves the start of each note to the nearest line of a grid, to tighten it (quantize, quantise).",
+      "pitch": false,
+      "settings": [
+        {
+          "id": "grid",
+          "name": "Grid",
+          "help": "T is for triplets.",
+          "unit": "choice",
+          "moves": "never",
+          "choices": ["1 bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/2 T", "1/4 T", "1/8 T", "1/16 T", "1/32 T"],
+          "start": "1/16",
+          "fast": false,
+          "automates": false
+        }
+      ],
+      "main": "grid",
+      "grid": "grid"
+    },
+    {
+      "id": "swing",
+      "name": "Swing",
+      "about": "Moves every second note later, for a groove that swings or shuffles.",
+      "pitch": false,
+      "settings": [
+        {
+          "id": "percent",
+          "name": "Amount",
+          "help": "How far through each pair the second note comes. 50 % is straight. Triplets stay.",
+          "unit": "percent",
+          "moves": "never",
+          "low": 50,
+          "high": 70,
+          "start": 50,
+          "fast": false,
+          "automates": false
+        },
+        {
+          "id": "notes",
+          "name": "Which notes",
+          "help": "Which notes make the pairs.",
+          "unit": "choice",
+          "moves": "never",
+          "choices": ["1/8", "1/16"],
+          "start": "1/16",
+          "fast": false,
+          "automates": false
+        }
+      ],
+      "main": "percent"
+    },
+    {
+      "id": "octave_up",
+      "name": "Octave up",
+      "about": "Moves notes up by an octave.",
+      "pitch": true,
+      "settings": []
+    }
   ]
 }

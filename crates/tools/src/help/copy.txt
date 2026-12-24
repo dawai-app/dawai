@@ -13,7 +13,7 @@ Some bars of several tracks at once, such as a part of the song that comes back.
 
 {"copy": ["drums", "bass"], "bars": "1-4", "at": "9|1"}
 
-A copy has notes of its own, so you can change it and the first stays as it is. Name a clip by its bar, as there are two of that name now:
+A copy has notes of its own, so you can change it and the first stays as it is. Later steps of the same edit can change the copy. Name a clip by its bar, as there are two of that name now:
 
 {"notes": "bass@17", "also": "2|4 C2 .5 v90"}
 

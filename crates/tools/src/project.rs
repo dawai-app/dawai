@@ -13,6 +13,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 mod export;
+mod stems;
 #[cfg(test)]
 mod tests;
 
@@ -148,7 +149,8 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         "open" => Which::Open,
         "new" => Which::New,
         "copy" => Which::Copy,
-        "export" => return export::export(turns),
+        "export" => return export::export(turns, false),
+        "stems" => return export::export(turns, true),
         "cancel" => return export::cancel(turns),
         _ => return list(turns),
     };

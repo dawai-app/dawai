@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "hold_switch", "as": "?held", "in": "t1", "is": "wobbler", "name": "Wobble", "switch": "hold", "with": {"count": 5}, "from": 24, "until": 28}
+  ]
+}

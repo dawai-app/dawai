@@ -3,7 +3,10 @@
 //! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
-use song::{By, CopyBars, Id, Kind, Part, Song, SongDraft, Step, Value, Who};
+use song::{
+    By, CopyBars, CurveOf, Ends, Id, Kind, MovePoint, Part, PutPoints, ReplaceStretch, Song,
+    SongDraft, Step, Value, Who,
+};
 use stage::{Ask, Asked, Refused, Stage};
 use std::time::Instant;
 use time::Ticks;
@@ -549,9 +552,62 @@ fn main() -> Result<(), String> {
             };
             draft.copy_bars(copy).map(drop)
         })?;
-        for (asked, [draft, worst_draft, all, worst]) in
-            [("one set", set), ("64 bars copied", bars)]
-        {
+        // A curve of 1,000 points, of which 200 are moved at once, and a take of a knob: 2,000 values that become few points.
+        let of = CurveOf {
+            node: filter,
+            setting: "cutoff".into(),
+            clip: None,
+        };
+        let timed = |i: usize| song::Timed {
+            at: quarters(i as f64 / 8.0),
+            value: (500.0 + (i % 50) as f64 * 10.0).into(),
+            line: true,
+        };
+        let mut curved = song.clone();
+        let mut draft = curved.draft();
+        let put = PutPoints {
+            of: of.clone(),
+            points: (0..1_000).map(timed).collect(),
+            jump: false,
+        };
+        let curve = draft.put_points(put).map_err(|no| no.to_string())?;
+        let steps = draft.done().0;
+        edit(&mut curved, steps)?;
+        let curve = curve.ok_or("it has points")?;
+        let points = curved.records().naming_of(curve, Kind::Point);
+        let points: Vec<Id> = points.take(200).collect();
+        let moves: Vec<MovePoint> = points
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| MovePoint {
+                id,
+                at: Ticks(timed(i).at.0 + 60),
+                value: 700.0.into(),
+            })
+            .collect();
+        let moved = windows(&curved, 10, |draft, _| draft.move_points(&moves, false))?;
+        let taken = windows(&curved, 10, |draft, _| {
+            let change = ReplaceStretch {
+                of: of.clone(),
+                from: quarters(0.0),
+                until: quarters(100.0),
+                points: (0..2_000)
+                    .map(|i| song::Timed {
+                        at: quarters(i as f64 / 20.0),
+                        ..timed(i)
+                    })
+                    .collect(),
+                within: Some(0.01),
+                ends: Ends::AsBefore,
+            };
+            draft.replace_stretch(change).map(drop)
+        })?;
+        for (asked, [draft, worst_draft, all, worst]) in [
+            ("one set", set),
+            ("64 bars copied", bars),
+            ("200 of 1,000 points moved", moved),
+            ("take of 2,000 values", taken),
+        ] {
             println!(
                 "{what}, a window's {asked}: {all:.2} ms in the middle, {worst:.2} at worst, of which the draft {draft:.2} and {worst_draft:.2}"
             );
