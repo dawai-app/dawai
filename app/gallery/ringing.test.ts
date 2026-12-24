@@ -73,7 +73,10 @@ test("a notice for what's still loud 2 seconds after a stop, also on Master alon
   assert.equal(await notices(page).count(), 0);
   // With the longest name, in the narrowest window.
   await page.setViewportSize({ width: 1080, height: 700 });
-  await pretend(page, (p) => p.by("a2", { set: p.song.values().find((x) => x.kind === "track")!.id, field: "name", now: "A very long name for a track that goes on and on" }));
+  await page.evaluate(() => {
+    const { pretend, dawai } = window as unknown as Its;
+    pretend.by("a2", { set: dawai.known().music!.tracks[0]!.id as never, field: "name", now: "A very long name for a track that goes on and on" });
+  });
   await stopAfterPlaying(page);
   await loud(page, 0.9, 0.8);
   await later(page, 2300);
@@ -93,6 +96,9 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await press("nothing, paused");
   await knob(page).focus();
   await press("a knob");
+  // No control keeps Space for itself today. One that does still doesn't keep this from dawai.
+  await knob(page).evaluate((e) => e.addEventListener("keydown", (k) => { k.preventDefault(); k.stopPropagation(); }, { once: true }));
+  await press("a control that keeps its keys");
   await page.getByRole("button", { name: "Play", exact: true }).focus();
   await press("the Play button");
   await page.getByRole("button", { name: /^Tempo, signature and key/ }).click();
@@ -113,12 +119,12 @@ test("Shift Space silences, playing or not, whatever has the keyboard, and never
   await page.keyboard.up("Space"); await page.keyboard.up("Shift");
   await frames(page);
   assert.deepEqual((await asked(page)).slice(n), ["silence"]);
-  await page.keyboard.press("3");
-  const find = page.getByRole("searchbox").first();
-  await find.fill("a");
-  await find.press("Shift+Space");
+  await page.getByRole("button", { name: /^Tempo, signature and key/ }).click();
+  const field = page.locator(":popover-open input").first();
+  await field.fill("9");
+  await field.press("Shift+Space");
   await frames(page);
-  assert.equal(await find.inputValue(), "a ");
+  assert.equal(await field.inputValue(), "9 ");
   assert.equal((await asked(page)).length, n + 1);
   assert.deepEqual(faults, []);
 });
