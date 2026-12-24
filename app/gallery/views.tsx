@@ -95,6 +95,12 @@ const launched: Record<string, Partial<Track>> = {
 };
 const change = (list: Track[], by: Record<string, Partial<Track>>) => list.map((t) => ({ ...t, ...by[t.id] }));
 
+/** Ids for the clips, so they can be selected. The first time a clip of the grid is on the timeline it's the same one. */
+const told = (song: Song): Song => ({ ...song, tracks: song.tracks.map((t) => {
+  const seen = new Set<string>(), clips = t.clips.map((c, i) => c && { ...c, id: `${t.id} ${i}` });
+  return { ...t, clips, placed: t.placed.map((p, i) => { const slot = t.clips.indexOf(p.clip), id = `${t.id} ${slot}`, again = slot < 0 || seen.has(id); seen.add(id); return { ...p, clip: again ? { ...p.clip, id: `${id} ${i}` } : clips[slot]! }; }) };
+}) });
+
 const later = (id: string, who: Change["who"], text: string, bar: number, more: Partial<Change> = {}): Change => ({ id, who, text, bar, ...more });
 const agent = (who: Change["who"], words: string) => ({ who, text: words });
 /** Twelve clips on Bass, with names that come again, and two clips on Lead with empty slots between them. */
@@ -308,7 +314,7 @@ function notKept({ bars, from }: Keep) {
 }
 
 export function Views() {
-  const [song, set] = useState(() => looping(moved(make()))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
+  const [song, set] = useState(() => looping(moved(told(make())))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
   // With &move, Song is zoomed and scrolled from here.
   const [line] = useState(() => {
@@ -402,6 +408,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, lostClip() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

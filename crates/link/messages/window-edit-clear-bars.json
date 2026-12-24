@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "clear", "tracks": ["t1", "t2"], "from": 4, "until": 12}]
+}

@@ -3,12 +3,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { gone, Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
-import { Tools } from "./buttons.tsx";
+import { Selected, Tools } from "./buttons.tsx";
 import type { KeepAsked } from "./keep.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
 import { type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { Picked } from "./picked.ts";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
@@ -42,6 +43,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
   // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
   const [keeping] = useState(() => new Keeping());
+  const [picked] = useState(() => new Picked());
   const [line] = useState(() => {
     const made = first.line ?? new Timeline(live.song, live.now.beat());
     if (first.open && !first.line) made.open();
@@ -189,7 +191,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
-    <Tools value={slots.tools}><Frame
+    <Selected value={picked}><Tools value={slots.tools}><Frame
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} keepAt={keepAt} keeping={keepBox} onKeeping={openKeep} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
@@ -199,9 +201,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       onPanel={setPanel}
       off={!!trouble}
     >
-      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
+      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} />}
       {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
-    </Frame></Tools>
+    </Frame></Tools></Selected>
   );
 }
