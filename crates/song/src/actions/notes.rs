@@ -133,16 +133,18 @@ impl SongDraft<'_> {
                     *other,
                 );
             }
-            if let Some((other, is_there)) = other_drum(records, track, &settings, (from, to)) {
-                let (wrong, fix) = match is_there {
-                    true => (
+            if let Some((other, is_there, has_one_note)) =
+                other_drum(records, track, &settings, (from, to))
+            {
+                let along = "another drum is on the same note, so its hits would go along";
+                let (wrong, fix) = match (is_there, has_one_note) {
+                    (true, _) => (
                         "another drum is on that note already",
                         "Move that one first, or choose another note",
                     ),
-                    false => (
-                        "another drum is on the same note, so its hits would go along",
-                        "Name that one's settings too, to move both",
-                    ),
+                    (_, true) => (along, "Name that one's settings too, to move both"),
+                    // Naming it would put all of its notes on this one.
+                    _ => (along, "Change which notes that one plays first"),
                 };
                 return refuse(wrong, fix, Why::InTheWay, other);
             }
@@ -219,7 +221,8 @@ impl SongDraft<'_> {
     }
 }
 
-/// Another drum on this track that these hits would come to, or that would lose its own with them, and whether it's the first. It's
+/// Another drum on this track that these hits would come to, or that would lose its own with them, whether it's the first, and
+/// whether it has only one note. It's
 /// anything of the same kind as what moves: a line of such a list, or a node of that type, with its note in the same settings. If
 /// those are a lowest and a highest note, it has all between them. One that has both notes anyway, such as a layer over the whole
 /// kit, goes on as it did.
@@ -228,7 +231,7 @@ fn other_drum(
     track: Id,
     moving: &[(Id, String)],
     (from, to): (i64, i64),
-) -> Option<(Id, bool)> {
+) -> Option<(Id, bool, bool)> {
     let ids: BTreeSet<Id> = moving.iter().map(|(id, _)| *id).collect();
     let like = |id: Id| records.value(id, "list").or(records.value(id, "is"));
     ids.iter().find_map(|id| {
@@ -246,7 +249,7 @@ fn other_drum(
             let notes: BTreeSet<i64> = notes.collect();
             let all = *notes.first()?..=*notes.last()?;
             let (is_there, goes_along) = (all.contains(&to), all.contains(&from));
-            (is_there != goes_along).then_some((other, is_there))
+            (is_there != goes_along).then_some((other, is_there, notes.len() == 1))
         })
     })
 }
