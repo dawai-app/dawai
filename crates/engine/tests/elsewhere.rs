@@ -5,6 +5,11 @@ use common::*;
 use engine::*;
 use time::*;
 
+const START: Start = Start {
+    at: Ticks(0),
+    round: None,
+};
+
 /// A plan with everything `late` by what a node delays, or not at all.
 fn plan(notes: &[Note], inside: &str, release: f32, late: bool) -> Plan {
     let mut w = Write::default();

@@ -230,7 +230,7 @@ fn an_agents_stop_and_jump_are_heard_right_on_the_bar_line() {
         let (left, bar, _) = play(None, most);
         let to = Ticks(5 * 960);
         for act in [Act::Stop, Act::Play { from: Some(to) }] {
-            let (heard, _, open) = play(Some(act), most);
+            let (heard, _, open) = play(Some(act.clone()), most);
             let first = heard.iter().zip(&left).position(|(a, b)| a != b).unwrap();
             assert!((bar..bar + 100).contains(&first), "{act:?}: {first}, {bar}");
             let playback = link::Dawai::playback(&open);
