@@ -633,6 +633,7 @@ fn in_the_log(t: &Tried) -> Vec<(bool, Ran, Ran)> {
 fn the_log_has_each_loop_it_gave_and_who_started_and_stopped_it() {
     let mut t = tried();
     t.stage.play();
+    t.stage.play_to(480);
     t.starts(0, When::Bar);
     // The third loop isn't there in time.
     let answer = |n| match n {

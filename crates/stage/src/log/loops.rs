@@ -246,8 +246,8 @@ mod tests {
         loops.lets_go(900, 10_000, 4 * each);
         assert_eq!((loops.over.len(), loops.from), (4, Ticks(500)));
         loops.lets_go(900, 200, 4 * each);
-        // The seventh was over at 700.
-        assert_eq!((loops.over.len(), loops.from), (2, Ticks(700)));
-        assert_eq!(loops.bytes, 2 * each);
+        // The seventh was over at 700, which is just young enough.
+        assert_eq!((loops.over.len(), loops.from), (3, Ticks(600)));
+        assert_eq!(loops.bytes, 3 * each);
     }
 }
