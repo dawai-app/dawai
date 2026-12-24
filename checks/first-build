@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""A branch's first build and its quick checks on GitHub, for when there's no room on the Mac. AGENTS.md says how to start it.
+
+It isn't a check of its own, and never enough to merge: it has no time limits. It tells as much as it can in one run. So one
+crate that doesn't compile doesn't stop the others that can, and one step that fails doesn't stop the next.
+"""
+import os, re, subprocess, sys
+from pathlib import Path
+
+os.chdir(Path(__file__).resolve().parent.parent)
+# Everything that the Rust tests build, so nothing is built twice after this.
+built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
+if built.returncode:
+    # Without the lines on what went well.
+    print(re.sub(r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n", "", built.stderr, flags=re.M))
+    broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
+    sys.exit(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
+failed = []
+for step in sorted(Path("checks/quick").iterdir()):
+    if not step.is_file() or not os.access(step, os.X_OK):
+        continue
+    ran = subprocess.run([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    print(f"{'failed' if ran.returncode else 'passed'}  {step}", flush=True)
+    if ran.returncode:
+        failed.append(str(step))
+        print(ran.stdout, flush=True)
+if failed:
+    sys.exit(f"FAILED: {', '.join(failed)}")
+print("PASSED: it compiles, and every quick step passed. Before merging it still needs the full check.")
