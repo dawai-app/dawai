@@ -1,0 +1,30 @@
+# Runs trial/run.sh on GitHub, for a branch pushed as trial/<name>. Never for main.
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+# A new push stops the run before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  trial:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cache/ms-playwright
+            target
+          key: built-${{ runner.arch }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', 'app/package-lock.json') }}
+          restore-keys: built-${{ runner.arch }}-
+      - run: .aaw/setup.sh
+      - run: bash trial/run.sh
