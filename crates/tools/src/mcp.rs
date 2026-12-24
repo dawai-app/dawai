@@ -7,7 +7,7 @@ use crate::agents::{Asker, Came};
 use crate::bell::Woken;
 use crate::look::{self, News};
 use crate::slow::{self, Turn};
-use crate::{Agents, Ask, Bell, Call, Later, Refusal, TOOLS, Tool, words};
+use crate::{Agents, Ask, Bell, Call, GoesOn, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -251,10 +251,10 @@ impl Desk {
         }
         // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
         let answer = self.calls(&asker, is_new, &fields, move |call| match run {
-            Tool::WithSong(run) => run(call).map(|said| Box::new(|_: _| Ok(said)) as Later),
+            Tool::WithSong(run) => run(call).map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
             Tool::TakesLong(run) => run(call),
             Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
-                .map(|said| Box::new(|_: _| Ok(said)) as Later),
+                .map(|said| Box::new(|_: GoesOn| Ok(said)) as Later),
             Tool::InTurns(_) => unreachable!("it was done above"),
         })??;
         Ok(begins + &waited + &answer(&|| self.goes_on(is_there))?)

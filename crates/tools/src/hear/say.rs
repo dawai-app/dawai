@@ -188,7 +188,11 @@ pub(super) fn push(
         written,
         ..
     } = aimed;
-    let db = |push: f64| written.write(push);
+    // With its sign, as `edit` can be sent it.
+    let db = |push: f64| match push > 0.0 {
+        true => format!("+{}", written.write(push)),
+        false => written.write(push),
+    };
     let (push, loudness, how) = match *found {
         Push::Found {
             push,

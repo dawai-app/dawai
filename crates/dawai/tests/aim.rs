@@ -1,7 +1,7 @@
 //! `hear` with `aim`, as an agent's calls. A wrong push is suddenly loud.
 use dawai::{Moves, OpenSong, test_song};
 use serde_json::{Value as Json, json};
-use song::{Id, Kind, Part, Song, Who};
+use song::{Id, Part, Song, Who};
 use tools::{Call, Refusal, edit, look};
 
 struct Desk {

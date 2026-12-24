@@ -40,6 +40,14 @@ impl Render {
         };
         let stored = self.song.value(limiter, &field);
         let stored = stored.and_then(|x| x.number()).ok_or_else(gone)?;
+        // What's set was heard just now. If that's near enough, there's nothing to change.
+        if (now - aim).abs() <= NEAR {
+            return Ok(Push::Found {
+                push: stored,
+                loudness: now,
+                how: Reach::Reached,
+            });
+        }
         // The ends of the range, in tenths.
         let (low, high) = ((low * 10.0).ceil() / 10.0, (high * 10.0).floor() / 10.0);
 
