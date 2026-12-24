@@ -15,6 +15,8 @@ To give the person a file of the song, export it. With `bars` you get just those
 
 project {"me": "your name", "do": "export", "bars": "1-4"}
 
+It's the whole mix as the timeline plays it. Solo, the grid's clips and what was only moved while playing aren't in it.
+
 For a file of each track, such as for mixing somewhere else, export stems. They all start together and are equally long:
 
 project {"me": "your name", "do": "stems", "bars": "1-4"}

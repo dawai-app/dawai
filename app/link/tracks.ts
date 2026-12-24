@@ -16,8 +16,12 @@ const each = (names: readonly string[], one: string, more: string) => (names.len
 export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[]) =>
   `Deleted ${name}${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
 
-export const duplicated = (name: string, copy: string, players: readonly string[]) =>
-  `Duplicated ${name} as ${copy}.${players.length > 1 ? ` Its ${players.length} players weren’t copied.` : players.length ? ` Its player, ${players[0]}, wasn’t copied.` : ""}`;
+/** What a copy of a track or a clip says of the players it didn't get. */
+export const notCopied = (players: readonly string[], clips = 1) => {
+  const whose = clips > 1 ? "Their" : "Its";
+  return players.length > 1 ? ` ${whose} ${players.length} players weren’t copied.` : players.length ? ` ${whose} player, ${players[0]}, wasn’t copied.` : "";
+};
+export const duplicated = (name: string, copy: string, players: readonly string[]) => `Duplicated ${name} as ${copy}.${notCopied(players)}`;
 
 let added = 0; // for a name of its own for each new track's group
 

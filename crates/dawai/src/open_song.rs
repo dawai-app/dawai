@@ -14,7 +14,7 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
+use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -708,8 +708,10 @@ impl OpenSong {
         match went {
             Ok(()) => self.paused = None,
             Err(_) => {
-                self.stage.pause();
-                self.stage.jump(before);
+                self.as_one(|stage| {
+                    stage.pause();
+                    stage.jump(before);
+                });
             }
         }
         went
@@ -819,6 +821,24 @@ impl OpenSong {
         }
         if let Moves::Speakers(speakers) = &self.moves {
             speakers.rest();
+        }
+    }
+
+    /// A person has pressed something, and this does it. All of it is one entry in the log.
+    fn pressed<T>(&mut self, by: By, press: Press, does: impl FnOnce(&mut Self) -> T) -> T {
+        self.stage.is_pressed(by, press);
+        self.a_person_went_first();
+        let done = does(self);
+        self.stage.press_is_over();
+        done
+    }
+
+    /// Several things that the stage does as one. Nobody asked for them, unless it's for a press.
+    fn as_one(&mut self, does: impl FnOnce(&mut Stage)) {
+        let is_its_own = self.stage.does_itself();
+        does(&mut self.stage);
+        if is_its_own {
+            self.stage.press_is_over();
         }
     }
 
@@ -1320,8 +1340,10 @@ impl OpenSong {
                 next.tick = to;
             }
             heard.stops(None)?;
-            self.stage.pause();
-            self.stage.was_heard_to(next);
+            self.as_one(|stage| {
+                stage.pause();
+                stage.was_heard_to(next);
+            });
             self.stage.is_ahead_by(0);
             self.paused = Some(Instant::now());
             self.turn += 1;
@@ -1600,9 +1622,11 @@ impl OpenSong {
     /// If the player can't be made, nothing changes.
     fn start_from(&mut self, at: Ticks, heard: Next) -> Result<(), String> {
         self.start(at, heard.running)?;
-        self.stage.was_heard_to(heard);
-        // The player starts right on the tick, so the stage does too, and not a part of a tick before it.
-        self.stage.jump(at);
+        self.as_one(|stage| {
+            stage.was_heard_to(heard);
+            // The player starts right on the tick, so the stage does too, and not a part of a tick before it.
+            stage.jump(at);
+        });
         Ok(())
     }
 
@@ -2103,25 +2127,23 @@ impl link::Dawai for OpenSong {
     }
 
     /// Only a person's window says this, so it's heard.
-    fn play(&mut self) -> Result<(), String> {
-        self.a_person_went_first();
-        self.play_aloud()
+    fn play(&mut self, by: By) -> Result<(), String> {
+        self.pressed(by, Press::Play, Self::play_aloud)
     }
 
-    fn pause(&mut self) -> Result<(), String> {
-        self.a_person_went_first();
-        self.pause()
+    fn pause(&mut self, by: By) -> Result<(), String> {
+        self.pressed(by, Press::Pause, Self::pause)
     }
 
-    fn silence(&mut self) -> Result<(), String> {
-        self.a_person_went_first();
-        self.silence();
-        Ok(())
+    fn silence(&mut self, by: By) -> Result<(), String> {
+        self.pressed(by, Press::Pause, |open| {
+            open.silence();
+            Ok(())
+        })
     }
 
-    fn jump(&mut self, to: Ticks) -> Result<(), String> {
-        self.a_person_went_first();
-        self.jump(to)
+    fn jump(&mut self, to: Ticks, by: By) -> Result<(), String> {
+        self.pressed(by, Press::Jump, |open| open.jump(to))
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
