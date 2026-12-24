@@ -6,7 +6,7 @@ use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
-use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
+use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{Act, IsSet, Looping, Loops, NextBar, Refused, SettingTaken, Taker, Waiting};
 use time::Ticks;
 
@@ -67,9 +67,22 @@ pub fn stopping() -> Vec<u8> {
     text(&json!({"is": "stopping"}))
 }
 
-pub fn fault(wrong: &str, fix: &str) -> Vec<u8> {
-    let (wrong, fix) = (sentence(wrong), sentence(fix));
-    text(&json!({"is": "fault", "wrong": wrong, "fix": fix}))
+/// What windows are told once the song's thread has stopped because of a fault. `wrong` and `fix` are for a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub wrong: &'static str,
+    pub fix: &'static str,
+    /// The sound has been silenced since. Until then it may go on.
+    pub quiet: bool,
+}
+
+pub fn fault(now: &Fault) -> Vec<u8> {
+    let (wrong, fix) = (sentence(now.wrong), sentence(now.fix));
+    let mut fault = json!({"is": "fault", "wrong": wrong, "fix": fix});
+    if now.quiet {
+        fault["quiet"] = true.into();
+    }
+    text(&fault)
 }
 
 /// All of it but the answers, which are different for each window: see [`whole_ends`].
@@ -444,9 +457,10 @@ impl Answer {
         Answer::no(ask, by_itself)
     }
 
-    pub fn refused(ask: u64, why: &Refused, new: &MadeUp) -> Answer {
+    /// `you`: the person at this Mac.
+    pub fn refused(ask: u64, why: &Refused, new: &MadeUp, you: &Who) -> Answer {
         let refusal = match why {
-            Refused::Song(refusal) => whole_refusal(ask, refusal, new),
+            Refused::Song(refusal) => whole_refusal(ask, refusal, new, you),
             Refused::Stage { wrong, fix } => plain(ask, wrong, Some(fix)),
             // A person's own loop always goes before.
             Refused::PersonsLoop { .. } => plain(ask, &why.to_string(), None),
@@ -541,7 +555,7 @@ fn sentence(words: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
-fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp) -> Json {
+fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
     // Something new was never there, so the window only knows its own name for it.
     let called = |id: Id| {
         let made_up = new.iter().find(|(_, new)| **new == id);
@@ -559,7 +573,10 @@ fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp) -> Json {
     put("field", refusal.field.clone());
     let causes = refusal.causes.iter().map(|cause| {
         let mut one = json!({});
-        let who = cause.who.as_ref().map(|who| who.id().to_string());
+        // The window only knows them by the id they have now.
+        let own = |who: &Who| who.counts_as(you);
+        let who = cause.who.as_ref();
+        let who = who.map(|who| if own(who) { you } else { who }.id().to_string());
         for (name, value) in [
             ("id", cause.id.map(called)),
             ("name", cause.name.clone()),
@@ -933,10 +950,19 @@ mod tests {
             ),
             (
                 "dawai-fault",
-                json(fault(
-                    "the song can't be changed any more, because of a fault in dawai",
-                    "Any music goes on until you quit dawai. Then open it again",
-                )),
+                json(fault(&Fault {
+                    wrong: "the song can't be changed any more, because of a fault in dawai",
+                    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+                    quiet: false,
+                })),
+            ),
+            (
+                "dawai-fault-quiet",
+                json(fault(&Fault {
+                    wrong: "the song can't be changed any more, because of a fault in dawai",
+                    fix: "It's quiet now. Quit dawai and open it again",
+                    quiet: true,
+                })),
             ),
             ("dawai-stopping", json(stopping())),
             ("dawai-answer", json(Answer::done(6, None, &undo).text())),
@@ -946,7 +972,7 @@ mod tests {
             ),
             (
                 "dawai-refused-plain",
-                json(Answer::refused(5, &refused, &undo).text()),
+                json(Answer::refused(5, &refused, &undo, &Who::new("p1")).text()),
             ),
             (
                 "dawai-people",
@@ -1007,7 +1033,11 @@ mod tests {
         other["version"] = VERSION.into();
         assert_eq!(json(no(true)), other);
         assert_eq!(
-            json(fault("a", "b")),
+            json(fault(&Fault {
+                wrong: "a",
+                fix: "b",
+                quiet: false,
+            })),
             json!({"is": "fault", "wrong": "A", "fix": "B"})
         );
     }
@@ -1125,7 +1155,7 @@ mod tests {
         stage.edit(vec![longer], Ask::person(by())).unwrap();
         let refused = stage.edit(vec![over], Ask::person(by())).unwrap_err();
         let made_up = [("?clip".to_string(), new)].into();
-        let written = Answer::refused(1, &refused, &made_up).by_itself;
+        let written = Answer::refused(1, &refused, &made_up, &Who::new("p1")).by_itself;
         let example = example("dawai-refused");
         assert_eq!(shape(&written), shape(&example));
         for field in ["ask", "why", "id", "name"] {

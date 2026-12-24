@@ -4,6 +4,7 @@ export interface Key { keys: string; does: string }
 export const keys: Record<string, Key[]> = {
   "Anywhere": [
     { keys: "Space", does: "Play or pause, except while typing" },
+    { keys: "Shift Space", does: "Stop, and silence everything that rings" },
     { keys: "1, 2, 3", does: "Song, Clips, Sound" },
     { keys: "Cmd Z", does: "Undo your last change" },
     { keys: "Shift Cmd Z", does: "Redo it" },
@@ -46,6 +47,13 @@ export const keys: Record<string, Key[]> = {
     { keys: "Home, End", does: "The first bar, the last" },
     { keys: "Option Left, Right", does: "Move the loop a bar" },
     { keys: "Shift Option Left, Right", does: "Move its end" },
+    { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
+  ],
+  "Tempo and signature changes, in the ruler": [
+    { keys: "Left, Right", does: "Go to the one before or after" },
+    { keys: "Option Left, Right", does: "Move it a bar" },
+    { keys: "Enter", does: "Open its panel. A click does the same" },
+    { keys: "Delete", does: "Remove it" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
   "Clips, notes, points, fills and sections": [

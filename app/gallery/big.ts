@@ -32,7 +32,7 @@ export function big(): Pick<Song, "bars" | "sections" | "tracks" | "macros" | "c
     const placed = Array.from({ length: many }, (_, k) => ({ clip: clip(`Part ${k + 1}`, 16, 50, roll, i % 4 ? undefined : 4), from: edge(k), beats: edge(k + 1) - edge(k), into: k % 3 ? 0 : 5.5 })); // some start partway into their loop
     return track(i, placed.slice(0, 8).map((p) => p.clip), placed);
   });
-  const sections = Array.from({ length: 15 }, (_, i) => ({ name: `Part ${i + 1}`, bar: i * 20, bars: 20 }));
+  const sections = Array.from({ length: 15 }, (_, i) => ({ id: `s${i}`, name: `Part ${i + 1}`, at: i * 80, bar: i * 20, bars: 20 }));
   return { bars: BARS, sections, tracks, macros: [], coming: [] };
 }
 

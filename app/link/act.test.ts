@@ -1,13 +1,14 @@
 // What a person does, as requests, and what's said when one didn't happen.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { landsWithout, startOf } from "../views/bars.ts";
 import { barAfter } from "../views/loop.ts";
 import type { Now, Said } from "../views/model.ts";
 import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
-import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes } from "./now.ts";
+import { aheadOf, comingOf, happenedOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
@@ -52,6 +53,19 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   const macro = of(ids.macro, "set.value");
   assert.deepEqual(asked(), [{ is: "turn", ...macro, now: 20 }, { is: "turn", ...macro, now: 35 }, { is: "edit", steps: [{ set: ids.mute, field: "set.mute", now: true }] }, { is: "let_go", ...macro, now: 35 }]);
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
+});
+
+test("silence that never got there says that the sound may go on, but not once dawai has been quit", async () => {
+  const gone = async (quits: boolean) => {
+    const { pretend, act, said, dawai } = await start();
+    pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" }, ...(quits ? [{ is: "stopping" } as const] : []));
+    pretend.cut(true);
+    act.silence();
+    await settled();
+    dawai.close();
+    return said.map((m) => m.text);
+  };
+  assert.deepEqual([await gone(false), await gone(true)], [["The sound may go on, because the connection to dawai broke. Quit dawai to stop it."], []]);
 });
 
 test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
@@ -196,11 +210,25 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const waiting: Waiting = { number: 7, who: "a2", title: "added 3 notes", tracks: ["t100"], cue: false, asked: "4 bars", lands: { at: 0, running: 116 }, held: false, needs: [], loading: [] };
   // It's at beat 9, in bar 3, and has played 101 in all: 15 beats on is beat 24, the start of bar 7.
   const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);
-  assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when]), [["7", "t100", 4, undefined], ["8", "t100", 0, "once its sound has loaded"], ["9", undefined, 0, "after what it needs"]]);
+  // 8 only waits for its recording, so it's at the next bar line until that's loaded.
+  assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when, c.loading, c.waits]), [
+    ["8", "t100", 1, undefined, true, "a.wav to load"],
+    ["7", "t100", 4, undefined, undefined, undefined],
+    ["9", undefined, 0, "after what it needs", undefined, "“added 3 notes”, by Moss"],
+  ]);
+  const more = comingOf([waiting, { ...waiting, number: 8, title: "b" }, { ...waiting, number: 9, title: "c", needs: [7, 8], loading: ["9f.wav", "a.wav", "b.wav"] }, { ...waiting, number: 10, lands: undefined, held: true }], who, music!, 9, 101, [], (file) => (file === "9f.wav" ? "rain.wav" : file));
+  assert.deepEqual([more.map((c) => c.id), more.at(-1)!.waits], [["10", "7", "8", "9"], "“added 3 notes”, by Moss and “b”, by Moss, and rain.wav and 2 more to load"], "any moment is the soonest");
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
   assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
+});
+
+test("someone else who worked on the song has a name, and isn't here", async () => {
+  const { dawai } = await start(), known = { ...dawai.known(), you: "p5e", people: [{ id: "p7a", name: "Anna", person: true }, { id: "p5e", name: "You", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }] };
+  const who = peopleOf(known, new Shapes());
+  assert.deepEqual([...who.values()].map((p) => p.name), ["Anna", "You", "Moss"]);
+  assert.deepEqual(songOf(known, [], new Map(), who).people.map((p) => p.name), ["You", "Moss"]);
 });
 
 test("while bars go round: what's waiting counts them as they're heard, and what the song doesn't get to comes last", async () => {
@@ -306,4 +334,63 @@ test("looping is asked for in dawai's own words, and a refusal says why", async 
   await settled();
   assert.deepEqual(said.map((m) => m.text), ["Those bars don’t loop. Those bars are past the longest a song can be. Choose earlier ones."]);
   assert.deepEqual([act.cannot!.has("loop"), (await start(["edit"])).act.cannot!.has("loop")], [false, true]);
+});
+
+test("a Cancel that's refused names what needs it, and one that's too late says where it landed", async () => {
+  const { asked, pretend, said, dawai, here } = await start(), rows = new Map<string, [string?, string[]?]>();
+  const acts = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why, needs) => rows.set(row, [why, needs]), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const waiting = (number: number, title: string): Waiting => ({ number, who: "a2", title, tracks: [], cue: false, asked: "bar", held: false, needs: [], loading: [], lands: { at: 8, running: 0 } });
+  const list = async (...all: Waiting[]) => { pretend.say({ is: "waiting", waiting: (pretend.waiting = all) }); await settled(); };
+  pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", person: false }] });
+  await list(waiting(1, "added Rain"), waiting(2, "Echo on Rain"), waiting(3, "Rain to -6 dB"));
+  const refuse = (causes: number[], all = causes.length) => { pretend.refusal = { wrong: "no", why: "added_to_since", causes: causes.map((number) => ({ number })), causes_in_all: all }; };
+  refuse([2]);
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. “Echo on Rain”, by Moss, needs it.", ["2"]]);
+  refuse([2, 2], 16); // one change with many things in the way is still one
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. “Echo on Rain”, by Moss, needs it.", ["2"]]);
+  refuse([2, 3, 3], 3);
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. 2 later changes need it.", ["2", "3"]]);
+  // It lands before dawai reads the Cancel.
+  pretend.refusal = { wrong: "#1 isn't waiting any more" };
+  pretend.holding = true;
+  acts.cancel("1");
+  await list(waiting(2, "Echo on Rain"));
+  pretend.answer();
+  await settled();
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions!.map((a) => a.name)], ["Too late to cancel “added Rain”. It landed at bar 3.", ["Undo"]]);
+  pretend.holding = false;
+  said.at(-1)!.actions![0]!.onPress();
+  assert.deepEqual(asked().at(-1), { is: "undo", number: 1 });
+});
+
+test("a mark of the ruler: what it lands on takes its place and the notice says so, and the start is never replaced", async () => {
+  const { act, asked, said, pretend, dawai } = await start(), is = (of: "signature" | "tempo", at: number) => dawai.known().music![`${of}s`].find((x) => x.at === at)!.id;
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 16, top: 7, bottom: 8 } }, { make: { id: "?t", kind: "tempo", at: 16, bpm: 140, then: "hold" } }, { make: { id: "?u", kind: "tempo", at: 32, bpm: 90, then: "hold" } });
+  await settled();
+  const seven = is("signature", 16), fast = is("tempo", 16), slow = is("tempo", 32);
+  // It moves the lines after it, so it lands on those there'd be without it.
+  assert.deepEqual([startOf(dawai.known().music!, 7), startOf(landsWithout(dawai.known().music!, seven), 7)], [23, 24]);
+  await act.moveMarks([seven, fast], 0);
+  await act.moveMarks([fast], 0);
+  assert.deepEqual([asked(), said.map((m) => m.text)], [[], ["The signature at the start can’t be replaced. Change it in the panel instead.", "The tempo at the start can’t be replaced. Change it in the panel instead."]]);
+  // dawai does the move: here the test says what comes of it.
+  const move = async (ids: string[], at: number, gone: string[]) => {
+    pretend.acts = { did: [...gone.map((id) => ({ gone: pretend.song.get(id as never)! })), ...ids.map((id) => ({ set: id as never, field: "at", was: 0, now: at }))] };
+    await act.moveMarks(ids, at);
+    await settled();
+    return said.at(-1)!.text;
+  };
+  assert.equal(await move([slow], 16, [fast]), "90 bpm took the place of 140 bpm at bar 5.");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "move_marks", moves: [{ id: slow, at: 16 }] }] });
+  // Both at once, onto both. Bar 3 of 4/4 is beat 8.
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 8, top: 3, bottom: 4 } }, { make: { id: "?t", kind: "tempo", at: 8, bpm: 70, then: "hold" } });
+  await settled();
+  assert.equal(await move([seven, slow], 8, [is("signature", 8), is("tempo", 8)]), "7/8 and 90 bpm took the place of 3/4 and 70 bpm at bar 3.");
+  assert.equal(said.at(-1)!.actions?.[0]?.name, "Undo");
 });

@@ -1,0 +1,64 @@
+// What a person does to tracks, as requests to dawai, and what the notices say of it. dawai works out the name, the colour and
+// what goes with a track.
+import type { TrackActs } from "../views/model.ts";
+import { curly, type Notice, type telling, type Window } from "./act.ts";
+import type { Dawai } from "./dawai.ts";
+import type { Ref } from "./messages.ts";
+import type { Id } from "./records.ts";
+import { removedBy } from "./who.ts";
+
+interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; rename: (id: string, name: string, group?: string) => Promise<string | undefined>; notice: Notice; window: Pick<Window, "gesture"> }
+
+const and = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
+/** "Bass and Chords lost their trigger." */
+const each = (names: readonly string[], one: string, more: string) => (names.length ? ` ${and(names)} ${names.length === 1 ? one : more}` : "");
+
+export const deleted = (name: string, clips: number, lostTrigger: readonly string[], nowhere: readonly string[]) =>
+  `Deleted ${name}${clips ? ` and its ${clips === 1 ? "clip" : `${clips} clips`}` : ""}.${each(lostTrigger, "lost its trigger.", "lost their trigger.")}${each(nowhere, "now goes nowhere, so it’s silent.", "now go nowhere, so they’re silent.")}`;
+
+export const duplicated = (name: string, copy: string, players: readonly string[]) =>
+  `Duplicated ${name} as ${copy}.${players.length > 1 ? ` Its ${players.length} players weren’t copied.` : players.length ? ` Its player, ${players[0]}, wasn’t copied.` : ""}`;
+
+let added = 0; // for a name of its own for each new track's group
+
+export function trackActs({ dawai, change, tell, rename, notice, window: { gesture } }: With): TrackActs {
+  const { song } = dawai, nameOf = (id: string) => song.is(id as Ref, "track")?.name ?? "Track";
+  /** The track a box is in, however deep. */
+  const trackOf = (node: string) => {
+    for (let n = song.is(node as Ref, "node"); n; n = song.is(n.in as Ref, "node")) { const t = song.is(n.in as Ref, "track"); if (t) return t; }
+    return undefined;
+  };
+  return {
+    addTrack: async (after) => {
+      // One group, with the name that's typed next, so one undo takes back the whole track.
+      const group = `add track ${gesture()} ${++added}`, o = await change([{ do: "add_track", as: "?track", ...(after && { after: after as Ref }) }], group);
+      tell(o, { name: "The new track", done: "added", doing: "adding" });
+      const id = o.is === "done" ? o.ids?.["?track"] : undefined;
+      return id ? { id, group } : undefined;
+    },
+    renameTrack: (id, name, group) => rename(id, name, group),
+    duplicateTrack: async (id) => {
+      const name = nameOf(id), o = await change([{ do: "copy_track", as: "?copy", id: id as Ref }]);
+      if (o.is !== "done") return tell(o, { name, done: "duplicated", doing: "duplicating" });
+      // `left_out` also has cables, which nobody needs to hear about.
+      const players = (o.outcome?.left_out ?? []).flatMap((x) => song.is(x as Ref, "player")?.name ?? []);
+      notice("duplicated track", curly(duplicated(name, nameOf(o.ids?.["?copy"] ?? ""), players)), o.number);
+    },
+    moveTrack: async (id, place) => {
+      const o = await change([{ do: "reorder", id: id as Ref, place: place === "first" ? place : { after: place.after as Ref } }]);
+      tell(o, { name: nameOf(id), done: "moved", doing: "moving" });
+    },
+    removeTrack: async (id) => {
+      const name = nameOf(id), clips = song.naming(id as Ref, "clip").filter((c) => c.in === id).length, o = await change([{ remove: id as Id }]);
+      if (o.is !== "done") return tell(o, { name, done: "removed", doing: "removing" });
+      const lost = [...new Set((o.outcome?.lost_trigger ?? []).flatMap((x) => trackOf(x)?.name ?? []))];
+      notice("deleted track", curly(deleted(name, clips, lost, (o.outcome?.go_nowhere ?? []).map(nameOf))), o.number);
+    },
+    lostTrack: (id, name) => {
+      const { happened, people, you } = dawai.known(), by = removedBy(happened, id);
+      // Your own, or nobody knows: nothing to say.
+      if (!by || by.who === you) return;
+      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”.`), by.number, "Undo theirs");
+    },
+  };
+}
