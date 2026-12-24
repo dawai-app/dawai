@@ -1,5 +1,5 @@
 //! When something was asked to land, and why it can't be.
-use song::Refusal;
+use song::{Refusal, Who};
 use std::fmt;
 use std::str::FromStr;
 
@@ -56,6 +56,8 @@ pub enum Refused {
     Song(Refusal),
     /// It can't be at that moment, or it isn't waiting.
     Stage { wrong: String, fix: String },
+    /// An agent's loop, for the same moment as this one that a person has asked for.
+    PersonsLoop { number: u64, by: Who },
 }
 
 impl Refused {
@@ -78,6 +80,9 @@ impl fmt::Display for Refused {
         match self {
             Refused::Song(refusal) => refusal.fmt(f),
             Refused::Stage { wrong, fix } => write!(f, "{wrong}. {fix}."),
+            Refused::PersonsLoop { number, .. } => {
+                write!(f, "A person's loop, #{number}, is for the same moment.")
+            }
         }
     }
 }

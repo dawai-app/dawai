@@ -301,7 +301,7 @@ impl Desk {
             loop {
                 let turn = self.calls(&asker, song, is_new, &fields, move |call| {
                     run(call, found).map(|turn| match turn {
-                        Turn::Done(says) => Turn::Done(crate::cue::taken_out(call) + &says),
+                        Turn::Done(says) => Turn::Done(crate::cue::news(call) + &says),
                         waits => waits,
                     })
                 })??;
@@ -315,7 +315,7 @@ impl Desk {
         let answer = self.calls(&asker, song, is_new, &fields, move |call| match run {
             // Only with an answer. After a refusal it's still to be told, and what takes long leaves it for the next one.
             Tool::WithSong(run) => run(call).map(|said| {
-                let said = crate::cue::taken_out(call) + &said;
+                let said = crate::cue::news(call) + &said;
                 Box::new(|_: GoesOn| Ok(said)) as Later
             }),
             Tool::TakesLong(run) => run(call),

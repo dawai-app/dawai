@@ -50,6 +50,9 @@ export interface Asks {
   play: object;
   pause: object;
   jump: { at: number };
+  /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
+   *  while nothing plays. `off` keeps the bars, for `on`. */
+  loop: { from: number; to: number } | { set: "on" | "off" | "remove" };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
@@ -112,6 +115,7 @@ export interface Waiting {
   cue: boolean; // not an edit
   asked: string; // `now`, `beat`, `bar`, `4 bars`, `loop` or `bar 33`
   lands?: Place; // not if its moment isn't known, or has come
+  not_while_looping?: true; // it's for a bar that the song doesn't get to while some bars go round
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
@@ -121,16 +125,31 @@ export interface Waiting {
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
+/** `back`: while some bars go round, the song goes back to there once this much has been played in all. */
+export interface Playing extends Place { back?: Place }
+
+/** The bars that go round, or did, in quarter notes: the start of the first one, and the end of the last. There's one loop for
+ *  everyone, and it isn't in the song. `by` chose them. `switched_by` last turned it on or off, or nobody: it went off because the
+ *  song went elsewhere. `waiting`: another one that starts later. Then it's in what's waiting too, by its `number`. */
+export interface Looping {
+  now?: { from: number; to: number; on: boolean; by: string; switched_by?: string };
+  waiting?: { number: number; from: number; to: number; who: string; lands?: Place };
+}
+/** One of the next 8 bars as they'll be heard, with everything that's waiting. The one that's playing isn't in it, unless it begins
+ *  right here. There are fewer if the song stops before. `long`: all of the bar, in quarter notes, though less of it is heard if the song goes elsewhere before its
+ *  end. `goes`: it doesn't follow the one before, because the song goes back right there, or elsewhere. `waits`: and that only
+ *  happens because of something that's still waiting. */
+export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
  *  "Hear it", since it last stopped. And `by`: who started it last, or turned its sound on, if that's known. */
-export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean; silent?: boolean; by?: string }
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
 export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
@@ -147,6 +166,8 @@ export interface Moved { set: Id; field: string; now: Value; by: string; does: "
 export interface MovedNow { is: "moved"; moved: Moved[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
+export interface LoopNow { is: "loop"; loop: Looping }
+export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
 export interface NextNow { is: "next"; next: Next }
@@ -168,7 +189,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
@@ -178,5 +199,5 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
  *  right, where 1 is the most a sound device can play. A track that isn't there is silent. After a pause it only comes while
  *  something is heard, and once each time that falls silent. */
-export interface PlaceNow { is: "place"; turn: number; place: Place; levels: Record<string, [number, number]> }
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]> }
 export type Droppable = PlaceNow;

@@ -1,20 +1,21 @@
 //! `cue`: plays the song, stops it, goes to another place in it, launches clips, and takes back what's still waiting. One call is one
 //! thing in the queue, with one number, so all of it happens at one moment, or none of it does. `launching` has what's only
-//! about tracks and the grid.
+//! about tracks and the grid, and `looping` what's about the bars that go round.
 use crate::about::{plain_spaces, title_of};
 use crate::names::Names;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
 use crate::{Call, Refusal, heard};
 use serde_json::Value;
-use song::{Id, Records};
-use stage::{Act, Refused};
+use song::Id;
+use stage::{Act, Refused, Stage, Told};
 
 mod launching;
+mod looping;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"} and {\"cancel\": 415}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"loop\": \"bars 17-20\"}, {\"stop\": \"bass\"}, {\"back\": \"bass\"} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
@@ -24,7 +25,7 @@ const STAYS_SILENT: &str =
 const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the person should hear it, ask them to press Play. To start the song silently, send {\"play\": true}.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 8] = [
+const NOT_YET: [&str; 7] = [
     "automation_on",
     "ramp",
     "start",
@@ -32,7 +33,6 @@ const NOT_YET: [&str; 8] = [
     "unsolo",
     "stop_agents",
     "restart",
-    "loop",
 ];
 
 enum Action {
@@ -54,12 +54,13 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     if all.is_empty() {
         return Err(Refusal::new("`do` is empty", TAKES));
     }
-    let records = call.dawai.stage().song().records();
+    let stage = call.dawai.stage();
+    let records = stage.song().records();
     let bars = Bars::of_song(records);
     let names = Names::new(records);
     let mut does = vec![];
     for one in all {
-        match read(one, records, &names, &bars)? {
+        match read(one, stage, &names, &bars)? {
             Action::Does(one) => does.push(one),
             Action::Cancels(number) if all.len() == 1 && !call.fields.contains_key("when") => {
                 return cancel(call, number);
@@ -79,14 +80,25 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let ask = heard::ask(call, None)?;
     let was_playing = call.dawai.playback().is_playing;
     let (will_play, turns) = goes(&acts, was_playing);
-    let of_tracks = |act: &Act| !matches!(act, Act::Play { .. } | Act::Stop);
+    let of_tracks = |act: &Act| !matches!(act, Act::Play { .. } | Act::Stop | Act::Loop(_));
     let of_tracks = acts.iter().any(of_tracks);
     let before = launching::Before::new(call, &acts, &rows);
-    if of_tracks && !turns && before.changes_nothing(&acts) {
-        let like_that = before.like_that(call.dawai.stage().song().records(), "is", "plays");
-        return Ok(format!("{like_that}, so nothing was done."));
+    let the_loop = looping::Before::new(call, &acts);
+    let stage = call.dawai.stage();
+    let same = the_loop.like_that(stage);
+    // What it does about the loop is one of its acts.
+    let others = acts.len() - usize::from(same.is_some());
+    if !turns && (of_tracks || same.is_some()) && before.leaves(others) {
+        let tracks = before.like_that(stage.song().records(), "is", "plays");
+        let all: Vec<String> = [tracks].into_iter().chain(same).collect();
+        let all: Vec<&str> = all
+            .iter()
+            .map(String::as_str)
+            .filter(|one| !one.is_empty())
+            .collect();
+        return Ok(format!("{}, so nothing was done.", all.join(", and ")));
     }
-    if !of_tracks && !turns {
+    if !of_tracks && !the_loop.does_something() && !turns {
         return Ok(match was_playing {
             true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
             true => format!("It plays already, so nothing was done. {SILENT}"),
@@ -98,7 +110,10 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
         acts.any(|act| matches!(act, Act::Launch { .. }))
     };
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
-    let asked = asked.map_err(|why| in_words(call, None, why))?;
+    let asked = asked.map_err(|why| {
+        let why = looping::with_more_bars(why, &acts, call.dawai.stage());
+        in_words(call, None, why)
+    })?;
     let mut said = match &asked.waiting {
         Some(_) => {
             let lands = heard::landing(call.dawai, &asked);
@@ -113,10 +128,17 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
             let at = bars.place(call.dawai.stage().now().song);
             let is = if will_play { "plays" } else { "has stopped" };
             let from = if will_play { "from" } else { "at" };
-            format!("#{} is done. It {is} {from} {at}.", asked.number)
+            let round = match will_play {
+                true => the_loop.from_the_start(call.dawai.stage()),
+                false => String::new(),
+            };
+            format!("#{} is done. It {is} {from} {at}{round}.", asked.number)
         }
     };
     for one in before.says(call, &acts, &asked) {
+        said += &format!(" {one}");
+    }
+    for one in the_loop.says(call, &acts, &asked) {
         said += &format!(" {one}");
     }
     if asked.waiting.is_none() && !was_playing && call.fields.contains_key("when") {
@@ -148,7 +170,8 @@ fn does(acts: Vec<Act>, title: String) -> Result<Action, Refusal> {
     Ok(Action::Does(Does { acts, title, row }))
 }
 
-fn read(one: &Value, records: &Records, names: &Names, bars: &Bars) -> Result<Action, Refusal> {
+fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action, Refusal> {
+    let records = stage.song().records();
     let none = serde_json::Map::new();
     let one = one.as_object().unwrap_or(&none);
     if let Some(name) = NOT_YET.iter().find(|name| one.contains_key(**name)) {
@@ -172,6 +195,7 @@ fn read(one: &Value, records: &Records, names: &Names, bars: &Bars) -> Result<Ac
             does(vec![Act::Play { from: Some(at) }], title)
         }
         ("stop", Value::Bool(true)) => does(vec![Act::Stop], "stop the music".into()),
+        ("loop", what) => looping::read(what, stage),
         ("launch", Value::String(name)) => launching::launch(name, records, names),
         ("back", Value::Bool(true)) => {
             let title = "give every track back to the song".into();
@@ -268,16 +292,32 @@ fn in_words(call: &mut Call, number: Option<u64>, why: Refused) -> Refusal {
             words
         }
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
+        Refused::PersonsLoop { number, by } => looping::persons_first(call, number, &by),
     }
 }
 
-/// What an agent is told before anything else, if a person went first.
-pub fn taken_out(call: &mut Call) -> String {
-    let numbers = call.dawai.taken_out(call.by);
+/// What an agent is told before anything else: what became of its cues and edits because of what someone else did.
+pub fn news(call: &mut Call) -> String {
+    let all = call.dawai.told(call.by);
+    let mut says = vec![];
+    let is_first = |(_, what): &&(u64, Told)| matches!(what, Told::PersonFirst);
+    let numbers: Vec<u64> = all
+        .iter()
+        .filter(is_first)
+        .map(|(number, _)| *number)
+        .collect();
+    says.extend(person_first(&numbers));
+    says.extend(
+        all.iter()
+            .filter_map(|(number, what)| looping::told(call, *number, what)),
+    );
+    let says = says.into_iter().map(|one| one + "\n\n");
+    says.collect()
+}
+
+fn person_first(numbers: &[u64]) -> Option<String> {
     let numbers: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
-    let Some((last, others)) = numbers.split_last() else {
-        return String::new();
-    };
+    let (last, others) = numbers.split_last()?;
     let (which, it, ask) = match others {
         [] => (last.clone(), "it", "you still want it, ask them"),
         _ => (
@@ -286,7 +326,7 @@ pub fn taken_out(call: &mut Call) -> String {
             "you still want them, ask the person",
         ),
     };
-    format!(
-        "{which} won't happen: while {it} waited, the person pressed Play or Pause, or went to another place in the song. If {ask} first.\n\n"
-    )
+    Some(format!(
+        "{which} won't happen: while {it} waited, the person pressed Play or Pause, or went to another place in the song. If {ask} first."
+    ))
 }

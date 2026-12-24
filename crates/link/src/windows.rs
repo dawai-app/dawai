@@ -12,7 +12,7 @@ use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
 use song::{By, Id, Step, Who};
-use stage::Ask;
+use stage::{Act, Ask, Loops};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -30,9 +30,11 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 8] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "jump", "save",
+const TAKES: [&str; 9] = [
+    "edit", "turn", "undo", "cancel", "play", "pause", "jump", "loop", "save",
 ];
+/// How many of the next bars a window is told.
+const BARS: usize = 8;
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 
@@ -44,6 +46,8 @@ pub struct Playback {
     pub turn: u64,
     pub at: Ticks,
     pub running: Ticks,
+    /// The running tick on which the song goes back next, and to where, while some bars go round.
+    pub back: Option<(Ticks, Ticks)>,
     /// Something was changed that can't be heard before the next Play.
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
@@ -373,7 +377,11 @@ impl Windows {
         waiting.retain(|one| !unheard.comes_to_nothing(one.number));
         let mut now = Now {
             people: messages::people(dawai.people()),
-            waiting: messages::waiting(&waiting),
+            waiting: messages::waiting(&waiting, stage.looping().is_some_and(|now| now.is_on)),
+            loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
+                stage.band_of(loops)
+            }),
+            bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&stage.settings()),
             ..self.now.clone()
         };
@@ -385,6 +393,7 @@ impl Windows {
         let same = Playback {
             at: playback.at,
             running: playback.running,
+            back: playback.back,
             ..self.playback.clone()
         } == playback;
         if !same {
@@ -623,6 +632,30 @@ impl Windows {
                 Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
                 None => Answer::cannot(number, "it doesn't say where to"),
             },
+            ("loop", _) => {
+                let time = |name| {
+                    ask.get(name)
+                        .and_then(Json::as_f64)
+                        .map(Ticks::from_quarters)
+                };
+                let loops = match ask.get("set").and_then(Json::as_str) {
+                    Some("on") => Some(Loops::On),
+                    Some("off") => Some(Loops::Off),
+                    Some("remove") => Some(Loops::Remove),
+                    Some(_) => None,
+                    None => {
+                        (time("from").zip(time("to"))).map(|(from, to)| Loops::These { from, to })
+                    }
+                };
+                let Some(loops) = loops else {
+                    return Answer::cannot(number, "it doesn't say what to loop");
+                };
+                let title = dawai.stage().title_of(loops);
+                match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
+                    Ok(_) => Answer::done(number, None, &nothing_new),
+                    Err(refused) => Answer::refused(number, &refused, &nothing_new),
+                }
+            }
             (ADDRESS, _) => match dawai.address() {
                 Ok(address) => Answer::address(number, address),
                 Err(why) => Answer::cannot(number, why),

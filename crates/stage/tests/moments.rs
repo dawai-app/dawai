@@ -2,7 +2,7 @@
 use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
-use stage::{Act, Ask, Asked, News, OnTrack, Stage, Told, Waiting, When};
+use stage::{Act, Ask, Asked, Loops, News, OnTrack, Stage, Told, Waiting, When};
 use time::{Next, Ticks};
 
 mod common;
@@ -492,7 +492,9 @@ fn after_a_jump_the_bars_to_go_stay_the_same() {
 #[test]
 fn going_round_never_lands_twice_or_skips() {
     let mut t = tried();
-    t.stage.go_round(Some((Ticks(BAR), Ticks(3 * BAR))));
+    t.stage.play_to(SAMPLES);
+    let (from, to) = (Ticks(BAR), Ticks(3 * BAR));
+    cued(&mut t, &[Act::Loop(Loops::These { from, to })], person());
     t.stage.play_to(2 * SAMPLES + 100);
     let four = t.turn(-1.0, agent(When::FourBars));
     // Bars 2 and 3 go round. Neither is a line of every four, so going back is one.
@@ -506,7 +508,7 @@ fn going_round_never_lands_twice_or_skips() {
     );
     assert_eq!(t.stage.play_to(9 * SAMPLES + 100).len(), 1);
     // Once it stops going round it does: it's in bar 2 now, with seven to go.
-    t.stage.go_round(None);
+    cued(&mut t, &[Act::Loop(Loops::Off)], person());
     let told = t.stage.take_news();
     assert!(matches!(
         told.last().unwrap().what,
