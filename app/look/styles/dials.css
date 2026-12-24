@@ -75,9 +75,12 @@
 .level.muted:is(.hollow, :has([data-live])):not(.turning) .handle { background: var(--ground); outline-color: var(--dim); }
 .level .clipped { position: absolute; z-index: 1; top: -26px; min-height: 24px; padding: 0 5px; background: var(--alarm); color: var(--dark); font-size: var(--text-small); font-weight: var(--weight-strong); }
 .level.right .clipped { top: 0; right: 0; }
-.bubble { position: absolute; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; visibility: hidden; }
-.level.up .bubble { left: 100%; margin-left: 5px; bottom: calc(var(--at) * (100% - 20px)); }
-.level.right .bubble, .amount .bubble { bottom: 100%; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+/* Held to its handle but drawn over everything, so no edge cuts it off and nothing scrolls. */
+:is(.level, .amount) .slot { anchor-scope: --handle; }
+:is(.level, .amount) .handle { anchor-name: --handle; }
+.bubble { position: fixed; position-anchor: --handle; inset: auto; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; visibility: hidden; }
+.level.up .bubble { position-area: inline-end span-all; margin: 0 5px; position-try-fallbacks: flip-inline; }
+.level.right .bubble, .amount .bubble { position-area: block-start span-all; margin: 3px 0; position-try-fallbacks: flip-block; }
 .slot:hover .bubble, .slot:focus-visible .bubble, .turning .bubble { visibility: visible; }
 
 /* signed amounts */
