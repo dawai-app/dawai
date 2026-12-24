@@ -405,6 +405,7 @@ impl Windows {
             loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
                 stage.band_of(loops)
             }),
+            plays: messages::plays(&stage.tracks()),
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&stage.settings()),
             ..self.now.clone()
