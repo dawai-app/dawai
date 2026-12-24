@@ -368,7 +368,7 @@ impl SongDraft<'_> {
                 ]
             }
             ClipAt::Grid { track, row } => {
-                let row = self.row(*track, row, clip)?;
+                let row = self.row(*track, row)?;
                 let mut fields = vec![
                     ("in", Some((*track).into())),
                     ("at", None),
@@ -393,7 +393,7 @@ impl SongDraft<'_> {
         (Some(here) != all.values().next()).then(|| here.clone())
     }
 
-    fn row(&mut self, track: Id, row: &RowAt, clip: Option<Id>) -> Result<Id, Refusal> {
+    fn row(&mut self, track: Id, row: &RowAt) -> Result<Id, Refusal> {
         let name = match row {
             RowAt::In(row) if row.kind() == Kind::Row && self.records().get(*row).is_some() => {
                 return Ok(*row);
