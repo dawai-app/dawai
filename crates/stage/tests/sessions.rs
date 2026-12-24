@@ -66,6 +66,7 @@ fn many_sessions_go_right_and_try_everything() {
         "nowhere while going round",
         "moved",
         "a cue landed",
+        "a person's went before an agent's",
         "a cue changed the course",
         "ten minutes went by",
         "refused: gone by",
@@ -594,7 +595,10 @@ impl Session {
             self.cued.remove(cue);
             count("a cue landed");
         }
-        self.performed(now);
+        let lost = self.performed(now);
+        for _ in &lost {
+            count("a person's went before an agent's");
+        }
         let earlier = self.landed.clone();
         for number in &now.edits {
             assert!(self.landed.insert(*number), "it lands once");
@@ -606,6 +610,16 @@ impl Session {
         let used = files_for(&before, &plain(self.stage.sound()));
         assert!(used.is_subset(&self.loaded), "it can't be heard yet");
         let news = self.take_news();
+        let told = news.iter().filter_map(|one| match &one.what {
+            Told::PersonsTrack {
+                track, by, rest, ..
+            } => {
+                assert!(*by == self.people[0] && !rest, "{one:?}");
+                Some((one.to.clone(), one.number, *track))
+            }
+            _ => None,
+        });
+        assert_eq!(told.collect::<BTreeSet<_>>(), lost, "each agent is told");
         let mut forward: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
         for told in &news {
             // A launch brings forward what makes its clip.
@@ -656,15 +670,39 @@ impl Session {
         assert!(waited || !self.acts.contains_key(&cue), "it still waited");
     }
 
-    /// What each track plays by the cues that landed. The last of them wins.
-    fn performed(&mut self, now: &Landed) {
-        for cue in &now.cues {
-            // One it made itself only turns on the loop there is.
-            let Some((who, acts)) = self.acts.remove(cue) else {
-                continue;
-            };
+    /// What each track plays by the cues that landed. The last of them wins, but on a track that a person's is about, an
+    /// agent's does nothing. Gives those agents, with the number of their cue and the track.
+    fn performed(&mut self, now: &Landed) -> BTreeSet<(Who, u64, Id)> {
+        // One it made itself only turns on the loop there is, and isn't among these.
+        let acts = |cue: &u64| Some((*cue, self.acts.remove(cue)?));
+        let all: Vec<_> = now.cues.iter().filter_map(acts).collect();
+        let person = self.people[0].clone();
+        let clips = plain(self.stage.sound());
+        let about = |act: &Act| match act {
+            Act::Launch { clip } => clips.get(clip)?.get("in")?.id(),
+            Act::Silence { track } => Some(*track),
+            Act::Back { track } => *track,
+            _ => None,
+        };
+        let theirs = all.iter().filter(|(_, (who, _))| *who == person);
+        let theirs = theirs.flat_map(|(_, (_, acts))| acts.iter().filter_map(about));
+        let theirs: BTreeSet<Id> = theirs.collect();
+        let mut lost = BTreeSet::new();
+        for (cue, (who, mut acts)) in all {
+            if who != person {
+                acts.retain(
+                    |act| match about(act).filter(|track| theirs.contains(track)) {
+                        Some(track) => {
+                            lost.insert((who.clone(), cue, track));
+                            false
+                        }
+                        None => true,
+                    },
+                );
+            }
             self.does(&who, &acts, now.at.running);
         }
+        lost
     }
 
     fn does(&mut self, who: &Who, acts: &[Act], since: Ticks) {
