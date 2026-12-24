@@ -92,6 +92,8 @@
 .notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
 .notes .rows.empty { overflow: hidden; } /* no clip: the page scrolls */
 .notes .rows:focus-visible { outline-offset: -2px; }
+/* The strip with the keys would hide its left side, so it's drawn once more over that, all the way round. */
+.lane.notes:has(> .rows:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--ink); border-radius: inherit; pointer-events: none; }
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
 .notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }

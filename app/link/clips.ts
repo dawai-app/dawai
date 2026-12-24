@@ -193,6 +193,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return undefined;
     },
     lostClip: (id, name, doing) => {
+      if (song.is(id as Ref, "clip")) return; // it's only out of sight
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id), mine = by?.who === you;
       notice("lost clip", curly(`${mine ? "You" : (people.find((p) => p.id === by?.who)?.name ?? "Someone")} removed “${name}”, so it wasn’t ${doing}.`), by?.number, { back: mine ? "Undo" : "Undo theirs" });
     },
