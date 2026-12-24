@@ -124,6 +124,8 @@ def call(tool, text):
         said, code = "\n".join(part["text"] for part in result["content"]), int(result.get("isError", False))
     except NoAnswer as e:
         said, code = str(e), 2
+    if tool == "cue" and code == 0 and any(word in step for step in fields.get("do", []) if type(step) is dict for word in ("play", "launch")):
+        PLAYS.touch()  # the agent started the song. From now on each call moves it on, or its next edits would wait for ever
     entry = {"tool": tool, "fields": fields, "code": code, "said": short(lasting(said))}
     with LOG.open("a") as log:
         print(json.dumps(entry | {"line": short(json.dumps(entry))}, ensure_ascii=False), file=log)

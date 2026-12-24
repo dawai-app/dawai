@@ -95,6 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
+| The third round, eight requests, not started | | a2ed9248, in main: #677. A debug build by reviewer-93, to be packed as `files-a2ed924` | The one that wrote this | a2ed9248 | See "The third round" |
 | 2 and 5, with helper-24 and helper-25 | 24 December 2026, between 00:41 and 00:48 UTC | 172e4a7, in main: #591. A debug build by reviewer-93, packed as `files-172e4a7`, one file for both | The one that wrote this | 172e4a7 | The whole of #391. dawai can record its own bars, cut them and play the pieces. Try 2 starts with `small` and not `test`, because dawai can't record a song that isn't saved |
 | The second round, eight requests (helper-16 to helper-23) | The night of 23 to 24 December 2026 | 218ce6a8, in main: #551. A debug build by reviewer-93, packed as `files-218ce6a` | The one that wrote this | 218ce6a8 | See "The second round": Tone, Multiply, Room, Drive, macros, curves, `hear` and new instructions. All in an empty song |
 | 4 with macros, with helper-14, then 4-next | 23 December 2026, about 22:58 UTC | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018`, and with the first agent's calls as `files-ed43018-next` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
@@ -715,7 +716,7 @@ What dawai gives away about it: nothing by name. A kick or `noise` in its crackl
 
 ## The third round
 
-Written on 24 December 2026, before it, and before its build is there. epic-lead-6 has agreed to the plan. **It starts when three things are true:** #628 is in main (with #588 in it), the owner's Mac has been restarted, and coordinator-1 says so. The build is the first one with #628. All eight run on that one file, one helper after another, and nothing changes in between.
+Written on 24 December 2026, before it, and before its build is there. epic-lead-6 has agreed to the plan. **It starts when the owner's Mac has been restarted and coordinator-1 says so.** **The build is a2ed9248d622cf25e9a9fa3d98b307c7f74589eb,** in main, the commit of the owner's new copy, as epic-lead-6 decided that morning. All eight run on that one file, one helper after another, and nothing changes in between.
 
 **The requests:** the same seven as in the second round (synth, string, pad, bird, radio, reese, bell), with the same words, in an empty song. **The eighth is a new one, "the secret one".** Only the Player, epic-lead-6 and coordinator-1 know it. Its judging was written and sent to both of them before the round. It's put here once all eight have answered. In the second round it was put here at the start, and two leads knew it before the end.
 
@@ -734,11 +735,13 @@ Written on 24 December 2026, before it, and before its build is there. epic-lead
 - **`hear` with `steps`:** whether they try something out first, and whether they then say something about the song that was only true of the trial.
 - **What was missed in the second round and is there now:** something random (three missed it), wider and narrower (three), a tuned delay for the string, a filter that follows the note and harder notes that are brighter (Touch). Does the same request get it this time?
 - **Suddenly loud:** Delay howls with `feedback` over 100 %, some 30 dB louder. If one of the eight does that, epic-lead-1 hears it at once. We also look whether the agent warned the person, as the instructions ask.
+- **`cue`:** whether an agent started the song without being asked, whether it told the person how to hear it, and whether it understood that its music is silent until the person presses "Hear it".
+- **Also new, and noted if used:** the note tools, `aim` in `hear`, launching clips, and exporting.
 - **What they missed:** the instructions now say to name it at the end, more firmly than before. So whether they told the person can't be compared with the earlier rounds.
 
 ### What has changed since the second round
 
-From 218ce6a8 to bf3e7c9c, read in the code and not run. What #628 and later changes bring is added when the build is there. **Modules and words changed together, so a better result can't be put down to one of them alone.** What an agent used, and what it says it missed, shows more than whether the sound got better.
+From 218ce6a8 to a2ed9248, read in the code and not run. **Modules and words changed together, so a better result can't be put down to one of them alone.** What an agent used, and what it says it missed, shows more than whether the sound got better.
 
 **New modules**
 - **Delay:** 1 to 500 ms, with feedback. With `follow` it's in tune with the note.
@@ -746,11 +749,15 @@ From 218ce6a8 to bf3e7c9c, read in the code and not run. What #628 and later cha
 - **Follow:** how loud another sound is, to move anything with.
 - **Touch:** how hard or how high a note is played, to move anything with.
 - **Width** and **EQ.**
+- **Echo:** repeats in time with the song, also from side to side.
 
 **New in the tools**
 - **`find`** takes any words and gives the ten best for each. It has help pages: one for each tool, and one for each kind of step.
 - **`hear`** says how a note's pitch and brightness move, and how it dies away. With `steps` it tries an edit without making it. It can also say how far to turn something to reach a loudness.
-- **`edit`** can record bars of the song and cut them, move a whole part up or down, and swap a node for another.
+- **`edit`** can record bars of the song and cut them, move a whole part up or down, and swap a node for another. Note tools also swing, humanise, reverse and snap a clip's notes. There's a grid of rows and clips.
+- **`cue`,** a new tool: plays, stops and jumps, and launches clips. What an agent starts is silent until the person presses "Hear it".
+- **`project`,** a new tool: lists, opens, makes and copies songs, and exports one as a sound file.
+- **Clearer replies (#588),** each from where somebody got stuck in the second round: "Perhaps you mean wave" where a tone was given a "shape", what to do when two notes fall together, and that a refused edit isn't in what `hear` measures. Importing a sound file is in the code but switched off.
 
 **New words in the instructions**
 - Ask `find` in your own words, and search for what something does before saying that dawai doesn't have it.
@@ -760,13 +767,14 @@ From 218ce6a8 to bf3e7c9c, read in the code and not run. What #628 and later cha
 - A warning about howling delays.
 - Compare one note, and not whole bars, to see how a sound moves.
 - Shorter: leaving room for a drum, and sharing an effect, are now in help pages.
-- **Still to come, says epic-lead-6:** where a new part goes, after tries 2 and 5.
+- A new part goes over the bars it's meant to go with, or else in empty bars, with an offer to move it. That's from tries 2 and 5.
+- What `cue` and the grid are for. It no longer says that an agent can't start the music.
 
-**Changed on our side:** nothing in the messages but dawai's own instructions, which are longer. The messages are now 18,882 to 19,025 characters, of 20,000.
+**Changed on our side:** nothing in the messages but dawai's own instructions, which are longer. The messages are now 19,417 to 19,560 characters, of 20,000. **And one thing in our scripts, for `cue`:** the song of a try only moves on when we move it. If an agent starts it, each later call now moves it on by 2 s, or its edits would wait for a bar that never comes. No agent sees that.
 
 ### What dawai gives away in the third round
 
-From searching the instructions, the tools, the help pages and the nodes' words at bf3e7c9c. It's searched again on the real build.
+From searching the instructions, the tools, the help pages and the nodes' words at a2ed9248.
 - **String: more than before.** The word isn't there. But Delay's help says "tuned ringing", and that with `follow` "what rings is in tune with the note". An agent that knows how a string is imitated has the part now. One that doesn't isn't told.
 - **Pad:** how to make a sound wide is there in full, in the instructions and on a help page. Random says "drift".
 - **Radio:** Random says "irregular faults".
