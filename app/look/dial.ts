@@ -7,7 +7,7 @@ export interface Setting {
   value: number; // where it was left, 0 to 1
   text: string; // how it reads now, such as "420 Hz"
   live?: number; // where other things have moved it to
-  at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there
+  at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there, and it's drawn as `live` is, on every frame
   start?: number; // where Delete and double-click put it back
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
@@ -18,13 +18,13 @@ export interface Setting {
 }
 
 /** The way back for a setting something has moved. Without `held` its automation is off. With it, it has none, and `held` is
- *  what it was, such as "35 %". `since`: "Moss's ramp", when someone else turned it off. */
+ *  what it was, such as "35 %". `since`: "Moss’s ramp", when someone else turned it off. */
 export interface Back { held?: string; since?: string; onBack: () => void }
 /** The line in its menu, and the words on its button where there's room for one. */
 export const backLine = (b: Back) => (b.held === undefined ? "Turn automation back on" : `Back to ${b.held}`);
 /** Its automation is off, so where there's no room for words an "A" stands for it. */
 export const isOff = (s: { back?: Back }) => !!s.back && s.back.held === undefined;
-/** What a person reads and hears of it: "1.6 kHz, automation off since Moss's ramp". */
+/** What a person reads and hears of it: "1.6 kHz, automation off since Moss’s ramp". */
 export const reads = (s: Setting) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "") + (isOff(s) ? `, automation off${s.back!.since ? ` since ${s.back!.since}` : ""}` : "");
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));

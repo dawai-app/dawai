@@ -4,8 +4,8 @@ import type { Macro, Setting, Song, Track, WayBack } from "../views/model.ts";
 
 /** What turning each back on ends. Where there's nothing, a hand turned it, or its ramp is done. */
 const ENDS: Record<string, Ended> = {
-  "space": { whose: "Moss's", name: "Space" },
-  "dirt": { whose: "Pico's", name: "Dirt", player: true },
+  "space": { whose: "Moss’s", name: "Space" },
+  "dirt": { whose: "Pico’s", name: "Dirt", player: true },
   "bass level": { whose: "Your", name: "Bass level" },
 };
 
@@ -25,8 +25,8 @@ export function turnedOff(song: Song): Song {
     ...song,
     master: song.master && { ...song.master, levelBack: off("master level") },
     macros: song.macros.map((m): Macro => (m.id === "energy" ? { ...m, value: 0.7, text: "70 %", back: off("energy") }
-      : m.id === "space" ? { ...m, back: off("space", { since: "Moss's ramp" }) }
-      : { ...m, live: undefined, movedBy: "Pico", back: off("dirt", { since: "Pico's player" }) })),
+      : m.id === "space" ? { ...m, back: off("space", { since: "Moss’s ramp" }) }
+      : { ...m, live: undefined, movedBy: "Pico", back: off("dirt", { since: "Pico’s player" }) })),
     tracks: song.tracks.map((t) => ({
       ...t, ...by[t.id],
       ...(t.id === "bass" && { nodes: t.nodes.map((n, i) => (i === 1 ? { ...n, settings: n.settings.map((s, k) => (k ? s : { ...s, back: off("bass cutoff") })) } : n)) }),

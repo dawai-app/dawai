@@ -327,6 +327,37 @@ test("a hand that takes a moving knob or level begins where it is, and Escape go
   near(await last(), -49.3, 0.2);
 });
 
+test("a knob and a level show where they are while something moves them, and a hand that takes one ends that", async () => {
+  const { page } = await open(), level = page.getByRole("slider", { name: "Bass level" }).first(), hand = () => knob(page).locator(".hand").getAttribute("d"), live = () => level.evaluate((e) => (e.dataset.live === undefined ? undefined : e.style.getPropertyValue("--live")));
+  const moves = (now?: number) => page.evaluate((now) => {
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()] as { id: string; is?: string; in?: string; name?: string; kind: string }[], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id;
+    p.place(0, 0, undefined, {}, now === undefined ? {} : { [all.find((x) => x.is === "macro" && x.name === "Energy")!.id]: { value: now }, [all.find((x) => x.in === bass && x.is === "level")!.id]: { level: -50 } });
+  }, now);
+  const still = [await hand(), await live()], says = [await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")];
+  assert.equal(still[1], undefined);
+  await moves(80);
+  await frames(page);
+  const at = await hand();
+  assert.notEqual(at, still[0]);
+  assert.ok(Math.abs(Number(await live()) - 10 / 66) < 0.001, `${await live()}`);
+  assert.deepEqual([await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")], says, "the words stay, or each step would be read out");
+  await moves(90);
+  await frames(page);
+  assert.notEqual(await hand(), at);
+  // The hand has the level now, and only that.
+  const b = (await level.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 3, b.y + b.height / 2);
+  await answered(page);
+  assert.equal(await live(), undefined);
+  assert.notEqual(await hand(), still[0]);
+  await page.mouse.up();
+  await moves();
+  await frames(page);
+  assert.deepEqual(await hand(), still[0]);
+});
+
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {
   const { page } = await open("later"), button = page.getByRole("button", { name: "Not heard yet" });
   await says(page, "You’ll hear Moss’s change after you pause and press Play again.");

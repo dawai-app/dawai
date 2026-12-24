@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { backLine, isOff, reads, useDial, type Back, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
@@ -38,16 +38,28 @@ export interface KnobProps extends Setting {
 
 /** "A": its automation is off, where there's no room for the words. */
 const OffMark = ({ setting }: { setting: Setting }) => <span className="off-mark" aria-hidden title={reads(setting)}>A</span>;
+/** Draws where other things have it now, on every frame and never through React. `draw` gets nothing while it's where it was left. */
+function useLive(s: Setting, turning: boolean, draw: (live: number | undefined) => void) {
+  const step = () => draw(s.at?.() ?? (turning && s.at ? undefined : s.live));
+  useFrame(step);
+  useLayoutEffect(step); // what a render has just put there may be another
+}
+/** Writes it only if it's another, so one that stands still changes nothing. */
+const put = (e: Element | null, name: string, text: string) => { if (e && e.getAttribute(name) !== text) e.setAttribute(name, text); };
 
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
-  const { size = "normal", value, live = value } = p;
+  const { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
   const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn);
   const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
   const note = p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
   const mark = p.changedBy || p.waiting;
+  useLive(p, dial.turning, (live = value) => {
+    put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
+    put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
+  });
   return (
     <div className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
       <div className="face" {...dial.props} {...opens} title={off ? reads(p) : undefined}>
@@ -56,8 +68,8 @@ export function Knob(p: KnobProps) {
           <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
           {p.ramp && <path className="ramp" d={arc(44, value, p.ramp.to)} />}
           <circle className="cap" cx="50" cy="50" r="33" />
-          {Math.abs(live - value) > 0.004 && <path className="moved" d={arc(37, value, live)} />}
-          <path className="hand" d={`M${point(12, live)}L${point(29, live)}`} />
+          <path ref={moved} className="live" />
+          <path ref={hand} className="hand" />
           {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
         </svg>
         {mark && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
@@ -125,6 +137,20 @@ function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) 
   });
 }
 
+/** Puts the mark for it on a level or an amount: `--live`, and `data-live` while there is one. */
+function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolean) {
+  useLive(s, turning, (live) => {
+    const e = ref.current;
+    if (!e) return;
+    if (live === undefined) { if (e.dataset.live !== undefined) delete e.dataset.live; return; }
+    const text = live.toFixed(4);
+    if (e.style.getPropertyValue("--live") !== text) e.style.setProperty("--live", text);
+    if (e.dataset.live === undefined) e.dataset.live = "";
+  });
+}
+/** A hollow handle is where it was left, and not what's heard. A hand that has it makes it solid. */
+const hollow = (s: Setting) => (s.movedBy ? " hollow" : "");
+
 /** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. Without a `meter`
  *  nobody knows what's sounding, so it's a line and not an empty well, which would say that nothing is. */
 export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items, noMark, ...s }: Setting & {
@@ -141,12 +167,13 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   useMeter(ref, muted ? undefined : meter);
   // Lying down it takes room from the level, so it comes only once no hand or ramp has it: nothing moves under a hand.
   const mark = !noMark && isOff(s) && (along === "up" || (!dial.turning && !s.movedBy));
+  useMark(ref, s, dial.turning);
   return (
-    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`}>
+    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${hollow(s)}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`}>
       {mark && <OffMark setting={s} />}
-      <div ref={ref} className="slot" style={{ "--at": s.value, "--live": s.live ?? s.value } as CSSProperties} {...dial.props} {...opens}>
+      <div ref={ref} className="slot" style={{ "--at": s.value } as CSSProperties} {...dial.props} {...opens}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
-        {s.live !== undefined && Math.abs(s.live - s.value) > 0.004 && <i className="moved" />}
+        <i className="live" />
         <i className="handle" />
         <span className="bubble" aria-hidden>{reads(s)}</span>
       </div>
@@ -159,14 +186,16 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
 
 /** A signed amount with zero in the middle: pan, or how far one thing moves another. `text` such as "+7 semitones". */
 export function Amount({ ends, showText = true, menu: items, ...s }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
-  const dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
+  const ref = useRef<HTMLDivElement>(null), dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
   // With its words under it, as a send, they say it. A pan has no room, and gets the "A" as a level does.
   const mark = !showText && isOff(s) && !dial.turning && !s.movedBy;
+  useMark(ref, s, dial.turning);
   return (
-    <div className={"amount" + (dial.turning ? " turning" : "") + (mark ? " marked" : "")}>
+    <div className={"amount" + hollow(s) + (dial.turning ? " turning" : "") + (mark ? " marked" : "")}>
       {mark && <OffMark setting={s} />}
-      <div className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props} {...opens}>
+      <div ref={ref} className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props} {...opens}>
         <span className="well"><i className="fill" /><i className="zero" /></span>
+        <i className="live" />
         <i className="handle" />
         {!showText && <span className="bubble" aria-hidden>{reads(s)}</span>}
       </div>

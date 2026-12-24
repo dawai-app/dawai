@@ -14,7 +14,7 @@ test("every place at once: the words or the A, and each goes once it's given bac
   await here.scrollIntoViewIfNeeded();
   assert.deepEqual(await problems(page), []);
   assert.equal(await here.locator(".off-mark").count(), 4, "the small knob, both levels and the pan");
-  assert.equal(await here.getByRole("slider", { name: "Drive" }).getAttribute("aria-valuetext"), "50 %, automation off since Moss's ramp");
+  assert.equal(await here.getByRole("slider", { name: "Drive" }).getAttribute("aria-valuetext"), "50 %, automation off since Moss’s ramp");
   await here.getByRole("button", { name: "Turn back on: Cutoff" }).press("Enter");
   await settled(page);
   assert.equal(await focused(page), "slider Cutoff");
@@ -52,7 +52,7 @@ test("the button under the big knobs: no knob moves, it brings everything back, 
 test("a knob somebody holds is left out, one turned back says whose ramp ended, and the menu stays when the core takes it back", async () => {
   const { page } = await gallery.open("view=Song&state=off-held");
   await page.getByRole("button", { name: "Turn back on: Space" }).click();
-  await page.getByText("Automation is back on. Moss's ramp on Space ended.").waitFor();
+  await page.getByText("Automation is back on. Moss’s ramp on Space ended.").waitFor();
   await all(page).click();
   await page.getByText("Automation is back on. 2 ramps and a player ended.").or(page.getByText("Ana has hold of Energy, so its automation is still off.")).first().waitFor();
   assert.equal(await all(page).getAttribute("title"), "Energy");
@@ -71,6 +71,15 @@ test("a low window: only the big knobs scroll, and the button stays in sight", a
   assert.equal(await seen(), true);
   assert.equal(await page.locator(".bigs .ramp-box").count(), 1, "not even one knob would fit, so the ramp scrolls with them");
   assert.deepEqual(await problems(page), []);
+  await gallery.done(page);
+});
+
+test("in a strip in Clips the way back starts where the words above it do", async () => {
+  const { page } = await gallery.open("view=Clips&state=off"), left = (e: Element) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().left - e.closest(".strip")!.getBoundingClientRect().left; };
+  const lefts = async (name: RegExp) => new Set(await Promise.all((await page.locator(".strip").getByRole("button", { name }).all()).map((b) => b.evaluate(left))));
+  const listens = await lefts(/Listens to/), back = await lefts(/^Held, go back/);
+  assert.equal(listens.size, 1);
+  assert.deepEqual(back, listens);
   await gallery.done(page);
 });
 
