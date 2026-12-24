@@ -29,7 +29,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     say, unsay, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
-  }), [dawai, known.songs, takes, say, gesture]);
+  }), [dawai, known.songs, takes, say, unsay, gesture]);
 
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
