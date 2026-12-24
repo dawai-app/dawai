@@ -54,13 +54,15 @@ export function noteActs({ dawai, change, tell, say, notice }: With): NoteActs {
     },
     shape: async (clip, tool, set, on) => {
       const name = song.is(clip as Ref, "clip")?.name ?? "Clip";
-      const given = song.naming(clip as Ref, "note").filter((n) => n.in === clip && (!on || ("notes" in on ? on.notes.includes(n.id) : n.at >= on.from && n.at < on.until))).map((n) => n.id);
+      const all = song.naming(clip as Ref, "note").filter((n) => n.in === clip);
+      const given = all.filter((n) => !on || ("notes" in on ? on.notes.includes(n.id) : n.at >= on.from && n.at < on.until)).length;
       const which = on && ("notes" in on ? { notes: on.notes as Ref[] } : on);
       const o = await change([{ do: "shape", in: clip as Ref, tool: tool.id, ...(Object.keys(set).length && { with: set }), ...which }]);
       if (o.is !== "done") return void tell(o, { name, done: "changed", doing: "changing" });
       // Counted for the notice's words and nothing else: dawai's answer doesn't say yet how many went.
-      const went = given.filter((id) => !song.is(id as Ref, "note")).length;
-      if (went) notice("notes went", wentText(tool.id, given.length, went), o.number);
+      // One that wasn't given goes too, if a given one lands on it.
+      const went = all.filter((n) => !song.is(n.id, "note")).length;
+      if (went) notice("notes went", wentText(tool.id, given, went), o.number);
     },
   };
 }
