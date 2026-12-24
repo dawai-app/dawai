@@ -15,7 +15,7 @@ const MOST_AT_ONCE: usize = 32;
 
 /// A loop it came across while it looked.
 #[derive(Clone, Debug)]
-pub(super) struct Expected {
+pub(crate) struct Expected {
     player: Id,
     n: u64,
     round: Option<Round>,
@@ -43,7 +43,7 @@ impl Stage {
         std::mem::take(&mut self.players.to_run)
     }
 
-    fn looks_ahead(&mut self) {
+    pub(super) fn looks_ahead(&mut self) {
         let starts = |act: &Act| matches!(act, Act::StartPlayer { .. });
         let waits = self.queue.values().any(|item| item.acts().any(starts));
         if self.players.is_idle() && !waits {
@@ -73,7 +73,9 @@ impl Stage {
             };
             wanted.insert(id);
         }
-        self.players.asked.retain(|asked| wanted.contains(&asked.id));
+        self.players
+            .asked
+            .retain(|asked| wanted.contains(&asked.id));
     }
 
     /// Asks for one that couldn't be asked for in time.
@@ -100,7 +102,11 @@ impl Stage {
 
     /// It comes across this loop while it looks ahead.
     pub(super) fn expects(&mut self, player: Id, n: u64, round: Option<Round>, began: Place) {
-        let of_it = self.players.expected.iter().filter(|one| one.player == player);
+        let of_it = self
+            .players
+            .expected
+            .iter()
+            .filter(|one| one.player == player);
         if of_it.count() >= MOST_AT_ONCE {
             return;
         }
@@ -160,7 +166,11 @@ impl Stage {
     }
 
     /// What's written on each track from one place on, by the running clock and in the song, in the song's order.
-    fn notes_of_tracks(&self, (running, song): (i64, Ticks), long: Ticks) -> Vec<(String, Vec<Note>)> {
+    fn notes_of_tracks(
+        &self,
+        (running, song): (i64, Ticks),
+        long: Ticks,
+    ) -> Vec<(String, Vec<Note>)> {
         let sound = self.sound();
         let mut tracks: Vec<(f64, Id, String)> = sound
             .of(Kind::Track)

@@ -12,6 +12,16 @@ use translator::Note;
 /// So many loops in a row that count as late, and it's stopped.
 const IN_A_ROW: usize = 3;
 
+/// Why a loop that begins has none of its player's notes.
+enum Lacks {
+    /// It counts as late, and whether that's for running out of its own time.
+    Late { out_of_time: bool },
+    /// The player did something wrong, in code that wasn't heard before this loop.
+    Failed(String),
+}
+
+const LATE: Lacks = Lacks::Late { out_of_time: false };
+
 /// The notes as a clip has them, in order.
 fn in_ticks(gave: &Gave, long: Ticks) -> Vec<Note> {
     let notes = gave.notes.iter().flatten().map(|note| Note {
@@ -39,7 +49,11 @@ fn only_notes(gave: Gave) -> Result<Arc<Gave>, Stopped> {
 
 impl Stage {
     /// A cue starts it. What its first run gives decides that, so what plays goes on until then.
-    pub(crate) fn starts_player(&mut self, player: Id, item: &Item, number: u64) {
+    /// Says whether it's there.
+    pub(crate) fn starts_player(&mut self, player: Id, item: &Item, number: u64) -> bool {
+        if self.clip_of(player).is_none() {
+            return false;
+        }
         let starts = Starts {
             by: item.who.clone(),
             number,
@@ -48,15 +62,16 @@ impl Stage {
         };
         // Started twice before the first is decided, it's the newer that counts.
         self.players.starting.insert(player, starts);
+        true
     }
 
     /// A cue stops it. Says whether there was anything to stop.
     pub(crate) fn stops_player(&mut self, player: Id, by: &Who, turned: &mut Turned) -> bool {
-        let runs = self.players.runs(player);
-        if runs {
+        let has = self.players.has(player);
+        if has {
             self.ends(player, Ended::By(by.clone()), turned);
         }
-        runs
+        has
     }
 
     /// It doesn't run any more. What it has sounding is let go, and what's written there plays the rest.
@@ -87,10 +102,9 @@ impl Stage {
     pub(crate) fn players_go_on(&mut self, turned: &mut Turned) {
         let at = self.now();
         self.players.seen = at.running;
-        if self.players.is_idle() {
+        if self.players.is_idle() && self.players.sounding.is_empty() {
             return;
         }
-        let had = self.players.sounding.clone();
         // One that was taken out, or whose clip was, is only gone: its undo doesn't start it again.
         let all = self.players.runs.keys().chain(self.players.starting.keys());
         let gone = all.copied().filter(|id| self.clip_of(*id).is_none());
@@ -103,15 +117,17 @@ impl Stage {
             self.loop_goes_on(player, at, turned);
         }
         // While it's paused it waits for Play, as the cue does.
-        for player in self.players.starting.keys().copied().collect::<Vec<_>>() {
-            self.start_goes_on(player, at, turned);
+        if self.is_playing() {
+            for player in self.players.starting.keys().copied().collect::<Vec<_>>() {
+                self.start_goes_on(player, at, turned);
+            }
         }
-        self.compares_loops(had, turned);
+        self.compares_loops(turned);
     }
 
     /// Which tracks play another loop than before, or none any more.
-    fn compares_loops(&mut self, had: super::Sounding, turned: &mut Turned) {
-        let has = self.loops_now();
+    fn compares_loops(&mut self, turned: &mut Turned) {
+        let (had, has) = (&self.players.sounding, self.loops_now());
         for track in had.keys().chain(has.keys()) {
             if had.get(track) != has.get(track) {
                 turned.loops.insert(*track);
@@ -160,7 +176,7 @@ impl Stage {
         if let Some(track) = track {
             self.players.over.insert(track, at.running);
         }
-        let (is, late) = match self.log.is_looking {
+        let (is, lacks) = match self.log.is_looking {
             true => {
                 self.expects(player, runs.n, Some(round), at);
                 (Is::Written, None)
@@ -174,8 +190,13 @@ impl Stage {
             is,
         });
         self.players.runs.insert(player, runs);
-        if let Some(out_of_time) = late {
-            self.is_late(player, out_of_time, turned);
+        match lacks {
+            None => {}
+            Some(Lacks::Late { out_of_time }) => self.is_late(player, out_of_time, turned),
+            Some(Lacks::Failed(why)) => {
+                let n = self.players.runs[&player].n;
+                self.ends_by_itself(player, Ended::Failed { n, why }, turned);
+            }
         }
     }
 
@@ -197,11 +218,17 @@ impl Stage {
         self.players.asked.push(asked);
     }
 
-    /// What a loop plays that begins here, and if it counts as late, whether it ran out of its own time.
+    /// What a loop plays that begins here, and what's wrong if that counts.
     ///
     /// **Only a loop that was asked for early enough counts,** and one that doesn't leaves the row as it is. Running out of its
     /// own time always counts.
-    fn begins(&mut self, player: Id, runs: &mut Runs, round: Round, at: Place) -> (Is, Option<bool>) {
+    fn begins(
+        &mut self,
+        player: Id,
+        runs: &mut Runs,
+        round: Round,
+        at: Place,
+    ) -> (Is, Option<Lacks>) {
         let id = self.asked_for(player, runs.n, Some(round));
         let Some(asked) = id.and_then(|id| self.players.take(id)) else {
             return (Is::Waits(self.asks(player, runs.n, Some(round), at)), None);
@@ -214,9 +241,12 @@ impl Stage {
                 }
                 (Is::given(gave.clone(), in_ticks(gave, round.long)), None)
             }
-            Some(Err(Stopped::OutOfTime { .. })) => (Is::Written, Some(true)),
-            Some(Err(_)) => (Is::Written, early.then_some(false)),
-            None if early => (Is::Written, Some(false)),
+            Some(Err(Stopped::OutOfTime { .. })) => {
+                (Is::Written, Some(Lacks::Late { out_of_time: true }))
+            }
+            Some(Err(Stopped::Late(_))) => (Is::Written, early.then_some(LATE)),
+            Some(Err(why)) => (Is::Written, Some(Lacks::Failed(why.to_string()))),
+            None if early => (Is::Written, Some(LATE)),
             // It comes, and the track goes over to it then.
             None => {
                 let id = asked.id;
@@ -253,7 +283,11 @@ impl Stage {
             self.expects(player, 1, round, at);
             return self.has_started(player, starts, round, None, turned);
         }
-        let id = (starts.waits).or_else(|| self.asked_for(player, 1, round));
+        // If its code is new since then, that's what has to work.
+        let code = self.code_of(player);
+        let mut asked = self.players.asked.iter();
+        let waits = asked.find(|one| Some(one.id) == starts.waits && one.code == code);
+        let id = (waits.map(|one| one.id)).or_else(|| self.asked_for(player, 1, round));
         let id = id.unwrap_or_else(|| self.asks(player, 1, round, at));
         let asked = self.players.asked.iter().find(|asked| asked.id == id);
         if asked.is_none_or(|asked| asked.went.is_none()) {
@@ -387,6 +421,9 @@ impl Stage {
     /// What a loop gave that was asked for. If its place in the song is here, the track goes over to it. If its player did
     /// something wrong, that's stopped at once. Says what sounds otherwise by it.
     pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
+        if self.players.is_stale {
+            self.looks_ahead(); // so that it's known what's still wanted
+        }
         // Nobody wants it any more: the song went elsewhere, or its player is gone.
         let place = self.players.asked.iter().position(|asked| asked.id == id)?;
         self.step_begins();
@@ -394,15 +431,20 @@ impl Stage {
         let asked = &mut self.players.asked[place];
         asked.went = Some(went.clone());
         let (player, n) = (asked.player, asked.n);
+        // New code can still wait for its moment. Until then the player plays what it had.
+        let is_heard = asked.code == self.code_of(player);
         let mut turned = Turned::default();
-        let had = self.players.sounding.clone();
         let is_first = self.players.starting.contains_key(&player) && n == 1;
-        let now = self.players.runs.get(&player).and_then(|runs| runs.now.clone());
+        let now = self
+            .players
+            .runs
+            .get(&player)
+            .and_then(|runs| runs.now.clone());
         let now = now.filter(|now| matches!(now.is, Is::Waits(of) if of == id));
         match went {
             _ if is_first => {}
             Err(why @ (Stopped::Failed { .. } | Stopped::TooManyNotes(_)))
-                if self.players.runs.contains_key(&player) =>
+                if is_heard && self.players.runs.contains_key(&player) =>
             {
                 let why = why.to_string();
                 self.ends_by_itself(player, Ended::Failed { n, why }, &mut turned);
@@ -416,13 +458,30 @@ impl Stage {
             }
         }
         self.players_go_on(&mut turned);
-        self.compares_loops(had, &mut turned);
         self.notes(None, None, What::Itself);
+        self.lands_loops(turned)
+    }
+
+    fn lands_loops(&self, turned: Turned) -> Option<Landed> {
         (!turned.is_nothing()).then(|| Landed {
             loops: turned.loops.into_iter().collect(),
             afresh: turned.afresh.into_iter().collect(),
             ..Landed::nothing(self.now())
         })
+    }
+
+    /// The song was started, stopped or moved by hand, and that began or ended loops.
+    pub(crate) fn players_were_moved(&mut self) {
+        self.players.is_stale = true;
+        let mut turned = std::mem::take(&mut self.players.by_hand);
+        self.players_go_on(&mut turned);
+        self.players.by_hand = turned;
+    }
+
+    /// What sounds otherwise because the song was started, stopped or moved by hand since this was last asked.
+    pub fn loops_moved(&mut self) -> Option<Landed> {
+        let turned = std::mem::take(&mut self.players.by_hand);
+        self.lands_loops(turned)
     }
 
     /// The loop that plays couldn't be asked for in time, and here it is.

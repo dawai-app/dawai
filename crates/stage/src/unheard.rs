@@ -114,10 +114,10 @@ impl Stage {
             .filter_map(|(number, id)| Some((self.own_moment(&self.queue[&number])?, number, id)))
             .collect();
         moving.sort();
-        // A launch brings forward what makes its clip, with all that needs. Which that is isn't looked at here.
+        // A launch brings forward what makes its clip, and a start what makes its player, with all that needs. Which that is isn't looked at here.
         let launches = self.queue.values().filter(|item| {
-            let mut clips = item.launches();
-            clips.any(|clip| self.maker(clip).is_some())
+            let mut all = item.begins();
+            all.any(|id| self.maker(id).is_some())
         });
         let brought = launches.filter_map(|item| self.own_moment(item)).min();
         let other_loops = self.queue.values().filter(|item| item.changes_loops());

@@ -147,7 +147,12 @@ pub fn notes(records: &Records, clip: Id) -> Option<Arc<[Note]>> {
 
 /// The notes that a track's clips have written from one tick to before another, by the clock that they go by. `at` counts from the
 /// first, and each is as long as it's written.
-pub fn notes_between(records: &Records, track: Id, plays: Plays, (from, to): (Ticks, Ticks)) -> Vec<Note> {
+pub fn notes_between(
+    records: &Records,
+    track: Id,
+    plays: Plays,
+    (from, to): (Ticks, Ticks),
+) -> Vec<Note> {
     let mut all = vec![];
     for span in spans(records, track, plays) {
         let Some(notes) = notes(records, span.clip) else {
@@ -158,7 +163,9 @@ pub fn notes_between(records: &Records, track: Id, plays: Plays, (from, to): (Ti
         let mut began = zero + (start.0 - zero).div_euclid(span.round.0) * span.round.0;
         while began < end.0 {
             let place = |note: &Note| Ticks(began + note.at.0);
-            let here = notes.iter().filter(|note| (start..end).contains(&place(note)));
+            let here = notes
+                .iter()
+                .filter(|note| (start..end).contains(&place(note)));
             all.extend(here.map(|note| Note {
                 at: Ticks(place(note).0 - from.0),
                 ..*note

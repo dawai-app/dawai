@@ -100,6 +100,7 @@ impl OpenSong {
         self.run = old.run + 1;
         // Goes on, so that nothing late about the last song fits this one.
         self.turn = old.turn + 1;
+        self.runs = old.runs.for_another_song();
         self.renders = old.renders.take();
         self.works = old.works.take();
         self.reads_files = old.reads_files.take();

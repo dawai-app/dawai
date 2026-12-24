@@ -1,5 +1,5 @@
 //! What people and agents ask the stage, and what it says back.
-use crate::{Loops, Place, When};
+use crate::{Ended, Loops, Place, When};
 use song::{By, Fact, Id, Who};
 use std::sync::Arc;
 use time::Ticks;
@@ -89,6 +89,11 @@ pub enum Act {
     },
     /// The ramp on this setting ends where it is now.
     EndRamp { node: Id, setting: String },
+    /// This player's notes are heard in place of what's written in its clip, from its next loop on, once its first run has worked.
+    /// If it runs already it starts again, and another on the same clip stops.
+    StartPlayer { player: Id },
+    /// What's written in its clip is heard again, from here on.
+    EndPlayer { player: Id },
     /// Some bars go round, or no more. If the song isn't in them then, it goes to the first.
     Loop(Loops),
 }
@@ -119,6 +124,8 @@ pub struct Landed {
     pub goes_round: bool,
     /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
     pub afresh: Vec<Id>,
+    /// The tracks on which a player's next loop begins or its last one is over. What has begun rings out as it would have.
+    pub loops: Vec<Id>,
     /// The settings that something else sets from here on: given back to the song, or on a ramp that begins or ends here.
     pub settings: Vec<(Id, String)>,
 }
@@ -134,6 +141,7 @@ impl Landed {
             stopped_by: None,
             goes_round: false,
             afresh: vec![],
+            loops: vec![],
             settings: vec![],
         }
     }
@@ -209,6 +217,16 @@ pub enum Told {
     OtherLoop { by: Who, bars: Option<String> },
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
+    /// It would have started this player, but that or its clip isn't in the song any more.
+    PlayerIsGone { player: Id },
+    /// This player's first run went wrong, so it wasn't started. The one that was running on the clip goes on, if there was one.
+    PlayerDidntStart {
+        player: Id,
+        why: String,
+        goes_on: Option<Id>,
+    },
+    /// The player it started doesn't run any more, and nobody stopped it.
+    PlayerEnded { player: Id, how: Ended },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
     KnobTaken { node: Id, setting: String, by: Who },
     /// Its ramp didn't begin: the node was swapped while it waited, and the setting has another unit now, can't go there, or is

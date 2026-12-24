@@ -20,8 +20,11 @@ use translator::{ByPlayer, Given, Note};
 mod ahead;
 mod going;
 mod rounds;
-use ahead::Expected;
+pub(crate) use ahead::Expected;
 use rounds::Round;
+
+/// A loop only counts as late if it was asked for this long before it began, in seconds.
+const EARLY: f64 = 0.5;
 
 /// Why a player doesn't run any more.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,7 +174,9 @@ pub(crate) struct Players {
     /// How many samples had been played then.
     looked: i64,
     /// The loops it comes across while it looks.
-    expected: Vec<Expected>,
+    pub expected: Vec<Expected>,
+    /// What turned when the song was moved by hand, until somebody asks.
+    by_hand: Turned,
 }
 
 /// Two loops that came with the same notes are still two, so it's by where those are kept.
@@ -198,8 +203,13 @@ impl Players {
     }
 
     /// Whether it runs, or is about to.
-    pub fn runs(&self, player: Id) -> bool {
+    pub fn has(&self, player: Id) -> bool {
         self.runs.contains_key(&player) || self.starting.contains_key(&player)
+    }
+
+    /// Every loop is known up to here, so that it's never asked for the same one again.
+    pub fn has_seen(&mut self, running: Ticks) {
+        self.seen = self.seen.max(running);
     }
 
     fn take(&mut self, id: u64) -> Option<Asked> {
@@ -240,7 +250,10 @@ impl Stage {
             return PlayerIs::Running { by, in_loop };
         }
         let ended = players.ended.get(&id).cloned();
-        ended.map_or(PlayerIs::NotStarted, |(how, at)| PlayerIs::Ended { how, at })
+        ended.map_or(PlayerIs::NotStarted, |(how, at)| PlayerIs::Ended {
+            how,
+            at,
+        })
     }
 
     /// The clip a player is on, as it sounds.

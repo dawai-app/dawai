@@ -169,12 +169,22 @@ fn run() -> Result<(), Ended> {
     let most = mac::memory().unwrap_or(8 << 30) / 4;
     let memory = Memory::new(most);
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
+    // dawai's own program, started once more.
+    let program = std::env::current_exe();
+    let program = program.map_err(|e| format!("it couldn't find its own program: {e}"))?;
+    let players = players::Helper {
+        program,
+        words: vec![RUNS_PLAYERS.into()],
+    };
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
     let owner = match asked.opens {
         Opens::Test(number) => {
             let song = test_song(number)?;
             let reader = Reader::start(memory, Box::new(|_| Ok(None)))?;
-            Owner::start(windows, move || OpenSong::new(song, moves).read_by(reader))?
+            Owner::start(windows, move || {
+                let song = OpenSong::new(song, moves).read_by(reader);
+                song.runs_players_by(players)
+            })?
         }
         Opens::Kept(song) => {
             let Found {
@@ -197,7 +207,8 @@ fn run() -> Result<(), Ended> {
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
             let shelf = Shelf::new(song.songs()?, its, &folder, most);
             Owner::start(windows, move || {
-                let mut song = OpenSong::opened(opened, moves).read_by(reader);
+                let song = OpenSong::opened(opened, moves).read_by(reader);
+                let mut song = song.runs_players_by(players);
                 song.has_shelf(shelf);
                 song
             })?

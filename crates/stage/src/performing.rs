@@ -132,6 +132,7 @@ impl Stage {
         Performed {
             tracks: each.collect(),
             settings: self.settings_for(began).into_iter().collect(),
+            players: self.by_players(began).collect(),
         }
     }
 
@@ -163,7 +164,9 @@ impl Stage {
             | Act::GiveBack { .. }
             | Act::AutomationOn { .. }
             | Act::Ramp { .. }
-            | Act::EndRamp { .. } => {
+            | Act::EndRamp { .. }
+            | Act::StartPlayer { .. }
+            | Act::EndPlayer { .. } => {
                 return vec![];
             }
         };

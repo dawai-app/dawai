@@ -58,7 +58,12 @@ impl Stage {
             false => ask.moment(),
         };
         let has = |what: fn(&Act) -> bool| acts.iter().any(what);
-        let waits = has(|act| matches!(act, Act::Launch { .. } | Act::Ramp { .. }));
+        let waits = has(|act| {
+            matches!(
+                act,
+                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
+            )
+        });
         let plays = has(|act| matches!(act, Act::Play { .. }));
         let at_once = !self.is_playing() && (plays || !waits);
         let moment = match at_once {
@@ -104,6 +109,11 @@ impl Stage {
             Act::Launch { clip } => (
                 is_there(clip, Kind::Clip),
                 "That clip isn't in the song",
+                "Name one that is",
+            ),
+            Act::StartPlayer { player } | Act::EndPlayer { player } => (
+                is_there(player, Kind::Player),
+                "That player isn't in the song",
                 "Name one that is",
             ),
             Act::Ramp {
@@ -153,6 +163,11 @@ impl Stage {
                     tracks.extend(settings.filter_map(|(node, _)| self.sound().track_of(node)));
                 }
                 Act::Launch { clip } => tracks.extend(clip_owner(self.song.records(), *clip)),
+                Act::StartPlayer { player } | Act::EndPlayer { player } => {
+                    let on = self.song.records().value(*player, "on");
+                    let clip = on.and_then(|on| on.id());
+                    tracks.extend(clip.and_then(|clip| clip_owner(self.song.records(), clip)));
+                }
                 Act::Silence { track } | Act::Back { track: Some(track) } => {
                     tracks.insert(*track);
                 }
@@ -261,6 +276,10 @@ impl Stage {
         let before = Heard {
             stretches: moment.map(|at| self.clock.stretches(now, at)),
             launched: &launched,
+            runs: &|player| {
+                let mut cues = self.queue.values();
+                self.players.has(player) || cues.any(|cue| cue.starts_player(player))
+            },
         };
         // What nobody can hear before its moment doesn't have to wait for it.
         let due = moment.is_some_and(|at| at <= now) || !about.heard(&before);

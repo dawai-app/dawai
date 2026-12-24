@@ -3,6 +3,7 @@ use crate::clock::time_map;
 use crate::landing::{Done, Lacks};
 use crate::looping::Went;
 use crate::moments::moves_moments;
+use crate::players::Turned;
 use crate::stage::Item;
 use crate::taken::Ramps;
 use crate::{Act, Landed, Place, Stage, Told, Turn, When};
@@ -26,6 +27,8 @@ struct Did {
     /// The settings that something else sets.
     settings: BTreeSet<(Id, String)>,
     ramps: Ramps,
+    /// What sounds otherwise by players.
+    players: Turned,
 }
 
 impl Stage {
@@ -119,6 +122,14 @@ impl Stage {
         // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
         let moved = did.turned || did.goes_round || performed;
         let nothing = landed.is_empty() && cues.is_empty() && !moved;
+        if !nothing && self.log.is_looking {
+            // The number its entry will have, so that what the stage makes itself after it gets the right one.
+            self.song.new_number();
+        }
+        // Last of all, by what's in the song now and where that is.
+        self.players_go_on(&mut did.players);
+        let nothing = nothing && did.players.is_nothing();
+        did.afresh.extend(did.players.afresh);
         let landed = (!nothing).then(|| Landed {
             at,
             edits: landed,
@@ -128,17 +139,19 @@ impl Stage {
             stopped_by: did.stopped_by.filter(|_| !self.is_playing()),
             goes_round: did.goes_round,
             afresh: did.afresh.into_iter().collect(),
+            loops: did.players.loops.into_iter().collect(),
             settings: did.settings.into_iter().collect(),
         });
         (landed, done)
     }
 
-    /// If a cue that's due launches a clip that a waiting change still makes, that change is due too, with all it needs.
+    /// If a cue that's due launches a clip that a waiting change still makes, or starts such a player, that change is due too, with
+    /// all it needs.
     fn bring_forward(&mut self) {
         let due = self.queue.iter().filter(|(_, item)| item.due);
-        let launches = due.flat_map(|(number, item)| item.launches().map(|clip| (*number, clip)));
-        for (cue, clip) in launches.collect::<Vec<_>>() {
-            let maker = self.maker(clip);
+        let launches = due.flat_map(|(number, item)| item.begins().map(|id| (*number, id)));
+        for (cue, id) in launches.collect::<Vec<_>>() {
+            let maker = self.maker(id);
             let Some(maker) = maker.filter(|maker| !self.queue[maker].due) else {
                 continue;
             };
@@ -168,17 +181,20 @@ impl Stage {
         for act in acts.into_iter().flatten() {
             did.ramps.asked(number, &item, &act);
             let maker = match act {
-                Act::Launch { clip } => self.maker(clip),
+                Act::Launch { clip: id } | Act::StartPlayer { player: id } => self.maker(id),
                 _ => None,
             };
             if let Some(maker) = maker {
                 lacks.files.extend(self.landing.lacks(maker).files);
                 lacks.changes.push(maker);
                 later.push(act);
-            } else if !self.does(&act, &item, did)
-                && let Act::Launch { clip } = act
-            {
-                self.tell(&item.who, number, Told::ClipIsGone { clip });
+            } else if !self.does(&act, number, &item, did) {
+                let gone = match act {
+                    Act::Launch { clip } => Told::ClipIsGone { clip },
+                    Act::StartPlayer { player } => Told::PlayerIsGone { player },
+                    _ => continue,
+                };
+                self.tell(&item.who, number, gone);
             }
         }
         if later.is_empty() {
@@ -202,7 +218,7 @@ impl Stage {
     }
 
     /// Does one thing of a cue. Says whether that changed anything.
-    fn does(&mut self, act: &Act, item: &Item, did: &mut Did) -> bool {
+    fn does(&mut self, act: &Act, number: u64, item: &Item, did: &mut Did) -> bool {
         let who = &item.who;
         let none = BTreeSet::new();
         let spares = item.cue.as_ref().map_or(&none, |cue| &cue.spares);
@@ -258,6 +274,10 @@ impl Stage {
                 let ended = self.ends_ramp(*node, setting);
                 did.settings.extend(ended.then(|| (*node, setting.clone())));
                 return ended;
+            }
+            Act::StartPlayer { player } => return self.starts_player(*player, item, number),
+            Act::EndPlayer { player } => {
+                return self.stops_player(*player, who, &mut did.players);
             }
             // It begins once everything else is done.
             Act::Ramp { .. } => return true,

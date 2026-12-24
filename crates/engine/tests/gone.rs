@@ -173,7 +173,10 @@ fn what_the_plan_says_is_over_rings_out_though_its_gone() {
             for moment in [5_000, 6_000] {
                 let next = |over| change(4_000, plan(&other, over), When::At(moment));
                 let heard = play_on(plan(&first, None), start, &[next(Some(200))], until);
-                let same = heard.iter().zip(&left).all(|(a, b)| (a[0] - b[0]).abs() < 1e-6);
+                let same = heard
+                    .iter()
+                    .zip(&left)
+                    .all(|(a, b)| (a[0] - b[0]).abs() < 1e-6);
                 assert!(same, "{start:?}, running: {runs}, on {moment}");
                 // What isn't over is taken out, as ever.
                 for over in [None, Some(100)] {
