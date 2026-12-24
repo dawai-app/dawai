@@ -50,7 +50,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
         </div>
         <div className="corner stop"><Button small cannot={notYet(act, "launchRow")} onPress={() => act.launchRow("stop")}>Stop all</Button></div>
         <div className="stops">{song.tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, "stop")} />)}</div>
-        <div className="corner foot">{song.master && <><span>Master</span><Level name="Master level" value={song.master.level} at={song.master.levelAt} {...moved(song.master.levelText, song.master.levelBy)} meter={now.meter?.("main")} onTurn={(v) => act.level("main", v)} /></>}</div>
+        <div className="corner foot">{song.master && <><span>Master</span><Level name="Master level" value={song.master.level} at={song.master.levelAt} text={song.master.levelText} movedBy={song.master.levelBy} meter={now.meter?.("main")} onTurn={(v) => act.level("main", v)} /></>}</div>
         <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} onListens={() => showTrigger(t)} />)}</div>
       </div>
       <Editor {...p} track={track} clip={track?.clips[openSlot]} />
@@ -64,17 +64,14 @@ const NamesRow = ({ song, selected, onSelect }: Pick<ViewProps, "selected" | "on
   </div>
 );
 
-/** The words of a level or a pan, and what else moves it. Then its handle is hollow. */
-const moved = (text: string, by?: string) => ({ text: by ? `${text}, moved by ${by}` : text, movedBy: by });
-
 function Strip({ song, now, act, track: t, onListens }: { song: Song; now: Now; act: Act; track: Track; onListens: () => void }) {
   const trigger = song.tracks.find((o) => o.id === t.trigger);
   return (
     <div className="strip" style={trackVars(t.colour)}>
-      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} {...moved(t.levelText, t.levelBy)} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       <div>
         <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
-        <Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} {...moved(t.panText ?? "Centre", t.panBy)} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} />
+        <Amount name={`${t.name} pan`} value={t.pan ?? 0.5} at={t.panAt} text={t.panText ?? "Centre"} movedBy={t.panBy} start={0.5} showText={false} onTurn={(v) => act.pan(t.id, v)} />
         {trigger && <Button small kind="quiet" label={`${t.name}: Listens to ${trigger.name}. Show where`} onPress={onListens}>Listens to {trigger.name}</Button>}
         {t.levelBy && !trigger && <span className="dim by" aria-hidden>{t.levelBy === "automation" ? "Automated" : `Moved: ${t.levelBy}`}</span>}
       </div>

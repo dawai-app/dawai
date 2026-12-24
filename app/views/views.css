@@ -167,12 +167,13 @@
 .clips .corner .button { width: 100%; padding: 0; }
 .clips .grid { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
 .clips .stops .button { width: 100%; }
-.strip { display: flex; gap: 7px; min-width: 0; }
+.strip { display: flex; gap: 4px; min-width: 0; }
 .strip > .level .slot { height: 102px; }
 .strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
 .strip > div > .button.quiet, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
+.strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
 .strip > .level .clipped { top: 0; left: -3px; padding: 0 2px; min-width: 26px; }
 
 /* Sound */
