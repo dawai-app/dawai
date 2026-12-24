@@ -14,7 +14,11 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
+<<<<<<< HEAD
 use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn, When};
+=======
+use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn};
+>>>>>>> origin/main
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -2212,6 +2216,7 @@ impl link::Dawai for OpenSong {
 
     fn jump(&mut self, to: Ticks, by: By) -> Result<(), String> {
         self.pressed(by, Press::Jump, |open| open.jump(to))
+<<<<<<< HEAD
     }
 
     fn performs(
@@ -2222,6 +2227,8 @@ impl link::Dawai for OpenSong {
         by: By,
     ) -> Result<Asked, Refused> {
         self.performs(title, acts, when, by)
+=======
+>>>>>>> origin/main
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
