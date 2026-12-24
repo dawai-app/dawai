@@ -51,7 +51,20 @@ impl Dawai for Pretend {
         true
     }
 
-    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
+    fn render(
+        &mut self,
+        _: song::Records,
+        _: crate::ToHear,
+        _: crate::Listens,
+    ) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }
 
@@ -349,11 +362,31 @@ fn slicing(hand: &mut Hand, records: &Records) -> Value {
     json!({"set": {sample + ".slices": to.unwrap()}})
 }
 
+/// Makes a new clip one in the grid, or now and then something in between.
+fn in_the_grid(hand: &mut Hand, records: &Records, step: &mut Value) {
+    step["row"] = match hand.dice.one_in(3) {
+        true => thing(hand, records, &[Kind::Row]).into(),
+        false => true.into(),
+    };
+    if hand.dice.one_in(3) {
+        let signature = text(hand, &["7/8", "3/4", "4/4"], &["7/5", "0/4", "/", ""]);
+        step["signature"] = signature.into();
+    }
+    if hand.is_careful || !hand.dice.one_in(6) {
+        let step = step.as_object_mut().expect("it's one");
+        step.remove("at");
+        step.remove("for");
+    }
+}
+
 fn step(hand: &mut Hand, records: &Records) -> Value {
+    if hand.dice.one_in(20) {
+        return json!({"add": "row"});
+    }
     if hand.dice.one_in(10) {
         return slicing(hand, records);
     }
-    let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note];
+    let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note, Kind::Row];
     let one = hand.dice.whole(1, if hand.is_careful { 8 } else { 12 });
     match one {
         1..=6 => {
@@ -380,6 +413,9 @@ fn step(hand: &mut Hand, records: &Records) -> Value {
                 if !hand.dice.one_in(4) {
                     step[part] = length(hand).into();
                 }
+            }
+            if hand.dice.one_in(3) {
+                in_the_grid(hand, records, &mut step);
             }
             step
         }

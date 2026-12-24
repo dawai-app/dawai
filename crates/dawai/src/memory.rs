@@ -70,6 +70,17 @@ impl Memory {
         Ok(true)
     }
 
+    /// Whether there's room now. It takes none, so ask [`take`](Self::take) as well.
+    pub fn has_room(&self, frames: u64) -> Result<(), Full> {
+        let count = self.lock();
+        let needs = frames.saturating_mul(BYTES_A_FRAME);
+        let (used, limit) = (count.used(), count.limit);
+        match used.saturating_add(needs) > limit {
+            true => Err(Full { needs, used, limit }),
+            false => Ok(()),
+        }
+    }
+
     pub fn give_back(&self, file: &str) {
         self.lock().sounds.remove(file);
     }

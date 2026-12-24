@@ -10,6 +10,7 @@ import type { Dawai, Known } from "./dawai.ts";
 import { comingOf, peopleOf, songOf } from "./now.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
+import { place } from "./units.ts";
 
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
 const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", fault: "fault", other: "other" } as const)[known.state];
@@ -29,10 +30,13 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const coming = useComing(dawai, known, who);
   const song = useMemo(() => songOf(known, coming, refused, who), [music, coming, refused, who, known.happened]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
+  const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
-  }), [dawai, playback.playing, silent]);
+    // Along the same scale as the level's handle.
+    meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
+  }), [dawai, playback.playing, silent, level]);
 
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);

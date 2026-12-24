@@ -112,6 +112,7 @@ impl Eight {
             beat: self.voices.map(|v| place.beat + each * v.offset() as f64),
             each,
         };
+        io.pace = place.each;
         let own = self.voices.map(|v| mix(node.seed, v.seed));
         // By how old the voice is, so that it's the same wherever in a block the note begins.
         let here = from_fn(|v| mix(own[v], (self.voices[v].blocks - node.late as i64) as u32));

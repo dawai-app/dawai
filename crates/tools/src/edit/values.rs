@@ -18,27 +18,12 @@ pub type Fields = Vec<(String, Option<Value>)>;
 /// What someone wrote for this thing, as the song keeps it.
 pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusal> {
     let Thing { id, part } = thing;
-    let text = match to {
-        Json::String(text) => text.clone(),
-        Json::Number(x) => x.to_string(),
-        Json::Bool(on) => if *on { "on" } else { "off" }.into(),
-        _ => {
-            let name = name(reading, thing);
-            return Err(Refusal::new(
-                format!("{name} takes one value"),
-                "Use text or a number, such as \"400 Hz\" or -6",
-            ));
-        }
-    };
+    let text = text_of(to).ok_or_else(|| one_value(&name(reading, thing)))?;
     let names = &reading.names;
     match part {
         Some(Of::Setting(setting)) => of_setting(reading, id, setting, &text),
         Some(Of::Field(field)) => of_field(reading, id, field, &text),
-        Some(Of::Signature) => signature(id.kind(), &text).ok_or_else(|| {
-            let wrong = format!("\"{text}\" isn't a signature");
-            let fix = "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
-            Refusal::new(wrong, fix)
-        }),
+        Some(Of::Signature) => signature(id.kind(), &text).ok_or_else(|| not_a_signature(&text)),
         // Whoever calls this sets those whole, in `lists` and `slices`.
         Some(Of::List(_)) => Err(cant_be(reading, thing, &text, "It's a list, set whole")),
         None => match names.knob(id) {
@@ -60,6 +45,21 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             }
         },
     }
+}
+
+/// One value, however it was sent.
+pub fn text_of(json: &Json) -> Option<String> {
+    match json {
+        Json::String(text) => Some(text.clone()),
+        Json::Number(x) => Some(x.to_string()),
+        Json::Bool(on) => Some(if *on { "on" } else { "off" }.into()),
+        _ => None,
+    }
+}
+
+pub fn one_value(name: &str) -> Refusal {
+    let fix = "Use text or a number, such as \"400 Hz\" or -6";
+    Refusal::new(format!("{name} takes one value"), fix)
 }
 
 fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {
@@ -199,6 +199,23 @@ fn key(text: &str) -> String {
     let mut letters = words.chars();
     let first = letters.next().map(|first| first.to_ascii_uppercase());
     first.into_iter().chain(letters).collect()
+}
+
+fn not_a_signature(text: &str) -> Refusal {
+    let wrong = format!("\"{text}\" isn't a signature");
+    let fix =
+        "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
+    Refusal::new(wrong, fix)
+}
+
+/// A clip's own: how many beats a bar has, and which note is a beat. The song allows it the same ones.
+pub fn of_a_clip(text: &str) -> Result<(i64, i64), Refusal> {
+    let fields = signature(Kind::Signature, text).unwrap_or_default();
+    let mut numbers = fields
+        .iter()
+        .filter_map(|(_, value)| value.as_ref()?.whole());
+    let both = numbers.next().zip(numbers.next());
+    both.ok_or_else(|| not_a_signature(text))
 }
 
 /// Only one the song's rules allow: the next step of the edit already counts in it.

@@ -27,7 +27,7 @@ pub fn find_in(samples: Samples) -> Find {
         Ok(Found::At(path)) => Ok(Some(path)),
         Ok(Found::Missing) => Ok(None),
         Ok(Found::Changed) => Err("The file isn't the recording this song had.".into()),
-        Err(e) => Err(format!("The file can't be read: {e}.")),
+        Err(e) => Err(format!("{e}.")),
     })
 }
 
@@ -156,6 +156,11 @@ impl Reader {
         Some(done)
     }
 
+    /// The count it takes its room from.
+    pub fn memory(&self) -> &Memory {
+        &self.memory
+    }
+
     /// Whether there's something to look for in [`arrived`](Self::arrived), now or soon.
     pub fn is_reading(&self) -> bool {
         self.states.values().any(|state| *state == State::Loading)
@@ -235,6 +240,8 @@ fn read_one(
 fn cant(why: &Unreadable) -> State {
     match why {
         Unreadable::NoAccess(why) if why.kind() == ErrorKind::NotFound => State::Missing,
+        // That it can't be read is said already.
+        Unreadable::NoAccess(why) => State::CantBeRead(format!("{why}.")),
         why => State::CantBeRead(why.to_string()),
     }
 }

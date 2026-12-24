@@ -265,12 +265,22 @@ test("S alone is still Solo", async () => {
   assert.equal(await page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return document.querySelectorAll(".notice").length; }), 0);
 });
 
-test("dawai doesn't say yet how loud a track is, so its level never looks silent", async () => {
+test("a track's level shows how loud it is, on the scale of its handle", async () => {
   const { page } = await open();
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  const bass = await pretend(page, (p) => {
+    const bass = [...p.song.values()].find((x) => x.kind === "track" && x.name === "Bass")!.id;
+    p.place(p.playback.place.at, p.playback.place.running, undefined, { [bass]: [0.25, 0.5] });
+    return bass;
+  });
+  assert.ok(bass);
+  // -6 dB, from -60 to 6.
+  await page.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".level .slot")].filter((e) => Math.abs(Number(e.style.getPropertyValue("--now")) - 54 / 66) < 0.001).length === 1);
   for (const view of ["1", "2", "3"]) {
     await page.keyboard.press(view);
     await page.locator(".level").first().waitFor();
-    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("unmetered")))]), [true], view);
+    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("unmetered")))]), [false], view);
   }
 });
 

@@ -1,4 +1,4 @@
-//! Adds a track, a node or a macro. The song's own draft joins the sound up; here are the words around that.
+//! Adds a track, a node, a macro or a row of the grid. The song's own draft joins the sound up; here are the words around that.
 use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
 use super::{Making, from_draft, lists, values};
@@ -33,6 +33,24 @@ pub fn track(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     let track = from_draft(draft, |draft| draft.add_track(add))?;
     let names = draft.reading().names;
     Ok(format!("Added the track {}", names.with_id(track)))
+}
+
+/// A row of the grid, after the last one. Clips go in it by themselves, one for each track.
+pub fn row(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    only(fields, "add", &["add", "name"])?;
+    let name = {
+        let names = draft.reading().names;
+        match maybe(fields, "name")? {
+            Some(name) => {
+                names.can_call(None, None, name)?;
+                name.trim().to_string()
+            }
+            None => names.free_row(),
+        }
+    };
+    let row = from_draft(draft, |draft| draft.add_row(&name))?;
+    let reading = draft.reading();
+    Ok(format!("Added the row {}", reading.short(row)))
 }
 
 /// One knob for the whole song. It's a node, but on no track, and it moves nothing until it's connected.
@@ -360,8 +378,12 @@ pub fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal>
             let setting = kind.and_then(|kind| kind.setting(&wanted));
             let list = kind.and_then(|kind| kind.list(&wanted));
             let setting = setting.map(|setting| Of::Setting(setting.id));
+            // Fields that every node has. A setting of its own with that name comes first.
+            let mut fields = ["name", "on"].into_iter();
+            let field = fields.find(|field| *field == wanted).map(Of::Field);
             setting
                 .or(list.map(|list| Of::List(list.id)))
+                .or(field)
                 .ok_or_else(|| {
                     let settings = kind.iter().flat_map(|kind| &kind.settings);
                     let lists = kind.iter().flat_map(|kind| &kind.lists);

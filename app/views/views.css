@@ -71,7 +71,10 @@
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
 /* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
+.with-numbers { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.with-numbers .numbers { flex: none; height: 18px; margin-left: var(--strip); }
 .notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
+.notes .rows.empty { overflow: hidden; } /* no clip: the page scrolls */
 .notes .rows:focus-visible { outline-offset: -2px; }
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
@@ -81,6 +84,8 @@
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
 .editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 60px; }
+.editor .bar > * { flex-shrink: 0; }
+.editor .bar .clip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* it gives way before any button */
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }

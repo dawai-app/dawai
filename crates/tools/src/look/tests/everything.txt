@@ -3,9 +3,9 @@ Not playing. It would start at 1|1. Its last clip ends at 12|1.
 Agents here: me (you), Marlow
 
 Changed by others since you last looked:
-#48 Kim: changed Bass Kind from Low to High (undone by #49)
+#48 Kim: Bass/Filter.kind: Low → High (undone by #49)
 #49 Kim: undid #48: changed Bass Kind from Low to High
-#50 Robin: make room. Drums Level: 0 dB → -3 dB; Drums Pan: 0 % → 10 %; Drums colour: 1 → 5; Bass Level: 0 dB → -3 dB; Bass Pan: 0 % → 10 %; Bass colour: 1 → 5; Group Level: 0 dB → -3 dB; Group Pan: 0 % → 10 %; Group colour: 1 → 5; Hall Level: 0 dB → -3 dB; and 3 more
+#50 Robin: make room. Drums.level: 0 dB → -3 dB; Drums Pan: 0 % → 10 %; Drums colour: 1 → 5; Bass.level: 0 dB → -3 dB; Bass Pan: 0 % → 10 %; Bass colour: 1 → 5; Group.level: 0 dB → -3 dB; Group Pan: 0 % → 10 %; Group colour: 1 → 5; Hall.level: 0 dB → -3 dB; and 3 more
 
 Waiting to land:
 #4 Robin: added the sample break, waiting for a.wav to load
@@ -57,7 +57,7 @@ Drums (t14): level -3 dB, pan 10 %, colour 5
   Its sound triggers Bass/Squash
   Its notes have names: Kick C2, Snare D2
 
-Drums/Kit (n50), Notes box: release 20 ms
+Drums/Kit (n50), Notes box: release 20 ms, lowest 0, highest 127
   rows 1 (i55): name "Kick", note 36
   rows 2 (i54): name "Snare", note 38
 
@@ -67,7 +67,7 @@ Bass (t23): level -3 dB, pan 10 %, goes to Group, colour 5
   In Voice: Saw (n57) → out
   Sends to Hall at 0 dB: Bass/Hall.level, from before its level
   Connected to nothing: Spare (n64)
-Bass/Voice (n56), Notes box: release 20 ms
+Bass/Voice (n56), Notes box: release 20 ms, lowest 0, highest 127
 Bass/Filter (n59), Filter: kind Low, cutoff 700 Hz [automated in Bass/Line]
 Bass/Squash (n60), Compressor, switched off: amount 50 %. It's triggered by Drums
 Bass/Spare (n64), Saw: tune 0 st

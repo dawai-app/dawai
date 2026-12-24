@@ -1,4 +1,4 @@
-"""Builds the Rust test programs with cargo, and runs them side by side. For checks/quick/rust-test and checks/full/tests-in-full.
+"""Builds the Rust test programs with cargo, and runs them side by side. For the checks that run Rust tests.
 
 cargo itself runs one after another, and most of them wait for one slow test.
 """
@@ -77,6 +77,12 @@ def run(program, words):
         # One that ends by itself halfway says nothing about it.
         why = "" if "test result: ok." in said else "ended before its tests were done"
     return Went(program.name, said, why, used.ru_utime + used.ru_stime)
+
+
+def most(went):
+    """The programs that took most processor time, so that growth is seen."""
+    most = sorted(went, key=lambda each: -each.processor)[:5]
+    return f"Note: most processor time: {'; '.join(f'{each.name} {each.processor:.1f} s' for each in most)}."
 
 
 def run_all(programs, at_once, *words):

@@ -6,12 +6,15 @@ use crate::lookup::{
 use crate::records::{Draft, Fits};
 use crate::value::Field;
 use crate::{
-    AddNode, AddSend, AddTrack, CopyNode, CopyTrack, Fact, Order, Place, Refusal, Song, Step, Swap,
-    SwapInstrument, Value,
+    AddNode, AddSend, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Fact,
+    MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place, PutPoints, Refusal,
+    ReplaceNotes, ReplaceStretch, RowAt, Setting, Song, SongDraft, Step, Swap, SwapInstrument,
+    Timed, Value,
 };
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
 };
+use std::collections::BTreeSet;
 use time::Ticks;
 
 mod wrong;
@@ -122,7 +125,7 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
     let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
     let node = one_of(Kind::Node, dice);
     let is = dice.pick(records.nodes().all()).map(|node| node.id);
-    let what = dice.whole(1, 12);
+    let what = dice.whole(1, 29);
     // One that isn't a track's own, and another that could be in its place. By chance alone that would hardly ever come.
     let nodes = records.of(Kind::Node);
     let nodes = nodes.filter(|(_, node)| node.get("own").is_none());
@@ -150,7 +153,7 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
             ("swap a node", draft.swap(swap).map(drop))
         }
         // Or copies of copies would make a long session longer and longer.
-        (9 | 10, ..) if draft.records().len() > 3_000 => return None,
+        (9 | 10 | 25 | 29, ..) if draft.records().len() > 3_000 => return None,
         (9, ..) => {
             let copy = CopyTrack {
                 track,
@@ -199,6 +202,208 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
             };
             ("swap an instrument", draft.swap_instrument(swap).map(drop))
         }
+        (17..=19, ..) => {
+            // Mostly a clip that has notes.
+            let note = dice.pick(draft.records().of(Kind::Note));
+            let clip = note.and_then(|(_, note)| note.owner());
+            let any = dice.pick(draft.records().of(Kind::Clip)).map(|(id, _)| id);
+            let clip = clip.filter(|_| !dice.one_in(4)).or(any)?;
+            let there: Vec<Id> = draft.records().naming_of(clip, Kind::Note).collect();
+            let (from, until) = (dice.whole(0, 20), dice.whole(21, 40));
+            let new = (0..dice.whole(0, 5)).map(|_| NewNote {
+                at: Ticks(dice.whole(from, until - 1)),
+                pitch: dice.whole(35, 40),
+                len: Ticks(dice.whole(1, 20)),
+                vel: dice.whole(1, 127),
+            });
+            let notes: Vec<NewNote> = new.collect();
+            match what {
+                17 => {
+                    let stretch = Some((Ticks(from), Ticks(until)));
+                    let change = ReplaceNotes {
+                        clip,
+                        stretch: stretch.filter(|_| !dice.one_in(3)),
+                        notes,
+                    };
+                    ("replace notes", draft.replace_notes(change))
+                }
+                18 => ("put notes", draft.put_notes(clip, notes)),
+                _ => {
+                    let (later, higher) = (dice.whole(-5, 5), dice.whole(-2, 2));
+                    let there = there.into_iter().filter(|_| dice.one_in(2));
+                    let moves = there.filter_map(|id| {
+                        let value = |field| draft.records().value(id, field);
+                        Some(MoveNote {
+                            id,
+                            at: Ticks(value("at")?.time()?.0 + later),
+                            pitch: value("pitch")?.whole()? + higher,
+                        })
+                    });
+                    let moves: Vec<MoveNote> = moves.collect();
+                    if moves.is_empty() {
+                        return None;
+                    }
+                    ("move notes", draft.move_notes(&moves))
+                }
+            }
+        }
+        (20, ..) => {
+            // Anything that's a whole number will do for the note a drum is on.
+            let all = draft.records().iter();
+            let all = all.filter(|(id, _)| [Kind::Node, Kind::Entry].contains(&id.kind()));
+            let whole = all.flat_map(|(id, record)| {
+                let settings = settings(draft.records(), id.kind(), record).iter();
+                settings.filter_map(move |setting| match setting.holds {
+                    Hold::Whole { low, high } => Some((id, setting.id, low, high.min(127))),
+                    _ => None,
+                })
+            });
+            let (id, setting, low, high) = dice.pick(whole)?;
+            let row = MoveRow {
+                settings: vec![(id, format!("set.{setting}"))],
+                to: dice.whole(low.max(0), high.max(low)),
+            };
+            ("move a row", draft.move_row(row))
+        }
+        (21, ..) => {
+            let at = Ticks(dice.whole(0, 8) * 960);
+            let bpm = dice.whole(60, 180) as f64;
+            let (kind, fields) = match dice.whole(1, 3) {
+                1 => (
+                    Kind::Tempo,
+                    vec![("bpm", bpm.into()), ("then", "hold".into())],
+                ),
+                2 => {
+                    let top = dice.whole(2, 7);
+                    (
+                        Kind::Signature,
+                        vec![("top", top.into()), ("bottom", 4i64.into())],
+                    )
+                }
+                _ => (Kind::Section, vec![("name", "New".into())]),
+            };
+            ("put a mark", draft.put_mark(kind, at, fields).map(drop))
+        }
+        (22, ..) => {
+            let kind = dice.pick([Kind::Tempo, Kind::Signature, Kind::Section])?;
+            let all = draft.records().of(kind).map(|(id, _)| id);
+            let moves = all.filter(|_| dice.one_in(2));
+            let moves: Vec<Id> = moves.collect();
+            let moves = moves
+                .into_iter()
+                .map(|id| (id, Ticks(dice.whole(0, 8) * 960)));
+            let moves: Vec<(Id, Ticks)> = moves.collect();
+            if moves.is_empty() {
+                return None;
+            }
+            ("move marks", draft.move_marks(&moves))
+        }
+        (23..=29, ..) => {
+            let clips = |draft: &SongDraft, dice: &mut Dice| -> Vec<Id> {
+                let all = draft.records().of(Kind::Clip).map(|(id, _)| id);
+                let all: Vec<Id> = all.collect();
+                let some = (0..dice.whole(1, 3)).filter_map(|_| dice.pick(all.clone()));
+                some.collect::<BTreeSet<_>>().into_iter().collect()
+            };
+            let some = clips(&draft, dice);
+            let (from, long) = (dice.whole(0, 16) * 240, dice.whole(1, 8) * 240);
+            let until = Ticks(from + long);
+            let to = Ticks(dice.whole(0, 16) * 240);
+            match what {
+                23 => ("put a clip", put_a_clip(&mut draft, dice)?),
+                24 | 25 => {
+                    let mut at = |clip| Some((clip, clip_at(draft.records(), dice)?));
+                    let places = some.into_iter().map(&mut at).collect::<Option<Vec<_>>>()?;
+                    match (places.is_empty(), what) {
+                        (true, _) => return None,
+                        (_, 24) => ("move clips", draft.move_clips(&places)),
+                        _ => ("copy clips", draft.copy_clips(&places).map(drop)),
+                    }
+                }
+                26 => {
+                    let done = draft.trim_clip(*some.first()?, Ticks(from), until);
+                    ("trim a clip", done)
+                }
+                27 => {
+                    let clip = *some.first()?;
+                    let time = |field| draft.records().value(clip, field)?.time();
+                    let (at, long) = (time("at")?.0, time("for")?.0);
+                    let at = Ticks(at + dice.whole(1, long.max(1)));
+                    ("split a clip", draft.split_clip(clip, at).map(drop))
+                }
+                28 => (
+                    "clear bars",
+                    draft.clear(&[track, other], Ticks(from), until),
+                ),
+                _ => {
+                    let copy = CopyBars {
+                        tracks: vec![track, other],
+                        from: Ticks(from),
+                        until,
+                        to,
+                    };
+                    ("copy bars", draft.copy_bars(copy).map(drop))
+                }
+            }
+        }
+        (13..=16, ..) => {
+            let (of, setting) = curve_or_new(draft.records(), dice)?;
+            let curve = draft.records().of(Kind::Curve).find(|(_, curve)| {
+                let is = |field| curve.get(field).cloned();
+                is("node") == Some(of.node.into())
+                    && is("setting") == Some(of.setting.as_str().into())
+                    && curve.owner() == of.clip
+            });
+            let on = curve.map(|(id, _)| draft.records().naming_of(id, Kind::Point).collect());
+            let on: Vec<Id> = on.unwrap_or_default();
+            let jump = dice.one_in(2);
+            match what {
+                13 => {
+                    let from = dice.whole(0, 40);
+                    let until = from + dice.whole(1, 30);
+                    let change = ReplaceStretch {
+                        points: timed(&setting, from, until, dice),
+                        of,
+                        from: Ticks(from),
+                        until: Ticks(until),
+                        within: Some(0.02).filter(|_| dice.one_in(3)),
+                        ends: match dice.one_in(3) {
+                            true => Ends::GoesOn { group: None },
+                            false => Ends::AsBefore,
+                        },
+                    };
+                    let done = draft.replace_stretch(change);
+                    ("replace a stretch of a curve", done.map(drop))
+                }
+                14 => {
+                    let points = timed(&setting, 0, 40, dice);
+                    let put = PutPoints { of, points, jump };
+                    ("put points on a curve", draft.put_points(put).map(drop))
+                }
+                15 => {
+                    let ids: Vec<Id> = on.into_iter().filter(|_| dice.one_in(2)).collect();
+                    let by = dice.whole(-10, 10);
+                    let moves = ids.into_iter().filter_map(|id| {
+                        let at = draft.records().value(id, "at")?.time()?.0 + by;
+                        let value = draft.records().value(id, "value")?;
+                        let at = Ticks(at.max(0));
+                        Some(MovePoint { id, at, value })
+                    });
+                    let moves: Vec<MovePoint> = moves.collect();
+                    if moves.is_empty() {
+                        return None;
+                    }
+                    ("move points", draft.move_points(&moves, jump))
+                }
+                _ => {
+                    let ids: Vec<Id> = on.into_iter().filter(|_| dice.one_in(2)).collect();
+                    if ids.is_empty() {
+                        return None;
+                    }
+                    ("remove points", draft.remove_points(&ids))
+                }
+            }
+        }
         (1, ..) => {
             let after = Some(track).filter(|_| dice.one_in(2));
             let add = AddTrack {
@@ -235,6 +440,96 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
         _ => return None,
     };
     done.ok().map(|()| (name, draft.done().0))
+}
+
+/// Mostly near the start, so that clips meet.
+fn clip_at(records: &Records, dice: &mut Dice) -> Option<ClipAt> {
+    let track = dice.pick(records.of(Kind::Track))?.0;
+    if !dice.one_in(4) {
+        let long = Some(Ticks(dice.whole(1, 8) * 240)).filter(|_| dice.one_in(3));
+        let at = Ticks(dice.whole(0, 16) * 240);
+        return Some(ClipAt::Song { track, at, long });
+    }
+    let row = dice.pick(records.of(Kind::Row)).map(|(id, _)| id);
+    let row = match (dice.whole(1, 3), row) {
+        (1, Some(row)) => RowAt::In(row),
+        (2, _) => RowAt::New("New".into()),
+        _ => RowAt::Free("New".into()),
+    };
+    Some(ClipAt::Grid { track, row })
+}
+
+/// Its curve can be for a node on another track.
+fn put_a_clip(draft: &mut SongDraft, dice: &mut Dice) -> Option<Result<(), Refusal>> {
+    let to = clip_at(draft.records(), dice)?;
+    let notes = (0..dice.whole(0, 4)).map(|at| NewNote {
+        at: Ticks(at * 120),
+        pitch: dice.whole(35, 40),
+        len: Ticks(dice.whole(1, 240)),
+        vel: 100,
+    });
+    let notes = notes.collect();
+    let curve = curve_or_new(draft.records(), dice).map(|(of, setting)| NewCurve {
+        node: of.node,
+        setting: of.setting,
+        points: timed(&setting, 0, 960, dice),
+    });
+    let new = NewClip {
+        name: "New".into(),
+        repeats: Ticks(dice.whole(1, 8) * 240),
+        from: Ticks(dice.whole(0, 3) * 120),
+        notes,
+        curves: curve.into_iter().collect(),
+        signature: Some((3, 4)).filter(|_| dice.one_in(3)),
+        to,
+    };
+    Some(draft.put_clip(new).map(drop))
+}
+
+/// A setting that can be automated, mostly one that has a curve already, and its curve or a place for one.
+fn curve_or_new(records: &Records, dice: &mut Dice) -> Option<(CurveOf, Setting)> {
+    let there = dice.pick(records.of(Kind::Curve)).map(|(_, curve)| curve);
+    let of = match there.filter(|_| !dice.one_in(4)) {
+        Some(curve) => CurveOf {
+            node: curve.get("node")?.id()?,
+            setting: curve.get("setting")?.text()?.into(),
+            clip: curve.owner(),
+        },
+        None => {
+            let all = records.of(Kind::Node);
+            let all = all.filter_map(|(id, _)| Some((id, automated(node(records, id)?).next()?)));
+            let (node, setting) = dice.pick(all)?;
+            let clip = None;
+            let setting = setting.into();
+            CurveOf {
+                node,
+                setting,
+                clip,
+            }
+        }
+    };
+    let setting = node(records, of.node)?.setting(&of.setting)?.clone();
+    Some((of, setting))
+}
+
+/// A few values between these two moments, that one included.
+fn timed(setting: &Setting, from: i64, until: i64, dice: &mut Dice) -> Vec<Timed> {
+    let count = dice.whole(0, 5);
+    let points = (0..count).filter_map(|_| {
+        let (value, line) = match setting.holds {
+            Hold::Number { low, high } => {
+                let x = low + (high - low) * dice.whole(0, 8) as f64 / 8.0;
+                (x.into(), dice.one_in(2))
+            }
+            Hold::Whole { low, high } => (dice.whole(low, high).into(), dice.one_in(2)),
+            Hold::Choice(all) => ((*dice.pick(all)?).into(), false),
+            Hold::Switch => (dice.one_in(2).into(), false),
+            _ => return None,
+        };
+        let at = Ticks(dice.whole(from, until));
+        Some(Timed { at, value, line })
+    });
+    points.collect()
 }
 
 fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
@@ -649,7 +944,29 @@ mod tests {
         let mut all: Vec<_> = ["in", "mute", "level", "out", "dirt", "fuzz"]
             .map(|id| node(id, vec!["sound"]))
             .into();
-        all.extend(["hum", "buzz"].map(|id| node(id, vec![])));
+        let setting = |id, holds, start: Value| Setting {
+            id,
+            holds,
+            scale: crate::Scale::Evenly,
+            start: Some(start),
+            unit: "",
+            fast: false,
+            amount: None,
+            written: crate::Written::default(),
+            amount_written: crate::Written::default(),
+        };
+        let number = Hold::Number {
+            low: 0.0,
+            high: 100.0,
+        };
+        let whole = Hold::Whole { low: 0, high: 127 };
+        all.extend(["hum", "buzz"].map(|id| NodeInfo {
+            settings: vec![
+                setting("pitch", number, 50.0.into()),
+                setting("note", whole, 36i64.into()),
+            ],
+            ..node(id, vec![])
+        }));
         all.push(NodeInfo {
             only_sends_on: true,
             ..node("feed", vec!["sound"])
@@ -679,14 +996,54 @@ mod tests {
                     box_name: String::new(),
                     set: vec![],
                 };
-                draft.add_node(add).unwrap();
+                let node = draft.add_node(add).unwrap().node;
+                if is == "hum" {
+                    let point = |at, value: f64| Timed {
+                        at: Ticks(at),
+                        value: value.into(),
+                        line: true,
+                    };
+                    let of = CurveOf {
+                        node,
+                        setting: "pitch".into(),
+                        clip: None,
+                    };
+                    let points = vec![point(5, 10.0), point(20, 90.0), point(30, 20.0)];
+                    let jump = false;
+                    draft.put_points(PutPoints { of, points, jump }).unwrap();
+                }
             }
+            let clip = draft.new_id(Kind::Clip);
+            let time = |at| Value::Time(Ticks(at));
+            let fields = [
+                ("in", track.into()),
+                ("name", "Line".into()),
+                ("at", time(0)),
+                ("for", time(960)),
+                ("loop", time(960)),
+                ("from", time(0)),
+            ];
+            draft.step(Step::make(clip, fields)).unwrap();
+            let note = |at, pitch| NewNote {
+                at: Ticks(at),
+                pitch,
+                len: Ticks(5),
+                vel: 100,
+            };
+            let notes = vec![note(0, 36), note(10, 36), note(10, 38)];
+            draft.put_notes(clip, notes).unwrap();
+        }
+        for at in [2, 5] {
+            let name = vec![("name", "Verse".into())];
+            draft
+                .put_mark(Kind::Section, Ticks(at * 960), name)
+                .unwrap();
         }
         let steps = draft.done().0;
         small.edit(steps, by()).unwrap();
         let mut done = BTreeMap::<&str, u32>::new();
         // With three tracks a number that divides by 12 always picks the first, so a slip with the dice shows here.
-        for seed in 0..3_000 {
+        for seed in 0..6_000 {
             let (mut song, mut dice) = (small.clone(), Dice::new(seed));
             {
                 // As `allowed` does it, but every time.
@@ -724,6 +1081,23 @@ mod tests {
             "copy a node",
             "move a node",
             "move a track or a row",
+            "replace a stretch of a curve",
+            "put points on a curve",
+            "move points",
+            "remove points",
+            "replace notes",
+            "put notes",
+            "move notes",
+            "move a row",
+            "put a mark",
+            "move marks",
+            "put a clip",
+            "move clips",
+            "copy clips",
+            "trim a clip",
+            "split a clip",
+            "clear bars",
+            "copy bars",
         ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");

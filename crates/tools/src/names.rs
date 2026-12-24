@@ -461,6 +461,18 @@ impl<'a> Names<'a> {
         all.find(is_free).expect("the numbers never run out")
     }
 
+    /// Whether something that goes by its name alone has this one: a track, a macro, a row, a sample or a player.
+    pub fn is_called(&self, name: &str) -> bool {
+        !self.called(None, name).is_empty()
+    }
+
+    /// `Row 1`, or the first number that's free.
+    pub fn free_row(&self) -> String {
+        let mut all = (1..).map(|n| format!("Row {n}"));
+        let free = all.find(|name| !self.is_called(name));
+        free.expect("the numbers never run out")
+    }
+
     /// The part of something that comes after the dot.
     fn part(&self, id: Id, name: &str) -> Result<Thing, Refusal> {
         let wanted = plain(name).replace([' ', '-'], "_");

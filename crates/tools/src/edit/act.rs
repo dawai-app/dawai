@@ -2,6 +2,8 @@
 use super::curve;
 use super::from_song;
 use super::notes::Diff;
+use super::record;
+use super::shape::Shape;
 use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
@@ -12,7 +14,6 @@ use crate::performed::is_or_will_be;
 use crate::places::{Bars, Note};
 use song::{Id, Kind, SongDraft, Step, Value, Why};
 use std::collections::HashSet;
-use time::Ticks;
 
 pub enum Act {
     Set(Vec<Change>),
@@ -20,10 +21,13 @@ pub enum Act {
         clip: Id,
         diff: Diff,
     },
+    Shape(Shape),
     Add(NewClip),
     Curve(curve::Diff),
     /// A sample, into slices.
     Cut(Cut),
+    /// Some bars of the song, into a new sample.
+    Recorded(record::Done),
     /// Something whose words were clear at once.
     Said(String),
 }
@@ -37,15 +41,12 @@ pub struct Change {
     pub same: bool,
 }
 
+/// A new clip, and once it's there its id.
 pub struct NewClip {
-    /// Once it has one.
+    pub is: song::NewClip,
     pub id: Option<Id>,
-    pub track: Id,
-    pub name: String,
-    pub at: Ticks,
-    pub round: Ticks,
-    pub long: Ticks,
-    pub notes: Vec<Note>,
+    /// Its row was made for it.
+    pub in_a_new_row: bool,
 }
 
 fn new_note(draft: &mut SongDraft, clip: Id, note: &Note) -> Result<(), song::Refusal> {
@@ -97,29 +98,17 @@ impl Act {
                 }
             }
             Act::Add(clip) => {
-                let id = draft.new_id(Kind::Clip);
-                let fields: [(&str, Value); 6] = [
-                    ("in", clip.track.into()),
-                    ("name", clip.name.as_str().into()),
-                    ("at", clip.at.into()),
-                    ("for", clip.long.into()),
-                    ("loop", clip.round.into()),
-                    ("from", Ticks(0).into()),
-                ];
-                draft.step(Step::make(id, fields))?;
-                for note in &clip.notes {
-                    new_note(draft, id, note)?;
-                }
-                let Act::Add(clip) = self else {
-                    unreachable!("it was one just now")
-                };
+                let rows = draft.records().of(Kind::Row).count();
+                let id = draft.put_clip(clip.is.clone())?.clip;
+                let in_a_new_row = draft.records().of(Kind::Row).count() > rows;
                 return Ok(Act::Add(NewClip {
+                    is: clip.is.clone(),
                     id: Some(id),
-                    ..clip
+                    in_a_new_row,
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
-            Act::Cut(_) | Act::Said(_) => {}
+            Act::Cut(_) | Act::Recorded(_) | Act::Said(_) | Act::Shape(_) => {}
         }
         Ok(self)
     }
@@ -164,9 +153,26 @@ impl Act {
                 }
                 vec![line]
             }
+            Act::Shape(shape) if song.get(shape.clip).is_none() => vec![],
+            Act::Shape(shape) => {
+                let name = reading.names.name(shape.clip);
+                let mut line = format!("{name}: {}", shape.written());
+                line.push_str(&never_heard(reading, shape.clip));
+                if !shape.did_nothing() {
+                    line.push_str(&silent(shape.clip));
+                }
+                vec![line]
+            }
             Act::Add(clip) => {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
-                there.map(|id| added(reading, id)).into_iter().collect()
+                let line = there.map(|id| {
+                    let unheard = match silent(id).is_empty() {
+                        true => "",
+                        false => ". It isn't heard until it's launched",
+                    };
+                    added(reading, id, clip.in_a_new_row) + unheard
+                });
+                line.into_iter().collect()
             }
             Act::Curve(diff) => {
                 let line = diff.line(reading);
@@ -175,23 +181,28 @@ impl Act {
                 line.into_iter().collect()
             }
             Act::Cut(cut) => cut.lines(reading),
+            Act::Recorded(done) => done.lines(reading),
             Act::Said(says) => vec![says.clone()],
         }
     }
 }
 
-/// `Added Bass/Answer (c31) at 17|1, for 16 bars. It goes round every 4 bars, and has 5 notes`
-fn added(reading: &Reading, id: Id) -> String {
+/// `Added Bass/Answer (c31) at 17|1, for 16 bars. It goes round every 4 bars, and has 5 notes`, or `in Row 2, which is new`
+fn added(reading: &Reading, id: Id, in_a_new_row: bool) -> String {
     let song = reading.song;
     let bars = Bars::of_clip(song, id);
-    let length = |field| bars.length(time_in(song, id, field).unwrap_or_default());
+    let length = |field| time_in(song, id, field).map(|long| bars.length(long));
+    let is_new = if in_a_new_row { ", which is new" } else { "" };
+    let long = length("for").map_or(String::new(), |long| format!(", for {long}"));
+    let own = song.value(id, "top").map_or(String::new(), |_| {
+        format!(". It counts in {}", bars.signature())
+    });
     let notes = counted(song.naming_of(id, Kind::Note).count(), "note");
     format!(
-        "Added {} {}, for {}. It goes round every {}, and has {notes}{}",
+        "Added {} {}{long}{is_new}. It goes round every {}, and has {notes}{}{own}",
         reading.names.with_id(id),
         reading.names.clip_place(id),
-        length("for"),
-        length("loop"),
+        length("loop").unwrap_or_default(),
         never_heard(reading, id)
     )
 }

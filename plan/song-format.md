@@ -99,7 +99,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 - **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
 - **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
-- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, and move a node, a track or a row. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for clips, notes, curves and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
 - A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
 
 **Swapping a node** changes what it `is`, and nothing else: it keeps its id, its name, its place and its history. The old one fades out and the new one starts from silence.
@@ -126,16 +126,44 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Moving a node** puts it after another one on the same track or in the same box, or last there. The ends are joined where it was. What moves and triggers it stays. A control has no place in the order of the sound, so it isn't moved. A track or a row goes first, last, or after another.
 
+**Clips:** put, move, copy, make longer or shorter, split, clear some bars, and copy some bars to another place. **Whatever is in the way makes way:** a clip that's covered goes, one that's covered in part is trimmed, and one that's covered in its middle becomes two. Clips that move or are copied together are never in each other's way.
+
+- **Notes stay where they are in the song when a clip is trimmed,** at either end: `from` moves along, going round the loop. Nothing in the clip is removed, so it's all there again when the clip is made longer.
+- **When a clip becomes two,** both have the notes and curves, and play on as if nothing was cut. A note held across the cut goes on too. The first is the clip itself, with its players. The second has none, and whoever asked is told.
+- **On another track a clip takes the curves along that fit.** One for the track's own level, pan or mute goes to that track's own. Any other goes to the node of the same type and name there, if there's exactly one. The rest are left out, and whoever asked is told which. A moved clip keeps its players, a copy has none.
+- **Clearing or copying bars only looks at clips.** The song's automation stays where it is. A clip that goes past an edge is copied only for the part inside, and where there was nothing to copy, what's there stays.
+- **To the Clips grid** a clip goes into a row that's named, into the first where its track has none, or into a new one at the end. The clip that was in that row goes. If the signature it comes from isn't the song's first, it gets that as its own. A clip from the grid plays its loop once in the song, unless whoever asks says how long.
+- **A clip can be given in full,** with its notes and curves, so what was cut can be put back somewhere.
+
+**Notes:** replace a stretch of a clip's notes or all of them, add some, and move some. A note with the same start and pitch is the same note and keeps its id. What's in the way of one that's added or moved makes way, and notes that move together never take each other's place.
+
+**Moving a drum to another note** moves its hits in every clip on its track, also in the Clips grid. Whoever asks says which settings hold the drum's note, such as its row's and the range of its Notes box, because `song` doesn't know. It's refused if another drum on the track is on that note, or on the same one now: a hit doesn't say which drum it's for, so each would take the other's along. Whoever asks can name both, and they move together. Another drum is another row of such a list, or another node of the same type, so it can also be in a box of its own. One that plays both notes anyway, such as a layer over the whole kit, doesn't count.
+
+**A tempo, signature or section** that's put or moved where another of its kind is takes its place. The tempo and signature at the start are never replaced or moved: that's refused, and whoever asked is told to set that one instead.
+
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
 
 - The point before the stretch is a `hold`, so the value stays there until the first new point. At the very start there's no tick before, so no point goes in.
 - The last new point holds until the end of the stretch. A new point exactly at the end goes one tick before it, so a line can cross the whole stretch.
 - With no new points, the value from before the stretch holds through it. If there was no curve, nothing happens.
+- A point that would change nothing isn't put in: before the stretch if the value is held there already, and at its end if it's the last new value anyway.
+- **Only recording can let the last value go on.** Whoever asks for that gets it if the setting had no curve there before this group of edits, only the group has changed it since, no point comes after the stretch, and the history still goes back to the group's first edit. If not, the value from before comes back at the end, as always, and the answer says so. It's never refused: a recording mustn't be lost over this.
+- It can also take many values, and makes few points of them.
 - **With no curve before, the value outside is the stored one,** and the new curve now holds it there, so turning the knob later is hidden. In a clip, a new curve also covers the arrangement's for the whole clip: there, the value outside can change. Whoever asked is told.
 
 **A jump in a curve** is a `hold` point one tick before the new value, because two points can't share a time.
 
-**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale.
+- **A point put or moved onto another takes its place.** If whoever asks wants a jump, the one that was there goes one tick earlier and holds, and the new one goes on as that did. If there's a jump there already, it takes the place of the end it's nearer to along the setting's scale. At the very start there's no tick before, so it always takes its place.
+- **Both ends move along together** when one goes to another time. A new value is only for the one that's moved. If a jump comes to the very start, its earlier end goes.
+- If its later end is removed, the earlier one goes on as that did.
+- **A curve goes with its last point.** Whoever asked is told which settings got a curve or lost one, and what each follows now: the arrangement's curve, or the stored value.
+
+**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or never, for what can only be set.
+
+- The points are never further from the values than whoever asks allows, at any tick. That's a share of the setting's range along its scale, so they need no units. It's measured on values rounded to six digits, as they're stored.
+- The first and the last value are always points, exactly as they were.
+- Each value says whether it holds or goes in a line to the next. So a jump is only ever where the values say so.
+- A switch, a choice and a whole number are always exact, and only get `hold` points.
 
 **Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too.
 

@@ -12,7 +12,7 @@ use song::{By, Who};
 use stage::Ask;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
 
 /// How many of its last answers are kept for a window that comes back.
@@ -69,6 +69,14 @@ pub struct Windows {
     windows: Vec<Window>,
     /// Those for what can be dropped, each with the number of its line.
     places: Vec<(u64, Line)>,
+    /// Someone has asked how loud the tracks are since the first of those came.
+    listening: bool,
+    /// Something was still sounding when they were last told.
+    sounds: bool,
+    /// When something was last heard.
+    heard: Option<Instant>,
+    /// What they were last told of where it is.
+    told: Option<Playback>,
     names: u64,
 }
 
@@ -103,6 +111,10 @@ impl Windows {
             whole: None,
             windows: vec![],
             places: vec![],
+            listening: false,
+            sounds: false,
+            heard: None,
+            told: None,
             names: 0,
         }
     }
@@ -134,6 +146,7 @@ impl Windows {
             }
             Heard::Gone { line } => {
                 self.places.retain(|(number, _)| *number != line);
+                self.listening &= !self.places.is_empty();
                 if let Some(at) = self.windows.iter().position(|w| w.line == line) {
                     // The one that went last is remembered longest.
                     let mut window = self.windows.remove(at);
@@ -316,9 +329,42 @@ impl Windows {
         !self.places.is_empty()
     }
 
-    /// Where it's heard now. It's only for while it plays: when that changes, [`Windows::look`] says exactly where.
-    pub fn tell_place(&self, dawai: &impl Dawai) {
-        let text = Text::new(messages::place_now(&dawai.playback()).into());
+    /// How long after a pause it's still asked how loud the tracks are, once nothing is heard any more. The slowest echo repeats
+    /// every 12 seconds.
+    const RINGS: Duration = Duration::from_millis(12_500);
+
+    /// How long nothing new can come while it plays before that counts as silence.
+    const BETWEEN: Duration = Duration::from_millis(500);
+
+    /// Whether something may still ring after a pause, for anyone who wants to know.
+    pub fn may_ring(&self) -> bool {
+        let lately = |heard: Instant| heard.elapsed() < Self::RINGS;
+        self.want_places() && (self.sounds || self.heard.is_some_and(lately))
+    }
+
+    /// Where it's heard now, and how loud each track is. When it begins or stops, [`Windows::look`] says exactly where. After a
+    /// pause it only says anything if something is heard, and once each time it falls silent.
+    pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
+        let mut levels = messages::levels(&dawai.levels());
+        if !std::mem::replace(&mut self.listening, true) {
+            levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
+        }
+        let sounds = !levels.is_empty();
+        let now = dawai.playback();
+        // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
+        let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
+        if now.is_playing && !sounds && is_between && self.told.as_ref() == Some(&now) {
+            return;
+        }
+        self.told = Some(now.clone());
+        if sounds {
+            self.heard = Some(Instant::now());
+        }
+        let before = std::mem::replace(&mut self.sounds, sounds);
+        if !(now.is_playing || sounds || before) {
+            return;
+        }
+        let text = Text::new(messages::place_now(&now, &levels).into());
         for (_, to) in &self.places {
             to.newest(text.clone());
         }
