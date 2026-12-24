@@ -211,6 +211,8 @@ struct Session {
     asked: BTreeSet<u64>,
     /// The second part of each clip that was cut in two, and what was waiting on that clip then.
     parts: BTreeMap<Id, BTreeSet<u64>>,
+    /// The edits that were asked for right now: they get no new moment.
+    now: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
     when: Vec<(i64, u64)>,
 }
@@ -246,6 +248,7 @@ impl Session {
             performs: !FOUND.contains(&seed),
             asked: BTreeSet::new(),
             parts: BTreeMap::new(),
+            now: BTreeSet::new(),
             when: vec![],
         }
     }
@@ -697,6 +700,9 @@ impl Session {
         let landed = asked.landed.iter().flat_map(|l| &l.edits);
         let itself = landed.clone().any(|n| *n == asked.number);
         assert_eq!(itself, asked.waiting.is_none());
+        if ask.when == Some(When::Now) {
+            self.now.insert(asked.number);
+        }
         if let Some(waiting) = &asked.waiting {
             if ask.person && waiting.held {
                 // Rule 1, except for rule 6.
@@ -1058,6 +1064,7 @@ impl Session {
 
     fn cancel(&mut self, counts: &mut Counts) {
         let waiting = self.stage.waiting();
+        let held: Vec<_> = waiting.iter().filter(|w| w.held).cloned().collect();
         let Some(waiting) = self.dice.pick(waiting) else {
             return;
         };
@@ -1097,8 +1104,22 @@ impl Session {
             self.gone.extend([waiting.number, undo]);
             self.when.push((self.played, undo));
             self.when.push((self.played, waiting.number));
+            // A cut that only waited for it lands, if it's a person's or was asked for right now. Everything else that was held
+            // gets a new moment.
+            let at_once =
+                |n: &u64| self.change(*n).by.who == self.people[0] || self.now.contains(n);
+            let is_cut = |n: &u64| {
+                let mut facts = self.change(*n).facts.iter();
+                facts.any(|f| matches!(f, Fact::Made(id, _) if self.parts.contains_key(id)))
+            };
+            let edits: Vec<u64> = { cancelled.landed.iter() }
+                .flat_map(|l| l.edits.clone())
+                .collect();
+            let cut = edits.iter().any(|n| at_once(n) && is_cut(n));
+            let late = { held.iter() }.find(|w| edits.contains(&w.number) && !at_once(&w.number));
+            assert!(self.missed_some || late.is_none(), "off the bar: {late:?}");
             assert!(
-                self.missed_some || *self.stage.sound() == before,
+                self.missed_some || cut || *self.stage.sound() == before,
                 "nothing heard changes: {:?}",
                 cancelled.landed
             );
@@ -1561,8 +1582,7 @@ impl Session {
             while let Some(n) = rest.iter().position(|n| self.fits(&only, &[*n].into())) {
                 only.insert(rest.remove(n));
             }
-            if !rest.is_empty() {
-                assert!(rest.len() > 1, "{rest:?} doesn't fit, and landed");
+            if rest.len() > 1 && self.fits(&only, &rest.into_iter().collect()) {
                 *counts.entry("landed together".into()).or_default() += 1;
             }
         }

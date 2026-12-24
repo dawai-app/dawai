@@ -2653,6 +2653,43 @@ fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
     }
 }
 
+/// Its own bar has gone by, so it gets the next one, like an edit whose recording came late. A cut can be heard: this one
+/// clears a bar.
+#[test]
+fn an_agents_cut_gets_a_new_moment_if_what_it_waited_for_is_cancelled() {
+    for (when, at_once) in [(When::Bar, false), (When::Now, true)] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let louder = vec![Step::set(t.notes[0], "vel", 120i64)];
+        let waits = t.stage.edit(louder, agent(When::FourBars));
+        let waits = waits.unwrap().unwrap().number;
+        let track = t.track;
+        let (steps, outcome) = t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            draft
+                .clear(&[track], Ticks(3 * BAR), Ticks(4 * BAR))
+                .unwrap();
+            draft.done()
+        });
+        let ask = agent(when).cutting(&outcome.cut);
+        let cut = t.stage.edit(steps, ask).unwrap().unwrap().number;
+        assert!(t.stage.play_to(3 * SAMPLES + 1_000).is_empty());
+        t.stage.take_news();
+        let cancelled = t.stage.cancel(waits, by("person")).unwrap();
+        if at_once {
+            assert_eq!(cancelled.landed.unwrap().edits, [cut]);
+            continue;
+        }
+        assert_eq!(cancelled.landed, None);
+        let told = t.stage.take_news();
+        let moved = |n: &News| n.number == cut && matches!(n.what, Told::Moved { .. });
+        assert!(told.iter().any(moved), "{told:?}");
+        let landed = t.stage.play_to(4 * SAMPLES + 1);
+        assert_eq!(landed[0].edits, [cut]);
+        assert_eq!(landed[0].at.sample, 4 * SAMPLES);
+    }
+}
+
 /// What waits elsewhere on the track, or on a clip that's only trimmed, has its own moment as before. And a cut that's undone and
 /// done again still needs what it needed.
 #[test]

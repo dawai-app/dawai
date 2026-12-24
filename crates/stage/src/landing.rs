@@ -501,6 +501,12 @@ impl Landing {
         on_it.filter(|number| self.pending.contains_key(number) && !self.is_settled(*number))
     }
 
+    /// Whether this one makes the second part of a clip that was cut in two, which waits for `on`.
+    pub fn is_cut_that_waits(&self, number: u64, on: u64) -> bool {
+        let made = |fact: &Fact| matches!(fact, Fact::Made(part, _) if self.waits_for(*part).any(|n| n == on));
+        self.still_to_do(number).any(made)
+    }
+
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
     /// [`Together::add`] leaves alone.
     pub fn still_to_do(&self, number: u64) -> impl Iterator<Item = &Fact> {
