@@ -532,7 +532,7 @@ impl Windows {
             _ => {
                 self.moved = Some(Instant::now());
                 self.owes = false;
-                messages::moving(&dawai.stage().moving())
+                messages::moving(&dawai.moving())
             }
         };
         let is_new = std::mem::take(&mut self.is_new) && !moving.is_empty();

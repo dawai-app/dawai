@@ -134,6 +134,9 @@ impl Dawai for Program {
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
     }
+    fn moving(&mut self) -> Vec<(Id, String, f32)> {
+        vec![] // crates/dawai tries that, with nodes that sound
+    }
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
