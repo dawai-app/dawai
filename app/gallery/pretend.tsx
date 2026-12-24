@@ -12,7 +12,7 @@ import type { View } from "../views/model.ts";
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
 const { song, bass, filter } = small(), AGENTS = [ask.get("called") ?? "Moss", "Pico", "Fern", "Otter", "Juniper"];
 /** The small song, with a line for the bass's cutoff: two points, and a jump. */
-const drawn = (): Thing[] => [...song, { id: "v1", kind: "curve", node: filter, setting: "cutoff" }, ...[[8, 200], [32, 2000], [64, 2000], [64 + 1 / 960, 200]].map(([at, value], i): Thing => ({ id: `p${i + 1}`, kind: "point", in: "v1", at: at!, value: value!, then: "line" }))];
+const drawn = (): Thing[] => [...song, { id: "v1", kind: "curve", node: filter, setting: "cutoff" }, ...[[8, 200], [32, 2000], [64, 2000], [64 + 1 / 960, 200]].map(([at, value], i): Thing => ({ id: `p${i + 1}`, kind: "point", in: "v1", at: at!, value: value!, then: i === 2 ? "hold" : "line" }))];
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };

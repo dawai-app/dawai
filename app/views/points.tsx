@@ -149,7 +149,8 @@ export function usePoints(given: Given) {
       if (how === "click") return had && !hit.upright ? pick(shiftKey ? [...was].filter((x) => x !== id) : [id]) : undefined;
       if (how !== "done" || !shown) return;
       const moves = points().flatMap((p) => {
-        const to = sent.includes(p.id) ? shown.moved.get(p.id) : undefined;
+        // All that the draft moved, both ends of a jump too: the core only carries the other end along where the first one holds.
+        const to = shown.moved.get(p.id);
         return to && (Math.abs(to.at - p.at) > TICK / 2 || Math.abs(to.value - p.value) > 1e-9) ? [{ id: p.id, ...to }] : [];
       });
       const [one] = moves;
@@ -157,6 +158,11 @@ export function usePoints(given: Given) {
       const jump = moves.length === 1 && !other && jumps(one.at, one.value, one.id);
       void land(shown, () => latest.current.part.act.movePoints(of, moves, jump));
     });
+  }
+
+  /** Over a jump's upright, the pointer says it goes sideways. */
+  function hover(e: Press<HTMLElement>) {
+    if (!stop.current) e.currentTarget.style.cursor = hitAt(e)?.upright ? "ew-resize" : "";
   }
 
   function remove(ids: readonly string[]) {
@@ -192,7 +198,7 @@ export function usePoints(given: Given) {
   const items: MenuItem[] = [...(a.steps ? [] : [then("line", "Straight to the next"), then("hold", "Hold until the next")]), { name: "Delete", keys: "⌫", onPress: () => remove(chosen.map((p) => p.id)) }];
   return {
     draft, picked,
-    on: { onPointerDown: press, onDoubleClick: twice, onContextMenu: context, onKeyDown: keys },
+    on: { onPointerDown: press, onPointerMove: hover, onDoubleClick: twice, onContextMenu: context, onKeyDown: keys },
     menu: menu && chosen.length ? <ActionsAt at={menu} label="Point" items={items} onClose={() => open(undefined)} /> : null,
   };
 }

@@ -106,12 +106,17 @@ test("a drag asks for nothing until it's let go, then once, and Escape asks for 
   assert.deepEqual(faults, []);
 });
 
-test("a jump's upright goes sideways by one end, and a point dropped on another makes a jump", async () => {
+test("a jump's upright goes sideways with both its ends, and a point dropped on another makes a jump", async () => {
   const { page, faults, x, y, hz, asked, answered, drag } = await drawing();
+  const cursor = () => page.getByRole("application", { name: "Filter: Cutoff line" }).evaluate((lane) => lane.style.cursor);
+  await page.mouse.move(x(64), y((hz(200) + hz(2000)) / 2));
+  assert.equal(await cursor(), "ew-resize");
+  await page.mouse.move(x(48), y(0.9));
+  assert.equal(await cursor(), "");
   await drag([x(64), y((hz(200) + hz(2000)) / 2)], [x(80), y(0.9)]);
   await page.mouse.up();
   await answered();
-  assert.deepEqual(await asked(), [[{ do: "move_points", moves: [{ id: "p3", at: 80, value: 2000 }] }]]);
+  assert.deepEqual(await asked(), [[{ do: "move_points", moves: [{ id: "p3", at: 80, value: 2000 }, { id: "p4", at: 80 + 1 / 960, value: 200 }] }]]);
   await drag([x(8), y(hz(200))], [x(32), y(hz(200))]);
   await page.mouse.up();
   await answered();
