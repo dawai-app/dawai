@@ -56,7 +56,7 @@ test("Moss removes the clip that's dragged: the drag ends and says who. The page
   assert.deepEqual(faults, []);
 });
 
-test("bars: dragged over empty lanes and tracks, copied right after with ⌘D, and deleted with a notice about what stays", async () => {
+test("bars: dragged over empty lanes and tracks, copied right after with ⌘D, and deleted", async () => {
   const { page, faults, ids, drag } = await open();
   await drag(["Bass", 3.5], ["Chords", 6.5]);
   await page.mouse.up();
@@ -93,6 +93,7 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
   const [gone, back] = await asked(page) as [unknown, { do: string; name: string; to: object; notes: object[] }[]];
   assert.deepEqual([gone, back[0]!.do, back[0]!.name, back[0]!.to, back[0]!.notes.length], [[{ remove: ids.answer }], "put_clip", "Answer", { in: ids.bass, at: 32, for: 64 }, 12]);
+  await saying(page, "Bass, 25.1, empty"); // it's been answered, and the next one goes after it
   await pretend(page, (p) => { p.acts = { did: [] }; });
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
