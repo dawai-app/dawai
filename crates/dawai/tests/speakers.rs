@@ -1378,11 +1378,14 @@ fn a_persons_launch_while_nothing_plays_is_heard() {
     assert!(asked.unwrap().waiting.is_none());
     let now = open.sounding();
     assert!(now.is_playing && now.is_heard, "{now:?}");
-    let Act::Launch { clip } = launch[0] else { panic!() };
+    let Act::Launch { clip } = launch[0] else {
+        panic!()
+    };
     assert!(now.clips.contains(&clip));
     assert!(!silent(&ask(&device, 20_000)));
     // It's their Play, so it stays heard after an agent's stop and play, as any Play of theirs does.
-    open.cue("stop", vec![Act::Stop], Ask::agent(agent())).unwrap();
+    open.cue("stop", vec![Act::Stop], Ask::agent(agent()))
+        .unwrap();
     ask(&device, RATE as usize * 10);
     open.play().unwrap();
     assert!(open.sounding().is_heard);

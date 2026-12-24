@@ -661,7 +661,14 @@ fn a_persons_stop_while_nothing_plays_happens_at_once() {
     assert!(asked.unwrap().landed.is_some());
     assert!(!open.sounding().is_playing && open.has_everything_landed());
     let stopped = |one: &stage::TrackPlays| matches!(one.plays, stage::OnTrack::Nothing { .. });
-    assert_eq!(open.stage().tracks().iter().filter(|one| stopped(one)).count(), 2);
+    assert_eq!(
+        open.stage()
+            .tracks()
+            .iter()
+            .filter(|one| stopped(one))
+            .count(),
+        2
+    );
     open.play().unwrap();
     assert_eq!(played(&mut open, 20_000), vec![[0.0; 2]; 20_000]);
 }

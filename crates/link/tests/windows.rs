@@ -1220,7 +1220,10 @@ fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
     let all = window.until(ask);
     let launched = all.iter().find(|one| one["is"] == "plays").unwrap();
     let line = &launched["plays"][0];
-    assert_eq!((&line["track"], &line["clip"]), (&json!(track), &json!(clip)));
+    assert_eq!(
+        (&line["track"], &line["clip"]),
+        (&json!(track), &json!(clip))
+    );
     assert_eq!((&line["by"], &line["at"]), (&json!("p1"), &line["since"]));
     assert!(line["since"].as_f64().unwrap() > 0.0, "{line}");
     let stopped = &last(&all, "plays")["plays"][0];
@@ -1242,10 +1245,19 @@ fn a_launch_that_cant_be_read_says_why() {
     let (desk, mut window, [track, clip, _]) = with_a_clip_in_the_grid();
     for (ask, why) in [
         (json!({"is": "launch"}), "That row isn't in the song"),
-        (json!({"is": "launch", "clip": track}), "That clip isn't in the song"),
-        (json!({"is": "launch", "clip": clip, "when": "bar 9"}), "It doesn't say a moment that there is"),
+        (
+            json!({"is": "launch", "clip": track}),
+            "That clip isn't in the song",
+        ),
+        (
+            json!({"is": "launch", "clip": clip, "when": "bar 9"}),
+            "It doesn't say a moment that there is",
+        ),
         (json!({"is": "stop"}), "That track isn't in the song"),
-        (json!({"is": "stop", "track": clip}), "That track isn't in the song"),
+        (
+            json!({"is": "stop", "track": clip}),
+            "That track isn't in the song",
+        ),
         (json!({"is": "back"}), "That track isn't in the song"),
     ] {
         let number = window.asks(ask.clone());
