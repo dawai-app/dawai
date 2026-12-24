@@ -197,6 +197,49 @@ test("a stroke with Option asks once, when it's let go, and Option+Right moves a
   assert.deepEqual(faults, []);
 });
 
+test("a selected point's value is typed, from Enter or its menu: one move_points, and none for words that can't be read", async () => {
+  const { page, faults, x, hz, asked, answered, ready } = await drawing();
+  const lane = page.getByRole("application", { name: "Filter: Cutoff line" }), box = (await lane.boundingBox())!;
+  const panel = page.getByRole("dialog", { name: "Point’s value" }), field = panel.getByRole("textbox", { name: "Filter: Cutoff" });
+  const at = [x(32), box.y + 8 + (1 - hz(2000)) * (box.height - 16)] as const;
+  await page.mouse.click(...at);
+  await page.getByRole("status").filter({ hasText: "2 kHz, 9.1, selected" }).waitFor({ state: "attached" });
+  await page.keyboard.press("Enter");
+  assert.equal(await field.inputValue(), "2 kHz");
+  await field.fill("loud");
+  await field.press("Enter");
+  await panel.getByText("Type a value such as 800 Hz or A2").waitFor();
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(await asked(), []);
+  await ready();
+  await field.fill("1.6 kHz");
+  await field.press("Enter");
+  await answered();
+  await panel.waitFor({ state: "hidden" });
+  assert.deepEqual(await asked(), [[{ do: "move_points", moves: [{ id: "p2", at: 32, value: 1600 }] }]]);
+  // The menu has the same field. Leaving it without typing sends nothing, and leaving it typed sends it.
+  // (The stand-in didn't move the point, so it's still where it was.)
+  const fromMenu = async () => {
+    const now = (await lane.boundingBox())!; // the page has scrolled since
+    await page.mouse.click(at[0], now.y + 8 + (1 - hz(2000)) * (now.height - 16), { button: "right" });
+    await page.getByRole("menuitem", { name: "Type a value…" }).click();
+    await field.waitFor();
+  };
+  await fromMenu();
+  await page.mouse.click(5, 5);
+  await panel.waitFor({ state: "hidden" });
+  await answered();
+  assert.equal((await asked()).length, 1);
+  await ready();
+  await fromMenu();
+  await page.keyboard.type("800"); // what's there is selected, so this replaces it
+  await page.mouse.click(5, 5);
+  await panel.waitFor({ state: "hidden" });
+  await answered();
+  assert.deepEqual((await asked()).slice(1), [[{ do: "move_points", moves: [{ id: "p2", at: 32, value: 800 }] }]]);
+  assert.deepEqual(faults, []);
+});
+
 const lane = (page: Page) => page.getByRole("application", { name: "Filter: Cutoff line" });
 /** A hand on the bass's cutoff, or none. `who`: nothing for you, or an agent's name. */
 const hand = (page: Page, who?: string, on = true) => page.evaluate(([who, on]) => {
