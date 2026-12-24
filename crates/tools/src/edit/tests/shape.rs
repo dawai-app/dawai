@@ -227,7 +227,8 @@ fn what_find_shows_of_every_tool_is_an_edit_that_works() {
     for tool in Found::every_tool() {
         let fields = json!({"for": [tool.name]});
         let mut desk = desk();
-        let text = crate::find::find(desk.records(), fields.as_object().unwrap()).unwrap();
+        let text = crate::find::find(desk.song.made.song().records(), fields.as_object().unwrap())
+            .unwrap();
         let example = text
             .split_once("Use it in an edit: ")
             .expect("an example")
