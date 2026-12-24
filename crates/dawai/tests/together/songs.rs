@@ -1,0 +1,194 @@
+//! `project`: from one song to another and back, in a real dawai. Every folder is made for the test.
+use super::agent::{Agent, person, song};
+use super::common::{Dawai, Place};
+use super::has;
+use serde_json::{Value, json};
+use std::fs;
+
+const SONGS: [&str; 2] = ["--songs", "songs"];
+
+fn adds(track: &str) -> Value {
+    json!({"steps": [{"add": "track", "name": track}]})
+}
+
+fn opens(name: &str) -> Value {
+    json!({"do": "open", "name": name})
+}
+
+#[test]
+fn an_agent_goes_to_another_song_and_back() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", adds("Lead"));
+    let first = song(&dawai, &place);
+    assert_eq!(
+        fern.does("project", json!({"do": "list"})),
+        "Songs:\nFirst song (open)"
+    );
+
+    let said = fern.does("project", json!({"do": "new", "name": "Rain"}));
+    assert!(
+        said.starts_with("\"Rain\" is made, and it's open now."),
+        "{said}"
+    );
+    assert!(
+        said.contains("Before it, \"First song\" was open."),
+        "{said}"
+    );
+    let list = fern.does("project", json!({"do": "list"}));
+    assert_eq!(list, "Songs:\nFirst song\nRain (open)");
+    let rain = song(&dawai, &place);
+    assert!(!has(&rain, "Lead") && has(&rain, "Rain"), "{rain}");
+    fern.does("look", json!({}));
+    fern.does("edit", adds("Drops"));
+
+    // Exactly as it was, and its edits can still be undone.
+    fern.does("project", opens("first song"));
+    assert_eq!(song(&dawai, &place), first);
+    fern.does("look", json!({}));
+    fern.does("undo", json!({}));
+    assert!(!has(&song(&dawai, &place), "Lead"));
+    fern.does("project", opens("Rain"));
+    assert!(has(&song(&dawai, &place), "Drops"));
+
+    // It's the one that opens the next time.
+    dawai.stops("TERM");
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    assert!(dawai.song().ends_with("Rain.dawai"));
+}
+
+#[test]
+fn a_copy_is_open_and_the_original_stays_as_it_is() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", adds("Lead"));
+    let said = fern.does("project", json!({"do": "copy", "name": "Try"}));
+    assert!(said.contains("is a copy of \"First song\""), "{said}");
+    assert!(has(&song(&dawai, &place), "Lead"));
+    fern.does("look", json!({}));
+    fern.refused("undo", json!({}));
+    fern.does("edit", adds("Only here"));
+    fern.does("project", opens("First song"));
+    let first = song(&dawai, &place);
+    assert!(has(&first, "Lead") && !has(&first, "Only here"));
+}
+
+#[test]
+fn others_are_asked_first_and_told_after() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let moss = Agent::joins(&place, &dawai);
+    let new = |anyway: bool| json!({"do": "new", "name": "Rain", "anyway": anyway});
+    let said = fern.refused("project", new(false));
+    assert!(said.contains(&format!("{} is here", moss.name)), "{said}");
+    let (mut window, _) = person(&dawai, &place);
+    let said = fern.refused("project", new(false));
+    assert!(said.contains("The person and"), "{said}");
+
+    // Whoever listens is never cut off.
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    let said = fern.refused("project", new(true));
+    assert!(said.contains("is listening"), "{said}");
+    let ask = window.asks(json!({"is": "pause"}));
+    window.until(ask);
+    assert!(!place.at("songs/Rain.dawai").exists());
+
+    fern.does("project", new(true));
+    while window.hear().is_some() {}
+    let said = moss.refused("edit", adds("Lost"));
+    let told = format!("{} has opened another song, \"Rain\"", fern.name);
+    assert!(said.contains(&told), "{said}");
+    assert!(!has(&song(&dawai, &place), "Lost"));
+    moss.does("look", json!({}));
+    moss.does("edit", adds("Found"));
+    assert!(has(&song(&dawai, &place), "Found"));
+    let how = dawai.does(r#"{"do":"how are you"}"#);
+    assert_eq!(how["notes"], json!([]));
+}
+
+/// Nothing is left behind, and nothing outside the songs folder can be reached.
+#[test]
+fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let before = song(&dawai, &place);
+    for name in [
+        "",
+        " ",
+        "../Rain",
+        "a/b",
+        "a:b",
+        ".Rain",
+        "Rain.",
+        "Ra\nin",
+        "first SONG",
+    ] {
+        for what in ["new", "copy"] {
+            fern.refused("project", json!({"do": what, "name": name}));
+        }
+    }
+    fs::write(place.at("songs/Notes.dawai"), "mine").unwrap();
+    for wrong in [
+        json!({"do": "new", "name": "Notes"}),
+        json!({"do": "new"}),
+        opens("Notes"),
+        opens("../data"),
+        opens("First song"),
+    ] {
+        fern.refused("project", wrong);
+    }
+    assert_eq!(fs::read(place.at("songs/Notes.dawai")).unwrap(), b"mine");
+    assert_eq!(fs::read_dir(place.at("songs")).unwrap().count(), 2);
+    assert_eq!(song(&dawai, &place), before);
+}
+
+#[test]
+fn a_song_that_cant_be_saved_stays_open() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Rain"}));
+    fern.does("project", opens("First song"));
+    fern.does("look", json!({}));
+    // Its history is taken away, so nothing more can go in it.
+    let history = place.at("songs/First song.dawai/history.jsonl");
+    let aside = place.at("aside");
+    fs::rename(&history, &aside).unwrap();
+    fern.does("edit", adds("Lead"));
+    let said = fern.refused("project", opens("Rain"));
+    assert!(
+        said.contains("can't be saved now, so it stays open"),
+        "{said}"
+    );
+    assert!(has(&song(&dawai, &place), "Lead"));
+    // Once that's put right it goes on, with nothing lost.
+    fs::rename(&aside, &history).unwrap();
+    fern.does("edit", adds("Pad"));
+    super::until("it's saved again", || {
+        fs::read_to_string(&history).is_ok_and(|text| text.contains("Pad"))
+    });
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    fern.does("project", opens("Rain"));
+    fern.does("project", opens("First song"));
+    let first = song(&dawai, &place);
+    assert!(has(&first, "Lead") && has(&first, "Pad"));
+}
+
+/// One that's given by itself isn't in a folder of songs, so there's nowhere to make another.
+#[test]
+fn with_only_one_song_nothing_is_made() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &["--song", "Mine.dawai"]);
+    let fern = Agent::joins(&place, &dawai);
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(
+        list.starts_with("Songs:\nMine (in ") && list.ends_with("(open)"),
+        "{list}"
+    );
+    fern.refused("project", json!({"do": "new", "name": "Rain"}));
+}

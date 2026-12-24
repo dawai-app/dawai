@@ -243,6 +243,14 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
+**The first version takes `play`, `stop: true` and `cancel`.** Anything else is refused as not there yet.
+
+- **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
+- **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
+- **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
+- **`play` is heard if the person has pressed Play or "Hear it", and hasn't paused since.** Otherwise it runs with the sound off, and the reply says so, and that only the person can turn it on. So does the reply to `stop`, and the first line of `look` while it runs.
+- **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
+
 **If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
 
 ## `hear`
@@ -254,6 +262,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `note` | One note through one track: `C2 2 v100` |
 | `try` | A private try, instead of the song |
 | `against` | `song`, or a change's number, for the song just before it |
+| `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. With `against`, each line is `before → after`, or `(same)`.
 
@@ -271,6 +280,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
+- **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
 - **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
@@ -294,9 +304,19 @@ The first version has `change` and `when`.
 | `do` | Also takes | |
 |---|---|---|
 | `list` | | Songs, which one is open, and exports still going |
-| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true |
+| `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
 | `export` | `name`, `what` (`mix` or `stems`), `bars`, `as` | `as` is such as `16-bit 44.1 kHz`. Without it, 24-bit 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
 | `cancel` | `name` | An export that's still going |
+
+`export` and its `cancel` come with [#184](https://github.com/dawai-app/dawai/issues/184).
+
+- **The song that's opened is open for everyone,** paused and silent until the person presses Play. Every window comes back to the new song by itself.
+- **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
+- **The song before is saved first.** If it can't be, it stays open, and the reply says why.
+- **If the song changes while it's being copied,** the copy isn't opened. The reply says that it's there and what it's called. Otherwise somebody's last change would seem to vanish.
+- **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.
+- **Nothing is ever written over.** A name that's taken is refused, and so is one with `/`, `\` or `:` in it, one that begins or ends with a dot or a space, and one of more than 80 characters.
+- **What was begun in one song never goes on in the next.** An edit that needed something slow, or a `look` that waits, ends and says so. Every other agent is told in its next reply who opened what. If that reply isn't to `look`, what it asked for isn't done.
 
 ## A player's code
 

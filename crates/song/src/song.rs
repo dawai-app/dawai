@@ -203,9 +203,10 @@ impl Song {
     }
 
     /// The same song, as if all of it is from before its history. No id or number it has used is given out again.
-    pub(crate) fn without_history(self) -> Song {
+    /// It isn't saved anywhere yet.
+    pub fn without_history(&self) -> Song {
         let given = self.given();
-        Song::opened(self.records, given.changes, vec![], given)
+        Song::opened(self.records.clone(), given.changes, vec![], given)
     }
 
     /// From here on, numbers are only given out once they've been set aside.
@@ -277,7 +278,30 @@ impl Song {
         self.edit_in(None, steps, by)
     }
 
-    /// The same, as part of a group. It's this person's own group, even if someone else uses the
+    /// The song as [`edit`](Song::edit) would leave it with these steps, or its refusal of them. Nothing changes, and it takes no
+    /// number. `None` if everything is already as asked.
+    pub fn as_if(&mut self, steps: Vec<Step>) -> Result<Option<Records>, Refusal> {
+        let facts = self.done(steps)?;
+        if facts.is_empty() {
+            return Ok(None);
+        }
+        let then = self.records.clone();
+        self.records.put_back(facts);
+        Ok(Some(then))
+    }
+
+    /// Does every step or none to the records, with who's behind it if it's refused.
+    fn done(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
+        for step in &steps {
+            if let Step::Make { id, .. } = step {
+                self.check_new(*id)?;
+            }
+        }
+        let facts = self.records.edit(steps);
+        facts.map_err(|r| self.with_who(r, &[]))
+    }
+
+    /// The same as [`edit`](Song::edit), as part of a group. It's this person's own group, even if someone else uses the
     /// same name. Undoing a group ends it, and the name then starts a new one.
     pub fn edit_group(
         &mut self,
@@ -303,13 +327,7 @@ impl Song {
         by: By,
     ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
-        for step in &steps {
-            if let Step::Make { id, .. } = step {
-                self.check_new(*id)?;
-            }
-        }
-        let facts = self.records.edit(steps);
-        let facts = facts.map_err(|r| self.with_who(r, &[]))?;
+        let facts = self.done(steps)?;
         if facts.is_empty() {
             return Ok(None);
         }

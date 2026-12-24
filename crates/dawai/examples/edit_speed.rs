@@ -174,6 +174,8 @@ struct Timed {
     open: OpenSong,
     draft: f64,
     song: f64,
+    /// The same steps, for `hear`: with a copy of the song, and everything put back.
+    tried: f64,
     stage: f64,
     all: f64,
     measuring: f64,
@@ -212,6 +214,9 @@ impl tools::Dawai for Timed {
             let mut song = self.open.stage().song().clone();
             let (same, by) = (steps.clone(), ask.by.clone());
             self.song = took(|| song.edit(same, by)).1;
+            let mut song = self.open.stage().song().clone();
+            let same = steps.clone();
+            self.tried = took(|| song.as_if(same)).1;
             let mut stage = self.open.stage().clone();
             let (same, as_well) = (steps.clone(), ask.clone());
             self.stage = took(|| stage.edit(same, as_well)).1;
@@ -238,8 +243,13 @@ impl tools::Dawai for Timed {
         tools::Dawai::works(&mut self.open, job)
     }
 
-    fn render(&mut self, what: tools::ToHear, listens: tools::Listens) -> Result<(), String> {
-        tools::Dawai::render(&mut self.open, what, listens)
+    fn render(
+        &mut self,
+        song: song::Records,
+        what: tools::ToHear,
+        listens: tools::Listens,
+    ) -> Result<(), String> {
+        tools::Dawai::render(&mut self.open, song, what, listens)
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<tools::Seen> {
@@ -260,6 +270,7 @@ fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
         open,
         draft: 0.0,
         song: 0.0,
+        tried: 0.0,
         stage: 0.0,
         all: 0.0,
         measuring: 0.0,
@@ -270,6 +281,7 @@ fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
         "the stage",
         "the plan",
         "seen before, and the reply",
+        "and only tried, for `hear`",
     ];
     let mut each = names.map(|_| vec![]);
     for _ in 0..times {
@@ -283,6 +295,7 @@ fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
             timed.stage - timed.song,
             timed.all - timed.stage,
             rest,
+            timed.tried,
         ];
         each.iter_mut()
             .zip(these)

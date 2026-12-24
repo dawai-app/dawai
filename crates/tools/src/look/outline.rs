@@ -3,9 +3,10 @@ use super::Room;
 use super::page::{LONGEST, quoted};
 use super::values::Reading;
 use crate::about::{
-    MOST_LISTED, counted, few, in_order, info, inside, listed, shortened, shown_name, time_in,
-    timeline, title_of,
+    MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
+    shown_name, time_in, timeline, title_of,
 };
+use crate::names::Names;
 use crate::places::Bars;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
@@ -62,8 +63,9 @@ pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
     let changes = seen.news(room.stage.song(), me);
     let mut lines: Vec<String> = vec![];
     let (mut length, mut up_to) = (0, None);
+    let names = Names::new(room.stage.song().records());
     for change in &changes {
-        let line = one_change(room, change);
+        let line = one_change(room, &names, change);
         length += line.chars().count() + 1;
         if length > FOR_CHANGES && !lines.is_empty() {
             break;
@@ -86,16 +88,23 @@ pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
     }
 }
 
-/// `#12 Robin: a darker bass. Bass Cutoff: 900 Hz → 400 Hz`
-fn one_change(room: &Room, change: &Change) -> String {
+/// `#12 Robin: a darker bass. Bass/Filter.cutoff: 900 Hz → 400 Hz`
+fn one_change(room: &Room, names: &Names, change: &Change) -> String {
     let who = (room.name_of)(&change.by.who);
-    let title = title_of(room.stage.song(), change);
+    let lines = in_names_edit_takes(names, change, change.lines.clone());
+    let title = match &lines[..] {
+        // Without anyone's own words, the one line says it all. An undo's title has the number of what it undid.
+        [one] if change.by.title.is_none() && change.undoes.is_empty() && lines != change.lines => {
+            one.clone()
+        }
+        _ => title_of(room.stage.song(), change),
+    };
     let text = format!("#{} {who}: {title}", change.number);
     let mut text = shortened(&text, ONE_TITLE);
     // With one line, dawai's own title says the same.
-    if change.by.title.is_some() || change.lines.len() > 1 {
-        for (n, line) in change.lines.iter().enumerate() {
-            let left = change.lines.len() - n;
+    if change.by.title.is_some() || lines.len() > 1 {
+        for (n, line) in lines.iter().enumerate() {
+            let left = lines.len() - n;
             if text.chars().count() + line.chars().count() > ONE_CHANGE {
                 text.push_str(&format!("; and {left} more"));
                 break;
@@ -207,6 +216,9 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     };
     let at = bars.place(room.at);
     let playing = match room.is_playing {
+        true if room.is_silent => format!(
+            "Playing with the sound off, at {at}. Only the person can turn it on, by pressing \"Hear it\""
+        ),
         true => format!("Playing, at {at}"),
         false => format!("Not playing. It would start at {at}"),
     };

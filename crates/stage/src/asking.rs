@@ -1,9 +1,9 @@
 //! What a person or an agent can ask for: an edit, an undo, a cue, or taking back one that's waiting.
 use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
-use crate::stage::Item;
-use crate::{Ask, Asked, Cancelled, Refused, Stage, Told, When};
-use song::{By, Change, Fact, Id, Kind, Step};
+use crate::stage::{Cue, Item};
+use crate::{Act, Ask, Asked, Cancelled, Refused, Stage, Told, When};
+use song::{By, Change, Fact, Id, Kind, LONGEST, Step};
 use std::collections::BTreeSet;
 use time::Ticks;
 
@@ -27,15 +27,35 @@ impl Stage {
         Ok(self.add_edit(undo, &ask, clips, moment))
     }
 
-    /// Puts a cue in the queue: something about these tracks and clips that isn't an edit. All it does is come back in
-    /// [`Landed::cues`](crate::Landed::cues) at its moment. While playback is paused it waits, unless it's asked for
+    /// Puts a cue in the queue: something about these tracks and clips that isn't an edit. At its moment all of it is done,
+    /// after the edits that land there, and it comes back in [`Landed::cues`](crate::Landed::cues).
+    ///
+    /// While playback is paused, playing and stopping don't wait for a moment. Anything else does, unless it's asked for
     /// `now`.
-    pub fn cue(&mut self, title: &str, about: &[Id], ask: Ask) -> Result<Asked, Refused> {
+    pub fn cue(
+        &mut self,
+        title: &str,
+        about: &[Id],
+        acts: Vec<Act>,
+        ask: Ask,
+    ) -> Result<Asked, Refused> {
+        for act in &acts {
+            if let Act::Play { from: Some(at) } = act
+                && !(Ticks(0)..=Ticks(LONGEST)).contains(at)
+            {
+                let wrong = "No song is there";
+                return Err(Refused::stage(wrong, "Name a place in the song"));
+            }
+        }
         let records = self.song.records();
         let clips = about.iter().filter_map(|id| clip_of(records, *id));
         let clips: Vec<Id> = clips.collect();
         let asked = ask.moment();
-        let moment = self.work_out(asked, &clips)?;
+        let at_once = !self.is_playing() && !acts.is_empty();
+        let moment = match at_once {
+            true => Some(self.now().running),
+            false => self.work_out(asked, &clips)?,
+        };
         let in_track = clips.iter().filter_map(|id| records.get(*id)?.owner());
         let tracks = about.iter().copied().filter(|id| id.kind() == Kind::Track);
         let tracks: BTreeSet<Id> = tracks.chain(in_track).collect();
@@ -44,17 +64,35 @@ impl Stage {
             who: ask.by.who,
             person: ask.person,
             asked,
-            cue: Some(title.into()),
+            cue: Some(Cue {
+                title: title.into(),
+                acts,
+            }),
             tracks: tracks.into_iter().collect(),
             clips,
             moment,
             missed: false,
-            due: asked == When::Now || come,
+            due: asked == When::Now || come || at_once,
             held: false,
             lacks: Lacks::default(),
         };
         let number = self.song.new_number();
         Ok(self.put_in_queue(number, item))
+    }
+
+    /// A person presses Play or Pause, or goes to another place. What agents have waiting that would do such a thing
+    /// too is taken out, and they're told. Or the music would stop or jump a bar later, because of something asked before.
+    pub fn a_person_went_first(&mut self) {
+        let agents = self.queue.iter().filter(|(_, item)| !item.person);
+        let would = agents.filter(|(_, item)| {
+            let mut acts = item.cue.iter().flat_map(|cue| &cue.acts);
+            acts.any(|act| matches!(act, Act::Play { .. } | Act::Stop))
+        });
+        for number in would.map(|(number, _)| *number).collect::<Vec<_>>() {
+            if let Some(item) = self.queue.remove(&number) {
+                self.tell(&item.who, number, Told::PersonFirst);
+            }
+        }
     }
 
     /// Takes back one thing that's still waiting, and nothing else, even if it's in a group. Nothing that can be heard
@@ -138,8 +176,7 @@ impl Stage {
         let about = About::new(self.song.records(), self.landing.sound(), &change.facts);
         let launched = |clip| {
             let mut cues = self.queue.values().filter(|item| item.cue.is_some());
-            let mut playing = self.launched.values();
-            playing.any(|(playing, _)| *playing == clip) || cues.any(|c| c.clips.contains(&clip))
+            self.on_tracks.is_launched(clip) || cues.any(|c| c.clips.contains(&clip))
         };
         let before = Heard {
             stretches: moment.map(|at| self.clock.stretches(now, at)),

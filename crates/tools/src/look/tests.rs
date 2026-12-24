@@ -60,6 +60,7 @@ fn read_with(
     let room = Room {
         stage: &made.stage,
         is_playing,
+        is_silent: false,
         while_playing,
         at: made.stage.now().song,
         here: &["me".into(), "Marlow".into()],
@@ -299,7 +300,7 @@ fn what_others_changed_is_told_once() {
     let outline = desk.look(&[]);
     let says = format!(
         "Changed by others since you last looked:\n\
-         #{first} Robin: a darker bass. Bass Cutoff: 1000 Hz → 400 Hz\n\
+         #{first} Robin: a darker bass. Bass/Filter.cutoff: 1000 Hz → 400 Hz\n\
          #{second} Kim: renamed \"Answer\" on Bass to \"Hook\"\n\n"
     );
     assert!(outline.contains(&says), "{outline}");
@@ -316,6 +317,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
         let room = Room {
             stage: &desk.song.made.stage,
             is_playing: false,
+            is_silent: false,
             while_playing: true,
             at: desk.song.made.stage.now().song,
             here: &[],
@@ -330,7 +332,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     };
     let text = after_a_wait(&mut desk);
     let begins = "Changed by others since you last looked:\n#";
-    let ends = " Robin: changed Bass Cutoff from 1000 Hz to 400 Hz\n\nThe song has no samples.";
+    let ends = " Robin: Bass/Filter.cutoff: 1000 Hz → 400 Hz\n\nThe song has no samples.";
     assert!(text.starts_with(begins) && text.ends_with(ends), "{text}");
     assert_eq!(after_a_wait(&mut desk), "The song has no samples.");
     assert!(!desk.look(&[]).contains("Changed by others"));
@@ -356,6 +358,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
     let room = Room {
         stage: &made.stage,
         is_playing: false,
+        is_silent: false,
         while_playing: true,
         at: made.stage.now().song,
         here: &[],

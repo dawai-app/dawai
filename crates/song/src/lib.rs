@@ -44,7 +44,9 @@ pub use odd::{Odd, What};
 pub use pitch::{NoteNames, read_note_name};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
-pub use sentence::{Words, name_of_setting, what_an_undo_changed_but_cables, what_changed};
+pub use sentence::{
+    FromTo, Words, from_to_lines, name_of_setting, what_an_undo_changed_but_cables, what_changed,
+};
 pub use slices::Recording;
 pub use song::{By, Change, Group, Song, Undid, Who};
 pub use value::{Field, Value};
