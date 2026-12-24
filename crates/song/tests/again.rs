@@ -179,3 +179,21 @@ fn without_a_group_it_is_an_ordinary_first_edit() {
     );
     assert!(song.records().get(b).is_some() && song.records().get(c).is_none());
 }
+
+/// Whoever hasn't seen that value has to be told, so it mustn't look like the older change is still what counts.
+#[test]
+fn a_note_that_comes_back_with_another_value_was_changed_by_that() {
+    let (mut song, [a, ..]) = with_notes();
+    let louder = |to: i64| vec![Step::set(a, "vel", to)];
+    let agents = song.edit(louder(90), by("agent")).unwrap();
+    let last = |song: &Song, field| song.last_changed(a, field).map(|c| c.number);
+    assert_eq!(last(&song, "vel"), agents);
+    let steps = [vec![Step::set(a, "pitch", 50i64)], louder(50)].concat();
+    song.edit_group("panel", vec![remove(a)], by("anna"))
+        .unwrap();
+    let again = song.edit_again("panel", steps, by("anna")).unwrap();
+    assert_eq!((vel(&song, a), last(&song, "vel")), (Some(50), again));
+    // As it was before the panel, so the agent's is what counts again.
+    song.undo(again.unwrap(), by("anna")).unwrap();
+    assert_eq!((vel(&song, a), last(&song, "vel")), (Some(90), agents));
+}

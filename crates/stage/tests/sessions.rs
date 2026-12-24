@@ -296,13 +296,7 @@ impl Session {
                     .or_default() += self.went_by;
                 self.went_by = 0;
             }
-            // Every length there has been, because the song can still be in a bar that was longer.
-            let signatures = self.stage.sound().of(Kind::Signature);
-            let long = signatures.map(|(_, r)| {
-                let part = |field| r.get(field).and_then(Value::whole).unwrap();
-                part("top") * 3_840 / part("bottom")
-            });
-            self.longest = long.max().unwrap().max(self.longest);
+            self.note_the_longest(&plain(self.stage.sound()));
             self.keeps_to_the_loop(counts);
             self.the_next_bars_come(counts);
             self.plays_what_it_was_told(counts);
@@ -1469,6 +1463,16 @@ impl Session {
         }
     }
 
+    /// Every length a bar has had, because the song can still be in one that was longer.
+    fn note_the_longest(&mut self, sound: &Plain) {
+        let signatures = sound.iter().filter(|(id, _)| id.kind() == Kind::Signature);
+        let long = signatures.map(|(_, fields)| {
+            let part = |field: &str| fields[field].whole().unwrap();
+            part("top") * 3_840 / part("bottom")
+        });
+        self.longest = long.max().unwrap().max(self.longest);
+    }
+
     fn all_landed(&mut self, landed: &[Landed], counts: &mut Counts) {
         let to = self.played;
         if let [one] = landed {
@@ -1488,6 +1492,10 @@ impl Session {
             });
             self.cued.retain(|cue, _| !now.cues.contains(cue));
             self.performed(now);
+            // A signature can come and go within one block.
+            if now.facts.iter().any(|f| f.id().kind() == Kind::Signature) {
+                self.note_the_longest(&self.sounding(&self.landed).unwrap());
+            }
         }
         self.take_news();
         self.sounds_right();

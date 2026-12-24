@@ -172,6 +172,21 @@ pub struct Song {
     groups: HashMap<(Who, Arc<str>), Group>,
     /// How far both counts may go, for a song that's being saved.
     aside: Option<Aside>,
+    /// The last group that was started again. Only in memory: without it, starting again takes longer and does the same.
+    started: Option<Arc<Started>>,
+}
+
+/// How a group that was started again left the song. If nothing has been done since, it can be taken back in one go, however
+/// often it was started again. A knob in a panel does that for every turn.
+#[derive(Debug)]
+struct Started {
+    who: Who,
+    /// The first change of the group.
+    first: u64,
+    /// The change that this is about.
+    last: u64,
+    /// What the whole group comes to: from the song without it to the song after that change.
+    did: Vec<Fact>,
 }
 
 impl Song {
@@ -187,6 +202,7 @@ impl Song {
             next_number: 1,
             groups: HashMap::new(),
             aside: None,
+            started: None,
         }
     }
 
@@ -206,6 +222,7 @@ impl Song {
             next_number: given.changes + 1,
             groups: HashMap::new(),
             aside: None,
+            started: None,
         };
         for change in changes {
             if let Some(group) = &change.group {
@@ -425,9 +442,11 @@ impl Song {
     /// ordinary change in the same group, with only the difference from how the song is now. `None` if there is none.
     ///
     /// Refused if undoing the group would be, or if the steps would be after that. Without such a group, or once it was
-    /// undone, it's [`edit_group`](Song::edit_group). Its title is about that difference, and never about a larger action. If it brings back something the group had removed, the history names this
-    /// change as what made that, and not what first did: whoever has the group did take it out and put it back.
-    /// [`draft_again`](Song::draft_again) is for making the steps.
+    /// undone, it's [`edit_group`](Song::edit_group). Its title is about that difference, and never about a larger action.
+    ///
+    /// If it brings back something the group had removed, the history names this change as what made that and its fields, and
+    /// not what first did: whoever has the group did take it out and put it back. [`draft_again`](Song::draft_again) is for
+    /// making the steps.
     pub fn edit_again(
         &mut self,
         group: &str,
@@ -443,12 +462,27 @@ impl Song {
                 return Err(refusal);
             }
         };
+        let did = done.clone();
         let facts = self.records.as_one(back, done);
         // All of it at once, because that's how it lands and how it's read from the disk.
         let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
         let facts = self.records.change(put);
         let facts = facts.map_err(|r| self.with_who(r, &[]))?;
-        Ok(self.log_edit(Some(group.into()), facts, by, None))
+        let who = by.who.clone();
+        let number = self.log_edit(Some(group.into()), facts, by, None);
+        // If nothing was different, what's known about the change before still holds.
+        if let Some(last) = number {
+            self.started = self.group(&who, group).map(|first| {
+                let started = Started {
+                    who,
+                    first,
+                    last,
+                    did,
+                };
+                Arc::new(started)
+            });
+        }
+        Ok(number)
     }
 
     /// Takes back what a group has done, without saying so in the history. Gives what that did, and which changes it was.
@@ -462,6 +496,19 @@ impl Song {
         let all = first.map_or(&[][..], |first| self.history.with_its_group(first));
         if all.iter().all(|n| self.undone_by(*n).is_some()) {
             return Ok((vec![], vec![]));
+        }
+        // The song was valid then, and nobody has touched it since, so there's nothing to look at again.
+        let newest = self.history.newest();
+        let started = self.started.as_ref();
+        let started =
+            started.filter(|s| s.who == *who && Some(s.first) == first && Some(s.last) == newest);
+        if let Some(started) = started {
+            let counts = all.iter().rev().copied();
+            let counts = counts.filter(|n| self.undone_by(*n).is_none()).collect();
+            let back = started.did.iter().rev();
+            let back = back.map(|fact| fact.clone().reversed()).collect();
+            self.records.put_back(started.did.clone());
+            return Ok((back, counts));
         }
         let (all, history, mut undoes) = (all.to_vec(), &self.history, vec![]);
         let facts = self.records.change(|draft| {

@@ -58,10 +58,15 @@ pub(super) fn check(records: &Records, fact: &Fact) -> Result<(), Refusal> {
                 None => Ok(()),
             }
         }
-        // Unless something later in the same change brought it back, as when a group that removed the track and one that
-        // started that group again are undone together.
-        Fact::Gone(id, record) if record.get("own").is_some() && records.get(*id).is_none() => {
+        // Unless the track has that very node again: a group that removed the track and was started again since can be undone in
+        // one change.
+        Fact::Gone(id, record) if record.get("own").is_some() => {
             let track = record.owner().filter(|track| records.get(*track).is_some());
+            let has = |track: &Id| {
+                let mut parts = records.nodes().parts();
+                parts.any(|(part, _)| records.own_node(*track, part) == Some(*id))
+            };
+            let track = track.filter(|track| !has(track));
             track.map_or(Ok(()), |track| Err(stays(*id, track)))
         }
         Fact::Made(id, _) => has_all(records, *id),

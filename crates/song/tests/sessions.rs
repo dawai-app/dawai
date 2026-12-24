@@ -86,6 +86,7 @@ fn sessions(usual: u64) {
             "undone the rest of a group",
             "undone one of a group",
             "a group started again",
+            "a group started again, straight after the last time",
             "a group started again, brought back what it removed",
             "a group started again, and nothing was different",
             "no group to start again",
@@ -118,6 +119,8 @@ struct Session {
     people: Vec<Who>,
     /// The groups that were undone, by their first change.
     ended: BTreeSet<u64>,
+    /// The last change that started a group again.
+    started: Option<u64>,
 }
 
 impl Session {
@@ -136,6 +139,7 @@ impl Session {
             song,
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             ended: BTreeSet::new(),
+            started: None,
         }
     }
 
@@ -183,7 +187,13 @@ impl Session {
                     count(format!("refused: {}", wrong.how));
                 }
                 12 | 13 => count(self.propose(by)),
-                14 => count(self.start_again(by)),
+                14 => {
+                    count(self.start_again(by.clone()));
+                    // A knob in a panel does it time after time, with nothing in between.
+                    if self.dice.one_in(2) {
+                        count(self.start_again(by));
+                    }
+                }
                 _ => {
                     let steps = allowed(&mut self.song, &mut self.dice);
                     let before = self.song.records().clone();
@@ -405,6 +415,11 @@ impl Session {
         let last = last.filter(|g| !self.ended.contains(&g.first));
         let undone = last.as_ref().map(|g| self.to_undo(g.first, true));
         let undone = undone.filter(|undone| !undone.is_empty());
+        // Then the song has a quick way, that has to come to the same.
+        let straight = undone.is_some() && self.started == Some(self.newest()) && {
+            let newest = self.song.change(self.newest()).unwrap().group.as_ref();
+            newest.map(|g| g.first) == last.as_ref().map(|g| g.first)
+        };
         let mut other = self.song.clone();
         if let (Some(group), Some(_)) = (&last, &undone)
             && let Err(refusal) = other.undo(group.first, by.clone())
@@ -444,6 +459,7 @@ impl Session {
             return "a group started again, and nothing was different".into();
         };
         self.note_state();
+        self.started = Some(number);
         let change = self.song.change(number).unwrap();
         let group = change.group.as_ref().unwrap();
         let (first, place) = last.map_or((number, 1), |g| (g.first, g.place + 1));
@@ -474,6 +490,7 @@ impl Session {
             .collect();
         let back = |fact: &Fact| matches!(fact, Fact::Made(id, _) if gone.contains(id));
         match change.facts.iter().any(back) {
+            _ if straight => "a group started again, straight after the last time".into(),
             true => "a group started again, brought back what it removed".into(),
             false => "a group started again".into(),
         }
@@ -967,7 +984,7 @@ impl Session {
                 let last = song.last_changed(id, &field).map(|c| c.number);
                 let expected = set.get(&(id, Some(field.clone())));
                 let maker = makers.get(&id).and_then(|all| all.last()?.1);
-                let expected = expected.copied().or(maker);
+                let expected = expected.copied().max(maker);
                 assert_eq!(last, expected, "{id}.{field}");
             }
         }
