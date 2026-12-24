@@ -273,6 +273,22 @@ fn try_with(together: bool) {
     assert!(stage.waiting().is_empty() && stage.sound() == stage.song().records());
 }
 
+/// The list of those 50, with changes of a level beside them that wait for much later.
+fn beside_levels(together: bool, levels: i64) {
+    let (mut stage, samplers, notes) = playing();
+    for n in 0..levels {
+        let level = -(n % 50) as f64 - 1.0;
+        let level = vec![Step::set(samplers[n as usize % 30], "set.level", level)];
+        let ask = Ask::agent(by("agent")).at(When::AtBar(1_000));
+        stage.edit(level, ask).unwrap();
+    }
+    waiting(&mut stage, &samplers, &notes, together);
+    stage.play_to(100_000);
+    let how = if together { "together" } else { "by itself" };
+    println!("{levels} levels waiting, and 50 held, each {how}:");
+    list(&mut stage);
+}
+
 /// 1,000 edits in one group, undone by one undo, or fewer that each have an undo of their own. What a window's list costs
 /// each time it's sent.
 fn undone(edits: usize, in_a_group: bool) {
@@ -334,6 +350,11 @@ fn main() {
     try_with(false);
     println!("\nAll hanging together:");
     try_with(true);
+    println!("\nWith levels that wait:");
+    for together in [false, true] {
+        beside_levels(together, 0);
+        beside_levels(together, 200);
+    }
     println!("\nUndone before they land:");
     undone(1_000, true);
     undone(100, false);

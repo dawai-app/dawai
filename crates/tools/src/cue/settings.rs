@@ -449,6 +449,33 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
         None => shown_name(records, node),
     };
     match what {
+        Told::PersonsTrack {
+            track,
+            by,
+            does,
+            waited,
+            rest,
+        } => {
+            let (on, by) = (shown_name(records, *track), call.name_of(by));
+            let did = match does {
+                Act::Launch { clip } => {
+                    format!("launched {on}/{}", shown_name(records, *clip))
+                }
+                Act::Silence { .. } => "stopped that track".to_string(),
+                _ => "gave that track back to the song".to_string(),
+            };
+            let rest = match rest {
+                true => format!(" The rest of #{number} happened."),
+                false => String::new(),
+            };
+            let when = match waited {
+                true => format!("while #{number} was still waiting"),
+                false => "for the same moment".to_string(),
+            };
+            Some(format!(
+                "#{number} did nothing on {on}: {by} {did} {when}, and a person goes first.{rest}"
+            ))
+        }
         Told::KnobTaken { node, setting, by } => {
             let (name, by) = (name(*node, setting), call.name_of(by));
             Some(format!(

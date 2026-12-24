@@ -115,7 +115,7 @@ pub trait Dawai {
     fn is_wanted(&self) -> bool {
         false
     }
-    /// The same for what an agent starts after one has stopped the song. If they only pressed "Hear it", it's silent then.
+    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted()
     }
@@ -145,6 +145,11 @@ pub trait Dawai {
     /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
     /// someone took hold of a knob.
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
+        vec![]
+    }
+    /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
+    /// played again, or once a later one gets through and brings them along.
+    fn unheard(&self, _who: &Who) -> Vec<u64> {
         vec![]
     }
     /// Whether a recording's sound is there, so that it can be heard.
@@ -249,6 +254,8 @@ pub struct Tried {
     pub at: Ticks,
     /// Each node that did, and why it failed again if it has. None, if nothing was off any more.
     pub went: Vec<(Id, Option<WhyFailed>)>,
+    /// Those of them that failed again and that a later restart has started since.
+    pub once_more: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
