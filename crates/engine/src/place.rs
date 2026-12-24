@@ -424,7 +424,12 @@ impl Way {
         let pass = follows.pass(at);
         let begins = follows.tick_in(&pass, at, map);
         // A course that begins here is still in the time round that the song was in.
-        let before = own.pass_of(Ticks(begins.0 + pass.running));
+        let begins_on = Ticks(begins.0 + pass.running);
+        let mut before = own.pass_of(begins_on);
+        if before.running != pass.running {
+            // After its last tick only the way back is left, and that's still to come.
+            before = own.pass_of(Ticks(begins_on.0 - 1));
+        }
         // It isn't in any time round that the course before gets to.
         let elsewhere = before.running != pass.running;
         let first = if pass.number > 0 || elsewhere {

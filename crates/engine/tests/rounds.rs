@@ -156,3 +156,27 @@ fn what_rings_from_before_the_song_went_back_is_not_cut_when_the_loop_is_turned_
         assert!(play(Some(round), true) == off, "the edit cut it, {round:?}");
     }
 }
+
+/// By then only the way back is left to play, and that's still the same time round.
+#[test]
+fn a_new_tempo_in_the_last_tick_before_the_song_goes_back_lets_nothing_go() {
+    // It's held right up to the end, which is on sample 10,000.
+    let first = || plan(&[note(300, 400, 50, 100)], 1.0, false);
+    let start = Start {
+        at: Ticks(0),
+        round: round(0, 400),
+    };
+    // Six tenths of a tick are left, and they last 13 samples now.
+    let mut next = first();
+    next.time = tempo(3_000.0 / 21.0);
+    let heard = play_on(
+        first(),
+        start,
+        &[change(9_000, next, When::At(9_985))],
+        12_000,
+    );
+    // The note began on 7,500, and every 32 samples it's asked whether it's held.
+    let held = |sample: usize| heard[sample][1] == 1.0;
+    assert!(held(9_964) && held(9_996));
+    assert!(!held(9_996 + 32));
+}
