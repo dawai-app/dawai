@@ -65,38 +65,6 @@ function Live() {
         <Is says="Held over a curve" wide="macros"><Knob {...knob} name="Energy" value={0.6} text="60 %" held={{ text: "Held", back: "Back to automation", onBack: nothing }} /></Is>
       </Part>
 
-      <Part title="About to land">
-        <Is says="A person’s own, and what something waits for" wide="side">
-          <Heading count={5}>About to land</Heading>
-          <List label="About to land">
-            <Row who={you} what="Launch row 2" when="next bar" actions={[act("Cancel", "Launch row 2")]} />
-            <Row who={you} what="Energy to 90 %, over 4 bars" when="next bar" actions={[act("Cancel", "Energy to 90 %")]} />
-            <Row who={moss} what={<>Drive: listen to Echo<br /><span className="dim">Waits for “Remove the echo”, by Pico</span></>} when="in 2 bars" actions={[act("Cancel", "Drive: listen to Echo")]} />
-            <Row who={pico} what={<>Perc: add a rain loop<br /><span className="dim">Waits for rain.wav to load</span></>} when="in 2 bars" actions={[act("Cancel", "Perc: add a rain loop")]} />
-            <Row who={moss} what="Start Hat variations on Hats" when="in 4 bars" actions={[act("Cancel", "Start Hat variations")]} />
-          </List>
-        </Is>
-        <Is says="Landed under the pointer, and beaten by a person’s launch" wide="side">
-          <Heading count={1}>About to land</Heading>
-          <List label="About to land, held still">
-            <Row who={moss} what="Bass: swap to “Rolling”" when="Landed" past />
-            <Row who={moss} what="Launch “Stabs” on Chords" when="Replaced by yours" past />
-            <Row who={pico} what="Hats: open the filter a little" when="in 2 bars" actions={[act("Cancel", "Hats: open the filter")]} />
-          </List>
-        </Is>
-        <Is says="Cancel refused" wide="side">
-          <Heading>About to land</Heading>
-          <List label="About to land, refused">
-            <Row who={moss} what="Bass: swap to “Rolling”" when="Landed" refusal={{ text: "Too late. It landed at bar 23.", actions: [act("Undo", "Bass: swap to “Rolling”")], onClose: nothing }} />
-            <Row who={pico} what="Hats: a new pattern" when="in 2 bars" actions={[act("Cancel", "Hats: a new pattern")]} refusal={{ text: "Not cancelled. You changed the same clip after this.", onClose: nothing }} />
-          </List>
-        </Is>
-        <Is says="Paused" wide="side">
-          <Heading count={1}>About to land</Heading>
-          <List label="About to land, paused"><Row who={moss} what="Launch “Rolling” on Bass" when="on Play" actions={[act("Cancel", "Launch “Rolling”")]} /></List>
-        </Is>
-      </Part>
-
       <Part title="Players running">
         <Is says="On a clip, a setting and the whole song" wide="side">
           <Heading action={<Actions small button="Add player" label="Add a player" items={[{ heading: "On “Offbeat”, Hats", name: "Vary the notes", onPress: nothing }, { name: "Repeat some notes", onPress: nothing }]} />}>Players running</Heading>

@@ -1,9 +1,9 @@
 // Song: every track's clips along the song, and what's inside the one that's open.
-import { useLayoutEffect, useRef } from "react";
-import { Launch, Level, Mute, Solo, trackVars, useArrows } from "../look/index.ts";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ActionsAt, Button, Launch, Level, Mute, Solo, trackVars, useArrows, type MenuItem } from "../look/index.ts";
 import { clipId } from "./kept.ts";
 import { Lane, says } from "./lane.tsx";
-import { nearest, notYet, placedAt, unheard, type Placed, type Track } from "./model.ts";
+import { nearest, notYet, placedAt, unheard, type Act, type Placed, type Track } from "./model.ts";
 import { LaneRow, Guard } from "./row.tsx";
 import { Corner, Ruler } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
@@ -45,7 +45,7 @@ export function SongView({ slots, part, keeping, selected, onSelect, opened, ope
 
 /** `part`: for one slot, by its name. `onOpen`: opens it at the clip there, or without a beat, opens or closes it. */
 function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { slots: Slots; part: (slot: string) => LanePart; open?: OpenTrack; selected: boolean; opened: TabPart["opened"]; onSelect: () => void; onOpen: (at?: number) => void }) {
-  const p = part("over"), { track: t, now, act, line } = p, playing = typeof t.launched === "number" ? t.launched : -1, arrows = useArrows<HTMLDivElement>("row");
+  const p = part("over"), { track: t, now, act, line } = p, playing = typeof t.launched === "number" ? t.launched : -1;
   return (
     <section className={"song-track" + (open ? " open" : "") + (selected ? " selected" : "")} style={trackVars(t.colour)} aria-label={t.name}
       onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }} // by keyboard, the name does
@@ -56,9 +56,7 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
       <div className="pair-row">
         <div className="head">
           <button type="button" className="track-name" aria-expanded={!!open} aria-current={selected || undefined} onClick={() => onOpen()}>{t.name}</button>
-          <div className="launches" role="group" aria-label={`${t.name} clips`} {...arrows}>
-            {t.clips.slice(0, 3).map((c, i) => c && <Launch key={i} track={t.colour} label={`Launch ${c.name}`} playing={playing === i} unheard={unheard(t)} waiting={t.waiting?.slot === i} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, i)}>{i + 1}</Launch>)}
-          </div>
+          <Launches track={t} playing={playing} act={act} />
           <div className="mix">
             <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
             <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
@@ -74,6 +72,26 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
       {open && <Inside slots={slots} part={part} at={open.at} opened={opened} />}
     </section>
   );
+}
+
+/** A button for each of up to three clips. With more, two and then "…", which lists them all. The one that's playing and
+ *  the one that's waiting always have a button, and clips from the top fill what's left. */
+function Launches({ track: t, playing, act }: { track: Track; playing: number; act: Act }) {
+  const arrows = useArrows<HTMLDivElement>("row"), [at, open] = useState<{ x: number; y: number }>(), dots = useRef<HTMLSpanElement>(null);
+  const all = t.clips.flatMap((c, slot) => (c ? [{ slot, name: c.name }] : [])), more = all.length > 3, cannot = notYet(act, "launch");
+  const sure = all.filter((c) => c.slot === playing || c.slot === t.waiting?.slot);
+  const shown = more ? [...sure, ...all.filter((c) => !sure.includes(c))].slice(0, 2).sort((a, b) => a.slot - b.slot) : all;
+  const items: MenuItem[] = [
+    ...all.map((c) => ({ name: `${c.slot + 1}\u2002${c.name}`, ticked: c.slot === playing, cannot, onPress: () => act.launch(t.id, c.slot) })),
+    { name: `Stop ${t.name}`, disabled: t.launched === "stopped", cannot, onPress: () => act.launch(t.id, "stop") },
+  ];
+  return (<>
+    <div className="launches" role="group" aria-label={`${t.name} clips`} {...arrows}>
+      {shown.map(({ slot, name }) => <Launch key={slot} track={t.colour} label={`Launch ${name}`} playing={playing === slot} unheard={unheard(t)} waiting={t.waiting?.slot === slot} cannot={cannot} onPress={() => act.launch(t.id, slot)}>{slot + 1}</Launch>)}
+      {more && <span ref={dots}><Button small data-item label={`All clips on ${t.name}`} onPress={() => { const r = dots.current!.getBoundingClientRect(); open({ x: r.left, y: r.bottom + 4 }); }}>…</Button></span>}
+    </div>
+    {at && <ActionsAt at={at} label={`${t.name} clips`} items={items} onClose={() => open(undefined)} />}
+  </>);
 }
 
 const clipThere = (t: Track, beat: number): Placed | undefined => t.placed.find((p) => beat >= p.from && beat < p.from + p.beats);
