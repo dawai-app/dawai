@@ -292,6 +292,8 @@ pub struct NewExport {
     /// Without `.wav`, and checked. If it's taken, the file gets a number.
     pub name: String,
     pub depth: Depth,
+    /// Samples a second: 48,000 or 44,100.
+    pub rate: u32,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
     pub by: Who,
@@ -304,6 +306,7 @@ pub struct NewExport {
 /// How each value is written in an exported file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Depth {
+    Int16,
     Int24,
     Float32,
 }

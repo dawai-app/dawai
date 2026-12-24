@@ -310,7 +310,7 @@ The first version has `change` and `when`.
 |---|---|---|
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
-| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit`, as without it, or `32-bit float`, both at 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit`, as without it, `16-bit` or `32-bit float`, at 48 kHz, or with `44.1 kHz` after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
 | `cancel` | `name` | An export that's still going |
 
 16-bit and 44.1 kHz come later with [#184](https://github.com/dawai-app/dawai/issues/184), and stems with [#185](https://github.com/dawai-app/dawai/issues/185).

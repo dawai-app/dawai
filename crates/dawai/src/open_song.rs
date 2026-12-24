@@ -1295,6 +1295,7 @@ impl OpenSong {
             song: self.stage.sound().clone(),
             recordings: self.recordings.clone(),
             what: What::Song,
+            rate: RATE,
         }
     }
 
@@ -1309,6 +1310,7 @@ impl OpenSong {
             song,
             recordings: self.recordings.clone(),
             what,
+            rate: RATE,
         }
     }
 

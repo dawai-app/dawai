@@ -43,7 +43,7 @@ struct Ready {
 
 pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
     let text = |field| turns.fields.get(field).and_then(Value::as_str);
-    let depth = text("as").map_or(Ok(Depth::Int24), depth)?;
+    let (depth, rate) = text("as").map_or(Ok((Depth::Int24, 48_000)), form)?;
     let name = text("name").map(without_wav);
     let name = name.map(|name| check_name(name).map(|()| name.to_string()));
     let name = name.transpose()?;
@@ -69,10 +69,20 @@ pub(super) fn export(turns: &Turns) -> Result<String, Refusal> {
     let asked = NewExport {
         name,
         depth,
+        rate,
         bars: ends,
         by,
         by_name,
-        says: Box::new(move |made| says(made, &records, &what, depth, (first, bars), &waiting)),
+        says: Box::new(move |made| {
+            says(
+                made,
+                &records,
+                &what,
+                (depth, rate),
+                (first, bars),
+                &waiting,
+            )
+        }),
     };
     let export = exporter.begin(asked).map_err(|why| {
         let (wrong, fix) = why.split_once(". ").unwrap_or((&why, "Tell the person"));
@@ -163,17 +173,25 @@ fn ready(call: &mut Call, name: Option<String>) -> Result<Ready, Refusal> {
     })
 }
 
-/// What `as` asks for.
-fn depth(text: &str) -> Result<Depth, Refusal> {
+/// What `as` asks for: how each value is written, and samples a second.
+fn form(text: &str) -> Result<(Depth, u32), Refusal> {
     let words = plain(text);
-    match words.strip_suffix("48 khz").unwrap_or(&words).trim() {
-        "24-bit" => Ok(Depth::Int24),
-        "32-bit float" => Ok(Depth::Float32),
-        _ => Err(Refusal::new(
-            format!("dawai can't export as {:?}", text.trim()),
-            "Use \"24-bit\" or \"32-bit float\"",
-        )),
-    }
+    let (depth, rate) = match words.strip_suffix("44.1 khz") {
+        Some(depth) => (depth, 44_100),
+        None => (words.strip_suffix("48 khz").unwrap_or(&words), 48_000),
+    };
+    let depth = match depth.trim() {
+        "16-bit" => Depth::Int16,
+        "24-bit" => Depth::Int24,
+        "32-bit float" => Depth::Float32,
+        _ => {
+            return Err(Refusal::new(
+                format!("dawai can't export as {:?}", text.trim()),
+                "Use \"24-bit\", \"16-bit\" or \"32-bit float\", with \"44.1 kHz\" after it if wanted",
+            ));
+        }
+    };
+    Ok((depth, rate))
 }
 
 /// Without `.wav` at its end, if it has it.
@@ -212,18 +230,23 @@ fn says(
     made: &Exported,
     records: &Records,
     what: &str,
-    depth: Depth,
+    (depth, rate): (Depth, u32),
     (first, bars): (i64, usize),
     waiting: &str,
 ) -> String {
     let name = made.file.file_name().unwrap_or_default().to_string_lossy();
     let seconds = made.seconds.round() as u64;
+    let rate = match rate {
+        44_100 => "44.1 kHz",
+        _ => "48 kHz",
+    };
     let depth = match depth {
+        Depth::Int16 => "16-bit",
         Depth::Int24 => "24-bit",
         Depth::Float32 => "32-bit float",
     };
     let mut said = format!(
-        "Exported {name}: {what}, {}:{:02} long, {depth} 48 kHz.\n{}",
+        "Exported {name}: {what}, {}:{:02} long, {depth} {rate}.\n{}",
         seconds / 60,
         seconds % 60,
         made.file.display()

@@ -381,9 +381,8 @@ fn the_whole_song_is_what_is_heard_of_it() {
     assert!(read(&made.file) == heard);
 }
 
-#[test]
-fn bars_over_a_gliding_tempo_last_from_their_first_line_to_their_last() {
-    let mut desk = Desk::new();
+/// The tempo glides from the start to 200 at bar 3.
+fn glides(desk: &mut Desk) {
     let tempo = desk.open.stage().song().records().of(Kind::Tempo).next();
     let tempo = tempo.unwrap().0;
     let faster = desk.open.make_steps(|song| song.new_id(Kind::Tempo));
@@ -395,7 +394,12 @@ fn bars_over_a_gliding_tempo_last_from_their_first_line_to_their_last() {
     let steps = vec![Step::set(tempo, "then", "line"), Step::make(faster, fields)];
     let by = By::new(&Who::new("p1"), 0, 1);
     desk.open.edit(steps, Ask::person(by)).unwrap();
+}
 
+#[test]
+fn bars_over_a_gliding_tempo_last_from_their_first_line_to_their_last() {
+    let mut desk = Desk::new();
+    glides(&mut desk);
     let time = desk.open.stage().time_map();
     let sample = |bar: i64| {
         let at = time.seconds(Ticks((bar - 1) * BAR));
@@ -462,4 +466,34 @@ fn in_24_bits_it_says_how_many_moments_were_over() {
     let made = done(&export, &made);
     assert_eq!(made.over, over);
     assert_eq!(read(&made.file).len(), heard.len());
+}
+
+#[test]
+fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
+    let mut desk = Desk::new();
+    glides(&mut desk);
+    let time = desk.open.stage().time_map();
+    let sample = |bar: i64| {
+        let at = time.seconds(Ticks((bar - 1) * BAR));
+        at.nearest_sample(44_100.0) as usize
+    };
+    let long = sample(4) - sample(2);
+    let render = desk.open.to_hear(bars(2, 3)).at_rate(44_100);
+    let bar_ends = ends(&desk.open, 2, 3);
+    let (export, made) = desk.begin("Bars", render, Format::Int16, bar_ends).unwrap();
+    let made = done(&export, &made);
+    let found = SoundFile::open(&made.file).unwrap();
+    assert_eq!(found.rate, 44_100);
+    let read = found.read(|_| ControlFlow::Continue(())).unwrap();
+    assert_eq!(read.into_vec().len(), long);
+    assert_eq!(made.seconds, long as f64 / 44_100.0);
+    assert_eq!(made.silent, Vec::<usize>::new());
+
+    // The whole song stops when its sound has died away, which is the same moment at both.
+    let seconds = [RATE, 44_100].map(|rate| {
+        let render = desk.open.to_hear(What::Song).at_rate(rate);
+        let (export, made) = desk.begin("Song", render, Format::Float32, vec![]).unwrap();
+        done(&export, &made).seconds
+    });
+    assert!((seconds[0] - seconds[1]).abs() < 0.05, "{seconds:?}");
 }

@@ -227,7 +227,7 @@
           },
           "as": {
             "type": "string",
-            "description": "For `export`: \"24-bit\", as without it, or \"32-bit float\". Both at 48 kHz"
+            "description": "For `export`: \"24-bit\", as without it, \"16-bit\" or \"32-bit float\". At 48 kHz, or with \"44.1 kHz\" after it"
           },
           "anyway": {
             "type": "boolean",

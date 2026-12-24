@@ -2,7 +2,6 @@
 //! folder `Exports` in the songs folder.
 //!
 //! These are people's files, so nothing that's there is ever written over, and a file only has its name once it's whole.
-use crate::RATE;
 use crate::render::{Render, Renders};
 use song::{Id, Who, folders};
 use sound_files::{Format, NewWav};
@@ -159,10 +158,11 @@ impl Exporter for FromSong {
         } = *self;
         let songs = folders::ours(&songs)?;
         let export = exports.begin(ToExport {
-            render,
+            render: render.at_rate(asked.rate),
             songs,
             name: asked.name,
             format: match asked.depth {
+                Depth::Int16 => Format::Int16,
                 Depth::Int24 => Format::Int24,
                 Depth::Float32 => Format::Float32,
             },
@@ -345,6 +345,7 @@ impl Exports {
             bars,
             says,
         } = job;
+        let rate = render.rate();
         let names = |from: u32| {
             let (folder, name) = (&folder, &name);
             (from..).map(move |number| folder.join(file_name(name, number)))
@@ -352,7 +353,7 @@ impl Exports {
         // Since it was promised, the name may have been taken.
         let mut wav = None;
         for to in names(number) {
-            match NewWav::create_as(format, &to, RATE) {
+            match NewWav::create_as(format, &to, rate) {
                 Ok(new) => wav = Some(new),
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
                 Err(e) => return HowItIs::Failed(why(&e)),
@@ -363,7 +364,7 @@ impl Exports {
 
         let ends: Vec<usize> = bars
             .iter()
-            .map(|seconds| (seconds * f64::from(RATE)).round() as usize)
+            .map(|seconds| (seconds * f64::from(rate)).round() as usize)
             .collect();
         let mut loud = vec![false; ends.len()];
         let (mut at, mut bar) = (0, 0);
@@ -406,7 +407,7 @@ impl Exports {
         let silent = loud.iter().enumerate().filter(|(_, loud)| !**loud);
         HowItIs::Done(says(&Exported {
             file,
-            seconds: rendered.samples as f64 / f64::from(RATE),
+            seconds: rendered.samples as f64 / f64::from(rate),
             over,
             silent: silent.map(|(bar, _)| bar).collect(),
             still_sounding: rendered.still_sounding,

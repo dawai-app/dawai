@@ -3,7 +3,7 @@
 //!
 //! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
-use crate::{Off, RATE};
+use crate::Off;
 use ends::{Ends, HeldBack};
 use engine::{Note, Ready, Start};
 use song::{Id, Kind, Part, Records, Step, Value};
@@ -25,8 +25,8 @@ mod push;
 const RUN_IN: f64 = 4.0; // seconds
 
 /// How long what never goes quiet is listened to after the last clip of a song, and after a note.
-const SONG_RINGS: usize = 30 * RATE as usize;
-const NOTE_RINGS: usize = 10 * RATE as usize;
+const SONG_RINGS: usize = 30; // seconds
+const NOTE_RINGS: usize = 10; // seconds
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
 #[derive(Clone)]
@@ -34,6 +34,8 @@ pub struct Render {
     pub(crate) song: Records,
     pub(crate) recordings: Recordings,
     pub(crate) what: What,
+    /// Samples a second. It's [`RATE`](crate::RATE) for all but a file that another is asked for.
+    pub(crate) rate: u32,
 }
 
 /// What's played, and what's listened to beside the final mix.
@@ -81,6 +83,7 @@ pub struct Rendering {
     ends: Ends,
     done: usize,
     off: Vec<Off>,
+    rate: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,6 +95,17 @@ pub struct Rendered {
 }
 
 impl Render {
+    /// The same at so many samples a second.
+    pub fn at_rate(mut self, rate: u32) -> Render {
+        self.rate = rate;
+        self
+    }
+
+    /// Samples a second.
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
     /// Works out all that's needed to play it. This takes a while: do it away from the song.
     pub fn begin(mut self) -> Result<Rendering, String> {
         if let What::Note {
@@ -114,16 +128,17 @@ impl Render {
                 only_these: true,
             };
         }
+        let rate = self.rate;
         let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
         let time = plan.time.clone();
-        let sample = |at: Ticks| time.seconds(at).nearest_sample(RATE.into());
+        let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {
             What::Song => {
                 let clips = sample(end(&self.song)) as usize;
                 (
                     Ticks(0),
                     Ticks(0),
-                    Ends::once_echoes_are_over(clips, SONG_RINGS),
+                    Ends::once_echoes_are_over(clips, SONG_RINGS * rate as usize, rate),
                     vec![],
                     &[][..],
                 )
@@ -150,7 +165,8 @@ impl Render {
             What::Note {
                 ref track, long, ..
             } => {
-                let ends = Ends::once_quiet(sample(long) as usize, NOTE_RINGS);
+                let ends =
+                    Ends::once_quiet(sample(long) as usize, NOTE_RINGS * rate as usize, rate);
                 let places = vec![place(&self.song, *track)?];
                 (
                     Ticks(0),
@@ -166,7 +182,7 @@ impl Render {
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
-        let ready = Ready::new(plan, RATE)?;
+        let ready = Ready::new(plan, rate)?;
         let notes = tracks
             .iter()
             .map(|(track, _)| ready.notes(*track, from, to));
@@ -194,6 +210,7 @@ impl Render {
             ends,
             done: 0,
             off: vec![],
+            rate,
         })
     }
 
@@ -233,7 +250,7 @@ impl Render {
     /// [`song::folders::ours`].
     pub fn write(self, to: &Path) -> Result<Rendered, String> {
         let couldnt = |e| format!("it couldn't write {}: {e}", to.display());
-        let mut wav = NewWav::create(to, RATE).map_err(couldnt)?;
+        let mut wav = NewWav::create(to, self.rate).map_err(couldnt)?;
         let mut added = Ok(());
         let rendered = self.run(|piece| {
             if added.is_ok() {
@@ -246,6 +263,11 @@ impl Render {
 }
 
 impl Rendering {
+    /// Samples a second.
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
     /// The next piece: the final mix, and then each track that was asked for, in that order. They're all from the same
     /// moment and equally long. Nothing once it's over. It fades nothing, except the last
     /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.

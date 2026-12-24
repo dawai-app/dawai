@@ -2,7 +2,7 @@
 use crate::folder::Folder;
 use crate::recordings::State;
 use crate::shelf::Ready;
-use crate::{OpenSong, Owner, RATE, Render, Rendering, What, YOU};
+use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
@@ -333,7 +333,7 @@ impl Sound for Heard {
 
 impl Sound for Rendering {
     fn rate(&self) -> u32 {
-        RATE
+        Rendering::rate(self)
     }
 
     fn samples(&self) -> usize {

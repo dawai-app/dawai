@@ -158,6 +158,7 @@ impl Render {
             song,
             recordings: self.recordings.clone(),
             what,
+            rate: crate::RATE,
         };
         let from = match render.what {
             What::Bars { from, .. } => from,
