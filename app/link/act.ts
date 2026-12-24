@@ -4,7 +4,7 @@ import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { nameOf } from "./shown.ts";
-import { atPlace } from "./units.ts";
+import { atPlace, signs } from "./units.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
@@ -23,7 +23,8 @@ const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
 /** dawai writes can't, and the window can’t. */
-export const curly = (text: string) => text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’");
+// dawai's sentences as the window shows them: with ’, and a note such as "Ab1" as "A♭1".
+export const curly = (text: string) => signs(text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’"));
 export const sentence = (text?: string) => (text ? ` ${curly(text)}${/[.!?…]$/.test(text) ? "" : "."}` : "");
 export const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
 

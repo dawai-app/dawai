@@ -7,6 +7,7 @@ import type { Known } from "./dawai.ts";
 import type { NextBar, Waiting } from "./messages.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
+import { signs } from "./units.ts";
 
 /** Before there's a song, or without one. */
 export const NO_MUSIC: Music = { name: "", bars: 0, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]), tempo: 120, metre: "4/4", key: "No key", sections: [], tracks: [], macros: [] };
@@ -59,7 +60,7 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     return then - from + past;
   };
   const all = waiting.map((w): Change => {
-    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: w.title, ...(w.tracks.length === 1 && { track: w.tracks[0] }) };
+    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }) };
     if (w.not_while_looping) return { ...change, bar: 0, when: `${w.asked}, not while looping` };
     if (!w.lands || w.held) return { ...change, bar: 0, when: later(w) };
     return { ...change, bar: Math.max(0, count(w.lands.running)) };
@@ -86,7 +87,7 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
   const loops = looped.map((l) => ({ ...l, person: who.get(l.who) ?? SOMEONE })).filter((l) => music && l.person.shape !== 0);
   const until = (edit: number) => loops.splice(0, loops.findLastIndex((l) => l.after >= edit) + 1).map((l): Event => ({ id: `loop ${l.id}`, who: l.person, text: `${l.on ? "" : "stopped "}${l.on ? "looped" : "looping"} ${inWords(music!, l)}`, when: "", edit: false }));
   const events = all.flatMap(({ change: c, undone, together }): Event[] => [...until(c.edit), {
-    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: together ?? c.called ?? c.title, when: `bar ${c.bar}`, edit: true,
+    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: signs(together ?? c.called ?? c.title), when: `bar ${c.bar}`, edit: true,
     ...(undone && { undone: by(who.get(undone.who) ?? SOMEONE) }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }]);
   return [...events, ...until(-Infinity)];
