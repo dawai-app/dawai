@@ -179,7 +179,10 @@ impl Stage {
     pub fn is_at(&self, node: Id, setting: &str) -> Option<f32> {
         let now = self.now();
         let performed = self.performed(Ticks(0));
-        let at = (now.song, now.running);
+        // Where bars have just come round, or the song has jumped, what was heard is the end of another tick than the one
+        // before this in the song.
+        let last = self.clock.place(Ticks(now.running.0 - 1));
+        let at = (Ticks(last.song.0 + 1), now.running);
         translator::value_before(self.sound(), &performed, (node, setting), at)
     }
 

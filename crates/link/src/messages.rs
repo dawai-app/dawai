@@ -333,7 +333,6 @@ pub fn levels(all: &[(Id, [f32; 2])]) -> Map<String, Json> {
         .collect()
 }
 
-/// In quarter notes.
 /// The place, and when the song goes back from there, and to where.
 fn where_it_is(now: &Playback) -> Json {
     let mut said = place(now.at, now.running);
@@ -343,6 +342,7 @@ fn where_it_is(now: &Playback) -> Json {
     said
 }
 
+/// In quarter notes.
 fn place(at: Ticks, running: Ticks) -> Json {
     json!({"at": at.quarters(), "running": running.quarters()})
 }

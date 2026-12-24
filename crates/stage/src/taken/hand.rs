@@ -22,6 +22,8 @@ impl Stage {
         let over = self.is_over(&key);
         let line = self.taken.0.get(&key);
         let line = line.filter(|line| Some(line.unit) == unit && !over);
+        // A turn before this one can still be waiting to land. That's no hold.
+        let until_landed = line.is_some_and(|line| line.until_landed);
         let (before, edits) = match line {
             // What had it before any hand is kept once, whoever's hand comes next.
             Some(Line {
@@ -35,7 +37,11 @@ impl Stage {
             None => (None, vec![]),
         };
         let on = Some((to, before));
-        self.takes(node, id, Taker::Hand { on, edits }, who)
+        let is_there = self.takes(node, id, Taker::Hand { on, edits }, who);
+        if let Some(line) = self.taken.0.get_mut(&key).filter(|_| is_there) {
+            line.until_landed = until_landed;
+        }
+        is_there
     }
 
     /// The hand is off, and this is the edit it made, if anything in the song is different by it. It keeps the setting if
@@ -55,7 +61,8 @@ impl Stage {
             self.taken.0.insert(key, line);
             return;
         };
-        let holds = holds.contains(&true) || before.is_some() || !edits.is_empty();
+        let held = !edits.is_empty() && !line.until_landed;
+        let holds = holds.contains(&true) || before.is_some() || held;
         // As the song keeps it, so that the same value is the same.
         let last = stored.unwrap_or(last);
         let newest = edits.iter().rev().find(|(edit, _)| self.counts(*edit));
@@ -64,7 +71,7 @@ impl Stage {
             edits.push((edit, last));
         }
         line.until_landed = !holds;
-        if holds || edit.is_some_and(|edit| self.queue.contains_key(&edit)) {
+        if !self.has_ended(&line) {
             self.taken.0.insert(key, line);
         }
     }
