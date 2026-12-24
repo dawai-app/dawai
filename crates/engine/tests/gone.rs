@@ -190,6 +190,57 @@ fn what_the_plan_says_is_over_rings_out_though_its_gone() {
     }
 }
 
+/// A player gave other notes than what's written, up to the end of its clip on tick 200. The next clip holds a note that's written
+/// on tick 150. What was given is let go there, and the rest of what's held is played once, also if the plan that says so is late.
+#[test]
+fn a_clip_that_begins_where_all_is_over_plays_the_rest_of_whats_held() {
+    let rings = [("release", still(4_000.0))];
+    let held = [note(150, 150, 60, 100)];
+    let plan = |first: &[Note], over: Option<i64>, runs: bool| {
+        let piece = |from, to, notes: &[Note]| Pattern {
+            counts: if runs { Clock::Running } else { Clock::Song },
+            from: Ticks(from),
+            to: Some(Ticks(to)),
+            round: Ticks(400),
+            into: Ticks(from),
+            notes: notes.into(),
+        };
+        let mut plan = ones(&rings, vec![piece(0, 200, first), piece(200, 400, &held)]);
+        for track in &mut plan.tracks {
+            track.over = over.map(Ticks);
+        }
+        plan
+    };
+    let nothing = [];
+    for runs in [false, true] {
+        let heard = |given: &[Note], written: &[Note], asked: usize, over| {
+            let next = change(asked, plan(written, over, runs), When::At(5_000));
+            play_on(plan(given, Some(0), runs), START, &[next], 7_400)
+        };
+        let alone = heard(&nothing, &nothing, 4_000, Some(200));
+        let one = alone[6_500][0];
+        assert!(alone[4_990] == [0.0; 2] && one > 0.1);
+        // Given is nothing, the same note, or another. Written is nothing or the same note.
+        let other = [note(150, 50, 64, 100)];
+        for (given, voices) in [(&nothing[..], 1.0), (&held[..], 2.0), (&other[..], 2.0)] {
+            for written in [&nothing[..], &held[..]] {
+                for asked in [4_000, 5_300] {
+                    let sound = heard(given, written, asked, Some(200))[6_500][0] / one;
+                    // What was let go gets softer meanwhile.
+                    let what = format!("{given:?}, {written:?}, asked on {asked}, running {runs}");
+                    assert!(
+                        sound > voices - 0.7 && sound < voices + 0.05,
+                        "{sound}: {what}"
+                    );
+                }
+            }
+        }
+        // If it isn't over, it goes on as one note.
+        let sound = heard(&held, &held, 4_000, Some(0))[6_500][0] / one;
+        assert!(sound < 1.05, "{sound}, running {runs}");
+    }
+}
+
 #[test]
 fn what_a_launch_let_go_rings_out_whatever_plan_comes() {
     let set = [("release", still(4_000.0))];

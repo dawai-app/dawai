@@ -4,7 +4,7 @@ use common::{all_nodes, by, plain};
 use players::{Gave, Note, Stopped};
 use song::{Id, Kind, Song, Step, Value};
 use stage::{Act, Ask, Did, Ended, Landed, LoopPlays, PlayerIs, Ran, Stage, Told, When};
-use time::Ticks;
+use time::{Next, Ticks};
 
 mod common;
 
@@ -515,6 +515,8 @@ fn quick_jumps_by_hand_dont_stop_it_and_a_held_chord_is_heard_after_them() {
     t.starts(0, When::Now);
     let chord = |_| Some(gives(&[note(0.0, 4.0, 60.0)]));
     t.plays_on(SAMPLES / 4, chord);
+    // Only the loop from before these jumps is the player's.
+    let jumped = t.stage.now().running.0;
     for bar in [4, 1, 5, 2] {
         // A beat into the bar, so the kick on the first isn't hit.
         t.stage.jump(Ticks(bar * BAR + 960));
@@ -522,7 +524,6 @@ fn quick_jumps_by_hand_dont_stop_it_and_a_held_chord_is_heard_after_them() {
         t.asked();
         t.stage.play_to(t.stage.played() + 2_000);
     }
-    let jumped = t.stage.now().running.0;
     t.stage.jump(Ticks(3 * BAR + 960));
     let id = t.asked().last().unwrap().0;
     let played = t.stage.played();
@@ -913,4 +914,48 @@ fn what_the_tracks_play_is_worked_out_once_for_ten_loops_that_begin_together() {
     assert_eq!(worked_out.len(), 10);
     worked_out.dedup_by(|one, other| std::sync::Arc::ptr_eq(one, other));
     assert_eq!(worked_out.len(), 1);
+}
+
+/// The stage is ahead of what's heard, so a pause right after the clip's end goes back into its last loop.
+#[test]
+fn its_last_loop_is_over_where_the_clip_ends_and_plays_again_if_a_pause_goes_back_into_it() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Now);
+    let end = BARS * BAR;
+    t.plays_on(BARS * SAMPLES - 480, hat);
+    let last = t.in_loop(0);
+    assert_eq!(last.map(|(_, given)| given), Some(true));
+    let sounds = t.sounds();
+    assert_eq!(sounds.0, end - BAR);
+    t.plays_on(BARS * SAMPLES + 400, hat);
+    assert_eq!((t.in_loop(0), t.sounds()), (None, (end, None)));
+    t.stage.pause();
+    t.stage.was_heard_to(Next {
+        tick: Ticks(end - 7),
+        running: Ticks(end - 7),
+    });
+    assert_eq!((t.in_loop(0), t.sounds()), (last, sounds));
+    t.stage.play();
+    t.plays_on(t.stage.played() + 960, hat);
+    assert_eq!((t.in_loop(0), t.sounds()), (None, (end, None)));
+}
+
+/// What's written goes on into the next clip, so nothing is over where a loop ends in which that played.
+#[test]
+fn nothing_is_over_where_a_loop_ends_with_whats_written() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.plays_on((BARS - 3) * SAMPLES + 480, hat);
+    let (n, given) = t.in_loop(0).unwrap();
+    assert!(given);
+    // The last two never come.
+    let answer = |of| hat(of).filter(|_| of <= n);
+    t.plays_on(BARS * SAMPLES - 480, answer);
+    assert_eq!(t.in_loop(0), Some((n + 2, false)));
+    t.plays_on(BARS * SAMPLES + 480, answer);
+    assert_eq!(t.in_loop(0), None);
+    // The one before those was the player's.
+    assert_eq!(t.sounds(), ((BARS - 2) * BAR, None));
 }

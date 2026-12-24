@@ -114,6 +114,8 @@ struct Runs {
     now: Option<Now>,
     /// The loop before, for when the clock goes back over where this one began.
     before: Option<Now>,
+    /// While none plays: the running tick on which the one before ended. The clock can go back over that too.
+    ended: Option<Ticks>,
     /// For each loop in a row that counts as late, whether it ran out of its own time.
     row: Vec<bool>,
 }
@@ -180,7 +182,8 @@ pub(crate) struct Players {
     /// All that the runner has, also what nobody wants any more.
     line: Line,
     last_id: u64,
-    /// By track, where the loop began that plays: what began before that is over. It only goes back with the clock.
+    /// By track, where a loop last began or ended for which a player gave the notes: what began before that is over. It only goes
+    /// back with the clock.
     over: BTreeMap<Id, Ticks>,
     /// The tracks that play a loop, and which one, as whoever makes the plans was last told.
     sounding: Sounding,
