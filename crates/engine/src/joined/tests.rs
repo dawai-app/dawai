@@ -47,7 +47,7 @@ impl Song {
             time: time::TimeMap::new(&[signature], &[tempo]).unwrap(),
             tracks: vec![crate::plan::Track {
                 nodes: self.nodes.clone(),
-                plays: vec![],
+                ..Default::default()
             }],
             cables: self.cables.iter().map(cable).collect(),
             heard: NodeId(4),

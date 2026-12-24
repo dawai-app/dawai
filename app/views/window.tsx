@@ -7,6 +7,7 @@ import { Tools } from "./buttons.tsx";
 import type { Grid } from "./grid.tsx";
 import { Keeping } from "./kept.ts";
 import { type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
 import { SongView, type OpenTrack } from "./song.tsx";
@@ -114,7 +115,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey || e.metaKey || e.ctrlKey) return;
       const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
       if (to) setView(to);
-      else if (view === "Song" && zoomKey(e, key, line)) {}
+      else if (view === "Song" && zoomKey(key, line)) {}
       else if (trouble) return; // the rest changes something
       else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
       else if (key === " ") act.play();
@@ -189,12 +190,4 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame></Tools>
   );
-}
-
-/** Zooms or follows if that's what the key is for, and says so. Not when a menu is open. */
-function zoomKey(e: KeyboardEvent, key: string, line: Timeline) {
-  const does = ({ "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() } as Record<string, () => void>)[key];
-  if (!does || document.querySelector(":popover-open")) return false;
-  does();
-  return true;
 }
