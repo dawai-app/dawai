@@ -1,0 +1,183 @@
+[    0] first build and lint
+[   76] == one new function in time: 35.4 s, processor 200.9 s
+passed   took    8.4 s, used   69.9 s, counts    8.4 s  checks/build/quick/rust-test, a first build
+passed   took    1.3 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took    1.2 s, used    9.4 s, counts    1.2 s  checks/quick/rust-lint
+passed   took   24.3 s, used  120.1 s, counts   24.3 s  checks/quick/rust-test
+    Note: tested only dawai, engine, link, mac, note-tools, song, stage, time, tools, translator: the crates this change can reach. ./check full tests all. 1483 tests passed and 35 were left for later, in 102 programs and the crates' words.
+    Note: most processor time: dawai, tests/plays.rs 12.8 s; dawai, tests/launches.rs 9.3 s; dawai, tests/hear.rs 8.7 s; dawai, tests/edits.rs 8.3 s; dawai, tests/speakers.rs 7.5 s.
+PASSED: quick, 6 steps, took 27.0 s, used 131.0 s, counts 27.0 s of 30 s.
+On a busy machine it could count 131.0 s, 101.0 s over its limit.
+[  101] == the same again, nothing to build (time): 24.8 s, processor 120.1 s
+passed   took    1.3 s, used    1.3 s, counts    1.3 s  checks/quick/rust-format
+passed   took   23.1 s, used  118.4 s, counts   23.1 s  checks/quick/rust-test
+    Note: tested only dawai, engine, link, mac, note-tools, song, stage, time, tools, translator: the crates this change can reach. ./check full tests all. 1483 tests passed and 35 were left for later, in 102 programs and the crates' words.
+    Note: most processor time: dawai, tests/plays.rs 12.4 s; dawai, tests/launches.rs 9.3 s; dawai, tests/hear.rs 8.7 s; dawai, tests/edits.rs 8.4 s; dawai, tests/speakers.rs 7.5 s.
+PASSED: quick, 6 steps, took 24.8 s, used 120.1 s, counts 24.8 s of 30 s.
+On a busy machine it could count 120.1 s, 90.1 s over its limit.
+[  126] == one new function in dawai: 25.0 s, processor 153.5 s
+passed   took    8.3 s, used   65.2 s, counts    8.3 s  checks/build/quick/rust-test
+passed   took    1.1 s, used    1.1 s, counts    1.1 s  checks/quick/rust-format
+passed   took    1.2 s, used    9.4 s, counts    1.2 s  checks/quick/rust-lint
+passed   took   14.2 s, used   77.5 s, counts   14.2 s  checks/quick/rust-test
+    Note: tested only dawai: the crates this change can reach. ./check full tests all. 336 tests passed and 14 were left for later, in 23 programs and the crates' words.
+    Note: most processor time: dawai, tests/plays.rs 12.2 s; dawai, tests/launches.rs 9.5 s; dawai, tests/hear.rs 8.7 s; dawai, tests/edits.rs 8.4 s; dawai, tests/speakers.rs 7.4 s.
+PASSED: quick, 6 steps, took 25.0 s, used 153.4 s, counts 25.0 s of 30 s.
+On a busy machine it could count 153.4 s, 123.4 s over its limit.
+[  141] == the same again, nothing to build (dawai): 15.4 s, processor 78.3 s
+passed   took    1.4 s, used    1.4 s, counts    1.4 s  checks/quick/rust-format
+passed   took   13.6 s, used   76.5 s, counts   13.6 s  checks/quick/rust-test
+    Note: tested only dawai: the crates this change can reach. ./check full tests all. 336 tests passed and 14 were left for later, in 23 programs and the crates' words.
+    Note: most processor time: dawai, tests/plays.rs 11.6 s; dawai, tests/hear.rs 9.3 s; dawai, tests/launches.rs 8.7 s; dawai, tests/edits.rs 8.2 s; dawai, tests/speakers.rs 7.5 s.
+PASSED: quick, 6 steps, took 15.4 s, used 78.3 s, counts 15.4 s of 30 s.
+On a busy machine it could count 78.3 s, 48.3 s over its limit.
+[  169] everything from nothing with lld: 0, 27.5 s, processor 247.3 s
+[  179] building the tests after a change in time, as now: 0, 8.9 s, processor 72.5 s
+[  184] building the tests after a change in time, with lld: 0, 5.5 s, processor 32.2 s
+[  194] building the tests after a change in song, as now: 0, 9.9 s, processor 72.0 s
+[  200] building the tests after a change in song, with lld: 0, 5.3 s, processor 29.6 s
+[  207] building the tests after a change in dawai, as now: 0, 7.3 s, processor 54.7 s
+[  209] building the tests after a change in dawai, with lld: 0, 2.6 s, processor 19.7 s
+[  211] one node's recording is the same with both: True 768044
+warning: output filename collision at /work/quick/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)` has the same output filename as the example target `speed` in package `engine v0.0.0 (/work/hub/crates/engine)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/quick/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)` has the same output filename as the example target `speed` in package `engine v0.0.0 (/work/hub/crates/engine)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/quick/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)` has the same output filename as the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/quick/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)` has the same output filename as the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/quick/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `translator v0.0.0 (/work/hub/crates/translator)` has the same output filename as the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/quick/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `translator v0.0.0 (/work/hub/crates/translator)` has the same output filename as the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+   Compiling dawai v0.0.0 (/work/hub/crates/dawai)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+[  238] all tests linked with lld pass, sample-for-sample ones among them: 1935 passed, 26.2 s
+warning: output filename collision at /work/hub/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)` has the same output filename as the example target `speed` in package `engine v0.0.0 (/work/hub/crates/engine)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)` has the same output filename as the example target `speed` in package `engine v0.0.0 (/work/hub/crates/engine)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)` has the same output filename as the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)` has the same output filename as the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `translator v0.0.0 (/work/hub/crates/translator)` has the same output filename as the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `translator v0.0.0 (/work/hub/crates/translator)` has the same output filename as the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+   Compiling dawai v0.0.0 (/work/hub/crates/dawai)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.30s
+[  308] 131 programs one after another: 68.6 s by the clock, 163.0 s of processor; 1935 tests timed; 2816 MB
+    7.4 s  processor   9.0 s    48 MB  dawai, tests/launches.rs
+    4.6 s  processor   7.9 s    64 MB  dawai, tests/speakers.rs
+    4.6 s  processor   6.6 s    24 MB  song, tests/saving.rs
+    3.8 s  processor   7.8 s    68 MB  dawai, tests/edits.rs
+    3.3 s  processor  29.5 s    12 MB  nodes, src/lib.rs
+    2.4 s  processor  11.6 s    48 MB  dawai, tests/plays.rs
+    2.1 s  processor   0.4 s    64 MB  dawai, tests/saves.rs
+    2.0 s  processor   4.3 s    13 MB  dawai, tests/outside.rs
+    1.9 s  processor   8.3 s    65 MB  dawai, tests/hear.rs
+    1.4 s  processor   3.6 s    11 MB  nodes, tests/rules_notice.rs
+    1.4 s  processor   1.4 s    14 MB  engine, tests/coming.rs
+    1.3 s  processor   1.4 s    10 MB  nodes, examples/hear.rs
+    1.3 s  processor   2.5 s    68 MB  dawai, tests/recordings.rs
+    1.2 s  processor   0.4 s    54 MB  dawai, tests/together.rs
+    1.1 s  processor   1.3 s    46 MB  dawai, tests/agents.rs
+    1.1 s  processor   5.8 s    66 MB  dawai, tests/records_bars.rs
+    1.1 s  processor   2.9 s    14 MB  measure, tests/note.rs
+    1.1 s  processor   4.0 s    48 MB  dawai, tests/some_bars.rs
+    1.0 s  processor   1.0 s    14 MB  engine, tests/random_settings.rs
+    1.0 s  processor   0.3 s    17 MB  song, src/lib.rs
+    0.9 s  processor   1.1 s     7 MB  time, tests/courses.rs
+    0.9 s  processor   1.1 s    54 MB  dawai, tests/keeps.rs
+    0.8 s  processor   1.7 s    14 MB  sound-files, tests/reading.rs
+    0.8 s  processor   3.0 s    65 MB  dawai, tests/aim.rs
+    0.7 s  processor   2.3 s    61 MB  tools, src/lib.rs
+   7.39 s  dawai, tests/launches.rs  a_clip_and_a_row_start_on_the_exact_sample
+   4.55 s  dawai, tests/speakers.rs  an_agents_stop_and_jump_are_heard_right_on_the_bar_line
+   4.55 s  song, tests/saving.rs  a_disk_that_fails_loses_nothing
+   3.83 s  dawai, tests/edits.rs  a_synth_with_one_knob_for_its_bite
+   2.60 s  nodes, src/lib.rs  echo::a_howl_stays_in_bounds_and_comes_back
+   2.40 s  nodes, src/lib.rs  eq::each_band_does_what_it_says
+   2.32 s  nodes, src/lib.rs  every_node::every_setting_matters
+   2.29 s  nodes, src/lib.rs  every_node::it_sounds_the_same_at_another_rate
+   2.05 s  dawai, tests/saves.rs  when_saving_fails_the_window_is_told_and_the_song_stays_open
+   2.01 s  dawai, tests/outside.rs  it_stops_when_asked_even_while_it_is_busy
+   1.95 s  dawai, tests/plays.rs  what_is_done_while_it_plays_is_in_the_next_render
+   1.82 s  dawai, tests/outside.rs  two_copies_play_a_song_each
+   1.78 s  nodes, src/lib.rs  drive::turning_anything_makes_no_click
+   1.67 s  dawai, tests/hear.rs  steps_are_measured_and_nothing_changes
+   1.48 s  nodes, src/lib.rs  drive::without_mix_it_comes_out_as_it_came_and_halfway_nothing_cancels
+   1.42 s  dawai, tests/speakers.rs  an_agents_play_is_never_heard_by_itself
+   1.37 s  dawai, tests/speakers.rs  turning_a_filter_of_first_song_is_heard_as_soon
+   1.37 s  dawai, tests/speakers.rs  turning_a_knob_of_first_song_is_heard_within_a_tenth_of_a_second
+   1.37 s  dawai, tests/speakers.rs  turning_a_knob_of_first_song_by_hand_is_heard_as_soon
+   1.36 s  song, tests/saving.rs  a_crash_anywhere_leaves_the_song_whole
+   1.36 s  nodes, tests/rules_notice.rs  a_node_that_uses_everything_keeps_every_rule
+   1.36 s  engine, tests/coming.rs  a_drum_on_the_moment_of_an_edit_is_whole_or_silent_from_its_first_sample
+   1.29 s  nodes, examples/hear.rs  tests::every_node_can_be_heard_and_measured
+   1.29 s  dawai, tests/recordings.rs  a_song_plays_the_recordings_that_are_there_and_names_the_others
+   1.27 s  dawai, tests/speakers.rs  some_time_after_a_pause_the_device_is_closed_and_play_opens_it_again
+   1.27 s  dawai, tests/speakers.rs  started_without_a_word_about_it_the_song_is_heard_24_db_quieter
+   1.22 s  dawai, tests/speakers.rs  a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole
+   1.19 s  dawai, tests/plays.rs  what_is_edited_while_it_plays_is_heard_and_then_it_is_the_finished_song
+   1.18 s  dawai, tests/together.rs  songs::a_song_that_cant_be_saved_stays_open
+   1.17 s  dawai, tests/plays.rs  what_is_edited_while_it_plays_becomes_the_finished_song_with_other_edits
+   1.15 s  dawai, tests/speakers.rs  a_persons_play_is_heard_at_once_and_is_the_song
+   1.13 s  dawai, tests/records_bars.rs  it_is_what_was_playing_and_stays_with_the_song
+   1.12 s  dawai, tests/agents.rs  what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone
+   1.06 s  dawai, tests/speakers.rs  at_another_rate_it_goes_on_from_the_same_place_at_the_same_speed
+   1.05 s  dawai, tests/some_bars.rs  bars_from_the_middle_are_cut_out_of_the_whole_song
+   1.05 s  measure, tests/note.rs  sines_and_saws_from_c1_to_c7_are_within_5_cents
+   1.03 s  song, tests/saving.rs  real::numbers_are_on_disk_before_theyre_given_out
+   1.03 s  engine, tests/random_settings.rs  after_random_changes_it_sounds_like_the_last_plan
+   1.03 s  song, tests/saving.rs  real::a_file_thats_gone_is_named
+   1.03 s  measure, tests/note.rs  several_notes_at_once_have_no_pitch
+   1.02 s  song, tests/saving.rs  real::trouble_is_told_and_goes_away_by_itself
+   1.02 s  nodes, src/lib.rs  every_node::what_can_be_moved_moves
+   1.01 s  song, src/lib.rs  saving::tests::a_new_name_cant_wait
+   1.01 s  song, src/lib.rs  saving::tests::numbers_are_waited_for_again_after_trouble
+   1.00 s  dawai, tests/some_bars.rs  an_edit_that_still_waits_is_in_what_is_heard_and_not_in_what_plays
+[  310] the examples in the words alone: 2.7 s, processor 2.8 s
+[  337] 3 at once: 26.8 s, processor 163.5 s
+[  358] 4 at once: 21.2 s, processor 159.5 s
+[  377] 6 at once: 18.2 s, processor 161.6 s
+[  377] done
+left in the working copy: nothing [False, False]

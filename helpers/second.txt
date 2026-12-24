@@ -1,0 +1,100 @@
+[    0] first check, builds all
+[   26] == first: 25.9 s, processor 198.2 s
+passed   took    1.2 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took    5.3 s, used   38.6 s, counts    5.3 s  checks/quick/rust-lint
+passed   took   19.0 s, used  158.1 s, counts   19.0 s  checks/quick/rust-test
+    Note: tested every crate. 1964 tests passed and 54 were left for later, in 131 programs and the crates' words.
+    Note: most processor time: nodes, src/lib.rs 29.2 s; dawai, tests/plays.rs 12.0 s; dawai, tests/hear.rs 8.8 s; dawai, tests/speakers.rs 7.5 s; song, tests/saving.rs 6.7 s.
+PASSED: quick, 6 steps, took 25.7 s, used 198.1 s, counts 25.7 s of 30 s.
+On a busy machine it could count 198.1 s, 168.1 s over its limit.
+[   59] == one new function in time, 3 at once: 32.9 s, processor 197.4 s
+passed   took    4.1 s, used   30.5 s, counts    4.1 s  checks/build/quick/rust-test
+passed   took    1.2 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took    1.2 s, used    9.4 s, counts    1.2 s  checks/quick/rust-lint
+passed   took   26.1 s, used  156.0 s, counts   26.1 s  checks/quick/rust-test
+    Note: tested every crate. 1964 tests passed and 54 were left for later, in 131 programs and the crates' words.
+    Note: most processor time: nodes, src/lib.rs 28.7 s; dawai, tests/plays.rs 11.8 s; dawai, tests/hear.rs 8.7 s; dawai, tests/speakers.rs 7.4 s; song, tests/saving.rs 6.4 s.
+FAILED: quick took over its limit of 30 s. The slowest step is checks/quick/rust-test, 26.1 s. Make it faster, or move it to a later level.
+[   59] 3 at once: our own programs held at most 317 MB at one moment
+[   87] == one new function in time, 4 at once: 28.6 s, processor 199.0 s
+passed   took    3.3 s, used   27.8 s, counts    3.3 s  checks/build/quick/rust-test
+passed   took    1.2 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took    1.9 s, used   10.7 s, counts    1.9 s  checks/quick/rust-lint
+passed   took   22.0 s, used  159.0 s, counts   22.0 s  checks/quick/rust-test
+    Note: tested every crate. 1964 tests passed and 54 were left for later, in 131 programs and the crates' words.
+    Note: most processor time: nodes, src/lib.rs 29.9 s; dawai, tests/plays.rs 12.6 s; dawai, tests/hear.rs 8.5 s; dawai, tests/speakers.rs 7.3 s; song, tests/saving.rs 6.3 s.
+PASSED: quick, 6 steps, took 28.5 s, used 198.9 s, counts 28.5 s of 30 s.
+On a busy machine it could count 198.9 s, 168.9 s over its limit.
+[   87] 4 at once: our own programs held at most 322 MB at one moment
+[  115] == one new function in time, 5 at once: 27.3 s, processor 197.2 s
+passed   took    3.9 s, used   29.2 s, counts    3.9 s  checks/build/quick/rust-test
+passed   took    1.2 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took    1.3 s, used    9.8 s, counts    1.3 s  checks/quick/rust-lint
+passed   took   20.7 s, used  156.7 s, counts   20.7 s  checks/quick/rust-test
+    Note: tested every crate. 1964 tests passed and 54 were left for later, in 131 programs and the crates' words.
+    Note: most processor time: nodes, src/lib.rs 28.9 s; dawai, tests/plays.rs 12.2 s; dawai, tests/hear.rs 8.4 s; dawai, tests/speakers.rs 7.4 s; song, tests/saving.rs 6.0 s.
+PASSED: quick, 6 steps, took 27.2 s, used 197.1 s, counts 27.2 s of 30 s.
+On a busy machine it could count 197.1 s, 167.1 s over its limit.
+[  115] 5 at once: our own programs held at most 342 MB at one moment
+[  142] == one new function in dawai: 26.9 s, processor 195.4 s
+passed   took    3.6 s, used   29.0 s, counts    3.6 s  checks/build/quick/rust-test
+passed   took    1.2 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took    1.8 s, used   10.5 s, counts    1.8 s  checks/quick/rust-lint
+passed   took   20.1 s, used  154.5 s, counts   20.1 s  checks/quick/rust-test
+    Note: tested every crate. 1964 tests passed and 54 were left for later, in 131 programs and the crates' words.
+    Note: most processor time: nodes, src/lib.rs 28.4 s; dawai, tests/plays.rs 11.9 s; dawai, tests/hear.rs 8.6 s; dawai, tests/speakers.rs 7.6 s; song, tests/saving.rs 6.3 s.
+PASSED: quick, 6 steps, took 26.9 s, used 195.3 s, counts 26.9 s of 30 s.
+On a busy machine it could count 195.3 s, 165.3 s over its limit.
+warning: output filename collision at /work/hub/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)` has the same output filename as the example target `speed` in package `engine v0.0.0 (/work/hub/crates/engine)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)` has the same output filename as the example target `speed` in package `engine v0.0.0 (/work/hub/crates/engine)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)` has the same output filename as the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)` has the same output filename as the example target `speed` in package `song v0.0.0 (/work/hub/crates/song)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed
+  |
+  = note: the example target `speed` in package `translator v0.0.0 (/work/hub/crates/translator)` has the same output filename as the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+warning: output filename collision at /work/hub/target/debug/examples/speed.dwp
+  |
+  = note: the example target `speed` in package `translator v0.0.0 (/work/hub/crates/translator)` has the same output filename as the example target `speed` in package `stage v0.0.0 (/work/hub/crates/stage)`
+  = note: this may become a hard error in the future; see <https://github.com/rust-lang/cargo/issues/6313>
+  = help: consider changing their names to be unique or compiling them separately
+   Compiling dawai v0.0.0 (/work/hub/crates/dawai)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+[  165] tests-in-full: exit 0, 23.4 s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+Note: 43 long tests ran.
+Note: most processor time: song, tests/saving.rs 26.2 s; engine, tests/random_settings.rs 12.9 s; dawai, tests/push.rs 10.1 s; song, tests/sessions.rs 8.4 s; dawai, tests/launches.rs 7.1 s.
+[  172] launches, long: ['test a_clip_and_a_row_start_on_the_exact_sample_in_full ... ok']
+[  178] nodes-are-found: exit 0, 5.6 s
+
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+[  208] == one new function in dawai, with another build from nothing beside it: 30.8 s, processor 158.7 s
+passed   took    1.2 s, used    1.2 s, counts    1.2 s  checks/quick/rust-format
+passed   took   28.6 s, used  156.5 s, counts   28.6 s  checks/quick/rust-test
+    Note: tested every crate. 1964 tests passed and 54 were left for later, in 131 programs and the crates' words.
+    Note: most processor time: nodes, src/lib.rs 29.0 s; dawai, tests/plays.rs 12.1 s; dawai, tests/hear.rs 8.3 s; dawai, tests/speakers.rs 7.2 s; song, tests/saving.rs 6.6 s.
+FAILED: quick took over its limit of 30 s. The slowest step is checks/quick/rust-test, 28.6 s. Make it faster, or move it to a later level.
+[  208] the other build is still going: True
+[  222] planted fault, launches fail: [('', 'a_clip_and_a_row_start_on_the_exact_sample'), ('', 'a_launch_that_waits_for_play_is_there_from_the_first_sample'), ('', 'an_edit_just_before_a_launch_comes_on_its_own_moment'), ('', 'it_stays_in_step_through_pauses_and_a_jump')] 101
+[  222] done
+left in the working copy: nothing [False, False]
