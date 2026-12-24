@@ -16,6 +16,7 @@ use crate::performed::is_or_will_be;
 use crate::places::{Bars, Note};
 use song::{Id, Kind, Outcome, SongDraft, Step, Value, Why};
 use std::collections::HashSet;
+use time::Ticks;
 
 pub enum Act {
     Set(Vec<Change>),
@@ -45,6 +46,20 @@ pub struct Change {
     pub was: String,
     /// Whether it was like that already.
     pub same: bool,
+    /// The section whose place it takes, if it moves one to where another starts.
+    pub took: Option<String>,
+}
+
+impl Change {
+    /// Where to, if this moves a section.
+    pub fn moves_a_section(&self) -> Option<Ticks> {
+        let is_one = self.thing.id.kind() == Kind::Section && !self.same;
+        let at = self
+            .fields
+            .iter()
+            .find(|(field, _)| is_one && field == "at");
+        at.and_then(|(_, to)| to.as_ref()?.time())
+    }
 }
 
 /// A new clip, and once it's there its id.
@@ -82,8 +97,16 @@ impl Act {
     pub fn put(self, draft: &mut SongDraft) -> Result<Act, song::Refusal> {
         match &self {
             Act::Set(changes) => {
+                // Sections move all at once, so two that change places don't remove each other.
+                let moves: Vec<(Id, Ticks)> = changes
+                    .iter()
+                    .filter_map(|c| Some((c.thing.id, c.moves_a_section()?)))
+                    .collect();
+                draft.move_marks(&moves)?;
                 for change in changes.iter().filter(|change| !change.same) {
-                    set_all(draft, change.thing.id, &change.fields)?;
+                    if change.moves_a_section().is_none() {
+                        set_all(draft, change.thing.id, &change.fields)?;
+                    }
                 }
             }
             Act::Notes { clip, diff } => {
@@ -279,6 +302,9 @@ fn set_line(reading: &Reading, change: &Change) -> String {
                 ". It's automated in {places}, and those points are heard there instead. To change those, use `curve`"
             ));
         }
+    }
+    if let Some(took) = &change.took {
+        line.push_str(&format!(". It took the place of {took}"));
     }
     // `song.tempo` is only the one at the start.
     let kind = thing.id.kind();
