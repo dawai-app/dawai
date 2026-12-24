@@ -3,7 +3,7 @@
 //! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
 //! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
 use crate::value::Field;
-use crate::{Fact, Id, KINDS, Kind, Records};
+use crate::{Change, Fact, Id, KINDS, Kind, Records};
 use std::collections::HashSet;
 
 mod items;
@@ -57,6 +57,41 @@ pub fn what_an_undo_changed_but_cables(records: &Records, facts: &[Fact]) -> Vec
         // Which tracks go nowhere now is shown there as well.
         false => items.lines(&[]),
     }
+}
+
+/// A line that says what one field or setting was and what it is, for whoever calls it something else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FromTo {
+    pub id: Id,
+    /// A setting of a node, and not a field of its own such as `for`.
+    pub is_setting: bool,
+    pub name: &'static str,
+    /// `400 Hz → 900 Hz`, which is what the line ends in.
+    pub values: String,
+}
+
+/// Which lines of a change say that, in the order they come in. The values are what the change did, whatever came after it.
+/// Something that's gone since isn't in it.
+pub fn from_to_lines(now: &Records, change: &Change) -> Vec<FromTo> {
+    let facts = &change.facts;
+    let sides = Sides::as_they_left_it(now, facts);
+    let items = Items::between(sides, facts, !change.undoes.is_empty());
+    let all = items.all.iter().filter_map(|item| match *item {
+        Item::Field(id, field) if says_from_to(id, field) => Some(FromTo {
+            id,
+            is_setting: field.setting,
+            name: field.name,
+            values: items.from_to(id, field),
+        }),
+        _ => None,
+    });
+    all.collect()
+}
+
+/// Whether the line about a field has both values. The numbers behind an order say nothing, and code is too long.
+fn says_from_to(id: Id, field: Field) -> bool {
+    let glides = id.kind() == Kind::Tempo && field.is("then");
+    !glides && (field.setting || !["name", "order", "code"].contains(&field.name))
 }
 
 /// What a person calls something that's behind a refusal: `Bass Cutoff`, or `"Answer" on Bass`. If it's
@@ -345,10 +380,7 @@ impl Items<'_> {
             Item::Field(id, field) if id.kind() == Kind::Tempo && field.is("then") => {
                 self.tempo_moves(id)
             }
-            Item::Field(id, field)
-                if field.setting || !["name", "order", "code"].contains(&field.name) =>
-            {
-                let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+            Item::Field(id, field) if says_from_to(id, field) => {
                 let what = match (id.kind(), field.name) {
                     _ if field.setting => sides.setting_name(After, id, field.name),
                     (Kind::Node, "on") | (Kind::Tempo, "bpm") | (Kind::Signature, _) => {
@@ -357,7 +389,7 @@ impl Items<'_> {
                     (Kind::Cable, "amount") => sides.ends(After, id).join(" to "),
                     _ => format!("{} {}", sides.label(After, id), field_words(field.name)),
                 };
-                format!("{what}: {}", from_to(was, is))
+                format!("{what}: {}", self.from_to(id, field))
             }
             Item::Field(id, _) if item.reorders().is_some() => {
                 format!("{}: moved in the order", sides.label(After, id))
@@ -365,6 +397,11 @@ impl Items<'_> {
             Item::Small(small) => self.small_line(&small),
             _ => self.title(item),
         }
+    }
+
+    fn from_to(&self, id: Id, field: Field) -> String {
+        let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+        from_to(was, is)
     }
 
     /// `, by +7 st`: how far a cable moves a setting.
