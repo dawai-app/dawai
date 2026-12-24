@@ -102,8 +102,24 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     setNaming(made);
   }, [live.act]);
 
+  // To the tile that's open in Clips, which is there a frame or two later. That also scrolls it into view.
+  const toTile = () => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(".clips .tile.open")?.focus()));
+  // A new clip is selected and open. Enter that's held down asks for one, not one after another.
+  const adding = useRef(false);
+  const addClip = useCallback(async (track: string, at?: number) => {
+    if (adding.current) return;
+    adding.current = true;
+    const made = await live.act.addClip(track, at);
+    adding.current = false;
+    if (!made) return;
+    select(track);
+    setSlot(made.slot);
+    toTile();
+    return made;
+  }, [live.act]);
+
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack }), [live.act, trouble, addTrack]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip }), [live.act, trouble, addTrack, addClip]);
 
   // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
   const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
@@ -226,7 +242,13 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     };
   }, [onDrop, trouble]);
 
-  // A notice about a Keep has Change for as long as that Keep's line does.
+  // A notice about a Keep has Change for as long as that Keep's line does. One about a clip that's in the grid has Show it for
+  // as long as that's there.
+  const shows = (m: Said) => {
+    const track = trouble || m.clip === undefined ? undefined : song.tracks.find((t) => t.clips.some((c) => c?.id === m.clip));
+    if (!track) return [];
+    return [{ name: "Show it", onPress: () => { onSaid(m.id); setView("Clips"); select(track.id); setSlot(track.clips.findIndex((c) => c?.id === m.clip)); toTile(); } }];
+  };
   const changes = (m: Said) => {
     const line = !trouble && song.happened.find((e) => e.id === m.kept);
     return line && line.keep !== undefined && !line.undone ? [{ name: "Change", label: "Change what was kept", onPress: () => { onSaid(m.id); openKeep({ of: line.id, bars: line.keep! }); } }] : [];
@@ -239,7 +261,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
-      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m)] }))} />}
+      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m)] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}

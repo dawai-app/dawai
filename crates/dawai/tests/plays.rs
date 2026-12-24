@@ -2,7 +2,7 @@
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::{Act, Ask, Loops, When};
+use stage::{Act, Ask, Loops, Press, When};
 use time::Ticks;
 
 #[path = "common/echo.rs"]
@@ -305,13 +305,13 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
 #[test]
 fn a_persons_hand_takes_out_what_an_agent_would_do() {
     let mut open = open(1);
-    link::Dawai::play(&mut open).unwrap();
+    link::Dawai::play(&mut open, by()).unwrap();
     played(&mut open, 1_000);
     let stop = open.cue("stop", vec![Act::Stop], agent().at(When::Bar));
     let stop = stop.unwrap().number;
-    link::Dawai::pause(&mut open).unwrap();
+    link::Dawai::pause(&mut open, by()).unwrap();
     assert!(open.stage().waiting().is_empty());
-    link::Dawai::play(&mut open).unwrap();
+    link::Dawai::play(&mut open, by()).unwrap();
     played(&mut open, 3 * RATE as usize);
     assert!(open.sounding().is_playing);
     let who = Who::new("a1");
@@ -322,14 +322,51 @@ fn a_persons_hand_takes_out_what_an_agent_would_do() {
     assert_eq!(tools::Dawai::told(&mut open, &who), []);
 }
 
+/// Each press is one entry with who pressed it, however many things it takes, and one that does nothing isn't there.
+#[test]
+fn what_a_person_presses_is_in_the_log() {
+    let mut open = open(1);
+    let presses = |open: &OpenSong| -> Vec<(Press, String, Vec<u64>)> {
+        let noted = open.stage().log_since(0).filter_map(|entry| entry.noted);
+        let presses = noted.filter_map(|noted| match noted.what {
+            stage::What::Press(press) => {
+                let who = noted.by.as_ref().expect("someone did").who.to_string();
+                Some((press, who, noted.took_out.clone()))
+            }
+            _ => None,
+        });
+        presses.collect()
+    };
+    link::Dawai::pause(&mut open, by()).unwrap();
+    assert_eq!(presses(&open), []);
+    link::Dawai::play(&mut open, by()).unwrap();
+    link::Dawai::play(&mut open, by()).unwrap();
+    played(&mut open, 1_000);
+    link::Dawai::jump(&mut open, Ticks(2 * 3840), by()).unwrap();
+    played(&mut open, 30_000);
+    let stop = open.cue("stop", vec![Act::Stop], agent().at(When::Bar));
+    let stop = stop.unwrap().number;
+    link::Dawai::pause(&mut open, by()).unwrap();
+    let is = |press, out: &[u64]| (press, "p1".to_string(), out.to_vec());
+    let all = [
+        is(Press::Play, &[]),
+        is(Press::Jump, &[]),
+        is(Press::Pause, &[stop]),
+    ];
+    assert_eq!(presses(&open), all);
+    // Nothing else moved the song, so nothing is said to have moved by itself.
+    let mut noted = open.stage().log_since(0).filter_map(|entry| entry.noted);
+    assert!(noted.all(|noted| noted.what != stage::What::Itself));
+}
+
 /// The bar line is right where the stop would land.
 #[test]
 fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
     let mut open = open(1);
-    link::Dawai::play(&mut open).unwrap();
+    link::Dawai::play(&mut open, by()).unwrap();
     played(&mut open, 1_000);
     open.cue("stop", vec![Act::Stop], agent()).unwrap();
-    link::Dawai::jump(&mut open, Ticks(2 * 3840)).unwrap();
+    link::Dawai::jump(&mut open, Ticks(2 * 3840), by()).unwrap();
     played(&mut open, 3 * RATE as usize);
     assert!(open.sounding().is_playing && open.sounding().at > Ticks(2 * 3840));
 }
@@ -488,7 +525,7 @@ fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
         }
         match by_agent {
             true => assert!(cues(&mut open, stop()).unwrap().contains("is cut now")),
-            false => link::Dawai::silence(&mut open).unwrap(),
+            false => link::Dawai::silence(&mut open, by()).unwrap(),
         }
         assert!(!open.sounding().is_playing);
         let after = played(&mut open, 50_000);
@@ -526,7 +563,7 @@ fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
             played(&mut open, 512);
         }
         if pauses {
-            link::Dawai::pause(&mut open).unwrap();
+            link::Dawai::pause(&mut open, by()).unwrap();
         }
         played(&mut open, 48_000)
     };
