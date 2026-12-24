@@ -70,12 +70,8 @@ impl Dawai for Pretend {
         Ok(())
     }
 
-    fn importer(&mut self) -> Result<Box<dyn crate::Importer>, crate::NoImporter> {
-        let reads = self.reads.clone().ok_or(crate::NoImporter::NotYet)?;
-        match reads.none {
-            Some(none) => Err(none),
-            None => Ok(Box::new(reads)),
-        }
+    fn importer(&mut self) -> Option<Box<dyn crate::Importer>> {
+        Some(Box::new(self.reads.clone()?))
     }
 
     fn render(

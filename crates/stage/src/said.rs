@@ -112,6 +112,8 @@ pub struct Landed {
     pub facts: Vec<Fact>,
     /// If a cue changed the song's course. Everything else here landed before that.
     pub turn: Option<Turn>,
+    /// Whose cue stopped the song, if it did.
+    pub stopped_by: Option<Who>,
     /// What goes round is another from here on, or nothing. If the song stays where it is, there's no `turn`. What plays it
     /// has to follow this too.
     pub goes_round: bool,
@@ -129,6 +131,7 @@ impl Landed {
             cues: vec![],
             facts: vec![],
             turn: None,
+            stopped_by: None,
             goes_round: false,
             afresh: vec![],
             settings: vec![],

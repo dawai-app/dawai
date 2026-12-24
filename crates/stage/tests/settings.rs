@@ -61,7 +61,11 @@ fn a_hand_holds_the_newest_of_its_turns_that_isnt_undone() {
     let first = turn(&mut stage, 300.0);
     let second = turn(&mut stage, 900.0);
     let edits = vec![(Some(first), 300.0.into()), (Some(second), 900.0.into())];
-    let held = Taker::Hand { on: None, edits };
+    let held = Taker::Hand {
+        on: None,
+        before: None,
+        edits,
+    };
     assert!(stage.takes(filter, "cutoff", held, &hand()));
     assert_eq!(list(&stage), still("cutoff", 900.0));
 
@@ -81,14 +85,27 @@ fn a_hand_holds_the_newest_of_its_turns_that_isnt_undone() {
     assert_eq!(stage.is_at(filter, "cutoff"), Some(1_000.0));
 
     // While it's on the knob, only where it is now counts.
-    let on = Some((500.0.into(), None));
-    let turning = Taker::Hand { on, edits: vec![] };
+    let on = Some(500.0.into());
+    let turning = Taker::Hand {
+        on,
+        before: None,
+        edits: vec![],
+    };
     stage.takes(filter, "cutoff", turning, &hand());
     assert_eq!(list(&stage), still("cutoff", 500.0));
     assert!(stage.settings()[0].is_moving);
     // There's nothing to undo where it was let go on what was stored.
     let edits = vec![(None, 500.0.into())];
-    stage.takes(filter, "cutoff", Taker::Hand { on: None, edits }, &hand());
+    stage.takes(
+        filter,
+        "cutoff",
+        Taker::Hand {
+            on: None,
+            before: None,
+            edits,
+        },
+        &hand(),
+    );
     assert_eq!(list(&stage), still("cutoff", 500.0));
     assert!(!stage.settings()[0].is_moving);
 }
@@ -233,6 +250,56 @@ fn a_hand_holds_what_a_curve_was_moving_and_undoing_it_gives_it_back() {
     assert_eq!(list(&stage), []);
 }
 
+/// An undo takes back what the hand did and no more: a track that was faded out mustn't jump up to what the song has.
+#[test]
+fn undoing_a_hands_turns_brings_back_what_a_ramp_had_left_there() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 1)]);
+    stage.play_to(3 * SAMPLES + 100);
+    let left = |stage: &Stage| {
+        assert_eq!(is(stage, filter), 4_000.0);
+        let line = &stage.settings()[0].line;
+        assert!(matches!(line.by, Taker::Ramp { .. }), "{line:?}");
+        assert_eq!(line.who, Who::new("a1"));
+        assert_eq!(stage.moving(), [(filter, "cutoff".to_string(), 4_000.0)]);
+    };
+    left(&stage);
+    let turn = |stage: &mut Stage, x: f64| {
+        stage.turns(filter, "cutoff", x.into(), &hand());
+        let edit = does(stage, Step::set(filter, "set.cutoff", x));
+        assert_eq!(cutoff(stage, filter), x as f32);
+        edit
+    };
+    let undo = |stage: &mut Stage, edit| stage.undo(edit, Ask::person(by("p1"))).unwrap().number;
+    let first = turn(&mut stage, 3_900.0);
+    let undone = undo(&mut stage, first);
+    left(&stage);
+    let redone = undo(&mut stage, undone);
+    assert_eq!(cutoff(&stage, filter), 3_900.0);
+    let second = turn(&mut stage, 3_800.0);
+    undo(&mut stage, second);
+    assert_eq!(cutoff(&stage, filter), 3_900.0);
+    undo(&mut stage, redone);
+    left(&stage);
+    // One that gives up after that leaves it too.
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.gives_up(filter, "cutoff");
+    left(&stage);
+    // One that was on its way stays where the hand took it.
+    cue(&mut stage, vec![ramp(filter, 1_000.0, 2)]);
+    stage.play_to(5 * SAMPLES);
+    near(is(&stage, filter), 2_000.0);
+    let taken = turn(&mut stage, 1_900.0);
+    undo(&mut stage, taken);
+    stage.play_to(8 * SAMPLES);
+    near(is(&stage, filter), 2_000.0);
+    // Given back, nothing of it is left.
+    cue(&mut stage, vec![gives_back(filter)]);
+    stage.play_to(10 * SAMPLES);
+    assert_eq!(list(&stage), []);
+}
+
 #[test]
 fn a_hand_that_gives_up_leaves_what_was_there() {
     let (mut stage, filter) = with_a_curve();
@@ -331,6 +398,61 @@ fn a_hands_edit_that_has_to_wait_is_heard_until_it_lands() {
     let agents = stage.edit(agents, Ask::agent(by("a1")).at(When::Now));
     assert!(agents.unwrap().unwrap().landed.is_some());
     assert_eq!(stage.is_at(node, "tone"), Some(600.0));
+}
+
+/// A hand begins from these, so they're where a curve, a ramp or a player has a setting, and never where a hand has it.
+#[test]
+fn a_setting_that_something_moves_is_told_with_where_it_is() {
+    let moving = |stage: &Stage| {
+        let all = stage.moving().into_iter();
+        all.map(|(_, setting, is)| (setting, is.round()))
+            .collect::<Vec<_>>()
+    };
+    let at = |x: f32| vec![("cutoff".to_string(), x)];
+    let (mut stage, filter) = with_a_curve();
+    // Halfway by the ear.
+    stage.play_to(SAMPLES / 2);
+    assert_eq!(moving(&stage), at(141.0));
+    stage.pause();
+    stage.jump(Ticks(BAR));
+    assert_eq!(moving(&stage), at(200.0));
+    stage.jump(Ticks(0));
+    assert_eq!(moving(&stage), at(100.0));
+    stage.turns(filter, "cutoff", 300.0.into(), &hand());
+    assert_eq!(moving(&stage), []);
+    let turned = does(&mut stage, Step::set(filter, "set.cutoff", 300.0));
+    assert_eq!(moving(&stage), []);
+    stage.undo(turned, Ask::person(by("p1"))).unwrap();
+    assert_eq!(moving(&stage), at(100.0));
+
+    // Without a curve only a ramp moves it, and it stays where that left it.
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    assert_eq!(moving(&stage), []);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 2)]);
+    stage.play_to(2 * SAMPLES);
+    assert_eq!(moving(&stage), at(2_000.0));
+    stage.play_to(4 * SAMPLES);
+    assert_eq!(moving(&stage), at(4_000.0));
+    let value = 700.0.into();
+    stage.takes(filter, "cutoff", Taker::Left { value }, &Who::new("a1"));
+    assert_eq!(moving(&stage), at(700.0));
+    // An agent's edit waits for the bar, and is what the window shows already.
+    stage.takes(
+        filter,
+        "cutoff",
+        Taker::Hand {
+            on: None,
+            before: None,
+            edits: vec![],
+        },
+        &hand(),
+    );
+    stage.play_to(4 * SAMPLES + 100);
+    let step = Step::set(filter, "set.cutoff", 250.0);
+    let asked = stage.edit(vec![step], Ask::agent(by("a1")));
+    assert!(asked.unwrap().unwrap().waiting.is_some());
+    assert_eq!(moving(&stage), []);
 }
 
 fn cue(stage: &mut Stage, acts: Vec<Act>) -> Asked {
@@ -729,7 +851,8 @@ fn a_launch_that_comes_late_leaves_the_ramp_of_its_own_cue_alone() {
 #[test]
 fn a_knob_that_someone_holds_is_not_given_back() {
     let on = || Taker::Hand {
-        on: Some((2_000.0.into(), None)),
+        on: Some(2_000.0.into()),
+        before: None,
         edits: vec![],
     };
     for is_first in [true, false] {
@@ -769,7 +892,8 @@ fn whoever_holds_a_knob_keeps_it_and_the_others_are_told() {
     let waits = cue(&mut stage, acts).number;
     stage.take_news();
     let on = |x: f64| Taker::Hand {
-        on: Some((x.into(), None)),
+        on: Some(x.into()),
+        before: None,
         edits: vec![],
     };
     stage.takes(filter, "cutoff", on(2_000.0), &hand());

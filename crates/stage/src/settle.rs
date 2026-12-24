@@ -17,6 +17,8 @@ const AGAIN: usize = 2;
 struct Did {
     /// The song started, stopped or went elsewhere.
     turned: bool,
+    /// Whose cue stopped it last.
+    stopped_by: Option<Who>,
     /// What goes round is another, and the song stays where it is.
     goes_round: bool,
     /// The tracks that play something else.
@@ -104,7 +106,7 @@ impl Stage {
             is_playing: self.is_playing(),
             at: self.now().song,
         });
-        // Whatever waits for the end of a loop goes by what plays now.
+        // Whatever waits for `loop` goes by what goes round now.
         let by_loop = |item: &Item| !item.due && item.asked == When::Loop;
         if !did.afresh.is_empty() && self.queue.values().any(by_loop) {
             let same = self.clock.clone();
@@ -123,6 +125,7 @@ impl Stage {
             cues,
             facts,
             turn,
+            stopped_by: did.stopped_by.filter(|_| !self.is_playing()),
             goes_round: did.goes_round,
             afresh: did.afresh.into_iter().collect(),
             settings: did.settings.into_iter().collect(),
@@ -216,6 +219,9 @@ impl Stage {
             }
             Act::Stop => {
                 self.pause();
+                if was_playing {
+                    did.stopped_by = Some(who.clone());
+                }
                 was_playing
             }
             Act::Loop(loops) => {

@@ -149,6 +149,63 @@ fn while_it_plays_a_window_is_told_where() {
     dawai.stops("TERM");
 }
 
+/// Paused, nothing sounds and nothing moves. A window still has to know where a curve has a knob, or a hand would begin elsewhere.
+#[test]
+fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let listens = || {
+        let mut window = Window::at(dawai.window, None).expect("it's let in");
+        let (hello, whole) = window.greet(&secret, None);
+        let mut places = Window::at(dawai.window, None).expect("it's let in");
+        let name = &hello["window"];
+        places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+        (window, places, whole)
+    };
+    let (mut window, mut places, whole) = listens();
+    let all = whole["song"].as_array().unwrap();
+    let filter = all
+        .iter()
+        .find(|one| one["is"] == "filter")
+        .expect("it has one");
+    let node = filter["id"].as_str().unwrap().to_string();
+    let point = |id: &str, at: f64, value: f64| json!({"make": {"id": id, "kind": "point", "in": "?curve", "at": at, "value": value, "then": "line"}});
+    let steps = json!([
+        {"make": {"id": "?curve", "kind": "curve", "node": node, "setting": "cutoff"}},
+        point("?a", 0.0, 200.0),
+        point("?b", 8.0, 3_200.0),
+    ]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    window.until(ask);
+    // One can be on its way from before.
+    let hears = |places: &mut Window, hz: f64| {
+        let is = |place: &Value| place["moving"][&node]["cutoff"].as_f64().unwrap_or(0.0);
+        let mut told = (0..100).map(|_| is(&places.hears("place")));
+        assert!(told.any(|is| (is / hz - 1.0).abs() < 0.01), "{hz}");
+    };
+    hears(&mut places, 200.0);
+    let ask = window.asks(json!({"is": "jump", "at": 4}));
+    window.until(ask);
+    hears(&mut places, 800.0);
+    // Whoever opens another window is told too, though nothing has changed.
+    let (_other, mut later, _) = listens();
+    hears(&mut later, 800.0);
+    // While it plays it goes on, a beat and a half in a second.
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    dawai.does(r#"{"do":"go on","samples":48000}"#);
+    hears(&mut places, 800.0 * 16_f64.powf(91.0 / 60.0 / 8.0));
+    // A hand has it now, so `moved` says where it is.
+    let ask = window.asks(
+        json!({"is": "turn", "set": node, "field": "set.cutoff", "now": 500, "group": "drag 1"}),
+    );
+    window.until(ask);
+    let mut told = (0..100).map(|_| places.hears("place"));
+    assert!(told.any(|place| place["moving"].get(&node).is_none()));
+    dawai.stops("TERM");
+}
+
 #[test]
 fn the_secret_is_new_each_time_and_is_never_printed() {
     let place = Place::new();

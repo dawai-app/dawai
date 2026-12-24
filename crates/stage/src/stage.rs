@@ -76,7 +76,6 @@ pub(crate) struct Item {
     /// Only a cue has this.
     pub cue: Option<Cue>,
     pub tracks: Vec<Id>,
-    pub clips: Vec<Id>,
     /// The running tick it lands on. `None` if the song never gets there.
     pub moment: Option<Ticks>,
     /// Its moment has come, and it lands as soon as it can.
@@ -110,7 +109,6 @@ impl Item {
             own: false,
             cue: None,
             tracks: vec![],
-            clips: vec![],
             moment: None,
             due: false,
             held: false,
@@ -131,7 +129,7 @@ impl Item {
         })
     }
 
-    /// Whether it changes what a track plays, and so where its loops end.
+    /// Whether it changes what a track plays, and so when the longest comes back to its start.
     pub fn changes_loops(&self) -> bool {
         self.acts().any(|act| {
             matches!(
@@ -410,7 +408,7 @@ impl Stage {
         let now = self.now().running;
         for number in late {
             let item = &self.queue[&number];
-            let (moment, missed) = self.work_out_late(item.asked, &item.clips);
+            let (moment, missed) = self.work_out_late(item.asked);
             let next_time = !missed && self.has_gone_by(item.asked);
             let (from, to) = (None, moment.map(|at| self.clock.place(at)));
             let who = item.who.clone();
