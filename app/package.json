@@ -9,7 +9,7 @@
     "speed": "node gallery/speed.ts",
     "types": "tsc",
     "test": "node --test 'look/*.test.ts' 'time/*.test.ts' 'link/*.test.ts'",
-    "screens": "node --test 'gallery/*.test.ts'"
+    "screens": "node gallery/run.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.1",
