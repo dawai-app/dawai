@@ -90,7 +90,16 @@ impl Session {
         match near.running == begins.running {
             // Nothing much was played since, so it goes on from there.
             true if now.running == begins.running => end,
-            _ => Ticks(near.song.0 + now.running.0 - near.running.0),
+            _ => {
+                let end = Ticks(near.song.0 + now.running.0 - near.running.0);
+                // Bars that came round a tick or more ago.
+                match was.course().round() {
+                    Some((first, last)) if near.song < last && end > last => {
+                        Ticks(first.0 + end.0 - last.0)
+                    }
+                    _ => end,
+                }
+            }
         }
     }
 
@@ -177,6 +186,7 @@ impl Session {
         let mut all = vec![];
         loop {
             let was = self.stage.clone();
+            let stored = self.stored();
             let Some(landed) = self.stage.play_to_next(to) else {
                 self.end = Session::end_at(&was, self.end, self.stage.now());
                 break;
@@ -190,7 +200,13 @@ impl Session {
             {
                 *self.counts.entry("landing as bars come round").or_default() += 1;
             }
-            let before = self.should(landed.at.running);
+            // An edit of the value may have landed right there, and that hasn't been heard yet.
+            let is_stored = self.way.is_none() && !self.is_launched && !self.has_steps;
+            let before = match self.switched == Some(landed.at.running) && self.way.is_none() {
+                true => is(&was, self.filter),
+                false if is_stored => stored,
+                false => self.should(landed.at.running),
+            };
             self.landed(&landed, before);
             self.agrees("a landing");
             all.push(landed);
@@ -266,7 +282,7 @@ impl Session {
                 from: Some(Ticks(self.dice.whole(0, 40) * 480)),
             },
             13..=15 => {
-                let step = match self.dice.whole(1, 3) {
+                let step = match self.dice.whole(1, 4) {
                     1 => {
                         let bpm = self.dice.whole(60, 180) as f64;
                         Step::set(first(&self.stage, Kind::Tempo), "bpm", bpm)
@@ -289,7 +305,7 @@ impl Session {
                 }
                 self.agrees("an edit");
                 // An agent's edit and this land together on the bar.
-                if self.dice.one_in(2) {
+                if !self.dice.one_in(4) {
                     let ramp = self.ramp();
                     self.asks(vec![ramp]);
                 }
@@ -311,7 +327,7 @@ impl Session {
 
 fn session(seed: u64, counts: &mut BTreeMap<&'static str, usize>) {
     let (mut stage, filter, clip) = with_a_clip();
-    let has_steps = seed % 4 != 0;
+    let has_steps = seed % 3 != 0;
     if has_steps {
         let curve = stage.make_steps(|song| song.new_id(Kind::Curve));
         let fields = [("node", filter.into()), ("setting", "cutoff".into())];
