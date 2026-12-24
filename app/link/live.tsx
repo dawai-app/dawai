@@ -159,10 +159,9 @@ function useStopped({ state, playback }: Known, who: ReadonlyMap<string, Person>
   const on = !!playback.would_be_heard, there = state === "on", by = useRef<string>(undefined);
   by.current = who.get(playback.stopped_by ?? "")?.name;
   useEffect(() => {
-    if (!on) return unsay("stopped");
+    if (!on || !there) return unsay("stopped"); // while the connection is broken nobody would hear of "Stay quiet"
     say({ id: "stopped", stays: true, text: `${by.current ?? "An agent"} stopped the music. If an agent starts it again, you’ll hear it.`, actions: [{ name: "Stay quiet", onPress: () => { unsay("stopped"); act.stayQuiet(); } }] });
-  }, [on]);
-  useEffect(() => { if (!there) unsay("stopped"); }, [there]); // nobody would hear of "Stay quiet" then
+  }, [on, there]);
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */

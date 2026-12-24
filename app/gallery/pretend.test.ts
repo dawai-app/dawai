@@ -82,6 +82,19 @@ test("an agent stopped the music, and can start it again with sound: a notice sa
   assert.deepEqual(faults, []);
 });
 
+test("the notice that an agent can start the music again is back after a break in the connection", async () => {
+  const { page, faults } = await open("quiet"), notice = page.locator(".notice", { hasText: "stopped the music" });
+  await notice.waitFor();
+  await pretend(page, (p) => p.cut(true));
+  await notice.waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.down = false; });
+  await notice.waitFor();
+  await notice.getByRole("button", { name: "Stay quiet" }).click();
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(await asked(page), [{ is: "pause" }]);
+  assert.deepEqual(faults, []);
+});
+
 test("play and pause, the place in the bar, and the ruler", async () => {
   const { page } = await open(), place = page.getByRole("timer");
   assert.equal(await place.innerText(), "11.1");
