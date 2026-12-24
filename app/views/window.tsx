@@ -103,7 +103,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [live.act]);
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, cannot: live.act.cannot } : { ...live.act, addTrack }), [live.act, trouble, addTrack]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack }), [live.act, trouble, addTrack]);
 
   // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
   const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
@@ -179,13 +179,23 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       e.preventDefault();
       act.back(e.shiftKey ? "redo" : "undo");
     };
+    // Shift Space silences what rings, whatever has the keyboard, except where a space is being typed. So it too comes before
+    // what has the keyboard, and it's asked whatever trouble there is.
+    const silence = (e: KeyboardEvent) => {
+      if (e.key !== " " || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
+      e.preventDefault();
+      e.stopPropagation(); // or what has the keyboard would take it for a Space
+      if (!e.repeat) act.silence();
+    };
     addEventListener("keydown", stop, true);
+    addEventListener("keydown", silence, true);
     addEventListener("keydown", press);
     addEventListener("keydown", back);
     addEventListener("keydown", add);
     addEventListener("keyup", release);
     return () => {
       removeEventListener("keydown", stop, true);
+      removeEventListener("keydown", silence, true);
       removeEventListener("keydown", press);
       removeEventListener("keydown", back);
       removeEventListener("keydown", add);

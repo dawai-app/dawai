@@ -55,7 +55,9 @@ impl Song {
     }
 
     fn after(&self, before: &mut Described) -> Described {
-        crate::Ready::after(self.plan(), 48_000, before).unwrap().1
+        crate::Ready::after(self.plan(), 48_000, before, &[])
+            .unwrap()
+            .1
     }
 }
 
@@ -202,7 +204,8 @@ fn a_change_of_an_amount_and_a_cable_is_one_new_patch() {
         }
         plan
     };
-    let after = |plan, before: &mut Described| crate::Ready::after(plan, 48_000, before).unwrap().1;
+    let after =
+        |plan, before: &mut Described| crate::Ready::after(plan, 48_000, before, &[]).unwrap().1;
     let mut before = after(build(30.0, false), &mut Described::default());
     for amount in [29.0, 0.0, -30.0] {
         before = after(build(amount, false), &mut before);

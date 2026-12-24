@@ -156,6 +156,7 @@ export interface Act extends ClipActs, TrackActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
+  silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
