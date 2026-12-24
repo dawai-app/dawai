@@ -35,7 +35,7 @@ A person has a song open and is probably listening to it now. You change it with
 It differs every time. Don't assume one way of working, and don't turn one into the other.
 
 - **A whole track.** Sketch all of it, roughly, from start to end. Four to six tracks are plenty. A plan with every section in it is worth more than eight perfect bars. Work in a few large edits, one for each section or part.
-- **A jam on a short loop.** Stay on those bars. Make one change at a time, small enough to hear, and let it go round before the next. `"when": "loop"` brings a change in at the top of the next round. Don't add sections, and don't write an ending. To start one, put a clip for each track in one row of the grid, with a short `loop` such as `"4 bars"`, and launch that row with `cue`. If nothing is playing, it waits: ask the person to press Play, and it starts with that. It goes round until you launch something else.
+- **A jam on a short loop.** Stay on those bars. If they're on the timeline, `{"loop": "bars 17-20"}` in `cue` makes them go round. Make one change at a time, small enough to hear, and let it go round before the next. `"when": "loop"` brings a change in at the top of the next round. Don't add sections, and don't write an ending. To start one, put a clip for each track in one row of the grid, with a short `loop` such as `"4 bars"`, and launch that row with `cue`. If nothing is playing, it waits: ask the person to press Play, and it starts with that. It goes round until you launch something else.
 - **One small thing.** Do that thing and nothing else.
 
 If you can't tell which it is, do the smaller one and say what you could do next.
@@ -68,7 +68,7 @@ For example, two bars of a clip written again:
 - **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
-- **`cue` plays the song, stops it, or goes to another place in it.** Music that you start is always silent, also if they pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they listen, stop or jump only if they asked for that: after your stop, only they can start it with sound.
+- **`cue` plays the song, stops it, goes to another place in it, or loops some of its bars.** Music that you start is always silent, also if they pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they listen, stop, jump or loop only if they asked for that: after your stop, only they can start it with sound.
 - **A clip in the grid plays only when it's launched.** Then it goes round until something else is launched on its track, or the track is stopped or given back. That's for playing live, and nothing of it is saved in the song. When the person is done with it, give back what you launched: `{"back": "bass"}`.
 
 ## A new sound
