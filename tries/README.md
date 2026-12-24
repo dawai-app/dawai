@@ -770,7 +770,9 @@ From 218ce6a8 to a2ed9248, read in the code and not run. **Modules and words cha
 - A new part goes over the bars it's meant to go with, or else in empty bars, with an offer to move it. That's from tries 2 and 5.
 - What `cue` and the grid are for. It no longer says that an agent can't start the music.
 
-**Changed on our side:** nothing in the messages but dawai's own instructions, which are longer. The messages are now 19,417 to 19,560 characters, of 20,000. **And one thing in our scripts, for `cue`:** the song of a try only moves on when we move it. If an agent starts it, each later call now moves it on by 2 s, or its edits would wait for a bar that never comes. No agent sees that.
+**Changed on our side:** nothing in the messages but dawai's own instructions, which are longer. The messages are now 19,417 to 19,560 characters, of 20,000. **And one thing in our scripts, for `cue`:** the song of a try only moves on when we move it. If an agent starts it, each later call now moves it on by 2 s, or its edits would wait for a bar that never comes. No agent sees that. **The folder a song is in** is left out when replies are compared, because it's another one in each playback.
+
+**Rehearsed on 24 December 2026,** on the file that's sent: a sound with Random and Delay, `find` asked in words, `hear`, a song started and stopped with `cue` and changed meanwhile, and `project`. Played back twice: every reply the same, and the same file.
 
 ### What dawai gives away in the third round
 

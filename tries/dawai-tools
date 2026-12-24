@@ -133,7 +133,8 @@ def call(tool, text):
 
 
 def lasting(said):
-    """Without a greeting that says how long ago the agent was here."""
+    """Without a greeting that says how long ago the agent was here, and without the folder it's in, which is another one each time."""
+    said = said.replace(str(HERE), "[folder]")
     return said.partition("\n\n")[2] if said.startswith("You are") else said
 
 
