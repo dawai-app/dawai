@@ -15,6 +15,7 @@ struct Pretend {
     /// They only pressed "Hear it".
     only_this_time: bool,
     no_sound: Option<String>,
+    has_window: bool,
 }
 
 impl Dawai for Pretend {
@@ -58,6 +59,10 @@ impl Dawai for Pretend {
 
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted && !self.only_this_time
+    }
+
+    fn is_person_here(&self) -> bool {
+        self.has_window
     }
 
     fn no_sound(&self) -> Option<String> {
@@ -142,6 +147,7 @@ fn paused() -> Pretend {
         is_wanted: false,
         only_this_time: false,
         no_sound: None,
+        has_window: true,
     }
 }
 
@@ -155,6 +161,7 @@ fn playing() -> Pretend {
         is_wanted: true,
         only_this_time: false,
         no_sound: None,
+        has_window: true,
     }
 }
 
@@ -177,6 +184,10 @@ fn play_starts_at_once_and_says_that_nobody_hears_it() {
         said,
         format!("It plays already, so nothing was done. {SILENT}")
     );
+    // Nobody can press anything in a window that isn't there.
+    song.has_window = false;
+    let said = song.cues(json!({"do": [{"play": true}]}));
+    assert!(said.ends_with(SILENT_WITHOUT_A_WINDOW), "{said}");
 }
 
 /// A play that starts the music always says whether it's heard. An agent's stop doesn't change that, only the person does.

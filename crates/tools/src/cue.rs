@@ -21,7 +21,8 @@ mod tests;
 const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
-const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
+const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have. That lasts until the music stops.";
+const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, because dawai's window isn't open. The person has to open it and press \"Hear it\". That lasts until the music stops.";
 const STAYS_SILENT: &str =
     "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
@@ -104,7 +105,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     if !performs && !the_loop.does_something() && !turns {
         return Ok(match was_playing {
             true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
-            true => format!("It plays already, so nothing was done. {SILENT}"),
+            true => format!("It plays already, so nothing was done. {}", silent(call)),
             false => "Nothing is playing, so there was nothing to stop.".into(),
         });
     }
@@ -166,13 +167,21 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     if stops && !call.dawai.is_wanted_after_a_stop() {
         said += &format!(" {STAYS_SILENT}");
     } else if will_play && !is_wanted {
-        said += &format!(" {SILENT}");
+        said += &format!(" {}", silent(call));
     } else if starts && let Some(why) = no_sound {
         said += &format!(" It plays, but no sound comes out. {why}");
     } else if starts {
         said += &format!(" {HEARD}");
     }
     Ok(said)
+}
+
+/// What to say when nobody hears it.
+fn silent(call: &Call) -> &'static str {
+    match call.dawai.is_person_here() {
+        true => SILENT,
+        false => SILENT_WITHOUT_A_WINDOW,
+    }
 }
 
 /// Whether the song plays once all of this is done, and whether any of it makes a difference.
