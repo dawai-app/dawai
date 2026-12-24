@@ -1,9 +1,12 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
-use song::{AddNode, AddTrack, ClipAt, Id, Kind, NewClip, Place, Records, Song, Step};
+use song::{
+    AddNode, AddTrack, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place, PutPoints,
+    Records, RowAt, Song, Step, Timed,
+};
 use stage::{Ask, Stage, When};
-use time::Ticks;
+use time::{TICKS_PER_QUARTER, Ticks};
 
 mod common;
 
@@ -965,9 +968,67 @@ fn every_example_of_an_action_is_done() {
             set: vec![],
         };
         let node = draft.add_node(add).unwrap().node;
+        let add = AddNode {
+            place: Place::In(tracks[0]),
+            is: "crate".into(),
+            name: "Drums".into(),
+            box_name: String::new(),
+            set: vec![],
+        };
+        let drums = draft.add_node(add).unwrap().node;
+        let drum = draft.new_id(Kind::Entry);
+        let fields = [
+            ("in", drums.into()),
+            ("list", "rows".into()),
+            ("order", 1.0.into()),
+            ("set.note", 46i64.into()),
+        ];
+        draft.step(Step::make(drum, fields)).unwrap();
+        let quarters = Ticks::from_quarters;
+        let note = |at: f64, pitch| NewNote {
+            at: quarters(at),
+            pitch,
+            len: quarters(0.5),
+            vel: 90,
+        };
+        let notes = vec![note(0.0, 46), note(1.0, 50)];
+        draft.put_notes(first, notes).unwrap();
+        let points = vec![Timed {
+            at: quarters(4.0),
+            value: 30.0.into(),
+            line: false,
+        }];
+        let of = CurveOf {
+            node,
+            setting: "depth".into(),
+            clip: None,
+        };
+        let put = PutPoints {
+            of,
+            points,
+            jump: false,
+        };
+        let curve = draft.put_points(put).unwrap().unwrap();
+        let hold = HoldSwitch {
+            track: tracks[0],
+            node: Some(node),
+            is: "wobbler".into(),
+            name: String::new(),
+            switch: "hold".into(),
+            with: vec![("count".into(), 5i64.into())],
+            from: quarters(8.0),
+            until: quarters(12.0),
+        };
+        draft.hold_switch(hold).unwrap();
         let steps = draft.done().0;
         song.edit(steps, agent()).unwrap();
+        let of = |id, kind| song.records().naming_of(id, kind).collect::<Vec<Id>>();
+        let (notes, points) = (of(first, Kind::Note), of(curve, Kind::Point));
         let names = [
+            ("x1", notes[0]),
+            ("x2", notes[1]),
+            ("p1", points[0]),
+            ("i1", drum),
             ("t1", tracks[0]),
             ("t2", tracks[1]),
             ("c1", first),
@@ -987,7 +1048,7 @@ fn every_example_of_an_action_is_done() {
         assert_eq!(answer["is"], "change", "{}: {answer}", path.display());
         done += 1;
     }
-    assert_eq!(done, 12);
+    assert_eq!(done, 25);
 }
 
 #[test]
@@ -1051,9 +1112,187 @@ fn a_refused_action_leaves_the_song_as_it_was_and_says_which_step() {
         json!({"do": "copy_bars", "tracks": [bass], "from": 0, "until": 4, "to": 8, "as": ["?one"]}),
         json!({"do": "put_mark", "kind": "section", "at": 4, "name": "Verse", "bpm": 90}),
         json!({"do": "reorder", "id": lead, "place": "somewhere"}),
+        json!({"do": "shape", "in": clip, "tool": "make_coffee"}),
+        json!({"do": "shape", "in": clip, "tool": "transpose", "with": {"semitones": "up"}}),
+        json!({"do": "shape", "in": clip, "tool": "transpose", "from": 0}),
+        json!({"do": "shape", "in": clip, "tool": "transpose", "notes": [], "from": 0, "until": 4}),
     ] {
         refused(json!([track, wrong]));
     }
+}
+
+/// A wobbler on Bass, and its curve, whose first point is at 4.
+fn with_a_curve() -> (Desk, Window, [String; 3]) {
+    let (desk, mut window, [bass, ..]) = with_a_clip();
+    let track: Id = bass.parse().unwrap();
+    let node = desk.does(move |dawai| {
+        let mut made = None;
+        let steps = dawai.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let add = AddNode {
+                place: Place::In(track),
+                is: "wobbler".into(),
+                name: "It".into(),
+                box_name: String::new(),
+                set: vec![],
+            };
+            made = Some(draft.add_node(add).unwrap().node);
+            draft.done().0
+        });
+        dawai.stage.edit(steps, Ask::person(agent())).unwrap();
+        made.unwrap().to_string()
+    });
+    let put = json!({"do": "put_points", "as": "?curve", "node": node, "setting": "depth", "points": [
+        {"at": 4, "value": 20, "then": "line"}, {"at": 8, "value": 60.5, "then": "hold"},
+    ]});
+    let ask = window.asks(json!({"is": "edit", "steps": [put]}));
+    let answer = window.until(ask).pop().unwrap();
+    let curve = answer["answer"]["ids"]["?curve"].as_str().unwrap().into();
+    (desk, window, [bass, node, curve])
+}
+
+/// Each point of a curve in quarter notes, with its value.
+fn points(desk: &Desk, curve: &str) -> Vec<(f64, f64)> {
+    let song = records(desk);
+    let all = song.naming_of(curve.parse().unwrap(), Kind::Point);
+    let all = all.map(|id| {
+        let of = |field| song.value(id, field).unwrap();
+        let at = of("at").time().unwrap().0 as f64 / TICKS_PER_QUARTER as f64;
+        (at, of("value").number().unwrap())
+    });
+    let mut all: Vec<(f64, f64)> = all.collect();
+    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all
+}
+
+/// The window's numbers are often written as whole ones, such as 40 for 40.0.
+#[test]
+fn a_whole_number_is_a_point_like_any_other() {
+    let (desk, mut window, [_, node, curve]) = with_a_curve();
+    // The same value on a point that has it already makes no jump.
+    let same = json!({"do": "put_points", "node": node, "setting": "depth", "jump": true,
+        "points": [{"at": 4, "value": 20, "then": "line"}]});
+    let ask = window.asks(json!({"is": "edit", "steps": [same]}));
+    assert_eq!(window.until(ask).pop().unwrap()["is"], "answer");
+    // A line that's cut has the value it had there: halfway from 20 to 60.5.
+    let cut = json!({"do": "replace_stretch", "node": node, "setting": "depth", "from": 6, "until": 7,
+        "points": [{"at": 6, "value": 90, "then": "hold"}]});
+    let ask = window.asks(json!({"is": "edit", "steps": [cut]}));
+    assert_eq!(window.until(ask).pop().unwrap()["is"], "change");
+    let all = points(&desk, &curve);
+    let values: Vec<f64> = all.iter().map(|(_, value)| value.round()).collect();
+    assert_eq!(values, [20.0, 40.0, 90.0, 50.0, 61.0], "{all:?}");
+}
+
+/// A setting that's recorded in several edits with one group, as a window does.
+#[test]
+fn a_recorded_knob_goes_on_only_in_its_own_group() {
+    let (_desk, mut window, [_, node, _]) = with_a_curve();
+    let mut records = |setting: &str, from: i64, group: &str| {
+        let take = json!({"do": "replace_stretch", "node": node, "setting": setting, "from": from, "until": from + 1,
+            "points": [{"at": from, "value": 5, "then": "hold"}], "goes_on": true});
+        let ask = window.asks(json!({"is": "edit", "steps": [take], "group": group}));
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["is"], "change", "{answer}");
+        answer["answer"]["outcome"]["came_back"].clone()
+    };
+    let came_back = |setting: &str| json!([{"node": node, "setting": setting}]);
+    assert_eq!(records("speed", 16, "take 1"), Value::Null);
+    assert_eq!(records("speed", 20, "take 1"), Value::Null);
+    assert_eq!(records("speed", 24, "take 2"), came_back("speed"));
+    assert_eq!(records("depth", 16, "take 3"), came_back("depth"));
+}
+
+/// Plain steps aren't looked at before all of an edit is done, so an action can come upon anything.
+#[test]
+fn an_action_refuses_what_an_earlier_step_left_unfinished() {
+    let (desk, mut window, [bass, node, curve]) = with_a_curve();
+    let before = records(&desk);
+    let mut ids = before.naming_of(curve.parse().unwrap(), Kind::Point);
+    let point = ids.next().unwrap().to_string();
+    drop(ids);
+    let clear = |field: &str| json!({"set": point, "field": field});
+    let far = |field: &str| json!({"set": point, "field": field, "now": 1e18});
+    let move_it = json!({"do": "move_points", "moves": [{"id": point, "at": 5, "value": 60}]});
+    let cut = json!({"do": "replace_stretch", "node": node, "setting": "depth", "from": 6, "until": 7, "points": []});
+    let clip = json!({"do": "put_clip", "as": "?clip", "name": "Odd", "loop": 4, "from": 0, "to": {"in": bass, "at": 32},
+        "notes": [{"at": 0, "pitch": 46, "len": 1, "vel": 100}]});
+    let odd = |field: &str, now: Value| json!({"set": "?clip", "field": field, "now": now});
+    let snap = json!({"do": "shape", "in": "?clip", "tool": "snap"});
+    let odd_note = json!({"make": {"id": "?note", "kind": "note", "in": "?clip", "at": 1e18, "pitch": i64::MAX, "len": 1e18, "vel": i64::MAX}});
+    for steps in [
+        json!([clear("at"), move_it]),
+        json!([clear("value"), move_it]),
+        json!([clear("then"), move_it]),
+        json!([far("at"), move_it]),
+        json!([far("at"), cut]),
+        json!([clip, odd("top", 0.into()), odd("bottom", 0.into()), snap]),
+        json!([clip, odd("loop", 1e18.into()), snap]),
+        json!([clip, odd("loop", (-4).into()), snap]),
+        json!([clip, odd_note, snap]),
+    ] {
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        let answer = window.until(ask).pop().unwrap();
+        assert_eq!(answer["is"], "refused", "{answer}");
+        assert!(before == records(&desk), "{answer}");
+    }
+}
+
+/// A line between two whole numbers gets a step for each number it passes, so one far outside the range is refused before that.
+#[test]
+fn many_values_are_only_made_few_if_the_setting_can_have_them() {
+    let (desk, mut window, [_, node, _]) = with_a_curve();
+    let before = records(&desk);
+    let mut take = |setting: &str, to: Value| {
+        let take = json!({"do": "replace_stretch", "node": node, "setting": setting, "from": 16, "until": 20, "within": 0.01,
+            "points": [{"at": 16, "value": 1, "then": "line"}, {"at": 19, "value": to, "then": "hold"}]});
+        let ask = window.asks(json!({"is": "edit", "steps": [take]}));
+        window.until(ask).pop().unwrap()
+    };
+    for (setting, to) in [
+        ("count", 2_000.into()),
+        ("depth", 101.into()),
+        ("count", "a".into()),
+    ] {
+        let answer = take(setting, to);
+        // Without that look, the refusal would come at the very end, and be about a point.
+        assert_eq!(
+            (&answer["is"], &answer["id"]),
+            (&json!("refused"), &json!(node)),
+            "{answer}"
+        );
+        assert!(before == records(&desk));
+    }
+    assert_eq!(take("count", 8.into())["is"], "change");
+}
+
+/// The same limit as for agents: everyone waits while the notes are worked out.
+#[test]
+fn note_tools_take_so_many_notes_in_one_edit() {
+    let (_desk, mut window, [_, _, clip]) = with_a_clip();
+    let notes: Vec<Value> = (0..2_600)
+        .map(|n| json!({"at": (n / 100) as f64 / 8.0, "pitch": n % 100, "len": 0.1, "vel": 90}))
+        .collect();
+    let put = json!({"do": "put_notes", "in": clip, "notes": notes});
+    let ask = window.asks(json!({"is": "edit", "steps": [put]}));
+    assert_eq!(window.until(ask).pop().unwrap()["is"], "change");
+    let up = json!({"do": "shape", "in": clip, "tool": "transpose", "with": {"semitones": 1}});
+    let ask = window.asks(json!({"is": "edit", "steps": [up, up]}));
+    let answer = window.until(ask).pop().unwrap();
+    assert_eq!(answer["is"], "refused", "{answer}");
+    let ask = window.asks(json!({"is": "edit", "steps": [up]}));
+    assert_eq!(window.until(ask).pop().unwrap()["is"], "change");
+}
+
+/// What else it cost is in the lines.
+#[test]
+fn a_larger_action_is_told_as_what_the_person_did() {
+    let (_desk, mut window, [_, _, clip]) = with_a_clip();
+    let split = json!({"do": "split_clip", "id": clip, "at": 4});
+    let ask = window.asks(json!({"is": "edit", "steps": [split]}));
+    let answer = window.until(ask).pop().unwrap();
+    let title = &answer["change"]["title"];
+    assert_eq!(title, "split \"Line\" on Bass 2 at bar 2", "{answer}");
 }
 
 /// A plain edit has an outcome too, and is refused in the words it always was: with who is behind it.
@@ -1220,4 +1459,109 @@ fn a_window_loops_some_bars_and_is_told_what_comes() {
     let ask = window.asks(json!({"is": "loop", "set": "off"}));
     let all = window.until(ask);
     assert_eq!(all[1]["loop"]["now"]["on"], false);
+}
+
+/// It plays a song with a track that has one clip in a row of the grid: the desk, the window, the track, the clip and the row.
+fn with_a_clip_in_the_grid() -> (Desk, Window, [String; 3]) {
+    let mut song = Song::new(common::song_tests::all_nodes());
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, agent()).unwrap();
+    let mut draft = song.draft();
+    let clip = NewClip {
+        name: "Idea".into(),
+        repeats: Ticks::from_quarters(4.0),
+        from: Ticks(0),
+        notes: vec![],
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Grid {
+            track,
+            row: RowAt::New("Loops".into()),
+        },
+    };
+    let clip = draft.put_clip(clip).unwrap().clip;
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, agent()).unwrap();
+    let row = song.records().value(clip, "row").unwrap().id().unwrap();
+    let desk = Desk::with(song);
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    (desk, window, [track, clip, row].map(|id| id.to_string()))
+}
+
+/// The newest message of one kind.
+fn last<'a>(all: &'a [Value], is: &str) -> &'a Value {
+    let found = all.iter().rev().find(|one| one["is"] == is);
+    found.unwrap_or_else(|| panic!("no {is} in {:?}", are(all)))
+}
+
+#[test]
+fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
+    let (desk, mut window, [track, clip, row]) = with_a_clip_in_the_grid();
+    // On the next bar line, so until then it waits, and says for which track.
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
+    let ask = window.asks(json!({"is": "launch", "clip": clip}));
+    let all = window.until(ask);
+    let waits = &last(&all, "waiting")["waiting"][0];
+    assert_eq!(waits["title"], "Launch “Idea” on Bass");
+    assert_eq!(waits["who"], "p1");
+    assert_eq!(waits["asked"], "bar");
+    assert_eq!(waits["does"], json!([{ "launch": clip }]));
+    assert_eq!(last(&all, "answer")["ask"], ask);
+    // A bar later it plays, since the running tick it landed on.
+    desk.does(|dawai| drop(dawai.stage.play_to(200_000)));
+    let ask = window.asks(json!({"is": "stop", "track": track, "when": "now"}));
+    let all = window.until(ask);
+    let launched = all.iter().find(|one| one["is"] == "plays").unwrap();
+    let line = &launched["plays"][0];
+    assert_eq!(
+        (&line["track"], &line["clip"]),
+        (&json!(track), &json!(clip))
+    );
+    assert_eq!((&line["by"], &line["at"]), (&json!("p1"), &line["since"]));
+    assert!(line["since"].as_f64().unwrap() > 0.0, "{line}");
+    let stopped = &last(&all, "plays")["plays"][0];
+    assert_eq!(stopped["nothing"], true);
+    assert_eq!(stopped.get("clip"), None);
+    let ask = window.asks(json!({"is": "back", "all": true, "when": "now"}));
+    let all = window.until(ask);
+    assert_eq!(last(&all, "plays")["plays"], json!([]));
+    // A row launches each of its clips.
+    let ask = window.asks(json!({"is": "launch", "row": row, "when": "4 bars"}));
+    let all = window.until(ask);
+    let waits = &last(&all, "waiting")["waiting"][0];
+    assert_eq!(waits["title"], "Launch row “Loops”");
+    assert_eq!(waits["does"], json!([{ "launch": clip }]));
+}
+
+#[test]
+fn a_launch_that_cant_be_read_says_why() {
+    let (desk, mut window, [track, clip, _]) = with_a_clip_in_the_grid();
+    for (ask, why) in [
+        (json!({"is": "launch"}), "That row isn't in the song"),
+        (
+            json!({"is": "launch", "clip": track}),
+            "That clip isn't in the song",
+        ),
+        (
+            json!({"is": "launch", "clip": clip, "when": "bar 9"}),
+            "It doesn't say a moment that there is",
+        ),
+        (json!({"is": "stop"}), "That track isn't in the song"),
+        (
+            json!({"is": "stop", "track": clip}),
+            "That track isn't in the song",
+        ),
+        (json!({"is": "back"}), "That track isn't in the song"),
+    ] {
+        let number = window.asks(ask.clone());
+        let all = window.until(number);
+        let refused = last(&all, "refused");
+        assert_eq!(refused["wrong"], why, "{ask}");
+    }
+    let waiting = desk.does(|dawai| dawai.stage.waiting().len());
+    assert_eq!(waiting, 0);
 }

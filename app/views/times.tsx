@@ -1,11 +1,12 @@
 // Tempo, signature and key: the top bar's button, which says what's true at the playhead, and the panel it opens, which says and
 // changes what's true where it was opened.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Button, Choices, Field, Heading, Menu, Popover, useFrame } from "../look/index.ts";
+import { Button, Choices, Heading, Menu, Popover, useFrame } from "../look/index.ts";
 import { MODES, keyName, keyNotes, noteMenu, pitchClass, readKey } from "../link/units.ts";
 import { barAt, changeBar, holds, tempoAt } from "./bars.ts";
 import type { Act, Now, Song } from "./model.ts";
+import { Typed, type Leaving } from "./typed.tsx";
 
 const BOTTOMS = ["1", "2", "4", "8", "16", "32"];
 const exact = (x: number) => Math.round(x * 1000) / 1000;
@@ -18,8 +19,6 @@ function facts(song: Song, beat: number) {
 
 /** Where the panel was opened. `n`: which time, so it starts afresh. */
 export interface Opened { at: number; paused: boolean; n: number }
-/** What a typed field still has to send, for when the panel closes on it. */
-export type Leaving = RefObject<Set<() => void>>;
 
 export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
@@ -50,38 +49,6 @@ export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
     <Popover kind="quiet" button={<span className="facts" ref={words}><span /><span /><span /></span>} hint="Tempo, signature and key" label="Tempo, signature and key">
       <div className="times-panel">{opened && <Panel key={opened.n} song={song} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
     </Popover>
-  );
-}
-
-/** A number that's sent on Enter or on leaving the field, never on each key: typing 200 would first play at 20. */
-function Typed({ label, unit, value, range, read, leaving, onSend }: { label: string; unit?: string; value: number; range: string; read: (text: string) => number | undefined; leaving: Leaving; onSend: (value: number) => ReturnType<Act["setKey"]> }) {
-  const [text, setText] = useState<string>(), [problem, setProblem] = useState<string>(), typed = useRef<string>(undefined);
-  const type = (to?: string) => { typed.current = to; setText(to); setProblem(undefined); };
-  const send = (byEnter?: boolean) => {
-    if (typed.current === undefined) return;
-    const n = read(typed.current);
-    if (n === undefined) return byEnter ? setProblem(range) : type(undefined); // on leaving it, the old number comes back
-    type(undefined);
-    if (n !== value) void Promise.resolve(onSend(n)).then((wrong) => wrong && setProblem(wrong));
-  };
-  const latest = useRef(send);
-  latest.current = send;
-  useEffect(() => {
-    const leave = () => latest.current(), all = leaving.current;
-    all.add(leave);
-    return () => { all.delete(leave); };
-  }, [leaving]);
-  // The first Escape puts the old number back and leaves the panel open, the second closes it.
-  const back = (e: KeyboardEvent) => {
-    if (e.key !== "Escape" || typed.current === undefined) return;
-    e.preventDefault();
-    e.stopPropagation();
-    type(undefined);
-  };
-  return (
-    <div className="typed" onKeyDown={back} onBlur={() => send()}>
-      <Field label={label} hideLabel unit={unit} value={text ?? String(value)} problem={problem} onChange={type} onEnter={() => send(true)} />
-    </div>
   );
 }
 

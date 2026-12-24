@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- "Hear it" now lasts until you pause. The note editor has keys, a box and copying, and the drum step grid and note velocity are in. ([#901](https://github.com/dawai-app/dawai/pull/901))
+- You can add notes with the mouse. Agents can name, add, move and remove sections, and you can launch clips from the window. ([#896](https://github.com/dawai-app/dawai/pull/896))
+- The window can ask for more actions, shows the note tools, and tells a person what a larger action did. Sound's levels line up, and "3 more" shows when boxes don't fit. ([#889](https://github.com/dawai-app/dawai/pull/889))
+- A person can launch clips from the window, and export the stems of a song. The window shows what automation is doing, and a cancelled change stays out of the waiting list. ([#866](https://github.com/dawai-app/dawai/pull/866))
+- You can copy between Song and Clips. The log says who pressed Play, Pause or a jump. ([#848](https://github.com/dawai-app/dawai/pull/848))
+- For building dawai: the full check is faster, a saw with one copy costs less to play, and a screen test that failed now and then is steadier. ([#843](https://github.com/dawai-app/dawai/pull/843))
 - Tempo and signature changes show in the ruler. Turning Chorus's feedback down quickly no longer makes a louder moment. ([#829](https://github.com/dawai-app/dawai/pull/829))
 - After a fault in dawai, Pause and Shift Space still stop the music, and quitting stops the sound even if the song's thread hangs. The window now shows tracks. ([#820](https://github.com/dawai-app/dawai/pull/820))
 - In Song you can trim, split and rename clips, and make sections. The waiting list says what a change waits for. A sound device that is working is no longer closed and opened again. ([#815](https://github.com/dawai-app/dawai/pull/815))

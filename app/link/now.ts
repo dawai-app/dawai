@@ -4,6 +4,7 @@ import { inWords } from "../views/loop.ts";
 import { landsAt, type Ahead, type Change, type Event, type Looping, type Song } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
 import type { Known } from "./dawai.ts";
+import { backOf, playingOf } from "./plays.ts";
 import type { NextBar, Waiting } from "./messages.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
@@ -112,8 +113,9 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
 
 /** All of it. */
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
+  const music = known.music ?? NO_MUSIC, back = backOf(known, coming);
   return {
-    ...(known.music ?? NO_MUSIC), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }),
+    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }), ...(back && { back }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

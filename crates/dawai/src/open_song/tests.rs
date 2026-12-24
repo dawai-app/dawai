@@ -51,6 +51,7 @@ fn session(seed: u64, counts: &mut Counts) {
             when: None,
             group: None,
             again: false,
+            deed: None,
         };
         match dice.whole(1, 3) {
             1 => ask.at(When::Beat),

@@ -1,9 +1,11 @@
 use crate::aside::{Aside, Numbers};
 use crate::history::History;
 use crate::records::Draft;
-use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed};
+use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed, what_was_done};
 use crate::value::Field;
-use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules};
+use crate::{
+    Cause, Deed, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules,
+};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -295,7 +297,7 @@ impl Song {
     /// Does every step or none, and returns the change's number. `None` if everything was already
     /// as asked, so there's nothing to undo.
     pub fn edit(&mut self, steps: Vec<Step>, by: By) -> Result<Option<u64>, Refusal> {
-        self.edit_in(None, steps, by)
+        self.edit_in(None, steps, by, None)
     }
 
     /// The song as [`edit`](Song::edit) would leave it with these steps, or its refusal of them. Nothing changes, and it takes no
@@ -337,7 +339,19 @@ impl Song {
         steps: Vec<Step>,
         by: By,
     ) -> Result<Option<u64>, Refusal> {
-        self.edit_in(Some(group.into()), steps, by)
+        self.edit_in(Some(group.into()), steps, by, None)
+    }
+
+    /// The same as both, for an edit that may have been one larger action: [`Outcome::deed`](crate::Outcome::deed). Only its
+    /// title is made with that. Its words are kept, and the action isn't.
+    pub fn edit_as(
+        &mut self,
+        deed: Option<&Deed>,
+        group: Option<&str>,
+        steps: Vec<Step>,
+        by: By,
+    ) -> Result<Option<u64>, Refusal> {
+        self.edit_in(group.map(Arc::from), steps, by, deed)
     }
 
     /// The next number from the one count that changes, cues and landings share. Never given out
@@ -364,18 +378,25 @@ impl Song {
         group: Option<Arc<str>>,
         steps: Vec<Step>,
         by: By,
+        deed: Option<&Deed>,
     ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
         let facts = self.done(steps)?;
-        Ok(self.log_edit(group, facts, by))
+        Ok(self.log_edit(group, facts, by, deed))
     }
 
     /// For facts that have just been done. `None` if there are none.
-    fn log_edit(&mut self, group: Option<Arc<str>>, facts: Vec<Fact>, by: By) -> Option<u64> {
+    fn log_edit(
+        &mut self,
+        group: Option<Arc<str>>,
+        facts: Vec<Fact>,
+        by: By,
+        deed: Option<&Deed>,
+    ) -> Option<u64> {
         if facts.is_empty() {
             return None;
         }
-        let words = what_changed(&self.records, &facts);
+        let words = what_was_done(&self.records, &facts, deed);
         let number = self.new_number();
         let group = group.map(|name| {
             let key = (by.who.clone(), name.clone());
@@ -404,7 +425,7 @@ impl Song {
     /// ordinary change in the same group, with only the difference from how the song is now. `None` if there is none.
     ///
     /// Refused if undoing the group would be, or if the steps would be after that. Without such a group, or once it was
-    /// undone, it's [`edit_group`](Song::edit_group). If it brings back something the group had removed, the history names this
+    /// undone, it's [`edit_group`](Song::edit_group). Its title is about that difference, and never about a larger action. If it brings back something the group had removed, the history names this
     /// change as what made that, and not what first did: whoever has the group did take it out and put it back.
     /// [`draft_again`](Song::draft_again) is for making the steps.
     pub fn edit_again(
@@ -427,7 +448,7 @@ impl Song {
         let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
         let facts = self.records.change(put);
         let facts = facts.map_err(|r| self.with_who(r, &[]))?;
-        Ok(self.log_edit(Some(group.into()), facts, by))
+        Ok(self.log_edit(Some(group.into()), facts, by, None))
     }
 
     /// Takes back what a group has done, without saying so in the history. Gives what that did, and which changes it was.
