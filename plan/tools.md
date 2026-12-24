@@ -92,7 +92,7 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool` and `sample` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
@@ -110,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -134,7 +134,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
 | `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
-| `shape` | `with`, `amount`, `bars` | A note tool |
+| `shape` | `with`, `amount`, `bars`, `set` | A note tool, on the notes of a clip or only those in `bars`. `with` is its id or name, `amount` its main setting if it has one, and `set` any of its settings by their ids. What isn't given is where it starts. `{"shape": "bass/riff", "with": "swing", "amount": "60 %", "set": {"grid": "1/16"}}`. If a note lands on another, one is taken out, and the reply says how many |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
 
 - **A new thing's name works in later steps.**

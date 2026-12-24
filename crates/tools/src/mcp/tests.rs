@@ -468,7 +468,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"kind": "sound"}),
-            "`kind` can't be \"sound\". Pass one of \"node\", \"sample\".",
+            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"sample\".",
             true,
         ),
         (
@@ -544,7 +544,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     };
     let steps = json!([{"add": "section", "name": "Drop"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a section yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, add or remove \
+    let says = "dawai can't add a section yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
                 a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
