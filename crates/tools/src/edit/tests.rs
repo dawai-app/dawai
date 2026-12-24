@@ -11,6 +11,7 @@ use time::Ticks;
 
 mod copy;
 mod files;
+mod sections;
 mod shape;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
@@ -578,10 +579,10 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
     for (step, says) in [
-        (json!({"add": "section", "name": "Drop"}), format!("dawai can't add a section yet. {there_is}")),
-        (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
+        (json!({"add": "tempo", "bpm": 90}), format!("dawai can't add a tempo yet. {there_is}")),
+        (json!({"remove": "tempo@1"}), format!("dawai can't remove a tempo yet. {there_is}")),
         (
             json!({"keep": "bass", "at": "17|1"}),
             "\"bass\" doesn't say which bars. Use {\"keep\": \"last 8 bars\"}, or {\"keep\": \"bars 17-24\", \"at\": \"33|1\"}. \
@@ -922,6 +923,22 @@ fn a_change_to_what_a_launched_clip_covers_says_that_nobody_hears_it() {
             None => assert!(!said.contains("isn't heard"), "{said}"),
         }
     }
+}
+
+/// A field that takes a row takes it also when a section has the name, and a row can be added with a section's name.
+#[test]
+fn a_section_leaves_its_name_free_for_a_row() {
+    let mut desk = desk();
+    desk.song.made.make(
+        Kind::Section,
+        [("name", "Hook".into()), ("at", quarters(32.0))],
+    );
+    let no = desk.refuses(json!([{"copy": "bass/answer", "row": "Hook"}]));
+    assert!(no.starts_with("There's no row \"Hook\""), "{no}");
+    desk.does(json!([{"add": "row", "name": "Hook"}]));
+    desk.does(json!([{"copy": "bass/answer", "row": "Hook"}]));
+    let no = desk.refuses(json!([{"set": {"section@9.name": "Bass"}}]));
+    assert!(no.contains("There's already a track called Bass"), "{no}");
 }
 
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.

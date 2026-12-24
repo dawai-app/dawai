@@ -49,7 +49,7 @@ pub use note_tools::{
 };
 pub use performing::{OnTrack, TrackPlays};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
-pub use shape::{NotShaped, Shaped, shape};
+pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use taken::{Line, SettingTaken, Taker};
 pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort};

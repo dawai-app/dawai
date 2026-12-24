@@ -1,6 +1,6 @@
 //! Copying a track or a node with everything in it. "Copying" in plan/song-format.md has the rules.
 use super::joining::{Added, Flow, Place};
-use super::{SongDraft, refuse};
+use super::{Deed, SongDraft, refuse};
 use crate::{Id, Kind, Record, Records, Refusal, Step, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -133,7 +133,7 @@ impl SongDraft<'_> {
     /// Copies a track with everything in it, what moves and triggers it, and where it goes. Players stay with the first, and so does
     /// what its sound and its controls do elsewhere: [`crate::Outcome::left_out`]. It gets nothing that other tracks send to the first.
     pub fn copy_track(&mut self, copy: CopyTrack) -> Result<Id, Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let track = copy.track;
             if track.kind() != Kind::Track || draft.records().get(track).is_none() {
                 return refuse(
@@ -163,7 +163,7 @@ impl SongDraft<'_> {
             let new = draft.copies(&with.all, &instead)?;
             draft.copied.push((track, new[&track]));
             draft.left_out.extend(with.left_out);
-            Ok(new[&track])
+            Ok((new[&track], Deed::CopiedTrack(track, new[&track])))
         })
     }
 

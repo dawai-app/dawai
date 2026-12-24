@@ -2,6 +2,7 @@
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
+import type { NoteActs } from "./notes.ts";
 import type { ClipActs } from "./picked.ts";
 
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
@@ -114,6 +115,7 @@ export interface Song {
   macros: Macro[];
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   coming: Change[];
   happened: Event[];
   players: Player[];
@@ -160,7 +162,7 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, TrackActs {
+export interface Act extends ClipActs, NoteActs, TrackActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again

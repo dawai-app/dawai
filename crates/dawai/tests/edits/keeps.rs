@@ -235,3 +235,35 @@ fn it_counts_bars_from_before_a_jump() {
         "{says}"
     );
 }
+
+/// Any other cut in a clip that a change waits on waits with it (#801). A keep doesn't: what it writes is there at once, and the
+/// part that plays stays the clip, with its change still to come.
+#[test]
+fn it_lands_at_once_in_a_clip_that_a_change_waits_on() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"set": {"bass/line.for": "8 bars"}}]));
+    desk.cues(json!([{"play": true}]));
+    desk.goes_on(3);
+    let new = json!([{"notes": "bass/line", "are": "1|1 D2 8 v100"}]);
+    let change = json!({"steps": new, "when": "4 bars"});
+    desk.call("Juniper", edit, change).unwrap();
+    let of = desk.newest();
+    let waiting = |desk: &Desk| -> Vec<u64> {
+        let all = desk.song.stage().waiting();
+        all.iter().map(|waiting| waiting.number).collect()
+    };
+    assert_eq!(waiting(&desk), [of]);
+    // Bars 6 and 7 are later in the clip that plays.
+    let says = desk.does(json!([{"keep": "bars 1-2", "at": "6|1"}]));
+    assert!(says.contains("as bars 6-7 of Bass"), "{says}");
+    assert_eq!(waiting(&desk), [of], "the keep is heard, the change isn't");
+    let cut: Vec<_> = desk
+        .timeline()
+        .iter()
+        .map(|clip| (clip.1, clip.2))
+        .collect();
+    assert_eq!(cut, [(1, 5), (6, 7), (8, 8)]);
+    desk.goes_on(2);
+    assert_eq!(waiting(&desk), []);
+}
