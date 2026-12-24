@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part
 
 `what` picks tracks. Without it you get all of them, and the whole mix.
 

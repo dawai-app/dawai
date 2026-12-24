@@ -117,7 +117,8 @@ mod tests {
     /// Or a node's exact name would bring a page with it each time.
     #[test]
     fn no_page_is_called_what_a_node_is() {
-        let song = stage::Things::of(&song::Records::default());
+        let made = crate::test_song::Made::new();
+        let song = stage::Things::of(made.song().records());
         for page in pages() {
             let found = song.search(&page.name);
             assert!(!found.is_exact, "{}", page.name);

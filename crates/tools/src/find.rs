@@ -467,9 +467,21 @@ mod tests {
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. A sound can move it.
   level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.";
-        assert_eq!(said(&["filter", "saw"]), format!("{filter}\n\n{saw}"));
+        let also = "Also found for \"filter\": follow.";
+        assert_eq!(
+            said(&["filter", "saw"]),
+            format!("{filter}\n{also}\n\n{saw}")
+        );
         assert_eq!(said(&["SAW", " Saw "]), saw);
-        assert_eq!(said(&["Notes box"]), said(&["NOTES"]));
+        // The line after it says what was asked.
+        let node = |asked| {
+            said(&[asked])
+                .split_once("\nAlso found")
+                .unwrap()
+                .0
+                .to_string()
+        };
+        assert_eq!(node("Notes box"), node("NOTES"));
         assert!(said(&["notes"]).starts_with("notes, a source. "));
         let sampler = said(&["sampler"]);
         assert!(
@@ -515,6 +527,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let (_, listed) = list
             .split_once("\nNote tools. Each changes the notes of a clip:\n")
             .unwrap();
+        // The pages of help come after them.
+        let (listed, _) = listed.split_once("\nHelp. ").unwrap();
         let all = Found::every_tool();
         let all: Vec<_> = all
             .iter()
