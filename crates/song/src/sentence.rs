@@ -291,6 +291,35 @@ impl Items<'_> {
         })
     }
 
+    /// `the tempo of 90 bpm`, `the signature 7/8` or `the section Intro`. Anything else is called what it always is.
+    fn mark(&self, side: Side, id: Id) -> String {
+        match id.kind() {
+            Kind::Tempo => format!("the tempo of {}", self.own(side, id, "bpm")),
+            Kind::Signature => format!("the signature {}", self.own(side, id, "top")),
+            _ => self.sides.subject(side, id),
+        }
+    }
+
+    /// `the section Hook took the place of the section Start at bar 1`: if another tempo, signature or section was moved to
+    /// where this one was.
+    fn place_taken(&self, gone: Id) -> Option<String> {
+        let kind = gone.kind();
+        if !matches!(kind, Kind::Tempo | Kind::Signature | Kind::Section) {
+            return None;
+        }
+        // Nothing for one that's new: it wasn't there before.
+        let place = self.sides.time(Before, gone, "at")?;
+        let taker = self.all.iter().find_map(|item| match *item {
+            Item::Moved(id) if id.kind() == kind => {
+                (self.sides.time(After, id, "at") == Some(place)).then_some(id)
+            }
+            _ => None,
+        })?;
+        let [taker_name, gone] = [self.mark(After, taker), self.mark(Before, gone)];
+        let at = self.own(After, taker, "at");
+        Some(format!("{taker_name} took the place of {gone} at {at}"))
+    }
+
     fn moved(&self, id: Id) -> String {
         let sides = &self.sides;
         let place = |side| match id.kind() {
@@ -303,9 +332,7 @@ impl Items<'_> {
         if old == new {
             let what = match id.kind() {
                 Kind::Node => return format!("moved {} in the patch", sides.subject(After, id)),
-                Kind::Tempo => format!("the tempo of {}", self.own(After, id, "bpm")),
-                Kind::Signature => format!("the signature {}", self.own(After, id, "top")),
-                _ => sides.subject(After, id),
+                _ => self.mark(After, id),
             };
             return format!("moved {what} from {was} to {is}");
         }
@@ -380,6 +407,9 @@ impl Items<'_> {
         let sides = &self.sides;
         match *item {
             Item::Made(id) | Item::Gone(id) => {
+                if let Some(taken) = self.place_taken(id) {
+                    return taken;
+                }
                 let (title, by) = (self.title(item), self.by_amount(id));
                 format!("{title}{by}{}", self.came_along(id))
             }

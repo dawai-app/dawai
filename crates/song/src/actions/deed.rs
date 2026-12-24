@@ -8,6 +8,8 @@ use time::Ticks;
 pub enum Deed {
     /// Clips.
     Moved(Vec<Id>),
+    /// Tempos, signatures and sections.
+    MovedMarks(Vec<Id>),
     /// Each clip and its copy.
     Copied(Vec<(Id, Id)>),
     /// A new clip.
