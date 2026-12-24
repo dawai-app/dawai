@@ -166,8 +166,8 @@ export class Pretend {
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
   #act(ask: number) {
-    const { did, ids, outcome } = this.acts ?? { did: [] };
-    if (!did.length) throw new Error("the test has to say in `acts` what this action comes to");
+    if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
+    const { did, ids, outcome } = this.acts;
     this.acts = undefined;
     for (const fact of did) this.#apply(fact);
     const change = this.#log("p1", did, `changed ${did.length} things`, []), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
