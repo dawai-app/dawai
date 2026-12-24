@@ -950,6 +950,31 @@ fn a_refused_action_leaves_the_song_as_it_was_and_says_which_step() {
     let bad = json!({"set": lead, "field": "colour", "now": 99});
     let answer = refused(json!([track, bad]));
     assert_eq!((&answer["step"], &answer["id"]), (&json!(1), &json!(lead)));
+    // An action after a step that left a clip without something it needs, or with a time that no song has.
+    let half = |without: &str| {
+        let mut clip = json!({"id": "?half", "kind": "clip", "in": bass, "name": "Half", "loop": 4, "from": 0, "at": 16, "for": 8});
+        clip.as_object_mut().unwrap().remove(without);
+        json!({"make": clip})
+    };
+    let split_half = json!({"do": "split_clip", "id": "?half", "at": 20});
+    let cleared = json!({"set": clip, "field": "from"});
+    let trim = json!({"do": "trim_clip", "id": clip, "at": 2, "until": 6});
+    let some_bars = json!({"do": "clear", "tracks": [bass], "from": 2, "until": 4});
+    let far = |field: &str| json!({"set": clip, "field": field, "now": 1e18});
+    let middle = json!({"do": "split_clip", "id": clip, "at": 4});
+    for steps in [
+        json!([half("from"), split_half]),
+        json!([half("loop"), split_half]),
+        json!([half("in"), split_half]),
+        json!([cleared, trim]),
+        json!([cleared, some_bars]),
+        json!([far("from"), trim]),
+        json!([far("for"), middle]),
+        json!([far("at"), far("for"), middle]),
+        json!([far("at"), far("for"), some_bars]),
+    ] {
+        refused(steps);
+    }
     // Nothing that isn't known is left out in silence.
     for wrong in [
         json!({"do": "make_coffee"}),
