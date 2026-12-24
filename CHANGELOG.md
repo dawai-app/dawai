@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- `main` now means the whole song wherever only a track makes sense, such as `render` and `connect`. Cutting a sample again and refusing an agent that hasn't seen the new slices are now handled, and a refused recording leaves nothing behind. ([#628](https://github.com/dawai-app/dawai/pull/628))
 - New parts: Delay, EQ, Width and Touch. There are help pages for agents, 16-bit WAV files, and levels fall more smoothly. Nobody has listened to Width, EQ, Touch or Delay yet. ([#614](https://github.com/dawai-app/dawai/pull/614))
 - Agents can try an edit without making it, and have note tools for transposing and octaves. A setting in Hz can be given as a note, and measuring is faster, so more bars fit in a `hear`. ([#605](https://github.com/dawai-app/dawai/pull/605))
 - Settings can now be given as a few points instead of many values, and there are two new controls, Follow and Random. Counting back in beats works, and the long tests are quicker. ([#586](https://github.com/dawai-app/dawai/pull/586))
