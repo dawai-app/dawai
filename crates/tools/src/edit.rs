@@ -365,7 +365,8 @@ fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
     let acts = keep::says(&before, asked).into_iter().map(Act::Said);
     let acts = acts.collect();
     let mut draft = song.draft();
-    asked.keep.put(&mut draft).map_err(|no| from_song(&no))?;
+    let put = asked.keep.put(&mut draft, false);
+    put.map_err(|no| from_song(&no))?;
     let (steps, outcome) = draft.done();
     Ok(Put::Whole(Whole {
         acts,

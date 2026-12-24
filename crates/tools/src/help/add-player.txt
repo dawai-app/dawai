@@ -25,7 +25,7 @@ cue {"me": "your name", "do": [{"stop": "gaps"}], "when": "4 bars"}
 - random(k): also from 0 to 1, but the same in every loop for the same k. So `random(10)` isn't a number up to 10: that's `random() * 10`
 - beats: how long the loop is
 - key: such as "F minor"
-- tracks: what's written on every track for this loop, such as `tracks.bass`. Capitals don't matter
+- tracks: what's written on every track for this loop, or for its first 256 beats if it's longer, such as `tracks.bass`. Capitals don't matter
 - pitch("Ab1"): that note's number
 
 It returns a list of notes, each with all four parts. `at` counts beats from 0 at the start of the loop, and a beat is always a quarter note. 60 is C4, and velocity goes from 1 to 127. An empty list is silence.

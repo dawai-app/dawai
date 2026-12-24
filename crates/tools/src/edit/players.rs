@@ -109,9 +109,12 @@ fn with_new_code(whole: &Whole) -> Vec<(Id, usize)> {
     all
 }
 
-fn code_of(records: &Records, player: Id) -> &str {
+fn code_of(records: &Records, player: Id) -> String {
     let code = records.value(player, "code");
-    code.and_then(|code| code.text()).unwrap_or_default()
+    code.as_ref()
+        .and_then(|code| code.text())
+        .unwrap_or_default()
+        .into()
 }
 
 /// The first code of this edit that nobody has tried yet, if there is any. What's wrong with the edit as a whole is said when it's

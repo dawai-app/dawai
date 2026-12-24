@@ -19,7 +19,7 @@ fn a_song() -> (Song, Id) {
     let records = song.records();
     let clip = records.of(Kind::Clip).next().unwrap().0;
     let track = records.get(clip).unwrap().owner().unwrap();
-    let is_filter = |id: &Id| records.value(*id, "is").and_then(Value::text) == Some("filter");
+    let is_filter = |id: &Id| records.value(*id, "is") == Some("filter".into());
     let nodes = records.of(Kind::Node).map(|(id, _)| id);
     let of_it = nodes.filter(|id| records.track_of(*id) == Some(track));
     let filter = of_it.filter(is_filter).next().unwrap();
@@ -87,10 +87,13 @@ fn a_long_tail_on_a_clip_of_one_beat_sounds_as_if_it_was_written() {
     does(&mut open, Act::StartPlayer { player });
     open.play().unwrap();
     twin.play().unwrap();
-    same(
-        &played(&mut open, 6 * SECOND),
-        &played(&mut twin, 6 * SECOND),
-    );
+    let mut goes = |open: &mut OpenSong| {
+        same(
+            &played(open, 9 * SECOND / 2),
+            &played(&mut twin, 9 * SECOND / 2),
+        )
+    };
+    goes(&mut open);
     let is = open.stage().player(player);
     let PlayerIs::Running {
         in_loop: Some(one), ..
@@ -99,6 +102,13 @@ fn a_long_tail_on_a_clip_of_one_beat_sounds_as_if_it_was_written() {
         panic!("{is:?}");
     };
     assert!(one.n > 5, "{one:?}");
+    // The clip ends in here, and its last tail rings on.
+    goes(&mut open);
+    let is = open.stage().player(player);
+    assert!(
+        matches!(is, PlayerIs::Running { in_loop: None, .. }),
+        "{is:?}"
+    );
     assert_eq!(open.how_are_you().late, Default::default());
 }
 
@@ -136,7 +146,7 @@ fn stopping_it_ends_what_it_has_sounding() {
     steps.extend(others.filter(|id| *id != clip).map(Step::Remove));
     steps.push(Step::set(clip, "loop", Value::Time(Ticks(4 * 960))));
     let voices = song.records().of(Kind::Node).map(|(id, _)| id);
-    let is_long = |id: &Id| song.records().value(*id, "set.release") == Some(&1_000.0.into());
+    let is_long = |id: &Id| song.records().value(*id, "set.release") == Some(1_000.0.into());
     steps.extend(
         voices
             .filter(is_long)

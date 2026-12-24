@@ -1,7 +1,7 @@
 //! A moment that was, found again by walking back from now.
 use super::{Did, Facts, Moves, Noted, Ran};
 use crate::{OnTrack, Stage};
-use song::{Fact, Id, Records};
+use song::{Fact, Id, Records, Who};
 use std::collections::{BTreeMap, HashSet};
 use time::Ticks;
 
@@ -15,6 +15,8 @@ pub struct Then {
     pub tracks: BTreeMap<Id, OnTrack>,
     /// The players that ran, or had. Nobody had started the others.
     pub players: BTreeMap<Id, Ran>,
+    /// The tracks that were soloed, and who did it, also one that was gone from the song by then.
+    pub soloed: BTreeMap<Id, Who>,
     /// The song as it sounded.
     pub sound: Records,
     /// Every entry from this one on is undone here.
@@ -117,6 +119,7 @@ impl Then {
                     Ran::No => drop(self.players.remove(player)),
                     was => drop(self.players.insert(*player, was.clone())),
                 },
+                Did::Solo { was, .. } => self.soloed.clone_from(was),
                 Did::Track { track, was, .. } => match was {
                     OnTrack::Timeline => drop(self.tracks.remove(track)),
                     was => drop(self.tracks.insert(*track, was.clone())),
@@ -179,6 +182,7 @@ impl Stage {
             course: self.log.known.course,
             tracks: self.log.known.tracks.clone(),
             players: self.log.known.players.clone(),
+            soloed: self.log.known.soloed.clone(),
             sound: self.sound().clone(),
             before: u64::MAX,
             left_out: 0,

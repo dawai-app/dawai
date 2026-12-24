@@ -43,7 +43,7 @@ impl Stage {
     pub fn can_change(&self, number: u64) -> Option<&Keep> {
         let kept = self.keeps.iter().find(|(one, _)| *one == number);
         let (_, keep) = kept.filter(|_| self.song.undone_by(number).is_none())?;
-        (keep.heard.0 >= self.log_goes_back_to()).then_some(keep)
+        (keep.heard.0 >= self.loops_go_back_to()).then_some(keep)
     }
 
     /// What it would do to keep other bars instead, or somewhere else, from the same press. Nothing changes.
@@ -87,12 +87,16 @@ impl Stage {
     }
 
     /// The steps of one edit that does it, once the first keep is undone if that one goes. Those are
-    /// tried, so that undoing the first is never left without the second. With each clip it cuts in two whose second part is a new
-    /// clip, and that part, for [`Ask::cutting`](crate::Ask::cutting).
-    pub fn steps_to_keep(&mut self, keep: &Keep) -> Result<StepsAndCuts, Refusal> {
+    /// tried, so that undoing the first is never left without the second. With each clip it cuts in two and the new part of it that
+    /// has to wait for what waits on that clip, for [`Ask::cutting`](crate::Ask::cutting).
+    pub fn steps_to_keep(
+        &mut self,
+        keep: &Keep,
+        is_a_persons: bool,
+    ) -> Result<StepsAndCuts, Refusal> {
         let make = |song: &mut song::Song| {
             let mut draft = song.draft();
-            keep.put(&mut draft)?;
+            keep.put(&mut draft, is_a_persons)?;
             let (steps, outcome) = draft.done();
             Ok((steps, outcome.cut))
         };

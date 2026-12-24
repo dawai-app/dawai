@@ -121,6 +121,11 @@ pub enum Did {
     },
     /// It started, stopped, failed, or was late. Each of its loops is in [`Stage::loops_played`].
     Player { player: Id, was: Ran, now: Ran },
+    /// Which tracks are soloed, each with who did it. One that's gone from the song is still in here.
+    Solo {
+        was: BTreeMap<Id, Who>,
+        now: BTreeMap<Id, Who>,
+    },
 }
 
 /// A button that a person pressed. What they do by a cue is a cue.
@@ -209,6 +214,7 @@ struct Known {
     tracks: BTreeMap<Id, OnTrack>,
     /// Those that run, or did.
     players: BTreeMap<Id, Ran>,
+    soloed: BTreeMap<Id, Who>,
     /// The cues that wait.
     cues: BTreeSet<u64>,
 }
@@ -267,6 +273,7 @@ impl Log {
                 looping: None,
                 tracks: BTreeMap::new(),
                 players: BTreeMap::new(),
+                soloed: BTreeMap::new(),
                 cues: BTreeSet::new(),
             },
             pressed: None,

@@ -4,13 +4,13 @@ use crate::about::shown_name;
 use crate::names::Names;
 use crate::places::{Bars, Note, Rows, plain};
 use serde_json::json;
-use song::{Id, Records, Value, Who};
+use song::{Id, Records, Who};
 use stage::{Act, Ended, LoopPlays, OnTrack, PlayerIs, Stage, Told};
 use time::Ticks;
 
 /// The clip it's on. Until #142 a player can't be on anything else.
 pub fn clip_of(records: &Records, player: Id) -> Option<Id> {
-    records.value(player, "on").and_then(Value::id)
+    records.value(player, "on").and_then(|on| on.id())
 }
 
 /// `Drums/Four`, or something to say in its place if that's gone.
@@ -71,7 +71,7 @@ pub fn plays_at(stage: &Stage, clip: Id, at: Ticks, acts: &[Act]) -> bool {
             _ => {}
         }
     }
-    let time = |field| records.value(clip, field).and_then(Value::time);
+    let time = |field| records.value(clip, field).and_then(|value| value.time());
     let is_here = || {
         let (from, long) = time("at").zip(time("for"))?;
         Some(from <= at && at.0 < from.0 + long.0)
@@ -101,6 +101,12 @@ pub fn how_it_is(stage: &Stage, player: Id, name_of: &dyn Fn(&Who) -> String) ->
             starts_it(stage.song().records(), player)
         ),
         PlayerIs::Starting { .. } => "starts as soon as its first loop is ready".into(),
+        PlayerIs::Running {
+            too_short: true, ..
+        } => format!(
+            "running, but the loop of {} is shorter than a sixteenth of a beat, so what's written plays",
+            clip_called(stage.sound(), player)
+        ),
         PlayerIs::Running { in_loop: None, .. } => format!(
             "running, but {} isn't playing now",
             clip_called(stage.sound(), player)

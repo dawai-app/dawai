@@ -117,3 +117,71 @@ test("a note tool that's refused says why", async () => {
   await act.shape(clip, { id: "octave_up", name: "Octave up" }, {});
   assert.deepEqual(said.map((m) => m.text), ["“Rolling” wasn’t changed. 2 notes would be too high. Move them down first."]);
 });
+
+const SWING = { id: "swing", name: "Swing" };
+
+test("a panel's let-gos are one group, which starts again from the second, and Escape asks for one undo", async () => {
+  const { pretend, act, said, clip, first, second } = await start();
+  const sent = () => pretend.heard.flatMap((m) => (m.is === "edit" ? [[(m as Extract<Ask, { is: "edit" }>).group, (m as { again?: true }).again]] : []));
+  const panel = act.shaping(clip, SWING, { notes: [first] });
+  pretend.acts = { did: [{ set: first as never, field: "at", was: 0, now: 0.1 }] };
+  await panel.letGo({ percent: 55 });
+  pretend.acts = { did: [{ gone: pretend.song.get(second)! }] };
+  await panel.letGo({ percent: 60 });
+  const [a, b] = sent();
+  assert.deepEqual([b![0], a![1], b![1]], [a![0], undefined, true]);
+  assert.ok(a![0]);
+  panel.back();
+  panel.close();
+  await settled();
+  assert.equal(pretend.heard.filter((m) => m.is === "undo").length, 1);
+  assert.ok(pretend.song.get(second), "the note is back");
+  assert.equal((pretend.song.get(first) as { at: number }).at, 0);
+  assert.deepEqual(said, []);
+});
+
+test("notes that went are said once, as the panel closes, with one Undo for all of it", async () => {
+  const { pretend, act, said, clip, first, second } = await start();
+  const panel = act.shaping(clip, SWING, { notes: [first] });
+  pretend.acts = { did: [{ gone: pretend.song.get(second)! }] };
+  await panel.letGo({ percent: 60 });
+  assert.equal(said.length, 0);
+  panel.close();
+  await settled();
+  assert.deepEqual(said.map((m) => [m.text, m.actions?.map((a) => a.name)]), [["Swung 1 note. 1 landed on another and was removed.", ["Undo"]]]);
+});
+
+test("refused because someone changed a note: it says who, and the next let-go is a new group. Escape refused says so", async () => {
+  const { pretend, act, said, clip, first } = await start();
+  const panel = act.shaping(clip, SWING);
+  const groups = () => pretend.heard.flatMap((m) => (m.is === "edit" ? [[(m as { group?: string }).group, (m as { again?: true }).again]] : []));
+  pretend.acts = { did: [] };
+  await panel.letGo({ percent: 55 });
+  const theirs = { why: "changed_since" as const, wrong: "Moss changed it", causes: [{ who: "a2" }] };
+  pretend.refusal = theirs;
+  assert.deepEqual(await panel.letGo({ percent: 60 }), { is: "changed", by: "Moss", text: "Moss changed these notes too, so your last change wasn’t made. The next one starts from how they are now." });
+  pretend.acts = { did: [] };
+  await panel.letGo({ percent: 52 });
+  const [a, , c] = groups();
+  assert.deepEqual([c![0] === a![0], c![1]], [false, undefined]);
+  pretend.refusal = theirs;
+  panel.back();
+  panel.close();
+  await settled();
+  assert.deepEqual(said.map((m) => [m.text, m.actions]), [["Moss changed these notes too, so Swing couldn’t be taken back. They stay as they are.", undefined]]);
+  // With none of the notes left, the panel is told to close.
+  const gone = act.shaping(clip, SWING, { notes: [first] });
+  pretend.by("a2", { remove: first });
+  pretend.refusal = { why: "gone_since", wrong: "Moss removed it", causes: [{ who: "a2" }] };
+  assert.deepEqual(await gone.letGo({ percent: 60 }), { is: "no notes" });
+  assert.equal(said.at(-1)!.text, "Moss removed these notes, so Swing was closed.");
+});
+
+test("a panel on bars with no notes says what dawai said, not that notes were removed", async () => {
+  const { pretend, act, said, clip } = await start();
+  const panel = act.shaping(clip, SWING, { from: 1000, until: 1001 });
+  pretend.refusal = { wrong: "there are no notes there" };
+  assert.deepEqual(await panel.letGo({ percent: 60 }), { is: "not taken" });
+  assert.equal(said.length, 1);
+  assert.doesNotMatch(said[0]!.text, /removed/);
+});

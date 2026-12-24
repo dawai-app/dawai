@@ -17,7 +17,19 @@ export interface NoteActs {
   loudNotes: (clip: string, to: readonly { id: string; loud: number }[]) => Promise<void> | void;
   /** A note tool, on these notes, on those that start in a stretch, or on all. dawai works out what becomes of them. */
   shape: (clip: string, tool: { id: string; name: string }, set: Readonly<Record<string, string>>, on?: On) => Promise<void> | void;
+  /** The same for a tool's panel, which asks again and again while it's open. It all stays one thing to undo. */
+  shaping: (clip: string, tool: { id: string; name: string }, on?: On) => Shaping;
 }
+export interface Shaping {
+  letGo: (set: Readonly<Record<string, string | number | boolean>>) => Promise<LetGo>;
+  /** Escape: everything goes back. */
+  back: () => void;
+  /** It closed some other way, so it stays. */
+  close: () => void;
+}
+/** What became of it. `changed`: someone else changed the notes, and `text` says who and what now; `by` is that one's name.
+ *  `no notes`: none are left, and a notice says so. `not taken`: dawai said no for another reason, or nobody knows. */
+export type LetGo = { is: "done" | "not taken" | "no notes" } | { is: "changed"; text: string; by?: string };
 export type On = { notes: readonly string[] } | { from: number; until: number };
 
 /** Notes as they'd be, while nothing has been asked for or answered. `lifted`: the ones that aren't where they were. */

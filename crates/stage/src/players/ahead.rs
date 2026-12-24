@@ -10,7 +10,7 @@ use time::{Line, Ticks};
 /// How far it looks, in seconds. It looks again after `AGAIN`, so what counts is always seen more than `EARLY` ahead.
 const LOOKS: f64 = 0.7;
 const AGAIN: f64 = 0.1;
-/// The most loops of one player that are asked for at once. Tiny ones come in thousands.
+/// The most loops of one player that are asked for at once. At a fast tempo short ones come in hundreds.
 const MOST_AT_ONCE: usize = 32;
 
 /// A loop it came across while it looked.
@@ -25,6 +25,10 @@ pub(crate) struct Expected {
     ask: Option<Ask>,
 }
 
+/// A player is given what's on the other tracks for this much of its loop at most: 256 beats. A clip's loop can be millions of beats
+/// long, and beside it another can come round many times in each.
+const TRACKS_FOR: i64 = 256 * time::TICKS_PER_QUARTER;
+
 fn given(notes: &[translator::Note]) -> Vec<Note> {
     let note = |note: &translator::Note| Note {
         at: note.at.quarters(),
@@ -37,7 +41,7 @@ fn given(notes: &[translator::Note]) -> Vec<Note> {
 
 /// How long the loop of its clip is.
 fn long_of(song: &Records, player: Id) -> Ticks {
-    let clip = song.value(player, "on").and_then(Value::id);
+    let clip = song.value(player, "on").and_then(|on| on.id());
     let long = clip.and_then(|clip| song.value(clip, "loop")?.time());
     long.unwrap_or(Ticks(time::TICKS_PER_QUARTER))
 }
@@ -70,7 +74,7 @@ impl Stage {
             return;
         }
         (self.players.is_stale, self.players.looked) = (false, played);
-        let expected = self.looks(played + (LOOKS * rate) as i64);
+        let expected = self.loops_coming(played + (LOOKS * rate) as i64);
         // Those that somebody waits for stay too.
         let runs = self.players.runs.values().filter_map(Runs::waits);
         let starting = self.players.starting.values();
@@ -142,7 +146,8 @@ impl Stage {
 
     pub(super) fn code_of(&self, player: Id) -> String {
         let code = self.sound().value(player, "code");
-        code.and_then(Value::text).unwrap_or_default().into()
+        let code = code.as_ref().and_then(Value::text);
+        code.unwrap_or_default().into()
     }
 
     /// The loop that was asked for already, if its code is still the same.
@@ -165,19 +170,26 @@ impl Stage {
 
     /// The same by any copy of the song. `begins` is where the loop does, by the running clock and in the song.
     fn ask_in(&self, song: &Records, player: Id, n: u64, begins: (i64, Ticks)) -> Ask {
-        let text = |id, field| song.value(id, field).and_then(Value::text);
-        let on = song.value(player, "on").and_then(Value::id);
+        let text = |id, field| {
+            let value = song.value(id, field);
+            value
+                .as_ref()
+                .and_then(Value::text)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let on = song.value(player, "on").and_then(|on| on.id());
         let written = on.and_then(|clip| translator::notes(song, clip));
-        let seed = song.value(player, "seed").and_then(Value::whole);
+        let seed = song.value(player, "seed").and_then(|seed| seed.whole());
         let long = long_of(song, player);
         Ask {
             to: To::Clip(written.map_or(vec![], |notes| given(&notes))),
-            code: text(player, "code").unwrap_or_default().into(),
+            code: text(player, "code"),
             seed: seed.unwrap_or(0) as u64,
             n,
             bar: self.time_map().bar_beat(begins.1).bar,
             beats: long.quarters(),
-            key: text(Id::SONG, "key").unwrap_or_default().into(),
+            key: text(Id::SONG, "key"),
             tracks: self.notes_of_tracks(song, begins, long),
         }
     }
@@ -186,7 +198,7 @@ impl Stage {
     /// run, they're its first two, where they'd begin if it was started now.
     pub fn loops_to_try(&self, song: &Records, player: Id) -> Vec<Ask> {
         let long = long_of(song, player);
-        let clip = song.value(player, "on").and_then(Value::id);
+        let clip = song.value(player, "on").and_then(|on| on.id());
         let now = self.now();
         let begins = match clip.and_then(|clip| self.round_at(clip, now.running)) {
             Some(round) => {
@@ -233,7 +245,7 @@ impl Stage {
                     (translator::Plays::Clip { clip, since }, running)
                 }
             };
-            let part = (Ticks(from), Ticks(from + long.0));
+            let part = (Ticks(from), Ticks(from + long.0.min(TRACKS_FOR)));
             given(&translator::notes_between(sound, track, plays, part))
         };
         let each = tracks.into_iter();

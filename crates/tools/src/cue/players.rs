@@ -8,7 +8,7 @@ use crate::players::{clip_called, clip_of, other_on_the_clip, plays_at};
 use crate::{Call, Refusal};
 use serde_json::json;
 use song::{Id, Kind, Records};
-use stage::{Act, Asked, PlayerIs, Stage};
+use stage::{Act, Asked, PlayerIs, Stage, is_too_short};
 use std::collections::BTreeSet;
 
 pub fn start(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
@@ -129,9 +129,14 @@ impl Before {
             let clip = clip_called(records, player);
             // While nothing plays it's said already that it waits for that.
             if let Some(at) = lands.filter(|_| stage.is_playing()) {
-                let plays = clip_of(records, player);
-                let plays = plays.is_some_and(|clip| plays_at(stage, clip, at.song, acts));
+                let on = clip_of(records, player);
+                let plays = on.is_some_and(|clip| plays_at(stage, clip, at.song, acts));
+                let too_short = on.is_some_and(|clip| is_too_short(records, clip));
                 says.push(match plays {
+                    true if too_short => format!(
+                        "The loop of {clip} is shorter than a sixteenth of a beat, so what's written plays, and {} waits until the loop is longer.",
+                        name(player)
+                    ),
                     true => format!(
                         "{} plays on {clip} from {}.",
                         name(player),

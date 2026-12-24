@@ -75,6 +75,8 @@ pub enum PlayerIs {
         by: Who,
         /// The loop that plays. Nothing while its clip doesn't.
         in_loop: Option<InLoop>,
+        /// Its clip plays, but goes round too fast for a player, so what's written plays and it waits.
+        too_short: bool,
     },
     /// And where the song was then.
     Ended { how: Ended, at: Place },
@@ -121,6 +123,8 @@ struct Now {
     n: u64,
     /// Where it began to be heard. After a jump into the middle of it that's where the song went on.
     began: Place,
+    /// What began on its track before this running tick is over.
+    over: Ticks,
     is: Is,
 }
 
@@ -204,8 +208,22 @@ pub(crate) struct LoopHeard {
     pub notes: Option<Arc<[Note]>>,
 }
 
-/// Two loops that came with the same notes are still two, so it's by where those are kept.
-type Sounding = BTreeMap<Id, (Round, usize)>;
+/// By track.
+type Sounding = BTreeMap<Id, Loop>;
+
+/// Two loops that came with the same notes are still two, so it's by where those are kept. That's why it holds on to them: once
+/// they're gone, others could be kept in the same place.
+#[derive(Clone, Debug)]
+struct Loop {
+    round: Round,
+    notes: Arc<[Note]>,
+}
+
+impl PartialEq for Loop {
+    fn eq(&self, other: &Loop) -> bool {
+        self.round == other.round && Arc::ptr_eq(&self.notes, &other.notes)
+    }
+}
 
 /// What sounds otherwise by it, for whoever makes the plans.
 #[derive(Clone, Debug, Default)]
@@ -274,7 +292,15 @@ impl Stage {
                 },
             });
             let by = runs.by.clone();
-            return PlayerIs::Running { by, in_loop };
+            let too_short = in_loop.is_none()
+                && self
+                    .clip_of(id)
+                    .is_some_and(|clip| self.is_too_short_now(clip));
+            return PlayerIs::Running {
+                by,
+                in_loop,
+                too_short,
+            };
         }
         let ended = players.ended.get(&id).cloned();
         ended.map_or(PlayerIs::NotStarted, |(how, at)| PlayerIs::Ended {
@@ -371,8 +397,8 @@ impl Stage {
                 is: Is::Given { notes, .. },
                 ..
             } => {
-                let which = notes.as_ptr() as usize;
-                Some((self.track_of_player(*player)?, (*round, which)))
+                let (round, notes) = (*round, notes.clone());
+                Some((self.track_of_player(*player)?, Loop { round, notes }))
             }
             _ => None,
         });

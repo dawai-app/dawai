@@ -1,4 +1,5 @@
 import { useLayoutEffect, useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
+import { backLine, isOff, type Back } from "../dial.ts";
 import { useArrows } from "./arrows.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
@@ -36,8 +37,10 @@ export function Button({ kind = "plain", small, on, hollow, waiting, keys, disab
 }
 
 /** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
-export function Mute({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
-  return <button type="button" className="button small mute hollow" aria-pressed={on} aria-label={`Mute ${track}`} onClick={onPress}>{on ? "Muted" : "Mute"}</button>;
+export function Mute({ track, on, back, onPress }: { track: string; on: boolean; back?: Back; onPress: () => void }) {
+  const said = `Mute ${track}` + (isOff({ back }) ? `, automation off${back!.since ? ` since ${back!.since}` : ""}` : "");
+  const { props, menu } = useBackMenu(`Mute ${track}`, undefined, back);
+  return <><button type="button" className="button small mute hollow" aria-pressed={on} aria-label={said} title={isOff({ back }) ? said : undefined} onClick={onPress} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
 }
 export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
   return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;
@@ -250,7 +253,27 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
       open({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
     },
   };
-  return { props, menu: at && items && <ActionsAt at={at} label={label} items={items} onClose={() => open(undefined)} /> };
+  return { props, open: !!at, menu: at && items && <ActionsAt at={at} label={label} items={items} onClose={() => open(undefined)} /> };
+}
+
+/** A control's menu with the way back in it for as long as there is one. When that goes while the menu is open, its line
+ *  stays, grey, and the menu doesn't close under the hand. */
+export function useBackMenu(label: string, items: MenuItem[] | undefined, back: Back | undefined) {
+  const was = useRef<string>(undefined);
+  const line = back ? { name: backLine(back), onPress: back.onBack } : was.current ? { name: was.current, disabled: true, onPress: () => {} } : undefined;
+  const made = useMenu(label, line ? [...(items ?? []), line] : items);
+  was.current = made.open || back ? line?.name : undefined;
+  return made;
+}
+
+/** The button that's the way back. When it goes and the keyboard was on it, the keyboard goes to `home`, found from it. */
+export function BackButton({ name, words, back, home }: { name: string; words: string; back: Back; home: string }) {
+  const at = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const span = at.current!, control = span.closest(home);
+    return () => { if (span.contains(document.activeElement)) control?.querySelector<HTMLElement>("[role=slider]")?.focus(); };
+  }, []);
+  return <span ref={at} className="turn-back"><Button small kind="quiet" label={name} onPress={back.onBack}>{words}</Button></span>;
 }
 
 /** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with

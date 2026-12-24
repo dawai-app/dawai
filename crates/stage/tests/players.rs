@@ -189,6 +189,7 @@ fn hat(_: u64) -> Option<Result<Gave, Stopped>> {
 fn its_loops_play_in_place_of_the_clip_until_its_stopped() {
     let mut t = tried();
     t.stage.play();
+    t.stage.play_to(480);
     t.starts(0, When::Bar);
     let bars = std::cell::RefCell::new(vec![]);
     t.plays_on(SAMPLES / 2, hat);
@@ -305,7 +306,7 @@ fn its_first_run_decides_whether_it_starts_and_what_ran_goes_on() {
 fn a_start_waits_for_play_and_a_stop_doesnt() {
     let mut t = tried();
     t.starts(0, When::Now);
-    assert_eq!(t.is(0), PlayerIs::NotStarted);
+    assert!(matches!(t.is(0), PlayerIs::Starting { .. }));
     // It's run ahead, so that it's there from the first sample.
     let asked = t.asked();
     assert_eq!(asked.len(), 1);
@@ -632,6 +633,7 @@ fn in_the_log(t: &Tried) -> Vec<(bool, Ran, Ran)> {
 fn the_log_has_each_loop_it_gave_and_who_started_and_stopped_it() {
     let mut t = tried();
     t.stage.play();
+    t.stage.play_to(480);
     t.starts(0, When::Bar);
     // The third loop isn't there in time.
     let answer = |n| match n {
@@ -677,4 +679,174 @@ fn the_log_has_each_loop_it_gave_and_who_started_and_stopped_it() {
     assert_eq!(then.players[&player], runs(true));
     let then = then.back_to(&t.stage, Ticks(BAR - 10)).unwrap();
     assert!(then.players.is_empty());
+}
+
+/// Somebody can put one that runs on a clip where another does.
+#[test]
+fn of_two_that_come_together_on_a_clip_the_one_started_last_goes_on() {
+    for first in [0, 1] {
+        let mut t = tried();
+        let second = 1 - first;
+        let (row, other) = t
+            .stage
+            .make_steps(|song| (song.new_id(Kind::Row), song.new_id(Kind::Clip)));
+        let of_clip = [
+            ("in", t.track.into()),
+            ("name", "Elsewhere".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("row", row.into()),
+        ];
+        let steps = vec![
+            Step::make(row, [("name", Value::from("Row")), ("order", 1.0.into())]),
+            Step::make(other, of_clip),
+            Step::set(t.players[1], "on", other),
+        ];
+        let now = || Ask::person(by("person")).at(When::Now);
+        t.stage.edit(steps, now()).unwrap();
+        t.stage.play();
+        t.starts(first, When::Now);
+        t.plays_on(1_000, hat);
+        t.starts(second, When::Now);
+        t.plays_on(2_000, hat);
+        let back = vec![Step::set(t.players[1], "on", t.clip)];
+        t.stage.edit(back, now()).unwrap();
+        t.plays_on(3_000, hat);
+        let PlayerIs::Ended { how, .. } = t.is(first) else {
+            panic!("both run");
+        };
+        assert_eq!(how, Ended::TookOver(t.players[second]));
+        assert_eq!(t.in_loop(second), Some((1, true)));
+    }
+}
+
+#[test]
+fn on_a_tiny_loop_whats_written_plays_and_nothing_is_asked_for() {
+    for (long, is_asked) in [(59, false), (60, true)] {
+        let mut t = tried();
+        let steps = vec![Step::set(t.clip, "loop", time(long))];
+        let ask = Ask::person(by("person")).at(When::Now);
+        t.stage.edit(steps, ask).unwrap();
+        t.stage.play();
+        t.starts(0, When::Now);
+        // Its first run still decides whether it starts.
+        assert_eq!(t.asked()[0].1, 1);
+        t.stage.loop_came(1, hat(1).unwrap());
+        t.stage.play_to(1_000);
+        assert_eq!(!t.asked().is_empty(), is_asked, "{long}");
+        let is = t.is(0);
+        let PlayerIs::Running { too_short, .. } = is else {
+            panic!("{is:?}")
+        };
+        assert_eq!(too_short, !is_asked, "{long}");
+    }
+}
+
+/// Its second loop begins a third of a second after it's started, so that couldn't be asked for half a second ahead.
+#[test]
+fn a_loop_that_couldnt_be_asked_for_in_time_is_still_waited_for() {
+    let mut t = tried();
+    t.stage.play();
+    t.stage.play_to(SAMPLES - 16_000);
+    t.starts(0, When::Now);
+    let first = t.asked();
+    assert_eq!(first[0].1, 1);
+    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    let mut asked = first.into_iter().chain(t.asked());
+    let (second, ..) = asked.find(|(_, n, _)| *n == 2).unwrap();
+    t.stage.play_to(SAMPLES + 1_000);
+    assert_eq!(t.in_loop(0), Some((2, false)));
+    t.stage.loop_came(second, hat(2).unwrap());
+    assert_eq!(t.in_loop(0), Some((2, true)));
+}
+
+/// The first run of a start that waits is asked for before that start lands.
+#[test]
+fn one_that_runs_goes_on_if_starting_it_again_goes_wrong() {
+    let mut t = tried();
+    t.stage.play();
+    t.starts(0, When::Now);
+    t.plays_on(SAMPLES + 480, hat);
+    assert_eq!(t.in_loop(0), Some((2, true)));
+    t.starts(0, When::Bar);
+    // Its new loops all fail, and those are its first and second.
+    let fails = |n| match n {
+        1 | 2 => Some(error()),
+        n => hat(n),
+    };
+    t.plays_on(2 * SAMPLES - 480, fails);
+    assert_eq!(t.in_loop(0), Some((2, true)));
+    t.plays_on(2 * SAMPLES + 480, fails);
+    assert_eq!(t.in_loop(0), Some((3, true)));
+    let told = t.told();
+    assert!(
+        matches!(&told[..], [Told::PlayerDidntStart { .. }]),
+        "{told:?}"
+    );
+}
+
+/// Its second loop begins too soon after the start to be asked for in time, so the track waits for it.
+#[test]
+fn a_loop_its_track_waits_for_stops_it_if_that_fails_also_if_its_to_start_again() {
+    let mut t = tried();
+    t.stage.play();
+    t.stage.play_to(SAMPLES - 16_000);
+    t.starts(0, When::Now);
+    let first = t.asked();
+    t.stage.loop_came(first[0].0, hat(1).unwrap());
+    let mut asked = first.into_iter().chain(t.asked());
+    let (second, ..) = asked.find(|(_, n, _)| *n == 2).unwrap();
+    t.stage.play_to(SAMPLES + 1_000);
+    assert_eq!(t.in_loop(0), Some((2, false)));
+    t.starts(0, When::Bar);
+    t.stage.loop_came(second, error());
+    let is = t.is(0);
+    assert!(
+        matches!(
+            is,
+            PlayerIs::Ended {
+                how: Ended::Failed { n: 2, .. },
+                ..
+            }
+        ),
+        "{is:?}"
+    );
+}
+
+/// Beside a loop of a million beats this one comes round a million times.
+#[test]
+fn of_a_very_long_loop_its_given_what_the_tracks_play_in_the_first_256_beats() {
+    let mut t = tried();
+    let (track, mut steps) = t.stage.make_steps(|song| song.new_track("Hats", 1, 2.0));
+    let (clip, hat) = t
+        .stage
+        .make_steps(|song| (song.new_id(Kind::Clip), song.new_id(Kind::Note)));
+    let player = t.players[0];
+    let of_clip = [
+        ("in", track.into()),
+        ("name", "Hats".into()),
+        ("loop", time(960)),
+        ("from", time(0)),
+        ("at", time(0)),
+        ("for", time(1_000_000 * 960)),
+    ];
+    let of_note = [
+        ("in", clip.into()),
+        ("at", time(0)),
+        ("pitch", 42i64.into()),
+        ("len", time(240)),
+        ("vel", 100i64.into()),
+    ];
+    steps.extend([
+        Step::make(clip, of_clip),
+        Step::make(hat, of_note),
+        Step::set(t.clip, "loop", time(1_000_000 * 960)),
+    ]);
+    let ask = Ask::person(by("person")).at(When::Now);
+    t.stage.edit(steps, ask).unwrap();
+    t.stage.play();
+    t.cue(Act::StartPlayer { player }, When::Now);
+    let asks = t.stage.loops_to_run();
+    let (_, given) = &asks[0].1.tracks[1];
+    assert_eq!((given.len(), given[255].at), (256, 255.0));
 }

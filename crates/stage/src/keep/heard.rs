@@ -1,6 +1,6 @@
 //! Which notes sounded on each track, from the log. It goes by the rules that the engine plays by: "The engine" in plan/core.md.
 use crate::log::{Did, Moves, Noted, Then};
-use crate::{OnTrack, Stage};
+use crate::{LoopPlayed, OnTrack, Stage};
 use song::{Fact, Id, Kind, NewCurve, Record, Records, Timed, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -184,9 +184,10 @@ pub(super) fn listen(
     // A note that's held at the start began earlier, and whether it still sounds depends on what has landed since.
     let (look, back) = Walk::new(stage, then, tracks, from).finish(from + 1);
     then = back;
+    let look = as_players_gave(stage, look, (from, from + 1));
     let held = look.values().flatten().flat_map(held);
     let began = held.map(|held| held.key.0).min().unwrap_or(from);
-    let began = began.max(stage.log_goes_back_to().0).min(from);
+    let began = began.max(stage.loops_go_back_to().0).min(from);
     then = then.back_to(stage, Ticks(began))?;
     // The clock can have gone back, so the last that counts is found from the end.
     let later: Vec<&Noted> = then.later(stage).collect();
@@ -195,7 +196,93 @@ pub(super) fn listen(
     for noted in &later[..count.map_or(0, |last| last + 1)] {
         walk.goes_on(noted)?;
     }
-    Some(walk.finish(to).0)
+    Some(as_players_gave(stage, walk.finish(to).0, (began, to)))
+}
+
+/// The same with the notes that players gave, wherever one of their loops played. The rest played what's written. The log only
+/// knows the written notes, so this comes after every walk through it.
+fn as_players_gave(
+    stage: &Stage,
+    mut tracks: BTreeMap<Id, Vec<Span>>,
+    (from, to): (i64, i64),
+) -> BTreeMap<Id, Vec<Span>> {
+    let mut loops: BTreeMap<Id, Vec<&LoopPlayed>> = BTreeMap::new();
+    for one in stage.loops_played() {
+        if one.from.0 < to && one.until.is_none_or(|until| until.0 > from) {
+            loops.entry(one.track).or_default().push(one);
+        }
+    }
+    let mut afresh: BTreeMap<Id, Vec<i64>> = BTreeMap::new();
+    for (at, track) in stage.began_afresh(Ticks(from), Ticks(to)) {
+        afresh.entry(track).or_default().push(at.0);
+    }
+    for (track, spans) in &mut tracks {
+        let loops = loops.remove(track).unwrap_or_default();
+        let afresh = afresh.remove(track).unwrap_or_default();
+        if !loops.is_empty() || !afresh.is_empty() {
+            *spans = with_loops(std::mem::take(spans), &loops, &afresh);
+        }
+    }
+    tracks
+}
+
+/// One track's stretches, cut wherever a loop begins or is left and wherever it began afresh.
+fn with_loops(spans: Vec<Span>, loops: &[&LoopPlayed], afresh: &[i64]) -> Vec<Span> {
+    let ends = loops.iter().filter_map(|one| one.until);
+    let mut cuts: Vec<i64> = loops
+        .iter()
+        .map(|one| one.from)
+        .chain(ends)
+        .map(|at| at.0)
+        .collect();
+    cuts.extend(afresh);
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut all = vec![];
+    for span in spans {
+        let first = cuts.partition_point(|at| *at <= span.from);
+        let inside = cuts[first..].iter().copied().take_while(|at| *at < span.to);
+        let (mut from, mut begins) = (span.from, span.begins);
+        for to in inside.chain([span.to]) {
+            if afresh.binary_search(&from).is_ok() {
+                begins = Begins::Fresh;
+            }
+            // They're in order and never share a moment.
+            let near = loops.partition_point(|one| one.until.is_some_and(|until| until.0 <= from));
+            let gave = loops.get(near).filter(|one| one.from.0 <= from);
+            let gave = gave.and_then(|one| gave_in(one, span.source.as_ref()?));
+            all.push(Span {
+                from,
+                to,
+                begins,
+                is_song: span.is_song && gave.is_none(),
+                source: gave.or_else(|| span.source.clone()),
+            });
+            (from, begins) = (to, Begins::GoesOn);
+        }
+    }
+    all
+}
+
+/// What a clip played in one loop of its player. Nothing if that was what's written.
+fn gave_in(one: &LoopPlayed, written: &Source) -> Option<Source> {
+    let notes = one.notes.as_ref().filter(|_| one.clip == written.clip)?;
+    let notes = notes.iter().map(|note| Written {
+        at: note.at.0,
+        len: note.long.0,
+        pitch: note.key.into(),
+        vel: note.velocity.into(),
+    });
+    Some(Source {
+        clip: one.clip,
+        zero: one.begins.0,
+        repeats: one.long.0,
+        inside: Arc::new(Inside {
+            name: written.inside.name.clone(),
+            notes: notes.collect(),
+            curves: written.inside.curves.clone(),
+        }),
+    })
 }
 
 impl<'a> Walk<'a> {
@@ -356,7 +443,10 @@ impl<'a> Walk<'a> {
         }
         for did in &noted.did {
             match did {
-                Did::Loop { .. } => {}
+                // What players gave is put in afterwards.
+                Did::Loop { .. } | Did::Player { .. } => {}
+                // Everything that played is kept, also what a solo kept from being heard.
+                Did::Solo { .. } => {}
                 Did::Track { track, now, .. } => {
                     self.cut(*track, at, Begins::Fresh);
                     if let Some(track) = self.tracks.get_mut(track) {

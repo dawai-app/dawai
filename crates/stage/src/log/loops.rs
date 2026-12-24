@@ -3,7 +3,7 @@
 use crate::Stage;
 use crate::stage::KEPT;
 use song::Id;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use time::Ticks;
 use translator::Note;
@@ -30,7 +30,7 @@ pub struct LoopPlayed {
     pub over: Ticks,
     /// By place in the loop. Nothing if what's written in the clip played, because the player's wasn't there in time.
     pub notes: Option<Arc<[Note]>>,
-    /// It came after the entry with this number.
+    /// It came after the entry with this number, or with that entry if a cue began it.
     pub after: u64,
     /// How many samples had been played when it was over.
     sample: i64,
@@ -58,6 +58,9 @@ pub(super) struct Loops {
     open: BTreeMap<Id, LoopPlayed>,
     /// In the order they were over.
     over: VecDeque<LoopPlayed>,
+    /// Where a track let go of all it had sounding because a player started, stopped or came late, on the running clock. There's
+    /// at most one for each time that loops change.
+    afresh: BTreeSet<(Ticks, Id)>,
     bytes: usize,
     /// None is missing from here on, besides those that are too old.
     from: Ticks,
@@ -67,6 +70,7 @@ impl Loops {
     /// These play from here on. `played` is how many samples have been.
     fn goes_on(&mut self, at: Ticks, played: i64, mut now: BTreeMap<Id, LoopPlayed>) {
         // Nobody heard what's after this place, if the clock went back to it.
+        self.afresh.retain(|(there, _)| *there <= at);
         if self.over.back().is_some_and(|one| one.until > Some(at)) {
             self.over.retain(|one| one.from < at);
             for one in &mut self.over {
@@ -115,6 +119,8 @@ impl Loops {
             self.from = self.from.max(first.until.unwrap_or(first.from));
             self.over.pop_front();
         }
+        let from = self.from;
+        self.afresh.retain(|(at, _)| *at >= from);
     }
 }
 
@@ -126,7 +132,21 @@ impl Stage {
         loops.over.iter().chain(loops.open.values())
     }
 
-    /// From this running tick on, everything is known that players gave.
+    /// The tracks that began afresh because of a player between these running ticks, and where.
+    pub(crate) fn began_afresh(&self, from: Ticks, to: Ticks) -> impl Iterator<Item = (Ticks, Id)> {
+        let all = self.log.loops.afresh.iter().copied();
+        all.filter(move |(at, _)| (from..to).contains(at))
+    }
+
+    /// A track begins afresh here. What's only looked at ahead isn't heard.
+    pub(crate) fn notes_afresh(&mut self, track: Id) {
+        if !self.log.is_looking {
+            let at = self.now().running;
+            self.log.loops.afresh.insert((at, track));
+        }
+    }
+
+    /// From this running tick on, all is known that sounded: the log is, and what players gave.
     pub fn loops_go_back_to(&self) -> Ticks {
         self.log_goes_back_to().max(self.log.loops.from)
     }
@@ -226,8 +246,8 @@ mod tests {
         loops.lets_go(900, 10_000, 4 * each);
         assert_eq!((loops.over.len(), loops.from), (4, Ticks(500)));
         loops.lets_go(900, 200, 4 * each);
-        // The seventh was over at 700.
-        assert_eq!((loops.over.len(), loops.from), (2, Ticks(700)));
-        assert_eq!(loops.bytes, 2 * each);
+        // The seventh was over at 700, which is just young enough.
+        assert_eq!((loops.over.len(), loops.from), (3, Ticks(600)));
+        assert_eq!(loops.bytes, 3 * each);
     }
 }

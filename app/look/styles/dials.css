@@ -11,7 +11,7 @@
 .knob .cap { fill: var(--raised); }
 .knob .face:hover .cap, .knob.turning .cap { fill: var(--lifted); }
 .knob .face .hand { stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
-.knob .face .moved { stroke: var(--dim); stroke-width: 5; }
+.knob .face .live { stroke: var(--dim); stroke-width: 5; }
 .knob .face .ramp { stroke: var(--dim); stroke-dasharray: 4 4; }
 .knob .face .target { stroke: var(--ink); }
 .knob .name { font-size: var(--text-small); }
@@ -24,11 +24,19 @@
 .knob .by { position: absolute; right: -9px; top: -6px; display: grid; padding: 4px; background: var(--ground); border-radius: 10px; }
 .knob .by .mark { width: 10px; height: 10px; }
 .knob .by.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.off-mark { box-sizing: border-box; display: grid; place-content: center; width: 16px; height: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-strong); line-height: 1; }
+.knob .off-mark { position: absolute; right: -9px; top: -6px; }
+/* On a level lying down and a pan it's beside the quiet end, so it never hides a quiet meter. */
+.level.right.marked, .amount.marked { grid-template-columns: 16px minmax(0, 1fr); column-gap: 4px; align-items: center; }
+.marked .typing, .amount.marked > :is(.ends, .reads) { grid-column: 1 / -1; }
+.level.up .off-mark { position: absolute; left: 100%; bottom: 0; }
+.amount .note { text-align: center; font-size: var(--text-small); font-stretch: var(--width-narrow); }
+.turn-back { display: grid; justify-items: center; }
 .knob[data-disabled] .name { color: var(--dim); }
 .knob[data-disabled] .cap { fill: none; }
 .knob[data-disabled] .face { cursor: default; }
 .knob[data-disabled] .face .value, .knob[data-disabled] .face .hand { stroke: var(--edge); }
-.knob .button { height: auto; padding-block: 4px; white-space: normal; line-height: 1.2; }
+:is(.knob, .amount) .button { height: auto; padding-block: 4px; white-space: normal; line-height: 1.2; }
 .reads { font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turning .reads { color: var(--ink); }
 .typing { display: grid; justify-items: center; }
@@ -54,19 +62,25 @@
 .level .peak { position: absolute; background: var(--track, var(--ink)); }
 .level.up .peak { left: 0; right: 0; height: 2px; bottom: calc(var(--peak, 0) * 100% - 2px); }
 .level.right .peak { top: 0; bottom: 0; width: 2px; left: calc(var(--peak, 0) * 100% - 2px); }
-.level .handle, .level .moved { position: absolute; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 1.5px var(--ground); }
+.level .handle, .level .live, .amount .live { position: absolute; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 1.5px var(--ground); }
 .level.up .handle { left: 0; right: 0; height: 4px; bottom: calc(var(--at) * (100% - 4px)); }
 .level.right .handle { top: 2px; bottom: 2px; width: 4px; left: calc(var(--at) * (100% - 4px)); }
-.level .moved { background: var(--dim); }
-.level.up .moved { left: 5px; right: 5px; height: 2px; bottom: calc(var(--live) * (100% - 2px)); }
-.level.right .moved { top: 7px; bottom: 7px; width: 2px; left: calc(var(--live) * (100% - 2px)); }
+.slot:not([data-live]) .live { display: none; }
+/* Where it was left, while something else moves it. */
+:is(.level, .amount):is(.hollow, :has([data-live])):not(.turning) .handle { background: var(--ground); outline: 1.5px solid var(--ink); outline-offset: -1.5px; }
+.level.up .live { left: 5px; right: 5px; height: 2px; bottom: calc(var(--live) * (100% - 2px)); }
+.level.right .live { top: 7px; bottom: 7px; width: 2px; left: calc(var(--live) * (100% - 2px)); }
 .level.muted .well { background: none; box-shadow: inset 0 0 0 1px var(--line); }
-.level.muted .handle { background: var(--dim); }
+.level.muted .handle, .level.muted .live { background: var(--dim); }
+.level.muted:is(.hollow, :has([data-live])):not(.turning) .handle { background: var(--ground); outline-color: var(--dim); }
 .level .clipped { position: absolute; z-index: 1; top: -26px; min-height: 24px; padding: 0 5px; background: var(--alarm); color: var(--dark); font-size: var(--text-small); font-weight: var(--weight-strong); }
 .level.right .clipped { top: 0; right: 0; }
-.bubble { position: absolute; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; visibility: hidden; }
-.level.up .bubble { left: 100%; margin-left: 5px; bottom: calc(var(--at) * (100% - 20px)); }
-.level.right .bubble, .amount .bubble { bottom: 100%; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+/* Held to its handle but drawn over everything, so no edge cuts it off and nothing scrolls. */
+:is(.level, .amount) .slot { anchor-scope: --handle; }
+:is(.level, .amount) .handle { anchor-name: --handle; }
+.bubble { position: fixed; position-anchor: --handle; inset: auto; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; visibility: hidden; }
+.level.up .bubble { position-area: inline-end span-all; margin: 0 5px; position-try-fallbacks: flip-inline; }
+.level.right .bubble, .amount .bubble { position-area: block-start span-all; margin: 3px 0; position-try-fallbacks: flip-block; }
 .slot:hover .bubble, .slot:focus-visible .bubble, .turning .bubble { visibility: visible; }
 
 /* signed amounts */
@@ -76,6 +90,7 @@
 .amount .fill { position: absolute; top: 0; bottom: 0; left: calc(var(--low) * 100%); right: calc((1 - var(--high)) * 100%); background: var(--dim); }
 .amount .zero { position: absolute; left: 50%; width: 1px; top: -4px; bottom: -4px; background: var(--edge); }
 .amount .handle { position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 1px; left: calc(var(--at) * (100% - 4px)); background: var(--ink); }
+.amount .live { top: 7px; bottom: 7px; width: 2px; left: calc(var(--live) * (100% - 2px)); }
 .amount .ends { display: flex; justify-content: space-between; font-size: var(--text-small); color: var(--dim); }
 .amount .reads { text-align: center; }
 
