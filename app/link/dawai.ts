@@ -108,7 +108,7 @@ export class Dawai {
   watch = (look: () => void) => { this.#watching.add(look); return () => { this.#watching.delete(look); }; };
   known = () => this.#known;
   /** The records as this window shows them, to look things up in. */
-  get song(): Pick<Held, "get" | "is" | "naming"> { return this.#held; }
+  get song(): Pick<Held, "get" | "is" | "naming" | "all"> { return this.#held; }
 
   /** `songs`, but another as soon as dawai says that it has another song: a moment before that song is here. */
   get songs() { return this.#known.songs + Number(this.#moved); }
