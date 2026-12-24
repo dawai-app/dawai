@@ -418,7 +418,7 @@ fn main() -> Result<(), String> {
         );
     }
     let seconds = 20;
-    for tracks in [1, 10, 30, 100] {
+    for tracks in [1, 10, 30, 100, 120] {
         let best = cost(plan(tracks), seconds)?;
         let nodes = (tracks * 7 + 2) as f64;
         println!(
