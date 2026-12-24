@@ -207,10 +207,11 @@ fn several_cables_are_asked_for_together_or_not_at_all() {
     // The third isn't in the plan, so it's left out and the rest is asked for.
     let all = cables.map(|cable| (cable, true));
     assert!(remote.shut_each(&all, When::Now));
-    // Nobody takes them, so after 1,024 there's no more room.
+    // Nobody takes them, so there's no more room once 64 of the 1,024 places are left.
     let two = &all[..2];
     let asked = (0..600).filter(|_| remote.shut_each(two, When::Now));
-    assert_eq!(asked.count(), 511);
+    assert_eq!(asked.count(), 479);
     assert!(remote.shut_each(&all[2..], When::Now), "it asks nothing");
     assert!(!remote.shut_each(&all[..1], When::Now));
+    remote.stop().expect("a pause always gets through");
 }

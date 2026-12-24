@@ -19,6 +19,10 @@ use time::{Next, Ticks};
 /// How many things can be asked for before the player gets to them.
 const ASKS: usize = 1024;
 
+/// How many of those stay free when many cables are asked for together, so that a large solo never takes the last from a stop
+/// or a plan.
+const FREE: usize = 64;
+
 /// How many plans can be on their way at once, from being sent until the one before them comes back.
 pub(crate) const WAITING: usize = 8;
 
@@ -256,7 +260,8 @@ impl Remote {
 
     /// Shuts and opens several, all or none. It's for whoever tells every plan which cables are shut, as with
     /// [`change_course_at`](Self::change_course_at): a cable that the last plan hasn't got is left out, because the next plan
-    /// says it. If there isn't room to ask for all of them, none is asked for, and it says no: then hand over a plan.
+    /// says it. If there isn't room to ask for all of them and a few more things, none is asked for, and it says no: then hand
+    /// over a plan.
     pub fn shut_each(&mut self, cables: &[(CableId, bool)], when: When) -> bool {
         let lines = &self.described.lines;
         let has = |cable: CableId| {
@@ -264,7 +269,10 @@ impl Remote {
             lines.any(|line| line.id == Some(cable) && line.shuts && !line.old)
         };
         let known: Vec<_> = cables.iter().filter(|(cable, _)| has(*cable)).collect();
-        if self.asks.slots() < known.len() {
+        if known.is_empty() {
+            return true;
+        }
+        if self.asks.slots() < known.len() + FREE {
             return false;
         }
         let at = match when {
