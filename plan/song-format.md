@@ -184,6 +184,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Undoing a group ends it.** The next edit with that name starts a new one. So a group is known by the number of its first edit, not by its name. Each edit also says which one of its group it is: first, second and so on.
 - **Cancelling is the exception:** it takes back one change that's still waiting, and leaves the rest of the group as it is. Undoing the group later skips what's already undone. If that undo has itself been undone, the change isn't undone any more.
 - An undo is never in a group.
+- **An edit can start its group again.** It takes back everything the group did, does its own steps from there, and keeps only the difference from the song as it was just before, as one ordinary change in the group. It's refused when undoing the group would be.
 
 **"The same thing" is one field of one record.** The song can say at once who last changed any field, and when.
 

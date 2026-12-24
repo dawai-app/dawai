@@ -2,7 +2,7 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 10 in the quick check, 23 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 68 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, Launched, is_silent, time_map};
@@ -50,7 +50,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
     // Two edits that each need the other are rare. 573, in `FOUND`, has them.
-    let total = run(FOUND.into_iter().chain(seeds(15)));
+    let total = run(FOUND.into_iter().chain(seeds(60)));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
@@ -76,6 +76,7 @@ fn many_sessions_go_right_and_try_everything() {
         "the next bars come by something that waits",
         "landed with the list unfinished",
         "hidden, and not heard",
+        "a group started again",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -276,7 +277,7 @@ impl Session {
                 1..=9 => self.edit(counts),
                 10 | 11 => self.undo(counts),
                 12 => self.cancel(counts),
-                13 => self.swap(),
+                13 => self.swap(counts),
                 14 => self.turn_back(counts),
                 15 => self.cue(),
                 16 => self.change_course(counts),
@@ -295,13 +296,7 @@ impl Session {
                     .or_default() += self.went_by;
                 self.went_by = 0;
             }
-            // Every length there has been, because the song can still be in a bar that was longer.
-            let signatures = self.stage.sound().of(Kind::Signature);
-            let long = signatures.map(|(_, r)| {
-                let part = |field| r.get(field).and_then(Value::whole).unwrap();
-                part("top") * 3_840 / part("bottom")
-            });
-            self.longest = long.max().unwrap().max(self.longest);
+            self.note_the_longest(&plain(self.stage.sound()));
             self.keeps_to_the_loop(counts);
             self.the_next_bars_come(counts);
             self.plays_what_it_was_told(counts);
@@ -353,7 +348,18 @@ impl Session {
             true => allowed(song, dice),
             false => proposed(song, dice),
         });
-        self.asks(steps, ask, counts);
+        // Not in those of `FOUND`: another throw of the dice, and they no longer try what they're kept for.
+        let again = self.performs && ask.group.is_some() && self.dice.one_in(2);
+        let ask = if again { ask.again() } else { ask };
+        let went = self.asks(steps, ask, counts);
+        if let Some(number) = went.filter(|_| again) {
+            let group = self.change(number).group.as_ref().unwrap();
+            let what = match group.place {
+                1 => "a group begun",
+                _ => "a group started again",
+            };
+            *counts.entry(what.into()).or_default() += 1;
+        }
     }
 
     fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {
@@ -990,8 +996,8 @@ impl Session {
     }
 
     /// Two notes change places through a third, and the first step of that lands last. Then each of the other two needs
-    /// the other one gone first.
-    fn swap(&mut self) {
+    /// the other one gone first. If a person takes the last step, it lands at once and brings both forward.
+    fn swap(&mut self, counts: &mut Counts) {
         let sound = self.stage.sound();
         let notes: Vec<(Id, Id)> = sound
             .of(Kind::Note)
@@ -1016,11 +1022,16 @@ impl Session {
             from.1.clone(),
         );
         let moves = [(a, away), (b, from), (a, to)];
+        let persons = self.performs && self.dice.one_in(2);
         for (n, (id, (at, pitch))) in moves.into_iter().enumerate() {
             let by = By::new(&self.people[1 + n % 2], 0, 1);
             let when = if n == 0 { When::FourBars } else { When::Bar };
+            let ask = match n == 2 && persons {
+                true => Ask::person(By::new(&self.people[0], 0, 1)),
+                false => Ask::agent(by).at(when),
+            };
             let steps = vec![Step::set(id, "at", at), Step::set(id, "pitch", pitch)];
-            self.asks(steps, Ask::agent(by).at(when), &mut Counts::new());
+            self.asks(steps, ask, counts);
         }
     }
 
@@ -1428,10 +1439,17 @@ impl Session {
         self.played = if self.stage.is_playing() { to } else { to - 1 };
         self.all_landed(&landed, counts);
         for one in landed.iter().filter(|l| l.edits.len() > 1) {
+            if landed.len() != 1 {
+                continue;
+            }
             let mut only = self.landed.clone();
             only.retain(|n| !one.edits.contains(n));
-            let alone = |n: &&u64| self.fits(&only, &[**n].into());
-            if landed.len() == 1 && !one.edits.iter().any(|n| alone(&n)) {
+            // Those that fit one after the other only came at the same moment. The rest each need another of the rest.
+            let mut rest = one.edits.clone();
+            while let Some(n) = rest.iter().position(|n| self.fits(&only, &[*n].into())) {
+                only.insert(rest.remove(n));
+            }
+            if rest.len() > 1 && self.fits(&only, &rest.into_iter().collect()) {
                 *counts.entry("landed together".into()).or_default() += 1;
             }
         }
@@ -1472,6 +1490,16 @@ impl Session {
         }
     }
 
+    /// Every length a bar has had, because the song can still be in one that was longer.
+    fn note_the_longest(&mut self, sound: &Plain) {
+        let signatures = sound.iter().filter(|(id, _)| id.kind() == Kind::Signature);
+        let long = signatures.map(|(_, fields)| {
+            let part = |field: &str| fields[field].whole().unwrap();
+            part("top") * 3_840 / part("bottom")
+        });
+        self.longest = long.max().unwrap().max(self.longest);
+    }
+
     fn all_landed(&mut self, landed: &[Landed], counts: &mut Counts) {
         let to = self.played;
         if let [one] = landed {
@@ -1491,8 +1519,12 @@ impl Session {
             });
             self.cued.retain(|cue, _| !now.cues.contains(cue));
             // As it was then: a later one can have removed a clip that this one launched, or put it on another track.
-            let clips = self.sounding(&self.landed).unwrap();
-            self.performed(now, clips);
+            let sound = self.sounding(&self.landed).unwrap();
+            // A signature can come and go within one block.
+            if now.facts.iter().any(|f| f.id().kind() == Kind::Signature) {
+                self.note_the_longest(&sound);
+            }
+            self.performed(now, sound);
         }
         self.take_news();
         self.sounds_right();
