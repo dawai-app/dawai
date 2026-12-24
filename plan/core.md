@@ -24,6 +24,8 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
 
+**What "the core" means when a builder is chosen:** `src` in `time`, `kit`, `song`, `engine`, `translator`, `stage`, `players`, `sound-files`, `mac` and `dawai`, and the doors: `door.rs` in `tools` and `link`, and `key.rs`. It's always written on opus, however small the change.
+
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
 - **`tools` and `link` both stand on `stage`,** so agents and the window have the same actions.
 - **A new feature should land at an edge:** a node file, a note tool, a record kind, a measurement, a panel. If it has to change `song`, `engine` or `stage`, ask the chief architect first.
@@ -179,7 +181,17 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
 
 ## The log
 
-One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes of playing, so a pause doesn't use them up. "Keep" never reaches further back than that. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
+One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785), besides what's here.
+
+- **Numbers never repeat,** and come from the song's own count. Edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Only beyond 10,000 entries the oldest of it go, once they're older than ten minutes of playing.
+- **Every entry says what was there before and what's there now,** for what each track plays, for the song's course and for what landed. So any of the last ten minutes of playing is found again by walking back from now, and no picture of what was sounding is kept.
+- **It's read by number first, and by the running clock second,** because that clock goes back by what nobody heard. Walk back to the first entry that isn't later than the moment.
+- **An edit or a cue that has to wait has its landing in an entry of its own.** What lands right when it's asked for is in the same one. A landing says what it really changed, if that isn't just what its edits say.
+- **One press of Play, Pause or a jump is one entry,** with who pressed it and which waiting cues it took out. One that changes nothing has no entry. If something lands in the middle of a press, that has an entry of its own, and what the press does after it is in a second one.
+- **What's only worked out ahead is never in it.** What has landed stays landed, so nothing is taken out again.
+- **A ramp that arrives has no entry:** its line says when and where.
+
+**Two records are beside it,** on the same clock and without numbers, for ten minutes of playing, so a pause doesn't use them up: what hands did, and players' notes, 64 MB of those at most. They say how far back they reach. "Keep" never reaches further back.
 
 ## The engine
 

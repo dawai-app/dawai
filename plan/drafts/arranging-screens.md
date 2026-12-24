@@ -13,7 +13,7 @@
   - A tempo change says "jump to it" or "glide to it", because that's what the song stores.
   - Undoing Record moves takes back the whole pass, on to off.
   - Touching fills join into one catch.
-  - "Back to the song" also gives back held settings, and so does undoing the move.
+  - Undoing the move also gives a held setting back. "Back to the song" doesn't: it's only about clips.
   - If someone removes what you're dragging, the drag ends and says who.
   - Master's settings are in every track's lane menu, so Master needs no row in Song. The owner's design has none.
   - A clip has a loop length but no loop start.
@@ -37,7 +37,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
 - **The way back (#277):** whenever the playhead is out of view, playing or paused, a small button sits at the ruler's edge on the side it went: "‹ Bar 17" or "Bar 17 ›", with a line in the playhead's colour at the edge. It does what F does. Pointing at it says "Follow the playhead (F)". The ruler ignores the second click of a double click, so the music never jumps.
 - **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch. When every bar has one, the bar you're partway through has its number at the left edge, until the next one would touch it or the way back is there.
-- **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
+- **The ruler:** click a bar number to jump to the start of that bar. The sections' row above them doesn't jump. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
 - **Clicking a lane never jumps.**
 
 ## Clips on the timeline
@@ -55,7 +55,10 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 ## Sections
 
 - A name at a bar, lasting until the next. Drag its start to move it. The music doesn't move.
-- Double-click an empty part of the row, or Enter there, adds one with its name ready to type. Cmd+R renames. Delete removes only the name.
+- **A click in the row** chooses the place there, a whole bar, and never jumps. On a section's name it chooses that section. Only the bar numbers below jump.
+- **Double-click, or Enter at the place:** on a section's name, or in the bar where one starts, it renames that one. On any other bar it adds one there, also inside another section, which then ends there. Cmd+R renames too. Delete removes only the name.
+- **Typing the name** is as everywhere else: Enter or a click elsewhere keeps it, and Escape doesn't. A new section starts with an empty name and isn't in the song until its name is kept. With no name, nothing is added, and a rename keeps the old name.
+- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo]. Until the core can do that from the window (#685), it goes back to where it was, and a notice says: "“Drop” already starts at bar 17, so “Verse” stays where it was." No Undo, because nothing changed.
 - With no sections the row says "Double-click to name a part of the song".
 
 ## Tempo, signature and key
@@ -64,6 +67,8 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 
 - **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and says what comes next, "At bar 21: 140 bpm", with "Jump to it / Glide to it".
 - **Signature:** top 1 to 32, bottom 1, 2, 4, 8, 16 or 32. "Notes stay where they are. Only the bar lines move."
+- **Typing a tempo, or the signature's top number,** takes effect on Enter or on leaving the field, also by closing the panel with a click elsewhere. Otherwise typing 200 would first play at 20. Escape puts the old number back and leaves the panel open. A second Escape closes it. Menus and "Jump to it / Glide to it" act at once.
+- **A number that can't be used** changes nothing. After Enter the field says "From 20 to 400", or "From 1 to 32", and waits. On leaving it, the old number comes back. It doesn't say so while you're still typing.
 - Both have "Change from bar 21" (the next bar line) and "Remove this change", except for the one at the start. The panel then shows the new change. While you play on, it stays on the place you opened it for.
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
@@ -106,6 +111,10 @@ The same one in an open track and below Clips and Sound.
 - They act on the selected notes, or all if none are. The buttons come from the tools' own descriptions, then "Turn into a sample" (instruments), then the Grid menu.
 - **At once:** Octave up, Octave down, Reverse, Snap to grid.
 - **With a small panel:** Swing (50 to 70 %, in whole numbers, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
+- **Someone else changes one of the notes while a panel is open (#165):**
+  - Letting go is refused once. Under the knobs, plain, until the next let-go that works: "▲ Moss changed these notes too, so your last change wasn't made. The next one starts from how they are now." The knobs go back to where they are when the panel opens.
+  - Escape is refused: the panel closes, and a notice says "▲ Moss changed these notes too, so Swing couldn't be taken back. They stay as they are." No Undo.
+  - None of the notes are left: the panel closes. "▲ Moss removed these notes, so Swing was closed."
 - Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
 - **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off, and says why on hover: "The grid is off".
 - **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
@@ -115,6 +124,7 @@ The same one in an open track and below Clips and Sound.
 ## Copying between Song and Clips
 
 - **Put in the song:** at the next bar line, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "▲ Moss changed “Rolling” since, …". If the clip is gone: "▲ Moss removed “Rolling”, so there's nothing to change."
 - **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it].
 - Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
 - **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
@@ -132,17 +142,22 @@ The same one in an open track and below Clips and Sound.
 - With one point the line is level, and dragging the point moves all of it.
 - **One notice per action.** If two sentences are true, they share it.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
-- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
+- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. Beside it, and under the knob, is "Turn back on".
+- **It stays off** once a hand, a ramp or a player has moved the setting, also after they've finished, until someone asks for it back. No knob goes back by itself. The lane then says "Automation off: 1.6 kHz", with "Turn back on", and pointing at it says since whose. In a clip the song's line is faint too, and "The clip's line plays here" isn't said.
+- **Launching a clip with its own line for the setting turns that line back on,** whoever launches it, also when it's launched again. "Automation off" or "Held by you" goes, and the line is bright again. Launching any other clip leaves it off.
+- **The line can be drawn while it's off,** and that doesn't switch it on. The notice about a first line then ends "It's off for now. Press Turn back on to hear it."
 - **A waiting change** is a dashed line, with the agent's row above the lane.
 - **Below Clips,** the Clip line shows the clip's own bars. The Song line shows the song's bars round the playhead.
 - **Any knob's menu** has "Show its automation".
 
 ## Record moves
 
-- The button says "Recording" in red. It writes only while you hold a knob: into the line that's moving that setting; if none is, the launched clip's; otherwise the song's.
-- The line grows behind the playhead as you turn. On release the old line carries on. A knob that had no line goes back to its old value. To keep a new value, turn the knob with recording off. If the track's open, its lane appears by itself. Nothing else on screen moves.
+- The button says "Recording" in red. It writes from the moment you take a knob: into the line that's moving that setting, or would if it weren't off; if there's none, the launched clip's; otherwise the song's.
+- The line grows behind the playhead as you turn. Let go, and the knob stays where it is, and that's recorded too, until recording is off or playing comes to a place where you took that knob during this recording. A jump ends it too, or anything else that takes the setting. So an earlier sweep in the same recording isn't wiped, but if nothing loops, the line goes on growing over what was there until recording is off. dawai tells the window when it ends. After what was recorded, the old line carries on. A new line keeps the last recorded value.
+- **A line that was off is on again** once something is recorded into it, but it plays only when playing comes to a place where you took that knob, or at the next jump or Play. Until then the knob and the lane still say "Automation off", and nothing snaps.
+- If the track's open, its lane appears by itself. Nothing else on screen moves.
 - Paused, turning a knob is an ordinary edit, and it says "Press Play to record."
-- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song." A recording goes into a clip only when the song has no line for that setting: "Recorded Filter: Cutoff in “Answer”, bars 1–4. It now follows the clip's line." Those bars are the clip's own.
+- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song." If it went into a clip and is the clip's first line, which only happens when the song has none either: "Recorded Filter: Cutoff in “Answer”, bars 1–4. It now follows the clip's line." Those bars are the clip's own. A recording also goes into a clip whose own line is playing. Then it's only the first sentence.
 
 ## Stutter fills
 
@@ -160,7 +175,7 @@ An agent's edit is in the song at once and heard later, so the editor shows both
 - **Waiting:** what's new has dashed edges. What's about to go stays, also with a dashed edge, and says "going" when you point at it (A). A row at the top of the editor: ▲ Moss, thin out the low notes: 2 new, 2 going, in 3 bars. [Cancel]. It's the shared `Row`, on one line. If there are more: the soonest, then "2 more".
 - **You change something it touches:** yours is heard at once, and what's needed of theirs comes with it. The row says "Came forward with your change".
 - **Just landed:** ▲ Moss, changed 4 notes. [Undo], for 5 seconds. Your selection and scroll position stay. Nothing flashes.
-- **Someone removes what you're dragging:** "Moss removed this clip while you were moving it." [Undo theirs]
+- **Someone removes what you're dragging:** "▲ Moss removed “Rolling”, so it wasn't moved." [Undo theirs]. An Option-drag ends "so it wasn't copied."
 - **An agent removes the track you have open:** it closes, and the notice says who, with Undo.
 
 ## When it's finished
@@ -213,7 +228,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 
 **18. Drawing automation.** Draw a filter opening and hear it. Type a value for a point. Hold steps jump, and straight ones slide.
 
-**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Back to automation" gives it back. Start a ramp, then a player: each is named.
+**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Turn back on" gives it back. Start a ramp, then a player: each is named, and once it's finished the lane says "Automation off". Launch a clip with its own line, and that line is on again.
 
 **20. Record moves.** Record a sweep, play those bars again and hear it, then undo the whole pass in one step. *Paused:* it says to press Play.
 
@@ -235,4 +250,4 @@ In `app/drafts/arranging/`, with the real controls:
 1. **The timeline: drawn, and partly built.** Zoom, scroll, following, the empty bars and the Grid menu are the real ones, from `app/views` (#151). In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
 2. **The note editor: drawn.** Same page, with `?open=bass` or `?open=kick` in Song, and `?view=Clips&open=bass` below Clips. Add `&agent=waiting` or `&agent=landed`. Adding, moving, stretching, selecting, painting, velocity, the tools and the keys work. Copy, paste and a new clip from an empty place don't yet.
 3. **Automation, recording and fills: drawn.** Same page, with `?open=bass&auto=` and `usual`, `clip`, `held`, `recording`, `recorded`, `ramp`, `player`, `waiting` or `empty`. Below Clips, add `&view=Clips&tab=Automation` or `&tab=Fills`. Points, jumps, freehand, typing a value, fills and the keys work. Real recording doesn't: it's a picture. A slice that isn't one of the four rows isn't drawn.
-4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.
+4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. The mock-up changes the tempo at each key you type; the real one waits for Enter. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.

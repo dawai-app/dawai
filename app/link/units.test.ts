@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asNumber, atPlace, place, written } from "./units.ts";
+import { asNumber, atPlace, place, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -37,4 +37,17 @@ test("choices, switches and values of another sort", () => {
   const on: Scale = { unit: "switch", moves: "never" };
   assert.deepEqual([atPlace(on, 0.2), atPlace(on, 0.9), asNumber(on, true), written(on, 1)], [false, true, 1, "on"]);
   assert.deepEqual([asNumber({ unit: "beats", moves: "times" }, { ticks: 320 }), asNumber(HZ, { whole: 3 }), asNumber(HZ, { id: "a4" })], [1 / 3, 3, undefined]);
+});
+
+test("a key is written with ♭ and ♯, and each mode's menu has its own names", () => {
+  assert.deepEqual(["Db major", "F# minor", "D dorian", "Bb major", undefined].map(keyName), ["D♭ major", "F♯ minor", "D dorian", "B♭ major", "No key"]);
+  const black = (mode: (typeof MODES)[number]) => keyNotes(mode).filter((n) => n.length > 1).join(" ");
+  assert.deepEqual(MODES.map((m) => `${m}: ${black(m)}`), [
+    "major: Db Eb Gb Ab Bb", "minor: C# Eb F# G# Bb", "dorian: C# Eb F# Ab Bb", "phrygian: C# D# F# G# Bb", "lydian: Db Eb Gb Ab Bb", "mixolydian: Db Eb F# Ab Bb", "locrian: C# D# F# G# A#",
+  ]);
+  // The same key on the piano, by the new mode's name: G♭ major to minor is F♯ minor.
+  assert.equal(keyNotes("minor")[pitchClass("Gb")], "F#");
+  // However the song spells it, that's what the menu has in that note's place.
+  assert.deepEqual([noteMenu("C# major")[1], noteMenu("Cb major")[11], noteMenu("E# minor")[5]], ["C#", "Cb", "E#"]);
+  assert.deepEqual(noteMenu(undefined), keyNotes("major"));
 });

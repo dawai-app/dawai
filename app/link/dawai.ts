@@ -22,7 +22,7 @@ export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "
 export interface Address { address: string; key: string; isNew?: boolean }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
-export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+export type Outcome = { is: "done"; address?: Address; number?: number } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit; together?: string; undone?: { by: number; who: string }; redone?: number }
 
@@ -263,13 +263,13 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}, address?: Address) {
+  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}, address?: Address, number?: number) {
     this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       if (Object.keys(ids).length) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done", ...(address && { address }) });
+      this.#finish(p, { is: "done", ...(address && { address }), ...(number !== undefined && { number }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];
@@ -367,7 +367,7 @@ export class Dawai {
       case "change": {
         const { change, answer, together } = m;
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
-        if (answer) this.#settle(answer.ask, undefined, answer.ids);
+        if (answer) this.#settle(answer.ask, undefined, answer.ids, undefined, change.edit);
         this.#tell({ last: change, happened: listed(this.#known.happened, change, together) });
         return this.#send();
       }
@@ -381,7 +381,7 @@ export class Dawai {
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.drop(this.#keyOf(m.ask)); // it was already as asked
-        this.#settle(m.ask, undefined, m.ids, addressIn(m));
+        this.#settle(m.ask, undefined, m.ids, addressIn(m), m.number);
         this.#tell({});
         return this.#send();
       case "refused": this.#settle(m.ask, m); this.#tell({}); return this.#send();
@@ -445,7 +445,7 @@ export class Dawai {
 
   #whole(m: Whole) {
     this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })), m.moved);
-    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined, a.is === "answer" ? addressIn(a) : undefined);
+    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined, a.is === "answer" ? addressIn(a) : undefined, a.is === "answer" ? a.number : undefined);
     this.#calm();
     this.#broken = false;
     this.#retry = RETRY;
