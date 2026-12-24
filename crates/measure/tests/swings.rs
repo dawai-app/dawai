@@ -28,15 +28,19 @@ fn saw(hz: f64, t: f64, level: impl Fn(f64) -> f64) -> f64 {
         .sum()
 }
 
-/// `notes` in seconds.
-fn measured(sound: &[[f32; 2]], notes: &[f64]) -> Option<Swing> {
-    let notes: Vec<u64> = notes
-        .iter()
-        .map(|at| (at * f64::from(RATE)) as u64)
-        .collect();
+/// `notes` in seconds, each with its pitch.
+fn all_of(sound: &[[f32; 2]], notes: &[(f64, f64)]) -> Swings {
+    let notes = notes.iter();
+    let notes = notes.map(|(at, pitch)| ((at * f64::from(RATE)) as u64, *pitch));
+    let notes: Vec<(u64, f64)> = notes.collect();
     let mut meter = SwingMeter::new(RATE, &notes).unwrap();
     meter.add(sound);
     meter.finish()
+}
+
+fn measured(sound: &[[f32; 2]], notes: &[f64]) -> Option<Swing> {
+    let notes: Vec<(f64, f64)> = notes.iter().map(|&at| (at, 60.0)).collect();
+    all_of(sound, &notes).moves
 }
 
 fn moves(sound: &[[f32; 2]], notes: &[f64]) -> Swing {
@@ -167,13 +171,80 @@ fn the_size_of_the_pieces_changes_nothing() {
     assert!((whole.by[2].unwrap() - 5.5).abs() < 0.5, "{whole:?}");
     assert_every(&whole, 0.2);
     for size in [32, 5_000] {
-        let mut meter = SwingMeter::new(RATE, &[0]).unwrap();
+        let mut meter = SwingMeter::new(RATE, &[(0, 60.0)]).unwrap();
         sound.chunks(size).for_each(|piece| meter.add(piece));
-        assert_eq!(meter.finish(), Some(whole), "{size}");
+        assert_eq!(meter.finish().moves, Some(whole), "{size}");
     }
 }
 
 #[test]
 fn a_rate_it_cant_measure_is_refused() {
     assert_eq!(SwingMeter::new(7_999, &[]).err(), Some(UnusableRate(7_999)));
+}
+
+/// Saws of half a second or so, with a filter that's at this many octaves above 400 Hz at each moment.
+fn tune(seconds: f64, notes: &[(f64, f64)], filter: impl Fn(f64) -> f64) -> Option<f64> {
+    let voice = |t: f64| {
+        let (at, note) = notes.iter().rfind(|note| note.0 <= t).unwrap();
+        let cutoff = 400.0 * 2f64.powf(filter(t));
+        let level = |hz: f64| 1.0 / (1.0 + (hz / cutoff).powi(4));
+        (-(t - at)).exp() * saw(hz(*note), t, level)
+    };
+    let found = all_of(&sound(seconds, voice), notes);
+    println!("{found:.2?}");
+    assert_eq!(found.moves, None);
+    found.brighter
+}
+
+/// Nine notes in 8 s, as often as it's said, from this far in.
+fn phrase(times: usize) -> Vec<(f64, f64)> {
+    let pitches = [45.0, 48.0, 52.0, 50.0, 57.0, 52.0, 48.0, 50.0, 45.0];
+    let all = (0..times).flat_map(|_| pitches);
+    all.enumerate()
+        .map(|(i, pitch)| (i as f64 * 8.0 / 9.0, pitch))
+        .collect()
+}
+
+#[test]
+fn a_filter_that_opens_or_closes_is_told_apart_from_the_tune() {
+    let twice = tune(16.0, &phrase(2), |t| t / 8.0).expect("it opens");
+    assert!(twice > 6.0, "{twice}");
+    let once = tune(8.0, &phrase(1), |t| 1.0 - t / 4.0).expect("it closes");
+    assert!(once < -3.0, "{once}");
+    let same: Vec<(f64, f64)> = (0..8).map(|i| (f64::from(i) / 2.0, 45.0)).collect();
+    assert!(tune(4.0, &same, |t| t / 2.0).expect("it opens") > 3.0);
+}
+
+#[test]
+fn what_stands_still_or_comes_back_gets_no_brighter() {
+    for times in [1, 2] {
+        let long = 8.0 * times as f64;
+        assert_eq!(tune(long, &phrase(times), |_| 0.5), None);
+        assert_eq!(tune(long, &phrase(times), |t| sine(t / 8.0)), None);
+    }
+}
+
+/// Its notes get brighter too, so nothing can be said.
+#[test]
+fn a_tune_that_climbs_says_nothing() {
+    let climbs: Vec<(f64, f64)> = (0..13)
+        .map(|i| (f64::from(i) * 0.6, 36.0 + 2.0 * f64::from(i)))
+        .collect();
+    for filter in [|_: f64| 0.5, |t: f64| t / 4.0, |t: f64| 1.0 - t / 4.0] {
+        assert_eq!(tune(7.8, &climbs, filter), None);
+    }
+}
+
+#[test]
+fn too_little_sound_says_nothing() {
+    // Only the first of the eight parts sound.
+    let voice = |t: f64| {
+        if t < 4.0 {
+            saw(110.0, t, |hz| (1.0 + hz * t / 4_000.0).recip())
+        } else {
+            0.0
+        }
+    };
+    assert_eq!(all_of(&sound(8.0, voice), &[(0.0, 45.0)]).brighter, None);
+    assert_eq!(all_of(&[], &[]), Swings::default());
 }

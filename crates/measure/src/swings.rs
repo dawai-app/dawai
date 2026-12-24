@@ -1,7 +1,7 @@
 //! How a sound moves while a note is held: how far it goes down and comes back in each range, such as with an LFO, or two
 //! tones that beat against each other.
 
-use crate::spectrum::Spectrum;
+use crate::spectrum::{Spectrum, brightness};
 use crate::{BANDS, UnusableRate, usable};
 use std::ops::Range;
 
@@ -37,6 +37,33 @@ const TOLD: f64 = 1.0;
 /// Rounds are even if how long they last spreads by less than this part of their average.
 const EVEN: f64 = 0.3;
 
+/// The whole sound is cut into so many parts to see whether it gets brighter or duller, and so many need some sound.
+const PARTS: usize = 8;
+const ENOUGH: usize = 6;
+
+/// A moment with less than this part of the energy of the loudest says nothing about brightness: −30 dB.
+const QUIET: f64 = 0.001;
+
+/// If the notes climb or fall this steadily, their brightness can't be told from the sound's: 1 is a straight line.
+const CLIMBS: f64 = 0.7;
+
+/// Brightness has to go up or down at least this steadily. One whole round of an LFO reaches 0.81 at most, and with a higher
+/// limit real sweeps would be lost.
+const STEADILY: f64 = 0.85;
+
+/// From the first part to the last, in semitones. Less isn't clear.
+const CLEARLY: f64 = 3.0;
+
+/// How a sound moves.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Swings {
+    /// While a note is held. None if none is for long enough: about 1.2 s.
+    pub moves: Option<Swing>,
+    /// How many semitones brighter it gets from its start to its end, or duller if it's less than 0, apart from what higher or
+    /// lower notes do to that. None if it doesn't clearly do either, comes back, or the notes themselves climb or fall.
+    pub brighter: Option<f64>,
+}
+
 /// How far each range goes down and comes back while a note is held.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Swing {
@@ -67,9 +94,9 @@ pub struct Often {
 ///     .map(|i| f64::from(i) / 48_000.0)
 ///     .map(|t| [((0.75 + 0.25 * (TAU * 2.0 * t).cos()) * (TAU * 440.0 * t).sin()) as f32; 2])
 ///     .collect();
-/// let mut meter = SwingMeter::new(48_000, &[0])?;
+/// let mut meter = SwingMeter::new(48_000, &[(0, 69.0)])?;
 /// meter.add(&sound);
-/// let swing = meter.finish().unwrap();
+/// let swing = meter.finish().moves.unwrap();
 /// assert_eq!(swing.by[2].unwrap().round(), 6.0);
 /// assert!((swing.often.unwrap().every - 0.5).abs() < 0.03);
 /// # Ok::<(), measure::UnusableRate>(())
@@ -79,20 +106,22 @@ pub struct SwingMeter {
     added: u64,
     /// Where each held note counts, in samples. How long the last one is isn't known before the end.
     held: Vec<Range<u64>>,
+    notes: Vec<(u64, f64)>,
     long: Windows,
     short: Windows,
 }
 
 impl SwingMeter {
-    /// `rate` is samples a second, from 8,000 to 384,000. `notes` is where each note begins, in samples and in order.
-    pub fn new(rate: u32, notes: &[u64]) -> Result<SwingMeter, UnusableRate> {
+    /// `rate` is samples a second, from 8,000 to 384,000. `notes` is where each note begins, in samples and in order,
+    /// and its pitch in semitones.
+    pub fn new(rate: u32, notes: &[(u64, f64)]) -> Result<SwingMeter, UnusableRate> {
         if !(8_000..=384_000).contains(&rate) {
             return Err(UnusableRate(rate));
         }
-        let ends = notes.iter().skip(1).copied().chain([u64::MAX]);
+        let ends = notes.iter().skip(1).map(|note| note.0).chain([u64::MAX]);
         let rings = (RINGS * f64::from(rate)) as u64;
         let mut held: Vec<Range<u64>> = (notes.iter().zip(ends))
-            .map(|(note, end)| note + rings..end)
+            .map(|(note, end)| note.0 + rings..end)
             .collect();
         let rate = f64::from(rate);
         held.retain(|held| long_enough(held, rate));
@@ -100,8 +129,12 @@ impl SwingMeter {
             rate,
             added: 0,
             held,
+            notes: notes.to_vec(),
             long: Windows::new(rate as u32, LONG, 0..2),
-            short: Windows::new(rate as u32, SHORT, 2..BANDS.len()),
+            short: Windows {
+                bright: Some(Vec::new()),
+                ..Windows::new(rate as u32, SHORT, 2..BANDS.len())
+            },
         })
     }
 
@@ -120,8 +153,75 @@ impl SwingMeter {
         }
     }
 
-    /// What was found, once the whole sound has been added. None if no note is held for long enough: about 1.2 s.
-    pub fn finish(mut self) -> Option<Swing> {
+    /// What was found, once the whole sound has been added.
+    pub fn finish(self) -> Swings {
+        Swings {
+            brighter: self.brighter(),
+            moves: self.moves(),
+        }
+    }
+
+    fn brighter(&self) -> Option<f64> {
+        let windows = self.short.bright.as_deref().unwrap_or_default();
+        let loudest = windows.iter().fold(0f64, |most, at| most.max(at.1));
+        let part = |at: u64| (at * PARTS as u64 / self.added.max(1)) as usize;
+        let half = self.short.window.len() as u64 / 2;
+        // For each part that has some sound: its place, its brightness, and its notes' pitch.
+        let mut parts: Vec<[f64; 3]> = Vec::new();
+        // Where no note begins, the last ones still count. Before the first of all, that one does.
+        let mut pitch = self.notes.first().map_or(0.0, |note| note.1);
+        for here in 0..PARTS {
+            let notes = self.notes.iter().filter(|note| part(note.0) == here);
+            let notes: Vec<f64> = notes.map(|note| note.1).collect();
+            if !notes.is_empty() {
+                pitch = notes.iter().sum::<f64>() / notes.len() as f64;
+            }
+            let bright = windows.iter().filter(|(begins, energy, _)| {
+                part(begins + half) == here && *energy > 0.0 && *energy >= loudest * QUIET
+            });
+            let bright = bright.map(|&(_, energy, hz)| (hz, energy)).collect();
+            if let Some(hz) = middle(bright) {
+                parts.push([here as f64, 12.0 * hz.log2(), pitch]);
+            }
+        }
+        if parts.len() < ENOUGH {
+            return None;
+        }
+        // Everything from its average, so that sums of products say how two of them go together.
+        let of = |i: usize| {
+            let average = parts.iter().map(|part| part[i]).sum::<f64>() / parts.len() as f64;
+            parts.iter().map(move |part| part[i] - average).collect()
+        };
+        let [time, bright, pitch]: [Vec<f64>; 3] = [of(0), of(1), of(2)];
+        if together(&time, &pitch).abs() >= CLIMBS {
+            return None;
+        }
+        // Higher notes are brighter by themselves, by as much as they're higher at most. How much of the brightness that is
+        // comes from what the notes do besides climbing or falling with time.
+        let without = |of: &[f64]| -> Vec<f64> {
+            let slope = sum(of, &time) / sum(&time, &time);
+            of.iter()
+                .zip(&time)
+                .map(|(of, time)| of - slope * time)
+                .collect()
+        };
+        let [bright_alone, pitch_alone] = [without(&bright), without(&pitch)];
+        let moves = sum(&pitch_alone, &pitch_alone);
+        let share = match moves > 1e-9 {
+            true => (sum(&bright_alone, &pitch_alone) / moves).clamp(0.0, 1.0),
+            false => 0.0,
+        };
+        let sound = bright.iter().zip(&pitch);
+        let sound: Vec<f64> = sound
+            .map(|(bright, pitch)| bright - share * pitch)
+            .collect();
+        let long = time[time.len() - 1] - time[0];
+        let brighter = long * sum(&sound, &time) / sum(&time, &time);
+        let is_clear = together(&sound, &time).abs() >= STEADILY && brighter.abs() >= CLEARLY;
+        is_clear.then_some(brighter)
+    }
+
+    fn moves(mut self) -> Option<Swing> {
         if let Some(last) = self.held.last_mut() {
             last.end = last.end.min(self.added);
         }
@@ -150,6 +250,28 @@ impl SwingMeter {
     }
 }
 
+/// The middle one, each counted by its energy. None if there are none.
+fn middle(mut of: Vec<(f64, f64)>) -> Option<f64> {
+    of.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let half = of.iter().map(|at| at.1).sum::<f64>() / 2.0;
+    let mut sum = 0.0;
+    let middle = of.iter().find(|at| {
+        sum += at.1;
+        sum >= half
+    });
+    middle.map(|at| at.0)
+}
+
+fn sum(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+/// How steadily two go up and down together, from −1 to 1. Both are from their average. 0 if one stays where it is.
+fn together(a: &[f64], b: &[f64]) -> f64 {
+    let both = (sum(a, a) * sum(b, b)).sqrt();
+    if both > 1e-9 { sum(a, b) / both } else { 0.0 }
+}
+
 fn long_enough(held: &Range<u64>, rate: f64) -> bool {
     held.end.saturating_sub(held.start) as f64 >= LEAST * rate
 }
@@ -167,6 +289,10 @@ struct Windows {
     items: Vec<Range<usize>>,
     /// For each window within a held note: where it begins, its energy in each range, and all of it.
     found: Vec<(u64, Vec<f64>, f64)>,
+    /// If it's wanted, for every window: where it begins, its energy and its brightness in Hz.
+    bright: Option<Vec<(u64, f64, f64)>>,
+    /// The Hz from each item of a spectrum to the next.
+    apart: f64,
 }
 
 impl Windows {
@@ -187,6 +313,8 @@ impl Windows {
                 .collect(),
             bands,
             found: Vec::new(),
+            bright: None,
+            apart: f64::from(rate) / length as f64,
         }
     }
 
@@ -197,17 +325,31 @@ impl Windows {
             self.filled += take;
             piece = &piece[take..];
             if self.filled == self.window.len() {
-                if held.iter().any(|held| self.lies_in(self.begins, held)) {
+                let is_held = held.iter().any(|held| self.lies_in(self.begins, held));
+                if is_held || self.bright.is_some() {
                     let energy = self.spectrum.of(&self.window);
+                    if let Some(bright) = &mut self.bright
+                        && let Some(hz) = brightness(energy, self.apart)
+                    {
+                        bright.push((self.begins, energy.iter().sum(), hz));
+                    }
+                    if !is_held {
+                        self.moves_on();
+                        continue;
+                    }
                     let bands = self.items.iter().map(|at| energy[at.clone()].iter().sum());
                     let found = (self.begins, bands.collect(), energy.iter().sum());
                     self.found.push(found);
                 }
-                self.window.copy_within(self.step.., 0);
-                self.filled -= self.step;
-                self.begins += self.step as u64;
+                self.moves_on();
             }
         }
+    }
+
+    fn moves_on(&mut self) {
+        self.window.copy_within(self.step.., 0);
+        self.filled -= self.step;
+        self.begins += self.step as u64;
     }
 
     fn lies_in(&self, begins: u64, held: &Range<u64>) -> bool {
