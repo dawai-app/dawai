@@ -1,4 +1,4 @@
-"""Builds the Rust test programs with cargo, and runs them side by side. For checks/quick/rust-test and checks/full/tests-in-full.
+"""Builds the Rust test programs with cargo, and runs them side by side. For the checks that run Rust tests.
 
 cargo itself runs one after another, and most of them wait for one slow test.
 """
