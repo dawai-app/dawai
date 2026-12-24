@@ -275,6 +275,47 @@ fn a_filter_that_opens_more_slowly_is_told_apart_by_one_note() {
 
 /// It's told which notes have one, and that automation isn't in what's heard.
 #[test]
+fn a_track_by_itself_says_how_it_moves_while_a_note_is_held() {
+    let mut desk = Desk::new();
+    let steps = json!({"steps": [
+        {"add": "track", "name": "Hum"},
+        {"add": "node", "is": "notes", "to": "hum", "name": "Voice", "inside": [
+            {"is": "tone", "name": "Sine"},
+            {"is": "free_lfo", "name": "Wobble", "set": {"speed": "2 Hz"}}]},
+        {"connect": "hum/wobble", "to": "hum/sine.level", "by": "+6 dB"},
+        {"add": "clip", "to": "hum", "name": "Long", "at": "2|1", "loop": "2 bars", "for": "2 bars",
+         "notes": "1|1 A4 4\n2|1 E4 4"}]});
+    desk.with_call(steps, edit).unwrap();
+    // A4 and E4 are both in its third range.
+    let moves = |said: &str| {
+        let (_, moves) = line(said, "Hum").split_once(", moves ").expect("it moves");
+        let all: Vec<&str> = moves.split(' ').collect();
+        assert_eq!([all[0], all[1], all[3]], ["-"; 3], "{moves}");
+        (all[2].parse::<f64>().unwrap(), moves.to_string())
+    };
+    let bars = json!({"what": ["hum"], "bars": "2-3"});
+    for asked in [&bars, &json!({"what": ["hum"], "note": "A4 6"})] {
+        let said = desk.hears(asked.clone());
+        let (by, moves) = moves(&said);
+        assert!(by > 4.0, "{said}");
+        assert!(moves.contains(" dB (the most about every 0.5 s)"), "{said}");
+        assert!(said.contains("Moves is how many dB each"), "{said}");
+    }
+    // Among others, and with nothing held for long enough, it says how to see it.
+    let all = desk.hears(json!({"bars": "2-3"}));
+    assert!(!line(&all, "Hum").contains(", moves "), "{all}");
+    assert!(all.contains("name one track in `what`, or measure one long `note`"));
+    let short = json!([{"notes": "hum/long", "are": "1|1 A4 1\n1|2 A4 1\n1|3 A4 1\n1|4 A4 .5\n1|4.5 A4 .5"}]);
+    let short = desk.hears(json!({"what": ["hum"], "bars": "2", "steps": short}));
+    assert!(!short.contains(", moves "), "{short}");
+    assert!(short.contains("measure one long `note`, such as \"C2 16\""));
+    // The same line shows that the movement is gone.
+    desk.sets("hum/wobble", json!({"speed": "2 Hz", "on": "off"}));
+    let still = desk.hears(bars);
+    assert!(moves(&still).0 < 0.5, "{still}");
+}
+
+#[test]
 fn a_note_without_a_recording_says_so() {
     let mut desk = Desk::new();
     let kit = json!({"steps": [
