@@ -139,7 +139,7 @@ async function place(page: Page, bar: number) {
   const box = (await page.getByRole("slider", { name: "Tempo and signature changes" }).boundingBox())!;
   const share = await page.evaluate((bar) => {
     const { time, bars } = (window as unknown as { dawai: { known: () => { music: { bars: number; time: { ticksAtBarBeat: (bar: number, beat: number) => number } } } } }).dawai.known().music;
-    return time.ticksAtBarBeat(bar, 1) / time.ticksAtBarBeat(bars + 17, 1); // the whole song shows, with 16 empty bars after it
+    return time.ticksAtBarBeat(bar, 1) / time.ticksAtBarBeat(bars + 9, 1); // the whole song shows, with 8 empty bars after it
   }, bar);
   return { x: box.x + share * box.width, y: box.y + box.height / 2 };
 }
@@ -186,7 +186,7 @@ test("a click on a mark opens the panel for its place, and a typed tempo is one 
   assert.deepEqual(await problems(page), [], "the panel");
   const before = (await changes(page)).length;
   await tempo.fill("90");
-  await page.mouse.click(700, 500);
+  await page.mouse.click(200, 500); // beside the panel
   await panel(page).waitFor({ state: "hidden" });
   await answered(page);
   assert.equal((await changes(page)).length, before + 1);

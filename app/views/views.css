@@ -133,10 +133,10 @@
 /* The changes of tempo and signature, in a row under the bar numbers. Its drawing starts higher, for the line while one is dragged. */
 .ruler:has(.marks-row) { height: 72px; }
 .song:has(.marks-row) { scroll-padding-top: 72px; }
-.ruler-place:has(.marks-row) { height: 68px; }
+.ruler-place:has(.marks-row) { height: 72px; }
 .marks-drawn { position: absolute; left: 0; right: 0; top: 24px; height: 44px; z-index: 2; pointer-events: none; }
 .marks-drawn canvas { position: absolute; inset: 0; }
-.marks-row, .marks-under { position: absolute; top: 48px; height: 20px; }
+.marks-row, .marks-under { position: absolute; top: 48px; height: 24px; } /* drawn 20 high. The 4 below that are pressed too */
 .marks-row { left: 0; right: 0; z-index: 2; }
 .marks-under { width: 1px; pointer-events: none; }
 .section-name { position: absolute; top: 0; z-index: 4; }
