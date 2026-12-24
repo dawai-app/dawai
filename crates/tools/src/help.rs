@@ -17,10 +17,7 @@ const FILES: [(&str, &str); 30] = [
     ("curve", include_str!("help/curve.txt")),
     ("drums", include_str!("help/drums.txt")),
     ("edit", include_str!("help/edit.txt")),
-    (
-        "fast-modulation",
-        include_str!("help/fast-modulation.txt"),
-    ),
+    ("fast-modulation", include_str!("help/fast-modulation.txt")),
     ("find", include_str!("help/find.txt")),
     ("hear", include_str!("help/hear.txt")),
     ("look", include_str!("help/look.txt")),
