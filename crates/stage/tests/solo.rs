@@ -65,7 +65,10 @@ fn a_persons_solo_is_at_once_and_an_agents_lands_on_its_moment() {
     assert_eq!(who(&stage), [(bass, "p1".into())]);
     let landed = stage.play_to(BAR + 1);
     assert!(landed.len() == 1 && landed[0].solo);
-    assert_eq!((landed[0].at.sample, &landed[0].cues), (BAR, &vec![asked.number]));
+    assert_eq!(
+        (landed[0].at.sample, &landed[0].cues),
+        (BAR, &vec![asked.number])
+    );
     assert_eq!(who(&stage), [(bass, "p1".into()), (kick, "a1".into())]);
     assert!(stage.unheard_by_solo().is_empty());
 }
@@ -76,24 +79,32 @@ fn anyone_can_take_off_what_someone_else_soloed_and_soloing_it_again_changes_not
     let now = |who| Ask::agent(by(who)).at(When::Now);
     cue(&mut stage, Act::Solo { track: bass }, now("a1"));
     let again = cue(&mut stage, Act::Solo { track: bass }, now("a2"));
-    assert_eq!(again.landed, None);
+    assert!(!again.landed.unwrap().solo, "nothing is different by it");
     assert_eq!(who(&stage), [(bass, "a1".into())]);
     cue(&mut stage, Act::Solo { track: kick }, now("a2"));
     let off = cue(&mut stage, Act::Unsolo { track: Some(bass) }, now("a2"));
     assert!(off.landed.unwrap().solo);
     assert_eq!(who(&stage), [(kick, "a2".into())]);
     cue(&mut stage, Act::Solo { track: bass }, now("a1"));
-    let all = cue(&mut stage, Act::Unsolo { track: None }, Ask::person(by("p1")));
+    let all = cue(
+        &mut stage,
+        Act::Unsolo { track: None },
+        Ask::person(by("p1")),
+    );
     assert!(all.landed.unwrap().solo);
     assert!(who(&stage).is_empty());
     let none = cue(&mut stage, Act::Unsolo { track: None }, now("a1"));
-    assert_eq!(none.landed, None);
+    assert!(!none.landed.unwrap().solo);
 }
 
 #[test]
 fn soloing_the_final_mix_is_refused_and_says_why() {
     let (mut stage, _) = with_tracks();
-    let asked = stage.cue("it", vec![Act::Solo { track: Id::MAIN }], Ask::person(by("p1")));
+    let asked = stage.cue(
+        "it",
+        vec![Act::Solo { track: Id::MAIN }],
+        Ask::person(by("p1")),
+    );
     let Err(Refused::Stage { wrong, fix }) = asked else {
         panic!("{asked:?}");
     };
@@ -107,7 +118,9 @@ fn soloing_the_final_mix_is_refused_and_says_why() {
     // That it's a track that isn't there is another reason.
     let gone = Id::new(Kind::Track, 99);
     let asked = stage.cue("it", vec![Act::Solo { track: gone }], Ask::person(by("p1")));
-    assert!(matches!(asked, Err(Refused::Stage { wrong, .. }) if wrong.contains("isn't in the song")));
+    assert!(
+        matches!(asked, Err(Refused::Stage { wrong, .. }) if wrong.contains("isn't in the song"))
+    );
     assert!(who(&stage).is_empty());
 }
 
@@ -144,9 +157,19 @@ fn the_log_says_who_was_soloed_before_and_after_and_finds_it_again() {
     let landing = stage.log_since(0).last().unwrap().noted.unwrap().clone();
     assert_eq!(landing.cues, [asked.number]);
     let both = BTreeMap::from([(bass, Who::new("a1")), (kick, Who::new("p1"))]);
-    assert_eq!(landing.did, [Did::Solo { was: only_kick.clone(), now: both.clone() }]);
+    assert_eq!(
+        landing.did,
+        [Did::Solo {
+            was: only_kick.clone(),
+            now: both.clone()
+        }]
+    );
     stage.play_to(BAR + 20_000);
-    cue(&mut stage, Act::Unsolo { track: None }, Ask::person(by("p1")));
+    cue(
+        &mut stage,
+        Act::Unsolo { track: None },
+        Ask::person(by("p1")),
+    );
     // Walking back: none now, both just after the bar, the kick just before it, and none at the start.
     let then = stage.then();
     assert_eq!(then.soloed, none);

@@ -55,7 +55,7 @@ impl Render {
             ));
         }
         // The same way a player for the speakers begins.
-        let (mut player, remote) = Player::new(ready.with_shut(shut), start)?;
+        let (player, remote) = Player::new(ready.with_shut(shut), start)?;
         let speakers = (None, player.late());
         let places = found.into_iter().map(|(out, late)| (Some(out), late));
         let places: Vec<_> = [speakers].into_iter().chain(places).collect();

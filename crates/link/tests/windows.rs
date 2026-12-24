@@ -1522,7 +1522,10 @@ fn a_window_is_told_what_is_soloed_by_whom_and_what_cant_be_heard_for_it() {
     solo(&desk, stage::Act::Unsolo { track: None });
     let ask = window.asks(json!({"is": "play"}));
     let all = window.until(ask);
-    assert_eq!(last(&all, "solo")["solo"], json!({"tracks": [], "unheard": []}));
+    assert_eq!(
+        last(&all, "solo")["solo"],
+        json!({"tracks": [], "unheard": []})
+    );
 }
 
 /// The newest message of one kind.

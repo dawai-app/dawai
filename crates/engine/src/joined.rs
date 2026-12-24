@@ -432,7 +432,7 @@ impl Described {
         let mut went = HashMap::new();
         for line in self.lines.iter().filter(|line| line.shuts && !line.old) {
             let to = line.to.map(|to| now[to]);
-            let now = now[line.from].zip(to).map(|(from, to)| (from, to.flatten()));
+            let now = now[line.from].zip(to);
             went.extend(line.id.map(|id| (id, now)));
         }
         let mut apart = HashSet::new();

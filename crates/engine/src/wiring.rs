@@ -437,7 +437,11 @@ fn gates(lines: &[Line], late: &[usize], rate: SampleRate) -> (Vec<(CableId, Gat
         gates.sort_by_key(|(id, _)| *id);
         gates.dedup_by_key(|(id, _)| *id);
     };
-    let mut gates: Vec<_> = shut.clone().filter(|l| !is_left(l)).filter_map(gate).collect();
+    let mut gates: Vec<_> = shut
+        .clone()
+        .filter(|l| !is_left(l))
+        .filter_map(gate)
+        .collect();
     in_order(&mut gates);
     let asked = gates.len();
     let mut left: Vec<_> = shut.filter(is_left).filter_map(gate).collect();

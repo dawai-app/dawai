@@ -1044,6 +1044,7 @@ mod tests {
             goes,
             waits: false,
         };
+        let id = |id: &str| id.parse::<Id>().unwrap();
         for (name, written) in [
             (
                 "dawai-hello",

@@ -271,7 +271,9 @@ impl Remote {
             When::Now => None,
             When::At(at) => Some(at),
         };
-        let mut asked = known.iter().map(|(cable, shut)| Ask::Shut(*cable, *shut, at));
+        let mut asked = known
+            .iter()
+            .map(|(cable, shut)| Ask::Shut(*cable, *shut, at));
         // There's room for each, and nothing else asks from this thread meanwhile.
         asked.all(|ask| self.asks.push(ask).is_ok())
     }

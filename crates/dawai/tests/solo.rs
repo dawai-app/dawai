@@ -43,7 +43,10 @@ fn node(song: &mut Song, holder: Id, is: &'static str, set: &[(&'static str, f64
         ("name".into(), is.into()),
         ("on".into(), true.into()),
     ];
-    fields.extend(set.iter().map(|(name, x)| (format!("set.{name}"), (*x).into())));
+    fields.extend(
+        set.iter()
+            .map(|(name, x)| (format!("set.{name}"), (*x).into())),
+    );
     edit(song, vec![Step::make(id, fields)]);
     id
 }
@@ -53,7 +56,10 @@ fn cable(song: &mut Song, from: Id, to: Id, into: &'static str) -> (Id, Step) {
     let id = song.new_id(Kind::Cable);
     let mut fields: Vec<(&str, Value)> = vec![("from", from.into()), ("to", to.into())];
     if from.kind() == Kind::Track {
-        fields.push(("tap", (if into == "trigger" { "raw" } else { "after" }).into()));
+        fields.push((
+            "tap",
+            (if into == "trigger" { "raw" } else { "after" }).into(),
+        ));
     }
     if to.kind() == Kind::Node {
         fields.push(("into", into.into()));
@@ -85,8 +91,14 @@ fn mix() -> Mix {
     let limiter = {
         let records = song.records();
         let mut nodes = records.naming_of(Id::MAIN, Kind::Node);
-        let is = |id: &Id| records.value(*id, "is").and_then(|is| is.text().map(String::from));
-        nodes.find(|id| is(id).as_deref() == Some("limiter")).unwrap()
+        let is = |id: &Id| {
+            records
+                .value(*id, "is")
+                .and_then(|is| is.text().map(String::from))
+        };
+        nodes
+            .find(|id| is(id).as_deref() == Some("limiter"))
+            .unwrap()
     };
     let ends = [Part::Level, Part::Out].map(|part| own(&song, Id::MAIN, part));
     edit(&mut song, vec![Step::Remove(limiter)]);
@@ -100,7 +112,12 @@ fn mix() -> Mix {
     let mute = own(&song, kick, Part::Mute);
     join(&mut song, thud, mute, "sound");
     let tone = node(&mut song, bass, "saw", &[("tune", -12.0)]);
-    let duck = node(&mut song, bass, "compressor", &[("threshold", -40.0), ("ratio", 10.0)]);
+    let duck = node(
+        &mut song,
+        bass,
+        "compressor",
+        &[("threshold", -40.0), ("ratio", 10.0)],
+    );
     let mute = own(&song, bass, Part::Mute);
     join(&mut song, tone, duck, "sound");
     join(&mut song, duck, mute, "sound");
@@ -120,7 +137,10 @@ fn mix() -> Mix {
 
 fn without(song: &Song, cables: &[Id]) -> Song {
     let mut song = song.clone();
-    edit(&mut song, cables.iter().map(|id| Step::Remove(*id)).collect());
+    edit(
+        &mut song,
+        cables.iter().map(|id| Step::Remove(*id)).collect(),
+    );
     song
 }
 
@@ -190,7 +210,8 @@ fn a_soloed_bass_still_ducks_and_only_its_own_reverb_is_left() {
     );
     // The reverb by itself has both sends, and the kick alone leaves the bass out.
     let reverb = hear(&mix.song, Some(mix.reverb));
-    let ways = [(mix.kick, Id::MAIN), (mix.bass, Id::MAIN)].map(|(from, to)| way(&mix.song, from, to));
+    let ways =
+        [(mix.kick, Id::MAIN), (mix.bass, Id::MAIN)].map(|(from, to)| way(&mix.song, from, to));
     assert!(reverb == hear(&without(&mix.song, &ways), None));
 }
 
@@ -198,7 +219,7 @@ fn a_soloed_bass_still_ducks_and_only_its_own_reverb_is_left() {
 /// id and gets another end.
 fn adds_a_track(open: &mut OpenSong, mix: &Mix, name: &str, ask: Ask) -> Id {
     let (reverb, send) = (mix.reverb, mix.kick_out[1]);
-    let (track, steps) = open.make_steps(|song| {
+    let (track, tone, steps) = open.make_steps(|song| {
         let (track, mut steps) = song.new_track(name, 1, 1.0);
         let tone = song.new_id(Kind::Node);
         let fields: [(&str, Value); 5] = [
@@ -209,13 +230,11 @@ fn adds_a_track(open: &mut OpenSong, mix: &Mix, name: &str, ask: Ask) -> Id {
             ("set.tune", 7.0.into()),
         ];
         steps.push(Step::make(tone, fields));
-        (track, steps)
+        (track, tone, steps)
     });
     open.edit(steps, ask.clone()).unwrap();
     let steps = open.make_steps(|song| {
         let mute = song.records().own_node(track, Part::Mute).unwrap();
-        let tone = song.records().naming_of(track, Kind::Node);
-        let tone = tone.filter(|id| song.records().own_part(*id).is_none()).next().unwrap();
         vec![
             cable(song, tone, mute, "sound").1,
             cable(song, track, reverb, "sound").1,
@@ -251,7 +270,8 @@ fn a_busy_minute(alone: bool) -> (Vec<f32>, Vec<usize>) {
     }
     then(&mut open, 30_000);
     let tempo = mix.song.records().of(Kind::Tempo).next().unwrap().0;
-    open.edit(vec![Step::set(tempo, "bpm", 97.0)], person()).unwrap();
+    open.edit(vec![Step::set(tempo, "bpm", 97.0)], person())
+        .unwrap();
     then(&mut open, 30_000);
     open.jump(Ticks(3 * 3_840 + 500)).unwrap();
     then(&mut open, 30_000);
@@ -282,7 +302,10 @@ fn while_a_silent_track_is_soloed_not_one_sample_of_the_others_is_heard_whatever
     for part in marks.windows(2) {
         // But for the pause.
         let paused = part[1] - part[0] == 5_000;
-        assert!(paused || loudest(&heard[part[0]..part[1]]) > 0.01, "{part:?}");
+        assert!(
+            paused || loudest(&heard[part[0]..part[1]]) > 0.01,
+            "{part:?}"
+        );
     }
 }
 
@@ -309,9 +332,15 @@ fn taking_a_solo_off_brings_the_sound_back_over_5_ms_and_what_begins_on_the_bar_
     assert!(heard[second..].iter().all(|x| *x == 0.0));
     // In between it rises and falls, and is never louder than the sound itself.
     for fade in [first - FADE..first, second - FADE..second] {
-        let rising: Vec<_> = fade.clone().filter(|i| heard[*i] != 0.0 && heard[*i] != whole[*i]).collect();
+        let rising: Vec<_> = fade
+            .clone()
+            .filter(|i| heard[*i] != 0.0 && heard[*i] != whole[*i])
+            .collect();
         assert!(rising.len() > 200, "it took {} samples", rising.len());
-        assert!(fade.clone().all(|i| heard[i].abs() <= whole[i].abs() + 1e-6));
+        assert!(
+            fade.clone()
+                .all(|i| heard[i].abs() <= whole[i].abs() + 1e-6)
+        );
     }
     // A person's is at once: it begins to rise as soon as it can, and takes as long.
     unsolo(&mut open, person());
@@ -340,9 +369,15 @@ fn a_soloed_track_that_is_removed_does_not_count_until_it_is_back() {
     assert!(heard.iter().all(|x| *x == 0.0));
     let gone = open.undo(made, person()).unwrap().number;
     heard.extend(plays(&mut open, 60_000));
-    assert!(heard[60_000..] == whole[60_000..90_000], "everything is heard again");
+    assert!(
+        heard[60_000..] == whole[60_000..90_000],
+        "everything is heard again"
+    );
     open.undo(gone, person()).unwrap();
     heard.extend(plays(&mut open, 60_000));
-    assert!(heard[120_000..].iter().all(|x| *x == 0.0), "it's soloed again");
+    assert!(
+        heard[120_000..].iter().all(|x| *x == 0.0),
+        "it's soloed again"
+    );
     assert_eq!(open.stage().heard_alone(), [lead]);
 }
