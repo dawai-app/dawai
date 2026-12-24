@@ -141,6 +141,7 @@ dependencies = [
  "kit",
  "link",
  "mac",
+ "measure",
  "nodes",
  "players",
  "serde_json",
