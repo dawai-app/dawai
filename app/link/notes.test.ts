@@ -88,13 +88,13 @@ test("a note tool is sent with the selected notes, a stretch or neither, and the
   assert.equal(said.length, 0); // none went
   const gone = pretend.song.get(second as never)!;
   pretend.acts = { did: [{ gone }] };
-  await act.shape(clip, snap, { grid: "1/8" });
+  await act.shape(clip, snap, { grid: "1/8" }, { notes: [first] }); // the chosen one landed on one that wasn't
   assert.deepEqual(asked(), [
     [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/16" }, notes: [first] }],
     [{ do: "shape", in: clip, tool: "reverse", from: 0, until: 2 }],
-    [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/8" } }],
+    [{ do: "shape", in: clip, tool: "snap", with: { grid: "1/8" }, notes: [first] }],
   ]);
-  assert.deepEqual(said.map((m) => [m.text, m.actions?.map((a) => a.name)]), [["Snapped 2 notes. 1 landed on another and was removed.", ["Undo"]]]);
+  assert.deepEqual(said.map((m) => [m.text, m.actions?.map((a) => a.name)]), [["Snapped 1 note. 1 landed on another and was removed.", ["Undo"]]]);
   assert.equal(wentText("unheard_of", 16, 2), "Changed 16 notes. 2 landed on others and were removed.");
 });
 
