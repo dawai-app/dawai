@@ -371,7 +371,12 @@ fn list(
             more => names.push(format!("{more} others")),
         }
         let names = names.join(" or ");
-        let _ = write!(text, "Nothing found for {names}. This is all there is. ");
+        let them = if not_found.len() == 1 { "it" } else { "them" };
+        let _ = write!(
+            text,
+            "Nothing found for {names}. This is all there is. If you do without {them}, tell the person that dawai \
+             doesn't have {them}. "
+        );
     }
     let _ = writeln!(text, "{GIVE_A_NAME}");
     let mut length = text.chars().count();
@@ -501,7 +506,8 @@ It plays notes, so it goes in a Notes box (notes).
             "{list}"
         );
         let two = said(&["trombone", "xylophone"]);
-        let begins = "Nothing found for \"trombone\" or \"xylophone\". This is all there is. ";
+        let begins = "Nothing found for \"trombone\" or \"xylophone\". This is all there is. If you do without them, \
+                      tell the person that dawai doesn't have them. ";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["", "  "]), list);
         assert_eq!(in_song(Made::new().song().records(), json!({})), list);
@@ -677,7 +683,10 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
             "{text}"
         );
         assert!(
-            text.contains("\"no9\" or 3 others. This is all there is. "),
+            text.contains(
+                "\"no9\" or 3 others. This is all there is. If you do without them, tell the person that dawai doesn't \
+                 have them. "
+            ),
             "{text}"
         );
         assert!(!text.contains("[]"), "{text}");
@@ -962,6 +971,12 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         for asked in ["in", "cutoff", "n12", "undo"] {
             assert!(!said(&[asked]).contains("Also found"), "{asked}");
         }
+    }
+
+    #[test]
+    fn portamento_finds_the_notes_box() {
+        let text = said(&["portamento"]);
+        assert!(text.contains("\n  notes, a source: "), "{text}");
     }
 
     /// Or an agent couldn't ask for them, or would find them under no heading.

@@ -335,9 +335,12 @@ impl OpenSong {
             all.iter().for_each(|one| one.held.stays(false));
         }
         self.says_whats_named();
-        for file in files {
+        for one in new {
+            let file = &*one.file;
             // Someone else's edit can use it, and have landed with it just now.
             if asked.is_ok() || self.named().any(|named| named == file) {
+                // Its sound stays in memory, so the room it took does too.
+                one.held.stays(true);
                 if let Some(reader) = &mut self.reader {
                     reader.is_here(file);
                 }

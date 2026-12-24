@@ -2,7 +2,7 @@ use super::page::LONGEST;
 use super::*;
 use crate::about::timeline;
 use crate::places::{Bars, Note, Rows};
-use crate::test_song::{Made, Small, by, name_of, quarters, small, who};
+use crate::test_song::{Made, Small, by, from_outside, name_of, quarters, small, who};
 use song::{Id, Kind, Record, Step, Value};
 use stage::{Ask, When};
 use std::collections::BTreeSet;
@@ -699,12 +699,15 @@ fn anything_in_a_random_song_can_be_read() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn anything_in_random_songs_can_be_read_in_full() {
-    random_songs_are_read(20);
+    random_songs_are_read(6);
 }
 
-fn random_songs_are_read(times: usize) {
-    let mut dice = song::random::Dice::new(11);
-    for _ in 0..times {
+/// checks/deep/look-random-songs asks for more. Each song has dice of its own, so one that fails can be read again alone.
+fn random_songs_are_read(usual: u64) {
+    let first = from_outside("LOOK_SEED", 11);
+    for seed in first..first + from_outside("LOOK_SONGS", usual) {
+        println!("this song: LOOK_SEED={seed} LOOK_SONGS=1");
+        let mut dice = song::random::Dice::new(seed);
         let mut made = Made::new();
         for _ in 0..60 {
             let steps = made

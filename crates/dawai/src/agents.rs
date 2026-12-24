@@ -6,6 +6,7 @@ use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
+use time::Ticks;
 use tools::{
     Agents, BroughtIn, Door, Find, Key, Listens, NoImporter, NotHere, Playback, Push, Recorder,
     Recording, Seen, Someone, Sound, ToHear, Within,
@@ -263,6 +264,10 @@ impl Sound for Heard {
         self.rendering.pitches()
     }
 
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+        Sound::starts(&self.rendering)
+    }
+
     fn find_push(&mut self, find: &Find) -> Result<Push, String> {
         self.again.find_push(find)
     }
@@ -296,5 +301,16 @@ impl Sound for Rendering {
     fn pitches(&self) -> Vec<Vec<i64>> {
         let keys = |notes: &Vec<engine::Note>| notes.iter().map(|note| note.key.into()).collect();
         self.notes().iter().map(keys).collect()
+    }
+
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+        let each = |notes: &[engine::Note]| {
+            let starts = notes.iter().map(|note| (note.at, note.key.into()));
+            starts.collect()
+        };
+        let everyone = self.everyones_notes().iter();
+        everyone
+            .map(|(track, notes)| (*track, each(notes)))
+            .collect()
     }
 }

@@ -3,6 +3,7 @@
 use super::boxes::Boxes;
 use super::recordings::Recordings;
 use crate::about::{info, time_in, timeline, track_of};
+use crate::look::values::Reading;
 use crate::names::Names;
 use song::{Hold, Id, Kind, Part, Record, Records, Value};
 use time::Ticks;
@@ -20,7 +21,7 @@ pub struct Why {
 impl Why {
     pub fn new(names: &Names, track: Id, stretch: (Ticks, Ticks)) -> Why {
         let each = [0, 1].map(|notes| why(names, track, stretch, notes));
-        let is_known = each[1] != unclear(names, track);
+        let is_known = !each[1].starts_with(&unclear(names, track));
         let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
         let boxes = (!is_known).then(|| Boxes::of(names, track)).flatten();
         Why {
@@ -28,6 +29,11 @@ impl Why {
             boxes,
             recordings,
         }
+    }
+
+    /// The reason alone, without what only helps whoever asked `hear`.
+    pub fn reason(&self, pitches: &[i64]) -> String {
+        self.says(pitches).replace(&format!(". {MAY_RING}"), "")
     }
 
     pub fn says(&self, pitches: &[i64]) -> String {
@@ -47,18 +53,10 @@ impl Why {
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
 fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
     let records = names.records;
-    if is_still(names, track, Part::Mute, "mute", |_, value| {
-        *value == Value::Switch(true)
-    }) {
+    if is_muted(names, track) {
         return "silent. It's muted".into();
     }
-    if is_still(names, track, Part::Level, "level", |holds, value| {
-        let lowest = match holds {
-            Hold::Number { low, .. } => *low,
-            _ => return false,
-        };
-        value.number().is_some_and(|level| level <= lowest)
-    }) {
+    if is_off(names, track) {
         return "silent. Its level is off".into();
     }
     let has_box = records.of(Kind::Node).any(|(id, _)| {
@@ -80,15 +78,98 @@ fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> St
         };
         return match timeline(records, track).iter().any(plays) {
             true => "silent. Its clips have no notes in these bars".into(),
+            false if stops_before(records, track, (from, to)) => {
+                format!("silent. It has no clip in these bars. {MAY_RING}")
+            }
             false => "silent. It has no clip in these bars".into(),
         };
     }
+    // Such as a shared reverb, whose tail is from what was sent to it earlier.
+    let reading = Reading::of(records);
+    let is_sent = |other: Id| {
+        let sends = reading
+            .sends(other)
+            .into_iter()
+            .any(|send| send.to == track);
+        sends || reading.goes_to(other).contains(&track)
+    };
+    let mut others = records.of(Kind::Track).map(|(id, _)| id);
+    if !has_box && others.any(|other| is_sent(other) && stops_before(records, other, (from, to))) {
+        return format!("{}. {MAY_RING}", unclear(names, track));
+    }
     unclear(names, track)
+}
+
+const MAY_RING: &str = "If something from before should still ring there, start at the bar where it began: hear only \
+                        starts a few seconds early";
+
+/// It has a clip before this stretch, and none in it.
+fn stops_before(records: &Records, track: Id, (from, to): (Ticks, Ticks)) -> bool {
+    let clips = timeline(records, track);
+    let times = |clip: &Id| {
+        let time = |field| time_in(records, *clip, field).unwrap_or_default();
+        (time("at"), time("for"))
+    };
+    let before = clips.iter().any(|clip| times(clip).0 < from);
+    let inside = clips.iter().any(|clip| {
+        let (at, long) = times(clip);
+        at < to && at.0 + long.0 > from.0
+    });
+    before && !inside
 }
 
 fn unclear(names: &Names, track: Id) -> String {
     let name = names.name(track);
     format!("silent, and it isn't clear why. look {{\"at\": [\"{name}\"]}} shows all of it")
+}
+
+fn is_muted(names: &Names, track: Id) -> bool {
+    is_still(names, track, Part::Mute, "mute", |_, value| {
+        *value == Value::Switch(true)
+    })
+}
+
+fn is_off(names: &Names, track: Id) -> bool {
+    is_still(names, track, Part::Level, "level", |holds, value| {
+        let lowest = match holds {
+            Hold::Number { low, .. } => *low,
+            _ => return false,
+        };
+        value.number().is_some_and(|level| level <= lowest)
+    })
+}
+
+/// `It goes to Band, and that's muted`: why nothing of a track arrives at the final mix, though it plays. `None` if it
+/// arrives, or if it isn't certain that it doesn't.
+pub fn held_up(names: &Names, track: Id) -> Option<String> {
+    let (mut met, mut next, mut why) = (vec![track], 0, None);
+    while let Some(&from) = met.get(next) {
+        next += 1;
+        let state = match from == track {
+            true => None, // its own mute is another reason
+            false if is_muted(names, from) => Some("that's muted"),
+            false if is_off(names, from) => Some("that has its level off"),
+            false => None,
+        };
+        let on = names.records.goes_to(from);
+        let on = on
+            .into_iter()
+            .filter(|(_, after)| state.is_none() || !after);
+        let on: Vec<Id> = on.map(|(to, _)| to).collect();
+        if on.contains(&Id::MAIN) {
+            return None;
+        }
+        if on.is_empty() && from != track && why.is_none() {
+            let state = state.unwrap_or("that goes nowhere");
+            why = Some(format!("It goes to {}, and {state}", names.name(from)));
+        }
+        for to in on {
+            if !met.contains(&to) {
+                met.push(to);
+            }
+        }
+    }
+    why
 }
 
 /// Whether one of the track's own settings is like this, and nothing moves it.
@@ -143,10 +224,9 @@ mod tests {
     fn nothing_there_to_play() {
         let mut small = small();
         let bass = small.bass;
-        assert_eq!(
-            reason(&small, bass, (9, 12), 0),
-            "silent. It has no clip in these bars"
-        );
+        // Its clip stops before these bars, so something from it may still ring there.
+        let rang = format!("silent. It has no clip in these bars. {MAY_RING}");
+        assert_eq!(reason(&small, bass, (9, 12), 0), rang);
         let none = "silent. Its clips have no notes in these bars";
         assert_eq!(reason(&small, bass, (8, 9), 0), none);
         let bare = small.made.track("Bare", 4.0);
@@ -155,6 +235,26 @@ mod tests {
         // It could be a reverb, and then its having no clips says nothing.
         let unclear = "silent, and it isn't clear why. look {\"at\": [\"Bare\"]} shows all of it";
         assert_eq!(reason(&small, bare, (1, 1), 0), unclear);
+    }
+
+    /// What has no Notes box, such as a shared reverb, rings on from what was sent to it.
+    #[test]
+    fn something_sent_to_it_earlier_may_still_ring() {
+        let mut small = small();
+        let track = |small: &Small, name| {
+            let records = small.made.song().records();
+            let mut all = records.of(Kind::Track).map(|(id, _)| id);
+            all.find(|id| records.name(*id) == Some(name)).unwrap()
+        };
+        let reverb = track(&small, "Reverb");
+        let unclear = "silent, and it isn't clear why. look {\"at\": [\"Reverb\"]} shows all of it";
+        // Nothing sent to it has a clip yet.
+        assert_eq!(reason(&small, reverb, (9, 12), 0), unclear);
+        let pads = track(&small, "Pads");
+        small.made.clip(pads, "Held", 0.0, 4.0, 4.0);
+        let rings = format!("{unclear}. {MAY_RING}");
+        assert_eq!(reason(&small, reverb, (9, 12), 0), rings);
+        assert_eq!(reason(&small, reverb, (1, 1), 0), unclear);
     }
 
     #[test]

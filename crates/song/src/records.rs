@@ -460,17 +460,53 @@ impl Records {
     /// Whether a track's sound reaches no other track: neither its own cables nor those of the
     /// nodes in it go to one. The final mix always goes out.
     pub fn goes_nowhere(&self, track: Id) -> bool {
+        !self.leaves(track, |_, _, _| true)
+            && track != Id::MAIN
+            && track.kind() == Kind::Track
+            && self.get(track).is_some()
+    }
+
+    /// The other tracks that a track's sound goes to, and whether it goes there after its mute and level. If that isn't
+    /// certain it says `false`.
+    pub fn goes_to(&self, track: Id) -> Vec<(Id, bool)> {
+        let is_after = |cable: &Record| {
+            let tap = cable.get("tap").and_then(Value::text);
+            cable_from(cable) == Some(track) && tap == Some("after")
+        };
+        let mut all = vec![];
+        self.leaves(track, |from, cable, to| {
+            let after = match from == track {
+                true => is_after(cable),
+                // Through a send: what goes into that.
+                false => {
+                    let cables = self.naming_of(from, Kind::Cable).map(|c| &self.all[&c]);
+                    let mut into = cables.filter(|c| cable_from(c) != Some(from)).peekable();
+                    into.peek().is_some() && into.all(is_after)
+                }
+            };
+            all.push((to, after));
+            false
+        });
+        all
+    }
+
+    /// Goes through each cable from a track, or from a node in it, to another track, until `ends` says yes. It's given
+    /// where the cable starts, the cable and the other track.
+    fn leaves(&self, track: Id, mut ends: impl FnMut(Id, &Record, Id) -> bool) -> bool {
         let (mut from, mut next) = (vec![track], 0);
         while let Some(&id) = from.get(next) {
             next += 1;
-            let mut to = self.cables_from(id).filter_map(|(_, c)| c.get("to")?.id());
-            if to.any(|to| to.kind() == Kind::Track && to != track) {
-                return false;
+            for (_, cable) in self.cables_from(id) {
+                let to = cable.get("to").and_then(Value::id);
+                let to = to.filter(|to| to.kind() == Kind::Track && *to != track);
+                if to.is_some_and(|to| ends(id, cable, to)) {
+                    return true;
+                }
             }
             let inside = self.naming_of(id, Kind::Node);
             from.extend(inside.filter(|node| self.all[node].owner() == Some(id)));
         }
-        track != Id::MAIN && track.kind() == Kind::Track && self.get(track).is_some()
+        false
     }
 
     /// The tracks that went somewhere, and don't any more because of these facts.

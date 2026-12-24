@@ -271,3 +271,14 @@ pub fn counted(n: usize, noun: &str) -> String {
     let many = if n == 1 { "" } else { "s" };
     format!("{n} {noun}{many}")
 }
+
+/// What to do about a setting that a node doesn't have, given all it does have.
+pub(crate) fn no_such_setting(node: &str, written: &str, has: String) -> String {
+    let meant = stage::meant(node, written);
+    let meant = match meant.split_last() {
+        None => return has,
+        Some((one, [])) => one.clone(),
+        Some((last, others)) => format!("{} or {last}", others.join(", ")),
+    };
+    format!("Perhaps you mean {meant}. {has}")
+}

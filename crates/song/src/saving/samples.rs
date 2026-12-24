@@ -140,17 +140,30 @@ pub(super) fn add(
     contents: impl Read,
     ending: Ending,
 ) -> io::Result<(String, bool)> {
-    let done = bring_in(disk, contents, |its| Some(name(its, ending)));
-    done.map(|name| name.expect("it's always wanted"))
+    let done = bring_in(disk, contents, |its| Some(name(its, ending)))?;
+    let (file, is_new) = done.expect("it's always wanted");
+    if let Err(e) = disk.sync_names(SAMPLES) {
+        // Whoever asked doesn't get its name, so nothing will use it.
+        if is_new {
+            let _ = disk.remove(&format!("{SAMPLES}/{file}"));
+        }
+        return Err(e);
+    }
+    Ok((file, is_new))
 }
 
 pub(super) fn put_back(disk: &mut impl Disk, file: &str, contents: impl Read) -> io::Result<bool> {
     let wanted = |its: &str| (fingerprint_in(file) == Some(its)).then(|| file.to_string());
-    Ok(bring_in(disk, contents, wanted)?.is_some())
+    let is_back = bring_in(disk, contents, wanted)?.is_some();
+    if is_back {
+        disk.sync_names(SAMPLES)?;
+    }
+    Ok(is_back)
 }
 
-/// Copies a recording in, and gives its name and whether it wasn't there before. `call` says what to call the one with this fingerprint, or that it isn't
-/// wanted. If it was there already it keeps the name it had.
+/// Copies a recording in, and gives its name and whether it wasn't there before. `call` says what to call the one with this
+/// fingerprint, or that it isn't wanted. If it was there already it keeps the name it had. Its name isn't certain to be on
+/// disk until the folder has been synced after this.
 fn bring_in(
     disk: &mut impl Disk,
     contents: impl Read,
@@ -177,9 +190,7 @@ fn bring_in(
     if !matches!(done, Ok(Some(_))) {
         // It takes room, and the history may need that.
         let _ = disk.remove(&half);
-        return done;
     }
-    disk.sync_names(SAMPLES)?;
     done
 }
 
