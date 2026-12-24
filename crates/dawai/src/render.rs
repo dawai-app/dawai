@@ -5,7 +5,7 @@
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::Off;
 use ends::{Ends, HeldBack};
-use engine::{Note, Ready, Start};
+use engine::{NodeId, Note, Ready, Start};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
 use std::ops::ControlFlow;
@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
+use translator::{Playing, Recordings, Translator, comes_from, node_id, shut_all_but};
 
 mod ends;
 mod push;
@@ -62,6 +62,9 @@ pub enum What {
         to: Ticks,
         tracks: Vec<Id>,
     },
+    /// What each track that sends to Master sends there: after its level, its pan and the send's amount, and before
+    /// anything on Master. Without `bars` it begins and ends as [`Song`](What::Song) does. See [`Render::run_stems`].
+    Stems { bars: Option<(Ticks, Ticks)> },
     /// One note by itself through one track and the final mix, from the start of the note until it has rung out: 2 to 10
     /// seconds after it ends. Every setting is as it's set, because no automation belongs to it. The track is handed over by
     /// itself too, after its level.
@@ -84,6 +87,8 @@ pub struct Rendering {
     done: usize,
     off: Vec<Off>,
     rate: u32,
+    /// For stems: the track of each of the last pieces, one for each cable to Master.
+    stems: Vec<Id>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -116,6 +121,19 @@ impl Render {
         } = self.what
         {
             self.song = with_only(self.song, track, [pitch, velocity], long)?;
+        }
+        let mut stems = vec![];
+        if let What::Stems { bars } = self.what {
+            stems = to_master(&self.song)?;
+            self.what = match bars {
+                None => What::Song,
+                Some((from, to)) => What::Bars {
+                    from,
+                    to,
+                    tracks: vec![],
+                    only_these: false,
+                },
+            };
         }
         let mut also = None;
         if let What::Arriving { from, to, tracks } = self.what {
@@ -161,7 +179,9 @@ impl Render {
                 let only = if only_these { &tracks[..] } else { &[] };
                 (run_in(from, &time), from, ends, places, only)
             }
-            What::Arriving { .. } => unreachable!("it was made into bars above"),
+            What::Arriving { .. } | What::Stems { .. } => {
+                unreachable!("it was made into bars above")
+            }
             What::Note {
                 ref track, long, ..
             } => {
@@ -178,7 +198,9 @@ impl Render {
             }
         };
         let to = match self.what {
-            What::Song | What::Note { .. } | What::Arriving { .. } => Ticks(i64::MAX),
+            What::Song | What::Note { .. } | What::Arriving { .. } | What::Stems { .. } => {
+                Ticks(i64::MAX)
+            }
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
@@ -196,10 +218,11 @@ impl Render {
                 });
                 each.collect()
             }
-            What::Song | What::Note { .. } | What::Arriving { .. } => vec![],
+            What::Song | What::Note { .. } | What::Arriving { .. } | What::Stems { .. } => vec![],
         };
         let places = tracks.iter().map(|(_, out)| *out).chain(also);
-        let places: Vec<_> = places.map(node_id).collect();
+        let mut places: Vec<_> = places.map(node_id).collect();
+        places.extend(stems.iter().map(|&(_, from)| from));
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
         engine.skip((sample(from) - sample(begins)) as usize);
         Ok(Rendering {
@@ -211,6 +234,7 @@ impl Render {
             done: 0,
             off: vec![],
             rate,
+            stems: stems.into_iter().map(|(track, _)| track).collect(),
         })
     }
 
@@ -240,6 +264,53 @@ impl Render {
                 goes_on = Some(take(piece, far));
             });
             if goes_on.unwrap_or_else(|| take(&[], far)).is_break() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(rendering.finish()))
+    }
+
+    /// Plays [`What::Stems`] and hands over what every track sends to Master, all at once, a piece at a time, in the
+    /// song's order. So they begin together and are equally long. A track with two cables there has them added up. It can
+    /// be stopped as [`run_while`](Render::run_while) can, and a piece is empty for the same reason.
+    pub fn run_stems(
+        self,
+        mut take: impl FnMut(&[(Id, &[[f32; 2]])], (usize, usize)) -> ControlFlow<()>,
+    ) -> Result<Option<Rendered>, String> {
+        if !matches!(self.what, What::Stems { .. }) {
+            return Err("only stems are handed over one track at a time".into());
+        }
+        let mut rendering = self.begin()?;
+        let of = rendering.stems.clone();
+        let mut tracks = vec![];
+        for track in rendering.song.of(Kind::Track).map(|(id, _)| id) {
+            if of.contains(&track) {
+                tracks.push(track);
+            }
+        }
+        let mut held: Vec<HeldBack> = tracks.iter().map(|_| HeldBack::default()).collect();
+        let mut ready: Vec<Vec<[f32; 2]>> = vec![vec![]; tracks.len()];
+        while let Some(pieces) = rendering.next() {
+            let pieces = pieces.to_vec();
+            let (far, past) = (rendering.how_far(), rendering.past_the_end());
+            // After the final mix comes one piece for each cable.
+            let cables = &pieces[pieces.len() - of.len()..];
+            for ((&track, held), ready) in tracks.iter().zip(&mut held).zip(&mut ready) {
+                let mut sum = vec![[0.0; 2]; pieces[0].len()];
+                for (_, piece) in of.iter().zip(cables).filter(|(its, _)| **its == track) {
+                    for (sum, sample) in sum.iter_mut().zip(piece) {
+                        *sum = [sum[0] + sample[0], sum[1] + sample[1]];
+                    }
+                }
+                ready.clear();
+                held.add(&sum, past, &mut |piece| ready.extend_from_slice(piece));
+            }
+            let hand: Vec<(Id, &[[f32; 2]])> = tracks
+                .iter()
+                .zip(&ready)
+                .map(|(&track, ready)| (track, &ready[..]))
+                .collect();
+            if take(&hand, far).is_break() {
                 return Ok(None);
             }
         }
@@ -376,6 +447,25 @@ fn end(song: &Records) -> Ticks {
         Some(Ticks(time("at")?.0 + time("for")?.0))
     });
     ends.max().unwrap_or_default()
+}
+
+/// For each cable into Master: the track it comes from, and the node its sound comes from.
+fn to_master(song: &Records) -> Result<Vec<(Id, NodeId)>, String> {
+    let into_master = song
+        .of(Kind::Cable)
+        .filter(|(_, cable)| cable.get("to").and_then(song::Value::id) == Some(Id::MAIN));
+    let mut found = vec![];
+    for (id, cable) in into_master {
+        let from = cable.get("from").and_then(song::Value::id);
+        let track = from.and_then(|from| match from.kind() {
+            Kind::Track => Some(from),
+            _ => song.track_of(from),
+        });
+        if let Some(track) = track.filter(|&track| track != Id::MAIN) {
+            found.push((track, comes_from(song, id)?));
+        }
+    }
+    Ok(found)
 }
 
 /// Which of the plan's tracks this is, and the node where its sound leaves it.

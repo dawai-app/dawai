@@ -17,6 +17,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::sleep;
 use std::time::Duration;
 use time::Ticks;
+use tools::{Call, edit, look};
 
 const BAR: i64 = 4 * 960;
 
@@ -496,3 +497,99 @@ fn at_44_1_khz_bars_and_the_ring_out_last_as_long_as_at_48() {
     });
     assert!((seconds[0] - seconds[1]).abs() < 0.05, "{seconds:?}");
 }
+
+/// Makes these steps as an agent would.
+fn agent_edits(open: &mut OpenSong, steps: serde_json::Value) {
+    for (tool, fields) in [
+        (look as fn(&mut Call) -> _, serde_json::json!({})),
+        (edit, steps),
+    ] {
+        let mut call = Call {
+            by: &Who::new("Juniper"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut *open,
+        };
+        tool(&mut call).unwrap_or_else(|no| panic!("{no}"));
+    }
+}
+
+/// A group, a send at -6 dB, a bass that ducks under a kick, a track that goes to a group and to Master, and a tempo that
+/// changes.
+fn a_mixer() -> OpenSong {
+    let mut open = open();
+    let steps = serde_json::json!({"steps": [
+        {"add": "track", "name": "Drums"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "drums", "inside": [{"is": "kick"}]},
+        {"add": "clip", "to": "drums", "name": "Beat", "at": "1|1", "loop": "1 bar", "for": "8 bars",
+         "notes": "1|1 C2 .25 v100\n1|3 C2 .25 v100"},
+        {"add": "node", "is": "compressor", "to": "bass"},
+        {"connect": "drums/hits", "to": "bass/compressor.trigger"},
+        {"add": "track", "name": "Space"},
+        {"add": "node", "is": "room", "to": "space", "set": {"mix": "100 %"}},
+        {"connect": "bass", "to": "space", "by": "-6 dB"},
+        {"add": "track", "name": "Group"},
+        {"connect": "tune", "to": "group", "by": "-3 dB"},
+        {"connect": "drums", "to": "group", "by": "0 dB"},
+        {"disconnect": "drums", "from": "main"}
+    ]});
+    agent_edits(&mut open, steps);
+    let faster = open.make_steps(|song| song.new_id(Kind::Tempo));
+    let fields: [(&str, Value); 3] = [
+        ("at", Ticks(BAR).into()),
+        ("bpm", 150.0.into()),
+        ("then", "hold".into()),
+    ];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    let steps = vec![Step::make(faster, fields)];
+    open.edit(steps, Ask::person(by)).unwrap();
+    open
+}
+
+/// All stems added up are what arrives at Master, and each is as long as the others.
+#[test]
+fn the_stems_add_up_to_what_arrives_at_master() {
+    let open = a_mixer();
+    let (from, to) = (Ticks(0), Ticks(3 * BAR));
+    let records = open.stage().song().records();
+    let tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let tracks: Vec<Id> = tracks.filter(|id| *id != Id::MAIN).collect();
+    let arriving = What::Arriving { from, to, tracks };
+    let mut rendering = open.to_hear(arriving).begin().unwrap();
+    let mut arrives: Vec<[f32; 2]> = vec![];
+    while let Some(pieces) = rendering.next() {
+        arrives.extend_from_slice(pieces.last().unwrap());
+    }
+
+    let mut stems: Vec<(Id, Vec<[f32; 2]>)> = vec![];
+    let what = What::Stems {
+        bars: Some((from, to)),
+    };
+    let went = open.to_hear(what).run_stems(|pieces, _| {
+        if stems.is_empty() {
+            stems = pieces.iter().map(|&(track, _)| (track, vec![])).collect();
+        }
+        for ((track, all), &(its, piece)) in stems.iter_mut().zip(pieces) {
+            assert_eq!(*track, its);
+            all.extend_from_slice(piece);
+        }
+        ControlFlow::Continue(())
+    });
+    assert_eq!(went.unwrap().unwrap().off, []);
+    // Bass, Tune, Space and Group. Drums only go to Group.
+    assert_eq!(stems.len(), 4);
+    assert!(stems.iter().all(|(_, all)| all.len() == arrives.len()));
+    let loud = |sound: &[[f32; 2]]| sound.iter().flatten().any(|x| x.abs() > SILENT_STEM);
+    assert!(stems.iter().all(|(_, all)| loud(all)), "one is silent");
+    for (at, arrives) in arrives.iter().enumerate() {
+        for side in 0..2 {
+            let sum: f32 = stems.iter().map(|(_, all)| all[at][side]).sum();
+            let off = (sum - arrives[side]).abs();
+            assert!(off <= 1e-6, "{off} at {at}");
+        }
+    }
+}
+
+const SILENT_STEM: f32 = 0.001;

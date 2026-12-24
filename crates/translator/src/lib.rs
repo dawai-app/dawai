@@ -42,4 +42,4 @@ pub use clips::{Playing, Plays};
 pub use ids::{cable_id, node_id, song_id};
 pub use nodes::{MACRO, nodes};
 pub use recordings::Recordings;
-pub use translate::{Translator, place_in_plan};
+pub use translate::{Translator, comes_from, place_in_plan};

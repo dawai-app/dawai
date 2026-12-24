@@ -314,6 +314,22 @@ pub(crate) fn left_from_raw(records: &Records) -> HashSet<Id> {
 }
 
 /// One cable of the song in the engine's words, and once more beside a mute that something leaves from the front of.
+/// The engine's node that a cable's sound comes from. What's played and what's in a stem both go by this, so they can't
+/// differ.
+pub fn comes_from(records: &Records, cable: Id) -> Result<NodeId, String> {
+    let record = records.get(cable).ok_or_else(|| wrong(cable))?;
+    let from = record.get("from").and_then(Value::id);
+    let from = from.ok_or_else(|| wrong(cable))?;
+    if from.kind() != Kind::Track {
+        return Ok(node_id(from));
+    }
+    Ok(match record.get("tap").and_then(Value::text) {
+        Some("raw") => beside_mute(from),
+        Some("before") => node_id(own(records, from, Part::Mute)?),
+        _ => node_id(own(records, from, Part::Out)?),
+    })
+}
+
 fn cables(
     records: &Records,
     raw: &HashSet<Id>,
@@ -322,16 +338,8 @@ fn cables(
 ) -> Result<impl Iterator<Item = Cable> + use<>, String> {
     let wrong = || wrong(id);
     let end = |field| cable.get(field).and_then(Value::id).ok_or_else(wrong);
-    let (from, to) = (end("from")?, end("to")?);
-    let from = if from.kind() == Kind::Track {
-        match cable.get("tap").and_then(Value::text) {
-            Some("raw") => beside_mute(from),
-            Some("before") => node_id(own(records, from, Part::Mute)?),
-            _ => node_id(own(records, from, Part::Out)?),
-        }
-    } else {
-        node_id(from)
-    };
+    let to = end("to")?;
+    let from = comes_from(records, id)?;
     let (to, into) = if to.kind() == Kind::Track {
         (own(records, to, Part::In)?, Goes::Sound)
     } else {
