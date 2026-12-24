@@ -1,0 +1,13 @@
+song
+function loop({n, tracks}) {
+  // Runs every four bars; 8 blocks make the 32 bars.
+  const bar = ((n - 1) % 8) * 4 + 1
+  const out = []
+  if (bar < 9 || bar >= 25) out.push("bass")
+  if (bar < 17) out.push("chord", "echo")
+  if (bar >= 25) out.push("drums")
+  const result = {}
+  for (const name of Object.keys(tracks))
+    if (out.includes(name.toLowerCase())) result[name] = []
+  return result
+}

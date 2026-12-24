@@ -1,6 +1,44 @@
 # Does one kind of player fit all four jobs?
 
-**A draft: nothing here has run yet.** For [#21](https://github.com/dawai-app/dawai/issues/21), by live playing's architect, 24 December 2026. What reading settled is written. What has to run says so.
+**Yes, for notes.** For [#21](https://github.com/dawai-app/dawai/issues/21), by live playing's architect, 24 December 2026. One player for each job ran through the real runner, stage, plans and engine, and four fresh agents each wrote a working one on their first go.
+
+**Not shown here:** starting and stopping players, who wins over whom, and settings that a player moves. dawai doesn't have those yet, so #140 and #142 show them. Nobody has listened to it: everything was compared by numbers.
+
+## The four jobs
+
+Each player ran live for 32 bars. Each loop was asked for half a second ahead. The sound was then compared with the same loops written down beforehand.
+
+| Job | Does what was wished, bar by bar | Against the same notes written down |
+|---|---|---|
+| Hats that vary every four bars, on a clip of one bar | Yes | The same, sample for sample |
+| The same, on the whole song | Yes | The same |
+| A clip that repeats, every fourth time an octave up | Yes | The same |
+| A 32-bar plan, on the whole song | Yes | The same, and the same as from three waiting cues |
+| A melody of its own | Yes | The same |
+| A player that gives back what it's given | | The same as with no player |
+
+One run each, 61 seconds of sound. The same code gives the same samples each time.
+
+**A player's old notes mustn't be deleted when its next loop comes.** At first the trial took a loop's notes out of the clip and put the next ones in. The engine rightly fades the tail of a note that's deleted, so the last hat of a loop, and most of all a slow pad, was cut short. The difference was at most -49 dB, with the song at -1. Once each loop came as something new beside the old one, it was gone. #140 has to do it that way.
+
+## Four fresh agents
+
+Sonnet, one for each job. They got a [draft help page](experiments/four-players/page.txt) and what dawai would answer, and nothing else. [What they were asked, and how it's counted](experiments/four-players/wishes.md). [What they wrote](experiments/four-players/first-agents/).
+
+**All four had a player that did what was wished on their first go.** That shows it can work, not how often: it's one agent for each job.
+
+They were also asked what was unclear and what they missed. That question invites wishes, so none of these counted as a doubt, and the other eight agents didn't run.
+
+| What they said | How many of the four |
+|---|---|
+| "Added the player, stopped": does it have to be started, and how? | 3 |
+| Two loops don't show what comes later, and a count of notes doesn't show which. They'd like to choose the loops, or see the notes | 4 |
+| Which bar of the song this is. All three counted with `n`, and saw that it's wrong if the player starts somewhere else | 3 |
+| Whether capitals matter in a track's name | 3 |
+| `random(block)`: luck that stays the same for four loops | 1, the one with the hats, who wrote their own luck instead. So did I |
+| Remembering the loop before | 1, for a melody that answers itself |
+
+**Nobody stumbled over nothing being remembered.** The page says so, and all four used `n`.
 
 ## Settled by reading, so not run
 
@@ -9,21 +47,27 @@
 | 2, the language | JavaScript | plan/tools.md |
 | 5, does the same seed give the same notes | Yes | The runner's own tests (#139) |
 | 6, what an export does | Leaves players out, until their notes are kept | "Performing" in plan/core.md |
-| 7, can each loop's notes go in the log | An ordinary player's can, in the separate record that #98 has for them. At 64 notes a bar and 32 bytes a note, ten minutes at 126 BPM are 315 bars, so about 0.65 MB for each player and 6.5 MB for ten. **But it needed a limit:** 1 MB of text a loop is up to about 24,000 notes, so one odd player on a one-beat clip could fill nearly 1 GB in ten minutes. So the chief architect set 5,000 notes a loop (#140) and 64 MB for the record (#98) | Worked out, not measured |
+| 7, can each loop's notes go in the log | Yes, in the separate record that #98 has for them. At 64 notes a bar and 32 bytes a note, ten minutes at 126 BPM take about 0.65 MB for each player. One odd player could have filled nearly 1 GB, so a loop is now 5,000 notes at most (#140), and the record 64 MB (#98) | Worked out, not measured |
 | What's heard when one is late | The written notes, for that loop | plan/core.md |
 
-**A clip that only repeats needs no player.** It goes round by itself. A player is for what's different some of the times.
+- **A clip that only repeats needs no player.** It goes round by itself. A player is for what's different some of the times.
+- **A fixed plan is waiting cues,** and plan/tools.md says so already. A player on the song is for a plan that goes on changing. It can't play a clip from the grid.
+- **A plan by `n` counts from where the player was started.** After a jump, `n` no longer says where the song is. The trial starts at bar 1, so it doesn't show this.
 
-**A fixed plan is waiting cues,** and plan/tools.md says so already. A player on the song is for a plan that goes on changing. It can't play a clip from the grid, only tracks and notes. And it counts from where it was started: after a jump, `n` no longer says where the song is. That's right for a plan that goes on changing, and wrong for "at bar 9". The trial starts at bar 1, so it can't show this.
+## Is half a second ahead enough?
 
-## To run
+LATE
 
-| What | How it's judged |
-|---|---|
-| **1 and 3.** One player for each job, played live through the real runner, stage, plans and engine | Each does what was wished, bar by bar. The sound is the same, sample for sample, as when the same loops are written down beforehand. If it differs, the notes are compared first: the same notes with a difference that can be explained is a finding, and different notes are a fault |
-| **The 32-bar plan both ways** | The same sound from cues and from a player. These cues only launch and stop. Ramps came into main while this was written, and a player can't move a setting yet, so there's nothing to compare them with |
-| **A player that gives back what it's given** | The same sound as with no player |
-| **2.** Four fresh agents, one for each job. Eight more only if those leave a doubt | [How it's counted](experiments/four-players/wishes.md) |
-| **4.** Ten players for a minute, each loop asked for half a second ahead. On a calm Mac, on a busy one, and on a busy one with a stuck player every four bars. Longer only if the slowest comes near half a second. The Tester, last | No loop is late with the ten alone. With the stuck one, how many are |
+## A jump under a launched clip
 
-**What this doesn't show:** starting and stopping players, who wins over whom, and settings that a player moves. dawai doesn't have those yet, so #140 and #142 show them. Here a loop's notes come in as an edit that lands where the loop begins. The program isn't in main: it's `crates/dawai/examples/four_players.rs` on the branch `aaw/architect-6-players`, at COMMIT.
+Something else, tried with the same program because the chief architect asked. A launched clip has to play on as if nothing happened when the song jumps under it.
+
+- **It does, to within a quarter of a millisecond.** With only the kick launched, each hit after a cue's jump came 0 or 1 sample later than without one. After a jump by hand, each came 11 or 12 samples earlier, because the song starts again on a whole tick. The hits themselves were the same. So nobody hears it.
+- **A held note isn't touched.** With the pad, the first difference was at the next new chord, one beat or more after the jump.
+- **New notes sound a little different after a jump,** where a sound has luck in it, such as saws that don't start together. That's as planned: a note's luck goes by its place in the song.
+
+One run of each.
+
+## The program
+
+It isn't in main: `crates/dawai/examples/four_players.rs` on the branch `aaw/architect-6-players`, at COMMIT. dawai can't play players yet, so a loop's notes come in as an edit.

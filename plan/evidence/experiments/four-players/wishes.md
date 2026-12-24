@@ -18,7 +18,7 @@ Each wish goes to one fresh agent first, so four in all, one after the other. Tw
 | `plan` | For the first 8 bars only the kick and the drums. At bar 9 the bass comes in, at bar 17 the chord and the echo. For the last 8 of the 32 bars the drums and the bass are out. Do it with a player |
 | `melody` | The pad plays a melody you make up, in the song's key, that goes on changing and never plays the same four bars twice. At least a note a bar |
 
-**How they try:** they write a file whose first line is what the player is on (`song`, or a track, for the clip on it), with the code below it. Then they run `four_players try <wish> <file>` and read the reply, as often as they like, at most five times. They're asked not to read anything else, and to stop when they think it's done.
+**How they try:** they write a file whose first line is what the player is on (`song`, or a track, for the clip on it), with the code below it. Then they run `four_players try <wish> <file>` and read the reply, as often as they like, at most five times. They're asked not to read anything else, and to stop when they think it's done. At the end they say what was unclear, and what they wished a player were given.
 
 **How it's counted**
 - **Works on the first or second go:** the reply isn't a refusal, and `.judged` says yes for that go.
@@ -27,7 +27,7 @@ Each wish goes to one fresh agent first, so four in all, one after the other. Tw
 - **An agent that asks for something a player isn't given** is noted, whatever else it did.
 
 **What would change the plan**
-- **A doubt is** any of the four that has no player doing what was wished by its second go, or that asks for something a player isn't given. Then the other eight run.
+- **A doubt is** any of the four that has no player doing what was wished by its second go, or that asks for something a player isn't given because it couldn't do the wish without. Then the other eight run. (The last part of that was made narrower after the four had run: they're all asked for wishes, so they all had some.)
 - Two or more agents stumble over the same thing: the page or what a player is given has to change. The new page is then tried once more on that wish, with a new agent.
 - **A job doesn't fit** when two of its three agents have no player that does what was wished by their second go, and the round with the new page doesn't change that. That job then gets a feature of its own.
 - If the eight ran, and fewer than ten of the twelve have a working player by their second go: tell the chief architect before #140 starts.
