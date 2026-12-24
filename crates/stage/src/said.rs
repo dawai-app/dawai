@@ -109,6 +109,8 @@ pub struct Waiting {
     pub title: String,
     pub tracks: Vec<Id>,
     pub is_cue: bool,
+    /// What it will still do, if it's a cue.
+    pub acts: Vec<Act>,
     pub asked: When,
     /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
     /// a stretch that never gets there.

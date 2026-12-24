@@ -6,9 +6,9 @@ use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
-use crate::heard::is_launched;
 use crate::look::values::Reading;
 use crate::names::{Of, Thing, grid_clip};
+use crate::performed::is_or_will_be;
 use crate::places::{Bars, Note};
 use song::{Id, Kind, SongDraft, Step, Value, Why};
 use std::collections::HashSet;
@@ -130,7 +130,7 @@ impl Act {
         let plays = |clip| {
             reading
                 .room
-                .is_some_and(|room| is_launched(room.stage, clip))
+                .is_some_and(|room| is_or_will_be(room.stage, clip))
         };
         let mut silent = |id: Id| match grid_clip(|id| song.get(id), id) {
             Some(clip) if !plays(clip) && told.insert(clip) => {

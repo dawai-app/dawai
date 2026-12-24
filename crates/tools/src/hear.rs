@@ -9,6 +9,7 @@
 use crate::about::{few, in_order, info, inside, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::names::Names;
+use crate::performed::away;
 use crate::places::Bars;
 use crate::{Call, Dawai, Later, Refusal};
 use asked::{Asked, written};
@@ -123,7 +124,10 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = first_line(stage, bars, &heard);
+    let mut first = first_line(stage, bars, &heard);
+    if !away(stage).is_empty() {
+        first += "\nThis is the song's timeline. What's launched or stopped now isn't in it.";
+    }
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     // Where each of the bars ends, in seconds after the first begins: for how many there's time for.

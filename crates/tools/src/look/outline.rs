@@ -6,6 +6,7 @@ use crate::about::{
     MOST_LISTED, counted, few, in_order, info, inside, listed, shortened, shown_name, time_in,
     timeline, title_of,
 };
+use crate::performed::{self, away, together};
 use crate::places::Bars;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
@@ -217,6 +218,13 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    // An agent that reads only the top would take the timeline for what's heard.
+    let away = away(room.stage);
+    let names: Vec<String> = away.iter().map(|line| shown_name(song, line.track)).collect();
+    if !names.is_empty() {
+        let dont = if names.len() == 1 { "doesn't" } else { "don't" };
+        lines.push(format!("{} {dont} play the timeline now.", together(&names)));
+    }
     if !room.here.is_empty() {
         let me = (room.name_of)(me);
         let here = room
@@ -337,12 +345,12 @@ fn around_the_tracks(reading: &Reading, mut room: usize) -> Vec<String> {
             "{name}: {}",
             some_of(all, at, share.saturating_sub(AROUND_A_LIST))
         );
-        // Or "in Row 1" would sound as if it's heard.
-        let plays = |room: &&Room| {
-            let mut lines = room.stage.tracks().into_iter();
+        // Or "in Row 1" would sound as if it's heard. If something plays, its track says so.
+        let any = |room: &Room| {
+            let mut lines = away(room.stage).into_iter();
             lines.any(|line| matches!(line.plays, OnTrack::Clip { .. }) && !line.is_gone)
         };
-        if *name == "Rows of the grid" && reading.room.as_ref().is_none_or(|room| !plays(room)) {
+        if *name == "Rows of the grid" && !reading.room.is_some_and(any) {
             line.push_str(". Nothing in the grid is playing.");
         }
         room = room.saturating_sub(line.chars().count() + 1);
@@ -433,8 +441,7 @@ pub fn mix(reading: &Reading, track: Id) -> String {
 
 /// What a track does, a line for each part of it.
 fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -> String {
-    let mut lines = vec![format!("{}: {}", reading.short(id), mix(reading, id))];
-    lines.extend(performed(reading, id));
+    let mut lines = vec![with_what_it_plays(reading, id) + &mix(reading, id)];
     lines.extend(patch(reading, id));
     let automated: Vec<String> = settings_with_curves(reading, id);
     if !automated.is_empty() {
@@ -466,34 +473,12 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
     lines.join("\n  ")
 }
 
-/// What a track plays instead of the timeline, since when and by whom. Nothing if it follows the song.
-pub fn performed(reading: &Reading, track: Id) -> Option<String> {
-    let room = reading.room?;
-    let line = room.stage.tracks().into_iter();
-    let line = line.filter(|line| line.track == track).next()?;
-    let who = |who: &Who| (room.name_of)(who);
-    Some(match &line.plays {
-        OnTrack::Timeline => return None,
-        OnTrack::Nothing { by } => format!("Stopped by {}, so it's silent", who(by)),
-        OnTrack::Clip { by, .. } if line.is_gone => {
-            let who = who(by);
-            format!("Silent: the clip that {who} launched on it was removed")
-        }
-        OnTrack::Clip { clip, since, by } => {
-            let played = Ticks(room.stage.now().running.0 - since.0);
-            let bars = reading.names.bars();
-            let bar = bars.length_of_a_bar();
-            let ago = match Ticks(played.0 - played.0 % bar.0) {
-                Ticks(0) => "less than a bar".into(),
-                whole => bars.length(whole),
-            };
-            let clip = shown_name(reading.sound, *clip);
-            let who = who(by);
-            format!(
-                "Plays the grid clip {clip} instead of the timeline, launched by {who} {ago} ago"
-            )
-        }
-    })
+/// How a track's line begins: `Bass (t1): `, and `plays Answer from the grid since bar 13, by Juniper. ` if it does.
+pub fn with_what_it_plays(reading: &Reading, track: Id) -> String {
+    let short = reading.short(track);
+    let room = reading.room;
+    let plays = room.and_then(|room| performed::on_track(room.stage, track, room.name_of));
+    plays.map_or(format!("{short}: "), |plays| format!("{short}: {plays}. "))
 }
 
 /// The way sound goes, what's in each box, what moves what, triggers and sends. And what's no use yet.

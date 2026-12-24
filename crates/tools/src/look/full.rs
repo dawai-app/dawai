@@ -2,14 +2,14 @@
 //! `others`.
 use super::Room;
 use super::others::{a_macro, other, whole_song};
-use super::outline::{ends, mix, patch, performed, waiting};
+use super::outline::{ends, mix, patch, waiting, with_what_it_plays};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
 use crate::about::{
     counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
 };
-use crate::heard::is_launched;
+use crate::performed::is_playing;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
@@ -80,12 +80,11 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
     let colour = song.value(id, "colour").and_then(|colour| colour.whole());
     let mix = mix(reading, id);
     let head = format!(
-        "{}: {mix}, colour {}",
-        reading.short(id),
+        "{}{mix}, colour {}",
+        with_what_it_plays(reading, id),
         colour.unwrap_or(1)
     );
     let mut text = vec![head];
-    text.extend(performed(reading, id));
     text.extend(patch(reading, id));
     let rows = Rows::of_track(song, id).written();
     if !rows.is_empty() {
@@ -205,11 +204,12 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let place = match time_in(song, id, "for") {
         Some(long) => format!("at {}, for {}", reading.starts(id), count.length(long)),
         None => {
-            let plays = |room: &Room| is_launched(room.stage, id);
-            let plays = match reading.room.is_some_and(plays) {
-                true => "playing now",
-                false => "not playing",
-            };
+            let plays = reading.room.and_then(|room| is_playing(room.stage, id));
+            let plays = plays.map_or("not playing".into(), |line| {
+                let bars = Bars::of_song(reading.sound);
+                let since = bars.bar(line.told_at.unwrap_or_default());
+                format!("playing since bar {since}")
+            });
             format!("{}, {plays}", reading.names.clip_place(id))
         }
     };

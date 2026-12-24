@@ -30,6 +30,8 @@ pub enum OnTrack {
 pub struct TrackPlays {
     pub track: Id,
     pub plays: OnTrack,
+    /// Where the song was when it was told that. Nothing if it plays the timeline.
+    pub told_at: Option<Ticks>,
     /// The clip it was told to play isn't on it any more, so it's silent. If that's undone, the clip plays on, in step.
     pub is_gone: bool,
 }
@@ -43,20 +45,20 @@ impl OnTrack {
     }
 }
 
-/// What each track plays. One that isn't in here plays the timeline.
+/// What each track plays, and where the song was when it was told so. One that isn't in here plays the timeline.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct OnTracks(BTreeMap<Id, OnTrack>);
+pub(crate) struct OnTracks(BTreeMap<Id, (OnTrack, Ticks)>);
 
 impl OnTracks {
-    pub fn set(&mut self, track: Id, plays: OnTrack) {
+    pub fn set(&mut self, track: Id, plays: OnTrack, told_at: Ticks) {
         match plays {
             OnTrack::Timeline => self.0.remove(&track),
-            plays => self.0.insert(track, plays),
+            plays => self.0.insert(track, (plays, told_at)),
         };
     }
 
     pub fn of(&self, track: Id) -> &OnTrack {
-        self.0.get(&track).unwrap_or(&OnTrack::Timeline)
+        self.0.get(&track).map_or(&OnTrack::Timeline, |(plays, _)| plays)
     }
 
     /// The tracks that don't follow the timeline.
@@ -67,7 +69,8 @@ impl OnTracks {
     /// Whether any track was told to play this clip, also if it's gone: it's heard again as soon as an undo that brings it back
     /// lands, so that has to wait for its moment.
     pub fn is_launched(&self, clip: Id) -> bool {
-        self.0.values().any(|plays| plays.clip() == Some(clip))
+        let mut all = self.0.values();
+        all.any(|(plays, _)| plays.clip() == Some(clip))
     }
 
     fn line(&self, track: Id, sound: &Records) -> TrackPlays {
@@ -75,6 +78,7 @@ impl OnTracks {
         let is_on_it = |clip| sound.get(clip).is_some_and(|r| r.owner() == Some(track));
         TrackPlays {
             track,
+            told_at: self.0.get(&track).map(|(_, at)| *at),
             is_gone: plays.clip().is_some_and(|clip| !is_on_it(clip)),
             plays,
         }
@@ -95,7 +99,7 @@ impl Stage {
     /// **This is the one place where it's worked out where a clip began.** From one jump to the next the song and the running
     /// clock go on together, so it's as far back in the song as it's been playing. That can be before the song's start.
     pub fn playing(&self, at: Place) -> Playing {
-        let each = self.on_tracks.0.iter().map(|(track, plays)| {
+        let each = self.on_tracks.0.iter().map(|(track, (plays, _))| {
             let plays = match plays {
                 OnTrack::Timeline => Plays::Timeline,
                 OnTrack::Nothing { .. } => Plays::Nothing,
@@ -133,14 +137,15 @@ impl Stage {
             }
             Act::Play { .. } | Act::Stop => return vec![],
         };
+        let at = self.now().song;
         for track in &tracks {
-            self.on_tracks.set(*track, plays.clone());
+            self.on_tracks.set(*track, plays.clone(), at);
         }
         tracks
     }
 
     /// From now on this track plays that. It changes nothing in the song.
     pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
-        self.on_tracks.set(track, plays);
+        self.on_tracks.set(track, plays, self.now().song);
     }
 }

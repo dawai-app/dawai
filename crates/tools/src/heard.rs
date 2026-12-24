@@ -1,8 +1,9 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
 use crate::names::{Names, grid_clip};
+use crate::performed::{covered, is_or_will_be};
 use crate::{Call, Dawai, Refusal};
 use song::{By, Fact, Id, Record, Records};
-use stage::{Ask, Asked, OnTrack, Stage, When};
+use stage::{Ask, Asked, Stage, When};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -51,26 +52,27 @@ fn is_unheard(stage: &Stage, facts: &[Fact]) -> bool {
     let mut facts = facts.iter().peekable();
     facts.peek().is_some()
         && facts.all(|fact| {
-            let clip = grid_clip(record, fact.id()).filter(|clip| !is_launched(stage, *clip));
+            let clip = grid_clip(record, fact.id()).filter(|clip| !is_or_will_be(stage, *clip));
             !moved(fact) && clip.is_some()
         })
 }
 
-/// Whether a track was told to play this clip.
-pub fn is_launched(stage: &Stage, clip: Id) -> bool {
-    let plays = |on: &OnTrack| matches!(on, OnTrack::Clip { clip: one, .. } if *one == clip);
-    stage.tracks().iter().any(|line| plays(&line.plays))
+/// What a change is about that nobody hears yet, a line for each reason.
+pub fn silent(dawai: &dyn Dawai, number: u64) -> Vec<String> {
+    let mut lines = covered(dawai.stage(), number);
+    lines.extend(silent_clips(dawai, number));
+    lines
 }
 
-/// The clips in the grid that a change is about and that aren't playing. One line, however many there are. One that's gone
+/// The clips in the grid that a change is about and that aren't playing, or about to. One line, however many there are. One that's gone
 /// since isn't in it.
-pub fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
+fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
     let song = dawai.stage().song();
     let records = song.records();
     let mut clips: Vec<Id> = vec![];
     for fact in &song.change(number)?.facts {
         let clip = grid_clip(|id| records.get(id), fact.id());
-        let clip = clip.filter(|clip| !is_launched(dawai.stage(), *clip));
+        let clip = clip.filter(|clip| !is_or_will_be(dawai.stage(), *clip));
         clips.extend(clip.filter(|clip| !clips.contains(clip)));
     }
     let names = Names::new(records);

@@ -15,6 +15,7 @@ use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::names::Known;
+use crate::performed::covered;
 use crate::{Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
@@ -118,6 +119,8 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
             .flat_map(|act| act.lines(reading, &mut told))
             .collect();
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
+        let stage = call.dawai.stage();
+        lines.extend(asked.iter().flat_map(|asked| covered(stage, asked.number)));
         lines
     });
     Ok(plain_spaces(&short(first, &lines)))

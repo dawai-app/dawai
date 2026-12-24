@@ -377,6 +377,7 @@ impl Stage {
             title,
             tracks: item.tracks.clone(),
             is_cue: item.cue.is_some(),
+            acts: item.cue.as_ref().map_or(vec![], |cue| cue.acts.clone()),
             asked: item.asked,
             lands: moment.map(|at| self.clock.place(at)),
             held: item.due,
@@ -411,7 +412,7 @@ impl Stage {
     }
 
     /// The waiting change that makes this clip, if it isn't there yet.
-    pub(crate) fn maker(&self, clip: Id) -> Option<u64> {
+    pub fn maker(&self, clip: Id) -> Option<u64> {
         if self.sound().get(clip).is_some() || self.song.records().get(clip).is_none() {
             return None;
         }
