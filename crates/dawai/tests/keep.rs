@@ -915,3 +915,37 @@ fn it_never_says_a_number_of_bars_that_doesnt_go() {
         assert_eq!(no, Err(CantKeep::TooMuch { bars: 0 }), "{bars}");
     }
 }
+
+/// A new signature in the middle of a bar leaves a line of the old one inside the bar that's heard. That's still one bar, and it
+/// can't be split there: with too much in it, the answer once never came.
+#[test]
+fn a_bar_with_an_older_line_in_it_is_one_bar() {
+    let last_bar = |many: i64| {
+        let (mut song, [track, _]) = two_tracks();
+        let mut clip = |many: i64| {
+            let row = RowAt::Free("Row".into());
+            let all: Vec<_> = (0..many).map(|n| (n, 1, 60)).collect();
+            let to = ClipAt::Grid { track, row };
+            put(&mut song, to, (BAR, 0), notes(&all))
+        };
+        let (first, second) = (clip(many), clip(3));
+        let mut jam = Jam::new(song);
+        jam.plays();
+        jam.goes(10_200);
+        jam.cue(Act::Launch { clip: first }, When::Now);
+        jam.goes(3 * BAR - 40 - 10_200);
+        jam.cue(Act::Launch { clip: second }, When::Now);
+        jam.goes(540);
+        let song = jam.song();
+        let signature = song.records().of(Kind::Signature).next().unwrap().0;
+        let seven = [("top", 7), ("bottom", 8)].map(|(field, to)| Step::set(signature, field, to));
+        jam.open.edit(seven.into(), person().at(When::Now)).unwrap();
+        // The bar from 10,080 to 13,440. The old line is on 11,520, and all of the first clip is before it.
+        jam.goes(4 * 3_360 + 400 - 12_020);
+        jam.would(1, None)
+    };
+    let keep = last_bar(3).unwrap();
+    assert_eq!(keep.heard, (Ticks(10_080), Ticks(13_440)));
+    assert_eq!(keep.bars, 1);
+    assert_eq!(last_bar(2_600), Err(CantKeep::TooMuch { bars: 0 }));
+}

@@ -90,6 +90,14 @@ fn so_many(bars: usize) -> String {
     }
 }
 
+/// So many bars of the song from this one on, as they're asked for.
+fn these(first: usize, bars: usize) -> String {
+    match bars {
+        1 => format!("bar {first}"),
+        bars => format!("bars {first}-{}", first + bars - 1),
+    }
+}
+
 /// The settings whose automation isn't kept, by name.
 fn settings(names: &Names, left_out: &[(Id, Id, String)]) -> String {
     let all = left_out.iter().map(|(track, node, setting)| {
@@ -145,8 +153,11 @@ fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
                 "Those bars have more in them than one keep can write, which is {MOST_WRITTEN} notes, clips and points"
             ),
             format!(
-                "Keep {} at a time, with `at` for those that aren't the last",
-                so_many(bars)
+                "Keep {} at a time, by their bars in the song: {{\"keep\": \"{}\"}}, then {{\"keep\": \"{}\"}}. If they go to \
+                 another place, each needs an \"at\" of its own",
+                so_many(bars),
+                these(17, bars),
+                these(17 + bars, bars)
             ),
         ),
         // Only the window changes a keep.
@@ -221,4 +232,25 @@ pub fn says(before: &Reading, Asked { keep, fewer_than }: &Asked) -> Vec<String>
     }
     lines.push("Settings that were moved while it played aren't kept yet.".into());
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The last bars with an `at` would put them where the earlier ones belong.
+    #[test]
+    fn too_much_says_how_to_ask_for_the_earlier_bars_too() {
+        let song = song::Song::new(std::sync::Arc::new(song::Nodes::default()));
+        let says =
+            |bars| why_not(CantKeep::TooMuch { bars }, "last 8 bars", song.records()).to_string();
+        let two = "Keep 2 bars at a time, by their bars in the song: {\"keep\": \"bars 17-18\"}, then {\"keep\": \"bars 19-20\"}. \
+                   If they go to another place, each needs an \"at\" of its own";
+        assert!(says(2).contains(two), "{}", says(2));
+        assert!(
+            says(1).contains("{\"keep\": \"bar 17\"}, then {\"keep\": \"bar 18\"}"),
+            "{}",
+            says(1)
+        );
+    }
 }

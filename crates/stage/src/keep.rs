@@ -171,7 +171,9 @@ impl Stage {
     fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
         let all = Bars::heard(self, wish.moment);
         let most = all.whole.len();
-        let (from, to) = match wish.bars {
+        // With the bar lines inside. For the last bars that's where each begins: a signature that changed in the middle of a bar has
+        // left older lines in it, and they aren't bars of what was asked for.
+        let (from, to, lines) = match wish.bars {
             WhichBars::Last(count) => {
                 if most < count && all.are_more {
                     return Err(CantKeep::TooLongAgo { most });
@@ -180,13 +182,14 @@ impl Stage {
                 let (Some((_, to)), Some((from, _))) = (bars.first(), bars.last()) else {
                     return Err(CantKeep::NothingYet);
                 };
-                (*from, *to)
+                let lines = bars.iter().rev().skip(1).map(|(start, _)| *start);
+                (*from, *to, lines.collect())
             }
             WhichBars::OfTheSong { from, until } => {
-                all.of_the_song(from, until).ok_or(CantKeep::NotHeard)?
+                let (from, to) = all.of_the_song(from, until).ok_or(CantKeep::NotHeard)?;
+                (from, to, all.lines(from, to))
             }
         };
-        let lines = all.lines(from, to);
         let bars = lines.len() + 1;
         let map = time_map(song);
         // Where they were in the song, if it went straight on.
