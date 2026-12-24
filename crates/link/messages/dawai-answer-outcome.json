@@ -1,0 +1,20 @@
+{
+  "is": "answer",
+  "ask": 9,
+  "number": 420,
+  "ids": {"?track": "t70"},
+  "outcome": {
+    "boxes": [{"box": "n71", "round": "n72"}],
+    "silent": ["t70"],
+    "unheard": ["n73"],
+    "go_nowhere": ["t11"],
+    "lost_trigger": ["n21"],
+    "move_nothing": ["n24"],
+    "cleared": [{"id": "n21", "setting": "cutoff"}, {"id": "v24"}],
+    "copied": [{"id": "t10", "copy": "t70"}],
+    "left_out": ["w15"],
+    "no_place": [{"node": "n21", "setting": "cutoff"}],
+    "automated": [{"curve": "v75"}, {"curve": "v76", "covers": "v75"}],
+    "unautomated": [{"node": "n21", "setting": "cutoff", "in": "c31", "follows": "v24"}, {"node": "n20", "setting": "level"}]
+  }
+}

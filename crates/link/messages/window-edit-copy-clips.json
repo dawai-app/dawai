@@ -1,0 +1,8 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "copy_clips", "as": ["?first", "?second"], "copies": [{"id": "c1", "to": {"in": "t2", "at": 64}}, {"id": "c2", "to": {"in": "t1", "row": "r1"}}]},
+    {"set": "?second", "field": "name", "now": "Again"}
+  ]
+}

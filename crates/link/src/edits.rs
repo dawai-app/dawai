@@ -1,0 +1,120 @@
+//! An edit that a window asks for, put together in a draft of the song: plain steps and larger actions in turn, each on the
+//! song as the ones before left it. What comes out are plain steps for one change.
+use crate::actions::{self, Doing, No};
+use crate::steps::{self, MadeUp, Wrong};
+use serde_json::Value as Json;
+use song::{Id, Outcome, Refusal, Song, Step};
+
+pub struct Edit {
+    pub steps: Vec<Step>,
+    /// Which of the window's steps each of those is from.
+    of: Vec<usize>,
+    pub new: MadeUp,
+    /// Nothing if the song won't take it. Then whoever hands it the steps is told why.
+    pub told: Option<Told>,
+}
+
+/// What an edit does, beside its facts.
+#[derive(Default)]
+pub struct Told {
+    pub outcome: Outcome,
+    /// Each node and setting with a curve that has no place on the track of a clip that was given in full.
+    pub no_place: Vec<(Id, String)>,
+}
+
+pub enum Not {
+    Wrong(Wrong),
+    /// The song refused this one of the window's steps.
+    Refused {
+        refusal: Refusal,
+        step: usize,
+        new: MadeUp,
+    },
+}
+
+impl From<Wrong> for Not {
+    fn from(wrong: Wrong) -> Not {
+        Not::Wrong(wrong)
+    }
+}
+
+impl Edit {
+    /// Which of the window's steps this refusal is about, if that's known.
+    pub fn step_behind(&self, refusal: &Refusal) -> Option<usize> {
+        let about = |step: &Step| match step {
+            Step::Make { id, .. } | Step::Set { id, .. } => *id,
+            Step::Remove(id) => *id,
+        };
+        let mut each = self.steps.iter().zip(&self.of);
+        let step = each.find(|(step, _)| Some(about(step)) == refusal.id);
+        step.map(|(_, n)| *n)
+    }
+}
+
+pub fn put_together(song: &mut Song, steps: Vec<Json>) -> Result<Edit, Not> {
+    let new = steps::new_names(&steps)?.into_iter();
+    let new: MadeUp = new.map(|(name, kind)| (name, song.new_id(kind))).collect();
+    if steps.iter().any(|step| step.get("do").is_some()) {
+        return with_actions(song, steps, new);
+    }
+    let steps = steps.into_iter().map(|step| steps::read_step(step, &new));
+    let steps = steps.collect::<Result<Vec<_>, _>>()?;
+    let mut draft = song.draft();
+    // A draft refuses in other words, and doesn't know who changed something. So the song itself gets to refuse it.
+    let goes = steps.iter().all(|step| draft.step(step.clone()).is_ok());
+    let told = goes.then(|| Told {
+        outcome: draft.done().1,
+        no_place: vec![],
+    });
+    Ok(Edit {
+        of: (0..steps.len()).collect(),
+        steps,
+        new,
+        told,
+    })
+}
+
+fn with_actions(song: &mut Song, steps: Vec<Json>, mut new: MadeUp) -> Result<Edit, Not> {
+    let (mut of, mut refused) = (vec![], None);
+    // The song is lent to `doing` for as long as that's there.
+    let (draft, no_place) = {
+        let mut doing = Doing {
+            draft: song.draft(),
+            no_place: vec![],
+        };
+        for (n, step) in steps.into_iter().enumerate() {
+            match one(step, &mut new, &mut doing) {
+                Ok(()) => of.resize(doing.draft.steps().len(), n),
+                Err(No::Wrong(wrong)) => return Err(wrong.into()),
+                Err(No::Song(refusal)) => {
+                    refused = Some((n, refusal));
+                    break;
+                }
+            }
+        }
+        (doing.draft, doing.no_place)
+    };
+    if let Some((step, mut refusal)) = refused {
+        drop(draft);
+        // In a draft nothing has a name yet. What's new only has the one that the window made up.
+        let records = song.records();
+        let named = |id| records.full_name(id, refusal.field.as_deref());
+        refusal.name = refusal.id.and_then(named);
+        return Err(Not::Refused { refusal, step, new });
+    }
+    let (steps, outcome) = draft.done();
+    let told = Some(Told { outcome, no_place });
+    Ok(Edit {
+        steps,
+        of,
+        new,
+        told,
+    })
+}
+
+fn one(step: Json, new: &mut MadeUp, doing: &mut Doing) -> Result<(), No> {
+    match step {
+        Json::Object(step) if step.contains_key("do") => actions::act(step, new, doing),
+        step => Ok(doing.draft.step(steps::read_step(step, new)?)?),
+    }
+}

@@ -1821,8 +1821,8 @@ impl link::Dawai for OpenSong {
         &self.stage
     }
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
