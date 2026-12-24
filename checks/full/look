@@ -8,6 +8,4 @@ DAWAI_GALLERY="$(mktemp -d)"
 export DAWAI_GALLERY
 trap 'rm -rf "$DAWAI_GALLERY"' EXIT
 npx vite build --config gallery/vite.config.ts --outDir "$DAWAI_GALLERY" --logLevel error
-# By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
-at_once="$(node -p 'Math.max(2, os.availableParallelism() - 1)')"
-node --test --test-concurrency="$at_once" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./gallery/times.ts --test-reporter-destination=stdout 'gallery/*.test.ts'
+node gallery/run.ts
