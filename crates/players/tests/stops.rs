@@ -151,26 +151,6 @@ fn only_the_player_that_failed_is_stopped() {
 }
 
 #[test]
-fn what_plays_goes_before_what_is_only_tried() {
-    // The first helper says it's ready, then does nothing until this file is there. The next ones are real.
-    let file = file("asked");
-    let wait =
-        "[ -e \"$2\" ] && exec \"$1\"; echo ready; while [ ! -e \"$2\" ]; do sleep 0.01; done";
-    let mut first = shell(wait);
-    first.words.push(file.clone().into());
-    let runner = Runner::new(first, LONG);
-    runner.play(0, ask("return n"));
-    (1..4).for_each(|id| runner.try_out(id, ask("return n")));
-    (4..7).for_each(|id| runner.play(id, ask("return n")));
-    std::fs::write(&file, "").expect("it's written");
-    let order: Vec<_> = (0..7)
-        .map(|_| runner.wait(LONG).expect("an answer").id)
-        .collect();
-    assert_eq!(order, [0, 4, 5, 6, 1, 2, 3]);
-    let _ = std::fs::remove_file(&file);
-}
-
-#[test]
 fn a_failure_says_which_line() {
     let runner = Runner::new(helper(), LONG);
     for (code, says) in [

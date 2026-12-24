@@ -29,7 +29,7 @@ pub fn ask(inside: &str) -> Ask {
         bar: 25,
         beats: 4.0,
         key: "C major".into(),
-        tracks: vec![],
+        tracks: Default::default(),
     }
 }
 

@@ -6,6 +6,7 @@ use common::{LONG, ask, helper, number, run, text, went, why};
 use players::{
     Ask, Change, Gave, Moves, Note, Point, Runner, Setting, Stopped, Then, To, in_words,
 };
+use std::sync::Arc;
 
 fn note(at: f64, pitch: f64, length: f64, velocity: f64) -> Note {
     Note {
@@ -40,7 +41,7 @@ fn song(inside: &str) -> Ask {
     tracks.push(("Chords".into(), vec![]));
     Ask {
         to: To::Song,
-        tracks,
+        tracks: tracks.into(),
         ..ask(inside)
     }
 }
@@ -183,6 +184,7 @@ fn a_track_that_isnt_there_is_an_error_that_lists_them() {
     let names = ["__proto__", "Constructor"];
     odd.tracks = names
         .map(|name| (name.to_string(), vec![note(0.0, 60.0, 1.0, 1.0)]))
+        .to_vec()
         .into();
     let gave = run(&runner, odd).expect("it runs").tracks;
     assert_eq!(
@@ -448,7 +450,7 @@ fn a_track_can_be_called_set() {
     let runner = runner();
     let named = |inside: &str| {
         let mut ask = song(inside);
-        ask.tracks[2].0 = "set".into();
+        Arc::make_mut(&mut ask.tracks)[2].0 = "set".into();
         run(&runner, ask).expect("it runs")
     };
     let tracks = |gave: &Gave| {
@@ -472,7 +474,7 @@ fn a_track_can_be_called_set() {
 fn a_big_song_never_stops_a_small_player() {
     let runner = runner();
     let mut ask = song("return {drums: tracks.drums.slice(0, 3)}");
-    ask.tracks[0].1 = (0..20_000)
+    Arc::make_mut(&mut ask.tracks)[0].1 = (0..20_000)
         .map(|i| note(i as f64 / 5000.0, 42.0, 0.1, 90.0))
         .collect();
     for _ in 0..2 {
@@ -549,7 +551,7 @@ fn a_name_two_tracks_have_is_refused_only_when_its_used() {
     for second in ["Drums", "DRUMS"] {
         let went = |inside: &str| {
             let mut ask = song(inside);
-            ask.tracks[2].0 = second.into();
+            Arc::make_mut(&mut ask.tracks)[2].0 = second.into();
             run(&runner, ask)
         };
         let says =

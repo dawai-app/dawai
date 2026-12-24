@@ -70,6 +70,16 @@ impl Stage {
     pub(crate) fn stops_player(&mut self, player: Id, by: &Who, turned: &mut Turned) -> bool {
         let has = self.players.has(player);
         if has {
+            let runs = self.players.runs.get(&player);
+            let runs = runs.map(|runs| (runs.by.clone(), runs.number));
+            let starts = self.players.starting.get(&player);
+            let starts = starts.map(|starts| (starts.by.clone(), starts.number));
+            // Whoever started it, and whoever is starting it again, once each.
+            let all: BTreeMap<Who, u64> = runs.into_iter().chain(starts).collect();
+            for (who, number) in all.into_iter().filter(|(who, _)| who != by) {
+                let how = Ended::By(by.clone());
+                self.tell(&who, number, Told::PlayerEnded { player, how });
+            }
             self.ends(player, Ended::By(by.clone()), turned);
         }
         has
@@ -380,12 +390,17 @@ impl Stage {
         let (at, track) = (self.now(), self.track_of_player(player));
         let mut old = None;
         if let Some(other) = self.on_the_clip_of(player) {
-            old = self.players.runs.remove(&other).and_then(|runs| runs.now);
+            let was = self.players.runs.remove(&other);
             self.players.forgets(other);
             if other != player {
                 let how = Ended::TookOver(player);
+                if let Some(was) = was.as_ref().filter(|was| was.by != starts.by) {
+                    let (player, how) = (other, how.clone());
+                    self.tell(&was.by, was.number, Told::PlayerEnded { player, how });
+                }
                 self.players.ended.insert(other, (how, at));
             }
+            old = was.and_then(|was| was.now);
         }
         self.players.ended.remove(&player);
         let old = old.filter(|old| Some(old.round) == round);
@@ -498,7 +513,7 @@ impl Stage {
             Err(why @ (Stopped::Failed { .. } | Stopped::TooManyNotes(_)))
                 if is_heard
                     && self.players.runs.contains_key(&player)
-                    && !self.is_to_start_again(player) =>
+                    && (now.is_some() || !self.is_to_start_again(player)) =>
             {
                 let why = why.to_string();
                 self.ends_by_itself(player, Ended::Failed { n, why }, &mut turned);
@@ -519,8 +534,8 @@ impl Stage {
         self.lands_loops(turned)
     }
 
-    /// Whether somebody has it start once more. Then what comes can be a loop of that, and says nothing about the one that runs. If
-    /// it's wrong, that's looked at when it's decided or begins.
+    /// Whether somebody has it start once more. Then what comes can be a loop of that, and says nothing about the one that runs,
+    /// unless the track waits for it already. If it's wrong, that's looked at when it's decided or begins.
     fn is_to_start_again(&self, player: Id) -> bool {
         let mut cues = self.queue.values();
         self.players.starting.contains_key(&player) || cues.any(|cue| cue.starts_player(player))

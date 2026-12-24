@@ -40,6 +40,9 @@ mod taken;
 mod unheard;
 mod when;
 
+pub use ::players::{
+    Ask as ToRun, Gave, Note as PlayersNote, Stopped, To, in_words as changed_in_words,
+};
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use keep::{
@@ -53,7 +56,7 @@ pub use note_tools::{
 };
 pub use performing::{OnTrack, TrackPlays};
 pub use played::{PlayedSince, Since};
-pub use players::{Ended, InLoop, LoopPlays, PlayerIs};
+pub use players::{Ended, InLoop, LoopPlays, PlayerIs, is_too_short};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;

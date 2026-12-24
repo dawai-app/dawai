@@ -155,6 +155,15 @@ fn takes(what: impl FnOnce()) -> f64 {
     worked() - from
 }
 
+/// Does this further down the stack, by some hundred bytes each time.
+fn deeper(times: usize, what: fn() -> f64) -> f64 {
+    let room = std::hint::black_box([times; 8]);
+    match room[7] {
+        0 => what(),
+        _ => deeper(times - 1, what),
+    }
+}
+
 /// How many of our sums the song takes, in this start of the program.
 fn sums_it_takes() -> f64 {
     let many = many_tracks();
@@ -193,19 +202,23 @@ fn sums_it_takes() -> f64 {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn many_tracks_take_no_longer_to_play_in_full() {
-    if std::env::var_os(ONE).is_some() {
-        return writeln!(std::io::stdout(), "\nSums: {}", sums_it_takes()).unwrap();
+    if let Ok(start) = std::env::var(ONE) {
+        let sums = deeper(start.parse().unwrap(), sums_it_takes);
+        return writeln!(std::io::stdout(), "\nSums: {sums}").unwrap();
     }
     // About one start in three is slow from beginning to end, by up to a third, and the next one isn't: it's chance, and
     // nobody knows of what yet. So the best start counts.
-    let start = || -> f64 {
+    //
+    // Where the song lies on the stack does 10 % too, and that's the same in every start of one build: 64 bytes more in
+    // `OpenSong` that nothing used made it that much faster (#140). So each start begins at another depth.
+    let start = |deep: usize| -> f64 {
         let mut one = Command::new(std::env::current_exe().unwrap());
         let one = one.args([
             "--ignored",
             "--exact",
             "many_tracks_take_no_longer_to_play_in_full",
         ]);
-        let went = one.env(ONE, "1").output().unwrap();
+        let went = one.env(ONE, deep.to_string()).output().unwrap();
         let said = String::from_utf8_lossy(&went.stdout);
         let sums = said.lines().find_map(|line| line.strip_prefix("Sums: "));
         sums.unwrap_or_else(|| panic!("{said}")).parse().unwrap()
@@ -214,7 +227,7 @@ fn many_tracks_take_no_longer_to_play_in_full() {
     let mut starts = 0;
     // One that's clearly good enough will do, so it only takes long before it fails.
     while starts < STARTS && best > 0.95 * MOST {
-        best = best.min(start());
+        best = best.min(start(starts));
         starts += 1;
     }
     let said = format!(

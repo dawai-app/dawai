@@ -701,7 +701,7 @@ fn what_look_cannot_do_yet_is_said_plainly() {
     let mut desk = desk();
     let no = desk.ask(&["log"], None).unwrap_err();
     assert_eq!(no.wrong, "look can't show \"log\" yet");
-    assert!(desk.ask(&["players"], None).is_err());
+    assert_eq!(desk.look(&["players"]), "The song has no players.");
     assert_eq!(desk.look(&["samples"]), "The song has no samples.");
     assert!(desk.ask(&["bass"], Some("9-2")).is_err());
     assert!(desk.ask(&vec!["bass"; 51], None).is_err());

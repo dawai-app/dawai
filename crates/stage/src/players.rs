@@ -22,9 +22,11 @@ mod ahead;
 mod going;
 mod line;
 mod rounds;
+
 pub(crate) use ahead::Expected;
 use line::Line;
 use rounds::Round;
+pub use rounds::is_too_short;
 
 /// A loop only counts as late if it was asked for this long before it began, in seconds.
 const EARLY: f64 = 0.5;
@@ -75,6 +77,8 @@ pub enum PlayerIs {
         by: Who,
         /// The loop that plays. Nothing while its clip doesn't.
         in_loop: Option<InLoop>,
+        /// Its clip plays, but goes round too fast for a player, so what's written plays and it waits.
+        too_short: bool,
     },
     /// And where the song was then.
     Ended { how: Ended, at: Place },
@@ -188,6 +192,8 @@ pub(crate) struct Players {
     looked: i64,
     /// The loops it comes across while it looks.
     pub expected: Vec<Expected>,
+    /// Only while it looks: what the tracks play, so that loops with the same beginning and length share it.
+    shared: Option<Vec<(Stretch, Tracks)>>,
     /// What turned when the song was moved by hand, until somebody asks.
     by_hand: Turned,
 }
@@ -205,6 +211,11 @@ pub(crate) struct LoopHeard {
     /// Nothing while what's written plays.
     pub notes: Option<Arc<[Note]>>,
 }
+
+/// Where a loop begins, by the running clock and in the song, and for how much of it the tracks are read.
+type Stretch = (i64, Ticks, i64);
+/// What each track plays there.
+type Tracks = Arc<Vec<(String, Vec<players::Note>)>>;
 
 /// By track.
 type Sounding = BTreeMap<Id, Loop>;
@@ -290,7 +301,15 @@ impl Stage {
                 },
             });
             let by = runs.by.clone();
-            return PlayerIs::Running { by, in_loop };
+            let too_short = in_loop.is_none()
+                && self
+                    .clip_of(id)
+                    .is_some_and(|clip| self.is_too_short_now(clip));
+            return PlayerIs::Running {
+                by,
+                in_loop,
+                too_short,
+            };
         }
         let ended = players.ended.get(&id).cloned();
         ended.map_or(PlayerIs::NotStarted, |(how, at)| PlayerIs::Ended {

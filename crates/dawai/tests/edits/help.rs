@@ -21,6 +21,7 @@ impl Folder {
         let memory = Memory::new(1 << 30);
         let reader = Reader::start(memory, find_in(opened.samples.clone())).unwrap();
         let song = OpenSong::opened(opened, Moves::Steps, dawai::You::nobody()).read_by(reader);
+        let song = song.runs_players_by(helper());
         let mut desk = Desk { song };
         desk.call("Juniper", look, json!({})).unwrap();
         (folder, desk)
@@ -34,7 +35,7 @@ impl Drop for Folder {
 }
 
 /// What every page's examples start from.
-fn song() -> Json {
+pub fn song() -> Json {
     json!([
         {"add": "track", "name": "Bass"},
         {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "set": {"release": "200 ms"},
