@@ -75,22 +75,25 @@ pub fn put_together(song: &mut Song, steps: Vec<Json>) -> Result<Edit, Not> {
 }
 
 fn with_actions(song: &mut Song, steps: Vec<Json>, mut new: MadeUp) -> Result<Edit, Not> {
-    let mut doing = Doing {
-        draft: song.draft(),
-        no_place: vec![],
-    };
     let (mut of, mut refused) = (vec![], None);
-    for (n, step) in steps.into_iter().enumerate() {
-        match one(step, &mut new, &mut doing) {
-            Ok(()) => of.resize(doing.draft.steps().len(), n),
-            Err(No::Wrong(wrong)) => return Err(wrong.into()),
-            Err(No::Song(refusal)) => {
-                refused = Some((n, refusal));
-                break;
+    // The song is lent to `doing` for as long as that's there.
+    let (draft, no_place) = {
+        let mut doing = Doing {
+            draft: song.draft(),
+            no_place: vec![],
+        };
+        for (n, step) in steps.into_iter().enumerate() {
+            match one(step, &mut new, &mut doing) {
+                Ok(()) => of.resize(doing.draft.steps().len(), n),
+                Err(No::Wrong(wrong)) => return Err(wrong.into()),
+                Err(No::Song(refusal)) => {
+                    refused = Some((n, refusal));
+                    break;
+                }
             }
         }
-    }
-    let Doing { draft, no_place } = doing;
+        (doing.draft, doing.no_place)
+    };
     if let Some((step, mut refusal)) = refused {
         drop(draft);
         // In a draft nothing has a name yet. What's new only has the one that the window made up.
