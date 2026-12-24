@@ -21,6 +21,7 @@ mod gives_way;
 mod keep;
 mod keeper;
 mod memory;
+mod person;
 mod speakers;
 mod voice;
 
@@ -33,5 +34,6 @@ pub use gives_way::gives_way;
 pub use keep::{Began, Kept, Progress};
 pub use keeper::{Device, Devices, Keeper, State};
 pub use memory::memory;
+pub use person::account_name;
 pub use speakers::Speakers;
 pub use voice::{Hands, Heard};

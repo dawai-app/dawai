@@ -3,7 +3,7 @@
 use super::*;
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
-use crate::{Moves, OpenSong, What};
+use crate::{Moves, OpenSong, What, You};
 use serde_json::{Value as Json, json};
 use song::saving;
 use song::{Kind as Sort, Records, Who};
@@ -68,7 +68,7 @@ impl Desk {
         self.memory = Memory::new(limit);
         let find = find_in(opened.samples.clone());
         let reader = Reader::start(self.memory.clone(), find).unwrap();
-        let mut song = OpenSong::opened(opened, Moves::Steps).read_by(reader);
+        let mut song = OpenSong::opened(opened, Moves::Steps, You::nobody()).read_by(reader);
         song.places = Places::only(self.home.join("Loops"), self.home.clone());
         song.read_soon();
         self.song = Some(song);

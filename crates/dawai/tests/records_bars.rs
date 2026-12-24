@@ -31,7 +31,7 @@ fn reads(opened: Opened, limit: u64) -> (OpenSong, Memory) {
     let memory = Memory::new(limit);
     let reader = Reader::start(memory.clone(), find_in(opened.samples.clone())).unwrap();
     (
-        OpenSong::opened(opened, Moves::Steps).read_by(reader),
+        OpenSong::opened(opened, Moves::Steps, dawai::You::nobody()).read_by(reader),
         memory,
     )
 }

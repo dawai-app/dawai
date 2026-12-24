@@ -105,8 +105,9 @@ fn a_slow_disk_doesnt_hold_up_the_song() {
     drop(saving::make_from(&folder, test_song(1).expect("a song")).expect("it's made"));
     let holds = Arc::new(Mutex::new(()));
     let opened = open_slowly(&folder, translator::nodes(), holds.clone()).expect("it opens");
-    let make = || OpenSong::opened(opened, Moves::Steps);
-    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let make = || OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
+    let owner =
+        Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).expect("it starts");
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     let hears = owner.clone();
@@ -152,7 +153,7 @@ fn once_its_closed_it_says_how_the_last_save_went() {
     let opened = songs::open(&Asked::This(place.at("Song.dawai")), &own(&place))
         .expect("it's made")
         .opened;
-    let mut song = OpenSong::opened(opened, Moves::Steps);
+    let mut song = OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
     let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
     fs::rename(&here, &away).expect("it's ours");
     rename(&mut song, "One");
@@ -401,7 +402,7 @@ fn on_a_nearly_full_disk_whats_done_is_saved() {
     let place = Place::new();
     let asked = Asked::This(place.at("Song.dawai"));
     let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
-    let mut song = OpenSong::opened(opened, Moves::Steps);
+    let mut song = OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
     // Folders with the names of the new files, so that those can't be written, whoever runs the test.
     let in_the_way = ["song.jsonl.new", "numbers.json.new"];
     let in_the_way = in_the_way.map(|name| place.at("Song.dawai").join(name));
@@ -472,8 +473,9 @@ fn stopping_waits_for_a_busy_song_thats_kept_in_full() {
     let place = Place::new();
     let asked = Asked::This(place.at("Song.dawai"));
     let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
-    let make = || OpenSong::opened(opened, Moves::Steps);
-    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let make = || OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
+    let owner =
+        Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).expect("it starts");
     let (busy, begun) = std::sync::mpsc::channel();
     let its = owner.clone();
     let job = std::thread::spawn(move || {
@@ -499,7 +501,8 @@ fn stopping_waits_for_a_busy_song_thats_kept_in_full() {
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]
 fn stopping_doesnt_wait_long_for_a_song_thats_kept_nowhere_in_full() {
     let make = || OpenSong::new(test_song(1).expect("a song"), Moves::Steps);
-    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let owner =
+        Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).expect("it starts");
     let (busy, begun) = std::sync::mpsc::channel();
     let (go_on, hangs) = std::sync::mpsc::channel::<()>();
     let its = owner.clone();
@@ -570,8 +573,9 @@ fn after_a_fault_nothing_more_is_saved_and_it_opens_as_it_was_before() {
     let place = Place::new();
     let asked = Asked::This(place.at("Song.dawai"));
     let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
-    let make = || OpenSong::opened(opened, Moves::Steps);
-    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let make = || OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
+    let owner =
+        Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).expect("it starts");
     owner.ask(|song| rename(song, "Before")).expect("it's done");
     let fault = owner.ask(|song| -> () {
         rename(song, "Half done");

@@ -34,6 +34,8 @@ export function peopleOf({ people, you }: Pick<Known, "people" | "you">, shapes:
   const all = shapes.of(people.filter((p) => p.id !== you)).values();
   return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: all.next().value!, is: "here" }]));
 }
+/** You, and every agent. Someone else who worked on the song isn’t here: they have a dawai of their own. */
+const here = ({ people, you }: Pick<Known, "people" | "you">) => people.filter((p) => !p.person || p.id === you);
 const SOMEONE: Person = { name: "Someone", shape: 1, is: "here" };
 
 /** Why there's no telling when something lands, or that it's about to. */
@@ -62,7 +64,7 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
 /** All of it. */
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>): Song {
   return {
-    ...(known.music ?? NO_MUSIC), people: [...who.values()], players: [], happened: happenedOf(known.happened, who, refused),
+    ...(known.music ?? NO_MUSIC), people: here(known).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`) } : c)),
   };
 }

@@ -282,9 +282,10 @@ impl Answer {
         Answer::no(ask, by_itself)
     }
 
-    pub fn refused(ask: u64, why: &Refused, new: &MadeUp) -> Answer {
+    /// `you`: the person at this Mac.
+    pub fn refused(ask: u64, why: &Refused, new: &MadeUp, you: &Who) -> Answer {
         let refusal = match why {
-            Refused::Song(refusal) => whole_refusal(ask, refusal, new),
+            Refused::Song(refusal) => whole_refusal(ask, refusal, new, you),
             Refused::Stage { wrong, fix } => plain(ask, wrong, Some(fix)),
         };
         Answer::no(ask, refusal)
@@ -319,7 +320,7 @@ fn sentence(words: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
-fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp) -> Json {
+fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
     // Something new was never there, so the window only knows its own name for it.
     let called = |id: Id| {
         let made_up = new.iter().find(|(_, new)| **new == id);
@@ -337,7 +338,10 @@ fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp) -> Json {
     put("field", refusal.field.clone());
     let causes = refusal.causes.iter().map(|cause| {
         let mut one = json!({});
-        let who = cause.who.as_ref().map(|who| who.id().to_string());
+        // The window only knows them by the id they have now.
+        let own = |who: &Who| who.counts_as(you);
+        let who = cause.who.as_ref();
+        let who = who.map(|who| if own(who) { you } else { who }.id().to_string());
         for (name, value) in [
             ("id", cause.id.map(called)),
             ("name", cause.name.clone()),
@@ -669,7 +673,7 @@ mod tests {
             ),
             (
                 "dawai-refused-plain",
-                json(Answer::refused(5, &refused, &undo).text()),
+                json(Answer::refused(5, &refused, &undo, &Who::new("p1")).text()),
             ),
             (
                 "dawai-people",
@@ -788,7 +792,7 @@ mod tests {
         stage.edit(vec![longer], Ask::person(by())).unwrap();
         let refused = stage.edit(vec![over], Ask::person(by())).unwrap_err();
         let made_up = [("?clip".to_string(), new)].into();
-        let written = Answer::refused(1, &refused, &made_up).by_itself;
+        let written = Answer::refused(1, &refused, &made_up, &Who::new("p1")).by_itself;
         let example = example("dawai-refused");
         assert_eq!(shape(&written), shape(&example));
         for field in ["ask", "why", "id", "name"] {
