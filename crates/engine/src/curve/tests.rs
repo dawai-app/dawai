@@ -1,5 +1,6 @@
 //! Held to a slower way that looks at every tick, on curves made at random.
 use super::*;
+use crate::plan::Clock;
 use kit::describe::Unit;
 use kit::engine::mix;
 use std::sync::Arc;
@@ -37,11 +38,13 @@ impl Dice {
     }
 
     fn curve(&mut self) -> Curve {
+        let counts = [Clock::Song, Clock::Running][self.whole(0, 1) as usize];
         let points = self.points(60);
         let (mut patterns, mut from) = (vec![], self.whole(-5, 20));
         for _ in 0..self.whole(0, 3) {
             let to = from + self.whole(1, 30);
             patterns.push(CurvePattern {
+                counts,
                 from: Ticks(from),
                 to: Some(Ticks(to)),
                 round: Ticks(self.whole(1, 12)),
@@ -57,11 +60,22 @@ impl Dice {
     }
 }
 
-/// What it is at a tick, by looking at every round and every point.
-fn slowly(curve: &Curve, at: i64) -> f32 {
-    let playing = |r: &&CurvePattern| r.from.0 <= at && r.to.is_none_or(|to| at < to.0);
+fn spot(at: i64, running: i64) -> Spot {
+    Spot {
+        song: Ticks(at),
+        running,
+    }
+}
+
+/// What it is at a tick, by looking at every round and every point. `running` more ticks have been played by then.
+fn slowly(curve: &Curve, at: i64, running: i64) -> f32 {
+    let by = |r: &CurvePattern| match r.counts {
+        Clock::Song => at,
+        Clock::Running => at + running,
+    };
+    let playing = |r: &&CurvePattern| r.from.0 <= by(r) && r.to.is_none_or(|to| by(r) < to.0);
     let (points, at) = match curve.patterns.iter().find(playing) {
-        Some(r) => (&r.points, (at - r.from.0 + r.into.0) % r.round.0),
+        Some(r) => (&r.points, (by(r) - r.from.0 + r.into.0) % r.round.0),
         None => (&curve.points, at),
     };
     let before = points.iter().rfind(|p| p.at.0 <= at);
@@ -81,8 +95,10 @@ fn it_is_what_looking_at_every_tick_says() {
     for n in 0..3_000 {
         let curve = dice.curve();
         assert_eq!(check(&NUMBER, &curve), Ok(()));
+        let running = dice.whole(-40, 60);
         for at in -10..120 {
-            let (x, want) = (value_from(&NUMBER, &curve, Ticks(at)), slowly(&curve, at));
+            let x = value_from(&NUMBER, &curve, spot(at, running));
+            let want = slowly(&curve, at, running);
             assert!(
                 (x - want).abs() < 1e-4,
                 "{n}: {x}, not {want} at {at} of {curve:?}"
@@ -90,12 +106,14 @@ fn it_is_what_looking_at_every_tick_says() {
         }
         let (start, end) = (dice.whole(-10, 50), dice.whole(20, 120));
         let mut all = vec![];
-        marks(&curve, (Ticks(start), Ticks(end)), |at| all.push(at.0));
+        marks(&curve, (Ticks(start), Ticks(end)), running, |at| {
+            all.push(at.0)
+        });
         assert!(all.windows(2).all(|w| w[0] < w[1]), "{n}: {all:?}");
         assert!(all.iter().all(|at| (start..end).contains(at)));
         for at in start..end {
-            let was = value_until(&NUMBER, &curve, Ticks(at));
-            let steps = (value_from(&NUMBER, &curve, Ticks(at)) - was).abs() > 1e-4;
+            let was = value_until(&NUMBER, &curve, spot(at, running));
+            let steps = (value_from(&NUMBER, &curve, spot(at, running)) - was).abs() > 1e-4;
             assert!(
                 !steps || all.contains(&at),
                 "{n}: {at} isn't in {all:?} of {curve:?}"
@@ -117,6 +135,7 @@ fn a_very_long_one_costs_nothing_to_find() {
     let curve = Curve {
         points: points.clone(),
         patterns: vec![CurvePattern {
+            counts: Clock::Song,
             from: Ticks(0),
             to: None,
             round: Ticks(2),
@@ -124,9 +143,9 @@ fn a_very_long_one_costs_nothing_to_find() {
             points,
         }],
     };
-    assert_eq!(value_from(&NUMBER, &curve, Ticks(far)), 1.0);
-    assert_eq!(value_from(&NUMBER, &curve, Ticks(far + 1)), 2.0);
+    assert_eq!(value_from(&NUMBER, &curve, spot(far, 0)), 1.0);
+    assert_eq!(value_from(&NUMBER, &curve, spot(far + 1, 0)), 2.0);
     let mut count = 0;
-    marks(&curve, (Ticks(far), Ticks(far + 10)), |_| count += 1);
+    marks(&curve, (Ticks(far), Ticks(far + 10)), 0, |_| count += 1);
     assert_eq!(count, 10);
 }

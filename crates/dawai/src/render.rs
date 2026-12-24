@@ -3,16 +3,19 @@
 //!
 //! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
-use crate::{Off, RATE};
+use crate::Off;
 use ends::{Ends, HeldBack};
 use engine::{Note, Ready, Start};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
+use translator::{Performed, Plays, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
 mod push;
@@ -22,8 +25,8 @@ mod push;
 const RUN_IN: f64 = 4.0; // seconds
 
 /// How long what never goes quiet is listened to after the last clip of a song, and after a note.
-const SONG_RINGS: usize = 30 * RATE as usize;
-const NOTE_RINGS: usize = 10 * RATE as usize;
+const SONG_RINGS: usize = 30; // seconds
+const NOTE_RINGS: usize = 10; // seconds
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
 #[derive(Clone)]
@@ -31,6 +34,8 @@ pub struct Render {
     pub(crate) song: Records,
     pub(crate) recordings: Recordings,
     pub(crate) what: What,
+    /// Samples a second. It's [`RATE`](crate::RATE) for all but a file that another is asked for.
+    pub(crate) rate: u32,
 }
 
 /// What's played, and what's listened to beside the final mix.
@@ -49,6 +54,9 @@ pub enum What {
         /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them. It's
         /// refused if there are none.
         only_these: bool,
+        /// Clips of the grid. If there are any, each plays as if launched at the song's start, `from` is 0, and no other
+        /// track plays anything. If there are none, it's the timeline.
+        launched: Vec<Id>,
     },
     /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
     /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
@@ -68,6 +76,38 @@ pub enum What {
     },
 }
 
+/// What each track plays. With clips of the grid, each goes round on its track as if launched at the song's start, and
+/// the other tracks play nothing.
+fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Performed, String> {
+    let mut performed = Performed::default();
+    if launched.is_empty() {
+        return Ok(performed);
+    }
+    if from != Ticks(0) {
+        return Err("clips of the grid are heard from the start".into());
+    }
+    for &clip in launched {
+        let record = song
+            .get(clip)
+            .filter(|record| clip.kind() == Kind::Clip && record.get("row").is_some());
+        let Some(track) = record.and_then(|record| record.owner()) else {
+            return Err("that isn't a clip in the grid".into());
+        };
+        let plays = Plays::Clip {
+            clip,
+            since: Ticks(0),
+        };
+        if performed.tracks.insert(track, plays).is_some() {
+            return Err("a track plays one clip at a time".into());
+        }
+    }
+    for (track, _) in song.of(Kind::Track) {
+        performed.tracks.entry(track).or_insert(Plays::Nothing);
+    }
+    // No settings: what's heard is the song, never a knob that someone holds just then.
+    Ok(performed)
+}
+
 /// A render that's going on. It's asked for each next piece, so it can wait between two, or be dropped.
 pub struct Rendering {
     song: Records,
@@ -78,6 +118,7 @@ pub struct Rendering {
     ends: Ends,
     done: usize,
     off: Vec<Off>,
+    rate: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -89,6 +130,17 @@ pub struct Rendered {
 }
 
 impl Render {
+    /// The same at so many samples a second.
+    pub fn at_rate(mut self, rate: u32) -> Render {
+        self.rate = rate;
+        self
+    }
+
+    /// Samples a second.
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
     /// Works out all that's needed to play it. This takes a while: do it away from the song.
     pub fn begin(mut self) -> Result<Rendering, String> {
         if let What::Note {
@@ -109,18 +161,26 @@ impl Render {
                 to,
                 tracks,
                 only_these: true,
+                launched: vec![],
             };
         }
-        let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
+        let rate = self.rate;
+        let performed = match self.what {
+            What::Bars {
+                from, ref launched, ..
+            } => played(&self.song, from, launched)?,
+            _ => Performed::default(),
+        };
+        let plan = Translator::default().plan(&self.song, &performed, &self.recordings)?;
         let time = plan.time.clone();
-        let sample = |at: Ticks| time.seconds(at).nearest_sample(RATE.into());
+        let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {
             What::Song => {
                 let clips = sample(end(&self.song)) as usize;
                 (
                     Ticks(0),
                     Ticks(0),
-                    Ends::once_echoes_are_over(clips, SONG_RINGS),
+                    Ends::once_echoes_are_over(clips, SONG_RINGS * rate as usize, rate),
                     vec![],
                     &[][..],
                 )
@@ -130,6 +190,7 @@ impl Render {
                 to,
                 ref tracks,
                 only_these,
+                ..
             } => {
                 if only_these && tracks.is_empty() {
                     return Err("it isn't said which tracks to hear".into());
@@ -147,7 +208,8 @@ impl Render {
             What::Note {
                 ref track, long, ..
             } => {
-                let ends = Ends::once_quiet(sample(long) as usize, NOTE_RINGS);
+                let ends =
+                    Ends::once_quiet(sample(long) as usize, NOTE_RINGS * rate as usize, rate);
                 let places = vec![place(&self.song, *track)?];
                 (
                     Ticks(0),
@@ -163,7 +225,7 @@ impl Render {
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
-        let ready = Ready::new(plan, RATE)?;
+        let ready = Ready::new(plan, rate)?;
         let notes = tracks
             .iter()
             .map(|(track, _)| ready.notes(*track, from, to));
@@ -191,26 +253,47 @@ impl Render {
             ends,
             done: 0,
             off: vec![],
+            rate,
         })
     }
 
     /// Plays all of it and hands over the final mix in pieces. A song is played on for a while after it ends, in case a slow echo
     /// comes, and that part is only handed over if one does.
     pub fn run(self, mut take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
+        let rendered = self.run_while(|piece, _| {
+            take(piece);
+            ControlFlow::Continue(())
+        })?;
+        Ok(rendered.expect("nothing stopped it"))
+    }
+
+    /// The same, but it can be stopped after any piece, and then this gives nothing. With each piece comes
+    /// [how far](Rendering::how_far) it is. A piece is empty while it isn't known yet whether that part is handed over.
+    pub fn run_while(
+        self,
+        mut take: impl FnMut(&[[f32; 2]], (usize, usize)) -> ControlFlow<()>,
+    ) -> Result<Option<Rendered>, String> {
         let mut rendering = self.begin()?;
         let mut held = HeldBack::default();
         while let Some([mix, ..]) = rendering.next() {
             let mix = mix.clone();
-            held.add(&mix, rendering.past_the_end(), &mut take);
+            let far = rendering.how_far();
+            let mut goes_on = None;
+            held.add(&mix, rendering.past_the_end(), &mut |piece| {
+                goes_on = Some(take(piece, far));
+            });
+            if goes_on.unwrap_or_else(|| take(&[], far)).is_break() {
+                return Ok(None);
+            }
         }
-        Ok(rendering.finish())
+        Ok(Some(rendering.finish()))
     }
 
     /// The same, as a WAV. It refuses a file that's already there. `to` must be known to be ours: see
     /// [`song::folders::ours`].
     pub fn write(self, to: &Path) -> Result<Rendered, String> {
         let couldnt = |e| format!("it couldn't write {}: {e}", to.display());
-        let mut wav = NewWav::create(to, RATE).map_err(couldnt)?;
+        let mut wav = NewWav::create(to, self.rate).map_err(couldnt)?;
         let mut added = Ok(());
         let rendered = self.run(|piece| {
             if added.is_ok() {
@@ -223,6 +306,11 @@ impl Render {
 }
 
 impl Rendering {
+    /// Samples a second.
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
     /// The next piece: the final mix, and then each track that was asked for, in that order. They're all from the same
     /// moment and equally long. Nothing once it's over. It fades nothing, except the last
     /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.
@@ -359,26 +447,72 @@ type Job = Box<dyn FnOnce() + Send>;
 /// A thread for slow work: one thing at a time, in the order they were asked for. It gives way to the sound. One of these
 /// renders, and another does what an edit waits for, such as finding hits. A clone asks the same one.
 #[derive(Clone)]
-pub struct Renders(Sender<Job>);
+pub struct Renders {
+    ask: Sender<Job>,
+    left: Arc<Left>,
+}
+
+/// How many jobs were asked for and aren't done, and a bell for when that's none.
+#[derive(Default)]
+struct Left {
+    jobs: Mutex<usize>,
+    none: Condvar,
+}
+
+impl Left {
+    fn jobs(&self) -> MutexGuard<'_, usize> {
+        self.jobs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn one_less(&self) {
+        let mut jobs = self.jobs();
+        *jobs -= 1;
+        if *jobs == 0 {
+            self.none.notify_all();
+        }
+    }
+}
 
 impl Renders {
     /// With what it does as its name.
     pub fn start(name: &str) -> Result<Renders, String> {
         let (ask, asked) = channel::<Job>();
+        let left = Arc::new(Left::default());
+        let counts = left.clone();
         let work = move || {
             let _ = mac::gives_way(); // if it's refused it only gives way less
             for job in asked {
                 // A fault in one is told to whoever asked for it, by nothing coming, and the next one goes on.
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                counts.one_less();
             }
         };
         let started = thread::Builder::new().name(name.into()).spawn(work);
         started.map_err(|e| format!("it couldn't start the thread for {name}: {e}"))?;
-        Ok(Renders(ask))
+        Ok(Renders { ask, left })
     }
 
     /// Does this once everything asked before is done. It doesn't wait for it.
     pub fn ask(&self, job: impl FnOnce() + Send + 'static) {
-        let _ = self.0.send(Box::new(job)); // it only ends with the last of these
+        *self.left.jobs() += 1;
+        // The thread only ends with the last of these, so this never fails. If it did, nothing would be left to wait for.
+        if self.ask.send(Box::new(job)).is_err() {
+            self.left.one_less();
+        }
+    }
+
+    /// Waits until everything asked is done. It looks at `goes_on` four times a second, and once that's false it stops
+    /// waiting and gives false.
+    pub fn when_free(&self, goes_on: impl Fn() -> bool) -> bool {
+        let mut jobs = self.left.jobs();
+        while *jobs > 0 {
+            if !goes_on() {
+                return false;
+            }
+            let look = Duration::from_millis(250);
+            let waited = self.left.none.wait_timeout(jobs, look);
+            jobs = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        true
     }
 }

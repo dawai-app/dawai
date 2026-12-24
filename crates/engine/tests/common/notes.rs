@@ -241,12 +241,21 @@ pub fn once(notes: impl IntoIterator<Item = Note>) -> Vec<Pattern> {
     let mut notes: Vec<_> = notes.into_iter().collect();
     notes.sort_by_key(|n| n.at);
     vec![Pattern {
+        counts: Clock::Song,
         from: Ticks(0),
         to: None,
         round: Ticks(1 << 40),
         into: Ticks(0),
         notes: notes.into(),
     }]
+}
+
+/// The same by the running clock, as for a launched clip.
+pub fn launched(mut patterns: Vec<Pattern>) -> Vec<Pattern> {
+    for pattern in &mut patterns {
+        pattern.counts = Clock::Running;
+    }
+    patterns
 }
 
 impl Write {

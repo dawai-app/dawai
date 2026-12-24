@@ -2,8 +2,9 @@
 use super::Room;
 use crate::about::{few, info, note_at, shown_name, time_in};
 use crate::names::{Known, Names};
+use crate::performed::{moved_by, value_now};
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
-use stage::Waiting;
+use stage::{SettingTaken, Waiting};
 
 /// The song and everything around it, for one reply.
 pub struct Reading<'a> {
@@ -13,6 +14,8 @@ pub struct Reading<'a> {
     pub sound: &'a Records,
     pub names: Names<'a>,
     pub waiting: Vec<Waiting>,
+    /// The settings that a hand, a ramp or a player has moved.
+    pub taken: Vec<SettingTaken>,
 }
 
 impl<'a> Reading<'a> {
@@ -22,6 +25,10 @@ impl<'a> Reading<'a> {
             sound: room.stage.sound(),
             waiting: match room.while_playing {
                 true => room.stage.waiting(),
+                false => vec![],
+            },
+            taken: match room.while_playing {
+                true => room.stage.settings(),
                 false => vec![],
             },
             ..Reading::of(room.stage.song().records())
@@ -41,6 +48,7 @@ impl<'a> Reading<'a> {
             sound: song,
             names: Names::knowing(song, known),
             waiting: vec![],
+            taken: vec![],
         }
     }
 
@@ -133,6 +141,10 @@ impl<'a> Reading<'a> {
     pub fn state(&self, node: Id, setting: &Setting) -> String {
         let mut by = self.movers(node, setting);
         let automated = self.automated_in(node, setting.id);
+        if let Some((is, how)) = self.moved(node, setting) {
+            by.insert(0, how);
+            return format!("{is} now [{}]", by.join("; "));
+        }
         if !automated.is_empty() {
             by.push(format!("automated in {}", few(&automated)));
         }
@@ -140,6 +152,21 @@ impl<'a> Reading<'a> {
             return self.now(node, setting);
         }
         format!("{} [{}]", self.before(node, setting), by.join("; "))
+    }
+
+    /// If a hand, a ramp or a player has moved it: where it is now, and how that came, with what it would go back to.
+    pub fn moved(&self, node: Id, setting: &Setting) -> Option<(String, String)> {
+        let room = self.room?;
+        let mut taken = self.taken.iter();
+        let line = taken.find(|line| line.node == node && line.setting == setting.id)?;
+        let is = self.value(Some(setting), value_now(room.stage, line).as_ref());
+        let how = moved_by(line, setting, &self.names, room.name_of);
+        let automated = self.automated_in(node, setting.id);
+        let back = match automated.is_empty() {
+            true => format!("the song has {}", self.before(node, setting)),
+            false => format!("its automation in {} is off", few(&automated)),
+        };
+        Some((is, format!("{how}; {back}")))
     }
 
     /// Its value in the song, before anything moves it.

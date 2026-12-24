@@ -177,6 +177,31 @@ fn a_step_in_a_curve_right_before_a_plan_is_still_on_time() {
     }
 }
 
+/// It's half-way to a step when a plan comes late, whose moment is before that step or in the same block. It goes evenly from
+/// where it is to what the plan sets, and is there on time. (#665)
+#[test]
+fn a_late_plan_that_changes_a_step_on_its_way_makes_no_jump() {
+    let steps = curve(&[(0, 300.0), (400, 600.0)], Then::Hold);
+    let old = || probe("test_hz_fast", "x", steps.clone()).0;
+    let begins = 308 * kit::BLOCK;
+    for at in [9_920, 9_930, 9_960, 9_984, 9_990, 10_000, 10_010] {
+        for to in [900.0, 600.0, 500.0, 300.0, 100.0] {
+            let new = probe("test_hz_fast", "x", still(to)).0;
+            let late = change(begins, new, When::At(at as i64));
+            let heard = play_on(old(), START, &[late], 12_000);
+            let was = heard[begins - 1][0];
+            assert!((400.0..500.0).contains(&was), "half-way: {was}");
+            let there = at - at % kit::BLOCK;
+            let each = (to - was) / (there - begins) as f32;
+            for (i, x) in heard[begins..there].iter().enumerate() {
+                let should = was + each * (i + 1) as f32;
+                assert!((x[0] - should).abs() < 0.1, "{at}, {to}: {x:?}, {should}");
+            }
+            assert!(heard[there..].iter().all(|x| x[0] == to), "{at}, {to}");
+        }
+    }
+}
+
 #[test]
 fn a_switch_changes_on_the_exact_sample() {
     let plan = |x| probe("test_click", "hit", still(x)).0;
@@ -366,5 +391,33 @@ fn a_plan_can_come_anywhere_around_the_moment_the_song_goes_back() {
         )];
         let heard = play_on(w.clone().plan(tempo(120.0), out), round, &asks, 21_000);
         assert!(heard == whole, "taken on {at}");
+    }
+}
+
+/// The curve steps from 1 to 5 right where the round begins, so 5 is what sounds all through it. A plan that sets it to 5, or to
+/// something else, comes just as it goes back. What it slides from is 5, and never the 1 from before the round.
+#[test]
+fn a_setting_slides_from_what_was_heard_where_the_song_goes_back() {
+    // From the second beat to the third, so it goes back on sample 72,000.
+    let round = Start {
+        at: Ticks(0),
+        round: Some((Ticks(960), Ticks(1_920))),
+    };
+    let plan = |set| {
+        let mut w = Write::default();
+        let probe = w.node("test_semitones", &[("x", set)]);
+        w.plan(tempo(120.0), probe)
+    };
+    let curve = || curve(&[(0, 1.0), (960, 5.0)], Then::Hold);
+    for at in 72_000 - 34..72_000 + 34 {
+        for to in [5.0, 9.0] {
+            let asks = [change(60_000, plan(still(to)), When::At(at))];
+            let heard = play_on(plan(curve()), round, &asks, 74_000);
+            let after = heard[30_000..].iter().map(|x| x[0]);
+            assert!(
+                after.into_iter().all(|x| (5.0..=to).contains(&x)),
+                "to {to}, taken on {at}"
+            );
+        }
     }
 }

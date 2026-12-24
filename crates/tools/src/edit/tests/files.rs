@@ -1,13 +1,13 @@
 //! Sound files as new samples, with a stand-in for what reads them: what an agent can call them, and what it's told.
 use super::*;
-use crate::{BroughtIn, Holds, Imported, Importer, NoImporter, NotImported, Recording};
+use crate::edit::from_file::took_too_long;
+use crate::{BroughtIn, Holds, Imported, Importer, NotImported, Recording};
 use std::sync::Arc;
 
 /// The name says what's in it: `break_120bpm.wav` is 4 seconds long, and `short.wav` a quarter of one. Files with the same
 /// `of` before a dash are the same recording.
 #[derive(Clone)]
 pub struct Reads {
-    pub none: Option<NoImporter>,
     pub no: Option<NotImported>,
     pub note: Option<f64>,
 }
@@ -51,7 +51,6 @@ impl Importer for Reads {
 
 fn reads() -> Pretend {
     let reads = Reads {
-        none: None,
         no: None,
         note: None,
     };
@@ -147,6 +146,19 @@ fn what_cant_come_in_says_what_to_do() {
         (NotImported::NotThere, format!("{on_one}: The file isn't there. Check the path")),
         (NotImported::NotAFile, format!("{on_one}: This isn't a file. Use the path of a sound file")),
         (
+            NotImported::OnlyOnline,
+            format!(
+                "{on_one}: It's only online, not on this Mac yet. Ask the person to download it in Finder, and then try again"
+            ),
+        ),
+        (
+            NotImported::NotAllowed,
+            format!(
+                "{on_one}: The Mac doesn't let dawai read it. Ask the person to allow it in System Settings, under Privacy & \
+                 Security, or to copy the file to another folder"
+            ),
+        ),
+        (
             NotImported::NotSound,
             format!("{on_one}: This isn't a sound file dawai can read. {kinds}"),
         ),
@@ -218,26 +230,37 @@ fn what_cant_come_in_says_what_to_do() {
     );
 }
 
+/// Whatever else is wrong with the step.
 #[test]
-fn while_no_file_can_come_in_thats_all_it_says() {
+fn a_song_in_no_folder_takes_no_files() {
     let mut desk = desk();
-    let yet = "dawai can't bring in a file yet. Record some bars of the song with \"render\", or build the sound from nodes. \
-               Nothing was changed.";
+    let no = "This song isn't saved in a folder, so it can't take in files. Build the sound from nodes instead. \
+              Nothing was changed.";
     for step in [
         json!({"add": "sample", "name": "Break", "file": "/a/break.wav"}),
         json!({"add": "sample", "file": "break.wav"}),
-        json!({"add": "sample", "file": "~/.dawai/a.wav", "name": "main"}),
+        json!({"add": "sample", "file": "/a/break.wav", "name": "main"}),
         json!({"add": "sample", "file": 7, "tail": true}),
     ] {
-        assert_eq!(desk.refuses(json!([step])), yet);
+        assert_eq!(desk.refuses(json!([step])), no);
     }
-    desk.reads = Some(Reads {
-        none: Some(NoImporter::NotInAFolder),
-        no: None,
-        note: None,
-    });
+}
+
+#[test]
+fn reading_that_takes_too_long_may_be_a_question_on_the_mac() {
+    let perhaps = "Perhaps the Mac is asking the person whether dawai may read there: ask them to look, and then try again. \
+                   If it isn't, use";
+    let busy = "or try when the Mac is less busy";
+    let one = took_too_long(&["~/Loops/break.wav"]);
+    assert_eq!(one.wrong, "break.wav wasn't read within 50 seconds");
+    assert_eq!(one.fix, format!("{perhaps} a shorter file, {busy}"));
+    let five = took_too_long(&["/a.wav"; 5]);
     assert_eq!(
-        desk.refuses(json!([add("break.wav")])),
-        "This song isn't saved in a folder, so it can't take in files. Build the sound from nodes instead. Nothing was changed."
+        five.wrong,
+        "The 5 sound files weren't read within 50 seconds"
+    );
+    assert_eq!(
+        five.fix,
+        format!("{perhaps} fewer or shorter files, {busy}")
     );
 }

@@ -1,9 +1,9 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
 use crate::names::{Names, grid_clip};
-use crate::performed::{covered, is_or_will_be};
+use crate::performed::{covered, is_or_will_be, moved};
 use crate::{Call, Dawai, Refusal};
 use song::{By, Fact, Id, Record, Records};
-use stage::{Ask, Asked, Stage, When};
+use stage::{Ask, Asked, Stage, When, bars_in_words};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -58,9 +58,11 @@ fn is_unheard(stage: &Stage, facts: &[Fact]) -> bool {
 }
 
 /// What a change is about that nobody hears yet, a line for each reason.
-pub fn silent(dawai: &dyn Dawai, number: u64) -> Vec<String> {
-    let mut lines = covered(dawai.stage(), number);
-    lines.extend(silent_clips(dawai, number));
+pub fn silent(call: &Call, number: u64) -> Vec<String> {
+    let stage = call.dawai.stage();
+    let mut lines = covered(stage, number);
+    lines.extend(moved(stage, number, call.by, &|who| call.name_of(who)));
+    lines.extend(silent_clips(&*call.dawai, number));
     lines
 }
 
@@ -103,19 +105,45 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
         };
         let seconds = stage.seconds_until(place).max(0.0);
         let seconds = (seconds * 100.0).round() / 100.0;
-        return format!("#{number} lands at {at}, in {seconds} s.");
+        // A bar that has gone by comes again while some bars go round.
+        let goes_round = stage.looping().is_some_and(|now| now.is_on);
+        let comes_again = goes_round
+            && matches!(waiting.asked, When::AtBar(_))
+            && place.song <= stage.now().song
+            && place.running > stage.now().running;
+        let again = if comes_again {
+            " the next time round"
+        } else {
+            ""
+        };
+        return format!("#{number} lands at {at}{again}, in {seconds} s.");
     }
     if !waiting.held {
-        let asked = waiting.asked;
-        return format!(
-            "#{number} lands at {asked}, but the song is going round and never gets there."
-        );
+        return match while_looping(dawai.stage()) {
+            Some(bars) => format!(
+                "#{number} waits for {}. The song doesn't get there {bars}.",
+                waiting.asked
+            ),
+            None => format!("#{number} waits for {}.", waiting.asked),
+        };
     }
     let changes = waiting.needs.iter().map(|number| format!("#{number}"));
     let files = waiting.loading.iter();
     let files = files.map(|file| format!("the recording {file} to load"));
     let all: Vec<String> = changes.chain(files).collect();
     format!("#{number} waits for {}.", all.join(" and "))
+}
+
+/// `while bars 17-20 loop`, if some bars go round.
+pub fn while_looping(stage: &Stage) -> Option<String> {
+    let now = stage.looping().filter(|now| now.is_on)?;
+    let bars = bars_in_words(stage.time_map(), (now.from, now.to));
+    let loops = if bars.starts_with("bars") {
+        "loop"
+    } else {
+        "loops"
+    };
+    Some(format!("while {bars} {loops}"))
 }
 
 /// What the stage is asked, for the agent that calls. `title` is what it says it did, if it said.

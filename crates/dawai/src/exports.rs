@@ -1,0 +1,467 @@
+//! The files that are being made of songs. Each is rendered on a thread of their own, beside the song, and goes into the
+//! folder `Exports` in the songs folder.
+//!
+//! These are people's files, so nothing that's there is ever written over, and a file only has its name once it's whole.
+use crate::render::{Render, Renders};
+use song::{Who, folders};
+use sound_files::{Format, NewWav};
+use std::collections::HashSet;
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::ops::ControlFlow;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+use tools::{Depth, Exported, Exporter, Exporting, HowItIs, NewExport};
+
+/// Each that isn't done keeps a copy of its song, and may take much of the disk.
+const MOST_UNDONE: usize = 10;
+/// How many that have ended are still in the list.
+const KEPT: usize = 5;
+/// A bar with nothing louder than this is silent, as it is when it's measured.
+const SILENT: f32 = 0.001;
+/// How long stopping waits for the thread at most.
+const STOPS: Duration = Duration::from_secs(2);
+
+/// The files that are being made of songs, one at a time, in the order they were asked for. It belongs to the program, not
+/// to a song: one that's going goes on when another song is opened. A clone is the same one.
+#[derive(Clone)]
+pub struct Exports {
+    all: Arc<Mutex<All>>,
+    /// A thread of its own.
+    thread: Renders,
+    /// What goes first: the renders that someone waits for.
+    first: Renders,
+}
+
+#[derive(Default)]
+struct All {
+    /// In the order they were asked for.
+    list: Vec<Export>,
+    /// No more are taken.
+    stopped: bool,
+}
+
+/// What's asked for.
+pub struct ToExport {
+    pub render: Render,
+    /// The songs folder, as `folders::ours` gave it.
+    pub songs: PathBuf,
+    /// Without `.wav`, and checked. One that would lead out of the folder, or be hidden, is refused all the same.
+    pub name: String,
+    pub format: Format,
+    /// Where each bar ends, in seconds from the start.
+    pub bars: Vec<f64>,
+    pub by: Who,
+    /// What they're called.
+    pub by_name: String,
+    /// Puts what came of it into words. The song it's about can be gone by then.
+    pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
+}
+
+/// One of them, for whoever asks. A clone is the same one.
+#[derive(Clone)]
+pub struct Export(Arc<One>);
+
+struct One {
+    by: Who,
+    by_name: String,
+    cancelled: AtomicBool,
+    now: Mutex<Now>,
+}
+
+struct Now {
+    /// The name it's promised, and once it's done the one it got.
+    file: PathBuf,
+    how: HowItIs,
+    /// What it takes to make it, until it's begun or cancelled. It has a copy of the song.
+    job: Option<Job>,
+}
+
+impl Export {
+    fn now(&self) -> MutexGuard<'_, Now> {
+        self.0.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Who asked for it.
+    pub fn by(&self) -> &Who {
+        &self.0.by
+    }
+
+    pub fn by_name(&self) -> &str {
+        &self.0.by_name
+    }
+
+    pub fn file(&self) -> PathBuf {
+        self.now().file.clone()
+    }
+
+    pub fn how(&self) -> HowItIs {
+        self.now().how.clone()
+    }
+
+    /// One that's going is stopped within a moment. One that's done stays as it is.
+    pub fn cancel(&self) {
+        let mut now = self.now();
+        self.0.cancelled.store(true, Ordering::Relaxed);
+        if now.how == HowItIs::Waiting {
+            now.how = HowItIs::Cancelled;
+            // Or what's asked for and cancelled over and over would fill the memory until their turns.
+            now.job = None;
+        }
+    }
+
+    fn goes_on(&self) -> bool {
+        !self.0.cancelled.load(Ordering::Relaxed)
+    }
+}
+
+impl Exporting for Export {
+    fn name(&self) -> String {
+        let file = Export::file(self);
+        let name = file.file_name().unwrap_or_default();
+        name.to_string_lossy().into_owned()
+    }
+
+    fn by(&self) -> Who {
+        Export::by(self).clone()
+    }
+
+    fn by_name(&self) -> String {
+        Export::by_name(self).into()
+    }
+
+    fn how(&self) -> HowItIs {
+        Export::how(self)
+    }
+
+    fn cancel(&self) {
+        Export::cancel(self);
+    }
+}
+
+/// What an agent's export starts from: a copy of the song as it was asked for.
+pub(crate) struct FromSong {
+    pub render: Render,
+    pub songs: PathBuf,
+    pub exports: Exports,
+}
+
+impl Exporter for FromSong {
+    fn begin(self: Box<Self>, asked: NewExport) -> Result<Box<dyn Exporting>, String> {
+        let FromSong {
+            render,
+            songs,
+            exports,
+        } = *self;
+        let songs = folders::ours(&songs)?;
+        let export = exports.begin(ToExport {
+            render: render.at_rate(asked.rate),
+            songs,
+            name: asked.name,
+            format: match asked.depth {
+                Depth::Int16 => Format::Int16,
+                Depth::Int24 => Format::Int24,
+                Depth::Float32 => Format::Float32,
+            },
+            bars: asked.bars,
+            by: asked.by,
+            by_name: asked.by_name,
+            says: asked.says,
+        })?;
+        Ok(Box::new(export))
+    }
+}
+
+/// What the job needs beside what it shares with whoever asks.
+struct Job {
+    render: Render,
+    /// The songs folder.
+    songs: PathBuf,
+    name: String,
+    /// The number of the name it's promised, from 1.
+    number: u32,
+    format: Format,
+    bars: Vec<f64>,
+    says: Box<dyn FnOnce(&Exported) -> String + Send>,
+}
+
+impl Exports {
+    /// `first` is where the renders are that someone waits for. An export stands still while there's one.
+    pub fn start(first: Renders) -> Result<Exports, String> {
+        Ok(Exports {
+            all: Arc::default(),
+            thread: Renders::start("exports")?,
+            first,
+        })
+    }
+
+    fn all(&self) -> MutexGuard<'_, All> {
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Those that aren't done, and the newest that have ended, in the order they were asked for.
+    pub fn list(&self) -> Vec<Export> {
+        self.all().list.clone()
+    }
+
+    /// Takes it into the list, and doesn't wait for it. It looks at the disk, so **never on the song's thread.**
+    pub fn begin(&self, asked: ToExport) -> Result<Export, String> {
+        let ToExport {
+            render,
+            songs,
+            name,
+            format,
+            bars,
+            by,
+            by_name,
+            says,
+        } = asked;
+        // These are people's files, so this doesn't count on whoever asks to have looked.
+        if name.is_empty() || name.contains('/') || name.starts_with('.') {
+            return Err(format!("{name:?} isn't a name for a file"));
+        }
+        let folder = folder(&songs)?;
+        // Read before the list is taken hold of: the song's thread waits for that, and a disk can be slow to wake.
+        // `create_as` and `finish_as` catch what turns up meanwhile.
+        let there = fs::read_dir(&folder).map_err(|e| why(&e))?;
+        let there: Vec<_> = there
+            .filter_map(|found| Some(found.ok()?.file_name()))
+            .collect();
+        let export = {
+            let mut all = self.all();
+            if all.stopped {
+                return Err("dawai is stopping".into());
+            }
+            let undone = all.list.iter().filter(|one| !one.how().has_ended());
+            let undone: Vec<&Export> = undone.collect();
+            if undone.len() >= MOST_UNDONE {
+                return Err(format!(
+                    "{MOST_UNDONE} files are being exported already. Wait until one is done, or cancel one"
+                ));
+            }
+            // To a Mac, names that differ only in capitals are one file's.
+            let promised = undone
+                .iter()
+                .filter_map(|one| Some(one.file().file_name()?.to_os_string()));
+            let taken: HashSet<String> = there
+                .into_iter()
+                .chain(promised)
+                .map(|file| file.to_string_lossy().to_lowercase())
+                .collect();
+            let mut number = 1;
+            while taken.contains(&file_name(&name, number).to_lowercase()) {
+                number += 1;
+            }
+            let export = Export(Arc::new(One {
+                by,
+                by_name,
+                cancelled: AtomicBool::new(false),
+                now: Mutex::new(Now {
+                    file: folder.join(file_name(&name, number)),
+                    how: HowItIs::Waiting,
+                    job: Some(Job {
+                        render,
+                        songs,
+                        name,
+                        number,
+                        format,
+                        bars,
+                        says,
+                    }),
+                }),
+            }));
+            all.list.push(export.clone());
+            export
+        };
+        let (exports, one) = (self.clone(), export.clone());
+        self.thread.ask(move || exports.make(&one));
+        Ok(export)
+    }
+
+    /// Cancels all of them and takes no more. It waits until nothing is being written, two seconds at most.
+    pub fn stop(&self) {
+        let list = {
+            let mut all = self.all();
+            all.stopped = true;
+            all.list.clone()
+        };
+        for export in list {
+            export.cancel();
+        }
+        let since = Instant::now();
+        self.thread.when_free(|| since.elapsed() < STOPS);
+    }
+
+    /// On the thread for exports.
+    fn make(&self, export: &Export) {
+        let job = {
+            let mut now = export.now();
+            let job = now.job.take();
+            if job.is_some() {
+                now.how = HowItIs::Going { done: 0.0 };
+            }
+            job
+        };
+        // Nothing if it was cancelled while it waited.
+        if let Some(job) = job {
+            // After a fault the writer is dropped like any other, and that removes the file.
+            let went = catch_unwind(AssertUnwindSafe(|| self.write(export, job)));
+            let how = went.unwrap_or_else(|_| HowItIs::Failed("a fault in dawai".into()));
+            export.now().how = how;
+        }
+        self.tidy();
+    }
+
+    /// Lets go of all but the newest that have ended.
+    fn tidy(&self) {
+        let mut all = self.all();
+        let ended = all.list.iter().filter(|one| one.how().has_ended()).count();
+        let mut over = ended.saturating_sub(KEPT);
+        all.list.retain(|one| {
+            let goes = over > 0 && one.how().has_ended();
+            over -= usize::from(goes);
+            !goes
+        });
+    }
+
+    /// Renders it into its file, and says how that went.
+    fn write(&self, export: &Export, job: Job) -> HowItIs {
+        // Waits for what goes first. False once it's cancelled.
+        let waits = || {
+            self.first.when_free(|| export.goes_on());
+            export.goes_on()
+        };
+        if !waits() {
+            return HowItIs::Cancelled;
+        }
+        let Job {
+            render,
+            songs,
+            name,
+            number,
+            format,
+            bars,
+            says,
+        } = job;
+        let rate = render.rate();
+        // Looked at again: it may have waited for minutes, and a link may be where `Exports` was.
+        let folder = match folder(&songs) {
+            Ok(folder) => folder,
+            Err(why) => return HowItIs::Failed(why),
+        };
+        let names = |from: u32| {
+            let (folder, name) = (&folder, &name);
+            (from..).map(move |number| folder.join(file_name(name, number)))
+        };
+        // Since it was promised, the name may have been taken.
+        let mut wav = None;
+        for to in names(number) {
+            match NewWav::create_as(format, &to, rate) {
+                Ok(new) => wav = Some(new),
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+                Err(e) => return HowItIs::Failed(why(&e)),
+            }
+            break;
+        }
+        let mut wav = wav.expect("there's always another number");
+
+        let ends: Vec<usize> = bars
+            .iter()
+            .map(|seconds| (seconds * f64::from(rate)).round() as usize)
+            .collect();
+        let mut loud = vec![false; ends.len()];
+        let (mut at, mut bar) = (0, 0);
+        let mut failed = None;
+        let rendered = render.run_while(|piece, (done, of)| {
+            if let Err(e) = wav.add(piece) {
+                failed = Some(why(&e));
+                return ControlFlow::Break(());
+            }
+            for frame in piece {
+                while bar < ends.len() && at >= ends[bar] {
+                    bar += 1;
+                }
+                if bar < loud.len() && frame.iter().any(|x| x.abs() > SILENT) {
+                    loud[bar] = true;
+                }
+                at += 1;
+            }
+            let done = done as f64 / of.max(1) as f64;
+            export.now().how = HowItIs::Going { done };
+            if waits() {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
+            }
+        });
+        let rendered = match rendered {
+            Err(why) => return HowItIs::Failed(why),
+            Ok(None) => return failed.map_or(HowItIs::Cancelled, HowItIs::Failed),
+            Ok(Some(rendered)) => rendered,
+        };
+        if !export.goes_on() {
+            return HowItIs::Cancelled;
+        }
+        let (over, file) = match wav.finish_as(names(number)) {
+            Ok(done) => done,
+            Err(e) => return HowItIs::Failed(why(&e)),
+        };
+        export.now().file = file.clone();
+        let silent = loud.iter().enumerate().filter(|(_, loud)| !**loud);
+        HowItIs::Done(says(&Exported {
+            file,
+            seconds: rendered.samples as f64 / f64::from(rate),
+            over,
+            silent: silent.map(|(bar, _)| bar).collect(),
+            still_sounding: rendered.still_sounding,
+            off: rendered.off.iter().map(|off| off.node).collect(),
+        }))
+    }
+}
+
+/// `Name.wav`, then `Name 2.wav`, `Name 3.wav` and so on.
+fn file_name(name: &str, number: u32) -> String {
+    match number {
+        1 => format!("{name}.wav"),
+        _ => format!("{name} {number}.wav"),
+    }
+}
+
+/// The folder `Exports` in the songs folder, made if it isn't there. A link there is refused, so nothing is written
+/// wherever it leads.
+fn folder(songs: &Path) -> Result<PathBuf, String> {
+    let folder = songs.join("Exports");
+    let couldnt = |e: io::Error| format!("{}: {}", folder.display(), why(&e));
+    // It may not be there yet, if the open song lies somewhere else.
+    fs::create_dir_all(songs).map_err(couldnt)?;
+    let there = match fs::symlink_metadata(&folder) {
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            match fs::create_dir(&folder) {
+                Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(couldnt(e)),
+                _ => {}
+            }
+            fs::symlink_metadata(&folder)
+        }
+        there => there,
+    };
+    if !there.map_err(couldnt)?.is_dir() {
+        return Err(format!(
+            "{} isn't a folder, so nothing is exported there",
+            folder.display()
+        ));
+    }
+    folders::ours(&folder)
+}
+
+fn why(e: &io::Error) -> String {
+    match e.kind() {
+        ErrorKind::StorageFull => "the disk is full".into(),
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
+            "dawai isn't allowed to write in the Exports folder".into()
+        }
+        _ => format!("the file couldn't be written: {e}"),
+    }
+}

@@ -1,6 +1,6 @@
 //! What the name of a sound file says, and the words for one that can't come in.
 use crate::about::{from_outside, seconds};
-use crate::{NoImporter, NotImported, Refusal};
+use crate::{NotImported, Refusal};
 use std::path::Path;
 
 /// How far from a whole number of beats a tempo in a file's name may bring it.
@@ -65,17 +65,29 @@ pub fn beats_at(bpm: f64, seconds: f64) -> Option<f64> {
     (whole >= 1.0 && (beats - whole).abs() <= NEARLY + 1e-9).then_some(whole)
 }
 
-pub fn cant(why: NoImporter) -> Refusal {
-    match why {
-        NoImporter::NotYet => Refusal::new(
-            "dawai can't bring in a file yet",
-            "Record some bars of the song with \"render\", or build the sound from nodes",
+pub fn in_no_folder() -> Refusal {
+    Refusal::new(
+        "This song isn't saved in a folder, so it can't take in files",
+        "Build the sound from nodes instead",
+    )
+}
+
+/// The files, as the agent wrote them.
+pub fn took_too_long(files: &[&str]) -> Refusal {
+    let (what, shorter) = match files {
+        [file] => (format!("{} wasn't", called(file)), "a shorter file"),
+        files => (
+            format!("The {} sound files weren't", files.len()),
+            "fewer or shorter files",
         ),
-        NoImporter::NotInAFolder => Refusal::new(
-            "This song isn't saved in a folder, so it can't take in files",
-            "Build the sound from nodes instead",
+    };
+    Refusal::new(
+        format!("{what} read within 50 seconds"),
+        format!(
+            "Perhaps the Mac is asking the person whether dawai may read there: ask them to look, and then try again. If it \
+             isn't, use {shorter}, or try when the Mac is less busy"
         ),
-    }
+    )
 }
 
 /// `file` is as the agent wrote it, and `name` is what it wants to call the sample.
@@ -88,18 +100,18 @@ pub fn refused(file: &str, name: Option<&str>, why: NotImported) -> Refusal {
             format!("\"{}\" doesn't say where the file is", from_outside(file)),
             "Use its whole path, from / or ~/",
         ),
-        // This never comes until there are folders, and its words are agreed on then.
-        NotImported::Outside => Refusal::new(
-            says("It isn't in a folder that dawai may bring files in from"),
-            "Ask the person to put it in one",
-        ),
-        NotImported::Theirs(whose) => {
-            Refusal::new(says(&format!("It {whose}")), "Use another file")
-        }
         NotImported::NotThere => Refusal::new(says("The file isn't there"), "Check the path"),
         NotImported::NotAFile => {
             Refusal::new(says("This isn't a file"), "Use the path of a sound file")
         }
+        NotImported::OnlyOnline => Refusal::new(
+            says("It's only online, not on this Mac yet"),
+            "Ask the person to download it in Finder, and then try again",
+        ),
+        NotImported::NotAllowed => Refusal::new(
+            says("The Mac doesn't let dawai read it"),
+            "Ask the person to allow it in System Settings, under Privacy & Security, or to copy the file to another folder",
+        ),
         NotImported::NoAccess(why) => Refusal::new(
             says(&format!("The file can't be read: {why}")),
             "Ask the person to look at it",

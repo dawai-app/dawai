@@ -1,7 +1,7 @@
 //! A plan together with what still rings of the ones before it. What leaves keeps the cables and the lateness it had, so
 //! it sounds as it did, and nothing that stays gets later because of it.
 use crate::known::Patches;
-use crate::plan::{CableId, Goes, Node, NodeId};
+use crate::plan::{CableId, Clock, Goes, Node, NodeId};
 use crate::wiring::Nodes;
 use std::collections::{HashMap, HashSet};
 
@@ -63,6 +63,8 @@ pub(crate) struct Described {
     pub each: Vec<Known>,
     /// For one in a box, which it is of those in there, in the order they run.
     pub places: Vec<usize>,
+    /// What the notes of each track count, if it has any.
+    pub counts: Vec<Option<Clock>>,
     /// The next number for a node or a fade. None is given twice.
     pub serial: u64,
 }

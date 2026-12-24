@@ -1,8 +1,7 @@
 //! What each track plays, and where in the song its clips are.
 use crate::values::at;
-use engine::{Note, Pattern};
+use engine::{Clock, Note, Pattern};
 use song::{Id, Kind, Records, Value};
-use std::collections::HashMap;
 use std::sync::Arc;
 use time::Ticks;
 
@@ -12,21 +11,21 @@ pub enum Plays {
     /// Its clips on the timeline.
     #[default]
     Timeline,
-    /// One clip, round and round, from where in the song it began. One that isn't on this track any more is silent.
+    /// One clip, round and round, since this running tick of whoever plays it. That can be before its first one. A clip that isn't
+    /// on this track any more is silent.
     Clip {
         clip: Id,
-        began: Ticks,
+        since: Ticks,
     },
     Nothing,
 }
 
-/// What each track plays. One that isn't here plays the timeline.
-pub type Playing = HashMap<Id, Plays>;
-
-/// Where in the song a clip plays, and how it goes round.
+/// Where a clip plays, and how it goes round.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Span {
     pub clip: Id,
+    /// A launched one goes by the running clock, so it plays on evenly whatever the song does.
+    pub counts: Clock,
     pub from: Ticks,
     pub to: Option<Ticks>,
     pub round: Ticks,
@@ -36,6 +35,7 @@ pub(crate) struct Span {
 impl Span {
     pub fn pattern(self, notes: Arc<[Note]>) -> Pattern {
         Pattern {
+            counts: self.counts,
             from: self.from,
             to: self.to,
             round: self.round,
@@ -52,15 +52,17 @@ pub(crate) fn spans(records: &Records, track: Id, plays: Plays) -> Vec<Span> {
         let round = at(record, "loop")?;
         // It can be past the end of the loop, and then counts round.
         let into = Ticks(at(record, "from")?.0.rem_euclid(round.0));
-        let (from, to) = match from {
-            Some(began) => (began, None),
+        let (counts, from, to) = match from {
+            Some(since) => (Clock::Running, since, None),
             None => {
                 let from = at(record, "at")?;
-                (from, Some(Ticks(from.0 + at(record, "for")?.0)))
+                let to = Ticks(from.0 + at(record, "for")?.0);
+                (Clock::Song, from, Some(to))
             }
         };
         Some(Span {
             clip,
+            counts,
             from,
             to,
             round,
@@ -69,10 +71,10 @@ pub(crate) fn spans(records: &Records, track: Id, plays: Plays) -> Vec<Span> {
     };
     match plays {
         Plays::Nothing => vec![],
-        Plays::Clip { clip, began } => {
+        Plays::Clip { clip, since } => {
             let here = clip.kind() == Kind::Clip
                 && records.get(clip).is_some_and(|r| r.owner() == Some(track));
-            span(clip, Some(began))
+            span(clip, Some(since))
                 .filter(|_| here)
                 .into_iter()
                 .collect()

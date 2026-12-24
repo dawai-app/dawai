@@ -51,6 +51,11 @@ impl Shelf {
         }
     }
 
+    /// The person's folder of songs, if dawai was given one.
+    pub fn songs_folder(&self) -> Option<&Path> {
+        self.songs.as_deref()
+    }
+
     /// What the open song is called in the list.
     pub fn name(&self) -> String {
         let open = self.open.last();

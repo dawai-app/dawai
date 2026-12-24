@@ -23,6 +23,8 @@ pub struct Notes {
     pub mend: Vec<(u64, [u8; 4])>,
     /// An M4A has a track of pictures.
     pub is_film: bool,
+    /// It's whole and begins like an M4A, but there's no track of sound in it. A photo from an iPhone is such a file.
+    pub has_no_sound: bool,
     /// How many bytes at the end of the file are only tags.
     pub tags: u64,
 }
@@ -209,7 +211,10 @@ fn inside(file: &mut File, from: u64, end: u64) -> io::Result<Vec<Part>> {
 
 /// An encoder needs a run-up, so an M4A holds a little more than its sound, and says which part to play.
 pub fn m4a(file: &mut File, end: u64) -> io::Result<Notes> {
-    let mut notes = Notes::default();
+    let mut notes = Notes {
+        has_no_sound: true,
+        ..Notes::default()
+    };
     let top = inside(file, 0, end)?;
     let Some(movie) = find(&top, b"moov") else {
         return Ok(notes);
@@ -238,6 +243,7 @@ pub fn m4a(file: &mut File, end: u64) -> io::Result<Notes> {
             continue;
         }
         // The first with sound is the one that's read.
+        notes.has_no_sound = false;
         let Some(edits) = find(&track, b"edts") else {
             break;
         };
