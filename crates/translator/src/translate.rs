@@ -7,7 +7,8 @@ use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
 use engine::{
-    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, Note, Plan, Point, Set, Then, Track,
+    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Plan, Point, Set, Then,
+    Track,
 };
 use kit::describe::{Def, Setting, Unit, find};
 use song::{Fact, Id, Kind, Part, Record, Records, Value};
@@ -113,6 +114,40 @@ impl Translator {
         }
         Ok(plan)
     }
+
+    /// The same as [`value_before`] for many at one moment. What several of them need is only worked out once, and curves are
+    /// kept from one time to the next, as for plans.
+    pub fn values_before<'a>(
+        &mut self,
+        records: &Records,
+        performed: &Performed,
+        settings: impl IntoIterator<Item = (Id, &'a str)>,
+        (at, running): (Ticks, Ticks),
+    ) -> Vec<Option<f32>> {
+        let mut clips = HashMap::<Id, Vec<Span>>::new();
+        let recordings = Recordings::default();
+        let value = |(node, setting): (Id, &str)| {
+            let is = definition(records, node).ok()?;
+            let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
+            let track = records.track_of(node).unwrap_or(Id::SONG);
+            let plays = performed.tracks.get(&track).copied().unwrap_or_default();
+            let playing = clips.entry(track);
+            let mut work = Work {
+                kept: self,
+                records,
+                recordings: &recordings,
+                performed,
+                spans: playing.or_insert_with(|| spans(records, track, plays)),
+            };
+            let curves = work.curves(node, is).ok()?;
+            let set = work.set_one(node, records.get(node)?, setting, &curves);
+            match set.ok()? {
+                Some(set) => engine::value_before(setting, &set, at, running),
+                None => Some(setting.start),
+            }
+        };
+        settings.into_iter().map(value).collect()
+    }
 }
 
 /// Which of the plan's tracks this one is, in a plan of these records.
@@ -130,40 +165,9 @@ pub fn value_before(
     setting: (Id, &str),
     moment: (Ticks, Ticks),
 ) -> Option<f32> {
-    values_before(records, performed, [setting], moment).pop()?
-}
-
-/// The same for many at one moment. What several of them need is only worked out once.
-pub fn values_before<'a>(
-    records: &Records,
-    performed: &Performed,
-    settings: impl IntoIterator<Item = (Id, &'a str)>,
-    (at, running): (Ticks, Ticks),
-) -> Vec<Option<f32>> {
-    let mut kept = Translator::default();
-    let mut clips = HashMap::<Id, Vec<Span>>::new();
-    let recordings = Recordings::default();
-    let value = |(node, setting): (Id, &str)| {
-        let is = definition(records, node).ok()?;
-        let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
-        let track = records.track_of(node).unwrap_or(Id::SONG);
-        let plays = performed.tracks.get(&track).copied().unwrap_or_default();
-        let playing = clips.entry(track);
-        let mut work = Work {
-            kept: &mut kept,
-            records,
-            recordings: &recordings,
-            performed,
-            spans: playing.or_insert_with(|| spans(records, track, plays)),
-        };
-        let curves = work.curves(node, is).ok()?;
-        let set = work.set_one(node, records.get(node)?, setting, &curves);
-        match set.ok()? {
-            Some(set) => engine::value_before(setting, &set, at, running),
-            None => Some(setting.start),
-        }
-    };
-    settings.into_iter().map(value).collect()
+    let mut new = Translator::default();
+    let all = new.values_before(records, performed, [setting], moment);
+    all.into_iter().next()?
 }
 
 /// One track being translated.
@@ -380,6 +384,22 @@ pub(crate) fn left_from_raw(records: &Records) -> HashSet<Id> {
     raw.filter_map(|cable| cable.get("from")?.id()).collect()
 }
 
+/// The engine's node that a cable's sound comes from. What's played and what's in a stem both go by this, so the two can't
+/// differ.
+pub fn comes_from(records: &Records, cable: Id) -> Result<NodeId, String> {
+    let record = records.get(cable).ok_or_else(|| wrong(cable))?;
+    let from = record.get("from").and_then(Value::id);
+    let from = from.ok_or_else(|| wrong(cable))?;
+    if from.kind() != Kind::Track {
+        return Ok(node_id(from));
+    }
+    Ok(match record.get("tap").and_then(Value::text) {
+        Some("raw") => beside_mute(from),
+        Some("before") => node_id(own(records, from, Part::Mute)?),
+        _ => node_id(own(records, from, Part::Out)?),
+    })
+}
+
 /// One cable of the song in the engine's words, and once more beside a mute that something leaves from the front of.
 fn cables(
     records: &Records,
@@ -389,16 +409,8 @@ fn cables(
 ) -> Result<impl Iterator<Item = Cable> + use<>, String> {
     let wrong = || wrong(id);
     let end = |field| cable.get(field).and_then(Value::id).ok_or_else(wrong);
-    let (from, to) = (end("from")?, end("to")?);
-    let from = if from.kind() == Kind::Track {
-        match cable.get("tap").and_then(Value::text) {
-            Some("raw") => beside_mute(from),
-            Some("before") => node_id(own(records, from, Part::Mute)?),
-            _ => node_id(own(records, from, Part::Out)?),
-        }
-    } else {
-        node_id(from)
-    };
+    let to = end("to")?;
+    let from = comes_from(records, id)?;
     let (to, into) = if to.kind() == Kind::Track {
         (own(records, to, Part::In)?, Goes::Sound)
     } else {

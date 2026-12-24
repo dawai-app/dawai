@@ -20,7 +20,7 @@ impl Folder {
         let opened = saving::make(&folder.0.join("Song.dawai"), translator::nodes()).unwrap();
         let memory = Memory::new(1 << 30);
         let reader = Reader::start(memory, find_in(opened.samples.clone())).unwrap();
-        let song = OpenSong::opened(opened, Moves::Steps).read_by(reader);
+        let song = OpenSong::opened(opened, Moves::Steps, dawai::You::nobody()).read_by(reader);
         let mut desk = Desk { song };
         desk.call("Juniper", look, json!({})).unwrap();
         (folder, desk)
@@ -133,6 +133,11 @@ fn every_example_works(has_calls: bool, listens: bool) {
             if matches!(&example, Example::Edit(steps) if steps.iter().any(|step| step.contains("\"file\":")))
             {
                 continue;
+            }
+            // Something has to be heard first.
+            if matches!(&example, Example::Edit(steps) if steps.iter().any(|step| step.contains("\"keep\":")))
+            {
+                desk.goes_on(9);
             }
             tried += 1;
             let said = match desk.tries(&example) {

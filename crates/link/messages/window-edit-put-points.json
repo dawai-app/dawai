@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "put_points", "as": "?curve", "node": "n1", "setting": "depth", "in": "c1", "points": [{"at": 0, "value": 40, "then": "line"}, {"at": 2, "value": 90.5, "then": "hold"}], "jump": true}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "is": "plays",
+  "plays": [
+    {"track": "t10", "by": "p1", "at": 64, "clip": "c31", "since": 104.5},
+    {"track": "t11", "by": "a2", "at": 80, "nothing": true},
+    {"track": "t12", "by": "a2", "at": 80, "clip": "c33", "since": 120.5, "gone": true}
+  ]
+}

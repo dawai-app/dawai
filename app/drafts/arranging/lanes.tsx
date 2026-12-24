@@ -1,4 +1,4 @@
-// Mock-up: automation lanes and stutter fills in an open track. Both sit on the timeline, under the notes.
+// Mock-up: automation lanes in an open track. They sit on the timeline, under the notes.
 import { useRef, useState } from "react";
 import { Actions, ActionsAt, Button, Choices, Drawing, Field, List, Notice, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, mix, trackPaint, type MenuItem } from "../../look/index.ts";
 import { moss } from "../../gallery/song.ts";
@@ -233,88 +233,6 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
       </div>
       {first && state === "recorded" && !shut && <Notice actions={[{ name: "Undo", onPress: () => close(true) }, { name: "Show it", onPress: () => close(true) }]}>Recorded 1 setting, bars 5–6.</Notice>}
       {at && <ActionsAt at={at} label="Point" items={pointMenu} onClose={() => menuAt(undefined)} />}
-    </div>
-  );
-}
-
-/* ---- Stutter fills ---- */
-
-const RATES = [["1/4", 1], ["1/8", 0.5], ["1/16", 0.25], ["1/32", 0.125]] as const;
-interface Fill { id: string; at: number; long: number; row: number; fresh?: boolean } // `fresh`: it grabs again, though it touches the one before
-
-export function Fills({ track, bars, range, beat, grid, song }: Where) {
-  const FILL = song ? 48 : 24; // there is room for bigger rows below Clips
-  const [fills, set] = useState<Fill[]>(state === "empty" ? [] : [{ id: "f1", at: 14, long: 1, row: 1 }, { id: "f2", at: 15, long: 1, row: 2 }, { id: "f3", at: 16, long: 1, row: 3 }, { id: "f4", at: 20, long: 1, row: 2 }, { id: "f5", at: 21, long: 1, row: 2, fresh: true }]);
-  const [picked, pick] = useState<string[]>([]), [said, say] = useState<string>(), [, look] = useState(0), lane = useRef<HTMLDivElement>(null), draft = useRef<Fill[]>(undefined), place = useRef<{ at: number; row: number }>(undefined), past = useRef<Fill[][]>([]);
-  const px = () => { const [a, b] = range(); return (lane.current?.clientWidth ?? 800) / (b - a); }, step = () => stepOf(grid, px());
-  /** Only one at a time: a new one takes the place of what's under it. */
-  const put = (all: Fill[], f: Fill) => [...all.filter((k) => k.id !== f.id).flatMap((k) => { const end = k.at + k.long, stop = f.at + f.long; if (end <= f.at || k.at >= stop) return [k]; return [...(k.at < f.at ? [{ ...k, long: f.at - k.at }] : []), ...(end > stop ? [{ ...k, id: k.id + "x" + ++made, at: stop, long: end - stop }] : [])]; }), f].sort((a, b) => a.at - b.at);
-  const save = (f: Fill[]) => { past.current.push(fills); if (!fills.length && f.length) say(`Added a Stutter to ${track.name}.`); set(f); };
-  const press = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button) return;
-    const el = e.currentTarget, r = el.getBoundingClientRect(), beatOf = (m: { clientX: number }) => range()[0] + (m.clientX - r.left) / px(), rowOf = (m: { clientY: number }) => clamp(Math.floor((m.clientY - r.top) / FILL), 0, 3), b = beatOf(e), row = rowOf(e), hit = fills.find((f) => f.row === row && b >= f.at && b < f.at + f.long);
-    place.current = undefined;
-    const start = snapTo(b, e.metaKey ? 0 : step(), bars, true), one = Math.max(RATES[row]![1], stepLong(step(), bars, b)), f: Fill = hit ?? { id: "f" + ++made, at: start, long: one, row };
-    const kind = !hit ? "end" : (hit.at + hit.long - b) * px() < 7 ? "end" : (b - hit.at) * px() < 7 ? "start" : "move";
-    pick([f.id]);
-    if (!hit) draft.current = put(fills, f);
-    el.setPointerCapture(e.pointerId);
-    const go = (m: PointerEvent) => {
-      const to = snapTo(beatOf(m), m.metaKey ? 0 : step(), bars), end = f.at + f.long;
-      if (hit && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 4) return;
-      draft.current = put(fills, kind === "end" ? { ...f, long: Math.max(0.125, near(to - f.at)) } : kind === "start" ? { ...f, at: Math.min(to, end - 0.125), long: Math.max(0.125, near(end - to)) } : { ...f, at: snapTo(f.at + beatOf(m) - b, m.metaKey ? 0 : step(), bars), row: rowOf(m) });
-      look((n) => n + 1);
-    };
-    const stop = (keep: boolean) => { el.removeEventListener("pointermove", go); el.removeEventListener("pointerup", up); removeEventListener("keydown", esc, true); const d = draft.current; draft.current = undefined; if (keep && d) save(d); look((n) => n + 1); };
-    const up = () => stop(true), esc = (k: KeyboardEvent) => { if (k.key === "Escape") { k.stopPropagation(); stop(false); } };
-    el.addEventListener("pointermove", go);
-    el.addEventListener("pointerup", up);
-    addEventListener("keydown", esc, true);
-    look((n) => n + 1);
-  };
-  const keys = (e: React.KeyboardEvent) => {
-    const side = { ArrowLeft: -1, ArrowRight: 1 }[e.key] ?? 0, down = { ArrowUp: -1, ArrowDown: 1 }[e.key] ?? 0, cmd = e.metaKey || e.ctrlKey, p = place.current ?? { at: snapTo(range()[0], step(), bars), row: 2 }, one = stepLong(step(), bars, p.at), f = fills.find((k) => k.id === picked[0]);
-    if (f && e.altKey && e.shiftKey && side) save(put(fills, { ...f, long: Math.max(0.125, near(f.long + side * one)) }));
-    else if (f && e.altKey && (side || down)) { const next = { ...f, at: Math.max(0, near(f.at + side * one)), row: clamp(f.row + down, 0, 3) }; save(put(fills, next)); place.current = { at: next.at, row: next.row }; }
-    else if (cmd && e.key === "z") { const was = past.current.pop(); if (was) set(was); }
-    else if (cmd && e.key === "e" && f) { const at = p.at > f.at && p.at < f.at + f.long ? p.at : near(f.at + f.long / 2); save([...fills.filter((k) => k !== f), { ...f, long: near(at - f.at) }, { ...f, id: "f" + ++made, at, long: near(f.at + f.long - at), fresh: true }].sort((a, b) => a.at - b.at)); }
-    else if (side || down) { const next = place.current ? { at: Math.max(0, near(p.at + side * one)), row: clamp(p.row + down, 0, 3) } : p; place.current = next; const on = fills.find((k) => k.row === next.row && next.at >= k.at && next.at < k.at + k.long); pick(on ? [on.id] : []); }
-    else if (e.key === "Enter" && !f) { const made1 = { id: "f" + ++made, at: p.at, long: Math.max(one, RATES[p.row]![1]), row: p.row }; save(put(fills, made1)); pick([made1.id]); }
-    else if ((e.key === "Delete" || e.key === "Backspace") && f) { save(fills.filter((k) => k !== f)); pick([]); }
-    else if (e.key === "Escape" && (f || place.current)) { pick([]); place.current = undefined; }
-    else return;
-    look((n) => n + 1);
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  const f = fills.find((k) => k.id === picked[0]);
-  return (
-    <div className="pair-row lane-row">
-      <div className="lane-head"><h3>Stutter fills</h3><div className="rates">{RATES.map(([name]) => <span key={name} style={{ height: FILL }}>{name}</span>)}</div></div>
-      <div ref={lane} className="lane edit fills-edit" style={{ height: FILL * 4 }} role="application" tabIndex={0} aria-label={`Stutter fills: ${fills.length || "none"}. Arrows move the place, Enter adds`} onPointerDown={press} onKeyDown={keys} onDoubleClick={() => { if (f) { save(fills.filter((k) => k !== f)); pick([]); } }}>
-        <span className="spoken" role="status">{f ? `${RATES[f.row]![0]} fill, beat ${+(f.at + 1).toFixed(2)}, ${f.long} beats` : ""}</span>
-        <Drawing draw={(c, w, h) => {
-          const [a, z] = range(), beatW = w / (z - a), x = (b: number) => (b - a) * beatW, paint = trackPaint(track.colour), at = beat(), all = draft.current ?? fills;
-          c.fillStyle = colours.ink;
-          for (let i = 0; i < 4; i += 2) { c.globalAlpha = 0.05; c.fillRect(0, i * FILL, w, FILL); }
-          c.globalAlpha = 1;
-          drawBars(c, w, h, bars, { from: a, to: z });
-          all.forEach((k, i) => {
-            const before = all[i - 1], touches = before && Math.abs(before.at + before.long - k.at) < 0.001, joined = touches && !k.fresh, on = at >= k.at && at < k.at + k.long, colour = on ? paint.colour : paint.editor.note, slice = RATES[k.row]![1], t = k.row * FILL + 3;
-            c.fillStyle = colour;
-            for (let q = 0; q < k.long - 0.001; q += slice) { c.globalAlpha = 1 - (0.45 * q) / k.long; c.fillRect(x(k.at + q), t, Math.max(1, Math.min(slice, k.long - q) * beatW - 1), FILL - 6); }
-            c.globalAlpha = 1;
-            // One catch that goes on at another speed: an upright joins them.
-            if (joined && before.row !== k.row) { c.fillStyle = colour; const up = Math.min(before.row, k.row) * FILL + 3, low = Math.max(before.row, k.row) * FILL + FILL - 3; c.fillRect(x(k.at) - 3, up, 5, low - up); }
-            // A fresh grab starts with a pale edge.
-            if (!joined) { c.fillStyle = colours.ink; c.fillRect(x(k.at), t, 2, FILL - 6); }
-            if (picked.includes(k.id)) drawSelected(c, { x: x(k.at) - 2, y: t - 2, w: k.long * beatW + 3, h: FILL - 2 });
-          });
-          if (place.current) drawPlace(c, { x: x(place.current.at) + 1, y: place.current.row * FILL + 4, w: Math.max(6, stepLong(step(), bars, place.current.at) * beatW - 2), h: FILL - 8 });
-          drawPlayhead(c, x(at), 0, h);
-        }} />
-      </div>
-      {said && <Notice actions={[{ name: "Undo", onPress: () => { set([]); say(undefined); } }]}>{said}</Notice>}
     </div>
   );
 }

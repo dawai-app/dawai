@@ -5,16 +5,30 @@ import { Live } from "../link/live.tsx";
 import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
+import type { Thing } from "../link/records.ts";
 import { NODES, boxed, large, recordings, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
 const { song, bass, filter } = small(), AGENTS = [ask.get("called") ?? "Moss", "Pico", "Fern", "Otter", "Juniper"];
+/** The small song, with a line for the bass's cutoff: two points, and a jump. */
+const drawn = (): Thing[] => [...song, { id: "v1", kind: "curve", node: filter, setting: "cutoff" }, ...[[8, 200], [32, 2000], [64, 2000], [64 + 1 / 960, 200]].map(([at, value], i): Thing => ({ id: `p${i + 1}`, kind: "point", in: "v1", at: at!, value: value!, then: i === 2 ? "hold" : "line" }))];
+/** The small song, with a Stutter on the bass and two fills that are one catch: 1/16 into 1/32. */
+const filled = (): Thing[] => [...song, { id: "n900", kind: "node", in: bass, is: "stutter", name: "Stutter", on: true, x: 900, y: 0 },
+  ...([["hold", [[0, false], [32, true], [40, false]]], ["slice", [[0, 0.25], [36, 0.125]]]] as const).flatMap(([setting, points], i): Thing[] => [
+    { id: `v${i + 90}`, kind: "curve", node: "n900", setting }, ...points.map(([at, value], j): Thing => ({ id: `p${90 + i * 10 + j}`, kind: "point", in: `v${i + 90}`, at, value, then: "hold" }))])];
+
+/** The same, with a line of its own in every clip of the bass, which then plays in place of that one. */
+const covered = (): Thing[] => {
+  const all = drawn(), of = all.filter((t) => t.kind === "clip" && t.in === bass);
+  return [...all, ...of.flatMap((c, i): Thing[] => [{ id: `v${i + 2}`, kind: "curve", node: filter, setting: "cutoff", in: c.id }, { id: `p${i + 5}`, kind: "point", in: `v${i + 2}`, at: 0, value: 800, then: "line" }])];
+};
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
-const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
+const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you silence it or quit dawai. Then open dawai again" }; // as in crates/link/messages
+const QUIET: Fault = { ...FAULT, fix: "It's quiet now. Quit dawai and open it again", quiet: true };
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
 const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again." }; // in crates/dawai, main.rs and ports.rs
@@ -34,13 +48,13 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   saves: (p) => saving(p, { saving: "yes" }),
   failing: (p) => saving(p, FULL),
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
-  fault: (p) => p.say(FAULT),
+  fault: (p) => { p.quiet = QUIET; p.say(FAULT); },
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },
 };
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "filled" ? filled() : scene === "covered" ? covered() : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
