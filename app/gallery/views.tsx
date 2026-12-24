@@ -368,7 +368,7 @@ export function Views() {
     });
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), stayQuiet() {},
+      play: () => play((p) => !p), stayQuiet() {}, silence() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
        startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
         if (!what && state === "keep-jumped") return { place: 8 };
