@@ -314,12 +314,16 @@ pub(crate) struct Timing {
     pub tempo: bool,
     /// Where the song is, from whoever says when things land. Without one it goes on from where it is.
     pub course: Option<time::Course>,
+    /// The running tick from which the plan has something new, if that can be before the moment it's asked for.
+    pub since: Option<Ticks>,
 }
 
 /// The course of a song whose tempo can change while it plays, and the map it goes by.
 pub(crate) struct Way {
     now: Course,
     map: TimeMap,
+    /// The running tick from which the song has gone on to `now` without going back.
+    unbroken: Ticks,
     turn: Option<Turn>,
 }
 
@@ -343,6 +347,7 @@ struct Turn {
 impl Way {
     pub fn new(course: Course, map: TimeMap) -> Self {
         Way {
+            unbroken: course.of.next(course.of.began(), &map).running,
             now: course,
             map,
             turn: None,
@@ -375,16 +380,26 @@ impl Way {
             Some(given) => Some(given.taken_at(at, heard, map)),
             None => timing.tempo.then(|| own.go_on(at, &was, map)),
         };
-        // What has begun since then, and what the song would leave out because it's put forward.
-        let since = match &given {
-            Some(given) => {
-                (given.running_tick(asked, map).min(heard)).max(given.running_tick(oldest, map))
-            }
-            None => own.running_tick(asked, &was),
-        };
         let follows = of.as_ref().unwrap_or(own);
         let pass = follows.pass(at);
         let begins = follows.tick_in(&pass, at, map);
+        // A course that begins here is still in the time round that the song was in.
+        let before = own.pass_of(Ticks(begins.0 + pass.running));
+        let first = if pass.number > 0 || before.running != pass.running {
+            Ticks(pass.ticks.0.0 + pass.running)
+        } else if before.number > 0 {
+            Ticks(before.ticks.0.0 + before.running)
+        } else {
+            self.unbroken
+        };
+        self.unbroken = first;
+        // What has begun since then, and what the song would leave out because it's put forward.
+        let on = |played| match &given {
+            Some(given) if played >= given.began() => given.running_tick(played, map),
+            _ => own.running_tick_back(played, &was),
+        };
+        let new = timing.since.map_or(on(asked), |since| since.min(on(asked)));
+        let since = new.min(heard).max(on(oldest)).max(first);
         // How much more has been played than the song's place says. It's another number in every time round.
         let more = |next: Next| next.running.0 - next.tick.0;
         let in_song = |running: Ticks| Ticks(running.0 - pass.running);
@@ -393,7 +408,7 @@ impl Way {
             tick: self.now.tick_in_pass(at, &was),
             jumps: (more(follows.next(at, map)) != more(next)).then_some(next.tick),
             begins,
-            since: in_song(since).max(pass.ticks.0).min(begins),
+            since: in_song(since).min(begins),
             heard: in_song(heard),
             then: of.map(|of| Course {
                 of,
@@ -406,6 +421,12 @@ impl Way {
             was,
         });
         self.turn.as_ref().is_some_and(|turn| turn.then.is_some())
+    }
+
+    /// Where the plan takes over, the song leaves something out or isn't in the time round any more that it was in. Nobody could
+    /// see that coming.
+    pub fn skips(&self) -> bool {
+        (self.turn.as_ref()).is_some_and(|turn| turn.heard != turn.begins || turn.jumps.is_some())
     }
 
     /// The plan before is heard nowhere any more. It gives back the map of that.

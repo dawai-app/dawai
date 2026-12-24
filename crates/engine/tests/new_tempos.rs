@@ -40,10 +40,11 @@ fn course(start: Start, time: &TimeMap) -> Course {
     Course::begin(start.at, start.round, (0, Ticks(0)), time, PER_SECOND)
 }
 
-/// A plan with the song's place, handed over once so many samples have been played, for this sample.
+/// A plan with the song's place, handed over once so many samples have been played, for the tick on this sample.
 fn follow<'a>(played: usize, plan: Plan, at: i64, course: Course) -> Ask<'a> {
     let ask = move |remote: &mut Remote| {
-        let asked = remote.change_course(plan.clone(), When::At(at), &[], course);
+        let from = course.running_tick(at, &plan.time);
+        let asked = remote.change_course(plan.clone(), from, &[], course);
         asked.unwrap();
     };
     (played, Box::new(ask))
@@ -71,7 +72,8 @@ fn sixty_new_tempos_a_second_keep_the_player_and_the_clock_on_the_same_tick() {
             clock = clock.go_on(ahead, &now, &new);
             now = new;
             assert!(remote.has_room());
-            let asked = remote.change_course(plan(&now), When::At(ahead), &[], clock);
+            let from = clock.running_tick(ahead, &now);
+            let asked = remote.change_course(plan(&now), from, &[], clock);
             asked.unwrap();
             for piece in [300, 500] {
                 player.fill(&mut vec![[0.0; 2]; piece]);
@@ -167,12 +169,13 @@ fn a_refused_plan_and_two_tempos_in_one_are_put_right_by_the_next_plan() {
     broken.heard = NodeId(9_999);
     assert!(
         remote
-            .change_course(broken, When::At(9_000), &[], clock)
+            .change_course(broken, clock.running_tick(9_000, &second), &[], clock)
             .is_err()
     );
     player.fill(&mut vec![[0.0; 2]; 20_000]);
     assert_ne!(remote.next().running, clock.running_tick(20_000, &second));
-    let asked = remote.change_course(plan(90.0), When::At(20_500), &[], clock);
+    let from = clock.running_tick(20_500, &second);
+    let asked = remote.change_course(plan(90.0), from, &[], clock);
     asked.unwrap();
     player.fill(&mut vec![[0.0; 2]; 20_000]);
     same(&remote, &clock, 40_000, &second);
@@ -183,7 +186,7 @@ fn a_refused_plan_and_two_tempos_in_one_are_put_right_by_the_next_plan() {
     let clock = clock.go_on(9_700, &second, &third);
     player.fill(&mut vec![[0.0; 2]; 9_100]);
     // It's never taken before the last tempo in it.
-    let asked = remote.change_course(plan(171.0), When::At(9_000), &[], clock);
+    let asked = remote.change_course(plan(171.0), Ticks(360), &[], clock);
     asked.unwrap();
     player.fill(&mut vec![[0.0; 2]; 900]);
     assert_eq!(remote.landed(), Some((1, 9_700)));
@@ -209,7 +212,8 @@ fn a_tempo_that_comes_late_around_where_the_song_goes_back_leaves_both_on_the_sa
                 let (mut player, mut remote) = Player::new(ready, start).unwrap();
                 player.fill(&mut vec![[0.0; 2]; (asked + late) as usize]);
                 let mut last = remote.next().running;
-                let plan = remote.change_course(plan(new), When::At(asked), &[], clock);
+                let from = clock.running_tick(asked, &now);
+                let plan = remote.change_course(plan(new), from, &[], clock);
                 plan.unwrap();
                 let mut played = asked + late;
                 for _ in 0..3_000 {
@@ -271,4 +275,123 @@ fn what_sounds_is_never_cut_by_a_new_tempo() {
         asks.push(follow((at + late) as usize - 100, plan(bpm), at, clock));
     }
     assert!(play_on(plan(120.0), start, &asks, 50_000) == whole);
+}
+
+/// How many clicks there are. Two on the same sample are one that's twice as high.
+fn how_many(heard: &[[f32; 2]], one: f32) -> i64 {
+    (heard.iter().map(|x| x[0]).sum::<f32>() / one).round() as i64
+}
+
+/// The song is on tick 480 after 12_000 samples, or it goes back from there to tick 100.
+const MOMENT: i64 = 12_000;
+
+#[test]
+fn a_new_note_on_the_moment_of_a_late_new_tempo_is_heard_once() {
+    let ticks = || (0..30).map(|i| i * 50 + 10);
+    for (round, on) in [(None, 480), (Some((Ticks(100), Ticks(480))), 100)] {
+        let start = Start {
+            at: Ticks(0),
+            round,
+        };
+        let one = play_on(pings([0], tempo(120.0), false), start, &[], 100)[10][0];
+        for new in [60.0, 110.0, 130.0, 180.0] {
+            for late in [0, 1, 31, 100, 480, 1_000] {
+                let clock = course(start, &tempo(120.0)).go_on(MOMENT, &tempo(120.0), &tempo(new));
+                let hear = |with: Option<i64>, given: bool| {
+                    let first = pings(ticks(), tempo(120.0), false);
+                    let mut all: Vec<_> = ticks().chain(with).collect();
+                    all.sort();
+                    let plan = pings(all, tempo(new), false);
+                    let played = (MOMENT + late) as usize;
+                    let ask = match given {
+                        true => follow(played, plan, MOMENT, clock),
+                        false => change(played, plan, When::At(MOMENT)),
+                    };
+                    // It hasn't gone round again by then.
+                    how_many(&play_on(first, start, &[ask], 15_000), one)
+                };
+                for given in [true, false] {
+                    let more = hear(Some(on), given) - hear(None, given);
+                    assert_eq!(more, 1, "{round:?}, {new}, {late} late, given: {given}");
+                }
+            }
+        }
+    }
+}
+
+/// Two things land one after another and go in one plan: a note, and a few milliseconds later a new tempo.
+#[test]
+fn a_note_that_landed_just_before_a_new_tempo_is_heard_too() {
+    let start = Start::at(Ticks(0));
+    let one = play_on(pings([0], tempo(120.0), false), start, &[], 100)[10][0];
+    for new in [70.0, 200.0] {
+        // On time, and late.
+        for handed in [11_000, 12_300, 12_900] {
+            let (was, now) = (tempo(120.0), tempo(new));
+            let clock = course(start, &was).go_on(MOMENT + 200, &was, &now);
+            let hear = |ticks: &[i64]| {
+                let plan = pings(ticks.iter().copied(), now.clone(), false);
+                let ask = move |remote: &mut Remote| {
+                    let asked = remote.change_course(plan.clone(), Ticks(480), &[], clock);
+                    asked.unwrap();
+                };
+                let first = pings([0, 470, 700], was.clone(), false);
+                let asks: [Ask; 1] = [(handed, Box::new(ask))];
+                how_many(&play_on(first, start, &asks, 40_000), one)
+            };
+            assert_eq!(hear(&[0, 470, 700]), 3, "{new}, {handed}");
+            assert_eq!(hear(&[0, 470, 480, 700]), 4, "{new}, {handed}");
+            // What's from before that isn't new, so it isn't played after all.
+            assert_eq!(hear(&[0, 470, 475, 700]), 3, "{new}, {handed}");
+        }
+    }
+}
+
+/// A tempo that comes late puts the song forward, past a step in a curve or past where it goes back.
+#[test]
+fn a_step_in_what_a_late_tempo_leaves_out_does_not_click() {
+    for (node, setting, from, to) in [
+        ("level", "level", -60.0, 0.0),
+        ("level", "level", 0.0, -60.0),
+        ("mute", "mute", 1.0, 0.0),
+        ("mute", "mute", 0.0, 1.0),
+    ] {
+        for round in [None, Some((Ticks(100), Ticks(500)))] {
+            let start = Start {
+                at: Ticks(0),
+                round,
+            };
+            let plan = |bpm| {
+                // Where it goes back is a step too.
+                let points = match round {
+                    None => vec![(0, from), (500, to)],
+                    Some(_) => vec![(0, to), (300, from)],
+                };
+                let mut w = Write::default();
+                let tone = w.node("test_tone", &[]);
+                let set = w.node(node, &[(setting, curve(&points, Then::Hold))]);
+                w.chain(&[tone, set]);
+                w.plan(tempo(bpm), set)
+            };
+            let (was, now) = (tempo(120.0), tempo(360.0));
+            let clock = course(start, &was).go_on(MOMENT, &was, &now);
+            // By then the song should be on tick 516, or on 116 the next time round. It's on 492.
+            let late = MOMENT as usize + 300;
+            let asks = [follow(late, plan(360.0), MOMENT, clock)];
+            let heard = play_on(plan(120.0), start, &asks, 14_000);
+            // The tone bends this much by itself. A jump within a block bends far more.
+            let bend = |x: &[[f32; 2]]| {
+                let bends = x
+                    .windows(3)
+                    .map(|w| (w[2][0] - 2.0 * w[1][0] + w[0][0]).abs());
+                bends.fold(0.0, f32::max)
+            };
+            let tone = bend(&heard[2_000..7_000]).max(bend(&heard[13_000..]));
+            let there = bend(&heard[late - 100..late + 500]);
+            assert!(
+                tone > 0.0 && there < tone * 2.0,
+                "{node} to {to}, {round:?}: {there}, {tone}"
+            );
+        }
+    }
 }

@@ -245,12 +245,14 @@ impl Remote {
     /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
     /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
-        self.swap(plan, when, afresh, None)
+        self.swap(plan, when, afresh, None, None)
     }
 
     /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
-    /// running ticks since it began: see [`time::Course::counted_from`]. It never takes over before the course begins. If the
-    /// song is there already, nothing jumps.
+    /// running ticks since it began: see [`time::Course::counted_from`]. If the song is there already, nothing jumps.
+    ///
+    /// It's for the running tick `from` which the plan has something new. It never takes over before the course begins. If
+    /// that's later than `from`, notes that have begun in between begin at once, as with a late plan.
     ///
     /// If the plan is late, the player goes to where the song would be if it had come on time. No tick is played twice, and
     /// notes that are left out begin at once, as with any late plan. Nothing that rings is cut. So a plan that was refused, or
@@ -258,15 +260,12 @@ impl Remote {
     pub fn change_course(
         &mut self,
         plan: Plan,
-        when: When,
+        from: Ticks,
         afresh: &[usize],
         course: time::Course,
     ) -> Result<u64, String> {
-        let at = match when {
-            When::At(at) => at.max(course.began()),
-            When::Now => course.began(),
-        };
-        let number = self.swap(plan, When::At(at), afresh, Some(course))?;
+        let at = When::At(course.sample_of(from, &plan.time));
+        let number = self.swap(plan, at, afresh, Some(course), Some(from))?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -277,6 +276,7 @@ impl Remote {
         when: When,
         afresh: &[usize],
         course: Option<time::Course>,
+        since: Option<Ticks>,
     ) -> Result<u64, String> {
         self.tidy();
         if self.away == WAITING {
@@ -297,6 +297,7 @@ impl Remote {
                 map: Some(time.clone()),
                 tempo: !time.has_the_tempo_of(&self.time),
                 course,
+                since,
             },
             afresh: afresh.to_vec(),
             places: ready.latenesses.iter().map(room).collect(),

@@ -185,10 +185,12 @@ impl Course {
     /// `did`: it went round before too, so it can be past the last tick of what goes round, with only the way back left.
     fn going_round(mut self, did: bool, map: &TimeMap) -> Course {
         let exact = |at| map.seconds(at).0 * self.rate;
+        // In seconds, so that it's the same whatever the rate is.
+        let lasts = |from: Ticks, to: Ticks| map.seconds(to).0 - map.seconds(from).0;
         self.goes = self.round.and_then(|(from, to)| {
             let gets_there = self.next < to || did && self.next == to;
             let long = exact(to) - exact(from);
-            let goes = from < to && gets_there && long >= SHORTEST_ROUND.0 * self.rate;
+            let goes = from < to && gets_there && lasts(from, to) >= SHORTEST_ROUND.0;
             goes.then(|| Round {
                 from,
                 to,
@@ -361,6 +363,25 @@ impl Course {
     pub fn running_tick(&self, played: i64, map: &TimeMap) -> Ticks {
         let pass = self.pass(played);
         Ticks(self.tick_in(&pass, played, map).0 + pass.running)
+    }
+
+    /// The same, but before the course begins it's where the song would have been if it had come here by this map and without
+    /// going back. It's for how long ago something was, so that's near enough.
+    pub fn running_tick_back(&self, played: i64, map: &TimeMap) -> Ticks {
+        if played >= self.began {
+            return self.running_tick(played, map);
+        }
+        let exact = self.exact - (self.began - played) as f64;
+        let tick = map.ticks_at_seconds(Seconds(exact / self.rate)).nearest();
+        Ticks(tick.min(self.next).0 + self.running)
+    }
+
+    /// The first sample on which a running tick is played, or where the course begins, if the tick is from before that.
+    pub fn sample_of(&self, running: Ticks, map: &TimeMap) -> i64 {
+        if running.0 <= self.next.0 + self.running {
+            return self.began;
+        }
+        self.place_of(running, map).0
     }
 
     /// How many samples have been played when a running tick is, and where the song is then.

@@ -4,7 +4,7 @@
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::{MOST, Render, Renders, What};
-use engine::{Player, Ready, Remote, Start, When, Why};
+use engine::{Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Someone};
 use mac::{Speakers, State};
@@ -150,8 +150,8 @@ struct Heard {
     time: TimeMap,
     clips: Vec<(Id, Ticks, Ticks)>,
     off: Vec<Off>,
-    /// The stage's sample from which something is missing here that has landed.
-    missing: Option<i64>,
+    /// The stage's running tick from which something is missing here that has landed.
+    missing: Option<Ticks>,
     /// The plans on their way to the player.
     away: VecDeque<Away>,
     /// From which of its samples on it can take another plan.
@@ -376,7 +376,7 @@ impl OpenSong {
         self.has_landed(landed.as_ref());
         // Nothing lands if no edit waited for them, such as those that were in the song from the start. But now they sound.
         if is_new {
-            self.sounds_different(self.stage.now().sample);
+            self.sounds_different(self.stage.now().running);
         }
         self.hand_over();
         landed
@@ -482,7 +482,7 @@ impl OpenSong {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
         if landed.facts.iter().any(can_be_heard) {
-            self.sounds_different(landed.at.sample);
+            self.sounds_different(landed.at.running);
         }
     }
 
@@ -555,8 +555,8 @@ impl OpenSong {
         went
     }
 
-    /// From this sample of the stage's on, what plays isn't the copy that's sounding.
-    fn sounds_different(&mut self, from: i64) {
+    /// From this running tick of the stage's on, what plays isn't the copy that's sounding.
+    fn sounds_different(&mut self, from: Ticks) {
         // Whatever lands while it's paused is in the player that the next Play makes.
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
             heard.missing = Some(heard.missing.map_or(from, |before| before.min(from)));
@@ -574,10 +574,14 @@ impl OpenSong {
             return false;
         };
         let news = heard.follow(&mut self.late);
-        let Some(from) = heard.missing else {
+        let Some(missing) = heard.missing else {
             return news;
         };
-        let at = heard.in_player(from);
+        let map = self.stage.time_map();
+        let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
+        // It's never taken before the last tempo in it, even if something else in it landed before that.
+        let from = Ticks(missing.0 - heard.since.1.0);
+        let at = course.sample_of(from, map);
         // What isn't handed over yet goes with what lands next, or once there's room.
         let most = if at < heard.free { QUEUED } else { AWAY };
         if heard.away.len() >= most || !heard.remote.has_room() {
@@ -587,14 +591,10 @@ impl OpenSong {
         let Some(heard) = &mut self.heard else {
             return news;
         };
-        let map = self.stage.time_map();
-        let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
-        // It's never taken before the last tempo in it, even if something else in it landed before that.
-        let at = at.max(course.began());
         let told = plan.and_then(|plan| {
             let time = plan.time.clone();
             let before = heard.remote.late();
-            let number = (heard.remote).change_course(plan, When::At(at), &[], course)?;
+            let number = (heard.remote).change_course(plan, from, &[], course)?;
             Ok((number, time, before.max(heard.remote.late())))
         });
         match told {
@@ -884,7 +884,13 @@ impl OpenSong {
         let plan = self.plan()?;
         let time = plan.time.clone();
         let rate = self.rate();
-        let (mut player, remote) = Player::new(Ready::new(plan, rate)?, Start::at(at))?;
+        // As the stage will have it once it's there too.
+        let since = (self.played, running);
+        let round = self.stage.course().round();
+        let course = Course::begin(at, round, since, self.stage.time_map(), RATE.into());
+        // The player refuses what the song never goes round, such as what's too short.
+        let round = course.goes_round();
+        let (mut player, remote) = Player::new(Ready::new(plan, rate)?, Start { at, round })?;
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
         let by = match &mut self.moves {
@@ -896,7 +902,7 @@ impl OpenSong {
             remote,
             rate,
             start: at,
-            since: (self.played, running),
+            since,
             early,
             time,
             clips: self.timeline(),
@@ -907,9 +913,6 @@ impl OpenSong {
             was_free: 0,
             refused: None,
         });
-        // As the stage will have it once it's there too.
-        let since = (self.played, running);
-        let course = Course::begin(at, None, since, self.stage.time_map(), RATE.into());
         let started = self.started(course);
         if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
             keeping.starts(started);
@@ -1152,13 +1155,9 @@ impl Heard {
         }
     }
 
-    /// The stage's sample on which this many of the player's have been played, and the other way round.
+    /// The stage's sample on which this many of the player's have been played.
     fn in_stage(&self, sample: i64) -> i64 {
         self.since.0 + (sample as f64 * f64::from(RATE) / f64::from(self.rate)).ceil() as i64
-    }
-
-    fn in_player(&self, sample: i64) -> i64 {
-        ((sample - self.since.0) as f64 / f64::from(RATE) * f64::from(self.rate)).round() as i64
     }
 }
 

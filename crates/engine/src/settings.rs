@@ -192,8 +192,10 @@ impl Moving {
     }
 
     /// From the moment on that the next block holds, it's set as `next` is. So many samples have been `played` before it.
-    pub fn turn(&mut self, next: &mut Moving, played: i64) {
-        if next.same && self.held == next.held {
+    /// `skips`: the song leaves something out there. A curve can have a step in that, so then it slides to where it is.
+    pub fn turn(&mut self, next: &mut Moving, played: i64, skips: bool) {
+        let stepped = skips && matches!(next.set, Set::Curve(_));
+        if next.same && self.held == next.held && !stepped {
             return;
         }
         std::mem::swap(&mut self.set, &mut next.set);

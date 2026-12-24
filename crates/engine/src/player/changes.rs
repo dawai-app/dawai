@@ -137,9 +137,10 @@ impl Player {
         if !(0..late.len()).any(turns) {
             return;
         }
+        let skips = self.way.skips();
         for node in self.ready.nodes.iter_mut().filter(|node| !node.leaves) {
             if let Some(was) = node.was {
-                node.turn(&mut before.swap.ready.nodes[was], turns, played);
+                node.turn(&mut before.swap.ready.nodes[was], turns, played, skips);
             }
         }
     }
@@ -226,16 +227,22 @@ impl Playing {
     }
 
     /// `next` has what sets it from the moment on. `turns` are the places that have the moment in their next block,
-    /// before which so many samples have been `played`.
-    fn turn(&mut self, next: &mut Playing, turns: impl Fn(usize) -> bool, played: i64) {
+    /// before which so many samples have been `played`. `skips` is as in [`Way::skips`](crate::place::Way::skips).
+    fn turn(
+        &mut self,
+        next: &mut Playing,
+        turns: impl Fn(usize) -> bool,
+        played: i64,
+        skips: bool,
+    ) {
         if turns(self.place) {
             for (setting, next) in self.settings.iter_mut().zip(&mut next.settings) {
-                setting.turn(next, played);
+                setting.turn(next, played, skips);
             }
             std::mem::swap(&mut self.list, &mut next.list);
         }
         if let (Does::Holds(notes), Does::GoesOn(Some(parts))) = (&mut self.does, &mut next.does) {
-            notes.turn(parts, turns, played);
+            notes.turn(parts, turns, played, skips);
         }
     }
 

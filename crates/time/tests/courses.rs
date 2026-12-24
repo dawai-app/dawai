@@ -197,3 +197,28 @@ fn another_count_is_the_same_place() {
         }
     }
 }
+
+#[test]
+fn whether_something_is_too_short_to_go_round_is_the_same_at_every_rate() {
+    // 5 ms is 10 ticks at 125.
+    for (bpm, ticks) in [
+        (125.0, 10),
+        (62.5, 5),
+        (250.0, 20),
+        (126.0, 10),
+        (124.0, 10),
+    ] {
+        for from in [0, 1, 77, 960, 123_457] {
+            let map = steady(bpm);
+            let goes = [8_000.0, 44_100.0, 48_000.0, 88_200.0, 96_000.0].map(|rate| {
+                let round = Some((Ticks(from), Ticks(from + ticks)));
+                let course = Course::begin(Ticks(from), round, (0, Ticks(0)), &map, rate);
+                course.goes_round().is_some()
+            });
+            assert!(
+                goes.iter().all(|x| *x == goes[0]),
+                "{bpm}, from {from}: {goes:?}"
+            );
+        }
+    }
+}
