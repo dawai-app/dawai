@@ -1,5 +1,5 @@
 Build drums and other short sounds, several on one track or one that rings for long
-also: drum kit beat percussion hit hits short long ring rings tail decay pile up choke mono notes box layer
+also: drum kit beat percussion snare hi hat hihat clap cymbal tom hit hits short long ring rings tail decay pile up choke mono notes box layer
 
 Give each drum a Notes box of its own. Then each has its own level, and can move other things. Every box plays every note on its track, so set `lowest` and `highest` of each to its own note:
 
