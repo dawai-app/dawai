@@ -43,7 +43,7 @@ export interface ClipActs {
   trimClips: (to: readonly Edges[]) => Promise<boolean> | void;
   splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
   renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
-  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
+  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed" | "changed") => void; // someone removed what was being dragged
 }
 
 export class Picked {

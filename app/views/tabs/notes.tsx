@@ -4,7 +4,9 @@ import { Blank } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
 import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
+import { useKept } from "../kept.ts";
 import { notYet } from "../model.ts";
+import { NAME, NOTHING, spanOf, type Chosen } from "../notes.ts";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
 
@@ -13,8 +15,15 @@ export default tab({
   name: (t) => (t.rows ? "Steps" : "Notes"),
   ofClip: true,
   Show: (p) => (p.openTrack ? <InOpenTrack {...p} /> : p.track.noNotes || !p.inClip ? <None {...p} /> : <Roll {...p} />),
-  Tools: (p) => <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>,
+  Tools: (p) => <NoteTools {...p} />,
 });
+
+/** The tools are told which notes are selected. */
+function NoteTools(p: TabPart) {
+  const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
+  const mine = clip && chosen.clip === p.inClip!.id ? clip.notes.filter((n) => chosen.ids.has(n.id!)) : [];
+  return <div className="tools"><ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>;
+}
 
 /** As high as the track's largest clip needs, and it stays so until the track is closed: whatever clip is in sight, and
  *  whatever anyone changes, the page below doesn't move. Only a first sound that plays notes makes it higher. */

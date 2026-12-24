@@ -63,9 +63,9 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
 
 const allOf = (t: Track) => [...t.clips, ...t.placed.map((p) => p.clip)].filter((c) => c !== undefined);
 
-/** Whether a drag, a scroll or a pinch is under way in it. What asks is drawn again once that has ended. A pinch that nothing
+/** Whether a drag, or with `scrolls` a scroll or a pinch, is under way in it. What asks is drawn again once that has ended. A pinch that nothing
  *  in it took does nothing: the browser would make the whole page bigger. */
-function useBusy(ref: RefObject<HTMLElement | null>) {
+export function useBusy(ref: RefObject<HTMLElement | null>, scrolls = true) {
   const [hand] = useState({ down: false, scrolls: false }), [, look] = useState(0);
   useEffect(() => {
     const e = ref.current!;
@@ -80,8 +80,10 @@ function useBusy(ref: RefObject<HTMLElement | null>) {
     const last = (w: WheelEvent) => { if (w.ctrlKey || w.metaKey) w.preventDefault(); };
     const ups = ["pointerup", "pointercancel", "blur"];
     e.addEventListener("pointerdown", down, true);
-    e.addEventListener("wheel", wheel, { capture: true, passive: true });
-    e.addEventListener("wheel", last, { passive: false });
+    if (scrolls) {
+      e.addEventListener("wheel", wheel, { capture: true, passive: true });
+      e.addEventListener("wheel", last, { passive: false });
+    }
     ups.forEach((u) => addEventListener(u, up));
     return () => {
       clearTimeout(timer);
