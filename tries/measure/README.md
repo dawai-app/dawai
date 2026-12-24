@@ -22,3 +22,5 @@ Only for First song (#380), at 126 beats a minute, and not part of dawai. `gcc -
 
 - `parts`: loudness, peak, bands and width of each part, and the loudness of every bar
 - `details`: gaps under -60 dB, the highest peaks, the clap without the kick, the chord stabs and the bass notes
+
+**Added for the second round:** `lufs.py` (how loud a song is), `bell.py` (a bell's traits) and `ticks.py` (separate ticks). Each says at its top how it's used. They print numbers and no verdict.

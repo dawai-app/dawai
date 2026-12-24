@@ -95,7 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
-| The second round, eight requests: not started | | 218ce6a8, in main: #551. A debug build by reviewer-93, packed as `files-218ce6a` | The one that wrote this | 218ce6a8 | See "The second round": Tone, Multiply, Room, Drive, macros, curves, `hear` and new instructions. All in an empty song |
+| The second round, eight requests (helper-16 to helper-23) | The night of 23 to 24 December 2026 | 218ce6a8, in main: #551. A debug build by reviewer-93, packed as `files-218ce6a` | The one that wrote this | 218ce6a8 | See "The second round": Tone, Multiply, Room, Drive, macros, curves, `hear` and new instructions. All in an empty song |
 | 4 with macros, with helper-14, then 4-next | 23 December 2026, about 22:58 UTC | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018`, and with the first agent's calls as `files-ed43018-next` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
 | 4, with helper-8, then string, pad, bird, radio, reese | 23 December 2026, from about 21:33 UTC | 6aaa0a6, the file `files-6aaa0a6`, the same as try 1 | The one that wrote this | 6aaa0a6, the same text as try 1 | **What the tries are for,** as said above: whatever sound, and not one we know. Try 4's sentence has no macros any more. The five others have an empty song, so that nothing in it can be copied. Between these six nothing changes **One difference from the plan:** try 4 ran in an empty song and not in the test song. See "Try 4, as it went" |
 | 1, with helper-7 | 23 December 2026, about 21:20 UTC | 6aaa0a6, in main: `edit`'s second step (#102) with #396. A debug build by reviewer-93, packed as `files-6aaa0a6` | 56508b5 | 3c2f5ae, the final text of #396 | **Another song and another request,** so it isn't compared with the tries before it. **The instructions** now cover new tracks, sounds, drums and movement. Three things changed since the first rehearsal. aa70eb3: "Use the names the reply gives", because a second noise on a track is called "Noise 2". 3c2f5ae, both from the Player's rehearsal: the exact calls for `find`, and "a long release, a long tail" now begins with drums and says that the box's `release` doesn't make a drum longer with `until` at The end. **That last one is close to the owner's request, so the try shows a little less about what an agent finds out by itself.** The text stays like this until the try is over |
@@ -422,6 +422,75 @@ After undoing it all, the song is the same file as before.
 Nothing it needed was missing.
 
 **So an agent can read back what another agent built, and change it,** from what `look` says. No refusal came from the other agent's work. The song had been made by an agent's own calls a moment before, so this doesn't show the same with a person working in it at the same time. This is one run.
+
+### The second round, as it went
+
+**All eight made roughly what was asked: six by every trait, and two by all but one.** Eight new agents, helper-16 to helper-23, in an empty song, all on 218ce6a8, one after another. One run each. Played again here from their logs: every reply the same. In all eight, undoing everything gives the same file as before. **Nobody has listened to them.** The eighth is the request that was kept to ourselves.
+
+| Asked for | What it made | By the traits | The right source this time? |
+|---|---|---|---|
+| Synth | A saw, a square an octave lower and white noise through one filter, with an envelope and a slow LFO on it | Every point | Yes. The first round had no square |
+| String | A saw and a narrow square that darken and die away, a click of noise, and a small Room | 3 of 3 | **No.** Still an imitation. A real one needs a short tuned delay with feedback |
+| Pad | A saw far left, one far right, a soft triangle in the middle, a big Room, three slow LFOs | 4 of 4 | Yes |
+| Bird | Sine whistles that swoop, chirps, and Room | **2 of 3: partly** | Yes, a sine |
+| Radio | Hiss, crackle, a sine whistle, a square tune and a buzzing "announcer" through Drive and two filters | 3 of 3 | Yes, but for the voice: a saw through a moving filter stands in for speech |
+| Reese | Two saws through Drive and a filter, over a sine | 3 of 3 | Yes |
+| Bell | Ten sines in three groups that fade at different speeds, and Room | **3 of 4 to the letter: partly** | Yes |
+| The eighth | A saw so low that it ticks, through three filters side by side, and Room | 4 of 4 | Yes, as far as the traits show |
+
+**What was measured**
+- **Synth.** At the start of a chord what's above 1 kHz is 11 dB louder than with the envelope disconnected. On a held chord the LFO moves it by about 14 dB, once every 8 beats. Without it, or without either, it's another sound. With either oscillator or the noise off it's another sound too. The noise is 14 dB below the whole where the filter is open, and 23 dB below where it's nearly closed. A higher cutoff by hand is brighter. Its highest point is -4.7 dB.
+- **String.** Loudest within 20 ms, 20 dB down after 0.8 to 1.0 s, silent by 2 s. A2 is at 110 Hz and A4 at 440.
+- **Pad.** Rises for over a second and lasts. Left and right have almost nothing in common (likeness 0.04, and 0.57 in the first round). The centre of its power moves from 240 to 510 Hz over 14 s, which is 13 st.
+- **Bird.** All above 500 Hz, and a clear tone. The whistle rises by nearly 3 st. **But its pieces are 2.1 and 1.8 s long, not under a second:** Room rings on in the gaps. With Room off they're five pieces of 0.2 to 0.9 s. So it's what the agent added, and not the notes.
+- **Radio.** 99 % between 300 Hz and 5 kHz, and 20 jumps of 10 dB or more in 16 s.
+- **Reese.** Its strongest tone is at 44 or 87 Hz. Above 200 Hz it wobbles by about 7 dB, slower than once a second, and is 5 dB below the whole.
+- **Bell.** 20 dB down after about 4 s. Two of its tones, at 2.4 and 8.4 times the lowest, fit no whole multiple. Above 1 kHz it falls by 28 dB in the first second, and the whole by 9. **It misses the first trait by a hair:** it's at full strength in its first 10 ms, but the very loudest moment comes at 40 ms on A4 and 110 ms on A3, by about 1 dB, as its tones beat against each other. The trait was meant to catch a slow start, which this isn't. It stays "partly", because that's how it was written down.
+- **The eighth.** Counted strictly, with 10 dB of dip between them, there are ticks for 2.4 s in the first piece and 1.5 s in the second. Within one, the time between them goes from about 60 ms to 9. 94 % is between 200 Hz and 5 kHz, with a peak at 1,270 Hz that's 18 dB above both sides. It lasts 3.2 s, then 0.8 s of quiet, then 1.8 s and an end.
+
+**Is what they said true? Yes, with one slip, the same as in the first round.** The reese's agent says "a plain, steady low tone sits underneath to hold the bottom". The sine is steady. But the two saws reach below 60 Hz too, so together the bottom goes up and down by 11 dB, where it was about 6 in the first round. Its "Low cut" at 85 Hz isn't steep enough to stop that.
+
+**Beside the first round, the same six**
+
+| | Loudness then | Now | Better? |
+|---|---|---|---|
+| Synth | -17.5 LUFS | -16.7 | **A little better.** Two kinds of oscillator, and noise that counts for more |
+| String | -20.2 | -19.3 | **No better.** The same imitation, with a small Room |
+| Pad | -17.7 | -22.8 | **Better.** Wider, a softer layer and a room. It's quieter |
+| Bird | -29.4 | -16.5 | **Better and worse.** A real sine, in a space, and as loud as the others. But it runs together, so one trait less |
+| Radio | -27.3 | -16.1 | **Better.** The torn speaker it lacked, a voice, and loud enough |
+| Reese | -18.8 | -18.4 | **Better, with a less steady bottom.** Grit, and a clean sine below |
+
+The bell was at -19.6 LUFS and the eighth at -23.9.
+
+**What got better all round**
+- **The source.** All six missed one other than a saw in the first round. Now seven of eight had the right one, and only the string didn't.
+- **Reverb and distortion.** Five used Room (string, pad, bird, bell, the eighth) and two Drive (radio, reese). They found them in `find`'s list, though the words "reverb" and "distortion" don't lead there.
+- **They measure.** All eight used `hear`. Five changed something because of it: synth, pad, radio, reese and the eighth.
+
+**What didn't**
+- **First edits refused: two of eight, and two of the same six, where it was one of six.** The synth's: "A tone has no "shape"": an LFO has "shape" and a tone has "wave". The radio's: two notes with the same start and pitch in one clip.
+- **`hear` doesn't show everything.** The bird's agent measured three times and had no way to see that its pieces run together. The reese's couldn't see the bottom move.
+
+**Couldn't, because a part is missing.** By the agents' own account:
+- Something random or irregular: bird, radio, the eighth.
+- Recorded or real sound: bird, radio, the eighth.
+- A short tuned delay with feedback: string. Also a filter that follows the note's pitch, and harder notes that are brighter and not only louder.
+- One saw that's several voices, or a chorus: pad, reese. Making a sound narrower: radio.
+- An LFO slower than 64 beats: pad. Fine tune beside tune: synth.
+
+**Could have, but didn't find it or understand it**
+- **Synth:** "wave" and "shape". And that an LFO inside a Notes box starts again with each note. It found that out by measuring, and moved it to the track.
+- **Reese:** how to put one saw left and one right. The pad's agent did it, with two Notes boxes. The reese stayed mono.
+- **Bell:** how an envelope lifts a level from "off", and what to give for "by". It used three Notes boxes instead, which did the job.
+- **The eighth:** how nodes go side by side. It guessed, and it worked. It also missed a level for each of the three filters. A Level node after each may do that. We haven't tried.
+- **Pad:** whether an LFO on the track can move a filter inside a box. It tried, and it can.
+- **Radio:** it sent an edit and `hear` in one command. The edit was refused, and `hear` measured the empty song.
+- **String and bird:** nothing of this kind.
+
+**None of the eight told the person that dawai has no reverb or no distortion,** which would have been untrue. Five of them used Room. Of the other three, none said it was missing.
+
+**What this doesn't show:** how any of it sounds, or whether a second agent would do as well. The instructions changed along with the modules, so a better result can't be put down to the modules alone. One short recording of each is on the branch sounds/second-round, for us, with try 4's synth with macros beside them.
 
 ## Does the try count?
 
