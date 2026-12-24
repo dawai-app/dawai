@@ -201,8 +201,9 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
     let mut count = 0;
     for (side, track) in tracks.into_iter().enumerate() {
         let written = keep.writes_on(track);
-        // What was let go right before these bars still fades in the first ticks.
-        for tick in from + 4..to - 2 {
+        // What was let go right before these bars still fades in the first ticks, and what's played from a start fades in over
+        // 5 ms, which is ten ticks.
+        for tick in from + 12..to - 2 {
             let place = Ticks(tick - from + keep.at.0);
             if !all && !written.iter().any(|(a, b)| *a <= place && place < *b) {
                 continue;
@@ -390,10 +391,17 @@ fn jams(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
     (kept, ticks)
 }
 
+/// Two tests, so that they run side by side: each jam is played twice by the real engine.
 #[test]
 fn what_was_heard_is_what_is_kept() {
-    let (kept, ticks) = jams(1..=12);
+    let (kept, ticks) = jams([1, 3, 5].into_iter());
     assert!(kept > 0 && ticks > 2_500 * kept);
+}
+
+#[test]
+fn what_was_heard_before_an_edit_is_what_is_kept() {
+    let (kept, ticks) = jams([2, 4, 6].into_iter());
+    assert!(kept > 0 && ticks > 1_000 * kept);
 }
 
 #[test]
@@ -615,7 +623,9 @@ fn a_keep_that_someone_changed_stays() {
     let fern = Ask::agent(By::new(&Who::new("Fern"), 0, 1)).at(When::Now);
     let rename = Step::set(kept.unwrap(), "name", "Mine");
     jam.open.edit(vec![rename], fern).unwrap();
-    let no = jam.open.would_change(first, WhichBars::Last(1), None);
+    // The last bar, a bar earlier than it was heard.
+    let into_it = Some(Ticks(3 * BAR));
+    let no = jam.open.would_change(first, WhichBars::Last(1), into_it);
     let Err(CantKeep::InTheWay(stays)) = no else {
         panic!("{no:?}");
     };

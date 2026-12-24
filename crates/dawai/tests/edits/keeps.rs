@@ -23,15 +23,16 @@ impl Desk {
         self.call("Juniper", cue, fields).unwrap();
     }
 
-    /// The timeline of the bass: each clip's name, and its first and last bar.
+    /// The timeline of the bass: each clip's name, and its first and last bar. What lands "now" is a few ms after the bar line.
     fn timeline(&self) -> Vec<(String, i64, i64)> {
         let records = self.records();
         let bass = self.id(Kind::Track, "Bass");
-        let time = |clip, field| Some(records.value(clip, field)?.time()?.0 / 3_840);
+        let time = |clip, field| Some(records.value(clip, field)?.time()?.0);
+        let bar = |ticks: i64| (ticks + 1_920) / 3_840;
         let clips = records.naming_of(bass, Kind::Clip).filter_map(|clip| {
             let at = time(clip, "at")?;
             let name = records.name(clip).unwrap().to_string();
-            Some((name, at + 1, at + time(clip, "for")?))
+            Some((name, bar(at) + 1, bar(at + time(clip, "for")?)))
         });
         let mut clips: Vec<_> = clips.collect();
         clips.sort_by_key(|(_, at, _)| *at);
@@ -51,7 +52,7 @@ fn an_agent_keeps_what_was_heard_and_can_undo_it() {
     for part in [
         "What was heard in 2 bars is in the song now: bars 5-6 of Bass.",
         "It cut a part out of Bass/Line.",
-        "plays Bass/Idea from the grid now",
+        "Bass plays Idea from the grid now, so this isn't heard until it's given back",
     ] {
         assert!(says.contains(part), "no \"{part}\" in:\n{says}");
     }
@@ -94,10 +95,11 @@ fn it_goes_to_another_place_and_says_if_there_were_fewer_bars() {
 #[test]
 fn it_doesnt_take_away_what_someone_else_just_changed() {
     let mut desk = a_jam();
-    let rename = json!({"steps": [{"set": {"bass/line.name": "Theirs"}}]});
+    desk.call("Robin", look, json!({})).unwrap();
+    let rename = json!({"steps": [{"set": {"bass/line.for": "7 bars"}}]});
     desk.call("Robin", edit, rename).unwrap();
     let no = desk.refuses(json!([{"keep": "last 6 bars"}]));
-    assert!(no.contains("Robin") && no.contains("Theirs"), "{no}");
+    assert!(no.contains("7 bars"), "{no}");
     desk.does(json!([{"keep": "last 6 bars"}]));
 }
 
@@ -137,8 +139,9 @@ fn a_refusal_says_how_it_would_work() {
     let no = desk.call("Juniper", edit, later).unwrap_err();
     assert!(no.starts_with("`keep` lands at once"), "{no}");
     // After a jump they have no place of their own.
-    desk.cues(json!([{"play": "3|1"}]));
-    desk.goes_on(1);
+    let jump = json!({"do": [{"play": "3|1"}], "when": "bar"});
+    desk.call("Juniper", cue, jump).unwrap();
+    desk.goes_on(3);
     let no = desk.refuses(json!([{"keep": "last 3 bars"}]));
     assert!(no.contains("\"at\": \"33|1\""), "{no}");
 }
