@@ -40,7 +40,7 @@ It's for when the Mac is busy: when it's free, run the check there, which takes 
 
 **A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It looks only at the few places the pull request names for it under "For the yes": an interface, a rule, a page of the plan. Only the reviewer reads the whole change. It lasts until those places change again. Whoever would need nearly all of it for their yes is the reviewer.
 - **Owner:** plan/product.md, architecture.md, agents.md and design/.
-- **Chief architect:** the core, plan/core.md, song-format.md, tools.md and node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/`, and every AGENTS.md but those on the app's look.
+- **Chief architect:** the core, plan/core.md, song-format.md, tools.md and node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/`, and every AGENTS.md but those on the app's look. A change to tests alone needs it only if a test goes, checks less, or a limit changes.
 - **Designer:** the app's screens. The chief designer: what's shared, and any AGENTS.md on the look.
 - **Tester:** Mac sound and the window.
 
