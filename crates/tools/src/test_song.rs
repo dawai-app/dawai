@@ -27,7 +27,7 @@ fn setting(id: &'static str, holds: Hold, start: Value, unit: &'static str) -> S
         holds,
         scale,
         start: Some(start),
-        unit,
+        unit: if unit == "Hz" { "hz" } else { unit }, // the unit's one word, as the real ones have it
         fast: false,
         amount: number.then_some(moved),
         written: Written::new(move |x| format!("{x} {unit}").trim().into()).and_read(move |text| {
@@ -88,7 +88,11 @@ fn nodes() -> Arc<Nodes> {
             ..node(
                 "notes",
                 &["out"],
-                vec![number("release", [1.0, 20_000.0], 20.0, "ms")],
+                vec![
+                    number("release", [1.0, 20_000.0], 20.0, "ms"),
+                    setting("lowest", pitch(), Value::Whole(0), ""),
+                    setting("highest", pitch(), Value::Whole(127), ""),
+                ],
             )
         },
         // Fast, so sound can move it too.

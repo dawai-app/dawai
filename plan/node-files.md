@@ -211,7 +211,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 | Unit | Written | A cable moves it by | Scale |
 |---|---|---|---|
-| `Hz` | 800 Hz, 1.2 kHz | semitones: `+7 st` | by octaves |
+| `Hz` | 800 Hz, 1.2 kHz. A note is read too: F1 | semitones: `+7 st` | by octaves |
 | `Semitones` | +7 st | semitones | even |
 | `Db` | -6 dB | dB | even |
 | `Level` | -6 dB, and its lowest is "off" | dB | even |

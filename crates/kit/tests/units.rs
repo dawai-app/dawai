@@ -106,8 +106,17 @@ fn other_ways_to_write_each() {
         (&KEY, "Cb4", 59.0),
         (&KEY, "B#3", 60.0),
         (&KEY, "F♯-1", 6.0),
+        // A note, and how agents are shown one.
+        (&CUTOFF, "F1", 43.6535),
+        (&CUTOFF, "f#1", 46.2493),
+        (&CUTOFF, " Gb1 ", 46.2493),
+        (&CUTOFF, "A♭2", 103.826),
+        (&CUTOFF, "a4", 440.0),
+        (&CUTOFF, "43.6535 Hz (F1)", 43.6535),
+        (&CUTOFF, "1.76\u{a0}kHz (A6)", 1760.0),
         // Out of range, which isn't for this to say.
         (&CUTOFF, "1 Hz", 1.0),
+        (&CUTOFF, "C-1", 8.1758),
     ] {
         assert_eq!(setting.read(words), Some(x), "{words}");
     }
@@ -125,6 +134,14 @@ fn what_cannot_be_read_is_not_guessed() {
         (&CUTOFF, "nan"),
         (&CUTOFF, "inf"),
         (&CUTOFF, "off"),
+        (&CUTOFF, "F"),
+        (&CUTOFF, "H1"),
+        (&CUTOFF, "(F1)"),
+        (&CUTOFF, "400 Hz (or so)"),
+        (&CUTOFF, "C100000"),
+        // Only Hz is a note.
+        (&TUNE, "F1"),
+        (&ATTACK, "120 ms (F1)"),
         (&THRESHOLD, "off"),
         (&CYCLE, "2 bars"),
         // To a musician that's a note, and a beat has four of them.

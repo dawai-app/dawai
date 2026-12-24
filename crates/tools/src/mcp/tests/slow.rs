@@ -248,6 +248,53 @@ fn a_step_before_hits_leaves_no_trace_when_there_are_none() {
     );
 }
 
+#[test]
+fn hear_refuses_to_try_what_takes_work_of_its_own() {
+    let held = Held::new();
+    let before = held.records();
+    let hears = |steps: Value| {
+        let fields = json!({"me": held.me(), "bars": "1", "steps": steps});
+        let params = json!({"name": "hear", "arguments": fields});
+        let message = json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": params});
+        let bytes = message.to_string();
+        let answer = held
+            .desk
+            .answer(&Head::default(), bytes.as_bytes(), &|| true);
+        let result = answer.body.unwrap()["result"].clone();
+        assert_eq!(result["isError"], true, "{result}");
+        result["content"][0]["text"].as_str().unwrap().to_string()
+    };
+    let says = "ear can't try that yet, because it takes work of its own first. Leave it out, or make it with edit.";
+    let cut = json!({"set": {"break.slices": "hits"}});
+    let one = hears(json!([cut]));
+    assert!(one[1..] == *says, "{one}");
+    let second = hears(json!([{"set": {"song.aim": "-10 LUFS"}}, cut]));
+    assert_eq!(second, format!("Step 2: h{says}"));
+    // Recording some bars takes work of its own too.
+    assert_eq!(hears(recorded()), format!("Step 1: h{says}"));
+    assert!(held.slow.lock().unwrap().try_recv().is_err());
+    assert!(before == held.records());
+}
+
+/// The song says it's a second long, and the file is 11 minutes.
+#[test]
+fn a_recording_longer_than_the_song_says_is_refused_before_it_is_looked_through() {
+    let held = Held::new();
+    let long = crate::Recording {
+        rate: 10,
+        sound: vec![[0.0; 2]; 6_050].into(),
+    };
+    let mut stand = held.stand.lock().unwrap();
+    stand.recordings.insert("break.wav", long);
+    drop(stand);
+    let (says, is_error) = held.edit(json!([{"set": {"break.slices": "hits"}}]), &|| true);
+    assert!(
+        is_error && says.starts_with("Break is 11 minutes long, "),
+        "{says}"
+    );
+    assert!(held.slow.lock().unwrap().try_recv().is_err());
+}
+
 /// Counts the recordings it makes, until each is let go of.
 pub struct Counts(pub Arc<AtomicUsize>);
 

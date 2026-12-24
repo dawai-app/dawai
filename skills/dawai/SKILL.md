@@ -18,6 +18,7 @@ A person has a song open and is probably listening to it now. You change it with
 - **Measure a new sound before you say it's done:** `{"me": "your name", "bars": "17-20"}`, with bars where it plays. If it's silent, the reply says why. If it's far louder or quieter than the tracks around it, or all together goes over 0 dB, mend that first.
 - **For a change that should be heard, measure the same bars before and after.** Darker should give a lower brightness, and wider a higher width. If the numbers went another way, the change did something else than you meant. For how a sound moves, such as an envelope, compare one note: over whole bars that's averaged away.
 - A few bars are enough, and quicker. **One note alone** is the quickest, needs no clip, and tells how long it rings and how it changes: `{"me": "your name", "what": ["idea"], "note": "C2 1"}`. Take a note that the sound plays: a drum's box often has only one. Automation is left out of it.
+- **To try something out,** give `hear` the `steps` you'd give `edit`: it measures them, and nobody hears a thing. Then make the ones you keep. What the person asked for, just do, and measure it afterwards.
 - The numbers don't say whether it's good, so never say that. Say what you changed and what they show, in plain words: "The bass is darker now, and as loud as before. Is that what you meant?"
 - The person's ears decide. Ask what they hear, and believe it over your own idea.
 - **If they hear very little of anything, don't turn the tracks up.** dawai usually plays much quieter than the song, 24 dB, on purpose, to be safe for ears and speakers. So first ask them to turn their Mac up a little at a time. If they hear nothing at all, ask first whether it's playing.
@@ -61,6 +62,7 @@ For example, two bars of a clip written again:
 
 - The names here are made up. Take the real ones from `look`. If several clips on a track have the same name, use the place, such as `bass@17`, or the id.
 - `say` is what the person reads in the log. Write what it does for the music, not which tool you used.
+- To move a whole part up or down, use a note tool and don't write the notes again: `{"shape": "bass/Verse", "with": "octave up"}`. `find` lists them. Leave drums alone: there, each note is another drum.
 - **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
