@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "stutter", name: "Stutter",
-    about: "While it's held, repeats the last slice of sound in time with the song.",
+    about: "While it's held, repeats the last slice of sound in time with the song, like a glitch.",
     takes: [sound],
     gives: Sound,
     runs: Once,

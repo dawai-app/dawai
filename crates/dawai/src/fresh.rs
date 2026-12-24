@@ -5,10 +5,10 @@
 //! recording. The song's thread only ever hands things over here. What touches the disk is done on other threads.
 use crate::memory::{Full, Memory};
 use crate::render::Renders;
-use song::saving::{Ending, Samples};
+use song::saving::{Ending, Found, Samples};
 use sound_files::float_wav;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
+use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tools::{BroughtIn, Holds, Recording};
@@ -23,7 +23,8 @@ pub struct Fresh {
     samples: Samples,
     /// Without a count nothing is counted.
     memory: Option<Memory>,
-    renders: Renders,
+    /// Where files are taken out.
+    lets_go: Renders,
 }
 
 /// For a moment only: the song's thread waits for this one.
@@ -54,13 +55,13 @@ struct Hold {
 }
 
 impl Fresh {
-    pub fn new(samples: Samples, memory: Option<Memory>, renders: Renders) -> Fresh {
+    pub fn new(samples: Samples, memory: Option<Memory>, lets_go: Renders) -> Fresh {
         Fresh {
             all: Arc::default(),
             folder: Arc::default(),
             samples,
             memory,
-            renders,
+            lets_go,
         }
     }
 
@@ -94,6 +95,45 @@ impl Fresh {
             stays: AtomicBool::new(false),
             fresh: self.clone(),
         })
+    }
+
+    /// Copies a file into the song's folder as it is, and holds it: it goes again with that. Any thread but the song's.
+    pub fn copy_in(&self, from: impl Read, ending: Ending) -> io::Result<(String, Arc<dyn Holds>)> {
+        let _folder = self.folder();
+        let (file, is_new) = self.samples.add_new(from, ending)?;
+        let held = self.hold(&file, is_new, false);
+        Ok((file, held))
+    }
+
+    /// Where a file is that someone holds. It reads through all of it.
+    pub fn find(&self, file: &str) -> io::Result<Found> {
+        self.samples.find(file)
+    }
+
+    /// How many bytes the disk with the song on it can still take, if that can be found out.
+    pub fn free_on_disk(&self) -> Option<u64> {
+        mac::free_on_disk(self.samples.song_folder())
+    }
+
+    /// Whether there's room for so many samples now.
+    pub fn room_for(&self, frames: u64) -> Result<(), Full> {
+        let memory = self.memory.as_ref();
+        memory.map_or(Ok(()), |memory| memory.has_room(frames))
+    }
+
+    /// Takes room for a file that someone holds, and it's given back with that.
+    pub fn takes_room(&self, file: &str, frames: u64) -> Result<(), Full> {
+        let Some(memory) = &self.memory else {
+            return Ok(());
+        };
+        // Together, or another that lets go in between would leave it taken.
+        let mut all = self.lock();
+        if memory.take(file, frames)?
+            && let Some(held) = all.held.get_mut(file)
+        {
+            held.took_room = true;
+        }
+        Ok(())
     }
 
     /// If nobody holds it any more, what it took is given back: its room in memory unless its sound is used, and its file
@@ -136,18 +176,13 @@ impl Drop for Hold {
             held.stays |= *self.stays.get_mut();
         }
         let (fresh, file) = (self.fresh.clone(), std::mem::take(&mut self.file));
-        self.fresh.renders.ask(move || fresh.lets_go(&file));
+        self.fresh.lets_go.ask(move || fresh.lets_go(&file));
     }
 }
 
 impl tools::Recorder for Fresh {
     fn has_room(&self, samples: usize) -> Result<(), String> {
-        let memory = self.memory.as_ref();
-        memory.map_or(Ok(()), |memory| {
-            memory
-                .has_room(samples as u64)
-                .map_err(|full| too_big(&full))
-        })
+        self.room_for(samples as u64).map_err(|full| too_big(&full))
     }
 
     fn keep(&self, recording: Recording) -> Result<BroughtIn, String> {

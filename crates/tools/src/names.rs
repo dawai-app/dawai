@@ -553,6 +553,17 @@ impl<'a> Names<'a> {
         all.find(is_free).expect("the numbers never run out")
     }
 
+    /// The same for what goes by its name alone, such as a sample. A name that means something in dawai gets a number too. It
+    /// can't have marks in it.
+    pub fn free_alone(&self, name: &str) -> String {
+        let is_free = |name: &String| self.can_call(None, None, name).is_ok();
+        // There's room for a number after it: a name has 200 characters at most.
+        let short: String = name.chars().take(190).collect();
+        let more = (2..).map(|n| format!("{} {n}", short.trim_end()));
+        let mut all = std::iter::once(name.to_string()).chain(more);
+        all.find(is_free).expect("the numbers never run out")
+    }
+
     fn has_part(&self, id: Id, name: &str) -> bool {
         self.part_called(id, name).is_some()
     }

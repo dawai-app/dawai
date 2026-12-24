@@ -230,8 +230,7 @@ fn about(song: &Records, item: &Item) -> String {
     };
     let whole = |field| song.value(id, field).and_then(|value| value.whole());
     let seconds = whole("frames").unwrap_or(0) as f64 / whole("rate").unwrap_or(0).max(1) as f64;
-    let seconds = format!("{seconds:.3}");
-    let seconds = seconds.trim_end_matches('0').trim_end_matches('.');
+    let seconds = crate::about::seconds(seconds);
     match slices(song, id).len() {
         0 => format!("{seconds} s"),
         n => format!("{seconds} s, {}", counted(n, "slice")),
@@ -843,15 +842,15 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
 
         // By its name or its id, as `look` has it. A name that two have gives both.
         let whole = in_song(song, json!({"for": ["old break"]}));
-        let says = format!(
-            "Old break ({old}), a sample: b.wav, 2.000 s, 48000 Hz, 2 channels\n  slice 1 ("
-        );
+        let says =
+            format!("Old break ({old}), a sample: 2.000 s, 48000 Hz, 2 channels\n  slice 1 (");
         assert!(whole.starts_with(&says), "{whole}");
         assert_eq!(in_song(song, json!({"for": [old.to_string()]})), whole);
         let both = in_song(song, json!({"for": ["snap"]}));
         for id in [one, other] {
             assert!(
-                both.contains(&format!("Snap ({id}), a sample: b.wav, ")),
+                both.contains(&format!("Snap ({id}), a sample: 0.250 s, "))
+                    || both.contains(&format!("Snap ({id}), a sample: 10.000 s, ")),
                 "{both}"
             );
         }

@@ -8,8 +8,8 @@ use std::io;
 use std::net::TcpListener;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Door, Find, Key, Listens, NotHere, Playback, Push, Recorder, Recording,
-    Seen, Someone, Sound, ToHear, Within,
+    Agents, BroughtIn, Door, Find, Key, Listens, NoImporter, NotHere, Playback, Push, Recorder,
+    Recording, Seen, Someone, Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -173,6 +173,10 @@ impl tools::Dawai for OpenSong {
 
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
         Ok(Box::new(self.fresh()?))
+    }
+
+    fn importer(&mut self) -> Result<Box<dyn tools::Importer>, NoImporter> {
+        Ok(Box::new(self.importer()?))
     }
 
     fn is_loaded(&self, sample: Id) -> bool {
