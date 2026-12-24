@@ -12,7 +12,7 @@ test("two slices while it's held are two fills, and a gap of one tick is a fresh
   assert.deepEqual(fillsOf(hold, points([0, 0.25], [5, 0.125], [8, 0.33]), off, 100, said), [
     { from: 4, beats: 1, rate: 2 },
     { from: 5, beats: 1, rate: 3 },
-    { from: 8, beats: 1, rate: 2, says: "0.33 beats" },
+    { from: 8, beats: 1 - 1 / 960, rate: 2, says: "0.33 beats" },
     { from: 9, beats: 1, rate: 2, says: "0.33 beats", fresh: true },
   ]);
   assert.deepEqual(fillsOf([], [], off, 100, said), []);

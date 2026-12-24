@@ -9,6 +9,8 @@ import { tab, type TabPart } from "../slot.ts";
 import { near, snapTo, stepLong } from "../snap.ts";
 import { Zooming } from "../timeline.ts";
 
+const STILL = 6; // pixels. Moved less than this to the side, a fill keeps its time
+
 export default tab({
   order: 40,
   row: { order: 30, name: "Stutter fills" },
@@ -56,7 +58,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
       const f = hit.fill, end = f.from + f.beats;
       if (hit.hold === "end") return { ...f, beats: atLeast(to - f.from, f.rate) };
       if (hit.hold === "start") { const begin = Math.min(to, end - RATES[f.rate].beats); return { ...f, from: near(begin), beats: near(end - begin) }; }
-      const moved = snapped(f.from + w.beat - start.beat, w.per, m.metaKey), rate = w.rate === start.rate ? f.rate : w.rate;
+      // Moved only up or down, it keeps its timing.
+      const moved = Math.abs(m.clientX - e.clientX) < STILL ? f.from : snapped(f.from + w.beat - start.beat, w.per, m.metaKey), rate = w.rate === start.rate ? f.rate : w.rate;
       return { ...f, from: moved, rate, beats: atLeast(f.beats, rate) };
     };
     let shown: Fill | undefined;
@@ -112,11 +115,13 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   useEffect(() => () => stop.current?.(), [key]);
 
   const paint = trackPaint(track.colour);
+  /** Where the fill that's sounding starts. */
+  const sounds = () => { const now = at(); return track.silent || track.paused ? undefined : (draft() ?? track.fills).find((f) => now >= f.from && now < f.from + f.beats)?.from; };
   return (
     <div ref={box} className="lane fills" role="application" tabIndex={0} aria-label="Stutter fills" onPointerDown={press} onPointerMove={hover} onDoubleClick={twice} onKeyDown={keys}>
-      <Drawing label={`Stutter fills: ${track.fills.length || "none"}`} when={() => [track.fills, track.colour, track.silent, track.paused, kept.changes, line.bars(), ...line.view]}
+      <Drawing label={`Stutter fills: ${track.fills.length || "none"}`} when={() => [track.fills, track.colour, track.silent, track.paused, kept.changes, sounds(), line.bars(), ...line.view]}
         moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
-          const view = line.view, wide = view[1] - view[0], row = h / 4, now = at();
+          const view = line.view, wide = view[1] - view[0], row = h / 4, sounding = sounds();
           const x = (b: number) => (openTrack ? line.x(b) : ((b - view[0]) * w) / wide), long = openTrack ? line.beat : w / wide;
           c.fillStyle = colours.ink;
           for (let r = 0; r < 4; r += 2) {
@@ -127,7 +132,7 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
           drawGrid(c, { x: 0, y: 0, w, h }, view, line.bars());
           const all = draft() ?? track.fills, chosen = picked();
           all.forEach((f, i) => {
-            const before = all[i - 1], goes = joined(before, f), on = !track.silent && !track.paused && now >= f.from && now < f.from + f.beats;
+            const before = all[i - 1], goes = joined(before, f), on = f.from === sounding;
             const colour = on ? paint.colour : paint.editor.note, slice = RATES[f.rate].beats, top = f.rate * row + 3, left = x(f.from), right = x(f.from + f.beats);
             if (right < 0 || left > w) return;
             c.fillStyle = colour;

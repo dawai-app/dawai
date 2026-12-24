@@ -1,6 +1,7 @@
 // Stutter fills: how they're read from a Stutter's two curves, and what a person does to them, as requests to dawai. A fill is
 // ordinary automation of the song's: `hold` says when the Stutter holds, and `slice` how long each repeat is, in beats.
 import { RATES, type Fill, type FillActs } from "../views/model.ts";
+import { near } from "../views/snap.ts";
 import { curly, type Notice, type telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Holding, Ref, Step } from "./messages.ts";
@@ -26,13 +27,13 @@ export function fillsOf(hold: readonly At<boolean>[], slice: readonly At<number>
     const beats = (moments[i + 1] ?? end) - from, last = out.at(-1);
     if (!valueAt(hold, from, stored.hold)) { gap = beats + (gap === Infinity ? 0 : gap); return; }
     const long = valueAt(slice, from, stored.slice);
-    // Let go for one tick, it's two fills that touch, and the second grabs again.
+    // Let go for one tick, the two look as if they touch, and the second grabs again. Each keeps its own length, as what's
+    // asked of one must not reach into that tick.
     const fresh = !!last && gap > 0 && gap < 1.5 * TICK;
-    if (fresh) last.beats += gap;
-    if (last && gap === 0 && last.slice === long) last.beats += beats;
+    if (last && gap === 0 && last.slice === long) last.beats = near(last.beats + beats);
     else {
       const rate = rowOf(long);
-      out.push({ from, beats, rate, slice: long, ...(fresh && { fresh: true as const }), ...(Math.abs(long - RATES[rate]!.beats) > 1e-6 && { says: says(long) }) });
+      out.push({ from, beats: near(beats), rate, slice: long, ...(fresh && { fresh: true as const }), ...(Math.abs(long - RATES[rate]!.beats) > 1e-6 && { says: says(long) }) });
     }
     gap = 0;
   });
@@ -43,11 +44,16 @@ interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof te
 
 export function fillActs({ dawai, change, tell, notice }: With): FillActs {
   const trackName = (id: string) => dawai.song.is(id as Ref, "track")?.name ?? "the track";
+  /** The tracks whose first fill is asked for and not answered: it's the one that adds the Stutter. */
+  const adding = new Set<string>();
   const does = async (track: string, steps: Step[]) => {
-    const had = dawai.stutter(track), o = await change(steps);
+    const had = dawai.stutter(track), first = !had && !adding.has(track);
+    if (first) adding.add(track);
+    const o = await change(steps);
+    if (first) adding.delete(track);
     if (o.is !== "done") return tell(o, { name: "The fill", done: "changed", doing: "changing" });
     const name = had?.name ?? "Stutter";
-    if (!had) notice("line", curly(`Added a Stutter to ${trackName(track)}.`), o.number);
+    if (first) notice("line", curly(`Added a Stutter to ${trackName(track)}.`), o.number);
     else if (o.outcome?.automated?.length) notice("line", `${name}: Hold and ${name}: Slice now follow the fills for the whole song.`, o.number);
   };
   /** What says which fill, to dawai. None: the Stutter has gone meanwhile. */
