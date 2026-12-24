@@ -1,12 +1,12 @@
 //! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
-//! comes from what the node says about itself, so a new one turns up by itself.
+//! comes from what it says about itself, so a new one turns up by itself.
 use crate::about::{counted, plain_spaces, slices};
 use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
 use crate::{MOST, Refusal};
 use serde_json::{Map, Value};
 use song::{Id, Part as TrackPart, Records};
-use stage::{About, AboutSetting, Added, Found, Is, Item, Sort, Things};
+use stage::{About, AboutSetting, AboutTool, Added, Found, Is, Item, Sort, Things};
 use std::fmt::Write;
 
 /// The longest name that's repeated back, and how many of them.
@@ -23,13 +23,18 @@ const SETTINGS: usize = 5;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
-const HEADINGS: [(Is, &str, &str); 4] = [
+const HEADINGS: [(Is, &str, &str); 5] = [
     (Is::Node(Sort::Source), "Sources:", "a source"),
     (Is::Node(Sort::Effect), "Effects:", "an effect"),
     (
         Is::Node(Sort::Control),
         "Controls. Each moves the settings it's connected to:",
         "a control",
+    ),
+    (
+        Is::NoteTool,
+        "Note tools. Each changes the notes of a clip:",
+        "a note tool",
     ),
     (Is::Sample, "Samples in this song:", "a sample"),
 ];
@@ -63,10 +68,13 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
         }
     }
     let nodes = Found::every_node();
+    let tools = Found::every_tool();
     // The one that notes play in, by the name and the id it has.
     let holds = nodes.iter().find(|node| node.holds_nodes);
     let holds = holds.map_or((String::new(), ""), |node| (node.name.to_string(), node.id));
     let mut not_found: Vec<&str> = vec![];
+    // In full, each once. A node and a note tool can have one name, and then both are there.
+    let mut given: Vec<&Item> = vec![];
     let mut parts: Vec<Part> = vec![];
     let mut last_by_words = None;
     for (n, asked) in searches.iter().enumerate() {
@@ -78,15 +86,19 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
             not_found.push(asked);
         } else if found.is_exact {
             for item in found.items {
-                if parts.iter().any(|part| part.ask == item.id) {
+                if given.contains(&item) {
                     continue;
                 }
-                let node = nodes.iter().find(|node| node.id == item.id);
-                let text = match (item.record, node) {
-                    (Some(id), _) => as_look_says(song, id),
-                    (None, Some(node)) => in_full(song, node, &holds),
-                    (None, None) => line(song, item, true),
+                given.push(item);
+                let node = || nodes.iter().find(|node| node.id == item.id);
+                let tool = || tools.iter().find(|tool| tool.id == item.id);
+                let text = match (item.is, item.record) {
+                    (_, Some(id)) => Some(as_look_says(song, id)),
+                    (Is::Node(_), _) => node().map(|node| in_full(song, node, &holds)),
+                    (Is::NoteTool, _) => tool().map(tool_in_full),
+                    (Is::Sample, None) => None,
                 };
+                let text = text.unwrap_or_else(|| line(song, item, true));
                 let ask = item.id.clone();
                 parts.push(Part { ask, text });
             }
@@ -176,6 +188,8 @@ fn by_words(song: &Records, asked: &str, items: &[&Item]) -> String {
 fn line(song: &Records, item: &Item, says_what: bool) -> String {
     let name = match item.record {
         Some(id) => Reading::of(song).short(id),
+        // As an edit has it.
+        None if item.is == Is::NoteTool => item.name.clone(),
         None => item.id.clone(),
     };
     let what = match says_what {
@@ -272,6 +286,25 @@ fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String
         );
         for setting in &list.each {
             text += &setting_line("    ", setting);
+        }
+    }
+    text
+}
+
+/// A note tool, with an edit that uses it. The one setting that `amount` sets says so.
+fn tool_in_full(tool: &AboutTool) -> String {
+    let mut text = format!("{}, a note tool. {}\n", tool.name, tool.about);
+    let mut example = format!("{{\"shape\": \"bass/Line\", \"with\": \"{}\"", tool.name);
+    if let Some((_, amount)) = &tool.amount {
+        let _ = write!(example, ", \"amount\": \"{amount}\"");
+    }
+    let _ = writeln!(text, "Use it in an edit: {example}}}");
+    let main = tool.amount.as_ref().map(|(id, _)| *id);
+    for setting in &tool.settings {
+        let line = setting_line("  ", setting);
+        match main == Some(setting.id) {
+            true => text += &format!("{} This is the \"amount\".\n", line.trim_end()),
+            false => text += &line,
         }
     }
     text
@@ -423,6 +456,37 @@ It plays notes, so it goes in a Notes box (notes).
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, can_be_added(&node), "{}", node.id);
         }
+    }
+
+    #[test]
+    fn a_note_tool_says_how_an_edit_uses_it() {
+        let transpose = "transpose, a note tool. Moves notes up or down.
+Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"transpose\", \"amount\": \"+12 st\"}
+  semitones: -48 st to +48 st. Starts at 0 st. How far. This is the \"amount\".";
+        assert_eq!(said(&["Transpose"]), transpose);
+        // Without a main setting there's no amount to say.
+        let octave = "octave up, a note tool. Moves notes up by an octave.
+Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
+        assert_eq!(said(&["octave_up", "Octave Up"]), octave);
+        let list = said(&[]);
+        let (_, listed) = list
+            .split_once("\nNote tools. Each changes the notes of a clip:\n")
+            .unwrap();
+        let all = Found::every_tool();
+        let all: Vec<_> = all
+            .iter()
+            .map(|t| format!("  {}: {}", t.name, t.about))
+            .collect();
+        assert_eq!(listed, all.join("\n"));
+        assert!(all.contains(&"  transpose: Moves notes up or down.".to_string()));
+        let tools = in_song(Made::new().song().records(), json!({"kind": "note tool"}));
+        assert!(tools.ends_with(listed) && !tools.contains("Sources:"));
+        // By what it does, as everything else.
+        let found = said(&["something to move notes up"]);
+        let line = "\n  octave up, a note tool: Moves notes up by an octave.\n";
+        assert!(found.contains(line), "{found}");
+        let found = said(&["semitones"]);
+        assert!(found.contains("  transpose, a note tool: "), "{found}");
     }
 
     #[test]
@@ -681,7 +745,10 @@ It plays notes, so it goes in a Notes box (notes).
             in_song(song, json!({"kind": "sample"})),
             format!("{GIVE_A_NAME}\n{samples}")
         );
-        assert_eq!(in_song(song, json!({"kind": "node"})), empty);
+        let nodes = in_song(song, json!({"kind": "node"}));
+        let tools = in_song(song, json!({"kind": "note tool"}));
+        let tools = tools.strip_prefix(GIVE_A_NAME).unwrap();
+        assert_eq!(format!("{nodes}{tools}"), empty);
         let breaks = in_song(song, json!({"for": ["breaks"]}));
         let says = format!(
             "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n{GIVE_A_NAME}"
