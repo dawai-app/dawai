@@ -186,6 +186,22 @@ fn songs_of_older_dawais_are_still_yours_and_the_agents() {
     }
 }
 
+#[test]
+fn you_are_the_same_in_the_next_song() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, BEN, &["--songs", "songs"]);
+    let juniper = Agent::joins(&place, &dawai);
+    juniper.does("project", json!({"do": "new", "name": "Rain"}));
+    let (mut window, you, whole) = sits_down(&place, BEN, &dawai);
+    assert_eq!(you, person(&place, BEN)["id"]);
+    let people = whole["people"].as_array().expect("a list");
+    assert!(people.contains(&json!({"id": you, "name": "You", "person": true})));
+    let yours = names(&mut window, "Snow");
+    assert_eq!(yours["who"], you);
+    let (_, _, whole) = sits_down(&place, BEN, &dawai);
+    assert_eq!(whole["next"], json!({"undo": yours["edit"]}));
+}
+
 /// With a new one, all that they did would be someone else's.
 #[test]
 fn an_id_that_cant_be_read_is_never_made_anew() {
