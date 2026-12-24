@@ -22,13 +22,13 @@ interface Opened { at: number; paused: boolean; n: number }
 type Leaving = RefObject<Set<() => void>>;
 
 export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
-  const box = useRef<HTMLSpanElement>(null), words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
+  const words = useRef<HTMLSpanElement>(null), leaving = useRef(new Set<() => void>()), latest = useRef(now);
   const [opened, open] = useState<Opened>();
   latest.current = now;
 
   // It writes only what changed, and never draws the rest of the top bar again.
   const write = () => {
-    const all = facts(song, now.beat()), button = box.current!.querySelector("button")!, hint = `Tempo, signature and key: ${all.join(" ")}`;
+    const all = facts(song, now.beat()), button = words.current!.closest("button")!, hint = `Tempo, signature and key: ${all.join(" ")}`;
     all.forEach((text, i) => { const e = words.current!.children[i]!; if (e.textContent !== text) e.textContent = text; });
     if (button.title !== hint) { button.title = hint; button.setAttribute("aria-label", hint); }
   };
@@ -36,7 +36,7 @@ export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   useFrame(write);
 
   useEffect(() => {
-    const panel = box.current!.querySelector<HTMLElement>("[popover]")!, look = (e: Event) => {
+    const panel = words.current!.closest("button")!.popoverTargetElement as HTMLElement, look = (e: Event) => {
       if (e.target !== panel) return;
       if ((e as ToggleEvent).newState === "closed") return leaving.current.forEach((leave) => leave());
       // At once, as the panel then puts the keyboard on its first field.
@@ -47,11 +47,9 @@ export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   }, []);
 
   return (
-    <span className="times" ref={box}>
-      <Popover kind="quiet" button={<span className="facts" ref={words}><span /><span /><span /></span>} hint="Tempo, signature and key" label="Tempo, signature and key">
-        <div className="times-panel">{opened && <Panel key={opened.n} song={song} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
-      </Popover>
-    </span>
+    <Popover kind="quiet" button={<span className="facts" ref={words}><span /><span /><span /></span>} hint="Tempo, signature and key" label="Tempo, signature and key">
+      <div className="times-panel">{opened && <Panel key={opened.n} song={song} act={act} place={opened} onPlace={(at) => open({ ...opened, at })} leaving={leaving} />}</div>
+    </Popover>
   );
 }
 
@@ -113,7 +111,7 @@ function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; p
     <>
       <section aria-label="Tempo">
         {part("Tempo", tempo.at, song.tempos.length > 1)}
-        <Typed key={tempo.id} label="Tempo" unit="bpm" value={tempo.bpm} range="From 20 to 400" read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
+        <Typed key={tempo.at} label="Tempo" unit="bpm" value={tempo.bpm} range="From 20 to 400" read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
         {after && <div className="until">
           <span className="dim">At bar {barAt(song, after.at)}: {after.bpm} bpm</span>
           <Choices label={`How it gets to ${after.bpm} bpm`} options={["Jump to it", "Glide to it"] as const} value={tempo.glides ? "Glide to it" : "Jump to it"} onChoose={(v) => tempoSays(act.setTempo(tempo.id, { glides: v === "Glide to it" }))} />
@@ -124,7 +122,7 @@ function Panel({ song, act, place, onPlace, leaving }: { song: Song; act: Act; p
       <section aria-label="Signature">
         {part("Signature", sign.at, song.signatures.length > 1)}
         <div className="side-by-side">
-          <Typed key={sign.id} label="Beats in a bar" value={sign.top} range="From 1 to 32" read={topRead} leaving={leaving} onSend={(top) => act.setSignature(sign.id, { top })} />
+          <Typed key={sign.at} label="Beats in a bar" value={sign.top} range="From 1 to 32" read={topRead} leaving={leaving} onSend={(top) => act.setSignature(sign.id, { top })} />
           <span aria-hidden>/</span>
           <Menu label="Length of a beat" options={BOTTOMS} value={String(sign.bottom)} onChoose={(v) => signSays(act.setSignature(sign.id, { bottom: Number(v) }))} />
         </div>

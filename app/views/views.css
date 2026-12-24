@@ -11,7 +11,6 @@
 .position.silent { color: var(--dim); }
 .facts { display: flex; gap: 12px; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
-.times { display: contents; }
 .times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .times-panel section { display: grid; gap: 8px; justify-items: start; }
 .times-panel .heading { width: 100%; }
