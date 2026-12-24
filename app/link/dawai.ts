@@ -69,7 +69,7 @@ export class Dawai {
   #greeted = false; // dawai has said hello on this connection
   #ready = false; // it has the whole song from this connection
   #stopping = false;
-  #answered = 0; // the last answer it got
+  #answered = 0; // the last request it got an answer to
   #asks = 0;
   #keys = 0;
   #pending: Pending[] = []; // edits, undos and saves, in order
@@ -215,7 +215,7 @@ export class Dawai {
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
   #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}, address?: Address) {
-    this.#answered = ask;
+    this.#answered = Math.max(this.#answered, ask); // a save can be answered after what was asked later
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {

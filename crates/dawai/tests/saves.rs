@@ -7,11 +7,14 @@ use common::{Dawai, Place, refused, until, with};
 use dawai::folder::{self, Folder};
 use dawai::songs::{self, Asked, Couldnt, LAST};
 use dawai::{FIRST, Moves, OpenSong, Owner, test_song};
-use link::Saving;
+use link::{Door, Saving};
 use serde_json::{Value, json};
+use song::saving::{self, testing::open_slowly};
 use song::{By, Id, Kind, Step, Who};
-use stage::Ask;
+use stage::{Ask, When};
 use std::fs;
+use std::net::{Ipv4Addr, TcpListener};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[path = "../../link/tests/common/window.rs"]
@@ -91,6 +94,55 @@ fn saving_at_the_end(window: &mut Window) -> Value {
             _ => {}
         }
     }
+}
+
+/// Nothing gets on the disk for a while. What's asked for after Cmd S is answered all the same, an edit for the next bar lands on
+/// it, and nobody hears that it's saved.
+#[test]
+fn a_slow_disk_doesnt_hold_up_the_song() {
+    let place = Place::new();
+    let folder = place.at("Song.dawai");
+    drop(saving::make_from(&folder, test_song(1).expect("a song")).expect("it's made"));
+    let holds = Arc::new(Mutex::new(()));
+    let opened = open_slowly(&folder, translator::nodes(), holds.clone()).expect("it opens");
+    let make = || OpenSong::opened(opened, Moves::Steps);
+    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let hears = owner.clone();
+    let (secret, pages) = ("secret".to_string(), vec![]);
+    link::open(listener, Door { secret, pages }, move |heard| {
+        hears.window(heard);
+    })
+    .expect("it opens");
+    let mut window = Window::at(port, None).expect("it's let in");
+    window.greet("secret", None);
+
+    let held = holds.lock().expect("nobody has it");
+    names(&mut window, "One");
+    let saved = window.asks(json!({"is": "save"}));
+    let steps = json!([{"set": "song", "field": "name", "now": "Two"}]);
+    let edit = window.asks(json!({"is": "edit", "steps": steps}));
+    let mut before = window.until(edit);
+    let bar = |song: &mut OpenSong| {
+        song.play().expect("in steps it can");
+        song.go_on(100, |_| {}).expect("it goes on");
+        let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(2));
+        let steps = vec![Step::set(Id::SONG, "name", "Three")];
+        song.edit(steps, ask).expect("it's right");
+        song.go_on(4 * 48_000, |_| {}).expect("it goes on");
+        let now = song.stage().sound().name(Id::SONG).map(String::from);
+        (now, song.how_are_you().is_saved)
+    };
+    assert_eq!(owner.ask(bar), Ok((Some("Three".into()), false)));
+    let paused = window.asks(json!({"is": "pause"}));
+    before.extend(window.until(paused));
+    // On a very busy Mac it can say by now that the disk is slow, but never that it's saved.
+    let said = |all: &[Value]| all.iter().any(|m| m["ask"] == saved && m["is"] == "answer");
+    assert!(!said(&before), "{before:?}");
+    drop(held);
+    until("it's saved", || save(&mut window) == "answer");
+    assert_eq!(owner.stop(), Ok(()));
 }
 
 /// The other way round: saving failed, and the last save of all goes well.
@@ -288,7 +340,8 @@ fn on_a_nearly_full_disk_whats_done_is_saved() {
     let file = place.at("Song.dawai").join("song.jsonl");
     let before = fs::read(&file).expect("it's there");
     rename(&mut song, "Kept");
-    assert_eq!(song.save(), Ok(()));
+    song.save_soon();
+    until("it's saved", || song.how_are_you().is_saved);
     assert_eq!(song.saving(), Saving::Yes);
     rename(&mut song, "Kept too");
     assert_eq!(song.close(), Ok(()));

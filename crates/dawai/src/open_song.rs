@@ -15,8 +15,6 @@ use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
-use std::thread::sleep;
-use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
 use tools::BroughtIn;
 use translator::{Playing, Recordings, Translator, song_id};
@@ -33,9 +31,6 @@ pub const RATE: u32 = 48_000;
 /// How many plans can be on their way to the player. The player takes them one after another, and each only once the one
 /// before is heard everywhere.
 const AWAY: usize = 2;
-
-/// How long whoever asks waits for the disk. Everything else that's asked waits too, so it can't be long.
-const DISK: Duration = Duration::from_secs(1);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -605,27 +600,15 @@ impl OpenSong {
 
     fn is_saved(&self) -> bool {
         let newest = self.newest();
-        (self.saver.as_ref()).is_some_and(|saver| saver.state().saved >= newest)
+        self.saver.is_some() && self.on_disk() >= newest
     }
 
-    /// Comes back once everything that's done is on the disk, or says why it isn't.
-    pub fn save(&mut self) -> Result<(), String> {
-        self.save_soon();
-        let since = Instant::now();
-        loop {
-            match self.saving() {
-                Saving::Never => {
-                    return Err(
-                        "this song isn't kept in a folder, so it's gone when dawai stops".into(),
-                    );
-                }
-                Saving::Failing(why) => return Err(why),
-                Saving::Yes if self.is_saved() => return Ok(()),
-                Saving::Yes if since.elapsed() > DISK => {
-                    return Err("the disk is slow, so the last changes aren't on it yet. dawai is still saving them".into());
-                }
-                Saving::Yes => sleep(Duration::from_millis(1)),
-            }
+    /// The last change that's on the disk. Once it's closed and that went well, that's the newest.
+    pub fn on_disk(&self) -> u64 {
+        match (&self.saver, &self.closed) {
+            (Some(saver), _) => saver.state().saved,
+            (None, Some(Saving::Yes)) => self.newest(),
+            (None, _) => 0,
         }
     }
 
@@ -1274,8 +1257,8 @@ impl link::Dawai for OpenSong {
         self.saving()
     }
 
-    fn save(&mut self) -> Result<(), String> {
-        self.save()
+    fn saved(&self) -> u64 {
+        self.on_disk()
     }
 
     fn people(&self) -> &[Someone] {

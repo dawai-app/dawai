@@ -177,7 +177,6 @@ impl Desk {
 
     /// Closed, and opened again after this was done to its folder.
     fn after(mut self, does: impl FnOnce(&PathBuf)) -> Desk {
-        self.song.save().unwrap();
         self.song.close().unwrap();
         let Desk {
             song,

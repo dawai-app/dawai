@@ -24,6 +24,8 @@ pub struct Program {
     playback: Playback,
     pub people: Vec<Someone>,
     pub saving: Saving,
+    /// The last change that's on its disk.
+    pub saved: u64,
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
@@ -88,12 +90,8 @@ impl Dawai for Program {
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
-    fn save(&mut self) -> Result<(), String> {
-        match &self.saving {
-            Saving::Yes => Ok(()),
-            Saving::Never => Err("nobody saves it".into()),
-            Saving::Failing(why) => Err(why.clone()),
-        }
+    fn saved(&self) -> u64 {
+        self.saved
     }
     fn people(&self) -> &[Someone] {
         &self.people
@@ -137,6 +135,7 @@ impl Desk {
                 playback: Playback::default(),
                 people: vec![someone("p1", "Anna", true)],
                 saving: Saving::Yes,
+                saved: u64::MAX,
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
@@ -159,6 +158,7 @@ impl Desk {
                 }
                 if is_right {
                     windows.look(&program);
+                    windows.tell_who_waits(&program);
                 }
             }
         });

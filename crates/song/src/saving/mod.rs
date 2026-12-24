@@ -167,6 +167,15 @@ fn sync_names(folder: &Path) -> io::Result<()> {
 /// Opens the song in this folder. Refused, with the reason, if there's none, if it's open already, if it's from a newer
 /// dawai, or if the song itself can't be read. Then nothing in the folder has changed.
 pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
+    open_on(folder, nodes, |disk| disk)
+}
+
+/// `disk`: what's put between the song and its folder, for tests.
+fn open_on<D: Disk + 'static>(
+    folder: &Path,
+    nodes: Arc<Nodes>,
+    disk: impl FnOnce(disk::Folder) -> D,
+) -> Result<Opened, String> {
     let couldnt = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
     let real: PathBuf = folders::ours(folder)?;
     if !real.join(SONG).is_file() {
@@ -196,10 +205,10 @@ pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
             _ => return Err(couldnt(&e.to_string())),
         },
     };
-    let begun = begin(disk::Folder::new(real, in_use), nodes);
-    let mut begun = begun.map_err(|why| couldnt(&why))?;
+    let there = disk::Folder::new(real, in_use);
+    let samples = Samples::new(there.another());
+    let mut begun = begin(disk(there), nodes).map_err(|why| couldnt(&why))?;
     let people = begun.writer.people().clone();
-    let samples = Samples::new(begun.writer.disk.another());
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
     let saver = saver.map_err(|e| couldnt(&e.to_string()))?;
     begun.notes.extend(note);

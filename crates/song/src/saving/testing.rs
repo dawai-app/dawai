@@ -2,11 +2,12 @@
 //! [`Saver`](super::Saver), which does the same on a thread.
 use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, Disk, Ending, begin};
+use super::{Begun, Disk, Ending, Opened, begin, open_on};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, People, Song};
 use std::io;
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The song as [`make_from`](super::make_from) begins with it, and the last number that was given out before.
 pub fn made_before(song: Song) -> (Song, u64) {
@@ -104,5 +105,56 @@ impl<D: Disk> Steps<D> {
 
     pub fn disk(&mut self) -> &mut D {
         &mut self.writer.disk
+    }
+}
+
+/// As [`open`](super::open), on a disk that takes as long as it's told to: nothing more gets on it while someone holds this.
+pub fn open_slowly(
+    folder: &Path,
+    nodes: Arc<Nodes>,
+    holds: Arc<Mutex<()>>,
+) -> Result<Opened, String> {
+    open_on(folder, nodes, |disk| Slow { disk, holds })
+}
+
+struct Slow<D> {
+    disk: D,
+    holds: Arc<Mutex<()>>,
+}
+
+impl<D: Disk> Slow<D> {
+    fn waits(&mut self) -> &mut D {
+        drop(self.holds.lock().unwrap_or_else(PoisonError::into_inner));
+        &mut self.disk
+    }
+}
+
+impl<D: Disk> Disk for Slow<D> {
+    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        self.waits().read(name)
+    }
+    fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
+        self.waits().write(name, all)
+    }
+    fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
+        self.waits().add(name, after, more)
+    }
+    fn sync(&mut self, name: &str) -> io::Result<()> {
+        self.waits().sync(name)
+    }
+    fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
+        self.waits().rename(from, to)
+    }
+    fn remove(&mut self, name: &str) -> io::Result<()> {
+        self.waits().remove(name)
+    }
+    fn sync_names(&mut self, folder: &str) -> io::Result<()> {
+        self.waits().sync_names(folder)
+    }
+    fn make_folder(&mut self, name: &str) -> io::Result<()> {
+        self.waits().make_folder(name)
+    }
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
+        self.waits().names(folder)
     }
 }
