@@ -118,7 +118,8 @@ function drawPicked(c: CanvasRenderingContext2D, w: number, h: number, { track: 
     c.restore();
     drawSelected(c, a);
   }
-  if (place?.track === t.id) drawPlace(c, { x: line.x(place.at) + 7, y: 9, w: Math.max(6, stepLong(song, place.at, stepOf(grid, line.beat)) * line.beat - 14), h: h - 18 });
+  // Where a selected clip begins, its edge says it already, and the place would cover its name.
+  if (place?.track === t.id && !t.placed.some((p) => p.from === place.at && clips.has(p.clip.id!))) drawPlace(c, { x: line.x(place.at) + 7, y: 9, w: Math.max(6, stepLong(song, place.at, stepOf(grid, line.beat)) * line.beat - 14), h: h - 18 });
 }
 
 /** A mark at the foot of a clip wherever its loop starts again. */
