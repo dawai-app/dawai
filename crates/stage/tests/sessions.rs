@@ -524,7 +524,16 @@ impl Session {
         } else {
             let waiting = self.stage.waiting();
             let there = |act: &Act| matches!(act, Act::Loop(loops) if loops.starts());
-            assert!(waiting.iter().any(|line| line.acts.iter().any(there)));
+            let goes_there = waiting.iter().any(|line| line.acts.iter().any(there));
+            // Or it's turned off by then, which takes the place of going there. Off at a later bar doesn't.
+            let sound = self.stage.sound();
+            let next = self.course().moment(When::Bar, None, sound, &self.launched);
+            let next = next.unwrap().unwrap();
+            let off = |act: &Act| matches!(act, Act::Loop(loops) if !loops.starts());
+            let goes_off = waiting.iter().any(|line| {
+                line.lands.is_some_and(|at| at.running <= next) && line.acts.iter().any(off)
+            });
+            assert!(goes_there || goes_off, "{waiting:?}");
             count("its bars moved away from the song");
         }
     }
