@@ -525,7 +525,6 @@ fn the_next_bars_are_as_they_will_be_heard() {
     assert_eq!(next(&stage, 3), []);
 }
 
-/// Ten hours, with the loop turned on and off and its ends moved: the clock is still on the exact sample.
 /// The song goes to bar 10, where another one is due that goes on to bar 8. So bar 10 is never heard.
 #[test]
 fn the_next_bars_know_when_one_jump_leads_right_into_another() {
@@ -543,6 +542,7 @@ fn the_next_bars_know_when_one_jump_leads_right_into_another() {
     assert_eq!(bars, [8, 9, 10]);
 }
 
+/// Ten hours, with the loop turned on and off and its ends moved: the clock is still on the exact sample.
 #[test]
 fn after_ten_hours_it_is_still_on_time() {
     let mut stage = playing(1);
