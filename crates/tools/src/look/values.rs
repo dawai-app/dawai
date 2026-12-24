@@ -2,9 +2,10 @@
 use super::Room;
 use crate::about::{few, info, note_at, shown_name, time_in};
 use crate::names::{Known, Names};
-use crate::performed::{moved_by, value_now};
+use crate::performed::{Playing, moved_by, value_now};
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
 use stage::{SettingTaken, Waiting};
+use std::cell::OnceCell;
 
 /// The song and everything around it, for one reply.
 pub struct Reading<'a> {
@@ -16,6 +17,8 @@ pub struct Reading<'a> {
     pub waiting: Vec<Waiting>,
     /// The settings that a hand, a ramp or a player has moved.
     pub taken: Vec<SettingTaken>,
+    /// The same for every track, so it's only worked out once.
+    pub playing: OnceCell<Playing>,
 }
 
 impl<'a> Reading<'a> {
@@ -49,6 +52,7 @@ impl<'a> Reading<'a> {
             names: Names::knowing(song, known),
             waiting: vec![],
             taken: vec![],
+            playing: OnceCell::new(),
         }
     }
 
