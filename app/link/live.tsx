@@ -26,7 +26,8 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
-    say, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, unsay, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    panelOpen: () => !!document.querySelector(".times-panel:popover-open, :popover-open > .times-panel"),
     refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
   }), [dawai, known.songs, takes, say, gesture]);
 

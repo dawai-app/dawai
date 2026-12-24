@@ -104,7 +104,7 @@ pub fn note(
 const FALLS: f64 = 1.0; // dB
 
 /// Under this, its windows are longer than the sound is.
-const SHORT: f64 = 0.17; // seconds
+pub(super) const SHORT: f64 = 0.17; // seconds
 
 /// `It's loudest 8 ms in, and rings for 240 ms after the note ends.` Nothing if it's never heard. `ends` is when the note does, and
 /// `note` what's known of it while it's held.
@@ -314,6 +314,87 @@ pub fn together(master: &str, numbers: &Numbers) -> String {
     line
 }
 
+/// The notes of one track that don't sound where they're written.
+pub struct OffTime {
+    pub name: String,
+    /// How many were looked at.
+    pub notes: usize,
+    /// Where each late one is written, and how many seconds late it is.
+    pub late: Vec<(String, f64)>,
+    /// Where each that makes no sound is written.
+    pub silent: Vec<String>,
+    /// How many it isn't clear of.
+    pub unclear: usize,
+}
+
+/// How many tracks get a line, and how many places of each kind are told.
+const OFF_TRACKS: usize = 8;
+const OFF_PLACES: usize = 3;
+
+/// The lines about notes that start late or make no sound, or nothing. It's a number, never a judgement.
+pub fn timing(all: &[OffTime]) -> String {
+    if all.is_empty() {
+        return String::new();
+    }
+    let mut lines = "\n\nNotes that don't sound where they're written:".to_string();
+    for track in all.iter().take(OFF_TRACKS) {
+        lines += &format!("\n{}: {}", track.name, off(track));
+    }
+    if let more @ 1.. = all.len().saturating_sub(OFF_TRACKS) {
+        let more = counted(more, "more track");
+        lines += &format!("\nAnd {more}. To see them, name them in `what`.");
+    }
+    lines
+}
+
+/// `1 of 8 starts 24 ms late, at 17|3, and for 3 it isn't clear`
+fn off(track: &OffTime) -> String {
+    let of = track.notes;
+    let mut parts = vec![];
+    let by = track.late.iter().map(|(_, by)| (by * 1_000.0).round());
+    let least = by.clone().reduce(f64::min);
+    if let (Some(least), Some(most)) = (least, by.reduce(f64::max)) {
+        let many = track.late.len();
+        let start = if many == 1 { "starts" } else { "start" };
+        let by = match least == most {
+            true => whole(least),
+            false => format!("{} to {}", whole(least), whole(most)),
+        };
+        let places: Vec<&String> = track.late.iter().map(|(place, _)| place).collect();
+        let places = at(&places);
+        parts.push(format!("{many} of {of} {start} {by} ms late, at {places}"));
+    }
+    if !track.silent.is_empty() {
+        let many = track.silent.len();
+        let make = if many == 1 { "makes" } else { "make" };
+        // After the late ones it's already said of how many.
+        let of = match parts.is_empty() {
+            true => format!(" of {of}"),
+            false => String::new(),
+        };
+        let places: Vec<&String> = track.silent.iter().collect();
+        parts.push(format!("{many}{of} {make} no sound, at {}", at(&places)));
+    }
+    let mut line = parts.join(". ");
+    if track.unclear > 0 {
+        line += &format!(", and for {} it isn't clear", track.unclear);
+    }
+    line
+}
+
+/// The first few places, and how many more.
+fn at(places: &[&String]) -> String {
+    let mut told: Vec<String> = places
+        .iter()
+        .take(OFF_PLACES)
+        .map(|&place| place.clone())
+        .collect();
+    if let more @ 1.. = places.len().saturating_sub(OFF_PLACES) {
+        told.push(format!("{more} more"));
+    }
+    few(&told)
+}
+
 /// The line for tracks that play notes and are left out of the clashes, or nothing.
 pub fn not_compared(names: &[&str]) -> String {
     let it = match names.len() {
@@ -490,7 +571,7 @@ fn samples(many: u64) -> String {
 }
 
 /// `-14.2`, `-1`: one decimal, if it isn't 0.
-fn tenths(x: f64) -> String {
+pub(super) fn tenths(x: f64) -> String {
     let x = (x * 10.0).round() / 10.0;
     (x + 0.0).to_string() // never "-0"
 }
@@ -500,7 +581,7 @@ fn whole(x: f64) -> String {
 }
 
 /// `190 Hz` or `1.8 kHz`. It's an average, so more digits would promise too much.
-fn hertz(x: f64) -> String {
+pub(super) fn hertz(x: f64) -> String {
     let short = x.round();
     match short < 1_000.0 {
         true => format!("{} Hz", whole(short)),
@@ -555,6 +636,53 @@ mod tests {
             spelled: NoteNames::default(),
             goes_nowhere: false,
         }
+    }
+
+    #[test]
+    fn notes_that_are_off_are_told_word_for_word() {
+        let track = |name: &str, notes, late: &[(&str, f64)], silent: &[&str], unclear| OffTime {
+            name: name.into(),
+            notes,
+            late: late.iter().map(|&(at, by)| (at.into(), by)).collect(),
+            silent: silent.iter().map(|&at| at.into()).collect(),
+            unclear,
+        };
+        let hats = [
+            ("17|1", 0.038),
+            ("17|1.5", 0.0394),
+            ("17|2", 0.041),
+            ("17|2.5", 0.04),
+            ("17|3", 0.04),
+            ("17|3.5", 0.04),
+            ("17|4", 0.04),
+            ("17|4.5", 0.04),
+        ];
+        let all = [
+            track("Hats", 16, &hats, &[], 0),
+            track("Snare", 4, &[], &["18|2", "18|4"], 0),
+            track("Bass", 8, &[("17|3", 0.0242)], &[], 3),
+            track("Clap", 16, &hats[..2], &["18|4"], 1),
+            track("Kick", 4, &[], &["18|1"], 0),
+        ];
+        assert_eq!(
+            timing(&all),
+            "\n\nNotes that don't sound where they're written:\n\
+             Hats: 8 of 16 start 38 to 41 ms late, at 17|1, 17|1.5, 17|2 and 5 more\n\
+             Snare: 2 of 4 make no sound, at 18|2 and 18|4\n\
+             Bass: 1 of 8 starts 24 ms late, at 17|3, and for 3 it isn't clear\n\
+             Clap: 2 of 16 start 38 to 39 ms late, at 17|1 and 17|1.5. 1 makes no sound, at 18|4, and for 1 it isn't clear\n\
+             Kick: 1 of 4 makes no sound, at 18|1"
+        );
+        let many: Vec<OffTime> = (1..=11)
+            .map(|n| track(&format!("T{n}"), 2, &[], &["1|1"], 0))
+            .collect();
+        let said = timing(&many);
+        assert!(
+            said.contains("\nT8: ") && !said.contains("\nT9: "),
+            "{said}"
+        );
+        assert!(said.ends_with("\nAnd 3 more tracks. To see them, name them in `what`."));
+        assert_eq!(timing(&[]), "");
     }
 
     #[test]

@@ -1,0 +1,25 @@
+Add a player: a small piece of JavaScript that dawai runs before each loop, so the music keeps changing by itself
+also: generator generative random vary variation script code algorithm
+
+What it returns plays instead of what's written, which isn't changed.
+
+{"add": "player", "name": "fewer hats", "to": "hats/Sixteens", "code": "function loop({random, notes}) { return notes.filter(x => random() > 0.2) }"}
+
+`to` is a clip, and it runs before each of the clip's loops. It returns notes. Or `to` is "song", and it runs every four bars. Then it returns notes by track, such as {bass: [...], drums: [...]}. A track it leaves out plays as written, and an empty list is silence.
+
+A note is {at, pitch, length, velocity}. `at` counts beats from 0 at the start of the loop, a beat is a quarter note, 60 is C4, and velocity goes from 1 to 127.
+
+`loop` is given:
+- n: which loop, from 1, counted since it was started
+- random(): from 0 to 1, and the same each time for the same loop
+- notes: the clip's, if it's on a clip
+- tracks: the notes in every track for this loop, by name, before any player changes them
+- beats: how long the loop is
+- key: such as "F minor"
+- pitch("Ab1"): that note's number
+
+Nothing is remembered from one loop to the next, so a variable starts afresh each time. Use `n` and `random()`.
+
+It can also move settings: {notes, set: {"filter.cutoff": "400 Hz"}} on a clip, and `set` beside the tracks on the song.
+
+It can't reach files, the network or the clock. It's tried for two loops when you add it, and the reply says what it gave.
