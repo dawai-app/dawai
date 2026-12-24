@@ -666,19 +666,34 @@ impl OpenSong {
     /// Makes clips of what was heard, and gives what it did. That's worked out here, right before it's done, and never handed
     /// in: since it was asked with [`would_press`](Self::would_press), someone may have edited what's in the way.
     ///
-    /// It lands at once. If it's instead of another keep, that one is undone in the same go, both or neither.
+    /// It lands at once, unless it cuts a clip that a change waits on: a person's then brings that change along, and an agent's
+    /// waits for it. If the song is just then playing the part after the cut, on the timeline, it needn't. If it's instead of
+    /// another keep, that one is undone in the same go, both or neither. So then it's refused if it would have to wait.
     pub fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
         let ask = ask.at(When::Now);
         let keep = self.stage.would_press(press)?;
-        let steps = self.stage.steps_to_keep(&keep)?;
+        let (steps, cuts) = self.stage.steps_to_keep(&keep)?;
         let mut undone = None;
         if let Some(First::Goes(first)) = keep.first {
+            if !cuts.is_empty() && !self.stage.waiting().is_empty() {
+                let mut tried = self.stage.clone();
+                tried.undo(first, ask.clone())?;
+                let asked = tried.edit(steps.clone(), ask.clone().cutting(&cuts))?;
+                if asked.is_some_and(|asked| asked.waiting.is_some()) {
+                    return Err(NotKept::Refused(Refused::Stage {
+                        wrong:
+                            "It cuts a clip that a change waits on, and that change can't come yet"
+                                .into(),
+                        fix: "Try again once it has landed".into(),
+                    }));
+                }
+            }
             // Not handed over yet, so the sound only ever gets both.
             let asked = self.stage.undo(first, ask.clone())?;
             self.has_landed(asked.landed.as_ref());
             undone = Some(asked.number);
         }
-        let not = match self.edit(steps, ask.clone()) {
+        let not = match self.edit(steps, ask.clone().cutting(&cuts)) {
             Ok(Some(asked)) => {
                 self.stage.has_kept(asked.number, &keep);
                 return Ok((keep, asked));

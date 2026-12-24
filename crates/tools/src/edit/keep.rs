@@ -42,7 +42,7 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
     let when = call.fields.get("when").and_then(Json::as_str);
     if when.is_some_and(|when| plain(when) != "now") {
         return Err(Refusal::new(
-            "`keep` always lands at once",
+            "`keep` can't be given a moment",
             "Leave `when` out",
         ));
     }
@@ -89,6 +89,10 @@ fn so_many(bars: usize) -> String {
         bars => format!("{bars} bars"),
     }
 }
+
+/// For one that waits. Nothing else can make it wait.
+pub const NOT_YET: &str = "The kept bars aren't heard in that place yet. They cut a clip that a waiting change is on, so they come \
+                           together with it.";
 
 /// So many bars of the song from this one on, as they're asked for.
 fn these(first: usize, bars: usize) -> String {

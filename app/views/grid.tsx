@@ -33,9 +33,12 @@ export function stepName(grid: Grid, beat: number) {
   return by === "bar" ? "1 bar" : by === "off" ? by : STEPS.find(([, long]) => long === by)![0] + (grid.triplets ? " T" : "");
 }
 
+/** What the menu says is in use, such as "1/16". `boxes`: for a drum track, how long its boxes are. */
+export const inWords = (grid: Grid, beat: number, boxes?: boolean) => stepName(boxes ? still(grid) : grid, beat);
+
 /** `boxes`: it says how long a drum track's boxes are. */
 export function GridMenu({ grid, onGrid, line, boxes }: Snap & { line: Stretch; boxes?: boolean }) {
-  const name = useSeen(line, () => stepName(boxes ? still(grid) : grid, line.beat));
+  const name = useSeen(line, () => inWords(grid, line.beat, boxes));
   const item = (label: string, by: Grid["by"]): MenuItem => ({ name: label, ticked: grid.by === by, onPress: () => onGrid({ ...grid, by }) });
   return <Actions small button={`Grid: ${name}`} label="Grid" items={[item("Follow the zoom", "zoom"), item("1 bar", "bar"), ...STEPS.map(([label, long]) => item(label, long)), item("Off", "off"),
     { name: "Triplets", heading: "And", ticked: grid.triplets, onPress: () => onGrid({ ...grid, triplets: !grid.triplets }) }]} />;

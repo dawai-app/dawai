@@ -127,6 +127,8 @@ fn two_tracks() -> (Song, [Id; 2]) {
 struct Jam {
     open: OpenSong,
     heard: BTreeMap<i64, [f32; 2]>,
+    /// Whether a keep brought a change along that waited on a clip it cut. Then that's heard right after the press.
+    brought: bool,
 }
 
 /// The press that this came from. Those of [`Keep::bars`] are the last ones before it.
@@ -147,6 +149,7 @@ impl Jam {
         Jam {
             open: OpenSong::new(song, Moves::Steps),
             heard: BTreeMap::new(),
+            brought: false,
         }
     }
 
@@ -190,6 +193,8 @@ impl Jam {
     fn presses(&mut self, press: &KeepPress, asked: &Keep) -> u64 {
         let (did, made) = self.open.keep(press, person()).unwrap();
         assert_eq!(did, *asked, "it did something else than it said");
+        let landed = made.landed.expect("a person's lands at once");
+        self.brought |= landed.edits != [made.number];
         made.number
     }
 
@@ -425,12 +430,14 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
             other.heard == jam.heard,
             "{what}: a jam isn't the same twice"
         );
-        let until = [&mut jam, &mut other].map(|jam| goes_on_until_whats_kept(jam, &keep))[0];
-        let pressed = jam.heard.range(keep.moment.0..until);
-        after += pressed.count();
-        let both = jam.heard.range(..until).zip(other.heard.range(..until));
-        let differs = both.into_iter().find(|(a, b)| a != b);
-        assert_eq!(differs, None, "{what}: the press is heard");
+        if !jam.brought {
+            let until = [&mut jam, &mut other].map(|jam| goes_on_until_whats_kept(jam, &keep))[0];
+            let pressed = jam.heard.range(keep.moment.0..until);
+            after += pressed.count();
+            let both = jam.heard.range(..until).zip(other.heard.range(..until));
+            let differs = both.into_iter().find(|(a, b)| a != b);
+            assert_eq!(differs, None, "{what}: the press is heard");
+        }
 
         jam.open.undo(number, person().at(When::Now)).unwrap();
         let is_as_before = jam.song().records() == before.records();
@@ -948,4 +955,104 @@ fn a_bar_with_an_older_line_in_it_is_one_bar() {
     assert_eq!(keep.heard, (Ticks(10_080), Ticks(13_440)));
     assert_eq!(keep.bars, 1);
     assert_eq!(last_bar(2_600), Err(CantKeep::TooMuch { bars: 0 }));
+}
+
+/// Two bars of the line are kept in a later place on it, so the part after them is a new clip, still to come. A change waits on
+/// the line. If that came with the new clip alone, it would be heard there before its moment.
+fn a_keep_ahead_in_a_clip_that_waits(
+    change: impl FnOnce(&mut Song, Id) -> Vec<Step>,
+) -> (Jam, u64) {
+    let (mut jam, [track, _], _) = with_a_launch();
+    jam.cue(Act::Back { track: Some(track) }, When::Now);
+    jam.goes(100);
+    let song = jam.song();
+    let line = song.records().naming_of(track, Kind::Clip).next().unwrap();
+    let note = song.records().naming_of(line, Kind::Note).next().unwrap();
+    let mut steps = jam.open.make_steps(|song| change(song, track));
+    steps.push(Step::set(note, "pitch", 80));
+    let fern = Ask::agent(By::new(&Who::new("Fern"), 0, 1)).at(When::FourBars);
+    let asked = jam.open.edit(steps, fern).unwrap().unwrap();
+    assert!(asked.landed.is_none(), "it waits");
+    (jam, asked.number)
+}
+
+#[test]
+fn a_persons_keep_brings_the_change_along_that_waits_on_a_clip_it_cuts() {
+    let (mut jam, waits) = a_keep_ahead_in_a_clip_that_waits(|_, _| vec![]);
+    let keep = jam.would(2, Some(10 * BAR)).unwrap();
+    let (did, made) = jam.open.keep(&press_for(&keep), person()).unwrap();
+    assert_eq!(did, keep);
+    assert_eq!(made.landed.unwrap().edits, [waits, made.number]);
+    assert!(jam.open.stage().waiting().is_empty());
+    assert!(jam.open.stage().sound() == jam.song().records());
+}
+
+/// If it's instead of a first keep, neither is done while the change can't come.
+#[test]
+fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
+    let loads = |song: &mut Song, track: Id| {
+        let has = |id: &Id| song.records().value(*id, "is") == Some("notes".into());
+        let around = song
+            .records()
+            .naming_of(track, Kind::Node)
+            .find(has)
+            .unwrap();
+        let [sample, node, entry] =
+            [Kind::Sample, Kind::Node, Kind::Entry].map(|kind| song.new_id(kind));
+        let file: [(&str, Value); 5] = [
+            ("name", "Break".into()),
+            ("file", "break.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 48_000i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        let sampler: [(&str, Value); 4] = [
+            ("in", around.into()),
+            ("is", "sampler".into()),
+            ("name", "Sampler".into()),
+            ("on", true.into()),
+        ];
+        let line: [(&str, Value); 6] = [
+            ("in", node.into()),
+            ("list", "samples".into()),
+            ("order", 0.0.into()),
+            ("set.sample", sample.into()),
+            ("set.lowest", 0i64.into()),
+            ("set.highest", 127i64.into()),
+        ];
+        vec![
+            Step::make(sample, file),
+            Step::make(node, sampler),
+            Step::make(entry, line),
+        ]
+    };
+    for can_come in [true, false] {
+        let (mut jam, waits) = match can_come {
+            true => a_keep_ahead_in_a_clip_that_waits(|_, _| vec![]),
+            false => a_keep_ahead_in_a_clip_that_waits(loads),
+        };
+        // Past the end of the line, so it cuts nothing.
+        let first = jam.would(2, Some(20 * BAR)).unwrap();
+        let first = jam.keeps(&first);
+        let lines = |jam: &Jam| format!("{:?}", jam.open.stage().waiting());
+        let before = (jam.song(), jam.open.stage().sound().clone(), lines(&jam));
+        let instead = KeepPress::Instead {
+            of: first,
+            bars: WhichBars::Last(2),
+            at: Some(Ticks(10 * BAR)),
+        };
+        let did = jam.open.keep(&instead, person());
+        if can_come {
+            let landed = did.unwrap().1.landed.unwrap().edits;
+            assert!(landed.contains(&waits), "{landed:?}");
+            continue;
+        }
+        assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
+        assert!(before.0.records() == jam.song().records());
+        assert!(before.1 == *jam.open.stage().sound());
+        assert_eq!(before.2, lines(&jam));
+        let newest = |song: &Song| song.since(0).next_back().unwrap().number;
+        assert_eq!(newest(&before.0), newest(&jam.song()));
+        assert!(jam.open.stage().can_change(first).is_some());
+    }
 }
