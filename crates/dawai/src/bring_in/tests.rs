@@ -142,10 +142,9 @@ impl Desk {
 
     fn sound(&mut self, name: &str) -> Vec<[f32; 2]> {
         let records = self.records();
-        let mut samples = records.of(Sort::Sample).map(|(id, _)| id);
-        let sample = samples.find(|id| records.name(*id) == Some(name)).unwrap();
-        let file = records.value(sample, "file").unwrap();
-        let file = file.text().unwrap().to_string();
+        let named = |(id, _): &(_, _)| records.name(*id) == Some(name);
+        let (_, sample) = records.of(Sort::Sample).find(named).unwrap();
+        let file = sample.get("file").unwrap().text().unwrap().to_string();
         let until = Instant::now() + Duration::from_secs(20);
         loop {
             self.song().take_what_was_read(false);
