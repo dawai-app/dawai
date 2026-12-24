@@ -79,7 +79,8 @@ impl Desk {
                     here: &[],
                     dawai: &mut self.song,
                 };
-                tools::hear(&mut call).map_err(|no| no.to_string())?().map_err(|no| no.to_string())
+                let later = tools::hear(&mut call).map_err(|no| no.to_string())?;
+                later(&|| Ok(())).map_err(|no| no.to_string())
             }
             other => Err(format!("this check can't call {other}")),
         }
