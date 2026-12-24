@@ -204,15 +204,12 @@ fn all_of_a_node_and_a_setting() {
     // A value in Hz that's within 3 cents of a note has it beside it, as the song's key spells it.
     for (key, hz, says) in [
         ("F minor", 43.6535, "43.6535 Hz (F1)"),
-        ("F minor", 103.826, "103.826 Hz (Ab2)"),
-        ("E major", 103.826, "103.826 Hz (G#2)"),
-        ("E major", 440.7, "440.7 Hz (A4)"),
-        ("E major", 441.0, "441 Hz"),
+        ("Ab major", 103.826, "103.826 Hz (Ab2)"),
+        ("E major", 103.83, "103.83 Hz (G#2)"),
+        ("A minor", 440.7, "440.7 Hz (A4)"),
+        ("D minor", 441.0, "441 Hz"),
     ] {
-        let records = desk.song.made.song().records();
-        if records.value(Id::SONG, "key") != Some(key.into()) {
-            desk.song.made.set(Id::SONG, "key", key, "me");
-        }
+        desk.song.made.set(Id::SONG, "key", key, "me");
         let filter = desk.song.filter;
         desk.song.made.set(filter, "set.cutoff", hz, "me");
         for (at, before) in [
