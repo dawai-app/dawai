@@ -15,7 +15,7 @@ test("a meter goes up at once and falls by time, not by frames", () => {
   const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 0.001, `${a} isn't ${b}`);
   const times = [400, 800, 900, 1600, 2300];
   for (const frames of [60, 120]) {
-    const [half, empty, staying, falling, over] = after(times, frames);
+    const [half, empty, staying, falling, over] = after(times, frames) as [Shown, Shown, Shown, Shown, Shown];
     near(half.bar, 0.5);
     near(empty.bar, 0);
     near(staying.peak, 1);
