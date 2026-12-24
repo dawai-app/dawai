@@ -90,9 +90,10 @@ fn read(text: &str) -> Result<Json, String> {
     serde_json::from_str(text).map_err(|no| no.to_string())
 }
 
-/// Tries all of each page's examples in order, on a song of its own, for the pages that are chosen.
+/// Tries all of each page's examples in order, on a song of its own, for the pages that are chosen. Without `listens` the
+/// calls of `hear` are passed over, because they take too long for the quick check.
 #[track_caller]
-fn every_example_works(has_calls: bool) {
+fn every_example_works(has_calls: bool, listens: bool) {
     let is_call = |example: &Example| matches!(example, Example::Call { .. });
     let chosen =
         tools::pages().filter(|page: &Page| page.examples().iter().any(is_call) == has_calls);
@@ -108,6 +109,9 @@ fn every_example_works(has_calls: bool) {
         };
         desk.does(song());
         for example in page.examples() {
+            if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
+                continue;
+            }
             tried += 1;
             let said = match desk.tries(&example) {
                 Ok(said) if said.starts_with("It was all like that already") => said,
@@ -123,10 +127,16 @@ fn every_example_works(has_calls: bool) {
 
 #[test]
 fn every_step_in_the_help_works() {
-    every_example_works(false);
+    every_example_works(false, true);
 }
 
 #[test]
 fn every_call_in_the_help_works() {
-    every_example_works(true);
+    every_example_works(true, false);
+}
+
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn every_call_in_the_help_works_in_full() {
+    every_example_works(true, true);
 }
