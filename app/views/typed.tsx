@@ -10,17 +10,25 @@ import { near } from "./snap.ts";
 /** What a typed field still has to send, for when the panel closes on it. */
 export type Leaving = RefObject<Set<() => void>>;
 
-/** A number that's sent on Enter or on leaving the field, never on each key: typing 200 would first play at 20. `shown`: its
- *  label is in sight, beside it. */
-export function Typed({ label, shown, unit, value, range, read, leaving, onSend }: { label: string; shown?: boolean; unit?: string; value: number; range: string; read: (text: string) => number | undefined; leaving?: Leaving; onSend: (value: number) => Promise<string | void> | string | void }) {
+/** What typed words stand for, or what's wrong with them. */
+export type Read = (text: string) => { value: number } | { wrong: string };
+
+/** A value that's sent on Enter or on leaving the field, never on each key: typing 200 would first play at 20. `shown`: its
+ *  label is in sight, beside it. `as`: how it's written, if not as the bare number. `done`: it's in a panel of its own, which
+ *  Enter closes, and what's there is ready to be typed over. */
+export function Typed({ label, shown, unit, value, as, read, leaving, done, onSend }: { label: string; shown?: boolean; unit?: string; value: number; as?: string; read: Read; leaving?: Leaving; done?: () => void; onSend: (value: number) => Promise<string | void> | string | void }) {
   const [text, setText] = useState<string>(), [problem, setProblem] = useState<string>(), typed = useRef<string>(undefined);
   const type = (to?: string) => { typed.current = to; setText(to); setProblem(undefined); };
   const send = (byEnter?: boolean) => {
     if (typed.current === undefined) return;
-    const n = read(typed.current);
-    if (n === undefined) return byEnter ? setProblem(range) : type(undefined); // on leaving it, the old number comes back
+    const is = read(typed.current);
+    if ("wrong" in is) {
+      if (!byEnter) type(undefined); // on leaving it, the old value comes back
+      return setProblem(is.wrong);
+    }
     type(undefined);
-    if (n !== value) void Promise.resolve(onSend(n)).then((wrong) => wrong && setProblem(wrong));
+    if (is.value !== value) void Promise.resolve(onSend(is.value)).then((wrong) => wrong && setProblem(wrong));
+    if (byEnter) done?.();
   };
   const latest = useRef(send);
   latest.current = send;
@@ -37,8 +45,8 @@ export function Typed({ label, shown, unit, value, range, read, leaving, onSend 
     type(undefined);
   };
   return (
-    <div className={shown ? "typed shown" : "typed"} onKeyDown={back} onBlur={() => send()}>
-      <Field label={label} hideLabel={!shown} unit={unit} value={text ?? String(value)} problem={problem} onChange={type} onEnter={() => send(true)} />
+    <div className={shown ? "typed shown" : "typed"} onKeyDown={back} onBlur={() => send()} onFocus={done && ((e) => (e.target as HTMLInputElement).select?.())}>
+      <Field label={label} hideLabel={!shown} unit={unit} value={text ?? as ?? String(value)} problem={problem} onChange={type} onEnter={() => send(true)} />
     </div>
   );
 }
@@ -48,6 +56,13 @@ export function Typed({ label, shown, unit, value, range, read, leaving, onSend 
 export function LoopLength({ song, clip, at, act }: { song: Song; clip: Clip; at?: number; act: Pick<ClipActs, "loopClip"> }) {
   const bar = at === undefined ? clipBars(song, clip).bar : startOf(song, barAt(song, at) + 1) - startOf(song, barAt(song, at));
   const bars = Math.round((clip.beats / bar) * 100) / 100;
-  return <Typed label="Loop" shown unit={bars === 1 ? "bar" : "bars"} value={bars} range="From 0.01 to 64" read={barsRead} onSend={(n) => act.loopClip(clip.id!, near(n * bar))} />;
+  return <Typed label="Loop" shown unit={bars === 1 ? "bar" : "bars"} value={bars} read={barsRead} onSend={(n) => act.loopClip(clip.id!, near(n * bar))} />;
 }
-const barsRead = (text: string) => { const n = Number(text); return n >= 0.01 && n <= 64 ? n : undefined; };
+/** A number from one end to the other. `such`: what to say of words that are no number. */
+export const numberRead = (low: number, high: number, such?: string): Read => (text) => {
+  const n = text.trim() ? Number(text) : NaN, range = `From ${low} to ${high}`;
+  return n >= low && n <= high ? { value: n } : { wrong: Number.isNaN(n) && such ? such : range };
+};
+/** "2", "2 bars" or "1 bar". */
+const number = numberRead(0.01, 64, "Type a number of bars, such as 4");
+const barsRead: Read = (text) => number(text.trim().replace(/\s*bars?$/i, ""));

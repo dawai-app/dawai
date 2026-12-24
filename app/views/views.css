@@ -121,6 +121,7 @@
 .editor .bar .typed { flex: none; }
 .typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
 .typed.shown .problem { grid-column: 1 / -1; }
+.editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
 .typed.shown .box { width: 72px; }
 .typed.shown input { padding: 0 6px; min-height: var(--size-small); }
 .row-head .loop { min-height: calc(var(--size-small) + 6px); padding-bottom: 6px; } /* kept while no clip is there, so the page doesn't move */
@@ -217,6 +218,9 @@
 .inside .lane { height: 72px; }
 .inside .lane.fills { height: 80px; }
 .inside .lane.auto { height: 96px; }
+.point-under { position: fixed; width: 1px; height: 8px; margin-top: -4px; pointer-events: none; }
+.point-value { padding: 8px 10px; }
+.point-value .typed.shown .box { width: 112px; }
 .lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
 .lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lane-head h3 { padding: 2px 0; }

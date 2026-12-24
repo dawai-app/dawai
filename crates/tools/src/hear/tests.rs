@@ -294,6 +294,30 @@ fn one_note_alone_through_a_track() {
 }
 
 #[test]
+fn over_two_sections_each_gets_a_line_before_the_tracks() {
+    let mut dawai = pretend();
+    // "Verse" starts at bar 5. The pretend sound is over before that.
+    let said = hears(&mut dawai, json!({"bars": "1-8"})).unwrap();
+    let (_, along) = said.split_once("\n\nAlong the bars:\n").expect(&said);
+    let lines: Vec<&str> = along.lines().take(4).collect();
+    assert!(lines[0].starts_with("1-4: -"), "{said}");
+    assert!(lines[0].ends_with(" dB. Clips of Bass"), "{said}");
+    assert_eq!(
+        lines[1..],
+        [
+            "5-8, Verse: silent. Clips of Bass",
+            "",
+            "Each track by itself, after its level:"
+        ]
+    );
+    assert!(said.ends_with(along::MEANS), "{said}");
+    // Clips of the grid have no sections.
+    dawai.plays = Ok(vec![vec![36]]);
+    let said = hears(&mut dawai, json!({"what": ["Row 1"]})).unwrap();
+    assert!(!said.contains("Along the bars"), "{said}");
+}
+
+#[test]
 fn what_waits_to_land_is_named() {
     let mut dawai = pretend();
     dawai.song.made.stage.play();

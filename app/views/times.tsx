@@ -6,7 +6,7 @@ import { Button, Choices, Heading, Menu, Popover, useFrame } from "../look/index
 import { MODES, keyName, keyNotes, noteMenu, pitchClass, readKey } from "../link/units.ts";
 import { barAt, changeBar, holds, tempoAt } from "./bars.ts";
 import type { Act, Now, Song } from "./model.ts";
-import { Typed, type Leaving } from "./typed.tsx";
+import { Typed, numberRead, type Leaving, type Read } from "./typed.tsx";
 
 const BOTTOMS = ["1", "2", "4", "8", "16", "32"];
 const exact = (x: number) => Math.round(x * 1000) / 1000;
@@ -52,9 +52,9 @@ export function Times({ song, now, act }: { song: Song; now: Now; act: Act }) {
   );
 }
 
-const fine = (low: number, high: number) => (text: string) => { const n = Number(text); return text.trim() && n >= low && n <= high ? n : undefined; };
-const bpmRead = (text: string) => { const n = fine(20, 400)(text); return n === undefined ? undefined : exact(n); };
-const topRead = (text: string) => { const n = fine(1, 32)(text); return Number.isInteger(n) ? n : undefined; };
+const bpms = numberRead(20, 400), tops = numberRead(1, 32);
+const bpmRead: Read = (text) => { const r = bpms(text); return "value" in r ? { value: exact(r.value) } : r; };
+const topRead: Read = (text) => { const r = tops(text); return "value" in r && !Number.isInteger(r.value) ? { wrong: "From 1 to 32" } : r; };
 
 /** What dawai said was wrong with the last press, if anything. */
 function useSaid() {
@@ -78,7 +78,7 @@ export function Panel({ song, act, place, onPlace, leaving }: { song: Song; act:
     <>
       <section aria-label="Tempo">
         {part("Tempo", tempo.at, song.tempos.length > 1)}
-        <Typed key={tempo.at} label="Tempo" unit="bpm" value={tempo.bpm} range="From 20 to 400" read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
+        <Typed key={tempo.at} label="Tempo" unit="bpm" value={tempo.bpm} read={bpmRead} leaving={leaving} onSend={(bpm) => act.setTempo(tempo.id, { bpm })} />
         {after && <div className="until">
           <span className="dim">At bar {barAt(song, after.at)}: {after.bpm} bpm</span>
           <Choices label={`How it gets to ${after.bpm} bpm`} options={["Jump to it", "Glide to it"] as const} value={tempo.glides ? "Glide to it" : "Jump to it"} onChoose={(v) => tempoSays(act.setTempo(tempo.id, { glides: v === "Glide to it" }))} />
@@ -89,7 +89,7 @@ export function Panel({ song, act, place, onPlace, leaving }: { song: Song; act:
       <section aria-label="Signature">
         {part("Signature", sign.at, song.signatures.length > 1)}
         <div className="side-by-side">
-          <Typed key={sign.at} label="Beats in a bar" value={sign.top} range="From 1 to 32" read={topRead} leaving={leaving} onSend={(top) => act.setSignature(sign.id, { top })} />
+          <Typed key={sign.at} label="Beats in a bar" value={sign.top} read={topRead} leaving={leaving} onSend={(top) => act.setSignature(sign.id, { top })} />
           <span aria-hidden>/</span>
           <Menu label="Length of a beat" options={BOTTOMS} value={String(sign.bottom)} onChoose={(v) => signSays(act.setSignature(sign.id, { bottom: Number(v) }))} />
         </div>
