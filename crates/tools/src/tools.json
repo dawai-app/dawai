@@ -184,6 +184,42 @@
           }
         }
       }
+    },
+    {
+      "name": "project",
+      "description": "The songs in dawai. `do` is one of these:\nlist: every song, and which one is open\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`. Nothing from before can be undone in the copy. The original stays as it is.\nAfter `open`, `new` and `copy` that song is the one that's open, for everyone. Everything in the one before is saved first. They're refused while someone else is here: ask them first. While the person listens to the song they're always refused.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "me",
+          "do"
+        ],
+        "properties": {
+          "me": {
+            "type": "string",
+            "description": "Your name, from your first look"
+          },
+          "do": {
+            "type": "string",
+            "enum": [
+              "list",
+              "open",
+              "new",
+              "copy"
+            ],
+            "description": "What to do"
+          },
+          "name": {
+            "type": "string",
+            "description": "The song's name: as `list` has it for `open`, or a new one"
+          },
+          "anyway": {
+            "type": "boolean",
+            "description": "true opens it although someone else is here. Only once they've agreed"
+          }
+        }
+      }
     }
   ]
 }

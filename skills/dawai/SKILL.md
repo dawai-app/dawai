@@ -6,7 +6,7 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 
 A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
-- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `cue`, `undo` and `hear`.
+- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `cue`, `undo`, `hear` and `project`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
 - **If you'd have used something dawai doesn't have, say so in a sentence,** also when you made it another way or left it out. They can't tell that from the result.
 - **What you can't do yet:** launch clips, or bring in a sound from outside dawai, such as a file on the Mac or a microphone. If what's asked needs something you can't do, say so and offer what you can do instead.
