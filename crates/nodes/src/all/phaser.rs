@@ -22,8 +22,6 @@ pub struct State<const V: usize> {
     filters: [Filter<V>; FILTERS],
     /// How much of each filter is heard, from 0 to 1. Below 0 for a voice that hasn't begun.
     share: [Wide<V>; FILTERS],
-    /// What came out of the filters at the last sample, which is what goes round again.
-    last: Stereo<V>,
     /// What the sound with dips was multiplied by at the end of the last block. Below 0 for a voice that hasn't begun.
     gain: Wide<V>,
 }
@@ -43,15 +41,40 @@ fn loudness<const V: usize>(feedback: Wide<V>) -> Wide<V> {
     ((1.0 - feedback / 100.0) / 2.0).map(|x| (x * x.sqrt()).sqrt())
 }
 
+impl<const V: usize> State<V> {
+    /// What the filters are about to give, when `f` of it goes round with what `came` in.
+    ///
+    /// It has to be this sample's own output. Sent round a sample late, it rang between the dips that feedback below 0 %
+    /// should only narrow, up to 20 dB louder than what came in. A filter's output is so much of its input, plus what it
+    /// remembers. So the filters are tried with silence for the one, and a new one with 1 for the other.
+    fn ahead(&self, came: Stereo<V>, f: Wide<V>, edge: &Edge<V>) -> Stereo<V> {
+        let one = Filter::new()
+            .next(Stereo::both(Wide::all(1.0)), edge)
+            .band
+            .left;
+        let mut direct = Wide::all(1.0);
+        let mut remembered = Stereo::SILENCE;
+        for (filter, share) in self.filters.iter().zip(&self.share) {
+            // One that nothing is heard of changes neither.
+            if share.above(0.0).any() {
+                let by = *share * -4.0;
+                let bands = filter.clone().next(remembered, edge);
+                remembered = remembered + bands.band * by;
+                direct = direct * (1.0 + one * by);
+            }
+        }
+        (came * direct + remembered) * (1.0 / (1.0 - f * direct))
+    }
+}
+
 impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
     fn new(rate: SampleRate) -> Self {
         State {
             rate,
-            filters: std::array::from_fn(|_| Filter::new()),
+            filters: [(); FILTERS].map(|_| Filter::new()),
             share: [Wide::all(-1.0); FILTERS],
-            last: Stereo::SILENCE,
             gain: Wide::all(-1.0),
         }
     }
@@ -67,18 +90,25 @@ impl<const V: usize> Node<V> for State<V> {
         for i in 0..BLOCK {
             let edge = Edge::new(self.rate, set.centre.at(i), Wide::all(0.5));
             let came = io.sound[i];
-            let u = came + limit(self.last) * (set.feedback.at(i) / 100.0);
             let dips = set.dips.at(i);
-            let mut y = u;
-            for (k, (filter, share)) in self.filters.iter_mut().zip(&mut self.share).enumerate() {
+            for (k, share) in self.share.iter_mut().enumerate() {
                 let wanted = dips.above(k as f32 + 0.5).pick(1.0, 0.0);
                 let near = *share + (wanted - *share).max(-turn).min(turn);
                 *share = share.below(0.0).pick(wanted, near);
+            }
+            let f = set.feedback.at(i) / 100.0;
+            // With nothing going round, there's nothing to work out ahead.
+            let u = if f.abs().above(0.0).any() {
+                came + limit(self.ahead(came, f, &edge)) * f
+            } else {
+                came
+            };
+            let mut y = u;
+            for (filter, share) in self.filters.iter_mut().zip(&self.share) {
                 // Twice the band over the peak taken away leaves it as loud at every pitch, only turned in its cycle.
                 let bands = filter.next(y, &edge);
                 y = y + bands.band * (*share * -4.0);
             }
-            self.last = y;
 
             let gain = from + (to - from) * ((i + 1) as f32 / BLOCK as f32);
             let mix = set.mix.at(i) / 100.0;
@@ -93,7 +123,6 @@ impl<const V: usize> Node<V> for State<V> {
         for share in &mut self.share {
             *share = which.pick(-1.0, *share);
         }
-        self.last = self.last.each(|_, x| which.pick(0.0, x));
         self.gain = which.pick(-1.0, self.gain);
     }
 }
@@ -155,6 +184,31 @@ fn it_is_about_as_loud_as_what_came_in() {
         let [out, was] = [100.0, 0.0].map(|mix| phaser.set("mix", mix).play(8.0).loud(1.0, 8.0));
         let db = 20.0 * (out / was).log10();
         assert!(db.abs() < 2.0, "{name}: {db} dB");
+    }
+}
+
+/// What goes round a sample late made noise at -90 % come out 12 dB louder.
+#[test]
+fn feedback_does_not_make_it_much_louder() {
+    for (dips, feedback) in [(2.0, 90.0), (6.0, 90.0), (2.0, -90.0), (6.0, -90.0)] {
+        let phaser = Try::node("phaser")
+            .set("dips", dips)
+            .set("feedback", feedback);
+        let [out, was] =
+            [100.0, 0.0].map(|mix| phaser.wave(noise).set("mix", mix).play(4.0).loud(1.0, 4.0));
+        assert!(
+            out < was * 1.15,
+            "{dips} dips, {feedback} %: {} times",
+            out / was
+        );
+        // Between the dips that -90 % narrows, nothing is louder than it came.
+        for hz in [800.0, 4823.0, 19_674.0] {
+            let heard = gain(&phaser, hz);
+            assert!(
+                feedback > 0.0 || heard < 1.1,
+                "{dips} dips, {hz} Hz: {heard} times"
+            );
+        }
     }
 }
 
