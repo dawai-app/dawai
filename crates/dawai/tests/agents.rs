@@ -167,7 +167,7 @@ fn changes_what_a_person_changed(is_lost: bool) {
     let said = edit(dawai.agents, "Bass.level", "-9 dB");
     assert!(said.starts_with('#'), "{said}");
     // The person gives two tracks another name, and the agent isn't told before dawai stops.
-    person_renames(&place, &dawai, "Pad", "Air");
+    person_renames(&place, &dawai, "Pad", "Haze");
     person_renames(&place, &dawai, "Bass", "Low");
     dawai.stops("TERM");
     if is_lost {
@@ -211,7 +211,7 @@ fn changes_what_a_person_changed(is_lost: bool) {
     for (name, to) in [
         ("Low.name", "Deep"),
         ("Deep.level", "-11 dB"),
-        ("Air.level", "-15 dB"),
+        ("Haze.level", "-15 dB"),
     ] {
         let said = edit(port, name, to);
         assert!(said.starts_with('#'), "{said}");
@@ -226,7 +226,7 @@ fn changes_what_a_person_changed(is_lost: bool) {
         !text.contains(cant_say) && text.contains("the person: "),
         "{text}"
     );
-    let said = edit(again.agents, "Air.name", "Cloud");
+    let said = edit(again.agents, "Haze.name", "Cloud");
     assert!(
         said.starts_with("Someone else changed this") && said.contains(" the person: "),
         "{said}"
