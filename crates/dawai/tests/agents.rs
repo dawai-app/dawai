@@ -288,7 +288,7 @@ fn an_agent_can_wait_for_another_and_until_dawai_stops() {
     let juniper = Agent::again(&place, &dawai, "Juniper");
     let waits = || {
         let juniper = juniper.clone();
-        let waits = thread::spawn(move || juniper.does("look", json!({"wait": 50})));
+        let waits = thread::spawn(move || juniper.told("look", json!({"wait": 50})));
         // So that it's asleep, on a Mac that isn't very busy. If it is, the test still passes.
         thread::sleep(Duration::from_millis(300));
         waits
