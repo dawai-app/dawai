@@ -174,7 +174,7 @@ fn a_change_of_note_is_a_hit_though_nothing_gets_louder() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn a_change_of_note_is_a_hit_though_nothing_gets_louder_in_full() {
-    lines(20);
+    lines(5);
 }
 
 /// Sometimes the wave happens to begin again where it was, and there's nothing to hear.

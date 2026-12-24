@@ -5,6 +5,7 @@
 //! of a low, buzzing sound is left out again: see `waves`. Low notes that touch are found by their
 //! waves: see `turns`.
 
+mod lows;
 mod turns;
 mod waves;
 
@@ -56,6 +57,7 @@ pub struct Hit {
 ///   80 from 55 Hz up.
 /// - **Low notes that follow each other with no gap** are found by their wave, from 30 to 180 Hz and only where one
 ///   note plays at a time: NUMBERS. Under drums and in chords they aren't. The same note played again is found if its wave begins anew, which SAME.
+///   `clear` doesn't count for these, since nothing gets louder. In the last 70 ms there's too little after a change to tell.
 ///   A glide has none, but a very fast one can: about 2 in 100 of those over an octave in 0.2 to 0.3 seconds.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
@@ -116,18 +118,25 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
         let alone = |begin: &Begin| kept.iter().all(|k| k.frame.abs_diff(begin.frame) >= close);
         kept.extend(new.filter(alone));
     }
-    let mut kept: Vec<usize> = kept.iter().map(|begin| begin.frame).collect();
+    let kept: Vec<usize> = kept.iter().map(|begin| begin.frame).collect();
     // In a line of low notes that touch, nothing gets louder. Another hit nearby has the better place.
     let turns = turns::turns(rate, sound, loudest).into_iter();
     let alone = |frame: &usize| kept.iter().all(|k| k.abs_diff(*frame) >= close);
     let turns: Vec<usize> = turns.filter(alone).collect();
-    kept.extend(turns);
-    kept.sort_unstable();
+    let mut kept: Vec<(usize, f64)> = (kept.iter())
+        .map(|&frame| (frame, windows.added(frame)))
+        .collect();
+    // The old note has ended, so all of the new one is new.
+    kept.extend(
+        turns
+            .iter()
+            .map(|&frame| (frame, windows.lows_after(frame))),
+    );
+    kept.sort_unstable_by_key(|hit| hit.0);
 
-    let added: Vec<f64> = kept.iter().map(|&frame| windows.added(frame)).collect();
-    let most = added.iter().copied().fold(0.0, f64::max);
+    let most = kept.iter().map(|hit| hit.1).fold(0.0, f64::max);
     let strength = |added: f64| 10.0 * (added / most).max(1e-12).log10();
-    let found = kept.iter().zip(added).map(|(&frame, added)| Hit {
+    let found = kept.iter().map(|&(frame, added)| Hit {
         frame,
         strength: if most > 0.0 { strength(added) } else { 0.0 },
     });
@@ -357,6 +366,8 @@ const COUNTS_TO: f64 = 12.0;
 /// much more it may still grow, 2 dB. What swells in goes on growing.
 const ARRIVES: f64 = 6.3;
 const GROWS: f64 = 1.6;
+/// The first bands, from 50 up to 450 Hz.
+const LOW_BANDS: usize = 4;
 /// A hit is the highest of the windows this near on both sides: 25 ms.
 const WINDOWS_NEAR: usize = 5;
 
@@ -507,6 +518,14 @@ impl Windows {
             (most - self.before(first, band)).max(0.0)
         });
         more.sum()
+    }
+
+    /// How much energy there is in the lows in the 25 ms after a frame.
+    fn lows_after(&self, frame: usize) -> f64 {
+        let first = self.rate_steps(frame).min(self.energy.len());
+        let after = &self.energy[first..self.energy.len().min(first + 5)];
+        let lows = |window: &Vec<f64>| window[..LOW_BANDS].iter().sum::<f64>();
+        after.iter().map(lows).fold(0.0, f64::max)
     }
 
     /// The first window that ends after a frame.
