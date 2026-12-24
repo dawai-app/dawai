@@ -34,8 +34,8 @@ mod words;
 
 pub use actions::{
     AddNode, AddSend, AddTrack, Added, Automated, Cleared, CopyNode, CopyTrack, CurveOf, Ends,
-    MovePoint, Order, Outcome, Place, PutPoints, ReplaceStretch, SongDraft, Stretched, Swap,
-    SwapInstrument, Swapped, Unautomated,
+    MoveNote, MovePoint, MoveRow, NewNote, Order, Outcome, Place, PutPoints, ReplaceNotes,
+    ReplaceStretch, SongDraft, Stretched, Swap, SwapInstrument, Swapped, Unautomated,
 };
 pub use few::{Timed, few_points};
 pub use id::Id;

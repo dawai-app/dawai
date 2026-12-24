@@ -475,19 +475,13 @@ impl SongDraft<'_> {
         self.step(Step::make(id, fields))
     }
 
-    /// Sets what's different, so a point that stays as it was isn't changed.
     fn set_point(&mut self, point: &Point) -> Result<(), Refusal> {
         let fields = [
             ("at", Value::Time(Ticks(point.at))),
             ("value", point.value.clone()),
             ("then", then(point.line)),
         ];
-        for (field, to) in fields {
-            if self.records().value(point.id, field).as_ref() != Some(&to) {
-                self.step(Step::set(point.id, field, to))?;
-            }
-        }
-        Ok(())
+        self.set_all(point.id, fields)
     }
 
     fn make_curve(&mut self, of: &CurveOf) -> Result<Id, Refusal> {
