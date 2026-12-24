@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- You can add notes with the mouse. Agents can name, add, move and remove sections, and you can launch clips from the window. ([#896](https://github.com/dawai-app/dawai/pull/896))
+- The window can ask for more actions, shows the note tools, and tells a person what a larger action did. Sound's levels line up, and "3 more" shows when boxes don't fit. ([#889](https://github.com/dawai-app/dawai/pull/889))
 - A person can launch clips from the window, and export the stems of a song. The window shows what automation is doing, and a cancelled change stays out of the waiting list. ([#866](https://github.com/dawai-app/dawai/pull/866))
 - You can copy between Song and Clips. The log says who pressed Play, Pause or a jump. ([#848](https://github.com/dawai-app/dawai/pull/848))
 - For building dawai: the full check is faster, a saw with one copy costs less to play, and a screen test that failed now and then is steadier. ([#843](https://github.com/dawai-app/dawai/pull/843))
