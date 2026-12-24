@@ -124,13 +124,15 @@ export function usePencil(given: Given) {
 
   /* ---- Drums: a step grid. Nothing is selected, moved or lengthened here ---- */
 
-  /** The boxes along the line, the same as are drawn, and why there are none if there are none. */
-  const cells = (c: Now): { cells: readonly Cell[]; why?: string } => {
+  /** The boxes along the line, the same as are drawn, and why there are none if there are none. They're those on screen, and
+   *  those out to \`reach\`, which a drag or the keys may have left behind: \`view\` is both together. */
+  const cells = (c: Now, reach: readonly [number, number] = c.line.view): { cells: readonly Cell[]; view: readonly [number, number]; why?: string } => {
     const { grid: by, song, openTrack } = latest.current.part, step = boxOf(by);
-    if (!step) return { cells: [], why: "Turn the Grid on to change hits." };
-    const [left, right] = c.line.view, bars = barsIn(openTrack ? song : ownBars(song, c.clip), [left - 8, right + 8]);
+    const view = [Math.min(c.line.view[0], reach[0]), Math.max(c.line.view[1], reach[1])] as const, [left, right] = view;
+    if (!step) return { cells: [], view, why: "Turn the Grid on to change hits." };
+    const bars = barsIn(openTrack ? song : ownBars(song, c.clip), [left - 8, right + 8]);
     const all = boxes(bars, step, c.from, c.until, c.line.beat);
-    return all.length || bars.some((b) => (step === "bar" ? b.length : step) * c.line.beat >= BOX) ? { cells: all } : { cells: all, why: "Zoom in to change hits." };
+    return all.length || bars.some((b) => (step === "bar" ? b.length : step) * c.line.beat >= BOX) ? { cells: all, view } : { cells: all, view, why: "Zoom in to change hits." };
   };
   /** A row by its place from the top: the note that plays it, and nothing for "Other notes", which has none of its own. */
   const rowOf = (index: number) => latest.current.part.track.rows![index]?.note;
@@ -140,25 +142,27 @@ export function usePencil(given: Given) {
   };
   /** How many rows there are on screen. */
   const rowCount = (c: Now) => latest.current.part.track.rows!.length + (onRow(c.clip.notes, undefined).length ? 1 : 0);
-  const hits = (c: Now, row: readonly Note[], box: Cell, all: readonly Cell[]) => hitsOf(row, box, all, c.loop, c.until, c.line.view);
+  const hits = (c: Now, row: readonly Note[], box: Cell, { cells, view }: { cells: readonly Cell[]; view: readonly [number, number] }) => hitsOf(row, box, cells, c.loop, c.until, view);
 
   /** The press decides: if its box has hits the drag clears, and otherwise it paints. It stays on its row, and every box it
    *  passes is done. */
   function paint(e: Press<HTMLElement>, c: Now, beat: number, index: number) {
-    const all = cells(c).cells, first = boxUnder(all, beat);
+    const shownNow = cells(c), first = boxUnder(shownNow.cells, beat);
     if (!first || index < 0 || index >= rowCount(c)) return;
-    const note = rowOf(index), clearing = hits(c, onRow(c.notes, note), first, all).length > 0;
+    const note = rowOf(index), clearing = hits(c, onRow(c.notes, note), first, shownNow).length > 0;
     if (!clearing && note === undefined) return;
     const passed = new Set<number>(); // where the boxes start that it has been over
-    let last = beat;
+    let last = beat, lowest = beat, highest = beat;
     const work = (to: number, c: Now) => {
-      const all = cells(c).cells, at = Math.max(c.from, Math.min(c.until - 1e-4, to)), [low, high] = [Math.min(last, at), Math.max(last, at)];
+      const at = Math.max(c.from, Math.min(c.until - 1e-4, to)), [low, high] = [Math.min(last, at), Math.max(last, at)];
+      [lowest, highest] = [Math.min(lowest, at), Math.max(highest, at)];
+      const on = cells(c, [lowest, highest]), all = on.cells;
       for (const b of all) if (b.at + b.long > low && b.at <= high) passed.add(b.at);
       last = at;
       const row = onRow(still(c), note), done = all.filter((b) => passed.has(b.at));
-      if (clearing) return { lifted: new Set(done.flatMap((b) => hits(c, row, b, all).flatMap((n) => n.id ?? []))), notes: [] };
+      if (clearing) return { lifted: new Set(done.flatMap((b) => hits(c, row, b, on).flatMap((n) => n.id ?? []))), notes: [] };
       const added = new Map<number, Note>(); // one for each place in the loop, however often it's passed
-      for (const b of done) if (!hits(c, row, b, all).length) { const n = newHit(b, c.loop, note!, LOUD); if (n.at < c.loop.every) added.set(n.at, n); }
+      for (const b of done) if (!hits(c, row, b, on).length) { const n = newHit(b, c.loop, note!, LOUD); if (n.at < c.loop.every) added.set(n.at, n); }
       return { lifted: NONE, notes: [...added.values()] };
     };
     start(e, c, { ids: [], doing: "changed", draft: { clip: c.id, ...work(beat, c) } }, (m, c) => work(under(m).beat, c), (how, d) => {
@@ -170,7 +174,7 @@ export function usePencil(given: Given) {
 
   /** Clears the box, or with `add` also puts a hit in one that has none. */
   function switchBox(c: Now, box: Cell, note: number | undefined, add: boolean) {
-    const all = cells(c).cells, there = hits(c, onRow(c.notes, note), box, all), ids = there.flatMap((n) => n.id ?? []);
+    const there = hits(c, onRow(c.notes, note), box, cells(c, [box.at, box.at + box.long])), ids = there.flatMap((n) => n.id ?? []);
     if (ids.length) {
       const draft: Draft = { clip: c.id, lifted: new Set(ids), notes: [] };
       shows(draft);
