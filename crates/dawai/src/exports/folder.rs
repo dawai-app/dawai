@@ -84,7 +84,9 @@ impl PartFolder {
             }
             self.has_name = true;
             // It's there and whole, so if only this fails it isn't said to have failed.
-            name.parent().map(sync);
+            if let Some(folder) = name.parent() {
+                sync(folder);
+            }
             return Ok(Some(name));
         }
         Err(io::Error::new(

@@ -179,6 +179,69 @@ fn only_its_own_can_be_cancelled_and_then_nothing_is_left() {
     assert_eq!(call.join().unwrap(), cancelled);
 }
 
+#[test]
+fn an_agent_gets_a_folder_with_a_file_for_each_track() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("project", json!({"do": "new", "name": "Night Drive"}));
+    fern.does("look", json!({}));
+    let why = fern.refused("project", json!({"do": "stems"}));
+    assert!(why.starts_with("There's nothing on the timeline"), "{why}");
+    fern.does("edit", line(2));
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "track", "name": "Hats"},
+            {"set": {"hats.mute": true}},
+            {"add": "track", "name": "Room"},
+            {"add": "track", "name": "Group"},
+            {"connect": "lead", "to": "group"},
+            {"connect": "room", "to": "group"},
+            {"disconnect": "room", "from": "main"}
+        ]}),
+    );
+    let said = fern.does("project", json!({"do": "stems", "bars": "1-2"}));
+    let lines: Vec<&str> = said.lines().collect();
+    let first = lines[0];
+    assert!(
+        first.starts_with("Exported Night Drive stems: bars 1-2, 2 files, each 0:0"),
+        "{said}"
+    );
+    assert!(first.ends_with(" long, 24-bit 48 kHz."), "{said}");
+    let folder = place.at("songs/Exports/Night Drive stems");
+    assert_eq!(PathBuf::from(lines[1]), folder.canonicalize().unwrap());
+    assert_eq!(
+        lines[2..],
+        [
+            "Together they're what arrives at Master, so without its level, its limiter or anything else on it.",
+            "No file for Room: it only goes to Group. No file for Hats: it's muted.",
+        ]
+    );
+    let long = ["Lead.wav", "Group.wav"].map(|name| {
+        let found = SoundFile::open(&folder.join(name)).unwrap();
+        found.read(|_| ControlFlow::Continue(())).unwrap().len()
+    });
+    assert_eq!(long[0], long[1]);
+    assert_eq!(files(&place), ["Night Drive stems"]);
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 2);
+
+    // A file with the same name is another one, and the exact name says which.
+    fern.does("project", exports("Night Drive stems"));
+    for (asked, stays) in [
+        (
+            "night drive stems",
+            "Night Drive stems is done already, so there's nothing to cancel. The files stay.",
+        ),
+        (
+            "night drive stems.wav",
+            "Night Drive stems.wav is done already, so there's nothing to cancel. The file stays.",
+        ),
+    ] {
+        assert_eq!(fern.refused("project", cancels(asked)), stays);
+    }
+}
+
 /// The exports go from song to song, and quitting stops them. If either were lost, only half a file would show it.
 #[test]
 fn quitting_after_another_song_was_opened_leaves_nothing() {

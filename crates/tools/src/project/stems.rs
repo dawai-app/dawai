@@ -194,7 +194,7 @@ fn some(names: &[String]) -> String {
 mod tests {
     use super::*;
     use crate::test_song::Made;
-    use song::{Part, Step};
+    use song::{Part, Record, Step, Value};
     use std::path::PathBuf;
 
     fn muted(made: &mut Made, track: Id) {
@@ -205,7 +205,9 @@ mod tests {
     /// The cable that a new track has.
     fn to_master(made: &Made, track: Id) -> Id {
         let records = made.song().records();
-        records.cables_from(track).next().unwrap().0
+        let mut all = records.of(Kind::Cable);
+        let is_its = |cable: &Record| cable.get("from").and_then(Value::id) == Some(track);
+        all.find(|(_, cable)| is_its(cable)).unwrap().0
     }
 
     #[test]
