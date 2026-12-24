@@ -76,8 +76,12 @@ impl Dawai for Stand {
     }
 
     /// Half a second of a steady sound in every place.
-    fn render(&mut self, _: crate::ToHear, listens: crate::Listens) -> Result<(), String> {
-        let song = self.stage.song().records().clone();
+    fn render(
+        &mut self,
+        song: song::Records,
+        _: crate::ToHear,
+        listens: crate::Listens,
+    ) -> Result<(), String> {
         let steady = move || listens(Ok(&mut slow::Steady::new(song)));
         self.works(Box::new(steady))
     }

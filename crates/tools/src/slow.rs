@@ -70,7 +70,9 @@ pub(crate) fn render(
             let _ = tell.send(work(sound, &is_wanted));
         }
     });
-    let asked = call.dawai.render(what, listens);
+    // With every edit in it, also those that are still waiting to land.
+    let song = call.dawai.stage().song().records().clone();
+    let asked = call.dawai.render(song, what, listens);
     asked.map_err(cant_begin)?;
     Ok(waits)
 }

@@ -58,6 +58,16 @@ pub(crate) enum Wanted {
     Recording(record::ToRecord),
 }
 
+impl Wanted {
+    /// Which of the edit's steps it's for.
+    fn step(&self) -> usize {
+        match self {
+            Wanted::Hits(wanted) => wanted.step,
+            Wanted::Recording(asked) => asked.step,
+        }
+    }
+}
+
 impl Found {
     fn recorded(&self) -> Option<&record::Recorded> {
         match self {
@@ -133,7 +143,35 @@ struct Whole {
     outcome: Outcome,
 }
 
-fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
+/// The song as an edit with these steps would leave it, for whoever wants to know before it's made.
+pub(crate) struct Tried {
+    /// How many steps there were.
+    pub steps: usize,
+    /// `None` if they change nothing.
+    pub song: Option<Records>,
+}
+
+/// Does everything `edit` does with its steps, but for making the change: the song is as it was afterwards. Refused in the same
+/// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
+pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
+    let steps = steps_of(call)?;
+    let whole = match in_song(call, |song| put_together(song, &steps, &[]))? {
+        Put::Whole(whole) => whole,
+        Put::Wants(wanted) => {
+            let wrong = "hear can't try that yet, because it takes work of its own first";
+            let no = Refusal::new(wrong, "Leave it out, or make it with edit");
+            return Err(in_step(wanted.step(), steps.len(), no));
+        }
+    };
+    let song = in_song(call, |song| song.as_if(whole.steps.clone()));
+    let song = song.map_err(|no| why_not(call, &whole, steps.len(), &no));
+    Ok(Tried {
+        steps: steps.len(),
+        song: song?,
+    })
+}
+
+fn steps_of(call: &Call) -> Result<Vec<Json>, Refusal> {
     let steps = call.fields.get("steps").and_then(Json::as_array).cloned();
     let steps = steps.unwrap_or_default();
     if steps.is_empty() {
@@ -144,9 +182,32 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         let wrong = format!("That's {} steps in one edit", steps.len());
         return Err(Refusal::new(wrong, format!("Send {MOST_STEPS} at most")));
     }
-    let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
     not_too_much(&steps)?;
+    Ok(steps)
+}
 
+/// Why the song refused all of it together, in the names of the song as it would have been, with the step that's behind it.
+fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Refusal {
+    let mut each = whole.steps.iter().zip(&whole.of);
+    let step = each.find(|(step, _)| Some(about(step)) == no.id);
+    let said = in_song(call, |song| {
+        let mut draft = song.draft();
+        for step in &whole.steps {
+            if draft.step(step.clone()).is_err() {
+                break;
+            }
+        }
+        act::why(&Reading::of(draft.records()), no)
+    });
+    match step {
+        Some((_, n)) => in_step(*n, all, said),
+        None => in_short(said),
+    }
+}
+
+fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
+    let steps = steps_of(call)?;
+    let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
     let whole = match in_song(call, |song| put_together(song, &steps, &found))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
@@ -173,24 +234,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     };
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
-        Refused::Song(no) => {
-            let mut all = whole.steps.iter().zip(&whole.of);
-            let step = all.find(|(step, _)| Some(about(step)) == no.id);
-            // Its names are those of the song as it would have been.
-            let said = in_song(call, |song| {
-                let mut draft = song.draft();
-                for step in &whole.steps {
-                    if draft.step(step.clone()).is_err() {
-                        break;
-                    }
-                }
-                act::why(&Reading::of(draft.records()), &no)
-            });
-            match step {
-                Some((_, n)) => in_step(*n, steps.len(), said),
-                None => in_short(said),
-            }
-        }
+        Refused::Song(no) => why_not(call, &whole, steps.len(), &no),
     })?;
     let first = match &asked {
         Some(asked) => heard::first_line(call.dawai, asked),

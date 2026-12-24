@@ -88,7 +88,11 @@ fn nodes() -> Arc<Nodes> {
             ..node(
                 "notes",
                 &["out"],
-                vec![number("release", [1.0, 20_000.0], 20.0, "ms")],
+                vec![
+                    number("release", [1.0, 20_000.0], 20.0, "ms"),
+                    setting("lowest", pitch(), Value::Whole(0), ""),
+                    setting("highest", pitch(), Value::Whole(127), ""),
+                ],
             )
         },
         // Fast, so sound can move it too.
