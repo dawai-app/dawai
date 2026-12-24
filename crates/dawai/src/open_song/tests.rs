@@ -425,7 +425,10 @@ fn an_agent_is_told_what_the_player_refused() {
     assert!(said.starts_with(&line), "{said}");
     assert!(!look(&mut open, "a2").contains("heard yet"));
     // Not one that still waits for its bar, nor one that nobody could hear anyway.
-    let later = Step::set(level.unwrap(), "set.level", -9.0);
+    let mut tracks = open.stage.sound().of(Kind::Track).map(|(id, _)| id);
+    let track = tracks.find(|id| *id != Id::MAIN).unwrap();
+    let other = open.stage.sound().own_node(track, song::Part::Level);
+    let later = Step::set(other.unwrap(), "set.level", -9.0);
     let waits = open.edit(vec![later], ask("a1").at(When::AtBar(900)));
     let waits = waits.unwrap().unwrap().number;
     let name = Step::set(Id::SONG, "name", "Rain");
