@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, "checks")
-from programs import Program, built, run_all
+from programs import Program, built, most, run_all
 
 AT_ONCE = 3  # each runs its own tests side by side as well
 
@@ -70,5 +70,4 @@ went = run_all([words, *programs], AT_ONCE)
 which = f"only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all" if only else "every crate"
 passed, ignored = (sum(each.count(what) for each in went) for what in ("passed", "ignored"))
 print(f"Note: tested {which}. {passed} tests passed and {ignored} were left for later, in {len(programs)} programs and the crates' words.")
-most = sorted(went, key=lambda each: -each.processor)[:5]
-print(f"Note: most processor time: {'; '.join(f'{each.name} {each.processor:.1f} s' for each in most)}.")
+print(most(went))
