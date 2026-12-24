@@ -87,11 +87,11 @@ try {
   console.log("LEVELS OF EACH", history("First song").length, history("Try").length, history("Rain").length);
   // A large song: how long the window is without one, and whether it says that it lost dawai.
   await done("project", { me: b, do: "new", name: "Large", anyway: true });
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 24; i++) {
     const steps = [];
-    for (let t = 0; t < 8; t++) {
+    for (let t = 0; t < 4; t++) {
       const n = `T${i}x${t}`; steps.push({ add: "track", name: n }, { add: "node", is: "notes", to: n, inside: [{ is: "saw" }] });
-      for (let c = 0; c < 4; c++) steps.push({ add: "clip", to: n, name: `C${c}`, at: `${1 + c * 16}|1`, loop: "8 bars", for: "16 bars", notes: Array.from({ length: 128 }, (_, k) => `${1 + (k >> 4)}|${1 + (k % 16) / 4} C2 .25 v90`).join("\n") });
+      for (let c = 0; c < 4; c++) steps.push({ add: "clip", to: n, name: `C${c}`, at: `${1 + c * 16}|1`, loop: "8 bars", for: "16 bars", notes: Array.from({ length: 64 }, (_, k) => `${1 + (k >> 3)}|${1 + (k % 8) / 2} C2 .25 v90`).join("\n") });
     }
     await done("edit", { me: b, steps }, 1);
   }
