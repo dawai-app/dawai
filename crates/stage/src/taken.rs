@@ -10,6 +10,9 @@ use std::collections::BTreeMap;
 use time::Ticks;
 use translator::IsSet;
 
+mod hand;
+pub(crate) use hand::set_by;
+
 /// Who has a setting, and what they set it to.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Taker {
@@ -40,6 +43,9 @@ pub struct Line {
     pub told_at: Ticks,
     /// What its numbers were in. Another node can take this one's place, and 50 Hz never becomes 50 semitones.
     unit: &'static str,
+    /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
+    /// is the same.
+    until_landed: bool,
 }
 
 /// One line of the list of what isn't set by the song now.
@@ -120,7 +126,7 @@ impl Stage {
     /// choice, or if all of a hand's turns are undone. A number past the end of a range is the translator's to keep in it.
     fn is_set(&self, (node, id): (Id, &str), line: &Line) -> Option<IsSet> {
         let setting = setting(self.sound(), node, id)?;
-        if setting.unit != line.unit {
+        if setting.unit != line.unit || self.has_ended(line) {
             return None;
         }
         let value = match &line.by {
@@ -128,7 +134,7 @@ impl Stage {
             Taker::Hand { on: None, edits } => {
                 let mut edits = edits.iter().rev();
                 &edits
-                    .find(|(edit, _)| edit.is_none_or(|edit| self.stands(edit)))?
+                    .find(|(edit, _)| self.counts(*edit))?
                     .1
             }
             Taker::Ramp { from, to, .. } => {
@@ -144,6 +150,20 @@ impl Stage {
             _ => true,
         };
         is_there.then(|| IsSet::Still(value.clone()))
+    }
+
+    /// Whether it was only here until its edit landed, and that has.
+    fn has_ended(&self, line: &Line) -> bool {
+        let Taker::Hand { on: None, edits } = &line.by else {
+            return false;
+        };
+        let mut edits = edits.iter().filter_map(|(edit, _)| *edit);
+        line.until_landed && !edits.any(|edit| self.queue.contains_key(&edit))
+    }
+
+    /// The same for a turn, which may have changed nothing in the song.
+    fn counts(&self, edit: Option<u64>) -> bool {
+        edit.is_none_or(|edit| self.stands(edit))
     }
 
     /// Whether an edit still counts. It does until its undo has landed. One that was taken back before it landed doesn't.
@@ -175,6 +195,7 @@ impl Stage {
             who: who.clone(),
             told_at: self.now().song,
             unit,
+            until_landed: false,
         };
         self.taken.0.insert((node, id.to_string()), line);
         true

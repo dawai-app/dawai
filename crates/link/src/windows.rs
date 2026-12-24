@@ -374,6 +374,7 @@ impl Windows {
         let mut now = Now {
             people: messages::people(dawai.people()),
             waiting: messages::waiting(&waiting),
+            moved: messages::moved(&stage.settings()),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -393,6 +394,7 @@ impl Windows {
 
         // Everything else that a request caused comes before its answer, which can be inside a change.
         let mut all = vec![];
+        let moved = now.moved_since(&self.now);
         let new = now.since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
@@ -406,6 +408,8 @@ impl Windows {
             all.push((Some(change.number), Text::new(text.into())));
             self.number = change.number;
         }
+        // After the changes, so no window shows a value in between that nobody heard.
+        all.extend(moved.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
         for (n, window) in self.windows.iter().enumerate() {
             let Some(to) = &window.to else { continue };

@@ -122,7 +122,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 - Taking a knob also takes that setting out of anything still waiting that would give it back, a launch too. So the knob stays where it was put.
 - While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Turning everything on, or launching a clip, leaves it out and says so.
 - An agent's edit to a setting that a curve moves, or that a hand, a ramp or a player is moving or has left where it is, changes the stored value and doesn't take over. The reply says what's hiding it.
-- While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
+- While dragging, values are heard at once and the edit is made on release. If the window dies, another song is opened or dawai stops, the last value becomes the edit. If dawai crashes, that one drag is lost.
 - **Recording writes what a knob is set to, from the moment it's taken,** never what LFOs and macros add, or that would count twice. A recorded turn changes only the curve, not the stored value.
   - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or the clip it's written into stopping.
   - **Let go, the setting stays where it is, and that's written too,** until playing comes to a place where that knob was taken during this recording, in this turn or an earlier one. So letting go never snaps, and a sweep isn't wiped on the next time round. It also ends when someone jumps, or something else takes the setting or gives it back.

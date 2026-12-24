@@ -171,3 +171,114 @@ fn a_setting_goes_back_to_a_curve_wherever_it_is() {
     assert!(stage.settings()[0].has_curve);
     assert_eq!(list(&stage), still("cutoff", 300.0));
 }
+
+/// The same, with a curve on the filter's cutoff that goes from 100 Hz to 200 Hz in the first bar.
+fn with_a_curve() -> (Stage, Id) {
+    let (mut stage, filter) = tried("filter");
+    let [curve, first, last] = [Kind::Curve, Kind::Point, Kind::Point]
+        .map(|kind| stage.make_steps(|song| song.new_id(kind)));
+    let point = |id, at, value: f64| {
+        let at = Value::Time(Ticks(at));
+        let fields = [
+            ("in", curve.into()),
+            ("at", at),
+            ("value", value.into()),
+            ("then", "line".into()),
+        ];
+        Step::make(id, fields)
+    };
+    let steps = vec![
+        Step::make(
+            curve,
+            [("node", filter.into()), ("setting", "cutoff".into())],
+        ),
+        point(first, 0, 100.0),
+        point(last, BAR, 200.0),
+    ];
+    let asked = stage.edit(steps, Ask::person(by("p1")));
+    asked.unwrap().unwrap();
+    (stage, filter)
+}
+
+/// What it's set to now, in whole Hz.
+fn cutoff(stage: &Stage, filter: Id) -> f32 {
+    stage.is_at(filter, "cutoff").unwrap().round()
+}
+
+#[test]
+fn a_hand_holds_what_a_curve_was_moving_and_undoing_it_gives_it_back() {
+    let (mut stage, filter) = with_a_curve();
+    stage.play_to(2 * SAMPLES);
+    assert_eq!(cutoff(&stage, filter), 200.0);
+    let before = stage.song().since(0).count();
+    for x in [300.0, 400.0, 500.0] {
+        assert!(stage.turns(filter, "cutoff", x.into(), &hand()));
+        assert_eq!(cutoff(&stage, filter), x as f32);
+    }
+    assert_eq!(stage.song().since(0).count(), before, "it's no edit yet");
+    let first = does(&mut stage, Step::set(filter, "set.cutoff", 500.0));
+    assert!(!stage.settings()[0].is_moving);
+    stage.turns(filter, "cutoff", 700.0.into(), &hand());
+    let second = does(&mut stage, Step::set(filter, "set.cutoff", 700.0));
+    assert_eq!(cutoff(&stage, filter), 700.0);
+    stage.undo(second, Ask::person(by("p1"))).unwrap();
+    assert_eq!(cutoff(&stage, filter), 500.0);
+    stage.undo(first, Ask::person(by("p1"))).unwrap();
+    assert_eq!(cutoff(&stage, filter), 200.0);
+    assert_eq!(list(&stage), []);
+}
+
+#[test]
+fn a_hand_that_gives_up_leaves_what_was_there() {
+    let (mut stage, filter) = with_a_curve();
+    stage.play_to(2 * SAMPLES);
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.gives_up(filter, "cutoff");
+    assert_eq!((list(&stage), cutoff(&stage, filter)), (vec![], 200.0));
+    // A hold that was there already.
+    does(&mut stage, Step::set(filter, "set.cutoff", 500.0));
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.gives_up(filter, "cutoff");
+    assert_eq!(list(&stage), still("cutoff", 500.0));
+    // A ramp that was still running stands still where the hand took it.
+    let now = stage.now().running;
+    let (from, to) = ((now, 200.0), (Ticks(now.0 + 2 * BAR), 3_200.0));
+    stage.takes(filter, "cutoff", Taker::Ramp { cue: 7, from, to }, &hand());
+    stage.play_to(3 * SAMPLES);
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.gives_up(filter, "cutoff");
+    stage.play_to(5 * SAMPLES);
+    assert_eq!(cutoff(&stage, filter), 800.0);
+}
+
+/// Or an undo would change what's stored, and nobody would hear it.
+#[test]
+fn a_turn_that_ends_where_it_began_leaves_the_last_one_to_undo() {
+    let (mut stage, filter) = with_a_curve();
+    stage.play_to(2 * SAMPLES);
+    let first = does(&mut stage, Step::set(filter, "set.cutoff", 500.0));
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    let back = vec![Step::set(filter, "set.cutoff", 500.0)];
+    assert_eq!(stage.edit(back, Ask::person(by("p1"))).unwrap(), None);
+    assert_eq!(list(&stage), still("cutoff", 500.0));
+    stage.undo(first, Ask::person(by("p1"))).unwrap();
+    assert_eq!(cutoff(&stage, filter), 200.0);
+}
+
+#[test]
+fn a_setting_that_nothing_else_moves_is_only_held_by_a_hand_thats_on_it() {
+    let (mut stage, filter) = tried("filter");
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    assert_eq!(list(&stage), still("cutoff", 900.0));
+    does(&mut stage, Step::set(filter, "set.cutoff", 900.0));
+    assert_eq!((list(&stage), cutoff(&stage, filter)), (vec![], 900.0));
+    // An agent's edit never takes a setting, nor does it change what a hand holds.
+    let (mut stage, filter) = with_a_curve();
+    let agent = |x: f64| vec![Step::set(filter, "set.cutoff", x)];
+    let now = || Ask::agent(by("a1")).at(stage::When::Now);
+    stage.edit(agent(300.0), now()).unwrap();
+    assert_eq!(list(&stage), []);
+    does(&mut stage, Step::set(filter, "set.cutoff", 500.0));
+    stage.edit(agent(400.0), now()).unwrap();
+    assert_eq!(list(&stage), still("cutoff", 500.0));
+}
