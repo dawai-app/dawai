@@ -419,18 +419,22 @@ fn an_agent_is_told_what_the_player_refused() {
     open.refuses = Some("too much");
     let first = turns(&mut open, "a1", -5.0);
     let line = format!(
-        "#{first} isn't heard yet: dawai couldn't put it in while the song plays. It's in the song, and heard the next time Play is pressed.\n\n"
+        "#{first} isn't heard yet: dawai couldn't put it in while the song plays. It's in the song, and heard the next time Play is pressed. If the person is waiting to hear it, tell them so.\n\n"
     );
     let said = look(&mut open, "a1");
     assert!(said.starts_with(&line), "{said}");
     assert!(!look(&mut open, "a2").contains("heard yet"));
-    // Not one that nobody could hear anyway.
+    // Not one that still waits for its bar, nor one that nobody could hear anyway.
+    let later = Step::set(level.unwrap(), "set.level", -9.0);
+    let waits = open.edit(vec![later], ask("a1").at(When::AtBar(900)));
+    let waits = waits.unwrap().unwrap().number;
     let name = Step::set(Id::SONG, "name", "Rain");
     open.edit(vec![name], ask("a1").at(When::Now)).unwrap();
     let second = turns(&mut open, "a1", -6.0);
     let said = look(&mut open, "a1");
     let both = format!("#{first} and #{second} aren't heard yet: dawai couldn't put them in");
     assert!(said.starts_with(&both), "{said}");
+    open.cancel(waits, ask("a1").by).unwrap();
 
     // One that gets through brings along what was refused before it.
     open.refuses = None;

@@ -94,7 +94,7 @@ fn unheard(numbers: &[u64]) -> Option<String> {
     };
     let is_there = if them == "it" { "It's" } else { "They're" };
     Some(format!(
-        "{which} {is} heard yet: dawai couldn't put {them} in while the song plays. {is_there} in the song, and heard the next time Play is pressed."
+        "{which} {is} heard yet: dawai couldn't put {them} in while the song plays. {is_there} in the song, and heard the next time Play is pressed. If the person is waiting to hear {them}, tell them so."
     ))
 }
 
