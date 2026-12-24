@@ -536,6 +536,29 @@ impl Song {
         self.undo_all(&targets, ends.map(|group| group.first), by)
     }
 
+    /// Works something out on the song as it would be with this change undone, or its whole group. Nothing is changed by it.
+    /// Refused as the undo would be.
+    pub fn without<T>(
+        &mut self,
+        number: u64,
+        work: impl FnOnce(&mut Song) -> T,
+    ) -> Result<T, Refusal> {
+        let targets = match self.history.with_its_group(number) {
+            [] => vec![number],
+            group => group.to_vec(),
+        };
+        let mut undoes = vec![];
+        let history = &self.history;
+        let facts = self.records.change(|draft| {
+            undoes = history.undo(draft, &targets)?;
+            Ok(())
+        });
+        let facts = facts.map_err(|no| self.with_who(no, &undoes))?;
+        let done = work(self);
+        self.records.put_back(facts);
+        Ok(done)
+    }
+
     /// Undoes just this change, and leaves the rest of its group as it is. For cancelling one that
     /// hasn't been heard yet.
     pub fn cancel(&mut self, number: u64, by: By) -> Result<u64, Refusal> {

@@ -225,8 +225,12 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Without `at` it goes where it was heard.** If the song jumped or went round during those bars, there's no such place, and it asks for `at`.
 - It replaces what's there, and says what. It also says if the grid is still covering the song.
 - It reaches back ten minutes of playing. Further back than that, it's refused. If fewer bars were played than `last` asks for, it keeps what there is and says so.
-- Settings that were moved stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
-- Kept where it was heard, a track that only played what's written is left alone. Soloing isn't kept.
+- **One keep writes 2,500 notes, clips and automation points at most,** so that doing it doesn't hold up the song for long. A larger one is refused before anything changes, and says how many bars fit. The notes in a clip that it cuts aren't counted, so cutting very full clips can still take a quarter of a second ([#931](https://github.com/dawai-app/dawai/issues/931)).
+- It's a step by itself in its edit, and lands at once: `when` can only be `now`. It changes nothing that's heard, unless it writes where the song is just then on a track that plays the timeline. It can't be tried first in `hear`.
+- **A player on a clip it takes away whole goes with it,** and the reply names it. If a clip is cut in two, the part that plays stays that clip, with its players and whatever waits for it.
+- Only clips are kept so far. A clip's own automation goes with it, unless the clip has to be written out because it changed while it played, or the node is gone. The reply then names it. Settings that were moved come once the log has them. Those then stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
+- Kept where it was heard, a track that only played the timeline is left alone, also if its clips were edited since. The newer edit then stays. Soloing isn't kept.
+- **One thing can sound a little different:** if the clip before it on the timeline holds a note over the bar line, and what's kept has a note of the same pitch that began on the same tick, the first one goes on, as loud as it was. The engine plays any two clips of the timeline like that. When it was launched, the note began anew.
 
 ## `cue`
 

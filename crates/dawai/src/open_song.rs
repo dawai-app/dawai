@@ -14,7 +14,10 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn, When};
+use stage::{
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
+    Stage, Told, Turn, When,
+};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -653,6 +656,42 @@ impl OpenSong {
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         Ok(asked)
+    }
+
+    /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
+    pub fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
+        self.stage.would_press(press)
+    }
+
+    /// Makes clips of what was heard, and gives what it did. That's worked out here, right before it's done, and never handed
+    /// in: since it was asked with [`would_press`](Self::would_press), someone may have edited what's in the way.
+    ///
+    /// It lands at once. If it's instead of another keep, that one is undone in the same go, both or neither.
+    pub fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
+        let ask = ask.at(When::Now);
+        let keep = self.stage.would_press(press)?;
+        let steps = self.stage.steps_to_keep(&keep)?;
+        let mut undone = None;
+        if let Some(First::Goes(first)) = keep.first {
+            // Not handed over yet, so the sound only ever gets both.
+            let asked = self.stage.undo(first, ask.clone())?;
+            self.has_landed(asked.landed.as_ref());
+            undone = Some(asked.number);
+        }
+        let not = match self.edit(steps, ask.clone()) {
+            Ok(Some(asked)) => {
+                self.stage.has_kept(asked.number, &keep);
+                return Ok((keep, asked));
+            }
+            not => not,
+        };
+        // It was tried before, so there's no way here. But then the first is still wanted.
+        if let Some(undone) = undone {
+            self.undo(undone, ask)?;
+        }
+        not?;
+        let (most, left_out) = (keep.most, keep.left_out);
+        Err(CantKeep::NothingNew { most, left_out }.into())
     }
 
     /// A person launches clips, stops tracks or gives them back to the song, in the window. This is the one way in for that.
