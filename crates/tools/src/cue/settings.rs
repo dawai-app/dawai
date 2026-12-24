@@ -122,7 +122,7 @@ pub fn ramp(
     });
     let Some(of) = moves else {
         return Err(Refusal::new(
-            format!("{name} can't move slowly: there's nothing between its values"),
+            format!("{name} can't be moved slowly"),
             "Set it all at once, with `set` in `edit`",
         ));
     };
@@ -345,10 +345,10 @@ impl Before {
         let back = such("back", all.first()?);
         Some(match &all[..] {
             [one] => format!(
-                "{one} was moved too, but has no automation, so it stays where it is. To give it back: {back}."
+                "{one} was moved, but has no automation, so it stays where it is. To give it back: {back}."
             ),
             _ => format!(
-                "These were moved too, but have no automation, so they stay where they are: {}. Give each back by itself: {back}.",
+                "These were moved, but have no automation, so they stay where they are: {}. Give each back by itself: {back}.",
                 listed(&all)
             ),
         })

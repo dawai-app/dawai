@@ -272,7 +272,9 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         let stage = call.dawai.stage();
         for asked in &asked {
             lines.extend(covered(stage, asked.number));
-            lines.extend(moved(stage, asked.number, &|who| call.name_of(who)));
+            lines.extend(moved(stage, asked.number, call.by, &|who| {
+                call.name_of(who)
+            }));
         }
         lines
     });

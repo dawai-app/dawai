@@ -61,7 +61,7 @@ fn is_unheard(stage: &Stage, facts: &[Fact]) -> bool {
 pub fn silent(call: &Call, number: u64) -> Vec<String> {
     let stage = call.dawai.stage();
     let mut lines = covered(stage, number);
-    lines.extend(moved(stage, number, &|who| call.name_of(who)));
+    lines.extend(moved(stage, number, call.by, &|who| call.name_of(who)));
     lines.extend(silent_clips(&*call.dawai, number));
     lines
 }
