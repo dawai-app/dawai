@@ -137,6 +137,56 @@ fn a_note_that_is_only_behind_us_goes_on_ringing_as_it_did() {
     }
 }
 
+/// Other notes in the same place each time round, as a player's code gives them. What rings is from the time round before.
+#[test]
+fn what_the_plan_says_is_over_rings_out_though_its_gone() {
+    let round = Start {
+        at: Ticks(0),
+        round: Some((Ticks(0), Ticks(200))),
+    };
+    let running = |patterns: Vec<Pattern>| -> Vec<Pattern> {
+        let runs = |pattern| Pattern {
+            counts: Clock::Running,
+            ..pattern
+        };
+        patterns.into_iter().map(runs).collect()
+    };
+    let the_end = [("until", still(1.0)), ("release", still(4_000.0))];
+    let rings = [("release", still(4_000.0))];
+    for set in [&the_end[..], &rings[..]] {
+        for (start, runs) in [(round, false), (START, false), (START, true)] {
+            let plan = |notes: &[Note], over: Option<i64>| {
+                let plays = once(notes.iter().copied());
+                let mut plan = ones(set, if runs { running(plays) } else { plays });
+                for track in &mut plan.tracks {
+                    track.over = over.map(Ticks);
+                }
+                plan
+            };
+            let first = [note(100, 50, 60, 100)];
+            let other = [note(190, 10, 72, 100)];
+            // Tick 200 is on sample 5,000. The first note comes again on sample 7,500.
+            let until = 7_400;
+            let left = play_on(plan(&first, None), start, &[], until);
+            assert!(left[6_000][0] > 0.1, "nothing rang");
+            // The song goes back right there, or another plan comes a little after.
+            for moment in [5_000, 6_000] {
+                let next = |over| change(4_000, plan(&other, over), When::At(moment));
+                let heard = play_on(plan(&first, None), start, &[next(Some(200))], until);
+                let same = heard.iter().zip(&left).all(|(a, b)| (a[0] - b[0]).abs() < 1e-6);
+                assert!(same, "{start:?}, running: {runs}, on {moment}");
+                // What isn't over is taken out, as ever.
+                for over in [None, Some(100)] {
+                    let heard = play_on(plan(&first, None), start, &[next(over)], until);
+                    let after = moment as usize + FADE + 31;
+                    let silent = heard[after..].iter().all(|x| *x == [0.0; 2]);
+                    assert!(silent, "{start:?}, running: {runs}, over {over:?}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn what_a_launch_let_go_rings_out_whatever_plan_comes() {
     let set = [("release", still(4_000.0))];

@@ -27,6 +27,8 @@ pub(crate) struct Score {
     /// How long the longest note of each pattern is, so that one that's already sounding is found without going back to
     /// the start.
     longest: Vec<Ticks>,
+    /// As in [`Track`](crate::Track).
+    over: Option<Ticks>,
 }
 
 /// What happens to notes in a block, in order.
@@ -196,7 +198,7 @@ pub(crate) enum Ends {
 impl Turned {
     /// Also for a note that's over, or that was played before the song last went back. That one is still there, so it isn't
     /// gone, but when it ends is no use. Once the song goes round something else, nobody can tell what was played before it last
-    /// went back, so that's still there too.
+    /// went back, so that's still there too. And so is what the plan says is over.
     ///
     /// **This is the one place where it's worked out again when a sounding note ends.** While the song is still to go back,
     /// the end of one that plays on over that isn't right yet. But it's never before that, and there it's asked again.
@@ -205,6 +207,9 @@ impl Turned {
         let Some(score) = (if s.new { Some(scores.now) } else { scores.was }) else {
             return Ends::Gone;
         };
+        if score.over.is_some_and(|over| note.from < over) {
+            return Ends::At(i64::MIN / 2);
+        }
         let running = match score.counts {
             // Every running tick is only there once, however often the song went back.
             Clock::Running => 0,
@@ -295,7 +300,13 @@ impl Score {
             counts,
             longest: patterns.iter().map(longest).collect(),
             patterns,
+            over: None,
         })
+    }
+
+    /// What began before this running tick is over.
+    pub fn over_before(self, over: Option<Ticks>) -> Score {
+        Score { over, ..self }
     }
 
     /// What its notes go by. One without any goes by neither.

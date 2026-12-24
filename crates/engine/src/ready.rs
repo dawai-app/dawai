@@ -149,7 +149,7 @@ impl Ready {
         for track in tracks {
             loud.extend(track.loud);
             nodes.push(track.nodes);
-            scores.push(Score::new(track.plays)?);
+            scores.push(Score::new(track.plays)?.over_before(track.over));
         }
         scores.push(Score::default());
         {

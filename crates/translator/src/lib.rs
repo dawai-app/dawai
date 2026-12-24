@@ -38,12 +38,13 @@ mod recordings;
 mod translate;
 mod values;
 
+pub use engine::Note;
 pub use about::{About, AboutList, AboutSetting, Added, Sort, about_nodes};
 pub use alone::shut_all_but;
-pub use clips::Plays;
+pub use clips::{Plays, notes, notes_between};
 pub use ids::{cable_id, node_id, song_id};
 pub use nodes::{MACRO, nodes};
-pub use performed::{IsSet, Performed};
+pub use performed::{ByPlayer, Given, IsSet, Performed};
 pub use recordings::Recordings;
 pub use translate::{Translator, place_in_plan, value_before, values_before};
 pub use values::number;
