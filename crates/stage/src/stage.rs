@@ -82,6 +82,14 @@ pub(crate) struct Cue {
     pub acts: Vec<Act>,
 }
 
+impl Item {
+    /// Whether it goes to another place in the song.
+    pub fn jumps(&self) -> bool {
+        let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
+        acts.any(|act| matches!(act, Act::Play { from: Some(_) }))
+    }
+}
+
 impl Stage {
     /// Everything in the song is sounding, playback is paused at the start, and no recording is loaded yet.
     pub fn new(song: Song, samples_a_second: f64) -> Stage {

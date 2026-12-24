@@ -66,6 +66,7 @@ fn many_sessions_go_right_and_try_everything() {
         "nowhere while going round",
         "moved",
         "a cue landed",
+        "a cue changed the course",
         "ten minutes went by",
         "refused: gone by",
         "landed with the list unfinished",
@@ -777,12 +778,29 @@ impl Session {
         let about: Vec<Id> = about.map(|(id, _)| id).collect();
         let about = self.dice.pick(about).unwrap();
         let now = ask.when == Some(When::Now) || (ask.person && ask.when.is_none());
-        let Ok(asked) = self.stage.cue("launch", &[about], ask) else {
+        let acts = match self.performs && self.dice.one_in(2) {
+            false => vec![],
+            true => match self.dice.whole(1, 4) {
+                1 => vec![Act::Stop],
+                2 => vec![Act::Play { from: None }],
+                _ => {
+                    let from = Some(Ticks(self.dice.whole(0, 64) * 960));
+                    vec![Act::Play { from }]
+                }
+            },
+        };
+        let at_once = now || !acts.is_empty();
+        let (before, lines) = (self.course(), self.stage.waiting());
+        let Ok(asked) = self.stage.cue("launch", &[about], acts.clone(), ask) else {
             return;
         };
+        if let (Some(_), [Act::Play { from: Some(to) }]) = (&asked.landed, &acts[..]) {
+            assert_eq!(self.stage.now().song, *to);
+            self.moved_right(&before, &lines);
+        }
         match asked.landed {
             Some(landed) => {
-                assert!(now || self.stage.is_playing());
+                assert!(at_once || self.stage.is_playing());
                 assert!(landed.cues.contains(&asked.number));
                 self.landed_now(
                     Some(&Landed {
@@ -996,8 +1014,14 @@ impl Session {
             1 => self.dice.whole(1, 100),
             _ => self.dice.whole(1, 8_000),
         };
-        let (from, to) = (self.played, self.played + blocks * 32);
+        let (from, mut to) = (self.played, self.played + blocks * 32);
         self.stage.take_news();
+        // Only just past where a cue starts or stops the song. What's worked out here has one course.
+        let turns = self.stage.coming(to);
+        if let Some(turn) = turns.iter().find(|now| now.turn.is_some()) {
+            to = turn.at.sample + 1;
+            *counts.entry("a cue changed the course".into()).or_default() += 1;
+        }
         // Looking ahead changes nothing, and says exactly what happens then.
         let before = (self.stage.sound().clone(), self.stage.waiting());
         let coming = self.stage.coming(to);
@@ -1020,7 +1044,7 @@ impl Session {
         let told = ahead.take_news().into_iter();
         let told = told.filter(|n| !matches!(n.what, Told::Moved { .. }));
         self.each_on_its_moment(&before.1, &landed, told.map(|n| n.number).collect());
-        self.played = to;
+        self.played = if self.stage.is_playing() { to } else { to - 1 };
         self.all_landed(&landed, counts);
         for one in landed.iter().filter(|l| l.edits.len() > 1) {
             let mut only = self.landed.clone();
@@ -1050,6 +1074,9 @@ impl Session {
         while let Some(last) = ends(&ahead) {
             turns += 1;
             assert!(turns < 500, "it goes on for ever");
+            if !ahead.is_playing() {
+                ahead.play(); // a cue stopped it
+            }
             for landed in ahead.play_to(last + 32) {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
                     let differs = comes_to(&landed.facts);
@@ -1212,6 +1239,9 @@ impl Session {
         {
             turns += 1;
             assert!(turns < 500, "it goes on for ever");
+            if !self.stage.is_playing() {
+                self.stage.play(); // a cue stopped it
+            }
             self.played = last.sample + 32;
             let landed = self.stage.play_to(self.played);
             self.all_landed(&landed, &mut Counts::new());
