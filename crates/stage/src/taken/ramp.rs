@@ -53,6 +53,13 @@ impl Ramps {
         };
         self.begin.insert((*node, setting.clone()), ramp);
     }
+
+    /// The settings that this cue has a ramp for.
+    pub fn of(&self, number: u64) -> impl Iterator<Item = (Id, String)> + '_ {
+        let all = self.begin.iter();
+        all.filter(move |(_, ramp)| ramp.cue == number)
+            .map(|(which, _)| which.clone())
+    }
 }
 
 impl Stage {

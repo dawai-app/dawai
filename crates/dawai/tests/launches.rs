@@ -2,7 +2,7 @@
 //! clip written on the timeline from there on, so that's what each of these compares with.
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, When};
+use stage::{Act, Ask, Long, When};
 use time::{BarBeat, Ticks};
 
 /// How long each clip goes round for: not a whole number of bars, in 4/4 or in 7/8.
@@ -365,4 +365,44 @@ fn a_launch_that_waits_for_play_is_there_from_the_first_sample() {
     twin.play().unwrap();
     let long = 3 * RATE as usize;
     same(&played(&mut open, long), &played(&mut twin, long), "Play");
+}
+
+/// A ramp has to sound exactly like the same line drawn in the song.
+#[test]
+fn a_ramp_sounds_like_the_same_line_written_down() {
+    let song = a_song(8);
+    let bass = track(&song, "Bass");
+    let level = song.records().own_node(bass, Part::Level).unwrap();
+    let was = song.records().value(level, "set.level").unwrap().clone();
+    let quiet = -30.0;
+    let mut line = song.clone();
+    let curve = line.new_id(Kind::Curve);
+    let fields = [("node", level.into()), ("setting", "level".into())];
+    edit(&mut line, vec![Step::make(curve, fields)]);
+    for (at, value, then) in [(2, was, "line"), (4, quiet.into(), "hold")] {
+        let point = line.new_id(Kind::Point);
+        let fields = [
+            ("in", curve.into()),
+            ("at", Value::Time(bar(&song, at))),
+            ("value", value),
+            ("then", then.into()),
+        ];
+        edit(&mut line, vec![Step::make(point, fields)]);
+    }
+    let [mut open, mut twin] = [&song, &line].map(open);
+    open.play().unwrap();
+    twin.play().unwrap();
+    let ramp = Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to: quiet,
+        over: Long::Bars(2),
+    };
+    open.cue("ramp", vec![ramp], agent()).unwrap();
+    let much = sample(&song, bar(&song, 5));
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, much));
+    let differ = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
+    let most = heard.iter().zip(&should).map(differ).fold(0.0, f32::max);
+    assert!(most < 0.001, "{most}");
+    assert!(!open.stage().settings()[0].is_moving);
 }

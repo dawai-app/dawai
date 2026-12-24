@@ -1,8 +1,8 @@
 //! Settings that a hand, a ramp or a player has taken from the song, with the program's own nodes. At 120 beats a minute in 4/4, a
 //! bar is 3,840 ticks and 96,000 samples.
 use nodes as _;
-use song::{By, Id, Kind, Song, Step, Value, Who};
-use stage::{Ask, IsSet, Stage, Taker};
+use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
+use stage::{Act, Ask, Asked, IsSet, Long, Stage, Taker, Told, When};
 use time::Ticks;
 
 const BAR: i64 = 3_840;
@@ -170,4 +170,274 @@ fn a_setting_goes_back_to_a_curve_wherever_it_is() {
     does(&mut stage, Step::make(point, fields));
     assert!(stage.settings()[0].has_curve);
     assert_eq!(list(&stage), still("cutoff", 300.0));
+}
+
+fn cue(stage: &mut Stage, acts: Vec<Act>) -> Asked {
+    stage.cue("it", acts, Ask::agent(by("a1"))).unwrap()
+}
+
+fn ramp(node: Id, to: f64, bars: u32) -> Act {
+    Act::Ramp {
+        node,
+        setting: "cutoff".into(),
+        to,
+        over: Long::Bars(bars),
+    }
+}
+
+fn gives_back(node: Id) -> Act {
+    let setting = "cutoff".into();
+    Act::GiveBack { node, setting }
+}
+
+/// Where the cutoff is, by the sum the sound is made with.
+fn is(stage: &Stage, filter: Id) -> f64 {
+    stage.is_at(filter, "cutoff").unwrap().into()
+}
+
+#[track_caller]
+fn near(is: f64, should: f64) {
+    assert!((is / should - 1.0).abs() < 0.002, "{is}, not {should}");
+}
+
+/// Where the cutoff's ramp begins and ends. It has to have one.
+#[track_caller]
+fn ends(stage: &Stage) -> [(Ticks, f64); 2] {
+    match stage.settings()[..] {
+        [ref one] => match one.is {
+            IsSet::Line { from, to } => [from, to],
+            _ => panic!("{one:?}"),
+        },
+        ref all => panic!("{all:?}"),
+    }
+}
+
+/// The song with a clip in the grid that has a curve for the cutoff.
+fn with_a_clip() -> (Stage, Id, Id) {
+    let (mut stage, filter) = tried("filter");
+    let track = stage.sound().track_of(filter).unwrap();
+    let points = vec![Timed {
+        at: Ticks(0),
+        value: 500.0.into(),
+        line: false,
+    }];
+    let curve = NewCurve {
+        node: filter,
+        setting: "cutoff".into(),
+        points,
+    };
+    let row = RowAt::New("Row 1".into());
+    let clip = NewClip {
+        name: "Idea".into(),
+        repeats: Ticks(BAR),
+        from: Ticks(0),
+        notes: vec![],
+        curves: vec![curve],
+        signature: None,
+        to: ClipAt::Grid { track, row },
+    };
+    let (clip, steps) = stage.make_steps(|song| {
+        let mut draft = song.draft();
+        let clip = draft.put_clip(clip).unwrap().clip;
+        (clip, draft.steps().to_vec())
+    });
+    stage.edit(steps, Ask::person(by("p1"))).unwrap();
+    (stage, filter, clip)
+}
+
+#[test]
+fn a_ramp_begins_where_the_setting_is_and_arrives_on_a_bar_line() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    let asked = cue(&mut stage, vec![ramp(filter, 4_000.0, 2)]);
+    assert!(asked.waiting.is_some());
+    assert_eq!(list(&stage), []);
+    // What would come changes nothing.
+    let coming = stage.coming(5 * SAMPLES);
+    assert_eq!(coming[0].settings, [(filter, "cutoff".to_string())]);
+    assert_eq!(list(&stage), []);
+
+    let landed = stage.play_to(2 * SAMPLES);
+    assert_eq!(landed, coming);
+    let ends = ends(&stage);
+    assert_eq!(ends, [(Ticks(BAR), 1_000.0), (Ticks(3 * BAR), 4_000.0)]);
+    // Halfway by the ear, so not 2,500.
+    near(is(&stage, filter), 2_000.0);
+    // The song going elsewhere doesn't touch it.
+    stage.jump(Ticks(0));
+    near(is(&stage, filter), 2_000.0);
+    stage.play_to(3 * SAMPLES);
+    assert_eq!(is(&stage, filter), 4_000.0);
+    assert!(!stage.settings()[0].is_moving);
+    // Nothing of it is in the song, and it stays until it's given back.
+    let stored = |stage: &Stage| stage.song().records().value(filter, "set.cutoff").cloned();
+    assert_eq!(stored(&stage), Some(1_000.0.into()));
+    cue(&mut stage, vec![gives_back(filter)]);
+    stage.play_to(5 * SAMPLES);
+    assert_eq!(list(&stage), []);
+    assert_eq!(is(&stage, filter), 1_000.0);
+}
+
+#[test]
+fn a_ramp_over_bars_ends_on_a_line_whatever_the_signature() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 2)]);
+    // It's still to begin, so it goes by the bars of then.
+    let signature = stage.song().records().of(Kind::Signature).next().unwrap();
+    let three = Step::set(signature.0, "top", 3i64);
+    does(&mut stage, three);
+    stage.play_to(SAMPLES);
+    let [from, to] = ends(&stage);
+    assert_eq!((from.0.0 % 2_880, to.0.0 - from.0.0), (0, 2 * 2_880));
+}
+
+/// Any of these could jump, and a jump can be loud.
+#[test]
+fn a_ramp_is_taken_over_and_stopped_where_it_is() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+    stage.play_to(2 * SAMPLES + 100);
+    // Another one. The song goes elsewhere and the stored value changes at the same moment.
+    let away = Act::Play {
+        from: Some(Ticks(20 * BAR)),
+    };
+    cue(&mut stage, vec![ramp(filter, 100.0, 2), away]);
+    let ask = Ask::agent(by("a1"));
+    let edit = vec![Step::set(filter, "set.cutoff", 300.0)];
+    stage.edit(edit, ask).unwrap();
+    stage.play_to(3 * SAMPLES + 1);
+    let [from, to] = ends(&stage);
+    assert_eq!((from.0, to), (Ticks(3 * BAR), (Ticks(5 * BAR), 100.0)));
+    near(from.1, 2_000.0);
+
+    let end = Act::EndRamp {
+        node: filter,
+        setting: "cutoff".into(),
+    };
+    stage.play_to(4 * SAMPLES - 100);
+    let before = is(&stage, filter);
+    let ask = Ask::agent(by("a1")).at(When::Now);
+    stage.cue("it", vec![end], ask).unwrap();
+    near(is(&stage, filter), before);
+    assert!(!stage.settings()[0].is_moving);
+    stage.play_to(9 * SAMPLES);
+    near(is(&stage, filter), before);
+
+    // From what's stored, also if an edit changes that at the same moment.
+    cue(&mut stage, vec![gives_back(filter)]);
+    stage.play_to(11 * SAMPLES);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 1)]);
+    let edit = vec![Step::set(filter, "set.cutoff", 8_000.0)];
+    stage.edit(edit, Ask::agent(by("a1"))).unwrap();
+    stage.play_to(12 * SAMPLES + 1);
+    near(ends(&stage)[0].1, 300.0);
+}
+
+#[test]
+fn a_launch_gives_back_what_its_clip_moves_but_not_from_a_ramp_beside_it() {
+    let (mut stage, filter, clip) = with_a_clip();
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
+    stage.play_to(2 * SAMPLES);
+    assert!(stage.settings()[0].has_curve);
+    let landed = {
+        cue(&mut stage, vec![Act::Launch { clip }]);
+        stage.play_to(3 * SAMPLES)
+    };
+    assert_eq!(landed[0].settings, [(filter, "cutoff".to_string())]);
+    assert_eq!(list(&stage), []);
+    assert_eq!(is(&stage, filter), 500.0);
+
+    // In either order.
+    let both = [Act::Launch { clip }, ramp(filter, 4_000.0, 1)];
+    for acts in [both.to_vec(), both.iter().rev().cloned().collect()] {
+        cue(&mut stage, vec![Act::AutomationOn { track: None }]);
+        let next = stage.played() + SAMPLES;
+        stage.play_to(next);
+        assert_eq!(list(&stage), []);
+        cue(&mut stage, acts);
+        stage.play_to(next + SAMPLES);
+        assert_eq!(ends(&stage)[0].1, 500.0);
+        assert_eq!(ends(&stage)[1].1, 4_000.0);
+    }
+
+    // `Back` is about tracks, and leaves it.
+    cue(&mut stage, vec![Act::Back { track: None }]);
+    stage.play_to(stage.played() + SAMPLES);
+    assert_eq!(stage.settings().len(), 1);
+}
+
+#[test]
+fn whoever_holds_a_knob_keeps_it_and_the_others_are_told() {
+    let (mut stage, filter) = tried("filter");
+    let other = stage.make_steps(|song| song.new_id(Kind::Node));
+    let track = stage.sound().track_of(filter).unwrap();
+    let fields = [
+        ("in", track.into()),
+        ("is", "filter".into()),
+        ("name", "Other".into()),
+        ("on", true.into()),
+    ];
+    does(&mut stage, Step::make(other, fields));
+    stage.play_to(100);
+    // One runs, and one waits together with a ramp on something else.
+    let runs = cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]).number;
+    stage.play_to(3 * SAMPLES);
+    let acts = vec![ramp(filter, 100.0, 1), ramp(other, 100.0, 1)];
+    let waits = cue(&mut stage, acts).number;
+    stage.take_news();
+    let on = |x: f64| Taker::Hand {
+        on: Some((x.into(), None)),
+        edits: vec![],
+    };
+    stage.takes(filter, "cutoff", on(2_000.0), &hand());
+    let mut told = stage.take_news().into_iter().map(|news| {
+        assert_eq!(news.to, Who::new("a1"));
+        (news.number, news.what)
+    });
+    let Some((number, Told::RampTaken { here, there, .. })) = told.next() else {
+        panic!("it isn't told of its ramp");
+    };
+    assert_eq!((number, there), (runs, 4_000.0));
+    near(here, 2_000.0);
+    let (setting, by_hand) = ("cutoff".to_string(), hand());
+    let taken = Told::KnobTaken {
+        node: filter,
+        setting,
+        by: by_hand,
+    };
+    assert_eq!(told.collect::<Vec<_>>(), [(waits, taken)]);
+
+    // Nobody else gets it while the hand is on it, and the rest of the cue still comes.
+    for act in [ramp(filter, 100.0, 1), gives_back(filter)] {
+        let refused = stage.cue("it", vec![act], Ask::agent(by("a1")));
+        assert!(refused.is_err());
+    }
+    cue(&mut stage, vec![Act::AutomationOn { track: None }]);
+    stage.play_to(5 * SAMPLES);
+    let all = stage.settings();
+    let mut of_filter = all.iter().filter(|one| one.node == filter);
+    let one = of_filter.next().unwrap();
+    assert_eq!(one.is, IsSet::Still(2_000.0.into()));
+    assert!(all.iter().any(|one| one.node == other));
+}
+
+/// While nothing plays the running clock stands still, so a ramp would never get anywhere.
+#[test]
+fn a_ramp_waits_for_play_and_giving_back_does_not() {
+    let (mut stage, filter) = tried("filter");
+    stage.pause();
+    let asked = cue(&mut stage, vec![ramp(filter, 4_000.0, 1)]);
+    assert!(asked.waiting.is_some());
+    assert_eq!(list(&stage), []);
+    let value = 300.0.into();
+    stage.takes(filter, "cutoff", Taker::Left { value }, &hand());
+    let asked = cue(&mut stage, vec![gives_back(filter)]);
+    assert!(asked.landed.is_some());
+    assert_eq!(list(&stage), []);
+    stage.play();
+    stage.play_to(3 * SAMPLES);
+    assert_eq!(is(&stage, filter), 4_000.0);
 }

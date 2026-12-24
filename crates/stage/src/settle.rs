@@ -177,6 +177,8 @@ impl Stage {
         }
         if let Some(cue) = &mut item.cue {
             cue.acts = later;
+            // What it launches later leaves the ramps alone that begin now.
+            cue.spares.extend(did.ramps.of(number));
         }
         (item.held, item.lacks) = (true, lacks);
         self.queue.insert(number, item);
