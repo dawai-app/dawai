@@ -292,6 +292,58 @@ fn ahead_of_the_song_it_waits_with_a_change_on_the_clip_it_cuts() {
     );
 }
 
+/// The part that plays stays the clip here too. But the part before the kept bar is new, and already has the change in it. If the
+/// song can go back there, the keep waits with the change (#939).
+#[test]
+fn behind_the_song_it_waits_if_the_song_can_go_back_before_the_cut() {
+    // The first step of the song's own, when the change is due, whether the keep waits, and the bar line up to which nothing may
+    // differ: the change's own moment.
+    let round = json!([{"loop": "bars 1-4"}]);
+    let jump = json!([{"play": "1|1"}]);
+    let ways = [
+        (Some((round, "now")), "bar 2", true, 6),
+        (Some((jump, "bar 5")), "bar 7", true, 6),
+        (None, "bar 7", false, 7),
+    ];
+    for (goes, due, waits, until) in ways {
+        let hears = |changes: bool, keeps: bool| {
+            let mut desk = Desk::new();
+            desk.does(bass());
+            desk.does(json!([{"set": {"bass/line.for": "8 bars"}}]));
+            desk.cues(json!([{"play": true}]));
+            let mut heard = vec![];
+            let mut goes_on = |desk: &mut Desk, samples: usize| {
+                let took = |piece: &[[f32; 2]]| heard.extend_from_slice(piece);
+                desk.song.go_on(samples, took).unwrap();
+            };
+            goes_on(&mut desk, 2 * 96_000 + 9_600);
+            if let Some((acts, when)) = &goes {
+                let fields = json!({"do": acts, "when": when});
+                desk.call("Juniper", cue, fields).unwrap();
+            }
+            let mut says = String::new();
+            if changes {
+                let new = json!([{"notes": "bass/line", "are": "1|1 D3 8 v100"}]);
+                let change = json!({"steps": new, "when": due});
+                desk.call("Juniper", edit, change).unwrap();
+            }
+            if keeps {
+                let step = json!([{"keep": "bar 1", "at": "2|1"}]);
+                let reply = desk.call("Juniper", edit, json!({"steps": step}));
+                says = no_ids(&reply.unwrap());
+            }
+            goes_on(&mut desk, (until - 3) * 96_000 - 9_600);
+            (heard, says)
+        };
+        let (with, says) = hears(true, true);
+        // The bar goes round over the kept one before that, so what's kept is there in both.
+        let (without, _) = hears(true, false);
+        assert_eq!(differs(&with, &without), None, "due at {due}: {says}");
+        let did_wait = says.contains("The kept bars aren't heard in that place yet.");
+        assert_eq!(did_wait, waits, "due at {due}: {says}");
+    }
+}
+
 /// Nothing is cut here, but the clip that it shortens isn't there yet itself (#940). If it takes all of that clip's place,
 /// nothing is left to wait for.
 #[test]

@@ -1206,7 +1206,7 @@ impl Session {
                         self.to_come.push((id, nature, n));
                         continue;
                     }
-                    6..=30 if n > 1 && nature == 1 => Err(Stopped::OutOfTime {
+                    6..=38 if n > 1 && nature == 1 => Err(Stopped::OutOfTime {
                         message: "it used 50 ms".into(),
                         line: None,
                     }),
