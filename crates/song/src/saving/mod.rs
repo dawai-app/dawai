@@ -138,6 +138,8 @@ impl std::fmt::Display for CantOpen {
     }
 }
 
+impl std::error::Error for CantOpen {}
+
 impl From<CantOpen> for String {
     fn from(cant: CantOpen) -> String {
         cant.details
