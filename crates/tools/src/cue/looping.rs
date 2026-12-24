@@ -100,7 +100,7 @@ pub fn persons_first(call: &Call, number: u64, by: &Who) -> Refusal {
     let mut waiting = stage.waiting().into_iter();
     let theirs = waiting.find(|one| one.number == number);
     let theirs = theirs.and_then(|one| loop_in(&one.acts));
-    let what = called(call, by, theirs);
+    let what = begins(called(call, by, theirs));
     Refusal::new(
         format!("{what} is for the same moment, so this one won't happen"),
         "Leave it, or ask them",
@@ -132,8 +132,8 @@ fn words(stage: &Stage, band: Band) -> String {
     bars_in_words(stage.time_map(), band)
 }
 
-fn begins(text: &str) -> String {
-    let mut letters = text.chars();
+fn begins(text: impl AsRef<str>) -> String {
+    let mut letters = text.as_ref().chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
     first.chain(letters).collect()
 }

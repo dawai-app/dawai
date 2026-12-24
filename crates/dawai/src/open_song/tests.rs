@@ -328,6 +328,46 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     nothing_was_missed(&mut open, "cancelling");
 }
 
+/// An agent only hears of what became of its loop or its bar with its next call, so it's kept until then. The person sees it.
+#[test]
+fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
+    let ask = |who: &str| Ask::agent(By::new(&Who::new(who), 0, 1));
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let map = open.stage.time_map().clone();
+    let bars = |first: i64, last: i64| {
+        let start = |bar| map.ticks_at_bar_beat(time::BarBeat { bar, beat: 1.0 });
+        let (from, to) = (start(first).unwrap(), start(last + 1).unwrap());
+        vec![Act::Loop(stage::Loops::These { from, to })]
+    };
+    open.cue("loop", bars(1, 2), ask("a1").at(When::Now))
+        .unwrap();
+    open.play().unwrap();
+    open.go_on(300_000, |_| {}).unwrap();
+    let level = open.stage.sound().own_node(Id::MAIN, song::Part::Level);
+    let louder = Step::set(level.unwrap(), "set.level", -3.0);
+    let asked = open.edit(vec![louder], ask("a2").at(When::AtBar(1)));
+    let waits = asked.unwrap().unwrap().number;
+    let theirs = open.cue("loop", bars(5, 6), ask("a1").at(When::AtBar(1)));
+    let theirs = theirs.unwrap().number;
+    let person = Ask::person(By::new(&Who::new(YOU), 0, 1));
+    open.cue("loop", bars(7, 8), person.at(When::Now)).unwrap();
+    let mut told = |who: &str| open.told(&Who::new(who));
+    let first = told("a1");
+    assert!(
+        matches!(&first[..], [(number, Told::OtherLoop { .. })] if *number == theirs),
+        "{first:?}"
+    );
+    let second = told("a2");
+    assert!(
+        matches!(&second[..], [(number, Told::WentBy { bar: 1, .. })] if *number == waits),
+        "{second:?}"
+    );
+    assert_eq!(
+        (told("a1"), told("a2"), told(YOU)),
+        (vec![], vec![], vec![])
+    );
+}
+
 /// No song that's valid is known to do this, so here it's only said that the player refused one.
 #[test]
 fn only_what_the_player_refused_waits_for_the_next_play() {

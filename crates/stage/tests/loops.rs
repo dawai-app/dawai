@@ -171,8 +171,17 @@ fn turned_off_the_song_plays_on_also_from_right_where_it_would_go_back() {
         let mut stage = playing(1);
         loops(&mut stage, bars(1, 2), person());
         stage.play_to(SAMPLES + 100);
-        loops(&mut stage, Loops::Off, agent(when));
-        stage.play_to(3 * SAMPLES);
+        let level = edit(&mut stage, agent(When::Bar));
+        assert_eq!(lands(&stage, &level), Some((0, 2 * SAMPLES)));
+        let off = loops(&mut stage, Loops::Off, agent(when));
+        // So that's where both land, and not where it would have gone back to.
+        let there = Some((start(3).0, 2 * SAMPLES));
+        assert_eq!(lands(&stage, &level), there, "{when}");
+        if when == When::Bar {
+            assert_eq!(lands(&stage, &off), there);
+        }
+        let landed = stage.play_to(3 * SAMPLES);
+        assert_eq!(landed[0].at.song, start(3), "{when}");
         assert_eq!(now(&stage), (4.0, 3 * SAMPLES), "{when}");
         let kept = stage.looping().unwrap();
         assert!(!kept.is_on && kept.switched_by == Some(by("agent").who));
@@ -193,6 +202,26 @@ fn the_bars_are_worked_out_from_the_place_that_was_chosen() {
     signature(&mut stage, 4, 4, person());
     assert_eq!(stage.looping().unwrap(), first, "never a wider one");
     assert!(is_on(&stage));
+}
+
+/// Asked for again from another place in the same bars, the newest place is what counts when the bars change.
+#[test]
+fn the_same_bars_chosen_again_follow_the_newest_place() {
+    let within = Loops::These {
+        from: Ticks(start(5).0 + 3_000),
+        to: Ticks(start(8).0 + 100),
+    };
+    let after = |asked: &[Loops]| {
+        let mut stage = playing(5);
+        for what in asked {
+            loops(&mut stage, *what, person());
+        }
+        signature(&mut stage, 1, 4, person());
+        stage.looping().unwrap()
+    };
+    let only = after(&[bars(5, 8)]);
+    assert_ne!(only, after(&[within]));
+    assert_eq!(after(&[within, bars(5, 8)]), only);
 }
 
 /// Back in 4/4 the song is past the last bar, so it goes to the first by a cue like any other.
@@ -229,6 +258,52 @@ fn if_its_bars_move_away_the_song_goes_there_on_the_next_bar() {
     paused.pause();
     there(&mut paused);
     assert_eq!((now(&paused).0, paused.waiting()), (5.0, vec![]));
+}
+
+/// What would take the song back in goes with the loop, so nothing turns it on again.
+#[test]
+fn once_the_loop_is_off_nothing_takes_the_song_back_to_it() {
+    let mut outside = playing(5);
+    loops(&mut outside, bars(5, 8), person());
+    signature(&mut outside, 7, 8, person());
+    let to = outside.looping().unwrap().to;
+    outside.jump(Ticks(to.0 - 10));
+    signature(&mut outside, 4, 4, person());
+    let back = outside.waiting()[0].lands.unwrap();
+    let turned_off: [fn(&mut Stage); 3] = [
+        |stage| {
+            loops(stage, Loops::Off, person());
+        },
+        |stage| stage.jump(start(20)),
+        // It lands together with the one that would go back.
+        |stage| {
+            let from = Some(start(20));
+            cue(stage, Act::Play { from }, agent(When::Bar));
+        },
+    ];
+    for (n, off) in turned_off.into_iter().enumerate() {
+        let mut stage = outside.clone();
+        off(&mut stage);
+        stage.play_to(back.sample + 2 * SAMPLES);
+        assert!(!is_on(&stage) && stage.waiting().is_empty(), "{n}");
+        assert!(now(&stage).0 > 9.0, "{n}: {:?}", now(&stage));
+    }
+}
+
+/// The stage makes a cue itself on the way, and it's the same one each time.
+#[test]
+fn looking_ahead_to_where_its_bars_move_away_gives_no_numbers_out() {
+    let mut stage = playing(5);
+    loops(&mut stage, bars(5, 8), person());
+    signature(&mut stage, 7, 8, person());
+    let to = stage.looping().unwrap().to;
+    stage.jump(Ticks(to.0 - 960));
+    signature(&mut stage, 4, 4, agent(When::Beat));
+    let until = stage.now().sample + 3 * SAMPLES;
+    let first = stage.coming(until);
+    assert!(first.iter().any(|landed| !landed.cues.is_empty()));
+    assert_eq!(stage.coming(until), first);
+    assert_eq!(stage.play_to(until), first);
 }
 
 #[test]
@@ -451,6 +526,23 @@ fn the_next_bars_are_as_they_will_be_heard() {
 }
 
 /// Ten hours, with the loop turned on and off and its ends moved: the clock is still on the exact sample.
+/// The song goes to bar 10, where another one is due that goes on to bar 8. So bar 10 is never heard.
+#[test]
+fn the_next_bars_know_when_one_jump_leads_right_into_another() {
+    let mut stage = playing(1);
+    stage.play_to(100);
+    let mut goes = |to, when| {
+        let from = Some(start(to));
+        cue(&mut stage, Act::Play { from }, agent(when));
+    };
+    goes(10, When::Bar);
+    goes(8, When::AtBar(10));
+    let bars: Vec<i64> = next(&stage, 3).iter().map(|bar| bar.0).collect();
+    stage.play_to(SAMPLES + 100);
+    assert_eq!(now(&stage).0.floor(), 8.0);
+    assert_eq!(bars, [8, 9, 10]);
+}
+
 #[test]
 fn after_ten_hours_it_is_still_on_time() {
     let mut stage = playing(1);

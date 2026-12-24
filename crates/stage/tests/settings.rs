@@ -3,7 +3,10 @@
 use nodes as _;
 use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
 use stage::{Act, Ask, Asked, IsSet, Long, Loops, Stage, Taker, Told, When};
-use time::Ticks;
+use time::{BarBeat, Ticks};
+
+#[path = "settings/random.rs"]
+mod random;
 
 const BAR: i64 = 3_840;
 const SAMPLES: i64 = 96_000;
@@ -459,6 +462,53 @@ fn a_ramp_ends_at_its_moment_while_some_bars_go_round() {
     }
     stage.play_to(9 * SAMPLES);
     assert_eq!(is(&stage, filter), 8_000.0);
+}
+
+/// The arrangement's curve steps from 8,000 Hz down to 500 right where the bars that go round begin. When they come round,
+/// 500 is what was playing, and with a level the difference would be loud.
+#[test]
+fn a_ramp_that_begins_as_bars_come_round_starts_from_what_was_heard() {
+    let (mut stage, filter) = tried("filter");
+    let [curve, first, second] = [Kind::Curve, Kind::Point, Kind::Point]
+        .map(|kind| stage.make_steps(|song| song.new_id(kind)));
+    let fields = [("node", filter.into()), ("setting", "cutoff".into())];
+    does(&mut stage, Step::make(curve, fields));
+    for (point, at, hz) in [(first, 0, 8_000.0), (second, BAR, 500.0)] {
+        let fields: [(&str, Value); 4] = [
+            ("in", curve.into()),
+            ("at", Value::Time(Ticks(at))),
+            ("value", hz.into()),
+            ("then", "hold".into()),
+        ];
+        does(&mut stage, Step::make(point, fields));
+    }
+    // At the very start, and right after a jump, before anything has played.
+    assert_eq!(is(&stage, filter), 8_000.0);
+    stage.jump(Ticks(2 * BAR));
+    assert_eq!(is(&stage, filter), 500.0);
+    stage.jump(Ticks(0));
+    assert_eq!(is(&stage, filter), 8_000.0);
+
+    stage.play_to(100);
+    // Bar 2 by itself, from the end of bar 1. Then a ramp for when it comes round.
+    let (from, to) = (Ticks(BAR), Ticks(2 * BAR));
+    cue(&mut stage, vec![Act::Loop(Loops::These { from, to })]);
+    stage.play_to(SAMPLES + 100);
+    cue(&mut stage, vec![ramp(filter, 100.0, 1)]);
+    let landed = stage.play_to_next(3 * SAMPLES).unwrap();
+    assert_eq!((landed.at.song, landed.at.running), (from, to));
+    assert_eq!(ends(&stage)[0], (to, 500.0));
+
+    // And one that lands with a jump starts from the place it leaves.
+    cue(&mut stage, vec![gives_back(filter)]);
+    let away = Act::Play {
+        from: Some(Ticks(0)),
+    };
+    stage.play_to(3 * SAMPLES + 100);
+    assert_eq!(list(&stage), []);
+    cue(&mut stage, vec![away, ramp(filter, 100.0, 1)]);
+    stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(ends(&stage)[0], (Ticks(4 * BAR), 500.0));
 }
 
 #[test]

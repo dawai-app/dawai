@@ -151,8 +151,9 @@ impl Stage {
 
     /// Does what a cue asks for. A launch waits on if the change that makes its clip couldn't land. Says whether that was all.
     fn does_all(&mut self, number: u64, did: &mut Did) -> bool {
+        // What landed just before this can have taken away the need for it.
         let Some(mut item) = self.queue.remove(&number) else {
-            return true;
+            return false;
         };
         let acts = item.cue.as_mut().map(|cue| std::mem::take(&mut cue.acts));
         let (mut later, mut lacks) = (vec![], Lacks::default());

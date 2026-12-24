@@ -2,7 +2,7 @@
 //! they'll be heard, with everything that's waiting to take the song elsewhere.
 use crate::looping::{Went, bars_in_words, has, whole_bars};
 use crate::stage::{Cue, Item};
-use crate::{Act, Landed, Looping, Loops, Refused, Stage, Told, When, time_map};
+use crate::{Act, Landed, Looping, Loops, Place, Refused, Stage, Told, When, time_map};
 use song::{LONGEST, Who};
 use std::collections::BTreeSet;
 use time::{Line, SHORTEST_ROUND, Ticks};
@@ -214,6 +214,7 @@ impl Stage {
         let acts = vec![Act::Loop(Loops::On)];
         let item = Item {
             person: kept.person,
+            own: true,
             asked: When::Bar,
             cue: Some(Cue {
                 title,
@@ -229,8 +230,7 @@ impl Stage {
 
     /// If that was taken back, the song stays where it is, so the loop goes off.
     pub(crate) fn stays_outside(&mut self) -> Option<Landed> {
-        let band = self.clock.band();
-        if band.is_none() || self.clock.round() == band || self.one_will_start() {
+        if !self.clock.is_outside() || self.one_will_start() {
             return None;
         }
         let before = self.clock.clone();
@@ -243,6 +243,23 @@ impl Stage {
         })
     }
 
+    /// Where the song will be at a running tick. If it would go back right there, but the loop is turned off at that moment, it's
+    /// at the end of the loop.
+    pub(crate) fn will_be_at(&self, running: Ticks) -> Place {
+        let mut place = self.clock.place(running);
+        let goes_off = |item: &Item| {
+            let off = matches!(item.loops(), Some(Loops::Off | Loops::Remove));
+            off && !item.due && item.moment == Some(running)
+        };
+        if self.clock.next_round(Ticks(running.0 - 1)) == Some(running)
+            && self.queue.values().any(goes_off)
+            && let Some(now) = self.looping()
+        {
+            place.song = now.to;
+        }
+        place
+    }
+
     /// The next so many bars as they'll be heard, as things are now: with the loop, and with every loop, jump and stop that's
     /// waiting. The one that plays now isn't in it, unless it begins right here. It ends where the song stops.
     pub fn next_bars(&self, count: usize) -> Vec<NextBar> {
@@ -253,12 +270,12 @@ impl Stage {
         let mut from = clock.now().running;
         // What goes round only does so by a cue that's still waiting.
         let mut by_a_cue = false;
+        let mut went = false;
         while bars.len() < count {
             let line = clock.next_line(Line::Bar, from);
             let next = cues.iter().filter_map(|item| item.moment).min();
             let next = next.filter(|next| *next <= line);
             let at = next.unwrap_or(line).max(from);
-            let mut went = false;
             if next.is_some() {
                 let before = clock.clone();
                 clock.played_to(clock.place(at).sample);
@@ -266,6 +283,9 @@ impl Stage {
                 let (now, later): (Vec<Item>, Vec<Item>) = cues.into_iter().partition(is_now);
                 cues = later;
                 for item in &now {
+                    if item.own && !clock.is_outside() {
+                        continue;
+                    }
                     for act in item.acts() {
                         match act {
                             Act::Stop => return bars,
@@ -285,7 +305,9 @@ impl Stage {
                 for item in &mut cues {
                     (item.moment, item.missed) = self.moment_again(item, &before, &clock, at);
                 }
-                if !went && clock.next_line(Line::Bar, at) != at {
+                // Where the song has gone to, something else can be due at once.
+                let more = cues.iter().any(|item| item.moment.is_some_and(|m| m <= at));
+                if more || !went && clock.next_line(Line::Bar, at) != at {
                     from = at;
                     continue;
                 }
@@ -301,6 +323,7 @@ impl Stage {
                 waits: went || goes_back && by_a_cue,
             });
             from = Ticks(at.0 + 1);
+            went = false;
         }
         bars
     }
