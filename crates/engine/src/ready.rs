@@ -45,8 +45,12 @@ pub struct Ready {
     pub(crate) late: usize,
     /// How loud each track is.
     pub(crate) levels: Levels,
-    /// The cables that can be shut while it plays, in the order of their ids.
+    /// The cables that can be shut while it plays, in the order of their ids. After the first `asked` of them come those for
+    /// what's left of a cable where it was, once it has gone elsewhere with its id: nobody can ask those anything.
     pub(crate) gates: Vec<(CableId, Gate)>,
+    pub(crate) asked: usize,
+    /// Whoever handed it over said which cables are shut. If not, they all go on as they are, and a new one is open.
+    pub(crate) says_shut: bool,
     /// The cables that this plan brings to one that's playing, or takes from it.
     pub(crate) fades: Vec<Fade>,
     /// The cables that wait longer or shorter than they did, and are on their way there.
@@ -182,6 +186,7 @@ impl Ready {
         latenesses.dedup();
         let late = wiring.late[heard] + wiring.delays[heard];
         let (gates, order) = (std::mem::take(&mut wiring.gates), wiring.order.clone());
+        let asked = wiring.asked;
         let count = nodes.all.len();
         // Where each node that goes on is among those that play now.
         let was = |at: usize| Some(before.each[joined.was[at]?].at);
@@ -274,6 +279,8 @@ impl Ready {
             outs: make.outs,
             latenesses: make.latenesses,
             gates,
+            asked,
+            says_shut: false,
             fades,
             shifts,
             tails,
@@ -288,6 +295,28 @@ impl Ready {
     /// How many samples later than written everything is heard, because of nodes that delay the sound.
     pub fn late(&self) -> usize {
         self.late
+    }
+
+    /// The same with these cables shut, and every other one open: all of them that take no sound from one track to another.
+    /// A player that's made of it begins like that, with no fade. One that isn't such a cable of this plan is left out: no
+    /// sound comes by it anyway.
+    pub fn with_shut(mut self, shut: &[CableId]) -> Ready {
+        self.says(shut);
+        self
+    }
+
+    pub(crate) fn says(&mut self, shut: &[CableId]) {
+        self.says_shut = true;
+        for (id, gate) in &mut self.gates[..self.asked] {
+            gate.says(shut.contains(id));
+        }
+    }
+
+    /// The gate of a cable that can be asked to shut.
+    pub(crate) fn gate(&mut self, cable: CableId) -> Option<&mut Gate> {
+        let asked = &mut self.gates[..self.asked];
+        let at = asked.binary_search_by_key(&cable, |(id, _)| *id).ok()?;
+        Some(&mut asked[at].1)
     }
 
     /// The notes that sound on a track from one tick to before another, in the order they begin. The first track is 0. One
