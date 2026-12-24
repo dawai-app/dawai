@@ -5,6 +5,9 @@ use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::{Act, Ask, Loops, Press, When};
 use time::Ticks;
 
+#[path = "common/echo.rs"]
+mod echo;
+
 const BEAT: Ticks = Ticks(960);
 
 /// So many beats a minute that a song is soon over.
@@ -439,32 +442,7 @@ fn play_after_a_pause_cuts_nothing_that_rings() {
 /// A test song whose tune goes through an echo too, so that something rings for seconds.
 fn with_an_echo() -> OpenSong {
     let mut open = open(1);
-    let mute = own(&open, "Tune", Part::Mute);
-    let records = open.stage().song().records();
-    let track = records.track_of(mute).unwrap();
-    let is_box =
-        |r: &song::Record| r.owner() == Some(track) && r.get("is") == Some(&"notes".into());
-    let voices = records.of(Kind::Node).find(|(_, r)| is_box(r)).unwrap().0;
-    let echo = open.make_steps(|song| song.new_id(Kind::Node));
-    let mut steps = vec![Step::make(
-        echo,
-        [
-            ("in", track.into()),
-            ("is", "echo".into()),
-            ("name", "Echo".into()),
-            ("on", true.into()),
-        ],
-    )];
-    for (from, to) in [(voices, echo), (echo, mute)] {
-        let cable = open.make_steps(|song| song.new_id(Kind::Cable));
-        let ends = [
-            ("from", from.into()),
-            ("to", to.into()),
-            ("into", "sound".into()),
-        ];
-        steps.push(Step::make(cable, ends));
-    }
-    open.edit(steps, person()).unwrap();
+    echo::add(&mut open, 50.0);
     open
 }
 
@@ -517,12 +495,8 @@ fn what_rings_never_comes_back_louder() {
 
 /// The test song with an echo that never fades, or gets louder until the limiter holds it.
 fn with_a_howl() -> OpenSong {
-    let mut open = with_an_echo();
-    let is_echo = |r: &song::Record| r.get("is") == Some(&"echo".into());
-    let records = open.stage().song().records();
-    let echo = records.of(Kind::Node).find(|(_, r)| is_echo(r)).unwrap().0;
-    let howl = Step::set(echo, "set.feedback", 110.0);
-    open.edit(vec![howl], person()).unwrap();
+    let mut open = open(1);
+    echo::add(&mut open, 110.0);
     open
 }
 

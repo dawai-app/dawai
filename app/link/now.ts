@@ -1,9 +1,10 @@
 // The rest of what the views need, besides the music itself: who's here, what's waiting and what has happened.
 import { barAt, startOf, through } from "../views/bars.ts";
 import { inWords } from "../views/loop.ts";
-import type { Ahead, Change, Event, Looping, Song } from "../views/model.ts";
+import { landsAt, type Ahead, type Change, type Event, type Looping, type Song } from "../views/model.ts";
 import type { Person } from "../look/index.ts";
 import type { Known } from "./dawai.ts";
+import { playingOf } from "./plays.ts";
 import type { NextBar, Waiting } from "./messages.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
@@ -41,6 +42,17 @@ const SOMEONE: Person = { name: "Someone", shape: 1, is: "here" };
 /** Why there's no telling when something lands, or that it's about to. */
 const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
 
+/** A waiting change in a sentence about another one: “added Rain”, by Pico. */
+export const byName = (w: Waiting, by?: Person) => `“${signs(w.title)}”, by ${!by ? SOMEONE.name : by.shape === 0 ? "you" : by.name}`;
+
+/** What it waits for, after "Waits for": the changes that have to land first, then the recordings that have to load. */
+function waitsFor(w: Waiting, waiting: readonly Waiting[], who: ReadonlyMap<string, Person>, file: (name: string) => string) {
+  const needs = waiting.filter((o) => w.needs.includes(o.number)).map((o) => byName(o, who.get(o.who)));
+  const more = (all: string[]) => (all.length > 2 ? [all[0]!, `${all.length - 1} more`] : all).join(" and ");
+  const files = w.loading.map(file);
+  return [needs.length && more(needs), files.length && `${more(files)} to load`].filter(Boolean).join(", and ");
+}
+
 /** How many of the next bars have begun by then. They're told in time, so the first one or two may have. */
 export const begun = (bars: readonly NextBar[], running: number) => { const next = bars.findIndex((b) => b.running > running + 0.001); return next < 0 ? bars.length : next; };
 
@@ -51,8 +63,9 @@ export function aheadOf(bars: readonly NextBar[], music: Pick<Music, "time">, be
   return { into: next ? Math.max(0, Math.min(1, 1 - (next.running - running) / long)) : through(music, beat), bars: bars.slice(from).map(({ bar, goes, waits }) => ({ bar, goes, waits })) };
 }
 
-/** What's waiting, counted in bars from the one the song is in, as they'll be heard: `beat` in it, and `running` in all. */
-export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[] = []): Change[] {
+/** What's waiting, counted in bars from the one the song is in, as they'll be heard: `beat` in it, and `running` in all. The
+ *  soonest first, then those nobody can say a bar for, and last those the song doesn't get to. `file`: what a recording is called. */
+export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, Person>, music: Pick<Music, "time">, beat: number, running: number, bars: readonly NextBar[] = [], file: (name: string) => string = (name) => name): Change[] {
   const here = barAt(music, beat), last = bars.at(-1), from = begun(bars, running);
   const count = (lands: number) => {
     if (!last || last.running <= running) return barAt(music, beat + Math.max(0, lands - running)) - here;
@@ -60,13 +73,18 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
     return then - from + past;
   };
   const all = waiting.map((w): Change => {
-    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }) };
+    const waits = waitsFor(w, waiting, who, file);
+    const change = { id: String(w.number), who: who.get(w.who) ?? SOMEONE, text: signs(w.title), ...(w.tracks.length === 1 && { track: w.tracks[0] }), ...(waits && { waits }) };
     if (w.not_while_looping) return { ...change, bar: 0, when: `${w.asked}, not while looping` };
+    // Its moment has come and only a recording is missing: it's at the next bar line until that has loaded.
+    if (w.held && w.loading.length && !w.needs.length) return { ...change, bar: 1, loading: true };
     if (!w.lands || w.held) return { ...change, bar: 0, when: later(w) };
-    return { ...change, bar: Math.max(0, count(w.lands.running)) };
+    const bar = Math.max(0, count(w.lands.running));
+    return { ...change, bar, ...(w.loading.length && bar <= 1 && { loading: true }) };
   });
   const never = new Set(waiting.filter((w) => w.not_while_looping).map((w) => String(w.number)));
-  return [...all.filter((c) => !never.has(c.id)), ...all.filter((c) => never.has(c.id))];
+  const rank = (c: Change) => (never.has(c.id) ? Infinity : c.when === undefined ? landsAt(c) : c.when === "any moment" ? 0 : Number.MAX_VALUE);
+  return all.sort((a, b) => (rank(a) === rank(b) ? 0 : rank(a) - rank(b)));
 }
 
 /** Whose it is only counts when it's someone else's. */
@@ -94,9 +112,10 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
 }
 
 /** All of it. */
-export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping): Song {
+export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping, needed: ReadonlyMap<string, string[]> = new Map()): Song {
+  const music = known.music ?? NO_MUSIC;
   return {
-    ...(known.music ?? NO_MUSIC), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }),
-    coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`) } : c)),
+    ...music, tracks: playingOf(music.tracks, known, coming, who), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }),
+    coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`), needs: needed.get(`cancel ${c.id}`) } : c)),
   };
 }

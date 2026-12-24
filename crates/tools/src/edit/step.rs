@@ -3,7 +3,7 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, curve, files, from_draft, keep, lists, record, remove, shape, slices,
+    Making, Wanted, connect, copy, curve, files, from_draft, keep, lists, record, remove, shape, slices,
     swap, values,
 };
 use crate::Refusal;
@@ -16,7 +16,9 @@ use song::{ClipAt, Id, Kind, NewNote, Record, RowAt};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, and keep what was heard";
+pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, \
+disconnect, swap, add or remove a track, a node, a macro, a clip or a row, add a sample, copy a clip, bars or a track, \
+clear bars, and keep what was heard";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 pub(crate) const WORDS: [&str; 13] = [
     "add",
@@ -80,10 +82,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
         }
         Some("shape") => shape::shape(draft, fields).map(|act| vec![act]),
         Some("add") => match needed(fields, "add", CLIP)? {
-            "clip" => {
-                let act = add_clip(&draft.reading(), fields)?;
-                from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
-            }
+            "clip" => clip(draft, fields),
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
@@ -102,10 +101,9 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
         Some("disconnect") => connect::disconnect(draft, fields).map(said),
         Some("remove") => remove::remove(draft, fields).map(|act| vec![act]),
         Some("swap") => swap::swap(draft, fields).map(said),
-        Some(word @ ("move" | "copy")) => {
-            let reading = draft.reading();
-            Err(way_round(&reading, fields, word))
-        }
+        Some("copy") => copy::copy(draft, fields),
+        Some("clear") => copy::clear(draft, fields),
+        Some("move") => Err(way_round(&draft.reading(), fields)),
         Some("keep") => Err(keep::by_itself()),
         Some(word) => Err(not_yet(word)),
         None => {
@@ -123,21 +121,23 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
 }
 
 /// What isn't there yet, but can be had another way.
-fn way_round(reading: &Reading, fields: &Fields, word: &str) -> Refusal {
-    let wrong = format!("dawai can't {word} yet");
-    let thing = maybe(fields, word).ok().flatten();
+fn way_round(reading: &Reading, fields: &Fields) -> Refusal {
+    let wrong = "dawai can't move yet";
+    let thing = maybe(fields, "move").ok().flatten();
     let id = thing.and_then(|name| reading.names.find(name).ok());
     let id = id.map(|thing| thing.id);
     let node = id.and_then(|id| Some((id, info(reading.song, id)?)));
-    let fix = match (word, node, id) {
-        ("copy", ..) => "Add another one like it".into(),
-        ("move", Some(_), _) => "Remove it, and add it again where it should go".into(),
-        ("move", _, Some(id)) if id.kind() == Kind::Clip => {
+    let fix = match (node, id) {
+        (Some(_), _) => "Remove it, and add it again where it should go".into(),
+        (_, Some(id)) if id.kind() == Kind::Clip => {
             let name = reading.names.name(id);
             let name = name.split_once('/').map_or(name.clone(), |(track, clip)| {
                 format!("{}/{clip}", plain(track))
             });
-            format!("Set where it starts: {{\"set\": {{\"{name}.at\": \"25|1\"}}}}")
+            format!(
+                "Set where it starts: {{\"set\": {{\"{name}.at\": \"25|1\"}}}}. To put it on another track or in the \
+                 grid, copy it there and remove the first"
+            )
         }
         _ => THERE_IS.into(),
     };
@@ -325,13 +325,27 @@ fn notes(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
     Ok(Act::Notes { clip, diff })
 }
 
-fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
+/// A new clip, and what it cut if it went `over` some.
+fn clip(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
+    let over = copy::over(fields)?;
+    let (act, before) = {
+        let reading = draft.reading();
+        let (act, track) = add_clip(&reading, fields, over)?;
+        (act, copy::clips_on(&reading, &[track]))
+    };
+    let act = from_draft(draft, |draft| act.put(draft))?;
+    let new = match &act {
+        Act::Add(new) => new.id.into_iter().collect(),
+        _ => vec![],
+    };
+    let cut = copy::what_was_cut(&draft.reading(), &before, &new);
+    let mut acts = vec![act];
+    acts.extend(cut.map(Act::Said));
+    Ok(acts)
+}
+
+fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id), Refusal> {
     let is_given = |name: &str| fields.get(name).is_some_and(|value| !value.is_null());
-    if is_given("over") {
-        let wrong = "dawai can't replace what's in the way yet";
-        let fix = "Choose an empty place, or remove that clip first";
-        return Err(Refusal::new(wrong, fix));
-    }
     only(
         fields,
         "add",
@@ -345,6 +359,7 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
             "row",
             "signature",
             "notes",
+            "over",
         ],
     )?;
     let names = &reading.names;
@@ -364,6 +379,9 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         }
         None => names.free(track, "Clip"),
     };
+    if over && is_given("row") {
+        return Err(copy::not_in_the_grid());
+    }
     let place = match (is_given("at"), is_given("row"), is_given("for")) {
         (false, true, false) => in_the_grid(reading, fields, track)?,
         (true, false, _) => on_the_timeline(reading, fields, track)?,
@@ -386,10 +404,12 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         len: note.length,
         vel: note.velocity,
     });
-    if let ClipAt::Song { at, long, .. } = &place.to {
+    if let ClipAt::Song { at, long, .. } = &place.to
+        && !over
+    {
         in_the_way(reading, track, *at, long.unwrap_or(place.round))?;
     }
-    Ok(Act::Add(NewClip {
+    let add = Act::Add(NewClip {
         is: song::NewClip {
             name,
             repeats: place.round,
@@ -401,7 +421,8 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         },
         id: None,
         in_a_new_row: false,
-    }))
+    });
+    Ok((add, track))
 }
 
 /// Where a new clip goes, and what counts there.
@@ -440,15 +461,7 @@ fn on_the_timeline(reading: &Reading, fields: &Fields, track: Id) -> Result<NewP
 
 /// Its bars are counted in its own signature, or in the one the song starts with.
 fn in_the_grid(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace, Refusal> {
-    let row = match &fields["row"] {
-        Json::Bool(true) => RowAt::Free(reading.names.free_row()),
-        Json::String(name) => RowAt::In(row_called(reading, track, name)?),
-        _ => {
-            let wrong = "\"row\" takes the name of a row, or true";
-            let fix = "Use \"row\": \"Row 1\", or \"row\": true for the first one that's free";
-            return Err(Refusal::new(wrong, fix));
-        }
-    };
+    let row = row_of(reading, fields, track)?;
     let signature = maybe(fields, "signature")?;
     let signature = signature.map(values::of_a_clip).transpose()?;
     let bars = match signature {
@@ -466,6 +479,19 @@ fn in_the_grid(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace
         signature,
         bars,
     })
+}
+
+/// The row that `"row"` says.
+pub fn row_of(reading: &Reading, fields: &Fields, track: Id) -> Result<RowAt, Refusal> {
+    match &fields["row"] {
+        Json::Bool(true) => Ok(RowAt::Free(reading.names.free_row())),
+        Json::String(name) => Ok(RowAt::In(row_called(reading, track, name)?)),
+        _ => {
+            let wrong = "\"row\" takes the name of a row, or true";
+            let fix = "Use \"row\": \"Row 1\", or \"row\": true for the first one that's free";
+            Err(Refusal::new(wrong, fix))
+        }
+    }
 }
 
 /// The row of this name, if the track has no clip there. One that isn't there isn't made, or a slip would make another.
@@ -541,9 +567,6 @@ fn in_the_way(reading: &Reading, track: Id, at: Ticks, long: Ticks) -> Result<()
     let Some((clip, from, to)) = there.find(|(_, from, to)| *from < end && *to > at) else {
         return Ok(());
     };
-    let [from, to] = [from, to].map(|at| reading.names.bars().place(at));
     let name = reading.names.with_id(clip);
-    let wrong = format!("{name} is in the way: it goes from {from} to {to}");
-    let fix = "Choose another place or a shorter \"for\", or remove that clip first";
-    Err(Refusal::new(wrong, fix))
+    Err(copy::in_the_way(reading, &name, from, to))
 }

@@ -3,7 +3,7 @@ use crate::callback::Out;
 use crate::counts::{Counts, Numbers};
 use crate::keep::Kept;
 use crate::keeper::{Devices, Keeper, State};
-use crate::voice::{Hands, Heard};
+use crate::voice::{Cut, Hands, Heard};
 use engine::Player;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -57,11 +57,19 @@ impl Speakers {
             let (mut keeper, hands) = Keeper::new(devices, out, its_counts);
             keeper.rests = rests.unwrap_or(keeper.rests);
             let _ = gives.send(hands);
+            let mut next = Instant::now();
             loop {
-                let now = keeper.look();
+                // Each Play asks for a look at once. Many of them can come together, and that's not a second without sound.
+                let now = if Instant::now() < next {
+                    keeper.look_early()
+                } else {
+                    next = Instant::now() + LOOK;
+                    keeper.look()
+                };
                 *lock(&its_state) = Some(now);
                 let _ = looked.send(()); // only the first is waited for
-                if asked.recv_timeout(LOOK) == Err(RecvTimeoutError::Disconnected) {
+                let left = next.saturating_duration_since(Instant::now());
+                if asked.recv_timeout(left) == Err(RecvTimeoutError::Disconnected) {
                     break;
                 }
             }
@@ -116,6 +124,16 @@ impl Speakers {
     /// See [`Hands::let_go`].
     pub fn let_go(&mut self) -> bool {
         self.hands.let_go()
+    }
+
+    /// See [`Hands::is_let_go`].
+    pub fn is_let_go(&self) -> bool {
+        self.hands.is_let_go()
+    }
+
+    /// See [`Hands::cut`].
+    pub fn cut(&self) -> Cut {
+        self.hands.cut()
     }
 
     /// The song goes on with the player that's there already. If the device was closed for a while, it's opened again.

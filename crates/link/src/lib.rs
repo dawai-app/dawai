@@ -12,16 +12,17 @@ mod door;
 mod edits;
 mod line;
 mod messages;
+mod performs;
 mod steps;
 mod windows;
 
 pub use door::{Door, Heard, open};
 pub use line::Line;
-pub use messages::{Someone, node_list};
+pub use messages::{Fault, Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Song, Step};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, When};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -75,6 +76,15 @@ pub trait Dawai {
     /// Play again.
     fn silence(&mut self, by: song::By) -> Result<(), String>;
     fn jump(&mut self, to: Ticks, by: song::By) -> Result<(), String>;
+    /// A person launches clips, stops tracks or gives them back to the song. Without `when` it's on the next bar line while
+    /// the song plays. While nothing plays, a stop or a way back happens at once, and a launch starts the music, heard.
+    fn performs(
+        &mut self,
+        title: &str,
+        acts: Vec<Act>,
+        when: Option<When>,
+        by: song::By,
+    ) -> Result<Asked, Refused>;
     /// At a moment, as the stage does.
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;
     fn playback(&self) -> Playback;

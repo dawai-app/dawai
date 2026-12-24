@@ -68,7 +68,7 @@ fn can_go(reading: &Reading, id: Id) -> Result<(), Refusal> {
 }
 
 /// `3 nodes`, `2 clips`: everything that goes along, by what an agent calls it.
-fn with(reading: &Reading, id: Id) -> Vec<String> {
+pub fn with(reading: &Reading, id: Id) -> Vec<String> {
     let song = reading.song;
     let taken = song.taken_with(id);
     let is_own = |id: Id| song.get(id).is_some_and(|node| node.get("own").is_some());

@@ -1,8 +1,8 @@
 //! A small dawai with a stage and nothing that plays, on a thread of its own, and windows that connect to it.
 #![allow(dead_code)] // each test file uses some of it
-use link::{Address, Dawai, Door, Heard, Playback, Saving, Someone, Windows};
+use link::{Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, Windows};
 use song::{By, Id, Song, Step, Who};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, When};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -17,7 +17,11 @@ pub mod song_tests;
 
 pub const SECRET: &str = "a secret";
 pub const PAGE: &str = "dawai://window";
-pub const FAULT: (&str, &str) = ("it has stopped", "Open it again");
+pub const FAULT: Fault = Fault {
+    wrong: "it has stopped",
+    fix: "Open it again",
+    quiet: false,
+};
 
 pub struct Program {
     pub stage: Stage,
@@ -101,6 +105,20 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
+    fn performs(
+        &mut self,
+        title: &str,
+        acts: Vec<Act>,
+        when: Option<When>,
+        by: By,
+    ) -> Result<Asked, Refused> {
+        let usual = match self.stage.is_playing() {
+            true => When::Bar,
+            false => When::Now,
+        };
+        let ask = Ask::person(by).at(when.unwrap_or(usual));
+        self.stage.cue(title, acts, ask)
+    }
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         self.stage.cue(title, acts, ask)
     }
@@ -158,7 +176,7 @@ impl Desk {
         let (work, asked) = channel();
         thread::spawn(move || {
             let nodes = link::node_list(song.records().nodes());
-            let mut windows = Windows::new("run 1".into(), "p1", nodes);
+            let mut windows = Windows::new("run 1".into(), song::Who::new("p1"), nodes);
             let mut program = Program {
                 stage: Stage::new(song, 48_000.0),
                 playback: Playback::default(),
@@ -174,7 +192,7 @@ impl Desk {
             for work in asked {
                 match work {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
-                    Work::Heard(heard) => windows.heard_after_fault(heard, FAULT.0, FAULT.1),
+                    Work::Heard(heard) => windows.heard_after_fault(heard, &FAULT),
                     Work::Job(job) => job(&mut program),
                     Work::Place(told) => {
                         windows.tell_place(&mut program);
@@ -182,7 +200,7 @@ impl Desk {
                     }
                     Work::Fault => {
                         is_right = false;
-                        windows.fault(FAULT.0, FAULT.1);
+                        windows.fault(&FAULT);
                     }
                     Work::Stop => windows.stop(Duration::from_secs(5)),
                 }

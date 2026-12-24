@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-// These count looks, and `Speakers` looks ten times a second.
+// These count looks, and `Speakers` does one that counts ten times a second.
 
 /// How many go by without a callback before the device counts as stopped.
 const STOPPED: u32 = 10;
@@ -118,13 +118,22 @@ impl<D: Devices> Keeper<D> {
         (keeper, hands)
     }
 
-    /// Looks whether the right device is open, and sees to it if it isn't.
+    /// Looks whether the right device is open, and sees to it if it isn't. This is the look that's counted, so it's done ten times
+    /// a second and no more.
     pub fn look(&mut self) -> State {
+        self.quiet += 1;
+        self.look_early()
+    }
+
+    /// The same at any other time. However often that is, no time goes by with it.
+    pub fn look_early(&mut self) -> State {
         let current = self.devices.current();
         let callbacks = self.counts.callbacks();
         let came = callbacks != self.callbacks;
         self.callbacks = callbacks;
-        self.quiet = if came { 0 } else { self.quiet + 1 };
+        if came {
+            self.quiet = 0;
+        }
 
         if self.rest.is_new() {
             self.counts.heard_now();

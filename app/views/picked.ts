@@ -12,8 +12,11 @@ export interface Bars { tracks: readonly string[]; from: number; to: number }
 export interface Landing { id: string; track: string; at: number }
 /** A clip where it is now. */
 export interface There { id: string; track: string; is: Placed }
-/** Clips where they'd go, while nothing has been asked for or answered. `copy`: the ones they come from stay. */
-export interface Draft { to: readonly (Landing & { is: Placed })[]; copy: boolean; lifted: ReadonlySet<string> }
+/** Clips where they'd go, while nothing has been asked for or answered. `copy`: the ones they come from stay. `trim`: it's an
+ *  edge that moves. */
+export interface Draft { to: readonly (Landing & { is: Placed })[]; copy: boolean; trim?: true; lifted: ReadonlySet<string> }
+/** Where a clip starts and ends. */
+export interface Edges { id: string; at: number; until: number }
 
 /** A clip that was copied, in full, so it can be put down after the first one is gone. `down`: how many tracks below the highest.
  *  `after`: how many beats after where what was copied begins. */
@@ -32,11 +35,20 @@ export interface ClipActs {
   copyClips: (to: readonly Landing[]) => Promise<string[] | void> | void; // the copies, in the same order
   removeClips: (ids: readonly string[]) => Promise<void> | void;
   newClip: (track: string, room: Room) => Promise<string | void> | void; // an empty one
-  copyBars: (bars: Bars, to: number) => Promise<void> | void;
+  copyBars: (bars: Bars, to: number) => Promise<boolean> | void;
   clearBars: (bars: Bars, cut?: boolean) => Promise<void> | void;
   takeClips: (what: readonly string[] | Bars) => Copied | void; // to paste. It asks for nothing
-  pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], from: number) => Promise<string[] | void> | void; // `from`: the `song` they're from
-  lostClip: (id: string, name: string, copying: boolean) => void; // someone removed what was being dragged
+  // `from`: the `song` they're from. `left`: what there was no track for
+  pasteClips: (all: readonly { clip: CopiedClip; track: string; at: number }[], from: number, left?: { of: number; below: string }) => Promise<string[] | void> | void;
+  trimClips: (to: readonly Edges[]) => Promise<boolean> | void;
+  splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
+  renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
+  loopClip: (id: string, beats: number) => Promise<string | void> | void; // how long its loop is. What's wrong, as `setTempo` answers
+  putInSong: (id: string, at: number) => Promise<void> | void; // a copy of a clip in the grid, on its track's timeline
+  copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
+  // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
+  addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
+  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
 }
 
 export class Picked {
@@ -99,7 +111,18 @@ export function landing(tracks: readonly string[], all: readonly There[], by: nu
   return all.map((c, i) => ({ id: c.id, track: tracks[rows[i]! + below]!, at: near(c.is.from + ahead), is: c.is }));
 }
 
-export const stayed = (to: Draft["to"], all: readonly There[]) => to.every((l, i) => l.track === all[i]!.track && Math.abs(l.at - all[i]!.is.from) < 1e-4);
+export const stayed = (to: Draft["to"], all: readonly There[]) => to.every((l, i) => l.track === all[i]!.track && Math.abs(l.at - all[i]!.is.from) < 1e-4 && Math.abs(l.is.beats - all[i]!.is.beats) < 1e-4);
+
+/** The least a clip is cut down to. */
+export const SHORTEST = 0.125; // beats
+
+/** A clip with one edge moved to `to`. The other stays where it is, and its notes stay where they are in the song. */
+export function trimmed({ id, track, is }: There, edge: "start" | "end", to: number): Draft["to"][number] {
+  const end = is.from + is.beats;
+  const at = near(edge === "start" ? Math.max(0, Math.min(to, end - SHORTEST)) : is.from), until = near(edge === "end" ? Math.max(to, at + SHORTEST) : end);
+  const loop = is.clip.beats, into = near((((is.into ?? 0) + at - is.from) % loop + loop) % loop);
+  return { id, track, at, is: { ...is, from: at, beats: near(until - at), into } };
+}
 
 /** The first beat of these clips, and the end of the last. */
 export const span = (all: readonly There[]): [number, number] => [Math.min(...all.map((c) => c.is.from)), Math.max(...all.map((c) => c.is.from + c.is.beats))];
@@ -121,4 +144,21 @@ export function pasting({ clips }: Copied, tracks: readonly string[], place: Pla
   const own = !place && clips.every((c) => tracks.includes(c.track)), most = Math.max(0, ...clips.map((c) => c.down));
   const first = Math.max(0, Math.min(tracks.length - 1 - most, tracks.indexOf(place?.track ?? selected ?? "")));
   return clips.flatMap((clip) => { const track = own ? clip.track : tracks[first + clip.down]; return track === undefined ? [] : [{ clip, track, at: near((place?.at ?? at) + clip.after) }]; });
+}
+
+/** The end of each goes to `to(it)`. Where that's past the start of the next one of them on its track, that one starts later.
+ *  They come out the last first, the order to trim them in: in the song's order, the first would cut or remove the second before
+ *  its own trim came. */
+export function stretched(all: readonly There[], to: (c: There) => number): Draft["to"][number][] {
+  const done: Draft["to"][number][] = [];
+  for (const c of all.toSorted((a, b) => b.is.from - a.is.from)) {
+    let until = to(c);
+    const i = done.findLastIndex((l) => l.track === c.track), next = done[i];
+    if (next && until > next.at) {
+      done[i] = trimmed(next, "start", until);
+      until = done[i].at;
+    }
+    done.push(trimmed(c, "end", until));
+  }
+  return done;
 }
