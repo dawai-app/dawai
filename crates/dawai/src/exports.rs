@@ -1,9 +1,10 @@
 //! The files that are being made of songs. Each is rendered on a thread of their own, beside the song, and goes into the
-//! folder `Exports` in the songs folder.
+//! folder `Exports` in the songs folder. Stems are a folder in there, with a file for each track.
 //!
 //! These are people's files, so nothing that's there is ever written over, and a file only has its name once it's whole.
-use crate::render::{Render, Renders};
-use song::{Who, folders};
+use crate::render::{Render, Renders, What};
+use folder::PartFolder;
+use song::{Id, Who, folders};
 use sound_files::{Format, NewWav};
 use std::collections::HashSet;
 use std::fs;
@@ -14,7 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
-use tools::{Depth, Exported, Exporter, Exporting, HowItIs, NewExport};
+use tools::{Depth, Exported, Exporter, Exporting, HowItIs, MOST_STEMS, NewExport};
+
+mod folder;
 
 /// Each that isn't done keeps a copy of its song, and may take much of the disk.
 const MOST_UNDONE: usize = 10;
@@ -24,6 +27,8 @@ const KEPT: usize = 5;
 const SILENT: f32 = 0.001;
 /// How long stopping waits for the thread at most.
 const STOPS: Duration = Duration::from_secs(2);
+/// How much of the disk stems leave free, so that the song can still be saved.
+const STAYS_FREE: u64 = 1_000_000_000;
 
 /// The files that are being made of songs, one at a time, in the order they were asked for. It belongs to the program, not
 /// to a song: one that's going goes on when another song is opened. A clone is the same one.
@@ -51,6 +56,8 @@ pub struct ToExport {
     pub songs: PathBuf,
     /// Without `.wav`, and checked. One that would lead out of the folder, or be hidden, is refused all the same.
     pub name: String,
+    /// For stems, and then `render` is of stems too: see [`NewExport::stems`]. Their names are looked at as `name` is.
+    pub stems: Option<Vec<(Id, String)>>,
     pub format: Format,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
@@ -161,6 +168,7 @@ impl Exporter for FromSong {
             render: render.at_rate(asked.rate),
             songs,
             name: asked.name,
+            stems: asked.stems,
             format: match asked.depth {
                 Depth::Int16 => Format::Int16,
                 Depth::Int24 => Format::Int24,
@@ -183,6 +191,7 @@ struct Job {
     name: String,
     /// The number of the name it's promised, from 1.
     number: u32,
+    stems: Option<Vec<(Id, String)>>,
     format: Format,
     bars: Vec<f64>,
     says: Box<dyn FnOnce(&Exported) -> String + Send>,
@@ -213,6 +222,7 @@ impl Exports {
             render,
             songs,
             name,
+            stems,
             format,
             bars,
             by,
@@ -220,9 +230,26 @@ impl Exports {
             says,
         } = asked;
         // These are people's files, so this doesn't count on whoever asks to have looked.
-        if name.is_empty() || name.contains('/') || name.starts_with('.') {
-            return Err(format!("{name:?} isn't a name for a file"));
+        let inside = stems.iter().flatten().map(|(_, name)| name);
+        for name in inside.chain([&name]) {
+            if name.is_empty() || name.contains('/') || name.starts_with('.') {
+                return Err(format!("{name:?} isn't a name for a file"));
+            }
         }
+        if let Some(stems) = &stems {
+            let names: HashSet<String> =
+                stems.iter().map(|(_, name)| name.to_lowercase()).collect();
+            if names.len() < stems.len() {
+                return Err("two of the stems have the same name".into());
+            }
+            if stems.len() > MOST_STEMS {
+                return Err(format!("stems can be {MOST_STEMS} files at most"));
+            }
+        }
+        if stems.is_some() != matches!(render.what, What::Stems { .. }) {
+            return Err("it's either stems or the final mix".into());
+        }
+        let ending = if stems.is_some() { "" } else { ".wav" };
         let folder = folder(&songs)?;
         // Read before the list is taken hold of: the song's thread waits for that, and a disk can be slow to wake.
         // `create_as` and `finish_as` catch what turns up meanwhile.
@@ -252,7 +279,7 @@ impl Exports {
                 .map(|file| file.to_string_lossy().to_lowercase())
                 .collect();
             let mut number = 1;
-            while taken.contains(&file_name(&name, number).to_lowercase()) {
+            while taken.contains(&file_name(&name, number, ending).to_lowercase()) {
                 number += 1;
             }
             let export = Export(Arc::new(One {
@@ -260,13 +287,14 @@ impl Exports {
                 by_name,
                 cancelled: AtomicBool::new(false),
                 now: Mutex::new(Now {
-                    file: folder.join(file_name(&name, number)),
+                    file: folder.join(file_name(&name, number, ending)),
                     how: HowItIs::Waiting,
                     job: Some(Job {
                         render,
                         songs,
                         name,
                         number,
+                        stems,
                         format,
                         bars,
                         says,
@@ -307,8 +335,11 @@ impl Exports {
         };
         // Nothing if it was cancelled while it waited.
         if let Some(job) = job {
-            // After a fault the writer is dropped like any other, and that removes the file.
-            let went = catch_unwind(AssertUnwindSafe(|| self.write(export, job)));
+            // After a fault what was being written is dropped like any other, and that removes it.
+            let went = catch_unwind(AssertUnwindSafe(|| match job.stems.is_some() {
+                true => self.write_stems(export, job).unwrap_or_else(|how| how),
+                false => self.write(export, job),
+            }));
             let how = went.unwrap_or_else(|_| HowItIs::Failed("a fault in dawai".into()));
             export.now().how = how;
         }
@@ -327,14 +358,15 @@ impl Exports {
         });
     }
 
+    /// Waits for the renders that go first. False once it's cancelled.
+    fn waits(&self, export: &Export) -> bool {
+        self.first.when_free(|| export.goes_on());
+        export.goes_on()
+    }
+
     /// Renders it into its file, and says how that went.
     fn write(&self, export: &Export, job: Job) -> HowItIs {
-        // Waits for what goes first. False once it's cancelled.
-        let waits = || {
-            self.first.when_free(|| export.goes_on());
-            export.goes_on()
-        };
-        if !waits() {
+        if !self.waits(export) {
             return HowItIs::Cancelled;
         }
         let Job {
@@ -342,6 +374,7 @@ impl Exports {
             songs,
             name,
             number,
+            stems: _,
             format,
             bars,
             says,
@@ -354,7 +387,7 @@ impl Exports {
         };
         let names = |from: u32| {
             let (folder, name) = (&folder, &name);
-            (from..).map(move |number| folder.join(file_name(name, number)))
+            (from..).map(move |number| folder.join(file_name(name, number, ".wav")))
         };
         // Since it was promised, the name may have been taken.
         let mut wav = None;
@@ -391,7 +424,7 @@ impl Exports {
             }
             let done = done as f64 / of.max(1) as f64;
             export.now().how = HowItIs::Going { done };
-            if waits() {
+            if self.waits(export) {
                 ControlFlow::Continue(())
             } else {
                 ControlFlow::Break(())
@@ -413,6 +446,7 @@ impl Exports {
         let silent = loud.iter().enumerate().filter(|(_, loud)| !**loud);
         HowItIs::Done(says(&Exported {
             file,
+            stems: vec![],
             seconds: rendered.samples as f64 / f64::from(rate),
             over,
             silent: silent.map(|(bar, _)| bar).collect(),
@@ -420,13 +454,139 @@ impl Exports {
             off: rendered.off.iter().map(|off| off.node).collect(),
         }))
     }
+
+    /// Renders all stems at once into their folder, and says how that went. Until every file is whole the folder is hidden,
+    /// and whatever goes wrong, nothing of it is left.
+    fn write_stems(&self, export: &Export, job: Job) -> Result<HowItIs, HowItIs> {
+        let failed = |e: io::Error| HowItIs::Failed(why(&e));
+        let goes_on = || match export.goes_on() {
+            true => Ok(()),
+            false => Err(HowItIs::Cancelled),
+        };
+        if !self.waits(export) {
+            return Err(HowItIs::Cancelled);
+        }
+        let Job {
+            render,
+            songs,
+            name,
+            number,
+            stems,
+            format,
+            bars: _,
+            says,
+        } = job;
+        let rate = render.rate();
+        let stems = stems.unwrap_or_default();
+        // Looked at again, as for one file.
+        let folder = folder(&songs).map_err(HowItIs::Failed)?;
+        let rendering = render.begin().map_err(HowItIs::Failed)?;
+        let free = mac::free_on_disk(&folder);
+        has_room(stems.len(), rendering.at_most(), format, free).map_err(HowItIs::Failed)?;
+
+        // Declared before the files in it, so that those are closed and gone before it's removed.
+        let mut part = PartFolder::create(&folder, &name).map_err(failed)?;
+        let mut files = vec![];
+        for (track, name) in stems {
+            let to = part.at().join(file_name(&name, 1, ".wav"));
+            files.push(Stem {
+                track,
+                wav: NewWav::create_as(format, &to, rate).map_err(failed)?,
+                name,
+                is_heard: false,
+            });
+        }
+        let mut broke = None;
+        let rendered = rendering.run_stems(|pieces, (done, of)| {
+            for (track, piece) in pieces {
+                // One that's muted all through isn't among them.
+                let Some(stem) = files.iter_mut().find(|stem| stem.track == *track) else {
+                    continue;
+                };
+                stem.is_heard |= piece.iter().any(|frame| *frame != [0.0; 2]);
+                if let Err(e) = stem.wav.add(piece) {
+                    broke = Some(failed(e));
+                    return ControlFlow::Break(());
+                }
+            }
+            let done = done as f64 / of.max(1) as f64;
+            export.now().how = HowItIs::Going { done };
+            match self.waits(export) {
+                true => ControlFlow::Continue(()),
+                false => ControlFlow::Break(()),
+            }
+        });
+        let Some(rendered) = rendered else {
+            return Err(broke.unwrap_or(HowItIs::Cancelled));
+        };
+        // Those that were silent go now, and their files with them.
+        files.retain(|stem| stem.is_heard);
+        if files.is_empty() {
+            let why = "every track that goes to Master is silent";
+            return Err(HowItIs::Failed(why.into()));
+        }
+        let mut made = vec![];
+        for stem in files {
+            goes_on()?;
+            // The disk may take two names for one that `begin` didn't, such as an é made of one letter or of two.
+            let names = (1..).map(|number| file_name(&stem.name, number, ".wav"));
+            let over = part.finish(stem.wav, names).map_err(failed)?;
+            made.push((stem.track, over));
+        }
+        // The last look. From here on it's there.
+        goes_on()?;
+        let names = (number..).map(|number| folder.join(file_name(&name, number, "")));
+        let given = part.give(names, |from, to| fs::rename(from, to));
+        let file = given.map_err(failed)?;
+        export.now().file = file.clone();
+        Ok(HowItIs::Done(says(&Exported {
+            file,
+            seconds: rendered.samples as f64 / f64::from(rate),
+            over: made.iter().map(|(_, over)| over).sum(),
+            stems: made,
+            silent: vec![],
+            still_sounding: rendered.still_sounding,
+            off: rendered.off.iter().map(|off| off.node).collect(),
+        })))
+    }
 }
 
-/// `Name.wav`, then `Name 2.wav`, `Name 3.wav` and so on.
-fn file_name(name: &str, number: u32) -> String {
+/// One file of a set while it's made.
+struct Stem {
+    track: Id,
+    /// Without `.wav`.
+    name: String,
+    wav: NewWav,
+    /// It was something else than 0 at least once.
+    is_heard: bool,
+}
+
+/// Whether so many files of so many samples each leave enough of the disk free. If nobody knows how much is free, the disk
+/// itself says when it's full.
+fn has_room(files: usize, samples: usize, format: Format, free: Option<u64>) -> Result<(), String> {
+    let each = match format {
+        Format::Int16 => 4,
+        Format::Int24 => 6,
+        Format::Float32 => 8,
+    };
+    let takes = files as u64 * samples as u64 * each;
+    let Some(free) = free.filter(|free| *free < takes.saturating_add(STAYS_FREE)) else {
+        return Ok(());
+    };
+    // Rounded so that it never looks as if it did fit.
+    const TENTH: u64 = 100_000_000;
+    let [takes, free] = [takes.div_ceil(TENTH), free / TENTH].map(|tenths| tenths as f64 / 10.0);
+    Err(format!(
+        "the disk is too full: the files can take {takes} GB, {free} GB is free, and 1 GB of that has to stay free so \
+         that the song can still be saved"
+    ))
+}
+
+/// `Name.wav`, then `Name 2.wav`, `Name 3.wav` and so on. A folder has nothing at the end.
+fn file_name(name: &str, number: u32, ending: &str) -> String {
     match number {
-        1 => format!("{name}.wav"),
-        _ => format!("{name} {number}.wav"),
+        1 => format!("{name}{ending}"),
+        _ => format!("{name} {number}{ending}"),
     }
 }
 
@@ -463,5 +623,23 @@ fn why(e: &io::Error) -> String {
             "dawai isn't allowed to write in the Exports folder".into()
         }
         _ => format!("the file couldn't be written: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gigabyte_stays_free_beside_the_stems() {
+        // 40 files of 3 minutes in 24 bits: 2.0736 GB.
+        let has = |free| has_room(40, 180 * 48_000, Format::Int24, free);
+        assert_eq!(has(Some(3_073_600_000)), Ok(()));
+        assert_eq!(
+            has(Some(3_073_599_999)).unwrap_err(),
+            "the disk is too full: the files can take 2.1 GB, 3 GB is free, and 1 GB of that has to stay free so that the \
+             song can still be saved"
+        );
+        assert_eq!(has(None), Ok(()));
     }
 }

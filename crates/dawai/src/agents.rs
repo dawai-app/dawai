@@ -285,8 +285,12 @@ impl tools::Dawai for OpenSong {
         self.songs(copies)
     }
 
-    fn exporter(&mut self, bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
-        self.exporter(bars)
+    fn exporter(
+        &mut self,
+        bars: Option<(Ticks, Ticks)>,
+        stems: bool,
+    ) -> Result<Box<dyn Exporter>, String> {
+        self.exporter(bars, stems)
     }
 
     fn exports(&self) -> Vec<Box<dyn Exporting>> {

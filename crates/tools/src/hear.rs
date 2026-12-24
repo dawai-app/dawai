@@ -21,7 +21,7 @@ pub(crate) use in_time::{Pace, Stopped};
 use push::Aimed;
 pub use push::{Find, Push, Reach};
 use serde_json::json;
-pub(crate) use silence::{Why, held_up};
+pub(crate) use silence::{Why, held_up, is_muted};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::{OnTrack, Stage};
 use std::collections::HashSet;
