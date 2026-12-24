@@ -67,9 +67,22 @@ pub fn stopping() -> Vec<u8> {
     text(&json!({"is": "stopping"}))
 }
 
-pub fn fault(wrong: &str, fix: &str) -> Vec<u8> {
-    let (wrong, fix) = (sentence(wrong), sentence(fix));
-    text(&json!({"is": "fault", "wrong": wrong, "fix": fix}))
+/// What windows are told once the song's thread has stopped because of a fault. `wrong` and `fix` are for a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub wrong: &'static str,
+    pub fix: &'static str,
+    /// The sound has been silenced since. Until then it may go on.
+    pub quiet: bool,
+}
+
+pub fn fault(now: &Fault) -> Vec<u8> {
+    let (wrong, fix) = (sentence(now.wrong), sentence(now.fix));
+    let mut fault = json!({"is": "fault", "wrong": wrong, "fix": fix});
+    if now.quiet {
+        fault["quiet"] = true.into();
+    }
+    text(&fault)
 }
 
 /// All of it but the answers, which are different for each window: see [`whole_ends`].
@@ -927,10 +940,19 @@ mod tests {
             ),
             (
                 "dawai-fault",
-                json(fault(
-                    "the song can't be changed any more, because of a fault in dawai",
-                    "Any music goes on until you quit dawai. Then open it again",
-                )),
+                json(fault(&Fault {
+                    wrong: "the song can't be changed any more, because of a fault in dawai",
+                    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+                    quiet: false,
+                })),
+            ),
+            (
+                "dawai-fault-quiet",
+                json(fault(&Fault {
+                    wrong: "the song can't be changed any more, because of a fault in dawai",
+                    fix: "It's quiet now. Quit dawai and open it again",
+                    quiet: true,
+                })),
             ),
             ("dawai-stopping", json(stopping())),
             ("dawai-answer", json(Answer::done(6, None, &undo).text())),

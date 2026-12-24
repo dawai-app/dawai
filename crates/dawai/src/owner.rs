@@ -1,7 +1,7 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::OpenSong;
-use link::{Heard, Saving, Windows};
+use link::{Fault, Heard, Saving, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +12,23 @@ use tools::Bell;
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
-const FIX: &str = "Any music goes on until you quit dawai. Then open it again";
+const FAULT: Fault = Fault {
+    wrong: GONE,
+    fix: "Any music goes on until you silence it or quit dawai. Then open dawai again",
+    quiet: false,
+};
+/// And once a person has silenced it.
+const QUIET: Fault = Fault {
+    wrong: GONE,
+    fix: "It's quiet now. Quit dawai and open it again",
+    quiet: true,
+};
+/// The answer if that went wrong too.
+const STILL: Fault = Fault {
+    wrong: "dawai couldn't silence it, because of another fault",
+    fix: "Quit dawai to stop it",
+    quiet: false,
+};
 
 /// How long windows have to hear that dawai is stopping.
 const GOODBYE: Duration = Duration::from_millis(500);
@@ -87,10 +103,10 @@ impl Owner {
                 // Whoever waits for a change asks again, and is told.
                 rings.rings(u64::MAX);
                 // What's left of the song may be half changed, so only its speakers are used again, to
-                // close them. It's kept until dawai stops, because what plays belongs to it, and the music goes on.
-                windows.fault(GONE, FIX);
+                // close them. It's kept until then, because what plays belongs to it, and the music goes on.
+                windows.fault(&FAULT);
                 song.save_no_more();
-                after_a_fault(&mut song, &mut windows, &asked);
+                after_a_fault(&mut song, &mut windows, &asked, OpenSong::cut);
             }
         };
         let thread = thread::Builder::new().name("song".into());
@@ -219,12 +235,30 @@ fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), Str
 }
 
 /// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it. Nothing is saved here any more,
-/// and nobody looks at the song.
-fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
+/// and nobody looks at the song. A person can still stop what plays, with Pause too, because that's what they press first.
+/// `cut` does it. The first fault can have come from there, so another is caught.
+fn after_a_fault(
+    song: &mut OpenSong,
+    windows: &mut Windows,
+    asked: &Receiver<Work>,
+    cut: impl Fn(&mut OpenSong),
+) {
+    let (mut now, mut fails) = (FAULT, false);
     for work in asked {
         match work {
             Work::Job(_) => {}
-            Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
+            Work::Window(heard) if heard.wants_quiet() && !now.quiet => {
+                // It's tried each time, but once it has failed nobody can say any more that it's quiet.
+                fails |= catch_unwind(AssertUnwindSafe(|| cut(song))).is_err();
+                if fails {
+                    windows.heard_after_fault(heard, &STILL);
+                    continue;
+                }
+                now = QUIET;
+                windows.heard_after_fault(heard, &now);
+                windows.fault(&now); // after the answer, because this ends all that's open
+            }
+            Work::Window(heard) => windows.heard_after_fault(heard, &now),
             Work::Stop(told) => {
                 song.close_speakers();
                 song.stop_exports();
@@ -280,8 +314,55 @@ mod tests {
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
+        // Silencing is all that's still done, and from then on everyone hears that it's quiet.
+        let example = include_str!("../../link/messages/dawai-fault-quiet.json");
+        let example: serde_json::Value = serde_json::from_str(example).unwrap();
+        let ask = window.asks(json!({"is": "silence"}));
+        assert_eq!(window.hears("answer")["ask"], ask);
+        assert_eq!(window.hears("fault"), example);
+        let ask = window.asks(json!({"is": "pause"}));
+        assert_eq!(window.hears("answer")["ask"], ask);
+        let ask = window.asks(json!({"is": "play"}));
+        assert_eq!(window.hears("refused")["ask"], ask);
+        let mut later = Window::at(port, None).unwrap();
+        later.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
+        later.hears("hello");
+        assert_eq!(later.hears("fault"), example);
         assert_eq!(owner.stop(), Ok(()));
         window.hears("stopping");
+    }
+
+    #[test]
+    fn a_second_fault_while_silencing_is_said_and_everyone_is_still_answered() {
+        let (ask, asked) = channel::<Work>();
+        let thread = thread::spawn(move || {
+            let mut song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+            let mut windows = crate::windows("run".into());
+            let cut = |_: &mut OpenSong| -> () { panic!("another fault, for a test") };
+            after_a_fault(&mut song, &mut windows, &asked, cut);
+        });
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (secret, pages, hears) = ("secret".to_string(), vec![], ask.clone());
+        link::open(listener, Door { secret, pages }, move |heard| {
+            let _ = hears.send(Work::Window(heard));
+        })
+        .unwrap();
+        let mut window = Window::at(port, None).unwrap();
+        window.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
+        window.hears("hello");
+        window.hears("fault");
+        for is in ["silence", "pause", "silence"] {
+            let ask = window.asks(json!({ "is": is }));
+            let refused = window.hears("refused");
+            assert_eq!(refused["ask"], ask);
+            assert_eq!(refused["fix"], STILL.fix);
+        }
+        let (tell, told) = channel();
+        ask.send(Work::Stop(tell)).unwrap();
+        assert_eq!(told.recv(), Ok(Ok(())));
+        window.hears("stopping");
+        thread.join().unwrap();
     }
 }
 

@@ -2,6 +2,7 @@
 use common::Pretend;
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
+use serde_json::json;
 use song::{By, Kind, Song, Step, Who};
 use stage::{Act, Ask, Loops, When};
 use std::time::{Duration, Instant};
@@ -648,6 +649,55 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     );
     std::thread::sleep(Duration::from_millis(300));
     assert!(!silent(&ask(&device, 5_000)));
+}
+
+/// Pause too, because that's what a person presses first.
+#[test]
+fn after_a_fault_pause_and_silence_cut_the_music_in_5_ms() {
+    let song = rendered();
+    for is in ["pause", "silence"] {
+        let device = Pretend::with(1, RATE);
+        device.world().settles = true;
+        let moves = speakers(&device, LOUD);
+        let make = || OpenSong::new(test_song(1).unwrap(), moves);
+        let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (secret, pages) = ("secret".to_string(), vec![]);
+        let hears = owner.clone();
+        let door = link::Door { secret, pages };
+        link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+        let mut window = window::Window::at(port, None).unwrap();
+        window.greet("secret", None);
+        ask(&device, 24_000);
+        owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+        let mut heard = ask(&device, 5_000);
+        let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
+        assert!(fault.is_err());
+
+        // The device goes on asking until it's closed.
+        window.asks(json!({ "is": is }));
+        let began = Instant::now();
+        while let Some(piece) = device.ask_if_open(48, 2) {
+            assert!(began.elapsed() < Duration::from_secs(20), "it goes on");
+            heard.extend(piece.chunks(2).map(|x| [x[0], x[1]]));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let cut = heard.iter().zip(&song).position(|(now, was)| now != was);
+        let cut = cut.expect("it's cut before the song ends");
+        assert!(cut >= 5_000, "{is}: it played on until then");
+        let fades = RATE as usize / 200 + 1;
+        assert!(silent(&heard[cut + fades..]), "{is}: quiet within 5 ms");
+        for (now, was) in heard[cut..].iter().zip(&song[cut..]) {
+            let louder = (0..2).any(|side| now[side].abs() > was[side].abs());
+            assert!(!louder, "{is}: {now:?} where the song has {was:?}");
+        }
+        let mut later = window::Window::at(port, None).unwrap();
+        later.say(&json!({"is": "hello", "version": 1, "secret": "secret"}));
+        later.hears("hello");
+        assert_eq!(later.hears("fault")["quiet"], true);
+        assert_eq!(owner.stop(), Ok(()));
+    }
 }
 
 /// The windows count down to the next bars, so there's news at each bar line that's heard, and nothing else is new. Two bars go
