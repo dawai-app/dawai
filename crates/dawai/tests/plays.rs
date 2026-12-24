@@ -1344,6 +1344,23 @@ fn a_node_that_runs_again_by_then_is_left_alone() {
     assert_eq!(went, [vec![(broken, None)], vec![]]);
 }
 
+/// A track never fails itself, only what's on it (#794).
+#[test]
+fn a_restart_of_a_track_with_nothing_left_to_do_says_what_was_running() {
+    let mut open = open(1);
+    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let well = Step::set(broken, "set.bad", false);
+    open.edit(vec![well], person()).unwrap();
+    starts_again(&mut open, "bass", Some("bar")).unwrap();
+    starts_again(&mut open, "bass/broken", None).unwrap();
+    played(&mut open, 200_000);
+    let says = looks(&mut open, serde_json::json!({}));
+    let words = " did nothing: what had failed on Bass was running again already.";
+    assert!(says.contains(words), "{says}");
+}
+
 #[test]
 fn after_a_pause_play_gives_a_failed_node_another_try() {
     let mut open = open(1);
@@ -1392,7 +1409,8 @@ fn a_restart_does_not_say_that_a_node_runs_which_failed_and_was_started_once_mor
     assert_eq!(open.how_are_you().off, []);
 }
 
-/// It was asked for the next bar and promised a word. The song stopped before that bar, so it lands with the next Play (#794).
+/// It was asked for the next bar and promised a word. The song stops before that and is moved to where a bar begins, so it
+/// lands with the next Play (#794).
 #[test]
 fn a_restart_that_lands_with_the_next_play_still_says_how_it_went() {
     let mut open = open(1);
@@ -1404,9 +1422,11 @@ fn a_restart_that_lands_with_the_next_play_still_says_how_it_went() {
     let says = starts_again(&mut open, "bass/broken", Some("bar")).unwrap();
     assert!(says.contains("Your next reply after that says"), "{says}");
     open.pause().unwrap();
+    open.jump(Ticks(4 * 3_840)).unwrap();
     assert_eq!(is_told(&mut open), []);
     open.play().unwrap();
-    played(&mut open, 100_000);
+    assert!(open.stage().waiting().is_empty(), "it landed with Play");
+    played(&mut open, 20_000);
     let went: Vec<_> = is_told(&mut open).into_iter().map(|one| one.went).collect();
     assert_eq!(went, [vec![(broken, None)]]);
     assert_eq!(open.how_are_you().off, []);
