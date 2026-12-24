@@ -51,6 +51,18 @@ fn a_clip_of_three_beats_plays_evenly_while_four_go_round() {
     }
 }
 
+/// Past what goes round the song is half as fast. Nobody knows while the note begins that it'll go back before that.
+#[test]
+fn a_held_note_ends_by_the_tempo_of_where_the_song_goes_back_to() {
+    let mut song = plan(launched(once([note(300, 200, 50, 100)])));
+    song.time = tempos(&[(0, 120.0, false), (400, 60.0, false)]);
+    let heard = play_on(song, from_the_start(Some((0, 400))), &[], 16_000);
+    // It goes back on sample 10,000, and 100 ticks are left.
+    let held = |sample: usize| heard[sample][1] == 1.0;
+    assert!(held(7_600) && held(10_000) && held(12_400));
+    assert!(!held(12_600));
+}
+
 /// The clip is three quarters as long as what goes round, and that has another tempo from its middle on.
 #[test]
 fn a_clips_curve_goes_on_evenly_over_the_end_of_what_goes_round() {
