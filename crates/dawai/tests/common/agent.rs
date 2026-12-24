@@ -66,6 +66,11 @@ impl Agent {
         said
     }
 
+    /// Calls a tool, and gives what the agent reads, whether it did it or refused.
+    pub fn told(&self, tool: &str, fields: Value) -> String {
+        self.call(tool, &self.signed(fields)).0
+    }
+
     fn signed(&self, mut fields: Value) -> Value {
         if !self.name.is_empty() {
             fields["me"] = self.name.as_str().into();

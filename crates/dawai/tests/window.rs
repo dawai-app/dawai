@@ -4,7 +4,6 @@ mod common;
 use common::{Dawai, Place, both};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value, json};
-use std::fs;
 
 #[path = "../../link/tests/common/window.rs"]
 mod window;
