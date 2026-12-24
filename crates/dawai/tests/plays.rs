@@ -834,14 +834,12 @@ fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
 #[test]
 fn whoever_joins_is_on_the_list_once() {
     let mut open = open(1);
-    let agent = |name: &str| link::Someone {
-        id: "a1".into(),
-        name: name.into(),
-        is_person: false,
-    };
-    open.joins(agent("Moss"));
-    open.joins(agent("Pico"));
-    let all = link::Dawai::people(&open).to_vec();
-    assert_eq!((all.len(), all[0].is_person), (2, true));
-    assert_eq!(all[1], agent("Pico"));
+    let one = Who::new("a1");
+    open.joins(&one, "Moss");
+    open.joins(&one, "Pico");
+    // Someone else can't have a name that's taken.
+    open.joins(&Who::new("a2"), "Moss");
+    let all = link::Dawai::people(&open);
+    let all: Vec<_> = all.iter().map(|one| (&*one.name, one.is_person)).collect();
+    assert_eq!(all, [("You", true), ("Pico", false), ("Moss 2", false)]);
 }

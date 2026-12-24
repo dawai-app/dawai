@@ -28,7 +28,7 @@ const MISSED: &str = "a person's could have landed with a few others";
 /// Sessions that once found a fault the others hadn't. A new rule in `song`, or a new random edit, changes what a seed gives, and
 /// nobody is told. So these may no longer try what they once found, most of all since #61's actions are among the random edits:
 /// #469 looks at them one by one. What a session finds needs a small test of its own. 4197, 8287 and 16220 have one in moments.rs.
-const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 82, 100_142, 102_808];
+const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 573, 100_142, 102_808];
 
 fn from_outside(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
@@ -49,7 +49,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 82, in `FOUND`, has them.
+    // Two edits that each need the other are rare. 573, in `FOUND`, has them.
     let total = run(FOUND.into_iter().chain(seeds(15)));
     for what in [
         "a person's brought forward 1",
@@ -174,6 +174,8 @@ struct Session {
     cues: BTreeSet<u64>,
     /// What each waiting cue is about.
     cued: BTreeMap<u64, Id>,
+    /// Who asked for each cue, and what it does.
+    acts: BTreeMap<u64, (Who, Vec<Act>)>,
     /// The files that are loaded.
     loaded: BTreeSet<String>,
     round: Option<(Ticks, Ticks)>,
@@ -205,6 +207,7 @@ impl Session {
             missed: BTreeSet::new(),
             cues: BTreeSet::new(),
             cued: BTreeMap::new(),
+            acts: BTreeMap::new(),
             loaded: BTreeSet::new(),
             round: None,
             launched: Launched::new(),
@@ -441,6 +444,7 @@ impl Session {
             self.cued.remove(cue);
             count("a cue landed");
         }
+        self.performed(now);
         let earlier = self.landed.clone();
         for number in &now.edits {
             assert!(self.landed.insert(*number), "it lands once");
@@ -454,7 +458,10 @@ impl Session {
         let news = self.stage.take_news();
         let mut forward: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
         for told in &news {
-            if let Told::CameForward { because } = told.what {
+            // A launch brings forward what makes its clip.
+            if let Told::CameForward { because } = told.what
+                && self.stage.song().change(because).is_some()
+            {
                 forward.entry(because).or_default().insert(told.number);
                 let who = [told.number, because].map(|n| self.change(n).by.who.clone());
                 for who in who {
@@ -490,6 +497,41 @@ impl Session {
             }
         }
         self.told_what_was_heard_early(now, &news, counts);
+    }
+
+    /// What each track plays by the cues that landed. The last of them wins.
+    fn performed(&mut self, now: &Landed) {
+        for cue in &now.cues {
+            let (who, acts) = self.acts.remove(cue).unwrap();
+            self.does(&who, &acts, now.at.running);
+        }
+    }
+
+    fn does(&mut self, who: &Who, acts: &[Act], since: Ticks) {
+        let by = who.clone();
+        for act in acts {
+            match *act {
+                Act::Play { .. } | Act::Stop => {}
+                Act::Launch { clip } => {
+                    let clips = plain(self.stage.sound());
+                    if let Some(track) = clips.get(&clip).and_then(|clip| clip.get("in")?.id()) {
+                        let by = by.clone();
+                        let plays = OnTrack::Clip { clip, since, by };
+                        self.launched.insert(track, plays);
+                    }
+                }
+                // Whoever stopped it first is who did.
+                Act::Silence { track } => match self.launched.get(&track) {
+                    Some(OnTrack::Nothing { .. }) => {}
+                    _ => drop(
+                        self.launched
+                            .insert(track, OnTrack::Nothing { by: by.clone() }),
+                    ),
+                },
+                Act::Back { track: Some(track) } => drop(self.launched.remove(&track)),
+                Act::Back { track: None } => self.launched.clear(),
+            }
+        }
     }
 
     /// If an undo brought back the value that something waiting sets, both are told.
@@ -779,7 +821,9 @@ impl Session {
         let about = self.dice.pick(about).unwrap();
         let now = ask.when == Some(When::Now) || (ask.person && ask.when.is_none());
         let acts = match self.performs && self.dice.one_in(2) {
-            false => vec![],
+            false if about.kind() == Kind::Clip => vec![Act::Launch { clip: about }],
+            false if about.number() % 2 == 0 => vec![Act::Back { track: Some(about) }],
+            false => vec![Act::Silence { track: about }],
             true => match self.dice.whole(1, 4) {
                 1 => vec![Act::Stop],
                 2 => vec![Act::Play { from: None }],
@@ -789,19 +833,46 @@ impl Session {
                 }
             },
         };
-        let at_once = now || !acts.is_empty();
+        let launches = matches!(acts[..], [Act::Launch { .. }]);
+        let at_once = now || !launches;
+        let who = ask.by.who.clone();
+        let track = match about.kind() {
+            Kind::Clip => sound.get(about).unwrap().owner().unwrap(),
+            _ => about,
+        };
+        let clips = match self.launched.get(&track) {
+            _ if !matches!(
+                acts[..],
+                [Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. }]
+            ) =>
+            {
+                vec![]
+            }
+            Some(OnTrack::Clip { clip, .. }) => vec![*clip],
+            Some(_) => vec![],
+            None => {
+                let clips = self.stage.sound().of(Kind::Clip);
+                let its = clips.filter(|(_, r)| r.owner() == Some(track));
+                its.map(|(id, _)| id).collect()
+            }
+        };
         let (before, lines) = (self.course(), self.stage.waiting());
-        let Ok(asked) = self.stage.cue("launch", &[about], acts.clone(), ask) else {
+        let Ok(asked) = self.stage.cue("launch", acts.clone(), ask) else {
             return;
         };
         if let (Some(_), [Act::Play { from: Some(to) }]) = (&asked.landed, &acts[..]) {
             assert_eq!(self.stage.now().song, *to);
             self.moved_right(&before, &lines);
         }
+        let itself = |l: &Landed| l.cues.contains(&asked.number);
+        assert_eq!(
+            asked.landed.as_ref().is_some_and(itself),
+            asked.waiting.is_none()
+        );
         match asked.landed {
-            Some(landed) => {
+            Some(landed) if asked.waiting.is_none() => {
                 assert!(at_once || self.stage.is_playing());
-                assert!(landed.cues.contains(&asked.number));
+                self.does(&who, &acts, landed.at.running);
                 self.landed_now(
                     Some(&Landed {
                         cues: vec![],
@@ -810,14 +881,15 @@ impl Session {
                     &mut Counts::new(),
                 );
             }
-            None => {
+            landed => {
                 self.cues.insert(asked.number);
-                self.cued.insert(asked.number, about);
-                if about.kind() == Kind::Clip {
-                    self.clips.insert(asked.number, vec![about]);
-                } else {
-                    self.clips.insert(asked.number, vec![]);
+                if launches {
+                    self.cued.insert(asked.number, about);
                 }
+                self.acts.insert(asked.number, (who, acts));
+                self.clips.insert(asked.number, clips);
+                // What it brought forward, when it has to wait itself.
+                self.landed_now(landed.as_ref(), &mut Counts::new());
             }
         }
     }
@@ -1016,9 +1088,12 @@ impl Session {
         };
         let (from, mut to) = (self.played, self.played + blocks * 32);
         self.stage.take_news();
-        // Only just past where a cue starts or stops the song. What's worked out here has one course.
+        // Only just past where a cue starts or stops the song, or a track. What's worked out here has one course.
         let turns = self.stage.coming(to);
-        if let Some(turn) = turns.iter().find(|now| now.turn.is_some()) {
+        if let Some(turn) = turns
+            .iter()
+            .find(|now| now.turn.is_some() || !now.afresh.is_empty())
+        {
             to = turn.at.sample + 1;
             *counts.entry("a cue changed the course".into()).or_default() += 1;
         }
@@ -1107,6 +1182,7 @@ impl Session {
             let cues = now.cues.iter();
             cues.for_each(|n| assert!(self.cues.remove(n), "it lands once"));
             self.cued.retain(|cue, _| !now.cues.contains(cue));
+            self.performed(now);
         }
         self.stage.take_news();
         self.sounds_right();
@@ -1138,7 +1214,15 @@ impl Session {
         let mut dice = Dice::new(self.played as u64);
         let mut held = vec![];
         for line in waiting.iter().filter(|w| w.lands.is_none()) {
-            assert!(!line.is_cue || !line.held);
+            if line.is_cue && line.held {
+                // Only a launch, for a clip that isn't there before its recording is.
+                assert!(self.cued.contains_key(&line.number), "{line:?}");
+                assert!(
+                    !line.needs.is_empty() && !line.loading.is_empty(),
+                    "{line:?}"
+                );
+                continue;
+            }
             if !line.held {
                 assert!(matches!(line.asked, When::AtBar(_)));
                 continue;

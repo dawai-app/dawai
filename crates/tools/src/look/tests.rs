@@ -719,7 +719,7 @@ fn random_songs_are_read(usual: u64) {
             // Some are refused, and that's fine here.
             let _ = made.stage.edit(steps, Ask::person(by("Robin")));
         }
-        let mut seen = Seen::up_to(0);
+        let mut seen = Seen::kept(0, 0);
         read_song(&made, &mut seen, false, &[], None).unwrap();
         let records = made.song().records();
         for (id, _) in records.iter() {
@@ -849,4 +849,41 @@ fn an_undo_has_the_numbers_of_what_it_undid() {
     ] {
         assert!(said.contains(&line), "{line}\n\n{said}");
     }
+}
+
+#[test]
+fn a_track_says_what_it_plays_instead_of_the_timeline() {
+    let mut song = small();
+    let (bass, idea, stage) = (song.bass, song.idea, &mut song.made.stage);
+    stage.play();
+    let by = who("Marlow");
+    let since = stage.now().running;
+    stage.plays_on(
+        bass,
+        stage::OnTrack::Clip {
+            clip: idea,
+            since,
+            by: by.clone(),
+        },
+    );
+    stage.play_to(2 * 96_000 + 1);
+    let looks = |song: &Small, at: &[&str]| {
+        read_song(&song.made, &mut Seen::default(), true, at, None).unwrap()
+    };
+    let says = "): plays Idea from the grid since bar 1, by Marlow. ";
+    let outline = looks(&song, &[]);
+    assert!(
+        outline.contains(says) && !outline.contains("Nothing in the grid"),
+        "{outline}"
+    );
+    assert!(
+        outline.contains("Bass doesn't play the timeline now."),
+        "{outline}"
+    );
+    assert!(looks(&song, &["bass"]).contains(says));
+    assert!(looks(&song, &["bass/idea"]).contains("in Row 1, playing since bar 1"));
+    song.made
+        .stage
+        .plays_on(bass, stage::OnTrack::Nothing { by });
+    assert!(looks(&song, &["bass"]).contains("stopped since bar 3, by Marlow"));
 }

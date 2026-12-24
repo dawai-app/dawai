@@ -141,14 +141,8 @@ impl Both {
         self.both(|stage| stage.cancel(number, by.clone()))
     }
 
-    pub fn cue(
-        &mut self,
-        title: &str,
-        about: &[Id],
-        acts: Vec<Act>,
-        ask: Ask,
-    ) -> Result<Asked, Refused> {
-        self.both(|stage| stage.cue(title, about, acts.clone(), ask.clone()))
+    pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.both(|stage| stage.cue(title, acts.clone(), ask.clone()))
     }
 
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {

@@ -10,6 +10,8 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
+//   Only `save` is different: its answer waits for the disk, for a second at most, and later requests are answered before it.
+//   A window that comes back can get that answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Thing, Value } from "./records.ts";
@@ -22,7 +24,7 @@ export const VERSION = 1;
 // The window to dawai.
 
 /** `secret`: from the line in running.json. `back`: this window was connected before. It says to which `run` of
- *  dawai, what it was called there, and the last answer it got. */
+ *  dawai, what it was called there, and the last request it got an answer to. */
 export interface WindowHello { is: "hello"; version: number; secret: string; back?: { run: string; window: string; answered: number } }
 
 /** A new thing's name until it has an id. The window makes it up, and it's only good within one request. */
@@ -51,10 +53,11 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 // dawai to the window.
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
- *  `run` is new each time dawai starts. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
+ *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }

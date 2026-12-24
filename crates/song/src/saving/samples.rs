@@ -2,10 +2,12 @@
 //! only there once, and one that's missing or changed is noticed.
 use super::SAMPLES;
 use super::disk::{Disk, Folder};
+use crate::{Kind, Records};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a recording is called until it's all there. Only then is its fingerprint known.
@@ -73,6 +75,11 @@ impl Samples {
         }
     }
 
+    /// The song's own folder, which these are in.
+    pub fn song_folder(&self) -> &Path {
+        self.folder.parent().unwrap_or(&self.folder)
+    }
+
     /// Puts a recording in, and gives what the song calls it: a sample's `file`. Once this returns it's on disk, so do it
     /// before the edit that uses it.
     pub fn add(&self, contents: impl Read, ending: Ending) -> io::Result<String> {
@@ -119,6 +126,49 @@ impl Samples {
             found = Found::Changed;
         }
         Ok(found)
+    }
+
+    /// Copies every recording that a sample of this song plays into another song's folder. They're on disk once this returns.
+    /// Gives the names of the samples whose recording isn't here to copy.
+    pub(super) fn copy_to(
+        &self,
+        disk: &mut Folder,
+        song: &Records,
+        goes_on: impl Fn() -> bool,
+    ) -> io::Result<Vec<String>> {
+        let files = song.of(Kind::Sample).filter_map(|(_, sample)| {
+            let file = sample.get("file")?.text()?;
+            let name = sample.get("name").and_then(|name| name.text());
+            Some((file.to_string(), name.unwrap_or(file).to_string()))
+        });
+        let files: BTreeMap<String, String> = files.collect();
+        let (mut has_any, mut missing) = (false, vec![]);
+        for (file, called) in files {
+            if !goes_on() {
+                return Err(io::Error::other("copying its recordings took too long"));
+            }
+            // Only an ordinary file with the right sound in it is ever read, whatever is in a folder that came from someone else.
+            let Found::At(from) = self.find(&file)? else {
+                missing.push(called);
+                continue;
+            };
+            let name = from.file_name().and_then(|name| name.to_str());
+            let name = name.expect("we made it of a fingerprint and an ending");
+            if !has_any {
+                disk.make_folder(SAMPLES)?;
+                disk.sync_names("")?;
+                has_any = true;
+            }
+            let to = disk.path().join(SAMPLES).join(name);
+            // On a Mac's own disk it takes no room, however long it is.
+            fs::copy(&from, &to)?;
+            // Only for reading: one that nobody may write in is copied like that.
+            File::open(&to)?.sync_all()?;
+        }
+        if has_any {
+            disk.sync_names(SAMPLES)?;
+        }
+        Ok(missing)
     }
 
     /// A missing recording may have turned up. It goes back if this is the same one, and then nothing in the song has to

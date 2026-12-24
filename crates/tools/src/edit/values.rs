@@ -23,11 +23,7 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
     match part {
         Some(Of::Setting(setting)) => of_setting(reading, id, setting, &text),
         Some(Of::Field(field)) => of_field(reading, id, field, &text),
-        Some(Of::Signature) => signature(id.kind(), &text).ok_or_else(|| {
-            let wrong = format!("\"{text}\" isn't a signature");
-            let fix = "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
-            Refusal::new(wrong, fix)
-        }),
+        Some(Of::Signature) => signature(id.kind(), &text).ok_or_else(|| not_a_signature(&text)),
         // Whoever calls this sets those whole, in `lists` and `slices`.
         Some(Of::List(_)) => Err(cant_be(reading, thing, &text, "It's a list, set whole")),
         None => match names.knob(id) {
@@ -203,6 +199,23 @@ fn key(text: &str) -> String {
     let mut letters = words.chars();
     let first = letters.next().map(|first| first.to_ascii_uppercase());
     first.into_iter().chain(letters).collect()
+}
+
+fn not_a_signature(text: &str) -> Refusal {
+    let wrong = format!("\"{text}\" isn't a signature");
+    let fix =
+        "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
+    Refusal::new(wrong, fix)
+}
+
+/// A clip's own: how many beats a bar has, and which note is a beat. The song allows it the same ones.
+pub fn of_a_clip(text: &str) -> Result<(i64, i64), Refusal> {
+    let fields = signature(Kind::Signature, text).unwrap_or_default();
+    let mut numbers = fields
+        .iter()
+        .filter_map(|(_, value)| value.as_ref()?.whole());
+    let both = numbers.next().zip(numbers.next());
+    both.ok_or_else(|| not_a_signature(text))
 }
 
 /// Only one the song's rules allow: the next step of the edit already counts in it.

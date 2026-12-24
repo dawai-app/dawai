@@ -7,15 +7,16 @@ use crate::about::{
     shown_name, time_in, timeline, title_of,
 };
 use crate::names::Names;
+use crate::performed::{self, away, together};
 use crate::places::Bars;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
-use stage::Waiting;
+use stage::{OnTrack, Waiting};
 use std::cmp::Reverse;
 use time::Ticks;
 
-const FORGOTTEN: &str = "dawai has been started again since you last looked, and can't say what others changed \
-                         before that. Look at what you'll change in full before you change it.";
+const FORGOTTEN: &str = "dawai doesn't know what you've seen of this song, so it can't say what others changed \
+                         before now. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
 /// The most characters for one change.
@@ -226,6 +227,19 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    // An agent that reads only the top would take the timeline for what's heard.
+    let away = away(room.stage);
+    let names: Vec<String> = away
+        .iter()
+        .map(|line| shown_name(song, line.track))
+        .collect();
+    if !names.is_empty() {
+        let dont = if names.len() == 1 { "doesn't" } else { "don't" };
+        lines.push(format!(
+            "{} {dont} play the timeline now.",
+            together(&names)
+        ));
+    }
     if !room.here.is_empty() {
         let me = (room.name_of)(me);
         let here = room
@@ -346,8 +360,12 @@ fn around_the_tracks(reading: &Reading, mut room: usize) -> Vec<String> {
             "{name}: {}",
             some_of(all, at, share.saturating_sub(AROUND_A_LIST))
         );
-        // Nothing can be launched yet, and "in Row 1" would sound as if it's heard.
-        if *name == "Rows of the grid" {
+        // Or "in Row 1" would sound as if it's heard. If something plays, its track says so.
+        let any = |room: &Room| {
+            let mut lines = away(room.stage).into_iter();
+            lines.any(|line| matches!(line.plays, OnTrack::Clip { .. }) && !line.is_gone)
+        };
+        if *name == "Rows of the grid" && !reading.room.is_some_and(any) {
             line.push_str(". Nothing in the grid is playing.");
         }
         room = room.saturating_sub(line.chars().count() + 1);
@@ -438,7 +456,7 @@ pub fn mix(reading: &Reading, track: Id) -> String {
 
 /// What a track does, a line for each part of it.
 fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -> String {
-    let mut lines = vec![format!("{}: {}", reading.short(id), mix(reading, id))];
+    let mut lines = vec![with_what_it_plays(reading, id) + &mix(reading, id)];
     lines.extend(patch(reading, id));
     let automated: Vec<String> = settings_with_curves(reading, id);
     if !automated.is_empty() {
@@ -468,6 +486,14 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
         });
     }
     lines.join("\n  ")
+}
+
+/// How a track's line begins: `Bass (t1): `, and `plays Answer from the grid since bar 13, by Juniper. ` if it does.
+pub fn with_what_it_plays(reading: &Reading, track: Id) -> String {
+    let short = reading.short(track);
+    let room = reading.room;
+    let plays = room.and_then(|room| performed::on_track(room.stage, track, room.name_of));
+    plays.map_or(format!("{short}: "), |plays| format!("{short}: {plays}. "))
 }
 
 /// The way sound goes, what's in each box, what moves what, triggers and sends. And what's no use yet.

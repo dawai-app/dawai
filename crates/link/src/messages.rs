@@ -33,15 +33,27 @@ pub fn no(other_version: bool) -> Vec<u8> {
 }
 
 /// `until`: the last request that got here, for a window that was connected before.
-pub fn hello(run: &str, window: &str, you: &str, takes: &[&str], until: Option<u64>) -> Vec<u8> {
+/// `run` is new for each song that's opened, and `started` for each time dawai starts. `opened_by`: who opened
+/// this song in place of another.
+pub fn hello(
+    (run, started, opened_by): (&str, &str, Option<&str>),
+    window: &str,
+    you: &str,
+    takes: &[&str],
+    until: Option<u64>,
+) -> Vec<u8> {
     let mut hello = json!({
         "is": "hello",
         "version": VERSION,
         "run": run,
+        "started": started,
         "window": window,
         "you": you,
         "takes": takes,
     });
+    if let Some(name) = opened_by {
+        hello["opened_by"] = name.into();
+    }
     if let Some(until) = until {
         hello["back"] = json!({ "until": until });
     }
@@ -624,11 +636,23 @@ mod tests {
         for (name, written) in [
             (
                 "dawai-hello",
-                json(hello("7c1f9e", "w1", "p1", &takes, None)),
+                json(hello(
+                    ("7c1f9e.1", "7c1f9e", Some("Moss")),
+                    "w1",
+                    "p1",
+                    &takes,
+                    None,
+                )),
             ),
             (
                 "dawai-hello-back",
-                json(hello("7c1f9e", "w1", "p1", &takes, Some(7))),
+                json(hello(
+                    ("7c1f9e.1", "7c1f9e", None),
+                    "w1",
+                    "p1",
+                    &takes,
+                    Some(7),
+                )),
             ),
             (
                 "dawai-fault",
@@ -699,6 +723,7 @@ mod tests {
             title: title.into(),
             tracks: vec!["t10".parse().unwrap()],
             is_cue: false,
+            acts: vec![],
             asked,
             lands: lands.map(|(at, running)| Place {
                 song: Ticks::from_quarters(at),

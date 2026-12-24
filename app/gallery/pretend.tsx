@@ -4,7 +4,7 @@ import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
 import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
-import type { Stuck } from "../link/socket.ts";
+import { STUCK } from "./stuck.ts";
 import { NODES, boxed, large, recordings, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
@@ -18,11 +18,6 @@ const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, 
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
 const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again." }; // in crates/dawai, main.rs and ports.rs
-/** What start says when dawai ended before it had a song. */
-const STUCK: Record<string, Stuck> = {
-  last: { wrong: "“Rain song” is damaged: its last lines can't be read. The song's folder hasn't been changed", first: true },
-  nostart: { wrong: "Another dawai has this song open. Quit that one first", first: false },
-};
 /** Ten seconds never go by, so it stays lost, however long it's looked at. */
 const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
 

@@ -1,10 +1,11 @@
 //! What's performed beside the song: never saved in it, undone or exported. "Performing" in plan/core.md has the rules.
 //!
 //! So far that's what each track plays.
-use crate::Stage;
+use crate::{Act, Place, Stage};
 use song::{Id, Kind, Records, Who};
 use std::collections::BTreeMap;
 use time::Ticks;
+use translator::{Playing, Plays};
 
 /// What a track was told to play, and who did that.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,6 +30,8 @@ pub enum OnTrack {
 pub struct TrackPlays {
     pub track: Id,
     pub plays: OnTrack,
+    /// Where the song was when it was told that. Nothing if it plays the timeline.
+    pub told_at: Option<Ticks>,
     /// The clip it was told to play isn't on it any more, so it's silent. If that's undone, the clip plays on, in step.
     pub is_gone: bool,
 }
@@ -42,26 +45,34 @@ impl OnTrack {
     }
 }
 
-/// What each track plays. One that isn't in here plays the timeline.
+/// What each track plays, and where the song was when it was told so. One that isn't in here plays the timeline.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct OnTracks(BTreeMap<Id, OnTrack>);
+pub(crate) struct OnTracks(BTreeMap<Id, (OnTrack, Ticks)>);
 
 impl OnTracks {
-    pub fn set(&mut self, track: Id, plays: OnTrack) {
+    pub fn set(&mut self, track: Id, plays: OnTrack, told_at: Ticks) {
         match plays {
             OnTrack::Timeline => self.0.remove(&track),
-            plays => self.0.insert(track, plays),
+            plays => self.0.insert(track, (plays, told_at)),
         };
     }
 
     pub fn of(&self, track: Id) -> &OnTrack {
-        self.0.get(&track).unwrap_or(&OnTrack::Timeline)
+        self.0
+            .get(&track)
+            .map_or(&OnTrack::Timeline, |(plays, _)| plays)
+    }
+
+    /// The tracks that don't follow the timeline.
+    pub fn away(&self) -> Vec<Id> {
+        self.0.keys().copied().collect()
     }
 
     /// Whether any track was told to play this clip, also if it's gone: it's heard again as soon as an undo that brings it back
     /// lands, so that has to wait for its moment.
     pub fn is_launched(&self, clip: Id) -> bool {
-        self.0.values().any(|plays| plays.clip() == Some(clip))
+        let mut all = self.0.values();
+        all.any(|(plays, _)| plays.clip() == Some(clip))
     }
 
     fn line(&self, track: Id, sound: &Records) -> TrackPlays {
@@ -69,6 +80,7 @@ impl OnTracks {
         let is_on_it = |clip| sound.get(clip).is_some_and(|r| r.owner() == Some(track));
         TrackPlays {
             track,
+            told_at: self.0.get(&track).map(|(_, at)| *at),
             is_gone: plays.clip().is_some_and(|clip| !is_on_it(clip)),
             plays,
         }
@@ -84,8 +96,58 @@ impl Stage {
             .collect()
     }
 
+    /// The same for the translator, where the song is at `at`.
+    ///
+    /// **This is the one place where it's worked out where a clip began.** From one jump to the next the song and the running
+    /// clock go on together, so it's as far back in the song as it's been playing. That can be before the song's start.
+    pub fn playing(&self, at: Place) -> Playing {
+        let each = self.on_tracks.0.iter().map(|(track, (plays, _))| {
+            let plays = match plays {
+                OnTrack::Timeline => Plays::Timeline,
+                OnTrack::Nothing { .. } => Plays::Nothing,
+                OnTrack::Clip { clip, since, .. } => Plays::Clip {
+                    clip: *clip,
+                    began: Ticks(at.song.0 - (at.running.0 - since.0)),
+                },
+            };
+            (*track, plays)
+        });
+        each.collect()
+    }
+
+    /// Changes what a track plays, now. Gives the tracks that play something else by it, or the same from its beginning.
+    pub(crate) fn puts_on(&mut self, act: &Act, by: &Who) -> Vec<Id> {
+        let by = by.clone();
+        let (tracks, plays) = match act {
+            Act::Launch { clip } => {
+                let since = self.now().running;
+                let track = self.sound().get(*clip).and_then(|clip| clip.owner());
+                let clip = *clip;
+                (
+                    track.into_iter().collect(),
+                    OnTrack::Clip { clip, since, by },
+                )
+            }
+            Act::Silence { track } => match self.on_tracks.of(*track) {
+                OnTrack::Nothing { .. } => return vec![],
+                _ => (vec![*track], OnTrack::Nothing { by }),
+            },
+            Act::Back { track } => {
+                let mut away = self.on_tracks.away();
+                away.retain(|one| track.is_none_or(|track| track == *one));
+                (away, OnTrack::Timeline)
+            }
+            Act::Play { .. } | Act::Stop => return vec![],
+        };
+        let at = self.now().song;
+        for track in &tracks {
+            self.on_tracks.set(*track, plays.clone(), at);
+        }
+        tracks
+    }
+
     /// From now on this track plays that. It changes nothing in the song.
     pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
-        self.on_tracks.set(track, plays);
+        self.on_tracks.set(track, plays, self.now().song);
     }
 }
