@@ -48,7 +48,8 @@ export interface Asks {
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
   play: object;
-  pause: object;
+  pause: object; // what still rings goes on
+  silence: object; // it pauses if it plays, and cuts what rings. Like `pause`, nothing is heard until the next Play
   jump: { at: number };
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
    *  while nothing plays. `off` keeps the bars, for `on`. */

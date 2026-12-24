@@ -130,6 +130,8 @@ pub struct Hands {
     old: Consumer<Box<Handed>>,
     /// How many have been handed over.
     count: u64,
+    /// Whether the last of them may be heard, until it's [`let go`](Hands::let_go).
+    last: Option<Arc<AtomicBool>>,
     /// For [`keep`](Hands::keep), there and back.
     keeps: Producer<Box<Keep>>,
     kept: Consumer<Box<Keep>>,
@@ -152,8 +154,19 @@ impl Hands {
         let full = |_| "the sound device hasn't kept up with what it was asked to play";
         self.next.push(handed).map_err(full)?;
         self.count += 1;
+        self.last = Some(heard.aloud.clone());
         self.rest.now.store(false, Relaxed);
         Ok(heard)
+    }
+
+    /// What was handed over last fades to nothing in 5 ms, with everything that rings in it, and isn't heard again. Nothing
+    /// takes its place. Says whether there was one that hadn't been let go. Whoever has its [`Heard`] drops that.
+    pub fn let_go(&mut self) -> bool {
+        let last = self.last.take();
+        if let Some(aloud) = &last {
+            aloud.store(false, Relaxed);
+        }
+        last.is_some()
     }
 
     /// The song stands still. What still rings goes on, and a minute after the last sound the device is closed.
@@ -241,6 +254,7 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         next: hand,
         old,
         count: 0,
+        last: None,
         keeps: keep,
         kept,
         rest: rest.clone(),

@@ -140,6 +140,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// In steps, the player that was let go, while it fades.
+    leaves: Option<Leaves>,
     /// The knobs that hands are on in the windows.
     hands: hands::Hands,
     /// The nodes that an agent has started again after they failed, and how that went.
@@ -277,6 +279,31 @@ enum PlayedBy {
     Device(mac::Heard),
 }
 
+/// A player that was let go. The sound device does the same with one of its own: see [`mac::Hands::let_go`].
+struct Leaves {
+    player: Box<Player>,
+    /// How many samples of it are still heard.
+    left: usize,
+}
+
+impl Leaves {
+    /// 5 ms.
+    const FADES: usize = RATE as usize / 200;
+
+    /// Adds what's left of it, ever quieter. Says whether there's more after this.
+    fn add(&mut self, to: &mut [[f32; 2]]) -> bool {
+        let much = self.left.min(to.len());
+        let mut sound = [[0.0; 2]; Self::FADES];
+        self.player.fill(&mut sound[..much]);
+        for (to, from) in to.iter_mut().zip(&sound[..much]) {
+            self.left -= 1;
+            let loud = self.left as f32 / Self::FADES as f32;
+            *to = [to[0] + from[0] * loud, to[1] + from[1] * loud];
+        }
+        self.left > 0
+    }
+}
+
 /// A node that was switched off while playing, because it went wrong.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Off {
@@ -348,6 +375,7 @@ impl OpenSong {
             pieces: 0,
             moves,
             paused: None,
+            leaves: None,
             late: Late::default(),
             turn: 1,
             heard: None,
@@ -768,7 +796,7 @@ impl OpenSong {
         self.paused = Some(Instant::now());
         if let Some(heard) = &mut self.heard {
             if heard.stops(at).is_err() {
-                self.heard = None; // it's silent without a player
+                self.lets_go(); // it's silent without a player
             }
         }
         if let Moves::Speakers(speakers) = &self.moves {
@@ -1288,6 +1316,33 @@ impl OpenSong {
         Ok(())
     }
 
+    /// The person wants quiet, now: it pauses if it plays, and nothing rings on. Until they press Play again nothing is heard.
+    pub fn silence(&mut self) {
+        if self.pause().is_err() {
+            // The player didn't take it, and it goes anyway.
+            self.stands_still(None);
+            self.turn += 1;
+            self.wanted = Wanted::No;
+        }
+        self.lets_go();
+    }
+
+    /// Cuts whatever still rings, whichever node makes it: the player goes, and fades out in 5 ms. The next Play makes another,
+    /// which has nothing in it. The song has to stand still. Says whether there was a player, also one of a song that was open
+    /// before this one.
+    pub(crate) fn lets_go(&mut self) -> bool {
+        let heard = self.heard.take();
+        if let Moves::Speakers(speakers) = &mut self.moves {
+            return speakers.let_go();
+        }
+        let Some(PlayedBy::Steps(player, _)) = heard.map(|heard| heard.by) else {
+            return false;
+        };
+        let left = Leaves::FADES;
+        self.leaves = Some(Leaves { player, left });
+        true
+    }
+
     /// Goes to another place in the song. While it plays, the same player goes there, as with a cue's jump: what sounds is let
     /// go, and echoes ring on over it. It's heard as soon as an edit by hand is.
     pub fn jump(&mut self, to: Ticks) -> Result<(), String> {
@@ -1375,7 +1430,11 @@ impl OpenSong {
                     *given += much as i64;
                 }
                 heard.follow(&mut self.late);
+            } else {
+                piece[..much].fill([0.0; 2]);
             }
+            self.leaves
+                .take_if(|leaves| !leaves.add(&mut piece[..much]));
             take(&piece[..much]);
             left -= much;
         }
@@ -2005,6 +2064,12 @@ impl link::Dawai for OpenSong {
     fn pause(&mut self) -> Result<(), String> {
         self.a_person_went_first();
         self.pause()
+    }
+
+    fn silence(&mut self) -> Result<(), String> {
+        self.a_person_went_first();
+        self.silence();
+        Ok(())
     }
 
     fn jump(&mut self, to: Ticks) -> Result<(), String> {

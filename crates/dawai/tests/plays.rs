@@ -478,6 +478,90 @@ fn what_rings_never_comes_back_louder() {
     }
 }
 
+/// The test song with an echo that never fades, or gets louder until the limiter holds it.
+fn with_a_howl() -> OpenSong {
+    let mut open = with_an_echo();
+    let is_echo = |r: &song::Record| r.get("is") == Some(&"echo".into());
+    let records = open.stage().song().records();
+    let echo = records.of(Kind::Node).find(|(_, r)| is_echo(r)).unwrap().0;
+    let howl = Step::set(echo, "set.feedback", 110.0);
+    open.edit(vec![howl], person()).unwrap();
+    open
+}
+
+/// The furthest from one sample to the next.
+fn steepest(sound: &[[f32; 2]]) -> f32 {
+    let steps = sound.windows(2).map(|w| (w[0][0] - w[1][0]).abs());
+    steps.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
+    let stop = || serde_json::json!({ "do": [{ "stop": true }], "when": "now" });
+    for (by_agent, plays) in [(false, true), (false, false), (true, false)] {
+        let mut open = with_a_howl();
+        open.play().unwrap();
+        let mut before = played(&mut open, 200_000);
+        if !plays {
+            // An agent's first stop lets it ring.
+            match by_agent {
+                true => drop(cues(&mut open, stop()).unwrap()),
+                false => open.pause().unwrap(),
+            }
+            played(&mut open, 100_000);
+            before = played(&mut open, 100_000);
+            assert!(loudest(&before) > 0.05, "it doesn't howl");
+        }
+        match by_agent {
+            true => assert!(cues(&mut open, stop()).unwrap().contains("is cut")),
+            false => link::Dawai::silence(&mut open).unwrap(),
+        }
+        assert!(!open.sounding().is_playing);
+        let after = played(&mut open, 50_000);
+        let last = &before[before.len() - 10_000..];
+        let all = [&last[last.len() - 1..], &after[..]].concat();
+        let most = steepest(last) + loudest(last) / 100.0;
+        assert!(steepest(&all) <= most, "a step: {} {most}", steepest(&all));
+        assert_eq!(loudest(&after[480..]), 0.0, "10 ms later it's silent");
+        // The next one begins like a song that has never played.
+        let mut new = with_a_howl();
+        new.jump(open.sounding().at).unwrap();
+        for each in [&mut open, &mut new] {
+            each.play().unwrap();
+        }
+        let [heard, should] = [&mut open, &mut new].map(|each| played(each, 20_000));
+        let apart = heard.iter().zip(&should).map(|(a, b)| (a[0] - b[0]).abs());
+        let apart = apart.fold(0.0, f32::max);
+        assert!(apart < 0.0001, "{apart}");
+        is_in_step(&open);
+    }
+}
+
+/// Only a stop that's asked for once the song stands still cuts.
+#[test]
+fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
+    let stop = |when| serde_json::json!({ "do": [{ "stop": true }], "when": when });
+    let rings = |stops: usize, when, pauses: bool| {
+        let mut open = with_an_echo();
+        open.play().unwrap();
+        played(&mut open, 60_000);
+        for _ in 0..stops {
+            cues(&mut open, stop(when)).unwrap();
+        }
+        while open.stage().is_playing() {
+            played(&mut open, 512);
+        }
+        if pauses {
+            link::Dawai::pause(&mut open).unwrap();
+        }
+        played(&mut open, 48_000)
+    };
+    let once = rings(1, "bar", false);
+    assert!(loudest(&once[24_000..]) > 0.001, "nothing rings");
+    assert!(rings(2, "bar", false) == once);
+    assert!(rings(1, "bar", true) == once);
+}
+
 /// It's heard some 10 ms after Play here, so the first of these pauses come before that.
 #[test]
 fn a_pause_right_after_play_stands_still_and_stays_so() {
@@ -1157,10 +1241,12 @@ mod breaks_when_told {
 }
 
 fn starts_again(open: &mut OpenSong, node: &str, when: Option<&str>) -> Result<String, String> {
-    let mut fields = serde_json::json!({ "do": [{ "restart": node }], "when": "now" });
-    if let Some(when) = when {
-        fields["when"] = when.into();
-    }
+    let when = when.unwrap_or("now");
+    let restart = serde_json::json!({ "do": [{ "restart": node }], "when": when });
+    cues(open, restart)
+}
+
+fn cues(open: &mut OpenSong, fields: serde_json::Value) -> Result<String, String> {
     let mut call = tools::Call {
         by: &Who::new("a1"),
         name: "Juniper",

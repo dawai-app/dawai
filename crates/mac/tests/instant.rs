@@ -160,6 +160,28 @@ fn after_one_that_was_heard_a_muted_one_is_silent() {
 }
 
 #[test]
+fn one_that_is_let_go_fades_without_a_step_and_the_next_play_is_whole() {
+    let mut it = open(LOUD);
+    assert!(!it.song.hands.let_go(), "there's none yet");
+    it.play(0, true);
+    it.ask(5_000);
+    // As in a pause: what rings is still heard then.
+    it.song.hands.rest();
+    assert!(it.song.hands.let_go());
+    assert!(!it.song.hands.let_go(), "it's gone already");
+    let heard = it.ask(1_000);
+    let song = rendered(0, 6_000);
+    let mut was = song[4_999][1];
+    for x in &heard {
+        assert!((x[1] - was).abs() < 0.0011);
+        was = x[1];
+    }
+    assert!(heard[240..].iter().all(|x| *x == [0.0; 2]));
+    it.play(8, true);
+    assert!(it.ask(1_000) == rendered(8, 1_000));
+}
+
+#[test]
 fn a_muted_device_never_gives_anything_however_its_played() {
     let mut it = open(Out::MUTED);
     it.play(0, true);
