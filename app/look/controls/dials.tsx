@@ -1,9 +1,9 @@
 import { createContext, useContext, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { useDial, type Setting } from "../dial.ts";
+import { backLine, isOff, reads, useDial, type Back, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
-import { Button, Rename, useMenu, type MenuItem } from "./basic.tsx";
+import { BackButton, Rename, useBackMenu, type MenuItem } from "./basic.tsx";
 
 /** What a meter reads now, 0 to 1. Read on every frame, so it never goes through React. */
 export type Meter = () => number;
@@ -29,7 +29,6 @@ export interface KnobProps extends Setting {
   size?: "small" | "normal" | "large"; // on a node, on its own, a macro
   centre?: boolean; // zero is in the middle
   ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
-  held?: { text: string; back: string; onBack: () => void }; // "Held", with "Back to 35 %", or "Back to automation" when a curve moves it
   waiting?: { who: Person; text: string }; // "1.2 kHz at bar 25"
   changedBy?: Person; // for a moment, after someone else moved it
   pick?: Picked; // while choosing what to connect
@@ -37,15 +36,21 @@ export interface KnobProps extends Setting {
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
 }
 
+/** "A": its automation is off, where there's no room for the words. */
+const OffMark = ({ setting }: { setting: Setting }) => <span className="off-mark" aria-hidden title={reads(setting)}>A</span>;
+
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value, live = value } = p;
   const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn);
-  const { props: opens, menu } = useMenu(p.name, p.disabled ? undefined : p.menu);
-  const note = p.held ? null : p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`);
+  const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
+  const small = size === "small", off = isOff(p);
+  // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
+  const note = p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
+  const mark = p.changedBy || p.waiting;
   return (
     <div className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
-      <div className="face" {...dial.props} {...opens}>
+      <div className="face" {...dial.props} {...opens} title={off ? reads(p) : undefined}>
         <svg viewBox="0 0 100 100" aria-hidden>
           <path className="track" d={arc(44, 0, 1)} />
           <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
@@ -55,15 +60,22 @@ export function Knob(p: KnobProps) {
           <path className="hand" d={`M${point(12, live)}L${point(29, live)}`} />
           {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
         </svg>
-        {(p.changedBy || p.waiting) && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
+        {mark && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
+        {!mark && small && off && <OffMark setting={p} />}
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span className="reads" aria-hidden>{p.text}</span>}
       {note && <span className="note">{note}</span>}
-      {p.held && <><span className="note">{p.held.text}</span><Button small kind="quiet" label={`${p.held.back}: ${p.name}`} onPress={p.held.onBack}>{p.held.back}</Button></>}
+      {p.back && !small && <Way setting={p} back={p.back} home=".knob" />}
       {menu}
     </div>
   );
+}
+
+/** "Turn back on", or "Back to 35 %", under a control with room for it. */
+function Way({ setting, back, home }: { setting: Setting; back: Back; home: string }) {
+  const words = back.held === undefined ? "Turn back on" : backLine(back);
+  return <BackButton name={`${words}: ${setting.name}`} words={words} back={back} home={home} />;
 }
 
 /** A setting that isn't turned, such as which recording plays: its name and what's in it, where a knob would be. `size`: as the knobs beside it. */
@@ -115,24 +127,30 @@ function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) 
 
 /** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. Without a `meter`
  *  nobody knows what's sounding, so it's a line and not an empty well, which would say that nothing is. */
-export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Setting & {
+export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items, noMark, ...s }: Setting & {
   along?: "up" | "right";
+  menu?: MenuItem[];
+  noMark?: boolean; // what's round it says it's off, such as a strip in Clips with its button
   meter?: Meter;
   muted?: boolean;
   clipped?: boolean; // stays until it's pressed
   onSeen?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const dial = useDial(s, { along, reach: "itself" });
+  const dial = useDial(s, { along, reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
   useMeter(ref, muted ? undefined : meter);
+  // Lying down it takes room from the level, so it comes only once no hand or ramp has it: nothing moves under a hand.
+  const mark = !noMark && isOff(s) && (along === "up" || (!dial.turning && !s.movedBy));
   return (
-    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}`}>
-      <div ref={ref} className="slot" style={{ "--at": s.value, "--live": s.live ?? s.value } as CSSProperties} {...dial.props}>
+    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}${mark ? " marked" : ""}`}>
+      {mark && <OffMark setting={s} />}
+      <div ref={ref} className="slot" style={{ "--at": s.value, "--live": s.live ?? s.value } as CSSProperties} {...dial.props} {...opens}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
         {s.live !== undefined && Math.abs(s.live - s.value) > 0.004 && <i className="moved" />}
         <i className="handle" />
-        <span className="bubble" aria-hidden>{s.text}</span>
+        <span className="bubble" aria-hidden>{reads(s)}</span>
       </div>
+      {menu}
       {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`${s.name} clipped. Clear the mark`}>Clip</button>}
       {dial.typing && <Type setting={s} close={dial.stopTyping} />}
     </div>
@@ -140,17 +158,22 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Set
 }
 
 /** A signed amount with zero in the middle: pan, or how far one thing moves another. `text` such as "+7 semitones". */
-export function Amount({ ends, showText = true, ...s }: Setting & { ends?: [string, string]; showText?: boolean }) {
-  const dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" });
+export function Amount({ ends, showText = true, menu: items, ...s }: Setting & { ends?: [string, string]; showText?: boolean; menu?: MenuItem[] }) {
+  const dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" }), { props: opens, menu } = useBackMenu(s.name, items, s.back);
+  // With its words under it, as a send, they say it. A pan has no room, and gets the "A" as a level does.
+  const mark = !showText && isOff(s) && !dial.turning && !s.movedBy;
   return (
-    <div className={"amount" + (dial.turning ? " turning" : "")}>
-      <div className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props}>
+    <div className={"amount" + (dial.turning ? " turning" : "") + (mark ? " marked" : "")}>
+      {mark && <OffMark setting={s} />}
+      <div className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props} {...opens}>
         <span className="well"><i className="fill" /><i className="zero" /></span>
         <i className="handle" />
-        {!showText && <span className="bubble" aria-hidden>{s.text}</span>}
+        {!showText && <span className="bubble" aria-hidden>{reads(s)}</span>}
       </div>
       {ends && <span className="ends" aria-hidden><span>{ends[0]}</span><span>{ends[1]}</span></span>}
       {dial.typing ? <Type setting={s} close={dial.stopTyping} /> : showText && <span className="reads" aria-hidden>{s.text}</span>}
+      {showText && s.back && <><span className="note">{s.back.held === undefined ? "Automation off" : "Held"}</span><Way setting={s} back={s.back} home=".amount" /></>}
+      {menu}
     </div>
   );
 }

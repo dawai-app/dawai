@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Box, Drawing, LEAST, Level, Mute, colours, drawNotes, failed, fit, trackPaint, trackVars, useArrows, type Fit, type MenuItem, type Width } from "../look/index.ts";
 import type { Kept } from "./kept.ts";
-import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
+import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
 
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
@@ -39,8 +39,8 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
         <div className="away probe" aria-hidden><div className="node"><span><b /><span className="state" /></span></div></div>
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
-        {t.muted && <Mute track={t.name} on onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} movedBy={t.levelBy} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+        {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
+        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       </div>
     </div>
   );
