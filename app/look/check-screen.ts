@@ -153,7 +153,11 @@ async function reachable(page: Page) {
       }
       said.push(`Focus doesn't show on: ${e.outerHTML.slice(0, 140)}`);
     };
-    const before = (e: KeyboardEvent) => { if (e.key === "Tab") judge(); };
+    const before = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      judge();
+      if (isOver) e.preventDefault(); // what's left of the last few goes nowhere
+    };
     window.addEventListener("keydown", before, true);
     Object.assign(window, { checkTab: { judged: () => { judge(); return isOver; }, end: () => { window.removeEventListener("keydown", before, true); return said; } } });
     return shown.length;
