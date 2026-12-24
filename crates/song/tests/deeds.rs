@@ -180,6 +180,55 @@ fn what_was_in_the_way_is_in_the_lines() {
     assert!(about("Struck") > 0 && about("Held") > 1, "{lines:?}");
 }
 
+/// Dropping one on another deletes that one, which is all that's told apart from the move.
+#[test]
+fn a_mark_that_takes_anothers_place_is_told_as_moved() {
+    let section = |name: &str| vec![("name", name.into())];
+    let tempo = |bpm: f64| vec![("bpm", bpm.into()), ("then", "hold".into())];
+    let signature = |top: i64| vec![("top", top.into()), ("bottom", 4i64.into())];
+    let all = [
+        (
+            Kind::Section,
+            section("Start"),
+            section("Hook"),
+            "moved the section Hook from bar 9 to bar 5",
+            "the section Hook took the place of the section Start at bar 5",
+        ),
+        (
+            Kind::Tempo,
+            tempo(90.0),
+            tempo(140.0),
+            "moved the tempo of 140 bpm from bar 9 to bar 5",
+            "the tempo of 140 bpm took the place of the tempo of 90 bpm at bar 5",
+        ),
+        // Four bars of 4/4 are eight of 2/4, so the second one was at bar 13.
+        (
+            Kind::Signature,
+            signature(2),
+            signature(3),
+            "moved the signature 3/4 from bar 13 to bar 5",
+            "the signature 3/4 took the place of the signature 2/4 at bar 5",
+        ),
+    ];
+    for (kind, first, second, title, line) in all {
+        let mut song = desk().song;
+        let mut draft = song.draft();
+        draft.put_mark(kind, bar(5.0), first).unwrap();
+        let mark = draft.put_mark(kind, bar(9.0), second).unwrap();
+        let steps = draft.done().0;
+        song.edit(steps, by("anna")).unwrap();
+        let mut draft = song.draft();
+        draft.move_marks(&[(mark, bar(5.0))]).unwrap();
+        let (steps, outcome) = draft.done();
+        let number = song.edit_as(outcome.deed.as_ref(), None, steps, by("anna"));
+        let change = song.change(number.unwrap().unwrap()).unwrap();
+        let plain = |text: &String| text.replace('\u{a0}', " ");
+        let lines: Vec<String> = change.lines.iter().map(plain).collect();
+        assert_eq!(plain(&change.title), title, "{lines:?}");
+        assert!(lines.iter().any(|one| one == line), "{lines:?}");
+    }
+}
+
 /// One change with one line is shown by its title alone, so that has to say which clip it was.
 #[test]
 fn a_title_never_says_less_than_its_only_line() {
@@ -206,6 +255,7 @@ fn a_title_never_says_what_didnt_happen() {
     let copies = vec![desk.held];
     let wrong = [
         Deed::Moved(vec![desk.struck]),
+        Deed::MovedMarks(vec![desk.struck]),
         Deed::Copied(vec![(desk.struck, desk.held)]),
         Deed::Put(desk.struck),
         Deed::Trimmed(desk.struck),

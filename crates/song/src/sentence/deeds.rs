@@ -18,6 +18,7 @@ impl Items<'_> {
         let sides = &self.sides;
         match deed {
             Deed::Moved(clips) => self.clips_moved(clips),
+            Deed::MovedMarks(marks) => self.mark_moved(marks),
             Deed::Copied(copies) => self.clips_copied(copies),
             Deed::Put(clip) => self.is_new(*clip).then(|| self.title(&Item::Made(*clip))),
             Deed::Trimmed(clip) => {
@@ -194,12 +195,25 @@ impl Items<'_> {
         format!("{} {bars}", if is_whole { "in" } else { "from" })
     }
 
-    fn clips_moved(&self, clips: &[Id]) -> Option<String> {
+    /// Only for one of them: several are counted, as ever.
+    fn mark_moved(&self, marks: &[Id]) -> Option<String> {
+        match self.moved_of(marks)[..] {
+            [mark] => Some(self.title(&Item::Moved(mark))),
+            _ => None,
+        }
+    }
+
+    /// Those of these that are somewhere else now.
+    fn moved_of(&self, ids: &[Id]) -> Vec<Id> {
         let moved = self.all.iter().filter_map(|item| match item {
-            Item::Moved(id) if clips.contains(id) => Some(*id),
+            Item::Moved(id) if ids.contains(id) => Some(*id),
             _ => None,
         });
-        let moved: Vec<Id> = moved.collect();
+        moved.collect()
+    }
+
+    fn clips_moved(&self, clips: &[Id]) -> Option<String> {
+        let moved = self.moved_of(clips);
         match moved[..] {
             [] => None,
             [clip] => Some(self.title(&Item::Moved(clip))),
