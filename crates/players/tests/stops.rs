@@ -108,6 +108,27 @@ fn all_fail(attempts: &[&(&str, &str)]) {
 }
 
 #[test]
+fn one_thats_let_go_before_its_turn_never_runs() {
+    let runner = Runner::new(helper(), LONG);
+    // It takes a while, so the others are still waiting.
+    runner.play(0, ask("while (true);"));
+    runner.play(1, ask("return 1"));
+    runner.play(2, ask("return 2"));
+    runner.let_go(1);
+    // That one isn't there, and this one has never been.
+    runner.let_go(7);
+    let mut all: Vec<_> = (0..3).map(|_| runner.wait(LONG).unwrap()).collect();
+    all.sort_by_key(|answer| answer.id);
+    let went: Vec<_> = all.into_iter().map(|answer| answer.went).collect();
+    assert!(
+        matches!(went[0], Err(Stopped::OutOfTime { .. })),
+        "{went:?}"
+    );
+    assert_eq!(went[1], Err(Stopped::LetGo));
+    assert_eq!(went[2], number(2.0));
+}
+
+#[test]
 fn only_the_player_that_failed_is_stopped() {
     let runner = Runner::new(helper(), LONG);
     // All asked before any has run, with a good one just before each bad one.
@@ -127,26 +148,6 @@ fn only_the_player_that_failed_is_stopped() {
             _ => assert_eq!(answer.went, number(id as f64)),
         }
     }
-}
-
-#[test]
-fn what_plays_goes_before_what_is_only_tried() {
-    // The first helper says it's ready, then does nothing until this file is there. The next ones are real.
-    let file = file("asked");
-    let wait =
-        "[ -e \"$2\" ] && exec \"$1\"; echo ready; while [ ! -e \"$2\" ]; do sleep 0.01; done";
-    let mut first = shell(wait);
-    first.words.push(file.clone().into());
-    let runner = Runner::new(first, LONG);
-    runner.play(0, ask("return n"));
-    (1..4).for_each(|id| runner.try_out(id, ask("return n")));
-    (4..7).for_each(|id| runner.play(id, ask("return n")));
-    std::fs::write(&file, "").expect("it's written");
-    let order: Vec<_> = (0..7)
-        .map(|_| runner.wait(LONG).expect("an answer").id)
-        .collect();
-    assert_eq!(order, [0, 4, 5, 6, 1, 2, 3]);
-    let _ = std::fs::remove_file(&file);
 }
 
 #[test]

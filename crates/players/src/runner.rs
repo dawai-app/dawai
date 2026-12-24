@@ -48,6 +48,8 @@ pub enum Stopped {
     TooManyNotes(usize),
     /// There was no answer, and it isn't known to be the player's fault.
     Late(String),
+    /// It was let go before it was its turn, so it never ran.
+    LetGo,
 }
 
 impl fmt::Display for Stopped {
@@ -60,6 +62,7 @@ impl fmt::Display for Stopped {
             Stopped::Failed { message, .. }
             | Stopped::OutOfTime { message, .. }
             | Stopped::Late(message) => f.write_str(message),
+            Stopped::LetGo => f.write_str("Nobody wanted it any more."),
             Stopped::TooManyNotes(notes) => {
                 let (gave, most) = (thousands(*notes), thousands(MOST_NOTES));
                 write!(f, "It gave {gave} notes, and {most} is the most.")
@@ -77,16 +80,21 @@ fn thousands(number: usize) -> String {
         .collect()
 }
 
-/// Runs players one at a time: those that are playing first, in the order they're asked for, then those being tried.
+/// Runs players one at a time, in the order they're asked for. Whoever only wants to try something takes another, so that what
+/// plays never waits for that.
 pub struct Runner {
-    asks: Sender<Asked>,
+    asks: Sender<ToDo>,
     answers: Receiver<Answer>,
+}
+
+enum ToDo {
+    Run(Asked),
+    LetGo(u64),
 }
 
 struct Asked {
     id: u64,
     ask: Ask,
-    trying: bool,
 }
 
 impl Runner {
@@ -98,12 +106,15 @@ impl Runner {
             let mut running = None;
             let mut waiting = Waiting {
                 asked,
+                let_go: vec![],
                 playing: VecDeque::new(),
-                trying: VecDeque::new(),
             };
-            while let Some(Asked { id, ask, .. }) = waiting.next() {
-                let went = run(&helper, &mut running, &ask, patience);
-                if went.is_err() {
+            while let Some((id, ask)) = waiting.next() {
+                let went = match ask {
+                    Some(ask) => run(&helper, &mut running, &ask, patience),
+                    None => Err(Stopped::LetGo),
+                };
+                if went.as_ref().is_err_and(|why| *why != Stopped::LetGo) {
                     // Dropping it ends it. Whatever is asked next gets a new one.
                     running = None;
                 }
@@ -115,27 +126,19 @@ impl Runner {
         Runner { asks, answers }
     }
 
-    /// Asks for a loop that's about to play, and returns at once. The answer has the same `id`.
+    /// Asks for a loop that's about to begin, and returns at once. The answer has the same `id`.
     pub fn play(&self, id: u64, ask: Ask) {
-        self.ask(Asked {
-            id,
-            ask,
-            trying: false,
-        });
+        self.ask(Asked { id, ask });
     }
 
-    /// Asks for a loop only to see how it goes. It waits behind all that's about to play.
-    pub fn try_out(&self, id: u64, ask: Ask) {
-        self.ask(Asked {
-            id,
-            ask,
-            trying: true,
-        });
+    /// Takes this one out of the line. If it hasn't begun, it never runs, and the answer says so.
+    pub fn let_go(&self, id: u64) {
+        let _ = self.asks.send(ToDo::LetGo(id));
     }
 
     fn ask(&self, asked: Asked) {
         // The thread only ends when this is dropped.
-        let _ = self.asks.send(asked);
+        let _ = self.asks.send(ToDo::Run(asked));
     }
 
     /// The next answer, if there is one yet.
@@ -151,23 +154,25 @@ impl Runner {
 
 /// What's been asked for and hasn't run yet.
 struct Waiting {
-    asked: Receiver<Asked>,
+    asked: Receiver<ToDo>,
+    let_go: Vec<u64>,
     playing: VecDeque<Asked>,
-    trying: VecDeque<Asked>,
 }
 
 impl Waiting {
-    /// The next one to run. It waits for one if there's none, and ends when nobody can ask any more.
-    fn next(&mut self) -> Option<Asked> {
+    /// The next one, and what to run for it. Nothing if it was let go. It waits for one if there's none, and ends when nobody can ask any more.
+    fn next(&mut self) -> Option<(u64, Option<Ask>)> {
         loop {
-            // Everything asked since the last one ran is sorted first, so one to play never waits behind a try.
+            // Everything asked since the last one ran is sorted first, so one that's let go never runs.
             match self.asked.try_recv() {
                 Ok(asked) => self.sort(asked),
                 Err(TryRecvError::Disconnected) => return None,
                 Err(TryRecvError::Empty) => {
-                    if let Some(next) = self.playing.pop_front().or_else(|| self.trying.pop_front())
-                    {
-                        return Some(next);
+                    if let Some(id) = self.let_go.pop() {
+                        return Some((id, None));
+                    }
+                    if let Some(next) = self.playing.pop_front() {
+                        return Some((next.id, Some(next.ask)));
                     }
                     let asked = self.asked.recv().ok()?;
                     self.sort(asked);
@@ -176,13 +181,20 @@ impl Waiting {
         }
     }
 
-    fn sort(&mut self, asked: Asked) {
-        if asked.trying {
-            &mut self.trying
-        } else {
-            &mut self.playing
-        }
-        .push_back(asked);
+    fn sort(&mut self, to_do: ToDo) {
+        let asked = match to_do {
+            ToDo::Run(asked) => asked,
+            ToDo::LetGo(id) => {
+                let waiting = self.playing.len();
+                self.playing.retain(|one| one.id != id);
+                // One that has run, or runs now, has its own answer.
+                if self.playing.len() < waiting {
+                    self.let_go.push(id);
+                }
+                return;
+            }
+        };
+        self.playing.push_back(asked);
     }
 }
 

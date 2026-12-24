@@ -20,8 +20,10 @@ use translator::{ByPlayer, Given, Note};
 
 mod ahead;
 mod going;
+mod line;
 mod rounds;
 pub(crate) use ahead::Expected;
+use line::Line;
 use rounds::Round;
 
 /// A loop only counts as late if it was asked for this long before it began, in seconds.
@@ -91,6 +93,8 @@ pub enum LoopPlays {
     Given(Arc<Gave>),
     /// What's written, until it's ready. It couldn't be asked for in time.
     WrittenYet,
+    /// What's written, until it's ready. It had to wait for other players.
+    WrittenBehind,
     /// What's written, because it wasn't ready in time.
     Written,
 }
@@ -123,7 +127,11 @@ struct Now {
 #[derive(Clone, Debug)]
 enum Is {
     /// The track goes over to it once this has been answered.
-    Waits(u64),
+    Waits {
+        id: u64,
+        /// Other players were before it, so it's not late by itself.
+        behind: bool,
+    },
     Given {
         gave: Arc<Gave>,
         notes: Arc<[Note]>,
@@ -156,15 +164,6 @@ struct Asked {
     went: Option<Result<Arc<Gave>, Stopped>>,
 }
 
-/// A loop the runner has.
-#[derive(Clone, Debug)]
-struct Away {
-    id: u64,
-    player: Id,
-    /// One before it was stopped for taking too long, while this one waited.
-    was_held_up: bool,
-}
-
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Players {
     runs: BTreeMap<Id, Runs>,
@@ -172,8 +171,8 @@ pub(crate) struct Players {
     ended: BTreeMap<Id, (Ended, Place)>,
     asked: Vec<Asked>,
     to_run: Vec<(u64, Ask)>,
-    /// Those the runner has, or is about to get, and hasn't answered, in its order, also if nobody wants them any more.
-    away: Vec<Away>,
+    /// All that the runner has, also what nobody wants any more.
+    line: Line,
     last_id: u64,
     /// By track, where the loop began that plays: what began before that is over. It only goes back with the clock.
     over: BTreeMap<Id, Ticks>,
@@ -243,31 +242,10 @@ impl Players {
         Some(self.asked.remove(at))
     }
 
-    /// The runner is done with this one. It takes one at a time, so if this took too long, all after it had to wait for that.
-    fn came(&mut self, id: u64, went: &Result<Gave, Stopped>) {
-        let Some(at) = self.away.iter().position(|one| one.id == id) else {
-            return;
-        };
-        let player = self.away.remove(at).player;
-        if matches!(went, Err(Stopped::OutOfTime { .. } | Stopped::Late(_))) {
-            for one in self.away.iter_mut().filter(|one| one.player != player) {
-                one.was_held_up |= one.id > id;
-            }
-        }
-    }
-
-    /// Whether this one isn't there because of another player: that's still before it, or was stopped while it waited.
-    fn is_held_up(&self, id: u64) -> bool {
-        let one = self.away.iter().find(|one| one.id == id);
-        one.is_some_and(|one| {
-            let mut all = self.away.iter();
-            one.was_held_up || all.any(|other| other.id < id && other.player != one.player)
-        })
-    }
-
     /// Nobody waits for its loops any more.
     fn forgets(&mut self, player: Id) {
         self.asked.retain(|asked| asked.player != player);
+        self.line.forgets(player);
     }
 }
 
@@ -290,7 +268,8 @@ impl Stage {
                 began: now.began,
                 plays: match &now.is {
                     Is::Given { gave, .. } => LoopPlays::Given(gave.clone()),
-                    Is::Waits(_) => LoopPlays::WrittenYet,
+                    Is::Waits { behind: false, .. } => LoopPlays::WrittenYet,
+                    Is::Waits { behind: true, .. } => LoopPlays::WrittenBehind,
                     Is::Written => LoopPlays::Written,
                 },
             });

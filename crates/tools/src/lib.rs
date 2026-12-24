@@ -136,7 +136,7 @@ pub trait Dawai {
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
     /// once. An error says why it can't be done.
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
-    /// Runs these loops of a player where nobody hears them, after those that are about to play, and hands over how each went. It
+    /// Runs these loops of a player where nobody hears them, beside those that are about to play, and hands over how each went. It
     /// returns at once. An error says why it can't be done.
     fn tries_players(&mut self, _: Vec<stage::ToRun>, _: TriedLoops) -> Result<(), String> {
         Err("This dawai can't run players".into())

@@ -129,7 +129,7 @@ impl OpenSong {
         let runner = runner.ok_or(NO_HELPER)?;
         let count = loops.len();
         for (id, ask) in (first..).zip(loops) {
-            runner.try_out(id, ask);
+            runner.play(id, ask);
         }
         self.runs.trying.away += count;
         self.runs.tried += count as u64;
@@ -159,6 +159,11 @@ impl OpenSong {
                         let went = Err(Stopped::Late(NO_HELPER.into()));
                         came.push(Answer { id, went });
                     }
+                }
+            }
+            for id in self.stage.loops_let_go() {
+                if let Some(runner) = &self.runs.playing.runner {
+                    runner.let_go(id);
                 }
             }
             came.extend(self.runs.answer(waits));
