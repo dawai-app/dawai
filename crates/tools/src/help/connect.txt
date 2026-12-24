@@ -1,8 +1,10 @@
 Let a control move a setting by itself, or stop it
-also: modulate modulation wobble sweep disconnect lfo envelope down sound cable
+also: modulate modulation wobble sweep disconnect lfo envelope down sound cable side beside parallel split
 
 {"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}
 {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
+
+A control on the track can move a setting inside a Notes box, as this one does. It's then the same for all notes. One inside the box moves it for each note by itself.
 
 Connecting the same two again only changes how far:
 
@@ -10,4 +12,9 @@ Connecting the same two again only changes how far:
 
 {"disconnect": "bass/slow", "from": "bass/filter.cutoff"}
 
-A node can also be connected to another on its track. Then its sound goes there, and there's no `by`.
+A node can also be connected to another on its track, or to the track. Then its sound goes there as well, and there's no `by`. So a sound can go two ways side by side, here once through an effect and once as it was:
+
+{"add": "node", "is": "drive", "name": "Rough", "to": "bass", "after": "voice"}
+{"connect": "bass/voice", "to": "bass"}
+
+Both are heard together, so it gets louder.
