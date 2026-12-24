@@ -1,6 +1,6 @@
 //! A small dawai with a stage and nothing that plays, on a thread of its own, and windows that connect to it.
 #![allow(dead_code)] // each test file uses some of it
-use link::{Address, Dawai, Door, Heard, Playback, Saving, Someone, Windows};
+use link::{Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, Windows};
 use song::{By, Id, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::net::{Ipv4Addr, TcpListener};
@@ -17,7 +17,11 @@ pub mod song_tests;
 
 pub const SECRET: &str = "a secret";
 pub const PAGE: &str = "dawai://window";
-pub const FAULT: (&str, &str) = ("it has stopped", "Open it again");
+pub const FAULT: Fault = Fault {
+    wrong: "it has stopped",
+    fix: "Open it again",
+    quiet: false,
+};
 
 pub struct Program {
     pub stage: Stage,
@@ -78,7 +82,7 @@ impl Dawai for Program {
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.stage.cancel(number, by)
     }
-    fn play(&mut self) -> Result<(), String> {
+    fn play(&mut self, _: By) -> Result<(), String> {
         if self.stage.is_playing() {
             return Err("it plays already".into());
         }
@@ -87,12 +91,16 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
-    fn pause(&mut self) -> Result<(), String> {
+    fn pause(&mut self, _: By) -> Result<(), String> {
         self.stage.pause();
         self.playback.turn += 1;
         Ok(())
     }
-    fn jump(&mut self, to: Ticks) -> Result<(), String> {
+    fn silence(&mut self, by: By) -> Result<(), String> {
+        self.levels.clear();
+        self.pause(by)
+    }
+    fn jump(&mut self, to: Ticks, _: By) -> Result<(), String> {
         self.stage.jump(to);
         self.playback.turn += 1;
         Ok(())
@@ -154,7 +162,7 @@ impl Desk {
         let (work, asked) = channel();
         thread::spawn(move || {
             let nodes = link::node_list(song.records().nodes());
-            let mut windows = Windows::new("run 1".into(), "p1", nodes);
+            let mut windows = Windows::new("run 1".into(), song::Who::new("p1"), nodes);
             let mut program = Program {
                 stage: Stage::new(song, 48_000.0),
                 playback: Playback::default(),
@@ -170,7 +178,7 @@ impl Desk {
             for work in asked {
                 match work {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
-                    Work::Heard(heard) => windows.heard_after_fault(heard, FAULT.0, FAULT.1),
+                    Work::Heard(heard) => windows.heard_after_fault(heard, &FAULT),
                     Work::Job(job) => job(&mut program),
                     Work::Place(told) => {
                         windows.tell_place(&mut program);
@@ -178,7 +186,7 @@ impl Desk {
                     }
                     Work::Fault => {
                         is_right = false;
-                        windows.fault(FAULT.0, FAULT.1);
+                        windows.fault(&FAULT);
                     }
                     Work::Stop => windows.stop(Duration::from_secs(5)),
                 }

@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 mod agent;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
-use agent::{Agent, key, post};
+use agent::{Agent, key, number, post};
 use window::Window;
 
 const KEY: &str = "agents-key";
@@ -93,6 +93,9 @@ fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
     assert_ne!(before, first);
     let ask = window.asks(json!({"is": "save"}));
     assert_eq!(window.until(ask).pop().expect("an answer")["is"], "answer");
+    // Nothing of this is saved but how far the count has got.
+    let said = juniper.does("cue", json!({"do": [{"stop": true}], "when": "bar 90"}));
+    let cue = number(&said);
     dawai.dies();
 
     let again = Dawai::keeps(&place, "data", &song);
@@ -101,7 +104,8 @@ fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
     assert!(text.starts_with("You are Juniper, as before."), "{text}");
     let juniper = Agent::again(&place, &again, "Juniper");
     for _ in 0..3 {
-        does(&juniper, "undo", json!({}));
+        let said = juniper.does("undo", json!({}));
+        assert!(number(&said) > cue, "that number was given before: {said}");
     }
     assert_eq!(whole(&again).1, new);
 }
@@ -216,8 +220,8 @@ fn the_window_hears_of_an_agent_that_joins() {
     let place = Place::new();
     let dawai = Dawai::stepped(&place, "data", 1);
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let (_, whole) = window.greet(&secret(&place), None);
-    let you = json!({"id": "p1", "name": "You", "person": true});
+    let (hello, whole) = window.greet(&secret(&place), None);
+    let you = json!({"id": hello["you"], "name": "You", "person": true});
     assert_eq!(whole["people"], json!([you]));
 
     // The window asks for nothing, so what it hears next is because of the agent.

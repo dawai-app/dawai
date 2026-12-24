@@ -12,7 +12,7 @@ import { asNumber, noteNames, place, written } from "./units.ts";
 export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros">;
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
-const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
+export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
 const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 
 /** The list as it was if it still has the same things in it. */
@@ -100,7 +100,7 @@ export class Shown {
 
   /** Each lasts until the next, and the last one until the song ends. */
   #sections(time: TimeMap, bars: number): Song["sections"] {
-    const all = this.#held.all("section").sort(byTime).map(({ at, name }) => ({ name, bar: time.barAt(ticks(at)) - 1 }));
+    const all = this.#held.all("section").sort(byTime).map(({ id, at, name }) => ({ id, name, at, bar: time.barAt(ticks(at)) - 1 }));
     return all.map((s, i) => ({ ...s, bars: Math.max(0, (all[i + 1]?.bar ?? bars) - s.bar) }));
   }
 

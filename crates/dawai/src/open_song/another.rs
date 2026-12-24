@@ -94,7 +94,7 @@ impl OpenSong {
         let _ = self.pause();
         let Ready { opened, reader, at } = ready;
         let moves = std::mem::replace(&mut self.moves, Moves::Nothing);
-        let next = OpenSong::opened(opened, moves).read_by(reader);
+        let next = OpenSong::opened(opened, moves, self.you.clone()).read_by(reader);
         let mut old = std::mem::replace(self, next);
 
         self.run = old.run + 1;

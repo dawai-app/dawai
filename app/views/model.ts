@@ -101,7 +101,7 @@ export interface Song {
   tempos: { id: string; at: number; bpm: number; glides: boolean }[]; // in order of time, `at` in quarter notes. The first is at 0
   signatures: { id: string; at: number; top: number; bottom: number }[]; // the same
   key?: string; // as the song keeps it, such as "Db major"
-  sections: { name: string; bar: number; bars: number }[];
+  sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
   master?: Master;
   macros: Macro[];
@@ -113,8 +113,8 @@ export interface Song {
 }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
- *  happened. */
-export interface Said extends Message { kept?: string }
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
+export interface Said extends Message { kept?: string; clip?: string }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -141,10 +141,22 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
-export interface Act extends ClipActs {
+/** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
+export interface NewTrack { id: string; group: string }
+export interface TrackActs {
+  addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
+  renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
+  duplicateTrack: (id: string) => Promise<void> | void;
+  moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
+  removeTrack: (id: string) => Promise<void> | void;
+  lostTrack: (id: string, name: string) => void; // the one that was open is gone
+}
+
+export interface Act extends ClipActs, TrackActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
+  silence: () => void; // pauses if it plays, and cuts everything that rings
   seek: (beat: number) => void;
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;
@@ -172,15 +184,20 @@ export interface Act extends ClipActs {
   setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
   addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
   removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
+  removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
+  addSection: (at: number, name: string) => Wrong | Promise<Wrong>; // these two answer as `renameMacro` does
+  renameSection: (id: string, name: string) => Wrong | Promise<Wrong>;
+  moveSection: (id: string, at: number) => void;
+  removeSection: (id: string) => void;
   findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
-  addTrack: () => void;
   startSound: () => void; // after it stopped
   connect?: () => Promise<{ address: string; key: string; isNew?: boolean } | { wrong: string } | undefined>; // where agents connect, and the part of that to hide, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }
@@ -192,7 +209,9 @@ export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawa
  *  they're different versions, so there's no song to show. With `fault` there's none either: the song has stopped for good. */
 export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other" | "fault"; // ended: on purpose, and nothing went wrong
 /** What dawai says is wrong, and what to do. */
-export interface Fault { title: string; text: string }
+export interface Fault { title: string; text: string; quiet?: boolean }
+/** Whether music may go on after a fault, and this window can still silence it. */
+export const canSilence = (act: Act, trouble?: Trouble, fault?: Fault) => trouble === "fault" && !!fault && !fault.quiet && !notYet(act, "silence");
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. `unsaid`: dawai
  *  hasn't told this window, so it says nothing about it. */

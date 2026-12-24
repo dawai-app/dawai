@@ -49,7 +49,7 @@ export interface Known {
   next: Next;
   happened: readonly Happened[]; // since this window opened, newest first
   last?: Edit; // the newest change
-  fault?: Pick<Fault, "wrong" | "fix">;
+  fault?: Pick<Fault, "wrong" | "fix" | "quiet">;
   before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
   songs: number; // how many times another song was opened while this window was here
   openedBy?: string; // who opened the one that's here now, if anyone but dawai did
@@ -109,7 +109,7 @@ export class Dawai {
   watch = (look: () => void) => { this.#watching.add(look); return () => { this.#watching.delete(look); }; };
   known = () => this.#known;
   /** The records as this window shows them, to look things up in. */
-  get song(): Pick<Held, "get" | "is" | "naming"> { return this.#held; }
+  get song(): Pick<Held, "get" | "is" | "naming" | "all"> { return this.#held; }
 
   /** `songs`, but another as soon as dawai says that it has another song: a moment before that song is here. */
   get songs() { return this.#known.songs + Number(this.#moved); }
@@ -175,6 +175,11 @@ export class Dawai {
   /** The rest: at once, whatever else is waiting for an answer. Only a save comes after all that was asked before it, or "saved"
    *  would be said about a song without the last change. */
   ask<A extends Exclude<AskName, "edit" | "turn" | "let_go">>(is: A, more: Asks[A]): Promise<Outcome> {
+    if (this.#known.state === "fault" && (is === "silence" || is === "pause") && this.#line && this.#greeted) { // dawai still does these
+      const p = this.#add(this.#plain, { plain: { is, ask: 0 } as Ask });
+      this.#put(p, { ...p.plain!, ask: ++this.#asks });
+      return p.until;
+    }
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     const before = is === "jump" && this.#plain.find((p) => p.plain!.is === "jump");
     if (before && before.ask === undefined) { // not sent yet, so the newer place takes its place
@@ -329,6 +334,8 @@ export class Dawai {
       this.#stopping = false;
       if (this.#known.state !== "opening") { this.#broken = true; this.#tell({ state: "stopped" }); } // before its first song a window has nothing to say about it
     }
+    // It's urgent, so nobody waits to see whether dawai comes back.
+    if (this.#known.state === "fault") for (const p of [...this.#plain]) this.#finish(p, { is: "unknown" });
     if (!this.#broken) {
       this.#broken = true;
       this.#later(BLINK, () => this.#lost());
@@ -400,15 +407,15 @@ export class Dawai {
     this.close();
   }
   /** It stays connected, to hear when dawai has started again. */
-  #fault({ wrong, fix }: Fault) {
+  #fault({ wrong, fix, quiet }: Fault) {
     this.#broken = false;
     this.#retry = RETRY;
     this.#places?.close();
     this.#places = undefined;
     this.#levels = this.#moving = {};
-    this.#nothing("fault", { wrong, fix });
+    this.#nothing("fault", { wrong, fix, ...(quiet && { quiet }) });
   }
-  /** There's no song to show, and nothing can be asked. */
+  /** There's no song to show, and nothing can be asked but quiet in a fault. */
   #nothing(state: State, fault?: Known["fault"]) {
     this.#calm();
     this.#ready = false;

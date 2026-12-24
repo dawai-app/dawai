@@ -53,7 +53,8 @@ async function readable(page: Page) {
     // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
     const off = [...document.querySelectorAll("[inert]")];
     off.forEach((e) => e.removeAttribute("inert"));
-    const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
+    // Of one that the window's edge cuts through, axe can't always say why it can't tell.
+    const hidden = (f: { key: string; n: Fault }) => /outsideViewport|bgOverlap|bscur/.test(f.key) || (!f.key && f.n.element.getBoundingClientRect().bottom > innerHeight);
     const first = await run(), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
     // brought to the middle in turn, unless it could already be judged beside an earlier one.
@@ -137,26 +138,37 @@ async function reachable(page: Page) {
       e.dataset.tried = "no";
       for (let x: Element | null = e; x && !looks.has(x); x = x.parentElement) looks.set(x, outline(x));
     }
-    Object.assign(window, { checkLooks: looks, checkOutline: outline });
-    return shown.length;
-  }, PRESSABLE);
-  const found: string[] = [];
-  for (let i = 0; i <= total; i++) {
-    await page.keyboard.press("Tab");
-    const said = await page.evaluate(() => {
-      const { checkLooks: looks, checkOutline: outline } = window as unknown as { checkLooks: Map<Element, string>; checkOutline: (e: Element) => string };
+    // The page judges each place that Tab gets to by itself, just before the next Tab takes it on. Asking from outside after
+    // every one took most of the time.
+    const said: string[] = [];
+    let last: Element | null = top, isOver = false;
+    const judge = () => {
       const e = document.activeElement as HTMLElement | null;
-      if (!e || e === document.body || e.dataset.tried === "yes") return "end";
+      if (isOver || e === last) return;
+      last = e;
+      if (!e || e === document.body || e.dataset.tried === "yes") return void (isOver = true);
       e.dataset.tried = "yes";
       for (let x: HTMLElement | null = e; x; x = x.parentElement) {
         const now = outline(x);
-        if (now && now !== looks.get(x) && parseFloat(getComputedStyle(x).outlineWidth) >= 1.5) return "";
+        if (now && now !== looks.get(x) && parseFloat(getComputedStyle(x).outlineWidth) >= 1.5) return;
       }
-      return `Focus doesn't show on: ${e.outerHTML.slice(0, 140)}`;
-    });
-    if (said === "end") break;
-    if (said) found.push(said);
+      said.push(`Focus doesn't show on: ${e.outerHTML.slice(0, 140)}`);
+    };
+    const before = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      judge();
+      if (isOver) e.preventDefault(); // what's left of the last few goes nowhere
+    };
+    window.addEventListener("keydown", before, true);
+    Object.assign(window, { checkTab: { judged: () => { judge(); return isOver; }, end: () => { window.removeEventListener("keydown", before, true); return said; } } });
+    return shown.length;
+  }, PRESSABLE);
+  type Its = { checkTab: { judged: () => boolean; end: () => string[] } };
+  for (let i = 0; i <= total; ) {
+    for (let some = 0; some < 8; some++, i++) await page.keyboard.press("Tab");
+    if (await page.evaluate(() => (window as unknown as Its).checkTab.judged())) break;
   }
+  const found = await page.evaluate(() => (window as unknown as Its).checkTab.end());
   const missed = await page.evaluate(() => {
     const groups = new Set<Element>(), said: string[] = [];
     for (const e of document.querySelectorAll<HTMLElement>("[data-tried=no]")) {

@@ -43,7 +43,7 @@ pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };
 pub use performing::{OnTrack, TrackPlays};
-pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Told, Turn, Waiting};
+pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use taken::{Line, SettingTaken, Taker};
