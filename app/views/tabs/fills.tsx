@@ -60,7 +60,8 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
       if (hit.hold === "start") { const begin = Math.min(to, end - RATES[f.rate].beats); return { ...f, from: near(begin), beats: near(end - begin) }; }
       // Moved only up or down, it keeps its timing.
       const moved = Math.abs(m.clientX - e.clientX) < STILL ? f.from : snapped(f.from + w.beat - start.beat, w.per, m.metaKey), rate = w.rate === start.rate ? f.rate : w.rate;
-      return { ...f, from: moved, rate, beats: atLeast(f.beats, rate) };
+      // One that keeps its row keeps its length to the tick: a cut half can be a tick short of a slice.
+      return { ...f, from: moved, rate, beats: rate === f.rate ? f.beats : atLeast(f.beats, rate) };
     };
     let shown: Fill | undefined;
     const { line } = latest.current;

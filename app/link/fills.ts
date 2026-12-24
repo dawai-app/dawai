@@ -71,8 +71,13 @@ export function fillActs({ dawai, change, tell, notice }: With): FillActs {
       const of = held(track, was);
       if (!of) return;
       const steps: Step[] = [], until = now.from + now.beats;
-      if (Math.abs(now.beats - was.beats) > TICK / 2) steps.push({ do: "resize_held", ...of, to: { from: now.from, until } });
-      else if (Math.abs(now.from - was.from) > TICK / 2) steps.push({ do: "move_held", ...of, to: now.from });
+      const moved = Math.abs(now.from - was.from) > TICK / 2, longer = Math.abs(now.beats - was.beats) > TICK / 2;
+      // Moved to a row with longer slices it's both, and in that order: a resize can't reach where nothing was held.
+      if (moved && now.rate !== was.rate) {
+        steps.push({ do: "move_held", ...of, to: now.from });
+        if (longer) steps.push({ do: "resize_held", ...of, from: now.from, until: now.from + was.beats, to: { from: now.from, until } });
+      } else if (longer) steps.push({ do: "resize_held", ...of, to: { from: now.from, until } });
+      else if (moved) steps.push({ do: "move_held", ...of, to: now.from });
       if (now.rate !== was.rate) steps.push(hold(track, now.from, until, now.rate));
       if (steps.length) await does(track, steps);
     },
