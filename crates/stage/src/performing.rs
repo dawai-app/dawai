@@ -1,7 +1,7 @@
 //! What's performed beside the song: never saved in it, undone or exported. "Performing" in plan/core.md has the rules.
 //!
 //! So far that's what each track plays.
-use crate::{Act, Place, Stage};
+use crate::{Act, Stage};
 use song::{Id, Kind, Records, Who};
 use std::collections::BTreeMap;
 use time::Ticks;
@@ -96,18 +96,18 @@ impl Stage {
             .collect()
     }
 
-    /// The same for the translator, where the song is at `at`.
+    /// The same for the translator, for a player that began when the running clock said `began`.
     ///
-    /// **This is the one place where it's worked out where a clip began.** From one jump to the next the song and the running
-    /// clock go on together, so it's as far back in the song as it's been playing. That can be before the song's start.
-    pub fn playing(&self, at: Place) -> Playing {
+    /// **This is the one place where the stage's running ticks become the player's own,** which count from its beginning. A
+    /// clip that was launched before that has played since a tick below 0.
+    pub fn playing(&self, began: Ticks) -> Playing {
         let each = self.on_tracks.0.iter().map(|(track, (plays, _))| {
             let plays = match plays {
                 OnTrack::Timeline => Plays::Timeline,
                 OnTrack::Nothing { .. } => Plays::Nothing,
                 OnTrack::Clip { clip, since, .. } => Plays::Clip {
                     clip: *clip,
-                    began: Ticks(at.song.0 - (at.running.0 - since.0)),
+                    since: Ticks(since.0 - began.0),
                 },
             };
             (*track, plays)

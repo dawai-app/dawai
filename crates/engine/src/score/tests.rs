@@ -45,6 +45,7 @@ fn pattern(r: &mut Random, from: i64) -> Pattern {
     };
     let notes: Vec<_> = (1..).zip(at).map(note).collect();
     Pattern {
+        counts: Clock::Song,
         from: Ticks(from),
         to: Some(Ticks(from + 1 + r.below(6_000))),
         round: Ticks(round),
@@ -188,6 +189,7 @@ fn a_note_is_held_until_the_tick_it_ends_on() {
         velocity: 100,
     };
     let score = Score::new(vec![Pattern {
+        counts: Clock::Song,
         from: Ticks(0),
         to: None,
         round: Ticks(5_000),
@@ -217,6 +219,7 @@ fn a_note_is_known_by_the_running_tick_it_was_written_on() {
         velocity: 100,
     };
     let score = Score::new(vec![Pattern {
+        counts: Clock::Song,
         from: Ticks(0),
         to: None,
         round: Ticks(50_000),
@@ -260,6 +263,7 @@ fn a_mistake_in_the_notes_is_refused() {
         velocity: 100,
     };
     let good = Pattern {
+        counts: Clock::Song,
         from: Ticks(100),
         to: Some(Ticks(200)),
         round: Ticks(50),
@@ -357,6 +361,7 @@ fn a_note_goes_on_through_a_cut_beside_a_shorter_one_with_its_key() {
     for ([a, b], before) in [([300, 100], 0), ([100, 300], 0), ([300, 100], 2_000)] {
         let notes = [note(60, 0, 1_000), note(62, 50, a), note(62, 50, b)];
         let piece = |from, to| Pattern {
+            counts: Clock::Song,
             from: Ticks(from),
             to: Some(Ticks(to)),
             round: Ticks(1_000),

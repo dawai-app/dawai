@@ -1,5 +1,6 @@
 //! Where in the song a block is. It's always worked out from how many samples have been played, and never added up, so a
 //! loop is as exact after ten hours as at the start.
+use crate::plan::Clock;
 use kit::BLOCK;
 use time::{Next, Pass, Seconds, Ticks, TimeMap};
 
@@ -44,6 +45,33 @@ struct Rounds {
     running: i64,
 }
 
+/// A tick of the song, and what to add to it to get the running one. The song can be on a tick many times, and each time the
+/// running one is another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Spot {
+    pub song: Ticks,
+    pub running: i64,
+}
+
+impl Clock {
+    /// Where this is, as the clock counts.
+    pub(crate) fn count(self, at: Spot) -> Ticks {
+        match self {
+            Clock::Song => at.song,
+            Clock::Running => Ticks(at.song.0 + at.running),
+        }
+    }
+
+    /// The other way round, with what to add there. It can be past what goes round, or before the song's start: then it's where
+    /// the song would be if it had come here without going back.
+    pub(crate) fn in_song(self, tick: Ticks, running: i64) -> Ticks {
+        match self {
+            Clock::Song => tick,
+            Clock::Running => Ticks(tick.0.saturating_sub(running)),
+        }
+    }
+}
+
 /// One block, for the nodes that are equally late.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
@@ -60,6 +88,8 @@ pub(crate) struct Place {
     pub each: f64,
     /// The song's sample at the start of the block, by the same rule.
     pub sample: i64,
+    /// What to add to a tick of the song to get the running one, also while the song stands still. By the same rule too.
+    pub running: i64,
     /// Another plan takes over somewhere in this block.
     pub turns: Option<Turns>,
     /// The song stops on this sample of the block, and stands still from the next block on.
@@ -73,14 +103,16 @@ pub(crate) struct Place {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turns {
     pub sample: usize,
-    pub tick: Ticks,
+    pub tick: Spot,
     /// The plan was meant for this tick, and came late if it's before `tick`. It's never from before a jump.
     pub since: Ticks,
+    /// The same as a running tick, and that can be from before a jump.
+    pub running_since: Ticks,
     /// Everything before this tick was played by the plan before. It's before `tick` if a new tempo that came late has put
     /// the song forward.
     pub heard: Ticks,
     /// The song's tick there by the course before. It's another one if the song goes somewhere else.
-    pub until: Ticks,
+    pub until: Spot,
     /// The song has gone to a place that it doesn't get to by itself. What sounds is let go, and rings out whatever plan
     /// comes: from there on nobody can tell which note it was.
     pub elsewhere: bool,
@@ -93,7 +125,7 @@ pub(crate) struct Coming<'a> {
     pub at: i64,
     pub played: i64,
     /// The song's tick from there on.
-    pub tick: Ticks,
+    pub tick: Spot,
     /// As [`Way::skips`].
     pub skips: bool,
     /// How many samples late each of the places runs.
@@ -154,6 +186,7 @@ impl Place {
         beat: 0.0,
         each: 0.0,
         sample: 0,
+        running: 0,
         turns: None,
         stops: None,
         stretches: [Stretch {
@@ -200,6 +233,13 @@ impl Place {
 }
 
 impl Stretch {
+    pub fn spot(&self, tick: Ticks) -> Spot {
+        Spot {
+            song: tick,
+            running: self.running,
+        }
+    }
+
     /// Which sample of the block a tick in this stretch is heard on.
     pub fn sample_of(&self, tick: Ticks, time: &TimeMap, rate: f64) -> usize {
         // A time round that's a sample short plays its last tick on its last sample.
@@ -283,6 +323,7 @@ impl Course {
             beat: start,
             each: (beat(after) - start) / BLOCK as f64,
             sample,
+            running: pass.running,
             turns: None,
             stops: None,
             stretches,
@@ -370,7 +411,7 @@ pub(crate) struct Way {
 struct Turn {
     /// How many samples have been played by then, and the song's tick there, by the course before.
     at: i64,
-    tick: Ticks,
+    tick: Spot,
     /// The map until then.
     was: TimeMap,
     /// The course from there on, if it's another one.
@@ -379,8 +420,9 @@ struct Turn {
     jumps: Option<Ticks>,
     /// As in [`Turns`].
     elsewhere: bool,
-    begins: Ticks,
+    begins: Spot,
     since: Ticks,
+    running_since: Ticks,
     heard: Ticks,
 }
 
@@ -446,18 +488,26 @@ impl Way {
             _ => own.running_tick_back(played, &was),
         };
         let new = timing.since.map_or(on(asked), |since| since.min(on(asked)));
-        let since = new.min(heard).max(on(oldest)).max(first);
+        let running_since = new.min(heard).max(on(oldest));
+        let since = running_since.max(first);
         // How much more has been played than the song's place says. It's another number in every time round.
         let more = |next: Next| next.running.0 - next.tick.0;
         let in_song = |running: Ticks| Ticks(running.0 - pass.running);
         let same = of.is_none_or(|of| of.round() == own.round()) && !elsewhere;
         self.turn = Some(Turn {
             at,
-            tick: self.now.tick_in_pass(at, &was),
+            tick: Spot {
+                song: self.now.tick_in_pass(at, &was),
+                running: own.pass(at.max(own.began())).running,
+            },
             jumps: (more(follows.next(at, map)) != more(next)).then_some(next.tick),
             elsewhere,
-            begins,
+            begins: Spot {
+                song: begins,
+                running: pass.running,
+            },
             since: in_song(since).min(begins),
+            running_since,
             heard: in_song(heard),
             then: of.map(|of| Course {
                 of,
@@ -474,7 +524,7 @@ impl Way {
     }
 
     /// The song's tick from which the next plan counts, if one is about to.
-    pub fn begins(&self) -> Option<Ticks> {
+    pub fn begins(&self) -> Option<Spot> {
         self.turn.as_ref().map(|turn| turn.begins)
     }
 
@@ -512,6 +562,7 @@ impl Way {
                 sample,
                 tick: turn.begins,
                 since: turn.since,
+                running_since: turn.running_since,
                 heard: turn.heard,
                 until: turn.tick,
                 elsewhere: turn.elsewhere,
@@ -523,13 +574,13 @@ impl Way {
         let was = self.now.block(played, &turn.was);
         for s in was.stretches() {
             if s.first < sample {
-                place.add(s.until(sample, turn.tick, &self.now, played, &turn.was));
+                place.add(s.until(sample, turn.tick.song, &self.now, played, &turn.was));
             }
         }
         let mut jumps = turn.jumps;
         for s in then.stretches() {
             if s.end > sample {
-                let s = s.from(sample, turn.begins);
+                let s = s.from(sample, turn.begins.song);
                 place.add(Stretch {
                     new: true,
                     jumped_from: s.jumped_from.or(jumps.take()),

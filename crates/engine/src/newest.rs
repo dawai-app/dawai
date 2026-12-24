@@ -1,6 +1,6 @@
 //! The newest note, for a node outside a Notes box.
 use crate::place::{Both, Place};
-use crate::score::{Begins, Ends, Event, Score, Scores};
+use crate::score::{Begins, Ends, Event, Scores};
 use kit::engine::mix;
 use kit::{BLOCK, Io, Value, Which, Wide};
 use time::TimeMap;
@@ -28,7 +28,7 @@ impl Newest {
         self.had = (had - BLOCK as i64).max(0);
         scores.block(place, time, rate, |event| {
             if event.sample() as i64 >= had {
-                self.take(event, now, scores.now, time.now, rate);
+                self.take(event, now, &scores, time, rate);
             }
         });
     }
@@ -57,7 +57,7 @@ impl Newest {
                 scores.block(&place, time, rate, |event| {
                     if (event.sample() as i64) < left {
                         self.missed |= matches!(event, Event::Begins(_));
-                        self.take(event, next - left, scores.now, time.now, rate);
+                        self.take(event, next - left, &scores, time, rate);
                     }
                 });
             }
@@ -66,7 +66,7 @@ impl Newest {
     }
 
     /// What happens in the block that starts at `now`.
-    fn take(&mut self, event: Event, now: i64, score: &Score, time: &TimeMap, rate: f64) {
+    fn take(&mut self, event: Event, now: i64, scores: &Scores, time: Both<&TimeMap>, rate: f64) {
         let Newest {
             note,
             ends,
@@ -82,7 +82,7 @@ impl Newest {
                     return;
                 };
                 let turns = now + turned.sample as i64;
-                *ends = match turned.ends(score, written, time, rate) {
+                *ends = match turned.ends(scores, written, time, rate) {
                     Ends::At(at) => (now + at).max(turns).max(written.least),
                     Ends::Gone => turns,
                 };

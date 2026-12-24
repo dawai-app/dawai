@@ -37,6 +37,9 @@ pub struct Ready {
     pub(crate) scores: Vec<Score>,
     /// Which track of the plan before each track is, if it was there.
     pub(crate) played: Vec<Option<usize>>,
+    /// The tracks whose notes went by the other clock in that. What sounds of one can't be found in the new notes, so it has to
+    /// begin afresh.
+    pub(crate) other_clock: Vec<usize>,
     /// What goes to the speakers, and how late its sound is.
     pub(crate) heard: Vec<Comes>,
     pub(crate) late: usize,
@@ -240,7 +243,14 @@ impl Ready {
                 places[node] = place;
             }
         }
+        let counts: Vec<_> = scores.iter().map(Score::counts).collect();
+        let other_clock = |track: &usize| {
+            let was = played[*track].and_then(|was| before.counts[was]);
+            was.is_some_and(|was| counts[*track].is_some_and(|now| now != was))
+        };
+        let other_clock = (0..played.len()).filter(other_clock).collect();
         let described = Described {
+            counts,
             places,
             nodes,
             each,
@@ -256,6 +266,7 @@ impl Ready {
             late,
             scores,
             played,
+            other_clock,
             heard: std::mem::take(&mut make.wiring.heard),
             nodes: made,
             outs: make.outs,
@@ -654,7 +665,7 @@ fn same_set(was: &Set, now: &Set) -> bool {
     match (was, now) {
         (Set::Still(was), Set::Still(now)) => was == now,
         (Set::Curve(was), Set::Curve(now)) => {
-            let place = |p: &CurvePattern| (p.from, p.to, p.round, p.into);
+            let place = |p: &CurvePattern| (p.counts, p.from, p.to, p.round, p.into);
             let same = |a: &Arc<[Point]>, b: &Arc<[Point]>| Arc::ptr_eq(a, b) || a == b;
             let mut patterns = was.patterns.iter().zip(&now.patterns);
             same(&was.points, &now.points)

@@ -14,7 +14,7 @@ mod common;
 /// The plan is always the one a new translator makes, so nothing that landed was kept from it.
 #[track_caller]
 fn nothing_was_missed(open: &mut OpenSong, by: &str) {
-    let kept = told(&open.plan(open.stage.now()).unwrap());
+    let kept = told(&open.plan(Ticks(0)).unwrap());
     let sound = open.stage.sound();
     let new = Translator::default().plan(sound, &Playing::new(), &open.recordings);
     assert!(kept == told(&new.unwrap()), "missed by {by}");
@@ -285,11 +285,10 @@ fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {
     let steps = vec![Step::make(kick, sample), Step::make(node, grains)];
     song.edit(steps, by()).unwrap();
     let mut open = OpenSong::new(song, Moves::Steps);
-    let here = open.stage().now();
-    let before = told(&open.plan(here).unwrap());
+    let before = told(&open.plan(Ticks(0)).unwrap());
     let kick = ("kick.wav", RATE, vec![[0.5; 2]; 100]);
     assert_eq!(open.loaded(vec![kick]), None);
-    assert!(told(&open.plan(here).unwrap()) != before);
+    assert!(told(&open.plan(Ticks(0)).unwrap()) != before);
 }
 
 /// Cancelling seldom makes anything land, and then it's easily forgotten.

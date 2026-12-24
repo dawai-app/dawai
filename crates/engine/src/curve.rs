@@ -1,5 +1,7 @@
 //! What a curve is at any place in the song, and where it may step. Those that go round are found from where the song is,
-//! as notes are, so they're never written out, however long they go on.
+//! as notes are, so they're never written out, however long they go on. All ticks in here are the song's, but for what's asked
+//! of a [`CurvePattern`]: that goes by the clock it counts.
+use crate::place::Spot;
 use crate::plan::{Curve, CurvePattern, Point, Then};
 use kit::describe::{Moves, Setting};
 use time::Ticks;
@@ -32,13 +34,26 @@ impl CurvePattern {
     }
 }
 
+impl Curve {
+    /// What to add to a tick of the song to get the one its patterns count, with what the running one needs there.
+    fn on(&self, running: i64) -> i64 {
+        let counts = self.patterns.first().map(|round| round.counts);
+        let start = Spot {
+            song: Ticks(0),
+            running,
+        };
+        counts.map_or(0, |counts| counts.count(start).0)
+    }
+}
+
 /// A curve's value at a place in ticks, once everything before `end` has been reached.
-pub(crate) fn value(of: &Setting, curve: &Curve, end: Ticks, place: f64) -> f32 {
-    let last = Ticks(end.0 - 1);
+pub(crate) fn value(of: &Setting, curve: &Curve, end: Spot, place: f64) -> f32 {
+    let (end, on) = (end.song, curve.on(end.running));
+    let last = Ticks(end.0 - 1 + on);
     let round = (curve.patterns).partition_point(|round| round.to_or_never() <= last);
     match curve.patterns.get(round).filter(|round| round.from <= last) {
         Some(round) => {
-            let began = round.began(last);
+            let began = round.began(last) - on;
             let end = Ticks(end.0 - began);
             along(of, &round.points, end, place - began as f64)
         }
@@ -47,13 +62,17 @@ pub(crate) fn value(of: &Setting, curve: &Curve, end: Ticks, place: f64) -> f32 
 }
 
 /// What a curve comes to by this tick, before anything on it.
-pub(crate) fn value_until(of: &Setting, curve: &Curve, at: Ticks) -> f32 {
-    value(of, curve, at, at.0 as f64)
+pub(crate) fn value_until(of: &Setting, curve: &Curve, at: Spot) -> f32 {
+    value(of, curve, at, at.song.0 as f64)
 }
 
 /// What it is from this tick on.
-pub(crate) fn value_from(of: &Setting, curve: &Curve, at: Ticks) -> f32 {
-    value(of, curve, Ticks(at.0 + 1), at.0 as f64)
+pub(crate) fn value_from(of: &Setting, curve: &Curve, at: Spot) -> f32 {
+    let after = Spot {
+        song: Ticks(at.song.0 + 1),
+        ..at
+    };
+    value(of, curve, after, at.song.0 as f64)
 }
 
 fn along(of: &Setting, points: &[Point], end: Ticks, place: f64) -> f32 {
@@ -78,19 +97,27 @@ fn first_from(points: &[Point], at: Ticks) -> usize {
 }
 
 /// Every tick from one to before another where the curve may step, in order: at a point, and where a round begins, comes
-/// again or ends.
-pub(crate) fn marks(curve: &Curve, (start, end): (Ticks, Ticks), mut take: impl FnMut(Ticks)) {
+/// again or ends. `running`: what to add to these ticks to get the running ones.
+pub(crate) fn marks(
+    curve: &Curve,
+    (start, end): (Ticks, Ticks),
+    running: i64,
+    mut take: impl FnMut(Ticks),
+) {
+    let on = curve.on(running);
     let mut from = start;
     while from < end {
         let point = curve.points.get(first_from(&curve.points, from));
         let mut next = point.map_or(NEVER, |p| p.at);
-        let round = (curve.patterns).partition_point(|round| round.to_or_never() < from);
+        let there = Ticks(from.0 + on);
+        let round = (curve.patterns).partition_point(|round| round.to_or_never() < there);
         if let Some(round) = curve.patterns.get(round) {
-            next = next.min(if round.from < from {
-                round.next_mark(from)
+            let mark = if round.from < there {
+                round.next_mark(there)
             } else {
                 round.from
-            });
+            };
+            next = next.min(Ticks(mark.0 - on));
         }
         if next >= end {
             return;
@@ -103,6 +130,15 @@ pub(crate) fn marks(curve: &Curve, (start, end): (Ticks, Ticks), mut take: impl 
 pub(crate) fn check(setting: &Setting, curve: &Curve) -> Result<(), String> {
     let id = setting.id;
     check_points(setting, &curve.points)?;
+    if curve
+        .patterns
+        .windows(2)
+        .any(|p| p[0].counts != p[1].counts)
+    {
+        return Err(format!(
+            "{id} has curves that go by both clocks, and it can only have one"
+        ));
+    }
     for (i, round) in curve.patterns.iter().enumerate() {
         let wrong = |what: &str| {
             Err(format!(

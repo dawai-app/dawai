@@ -227,6 +227,30 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
     assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
 }
 
+/// Clips of three beats, and of two and a half, while two bars go round.
+#[test]
+fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let row = clips.map(|clip| grid.records().get(clip).unwrap().owner().unwrap());
+    let others = grid.records().of(Kind::Track).map(|(track, _)| track);
+    let others = others.filter(|track| !row.contains(track));
+    let mut acts: Vec<_> = others.map(|track| Act::Silence { track }).collect();
+    acts.extend(launch(&clips));
+    let play = |round| {
+        let mut open = open(&grid);
+        open.play().unwrap();
+        open.cue("launch", acts.clone(), agent()).unwrap();
+        played(&mut open, sample(&song, bar(&song, 2)) + 5_000);
+        open.go_round(round);
+        played(&mut open, 12 * RATE as usize)
+    };
+    let round = (Ticks(0), bar(&song, 3));
+    assert!(sample(&song, round.1) < 10 * RATE as usize, "it goes back");
+    let by = apart(&play(Some(round)), &play(None));
+    assert!(by < 1e-4, "{by} apart");
+}
+
 /// The edit comes so shortly before that both are on their way to the player at once.
 #[test]
 fn an_edit_just_before_a_launch_comes_on_its_own_moment() {
