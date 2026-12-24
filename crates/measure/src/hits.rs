@@ -2,8 +2,10 @@
 //!
 //! First a rough look finds the moments when many frequencies get louder at once. Then a close look
 //! at the samples around each finds where it begins, or that nothing does. What's only the next wave
-//! of a low, buzzing sound is left out again: see `waves`.
+//! of a low, buzzing sound is left out again: see `waves`. Low notes that touch are found by their
+//! waves: see `turns`.
 
+mod turns;
 mod waves;
 
 use crate::{SILENT, UnusableRate, spectrum::Spectrum, usable};
@@ -52,8 +54,9 @@ pub struct Hit {
 /// - **Very low, buzzing sounds** can break both rules, because each of their waves is a small hit. Of
 ///   made-up bare saws, held or swelling in, about a fifth still gave false hits at 41 Hz, and one in
 ///   80 from 55 Hz up.
-/// - **Low notes that follow each other with no gap** are often not found: nothing gets louder there. Of
-///   made-up bare saws, six in ten weren't.
+/// - **Low notes that follow each other with no gap** are found by their wave, from 30 to 180 Hz and only where one
+///   note plays at a time: NUMBERS. Under drums and in chords they aren't. The same note played again is found if its wave begins anew, which SAME.
+///   A glide has none, but a very fast one can: about 2 in 100 of those over an octave in 0.2 to 0.3 seconds.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
 /// - A hit in the last few milliseconds isn't found.
@@ -113,13 +116,19 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
         let alone = |begin: &Begin| kept.iter().all(|k| k.frame.abs_diff(begin.frame) >= close);
         kept.extend(new.filter(alone));
     }
-    kept.sort_by_key(|begin| begin.frame);
+    let mut kept: Vec<usize> = kept.iter().map(|begin| begin.frame).collect();
+    // In a line of low notes that touch, nothing gets louder. Another hit nearby has the better place.
+    let turns = turns::turns(rate, sound, loudest).into_iter();
+    let alone = |frame: &usize| kept.iter().all(|k| k.abs_diff(*frame) >= close);
+    let turns: Vec<usize> = turns.filter(alone).collect();
+    kept.extend(turns);
+    kept.sort_unstable();
 
-    let added: Vec<f64> = kept.iter().map(|b| windows.added(b.frame)).collect();
+    let added: Vec<f64> = kept.iter().map(|&frame| windows.added(frame)).collect();
     let most = added.iter().copied().fold(0.0, f64::max);
     let strength = |added: f64| 10.0 * (added / most).max(1e-12).log10();
-    let found = kept.iter().zip(added).map(|(begin, added)| Hit {
-        frame: begin.frame,
+    let found = kept.iter().zip(added).map(|(&frame, added)| Hit {
+        frame,
         strength: if most > 0.0 { strength(added) } else { 0.0 },
     });
     Ok(found.collect())

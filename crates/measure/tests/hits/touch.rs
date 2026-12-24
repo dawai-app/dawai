@@ -1,0 +1,298 @@
+//! Low notes that follow each other with no gap. Nothing gets louder there, only the wave changes.
+use super::*;
+
+const RATE: u32 = 48_000;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Plays {
+    Saw,
+    /// Twice the same saw, 7 cents flat and 7 sharp.
+    Pair,
+    Square,
+    Sine,
+    /// A saw through a filter at 300 Hz.
+    Filtered,
+}
+
+const ALL: [Plays; 5] = [
+    Plays::Saw,
+    Plays::Pair,
+    Plays::Square,
+    Plays::Sine,
+    Plays::Filtered,
+];
+
+impl Plays {
+    /// Plays one note, whose pitch can move by so many semitones at each moment. In and out over so many seconds.
+    fn plays(
+        self,
+        made: &mut Made,
+        (start, held): (f64, f64),
+        note: f64,
+        (rise, fade): (f64, f64),
+        moves: impl Fn(f64) -> f64,
+        dice: &mut Dice,
+    ) {
+        let hz = hz(note);
+        let voices: &[(f64, f64)] = match self {
+            Plays::Pair => &[(0.996, 0.25), (1.004, 0.25)],
+            Plays::Sine => &[(1.0, 0.5)],
+            _ => &[(1.0, 0.4)],
+        };
+        let level = |n: f64| match self {
+            Plays::Sine => (n == 1.0) as u8 as f64,
+            Plays::Square => (n % 2.0) / n,
+            Plays::Filtered => 1.0 / n / (1.0 + (n * hz / 300.0).powi(2)),
+            Plays::Saw | Plays::Pair => 1.0 / n,
+        };
+        let many = if self == Plays::Sine {
+            1
+        } else {
+            (9_000.0 / hz) as usize
+        };
+        let levels: Vec<f64> = (1..=many).map(|n| level(n as f64)).collect();
+        let wave: Vec<f64> = (0..=4_096)
+            .map(|i| overtones(i as f64 / 4_096.0, &levels))
+            .collect();
+        let rate = made.rate as f64;
+        let first = (start * rate).ceil() as usize;
+        let last = (((start + held) * rate) as usize).min(made.sound.len());
+        for &(tune, loud) in voices {
+            let mut turn = dice.roll();
+            for i in first..last {
+                let t = i as f64 / rate - start;
+                let at = turn * 4_096.0;
+                let (k, part) = (at as usize, at.fract());
+                let value = wave[k] + part * (wave[k + 1] - wave[k]);
+                let edges = (t / rise).min(1.0) * ((held - t) / fade).min(1.0);
+                for sample in &mut made.sound[i] {
+                    *sample += (loud * edges * value) as f32;
+                }
+                turn = (turn + hz * tune * 2f64.powf(moves(t) / 12.0) / rate).fract();
+            }
+        }
+    }
+}
+
+/// Ten notes between E1 and E3, `step` semitones apart, or mixed if it's 0. `gap` is the seconds between them, or how long
+/// both sound if it's less than 0. The first isn't counted: something does get louder there.
+fn line(plays: Plays, step: i32, gap: f64, long: f64, seed: u32) -> Made {
+    let mut dice = Dice(seed * 31 + 7);
+    let mut made = Made::new(RATE, 0.2 + 10.0 * long);
+    let mut note = 28 + (dice.roll() * 24.0) as i32;
+    for i in 0..10 {
+        let start = 0.1 + f64::from(i) * long;
+        let edges = match gap < 0.0 {
+            true => ((-gap).min(0.005), -gap),
+            false => (0.002, 0.002),
+        };
+        plays.plays(
+            &mut made,
+            (start, long - gap),
+            note.into(),
+            edges,
+            |_| 0.0,
+            &mut dice,
+        );
+        if i > 0 {
+            made.begins.push(start);
+        }
+        let step = match step {
+            0 => [1, 2, 3, 5, 7, 12][(dice.roll() * 6.0) as usize],
+            step => step,
+        };
+        note += if dice.roll() < 0.5 { step } else { -step };
+        if note > 52 {
+            note -= 2 * step;
+        } else if note < 28 {
+            note += 2 * step;
+        }
+    }
+    made
+}
+
+/// How many notes there are, how many are found within 15 ms and within 5, and how many hits are extra.
+#[derive(Clone, Copy, Debug, Default)]
+struct Count {
+    notes: usize,
+    within_15: usize,
+    within_5: usize,
+    extra: usize,
+}
+
+impl Count {
+    /// Without the first note and the end.
+    fn add(&mut self, made: &Made) {
+        let rate = made.rate as f64;
+        let ends = made.sound.len() as f64 / rate - 0.11;
+        let mut hits = made.hits();
+        hits.retain(|hit| (0.13..ends).contains(&(hit.frame as f64 / rate)));
+        let found = Found::new(made, &hits);
+        self.notes += made.begins.len();
+        self.within_15 += found.within(15.0);
+        self.within_5 += found.within(5.0);
+        self.extra += found.extra.len();
+    }
+}
+
+/// So many lines of each kind.
+fn lines(seeds: u32) {
+    let mut all = Count::default();
+    for plays in ALL {
+        for gap in [0.004, 0.0, -0.005, -0.02] {
+            let mut here = Count::default();
+            for step in [1, 7, 12, 0] {
+                for (long, seed) in [0.25, 0.125]
+                    .into_iter()
+                    .flat_map(|long| (1..=seeds).map(move |seed| (long, seed)))
+                {
+                    let made = line(plays, step, gap, long, seed);
+                    here.add(&made);
+                    all.add(&made);
+                }
+            }
+            println!("{plays:?}, {gap} s between: {here:?}");
+            // Where both sound for 20 ms, a semitone is often missed.
+            let least = if gap == -0.02 { 7 } else { 9 };
+            assert!(
+                10 * here.within_15 >= least * here.notes,
+                "{plays:?} {gap}: {here:?}"
+            );
+        }
+    }
+    println!("All: {all:?}");
+    assert!(10 * all.within_15 >= 9 * all.notes, "{all:?}");
+    assert!(2 * all.within_5 >= all.notes, "{all:?}");
+    assert!(100 * all.extra <= all.notes, "{all:?}");
+}
+
+#[test]
+fn a_change_of_note_is_a_hit_though_nothing_gets_louder() {
+    lines(1);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_change_of_note_is_a_hit_though_nothing_gets_louder_in_full() {
+    lines(20);
+}
+
+/// Sometimes the wave happens to begin again where it was, and there's nothing to hear.
+#[test]
+fn the_same_note_again_is_mostly_a_hit() {
+    for plays in ALL {
+        let mut count = Count::default();
+        for seed in 1..=6 {
+            let mut dice = Dice(seed * 91);
+            let mut made = Made::new(RATE, 2.2);
+            let note = (28 + seed * 5 % 24).into();
+            for i in 0..8 {
+                let start = 0.1 + f64::from(i) * 0.25;
+                plays.plays(
+                    &mut made,
+                    (start, 0.25),
+                    note,
+                    (0.002, 0.002),
+                    |_| 0.0,
+                    &mut dice,
+                );
+                if i > 0 {
+                    made.begins.push(start);
+                }
+            }
+            count.add(&made);
+        }
+        println!("{plays:?}: {count:?}");
+        assert!(
+            10 * count.within_15 >= 6 * count.notes,
+            "{plays:?}: {count:?}"
+        );
+        assert_eq!(count.extra, 0, "{plays:?}: {count:?}");
+    }
+}
+
+/// One note held for 1.6 s, whose pitch moves like this, has its first hit and no other.
+fn is_one_hit(name: &str, seeds: u32, moves: impl Fn(f64) -> f64) -> u32 {
+    let mut wrong = 0;
+    for plays in ALL {
+        for seed in 1..=seeds {
+            let mut made = Made::new(RATE, 1.8);
+            let note = (28 + seed * 7 % 24).into();
+            let mut dice = Dice(seed * 77);
+            plays.plays(
+                &mut made,
+                (0.1, 1.6),
+                note,
+                (0.005, 0.02),
+                &moves,
+                &mut dice,
+            );
+            // Close to the first hit it can be a wave: `low` holds how often that is.
+            let mut hits = made.hits();
+            hits.retain(|hit| hit.frame > 24_000);
+            if !hits.is_empty() {
+                println!("{name}: {plays:?} on {note}: {hits:?}");
+                wrong += 1;
+            }
+        }
+    }
+    wrong
+}
+
+#[test]
+fn a_held_note_with_vibrato_has_no_other_hit() {
+    let vibrato = |t: f64| 0.5 * (TAU * 5.0 * t).sin();
+    assert_eq!(is_one_hit("vibrato", 4, vibrato), 0);
+}
+
+#[test]
+fn a_glide_has_no_hit_on_its_way() {
+    for (by, long) in [(5.0, 0.2), (-7.0, 0.2), (7.0, 0.3), (12.0, 0.4)] {
+        let glide = |t: f64| by * ((t - 0.6) / long).clamp(0.0, 1.0);
+        assert_eq!(is_one_hit("glide", 3, glide), 0, "{by} in {long} s");
+    }
+}
+
+/// An octave in a fifth of a second is nearly a new note.
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_fast_glide_seldom_has_a_hit_in_full() {
+    let mut wrong = 0;
+    for by in [-12.0, -5.0, 2.0, 5.0, 7.0, 12.0] {
+        for long in [0.2, 0.3] {
+            let glide = |t: f64| by * ((t - 0.6) / long).clamp(0.0, 1.0);
+            wrong += is_one_hit("glide", 6, glide);
+        }
+    }
+    println!("{wrong} of 360 glides have a hit");
+    assert!(wrong <= 7, "{wrong}");
+}
+
+#[test]
+fn a_filter_that_moves_over_a_held_note_has_no_hit() {
+    for seed in 1..=4 {
+        let mut made = Made::new(RATE, 2.2);
+        let note = (28 + seed * 7 % 24).into();
+        let mut dice = Dice(seed);
+        Plays::Saw.plays(
+            &mut made,
+            (0.1, 2.0),
+            note,
+            (0.005, 0.02),
+            |_| 0.0,
+            &mut dice,
+        );
+        let (mut slow, mut slower) = (0.0, 0.0);
+        for (i, both) in made.sound.iter_mut().enumerate() {
+            let since = i as f64 / RATE as f64 - 0.1;
+            let cutoff = 100.0 * 2f64.powf(5.0 * (TAU * since / 4.0).sin().max(0.0));
+            let follow = 1.0 - (-TAU * cutoff / RATE as f64).exp();
+            slow += follow * (both[0] as f64 - slow);
+            slower += follow * (slow - slower);
+            *both = [slower as f32; 2];
+        }
+        let mut hits = made.hits();
+        hits.retain(|hit| hit.frame > 24_000);
+        assert_eq!(hits, [], "{note}");
+    }
+}
