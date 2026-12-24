@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can solo a track, and look and hear say who is soloed. Only the soloed tracks are heard, and a clip or Master can't be soloed. ([#993](https://github.com/dawai-app/dawai/pull/993))
 - Fixed a player's last note being cut off at the end of a clip. It now rings out, and no note goes on into the next clip. ([#988](https://github.com/dawai-app/dawai/pull/988))
 - Keep also keeps the automation that was playing, and agents can look at a large song. ([#987](https://github.com/dawai-app/dawai/pull/987))
 - Agents can add players to a clip: a short program that adds notes each time the clip goes round. They can start, look at and stop them, and a player that fails is refused without changing anything. This finishes the players work. ([#981](https://github.com/dawai-app/dawai/pull/981))
