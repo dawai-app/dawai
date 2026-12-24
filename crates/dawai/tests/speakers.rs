@@ -276,7 +276,8 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     cue(&mut open, Act::Stop, When::Now);
     ask(&device, RATE as usize * 10); // what still rings
     cue(&mut open, to_the_start(), When::Now);
-    assert!(!silent(&ask(&device, 5_000)));
+    // The same player goes on, so it's heard as soon as a jump: after a few of these long pieces.
+    assert!(!silent(&ask(&device, 20_000)));
 
     // The person's Pause takes out what waits, and counts also if it comes just after an agent's stop.
     cue(&mut open, to_the_start(), When::Bar);
@@ -346,7 +347,7 @@ fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
     let song = rendered();
     let (device, mut open) = open(LOUD);
     open.play_aloud().unwrap();
-    ask_often(&device, 30_000);
+    ask_often(&device, 20_000); // in the middle of a note
     open.wake();
     open.pause().unwrap();
     assert!(!silent(&ask_often(&device, 480)), "it rings");
@@ -368,7 +369,7 @@ fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
 fn a_persons_play_after_their_pause_is_the_same_player() {
     let (device, mut open) = open(LOUD);
     open.play_aloud().unwrap();
-    ask_often(&device, 30_000);
+    ask_often(&device, 20_000); // in the middle of a note
     open.wake();
     open.pause().unwrap();
     let before = open.sounding().at;

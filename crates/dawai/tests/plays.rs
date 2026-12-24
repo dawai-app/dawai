@@ -374,9 +374,10 @@ fn play_after_a_pause_cuts_nothing_that_rings() {
     let [mut open, mut same] = [1, 1].map(open);
     for each in [&mut open, &mut same] {
         each.play().unwrap();
-        played(each, 30_000);
+        // In the middle of a note: this song has no echo, so all that rings is a note that's let go.
+        played(each, 20_000);
         each.pause().unwrap();
-        played(each, 1_000);
+        played(each, 100);
     }
     let at = open.sounding().at;
     open.play().unwrap();
