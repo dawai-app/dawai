@@ -163,6 +163,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       lastPlay.set(dawai, mine);
       void dawai.ask("silence", {}).then((o) => {
         if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai);
+        if (dawai.known().state === "stopped") return; // it was quit, so nothing plays any more
         const quit = `Quit dawai to stop it.${how ? ` ${how}` : ""}`, fault = dawai.known().state === "fault";
         const text = o.is === "refused" ? (fault ? `The music goes on.${sentence(o.why.wrong)} ${quit}` : `It’s still ringing. ${reason(o.why)}`)
           : o.is === "not made" || o.is === "unknown" ? `The sound may go on, because the connection to dawai broke. ${quit}` : undefined;
