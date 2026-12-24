@@ -3,7 +3,10 @@
 use nodes as _;
 use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
 use stage::{Act, Ask, Asked, IsSet, Long, Loops, Stage, Taker, Told, When};
-use time::Ticks;
+use time::{BarBeat, Ticks};
+
+#[path = "settings/random.rs"]
+mod random;
 
 const BAR: i64 = 3_840;
 const SAMPLES: i64 = 96_000;

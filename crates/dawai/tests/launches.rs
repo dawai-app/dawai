@@ -451,3 +451,107 @@ fn a_ramp_is_heard_to_its_end_while_some_bars_go_round() {
     assert!(most(2) > most(3), "{} {}", most(2), most(3));
     assert!(most(5) < 0.001, "{}", most(5));
 }
+
+/// The bass at -30 dB from bar 2 on, or all along. Bar 2 goes round, and both sound the same by then. With a clip in the grid.
+fn quiet_from_bar_two() -> ([Song; 2], Id, Id) {
+    let (song, clips) = with_a_row(&a_song(8));
+    let level = song.records().own_node(track(&song, "Bass"), Part::Level);
+    let level = level.unwrap();
+    let [mut steps, mut still] = [&song, &song].map(Song::clone);
+    edit(&mut still, vec![Step::set(level, "set.level", QUIET)]);
+    let curve = steps.new_id(Kind::Curve);
+    let fields = [("node", level.into()), ("setting", "level".into())];
+    let mut all = vec![Step::make(curve, fields)];
+    for (at, value) in [(1, 0.0), (2, QUIET)] {
+        let point = steps.new_id(Kind::Point);
+        let fields = [
+            ("in", curve.into()),
+            ("at", Value::Time(bar(&song, at))),
+            ("value", value.into()),
+            ("then", "hold".into()),
+        ];
+        all.push(Step::make(point, fields));
+    }
+    edit(&mut steps, all);
+    ([steps, still], level, clips[0])
+}
+
+const QUIET: f64 = -30.0;
+
+/// A ramp to where the level is already has to change nothing at all. `with` happens to both at the ramp's moment, and that's
+/// `when`, once this many samples have been played. So does a new tempo, if there's one. A start anywhere else would be heard: the curve is at 0 dB before bar 2.
+fn a_ramp_to_where_it_is_is_silent(
+    with: &[Act],
+    bpm: Option<f64>,
+    when: When,
+    played_first: usize,
+) {
+    let (songs, level, _) = quiet_from_bar_two();
+    let tempo = songs[0].records().of(Kind::Tempo).next().unwrap().0;
+    let (from, to) = (bar(&songs[0], 2), bar(&songs[0], 3));
+    let long = sample(&songs[0], from);
+    let mut both = songs.each_ref().map(open);
+    let ramp = Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to: QUIET,
+        over: Long::Bars(1),
+    };
+    let heard = both.each_mut().map(|each| {
+        each.play().unwrap();
+        played(each, 1_000);
+        each.cue("loop", vec![Act::Loop(Loops::These { from, to })], agent())
+            .unwrap();
+        // Well into bar 2, and what bar 1 left has died away.
+        played(each, played_first - 1_000);
+        if let Some(bpm) = bpm {
+            let step = vec![Step::set(tempo, "bpm", bpm)];
+            each.edit(step, agent().at(when)).unwrap();
+        }
+        let mut acts = with.to_vec();
+        if each
+            .stage()
+            .song()
+            .records()
+            .of(Kind::Curve)
+            .next()
+            .is_some()
+        {
+            acts.push(ramp.clone());
+        }
+        if !acts.is_empty() {
+            each.cue("both", acts, agent().at(when)).unwrap();
+        }
+        // Half a bar to the next line, and a bit.
+        played(each, long * 3 / 4)
+    });
+    let differ = heard[0].iter().zip(&heard[1]);
+    let most = differ
+        .map(|(a, b)| (a[0] - b[0]).abs().max((a[1] - b[1]).abs()))
+        .fold(0.0, f32::max);
+    assert!(
+        most < 0.002,
+        "{with:?} {bpm:?} {when:?} {played_first}: {most}"
+    );
+}
+
+#[test]
+fn a_ramp_never_jumps_where_the_song_does() {
+    let (songs, _, clip) = quiet_from_bar_two();
+    let long = sample(&songs[0], bar(&songs[0], 2));
+    // On the bar, as it comes round. By itself, and with whatever else can take the song elsewhere.
+    let into = 2 * long + long / 2;
+    let away = Act::Play {
+        from: Some(Ticks(0)),
+    };
+    a_ramp_to_where_it_is_is_silent(&[], None, When::Bar, into);
+    a_ramp_to_where_it_is_is_silent(&[away], None, When::Bar, into);
+    a_ramp_to_where_it_is_is_silent(&[Act::Launch { clip }], None, When::Bar, into);
+    a_ramp_to_where_it_is_is_silent(&[], Some(90.0), When::Bar, into);
+    // Around the very tick that it comes round on. A tick is about 33 samples here, and the stage is this far ahead.
+    let ahead = 32 + 288 + 144;
+    for off in [-99, -66, -33, -16, 0, 16, 33, 66] {
+        let at = (3 * long - ahead).strict_add_signed(off);
+        a_ramp_to_where_it_is_is_silent(&[], None, When::Now, at);
+    }
+}
