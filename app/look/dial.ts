@@ -99,7 +99,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       if (e.key === "Escape" && d) {
         drag.current = null;
         setTurning(false);
-        turn(d.from);
+        if (!d.begins) turn(d.from); // nothing was turned yet, and what's stored can be far from what's heard
       } else if (e.key === "Enter" && s.onType) setTyping(true);
       else {
         const from = keying.current === null ? s.at?.() ?? last.current : last.current;
