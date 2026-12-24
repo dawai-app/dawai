@@ -1,0 +1,141 @@
+//! A person's hand on a setting: it takes it, moves it, and lets go. What it did is one edit then, and [`Stage::edit`] is told
+//! of that by itself, so a typed value or a click on a switch is a turn too.
+use super::{Line, Taker, has_curve, setting};
+use crate::Stage;
+use song::{Id, Step, Value, Who};
+
+/// The settings of nodes that these steps set.
+pub(crate) fn set_by(steps: &[Step]) -> Vec<(Id, String)> {
+    let set = steps.iter().filter_map(|step| match step {
+        Step::Set { id, field, .. } => Some((*id, field.strip_prefix("set.")?.to_string())),
+        _ => None,
+    });
+    set.collect()
+}
+
+impl Stage {
+    /// A hand is on this setting, and it's here now. It's no edit yet. It takes the setting from whatever had it, also from
+    /// another hand. Says whether there is such a setting in what sounds.
+    pub fn turns(&mut self, node: Id, id: &str, to: Value, who: &Who) -> bool {
+        let key = (node, id.to_string());
+        let unit = setting(self.sound(), node, id).map(|setting| setting.unit);
+        let over = self.is_over(&key);
+        let line = self.taken.0.get(&key);
+        let line = line.filter(|line| Some(line.unit) == unit && !over);
+        // A turn before this one can still be waiting to land. That's no hold.
+        let until_landed = line.is_some_and(|line| line.until_landed);
+        let (before, edits) = match line {
+            // What had it before any hand is kept once, whoever's hand comes next.
+            Some(Line {
+                by: Taker::Hand { on, edits },
+                ..
+            }) => {
+                let before = on.as_ref().and_then(|(_, before)| before.clone());
+                (before, edits.clone())
+            }
+            Some(line) => (Some(Box::new(self.stopped(&key, line))), vec![]),
+            None => (None, vec![]),
+        };
+        let on = Some((to, before));
+        let is_there = self.takes(node, id, Taker::Hand { on, edits }, who);
+        if let Some(line) = self.taken.0.get_mut(&key).filter(|_| is_there) {
+            line.until_landed = until_landed;
+        }
+        is_there
+    }
+
+    /// The hand is off, and this is the edit it made, if anything in the song is different by it. It keeps the setting if
+    /// something else would move it. If not, what's stored is what's heard, once that has landed.
+    pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
+        let key = (node, id.to_string());
+        let stored = self.song.records().value(node, &format!("set.{id}"));
+        let holds = [self.sound(), self.song.records()].map(|song| has_curve(song, node, id));
+        let Some(mut line) = self.taken.0.remove(&key) else {
+            return;
+        };
+        let Taker::Hand { on, edits } = &mut line.by else {
+            self.taken.0.insert(key, line);
+            return;
+        };
+        let Some((last, before)) = on.take() else {
+            self.taken.0.insert(key, line);
+            return;
+        };
+        let held = !edits.is_empty() && !line.until_landed;
+        let holds = holds.contains(&true) || before.is_some() || held;
+        // As the song keeps it, so that the same value is the same.
+        let last = stored.unwrap_or(last);
+        let newest = edits.iter().rev().find(|(edit, _)| self.counts(*edit));
+        // Without an edit there's nothing to undo here, and that must not hide what there is.
+        if edit.is_some() || newest.is_none_or(|(_, value)| *value != last) {
+            edits.push((edit, last));
+        }
+        line.until_landed = !holds;
+        if !self.has_ended(&line) {
+            self.taken.0.insert(key, line);
+        }
+    }
+
+    /// The hand is off, and it's to be as if it had never been there. If it took the setting from a ramp, that stays where it was
+    /// then.
+    pub fn gives_up(&mut self, node: Id, id: &str) {
+        let key = (node, id.to_string());
+        let Some(mut line) = self.taken.0.remove(&key) else {
+            return;
+        };
+        let before = match &mut line.by {
+            Taker::Hand { on, edits } => {
+                let before = on.take().and_then(|(_, before)| before);
+                if edits.is_empty() {
+                    before.map(|line| *line)
+                } else {
+                    Some(line)
+                }
+            }
+            _ => Some(line),
+        };
+        if let Some(line) = before {
+            self.taken.0.insert(key, line);
+        }
+    }
+
+    /// A person's edit has set these. Each is a turn that's over already. It only takes a setting that something else moves or
+    /// has taken: all others are what's stored, as ever.
+    pub(crate) fn turned_by_an_edit(&mut self, set: &[(Id, String)], edit: Option<u64>, who: &Who) {
+        for (node, id) in set {
+            let key = (*node, id.clone());
+            let is_taken = self.taken.0.contains_key(&key) && !self.is_over(&key);
+            let songs = [self.sound(), self.song.records()];
+            if !is_taken && !songs.iter().any(|song| has_curve(song, *node, id)) {
+                continue;
+            }
+            let Some(now) = self.song.records().value(*node, &format!("set.{id}")) else {
+                continue;
+            };
+            if self.turns(*node, id, now, who) {
+                self.lets_go(*node, id, edit);
+            }
+        }
+    }
+
+    /// A line that was only there until its edit landed.
+    fn is_over(&self, key: &(Id, String)) -> bool {
+        self.taken
+            .0
+            .get(key)
+            .is_some_and(|line| self.has_ended(line))
+    }
+
+    /// The same line, but a ramp that hasn't arrived stands still where it is now.
+    fn stopped(&self, (node, id): &(Id, String), line: &Line) -> Line {
+        let mut line = line.clone();
+        let now = self.now().running;
+        if let Taker::Ramp { from, to, .. } = &mut line.by
+            && now < to.0
+            && let Some(at) = self.is_at(*node, id)
+        {
+            (*from, *to) = ((now, at.into()), (now, at.into()));
+        }
+        line
+    }
+}

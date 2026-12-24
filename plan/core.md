@@ -38,15 +38,31 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
-- Asking for a bar that has already gone by is refused, and the reply offers the next one.
+- Asking for a bar that has already gone by is refused, and the reply offers the next one. While some bars go round and it's one of them, it lands the next time round.
 - An edit that touches nothing sounding, or is made while playback is paused, lands at once. **"Nothing sounding" means nothing it touches is heard between now and its moment,** as things stand when it's asked for: names, colours, orders, and clips that don't play before then, with their notes and curves. If one part of an edit can be heard, all of it waits. So does what isn't certain: nodes, cables, tempo, the arrangement's curves, and a clip that a waiting cue is about.
 - **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is that clip's next loop end if it still plays there, and otherwise keeps its bar lines to go.
 - **While the song goes round a stretch that never reaches it,** `bar 33` has no moment, and the list says so. If there's no bar line in the stretch at all, going back counts as one.
 - **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
-- **A person's Play, Pause or jump takes out every `play` and `stop` that agents have waiting,** and those agents are told. Otherwise the music would stop or jump a bar later, because of something asked before. Edits and launches go on waiting.
+- **A person's Play, Pause or jump takes out every `play` and `stop` that agents have waiting,** and those agents are told. So does another loop with a loop of theirs: see [looping some bars](#looping-some-bars). Otherwise the music would stop or jump a bar later, because of something asked before. Edits and launches go on waiting.
 - **One cue can do several things.** It has one number, and all of it happens at one moment, after the edits that land there. The stage starts, stops and moves the song itself, so what comes after goes by the new place, and what plays the song follows: at a jump every note is let go and echoes ring on, and a stop is on the exact sample. **Tracks that are launched, stopped or given back begin afresh** at their own moment, and if there's no room for a plan of their own, an edit from just before waits for them.
 - **What someone asks for is answered and lands first. What the held edits wait for is worked out after that,** one edit at a time, whenever nothing else is asked. The list always shows what's waiting now, and what each held one needed when that was last worked out as a whole. One that hasn't been worked out yet says so. Edits that keep coming can't hold the list back for long: it begins again only twice in a row. Recordings that have loaded are told last, all together.
 - **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
+
+### Looping some bars
+
+Some bars can go round while people and agents work on them: [#365](https://github.com/dawai-app/dawai/issues/365) has why, and what's seen. The stage has the rules, so that windows, agents and cues all keep to them.
+
+- **There's one loop for everybody,** with who chose it and who last switched it. It's kept beside the song, also while it's off, and is gone when dawai closes. It's never in the song, in undo, in what `hear` plays or in an export.
+- **While it's on, the song's place is always inside it.** Turned on with the song inside, it starts at once or at its moment, and nothing jumps. With the song outside, it's a jump to the first bar, on the next bar line unless something else is asked for. While paused the place moves there at once.
+- **A jump to a place outside turns it off,** in the moment the jump lands. A jump inside leaves it on, and wins if the song would go back right then. Pause and stop leave it on.
+- **Turned off, the song plays on** through the end of the last bar, also right where it was about to go back.
+- **One loop at most is waiting to start.** A newer one takes its place, whoever asked for it. A newer "off" or "remove" only takes out what lands at its own moment or later. If a person's and an agent's are for the same moment, the person's wins and the agent's is refused. Whoever loses one is told.
+- **The place that was chosen is kept in ticks, and the whole bars are worked out from it each time.** So 4/4 to 7/8 and back gives the same bars. If a new signature moves them away from under the song, what went round still does until the next bar line, and there the song goes to the first of them. That's a cue like any other: take it back, and the loop goes off.
+- **What's too short to go round is refused,** and if a new tempo makes it so, it goes off.
+- **A bar inside that has gone by comes again,** so what's for it lands the next time round. If the loop goes off first, it lands on the next bar line, and whoever asked is told. Nothing waits for ever.
+- **A bar outside has no moment** while they go round, and the list says so. It gets one when the loop goes off.
+- **The window is told the next 8 bars as they'll be heard,** with every loop, jump and stop that's waiting. It works nothing out itself.
+- **Going back starts a new loop for players,** and their `n` goes up. A player that's late only because someone has just moved an end isn't counted as late.
 
 **Moments are on the running clock,** which counts ticks played. It goes back only when a player stops before all it was given was heard, and only by that bit, together with the song. That's at a pause, when the sound device changes its rate, and at a jump that needs another player. The song position is worked out from it, so loops and jumps never fire something twice or skip it.
 
@@ -93,7 +109,7 @@ This is beside the song, never saved in it, undone or exported:
 
 Each says who did it. If a player did, it also says who started that player, so Stop agents finds it.
 
-**What each track plays is handed to the translator:** the timeline, a clip and when it began, or nothing. It never works that out itself. So playing live, `hear` and export are the same code with a different list.
+**What's performed is handed to the translator:** for each track the timeline, a clip and when it began, or nothing, and for each setting that was taken from the song the value or the line it's set to. It never works out itself who wins. So playing live, `hear` and export are the same code with a different list, and an empty one is the song.
 
 - **The stage keeps the running tick a clip was launched on,** not a place in the song. Going round and a jump leave that as it is. The engine plays the clip by the running clock too, its notes and its curves: a clip of three bars plays evenly while four bars go round, and a held note is held on over it. The tempo is always the song's at that place.
 - **A clip that's deleted while it plays leaves its track silent,** and the list says so. If that's undone, it plays on in step.
@@ -104,7 +120,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. There are two ways back: someone gives the setting back, or launches a clip that has a curve for it.
 
-- Turning a knob is an edit to the stored value. The hand also holds the setting if it has a curve anywhere, in a clip or the arrangement, even one that isn't playing now, or if a ramp or a player is moving it or has left it where it is. It holds it until the setting goes back in one of those ways. Undoing the edit ends the hand's hold, if it still has one, and the setting goes to a player that's still running and moves it, or else to its curve or the stored value. A ramp that has taken over since carries on.
+- Turning a knob is an edit to the stored value. The hand also holds the setting if it has a curve anywhere, in a clip or the arrangement, even one that isn't playing now, or if a ramp or a player is moving it or has left it where it is. It holds it until the setting goes back in one of those ways. Undoing the edit takes the hand's hold back to its turn before that, if one still stands since the hand took the knob, and otherwise ends it. Then the setting goes to a player that's still running and moves it, or else to its curve or the stored value. A ramp that has taken over since carries on.
 - What sets a value can be a line from one moment to another, not only a number. It follows the unit's scale, as automation does. A ramp goes by the running clock, as a launched clip's curve does, so the song going round or elsewhere doesn't touch it.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value, and taking a knob ends that too, and what a player had left there.
 - **A player has moved a setting from the first value of it that's heard.** From then on, when it leaves the setting out, is stopped, failed or taken out, by undo too, or its clip stops, the value stays where it was. If an older player that's still running gives one, that's heard, and the change slides so it doesn't click. When it's only late, the value stays and no other steps in. It leaves a value only where it was the one being heard: if a hand had the setting when the player stopped, there's nothing of the player's to go back to.
@@ -122,7 +138,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 - Taking a knob also takes that setting out of anything still waiting that would give it back, a launch too. So the knob stays where it was put.
 - While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Turning everything on, or launching a clip, leaves it out and says so.
 - An agent's edit to a setting that a curve moves, or that a hand, a ramp or a player is moving or has left where it is, changes the stored value and doesn't take over. The reply says what's hiding it.
-- While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
+- While dragging, values are heard at once and the edit is made on release. If the window dies, another song is opened or dawai stops, the last value becomes the edit. If dawai crashes, that one drag is lost.
 - **Recording writes what a knob is set to, from the moment it's taken,** never what LFOs and macros add, or that would count twice. A recorded turn changes only the curve, not the stored value.
   - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or the clip it's written into stopping.
   - **Let go, the setting stays where it is, and that's written too,** until playing comes to a place where that knob was taken during this recording, in this turn or an earlier one. So letting go never snaps, and a sweep isn't wiped on the next time round. It also ends when someone jumps, or something else takes the setting or gives it back.

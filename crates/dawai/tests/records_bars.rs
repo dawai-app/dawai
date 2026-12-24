@@ -149,6 +149,7 @@ impl Desk {
             to: Ticks(2 * BAR),
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         })
     }
 

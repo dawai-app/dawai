@@ -7,7 +7,7 @@ import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
 const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}${more}`);
-const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" ? [] : [m.is === "edit" ? { is: m.is, group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" || m.is === "turn" ? [] : [m.is === "edit" || m.is === "let_go" ? { is: "edit", group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
 /** What was just done has been asked for, answered and drawn. */
 const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 
@@ -16,7 +16,7 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   for (const up of [20, 10]) { await turn(page, up); await page.mouse.up(); }
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
-  await page.waitForFunction(() => new Set((window as unknown as Its).pretend.heard.map((m) => (m.is === "edit" ? m.group : undefined)).filter(Boolean)).size === 3); // the last one waits for the one before
+  await page.waitForFunction(() => new Set((window as unknown as Its).pretend.changes.map((m) => "group" in m && m.group)).size === 3); // the last one waits for the one before
   const groups = (await asked(page)).map((a) => a.group);
   assert.equal(new Set(groups).size, 3, String(groups));
   const last = await text(), e = await knob(page).elementHandle(), reads = (what: string) => page.waitForFunction(({ e, what }) => e!.getAttribute("aria-valuetext") === what, { e, what });
@@ -101,6 +101,7 @@ test("a turn that's refused stays under the hand, and is settled when it lets go
   await answered(page);
   assert.notEqual(await text(), last);
   assert.equal(await page.locator(".notice").count(), 0, "nothing is said under a hand that holds still");
+  await refuse();
   await page.mouse.up();
   await says(page, "“Energy” wasn’t changed. Moss is changing it right now.");
   assert.equal(await text(), last);
@@ -341,7 +342,7 @@ test("a knob that's held in the Sound tab stays the same one when an agent takes
   const halfway = new Map(await records()).get(hats)!.set!.cutoff;
   await page.mouse.move(x, y - 40, { steps: 5 });
   await page.mouse.up();
-  await settled(page);
+  await answered(page);
   assert.deepEqual(await turned(), [true, false], "only Hats' filter");
   assert.notEqual(new Map(await records()).get(hats)!.set!.cutoff, halfway, "and it went on turning");
   assert.deepEqual(faults, []);
@@ -349,7 +350,7 @@ test("a knob that's held in the Sound tab stays the same one when an agent takes
 
 test("a Notes box shows only the knobs that something moves in the Sound tab, and all of them in its panel", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), panel = page.locator(".box-panel");
-  const steps = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps.map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : [])) : [])));
+  const steps = () => pretend(page, (p) => p.changes.flatMap((m) => (m.is === "let_go" ? [m] : m.is === "edit" ? m.steps : []).map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : []))));
   for (const [track, box, says, shown] of [["Bass", "Notes box", "11 settings", []], ["Drums", "Hats", "10 more", ["Decay"]], ["Drums", "Clap", "11 settings", []]] as const) {
     const row = page.getByRole("group", { name: `${track}: sound` });
     await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
@@ -362,7 +363,7 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
     await page.keyboard.press("Escape");
     assert.equal(await patch.getByRole("button", { name: box, exact: true }).getAttribute("aria-pressed"), "true");
   }
-  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  await page.waitForFunction(() => (window as unknown as Its).pretend.changes.length > 0);
   assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
   assert.deepEqual(faults, []);
 });
@@ -451,7 +452,7 @@ test("a setting that holds a recording or words says what's in it, and is nothin
   await panel.waitFor();
   assert.deepEqual(await has(panel), [["Size"], ["Sample: Break 1", "Remark: Slow and wide"]]);
   await panel.getByRole("slider", { name: "Size" }).press("ArrowUp");
-  await settled(page);
+  await answered(page);
   assert.deepEqual(await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === "Cloud").map((x) => { const { set } = x as unknown as { set: Record<string, unknown> }; return [Object.keys(set).sort(), Number(set.size) > 80]; })), [[["remark", "sample", "size"], true]]);
   assert.deepEqual(faults, []);
 });

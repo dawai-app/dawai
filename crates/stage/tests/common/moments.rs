@@ -53,13 +53,13 @@ struct Leg {
 }
 
 impl Course {
-    pub fn new(stage: &Stage, round: Option<(Ticks, Ticks)>) -> Course {
-        let now = stage.now();
+    pub fn new(stage: &Stage) -> Course {
+        let (now, round) = (stage.now(), stage.course().goes_round());
         let round = round.map(|(from, to)| (from.0, to.0));
         Course {
             running: now.running.0,
             song: now.song.0,
-            round: round.filter(|(_, to)| now.song.0 < *to),
+            round,
             map: stage.time_map().clone(),
         }
     }
@@ -126,6 +126,14 @@ impl Course {
         })
     }
 
+    /// The next time the song is right at a bar that has gone by. After a whole time round it's all the same.
+    pub fn comes_round(&self, bar: i64) -> Option<Ticks> {
+        let start = self.start_of(bar);
+        let mut legs = self.legs().take(2);
+        let leg = legs.find(|leg| (leg.from..leg.to).contains(&start))?;
+        Some(Ticks(leg.running + (start - leg.from)))
+    }
+
     /// The end of the loop of the longest of these clips that's playing.
     fn end_of_loop(&self, clips: &[Id], sound: &Records, launched: &Launched) -> Option<i64> {
         let mut longest: Option<(i64, i64)> = None;
@@ -183,7 +191,9 @@ impl Course {
                 let end = self.end_of_loop(clips, sound, launched);
                 end.or(bars.map(nth)).ok_or(())?
             }
-            When::AtBar(bar) if bars.is_none() && self.is_past(bar) => return Err(()),
+            When::AtBar(bar) if bars.is_none() && self.is_past(bar) => {
+                return self.comes_round(bar).map(Some).ok_or(());
+            }
             When::AtBar(bar) => return Ok(self.reaches(bar).map(Ticks)),
         };
         Ok(Some(Ticks(at)))

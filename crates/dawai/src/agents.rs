@@ -137,6 +137,10 @@ impl tools::Dawai for OpenSong {
         self.joins(who, name);
     }
 
+    fn called(&mut self, who: &Who) {
+        self.called(who);
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
     }
@@ -153,8 +157,8 @@ impl tools::Dawai for OpenSong {
         self.cancel(number, by)
     }
 
-    fn taken_out(&mut self, who: &Who) -> Vec<u64> {
-        self.taken_out.remove(who).unwrap_or_default()
+    fn told(&mut self, who: &Who) -> Vec<(u64, stage::Told)> {
+        self.told(who)
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
@@ -208,11 +212,13 @@ impl tools::Dawai for OpenSong {
                 to,
                 tracks,
                 only_these,
+                launched,
             } => What::Bars {
                 from,
                 to,
                 tracks,
                 only_these,
+                launched,
             },
             ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {
