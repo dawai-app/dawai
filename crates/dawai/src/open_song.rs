@@ -7,7 +7,7 @@ use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::shelf::Shelf;
 use crate::{Exports, MOST, Render, Renders, What, You};
-use engine::{NodeId, Player, Ready, Remote, Start, Why};
+use engine::{CableId, NodeId, Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Someone};
 use mac::{Speakers, State};
@@ -24,7 +24,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
 use tools::BroughtIn;
-use translator::{Plays, Recordings, Translator, place_in_plan, song_id};
+use translator::{Plays, Recordings, Translator, place_in_plan, shut_all_but, song_id};
 
 mod another;
 mod hands;
@@ -238,6 +238,8 @@ struct Heard {
     was_free: i64,
     /// Why what landed last can't be played.
     refused: Option<String>,
+    /// The cables it was last told are shut, because other tracks are soloed: by its newest plan, or asked for since.
+    shut: BTreeSet<CableId>,
     /// The edits that can be heard and that no plan has brought to the player yet.
     landed: Vec<u64>,
 }
@@ -1192,6 +1194,9 @@ impl OpenSong {
                 heard.goes_round = true;
             }
         }
+        if landed.solo {
+            self.solo_is_different(landed.at.running);
+        }
         self.starts_again(landed);
         if let Some(turn) = landed.turn {
             self.follow(landed, turn);
@@ -1269,6 +1274,57 @@ impl OpenSong {
         }
     }
 
+    /// The cables that are shut now because other tracks are soloed, for the copy that's sounding. **Every plan brings all of
+    /// them, and so does a new player,** so a cable that's new is silent from its first sample, and nothing has to be asked
+    /// for after a plan. A soloed track that isn't sounding doesn't count.
+    fn shut_now(&self) -> BTreeSet<CableId> {
+        let alone = self.stage.heard_alone();
+        let shut = shut_all_but(self.stage.sound(), &alone);
+        shut.into_iter().collect()
+    }
+
+    /// Other tracks are soloed from this running tick of the stage's on, and nothing else is different. The player is asked for
+    /// just the cables that change, to be there right on that sample: the stage is ahead of it, so the fade is over by then.
+    ///
+    /// It can only be asked for cables its newest plan has, and it leaves the others out: the next plan says those. If
+    /// there isn't room to ask for all of them, none is asked for, and a plan says everything instead of half a solo.
+    ///
+    /// **While a plan is owed or on its way, only what shuts is asked for,** and another plan opens the rest. What plays until
+    /// then can have a cable where it was before an edit, and opening it there would let something through that's shut.
+    fn solo_is_different(&mut self, from: Ticks) {
+        let shut = self.shut_now();
+        let map = self.stage.time_map();
+        let Some(heard) = &mut self.heard else {
+            return;
+        };
+        let changes = heard.shut.symmetric_difference(&shut);
+        let changes: Vec<(CableId, bool)> = changes.map(|c| (*c, shut.contains(c))).collect();
+        if changes.is_empty() {
+            return;
+        }
+        let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
+        let at = course.sample_of(Ticks(from.0 - heard.since.1.0), map);
+        let is_new = heard.missing.is_none() && heard.away.is_empty();
+        let now = changes.iter().copied().filter(|(_, shut)| is_new || *shut);
+        let now: Vec<_> = now.collect();
+        let asked = heard.remote.shut_each(&now, engine::When::At(at));
+        if asked {
+            // Those that aren't open yet stay in here, in case the plan is refused.
+            for (cable, is_shut) in &now {
+                match is_shut {
+                    true => heard.shut.insert(*cable),
+                    false => heard.shut.remove(cable),
+                };
+            }
+        }
+        let asked = asked && now.len() == changes.len();
+        // A plan that's owed anyway isn't for before this, or a cable it brings would be shut or open too early.
+        if !asked || heard.missing.is_some() {
+            let (first, last) = heard.missing.unwrap_or((from, from));
+            heard.missing = Some((first.min(from), last.max(from)));
+        }
+    }
+
     /// Hands the player a plan with everything that has landed, if there's something it hasn't got. Every edit ends with this,
     /// and so does every wake-up. Says whether another plan is on its way or has got there, or was refused.
     ///
@@ -1314,6 +1370,8 @@ impl OpenSong {
         }
         let began = heard.since.1;
         let (plan, clips) = (self.plan(began), self.clips());
+        let shut = self.shut_now();
+        let says: Vec<CableId> = shut.iter().copied().collect();
         #[cfg(test)]
         let plan = plan.and_then(|plan| self.refuses.map_or(Ok(plan), |why| Err(why.into())));
         let sound = self.stage.sound();
@@ -1327,10 +1385,10 @@ impl OpenSong {
             let time = plan.time.clone();
             let before = heard.remote.late();
             let number = match heard.begins {
-                true => heard.remote.begin_again(plan, course)?,
+                true => heard.remote.begin_again(plan, course, &says)?,
                 false => {
                     let begin = (&afresh[..], &anew[..]);
-                    (heard.remote).change_course_at(plan, (from, last), begin, course)?
+                    (heard.remote).change_course_at(plan, (from, last), begin, &says, course)?
                 }
             };
             Ok((number, time, before.max(heard.remote.late())))
@@ -1340,6 +1398,7 @@ impl OpenSong {
                 let last = heard.away.back().map_or(&heard.time, |last| &last.time);
                 let tempo = !time.has_the_tempo_of(last);
                 (heard.missing, heard.refused) = (None, None);
+                heard.shut = shut;
                 // The plan is of everything that has landed, also what was refused before.
                 heard.landed.clear();
                 heard.afresh.clear();
@@ -1815,7 +1874,11 @@ impl OpenSong {
         let course = Course::begin(at, round, since, self.stage.time_map(), RATE.into());
         // The player refuses what the song never goes round, such as what's too short.
         let round = course.goes_round();
-        let (mut player, remote) = Player::new(Ready::new(plan, rate)?, Start { at, round })?;
+        // What's shut is so before the first sample: `fill` below plays some already.
+        let shut = self.shut_now();
+        let says: Vec<CableId> = shut.iter().copied().collect();
+        let ready = Ready::new(plan, rate)?.with_shut(&says);
+        let (mut player, remote) = Player::new(ready, Start { at, round })?;
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
         let is_wanted = self.is_wanted();
@@ -1844,6 +1907,7 @@ impl OpenSong {
             stopped: 0,
             was_free: 0,
             refused: None,
+            shut,
             landed: vec![],
         });
         self.tries.has_another_player();

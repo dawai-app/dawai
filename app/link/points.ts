@@ -5,7 +5,7 @@ import { curly, type Notice, type telling } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step, WhatItDid } from "./messages.ts";
 import type { Id } from "./records.ts";
-import { asNumber, atPlace, noteNames, place, written } from "./units.ts";
+import { asNumber, asValue, atPlace, noteNames, place, read, written } from "./units.ts";
 
 const WITHIN = 0.01; // of the setting's range: how far the few points dawai keeps may be from the stroke
 
@@ -36,6 +36,7 @@ export function pointActs({ dawai, change, tell, notice }: With): PointActs {
     return lane && n ? { ...lane, n } : undefined;
   };
   const points = (ids: readonly string[]) => ids.flatMap((id) => song.is(id as Ref, "point") ?? []);
+  const names = () => noteNames(song.is("song", "song")?.key ?? "No key");
 
   return {
     putPoints: async (line, put, jump) => {
@@ -75,7 +76,19 @@ export function pointActs({ dawai, change, tell, notice }: With): PointActs {
       const s = dawai.lane(id)?.setting;
       if (!s) return { value: height, text: "" };
       const x = asNumber(s, atPlace(s, height)) ?? 0;
-      return { value: place(s, x), text: written(s, x, noteNames(song.is("song", "song")?.key ?? "No key")) };
+      return { value: place(s, x), text: written(s, x, names()) };
+    },
+    pointValue: (lane, id) => {
+      const s = own(lane)?.setting, [p] = points([id]);
+      return s && p ? asNumber(s, p.value) : undefined;
+    },
+    readValue: (lane, text) => {
+      const s = own(lane)?.setting;
+      return s ? read(s, text, names()) : { wrong: "This setting is gone" };
+    },
+    typeValue: async (line, id, value) => {
+      const s = own(line.id)?.setting, [p] = points([id]);
+      if (s && p) await does(line, [{ do: "move_points", moves: [{ id: p.id, at: p.at, value: asValue(s, value) }] }]);
     },
   };
 }

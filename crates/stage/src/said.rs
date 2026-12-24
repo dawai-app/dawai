@@ -99,6 +99,10 @@ pub enum Act {
     Silence { track: Id },
     /// This track follows the timeline again, or every track if none is named.
     Back { track: Option<Id> },
+    /// Only this track is heard, with the others that are soloed. It keeps what it sends to, and what's sent to it.
+    Solo { track: Id },
+    /// This track isn't soloed any more, whoever did that, or none is if none is named.
+    Unsolo { track: Option<Id> },
     /// This setting is the song's again: its curves move it, or else it's what's stored.
     GiveBack { node: Id, setting: String },
     /// The same for every setting that has a curve and isn't moved by it now, on this track or in the whole song. While a hand
@@ -158,6 +162,8 @@ pub struct Landed {
     pub settings: Vec<(Id, String)>,
     /// What wants to begin anew from here on.
     pub restarts: Vec<Restart>,
+    /// Other tracks are soloed from here on, or none. What plays the song shuts and opens cables by it.
+    pub solo: bool,
 }
 
 impl Landed {
@@ -173,6 +179,7 @@ impl Landed {
             afresh: vec![],
             settings: vec![],
             restarts: vec![],
+            solo: false,
         }
     }
 }

@@ -266,7 +266,7 @@ export function Timeline({ time, beat, playing, seek, waitingJump, onSeek, onMar
               if (changing) { for (const n of going) n.waiting = "going"; free.forEach((b, k) => notes.push({ ...like, id: "m" + (k + 1), at: b, pitch: low && k ? 44 : like.pitch, waiting: "new" })); }
               const asked = low ? "Thin out the low notes" : "Change the pattern";
               const lanes = { track: t, clip: c, bars, range: (): [number, number] => [view.current.from, view.current.to], beat, grid };
-              return <>{!ask.has("auto") && <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined}
+              return <>{!ask.has("auto") && <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0}
                 agent={changing ? { who: moss, what: `${asked}: ${free.length} new, ${going.length} going`, when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: `${low ? "Thinned out the low notes" : "Changed the pattern"}. It came forward with your change`, when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />}<Automation {...lanes} /></>;
             })()}</div>}
           </section>

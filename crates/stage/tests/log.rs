@@ -18,6 +18,7 @@ fn by(who: &str) -> By {
 struct Stretch {
     from: Ticks,
     tracks: BTreeMap<Id, OnTrack>,
+    soloed: BTreeMap<Id, Who>,
     sound: Records,
 }
 
@@ -54,6 +55,7 @@ impl Jam {
         self.was.push(Stretch {
             from: now.running,
             tracks: away.map(|one| (one.track, one.plays)).collect(),
+            soloed: self.stage.soloed().into_iter().collect(),
             sound: self.stage.sound().clone(),
         });
     }
@@ -102,7 +104,7 @@ impl Jam {
             "p1" => Ask::person(by(who)),
             _ => Ask::agent(by(who)).at(when),
         };
-        match self.dice.whole(1, 14) {
+        match self.dice.whole(1, 16) {
             1..=4 => {
                 let dice = &mut self.dice;
                 let steps = self.stage.make_steps(|song| allowed(song, dice));
@@ -150,6 +152,16 @@ impl Jam {
                 }
                 let _ = self.stage.cue("it", acts, ask);
             }
+            15 | 16 => {
+                let sound = self.stage.sound();
+                let tracks: Vec<Id> = sound.of(Kind::Track).map(|(id, _)| id).collect();
+                let track = self.dice.pick(tracks).filter(|_| !self.dice.one_in(5));
+                let act = match (track, self.dice.one_in(3)) {
+                    (Some(track), false) => Act::Solo { track },
+                    (track, _) => Act::Unsolo { track },
+                };
+                let _ = self.stage.cue("it", vec![act], ask);
+            }
             10 => {
                 let to = Ticks(self.dice.whole(0, 30) * 960);
                 self.stage.is_pressed(by("p1"), Press::Jump);
@@ -182,13 +194,21 @@ impl Jam {
         ticks.extend(self.was.iter().map(|one| Ticks(one.from.0 + 1)));
         ticks.retain(|at| *at <= then.at);
         ticks.sort();
-        for at in ticks.into_iter().rev() {
+        for (n, at) in ticks.into_iter().rev().enumerate() {
             then = then.back_to(&self.stage, at).expect("it's ten minutes");
+            // Now and then all the way from now, so that much is undone in one go.
+            if n % 16 == 15 {
+                then = self.stage.then().back_to(&self.stage, at).unwrap();
+            }
+            assert_eq!(then.refused, 0, "at {at:?}");
             let one = self.was.iter().rev().find(|one| one.from <= at).unwrap();
             // The stage also remembers what a track played that's gone, for when it's brought back.
             let mut tracks = then.tracks.clone();
             tracks.retain(|track, _| one.sound.get(*track).is_some());
             assert_eq!(tracks, one.tracks, "at {at:?}");
+            let mut soloed = then.soloed.clone();
+            soloed.retain(|track, _| one.sound.get(*track).is_some());
+            assert_eq!(soloed, one.soloed, "at {at:?}");
             assert!(then.sound == one.sound, "at {at:?} another song sounded");
             if let Some(place) = self.places.get(&at) {
                 assert_eq!(then.song(), *place, "at {at:?}");

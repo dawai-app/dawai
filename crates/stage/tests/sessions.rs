@@ -79,6 +79,8 @@ fn many_sessions_go_right_and_try_everything() {
         "a cut brought forward what waits",
         "a cut waited for what waits",
         "a group started again",
+        "went back past what came and went",
+        "went back past an undo of an undo",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -310,6 +312,9 @@ impl Session {
             self.plays_what_it_was_told(counts);
             let person = |w: &Waiting| w.held && w.who == self.people[0];
             let persons = self.dice.one_in(3) && self.stage.waiting().iter().any(person);
+            if turn % 40 == 39 {
+                self.goes_back_both_ways(counts);
+            }
             if turn % 10 == 5 {
                 self.nothing_is_heard_of_what_is_hidden(counts);
             }
@@ -859,6 +864,9 @@ impl Session {
                 | Act::AutomationOn { .. }
                 | Act::Ramp { .. }
                 | Act::EndRamp { .. }
+                // No session here solos anything: those are in log.rs and solo.rs.
+                | Act::Solo { .. }
+                | Act::Unsolo { .. }
                 | Act::Restart { .. } => {}
                 Act::Loop(Loops::These { from, to }) => self.chosen = Some(((from, to), true)),
                 Act::Loop(Loops::Remove) => self.chosen = None,
@@ -1034,6 +1042,46 @@ impl Session {
         self.stage.sound().check().unwrap();
         assert!(*self.stage.time_map() == time_map(self.stage.sound()));
         check(&sound, &self.start).unwrap();
+    }
+
+    /// A moment that was is found in one go as it is entry by entry, from now and from another moment that was. No dice: the
+    /// sessions stay what they were.
+    fn goes_back_both_ways(&self, counts: &mut Counts) {
+        let now = self.stage.then();
+        let from = self.stage.log_goes_back_to().0;
+        let long = now.at.0 - from;
+        let (mut on, mut by_entry) = (Some(now.clone()), Some(now.clone()));
+        for part in [7, 5, 2, 0] {
+            let at = Ticks(from + long * part / 8);
+            by_entry = by_entry.and_then(|then| then.back_to_step_by_step(&self.stage, at));
+            on = on.and_then(|then| then.back_to(&self.stage, at));
+            let straight = now.clone().back_to(&self.stage, at);
+            for then in [&on, &straight] {
+                let (Some(then), Some(right)) = (then, &by_entry) else {
+                    assert!(then.is_none() && by_entry.is_none(), "one way, at {at:?}");
+                    continue;
+                };
+                assert_eq!(then.refused, 0, "in one go was refused, at {at:?}");
+                assert_eq!((then.at, then.course), (right.at, right.course));
+                assert_eq!(then.tracks, right.tracks, "at {at:?}");
+                assert_eq!(plain(&then.sound), plain(&right.sound), "at {at:?}");
+                then.sound.check().unwrap();
+            }
+            if straight.is_some_and(|then| then.left_out > 0) {
+                *counts
+                    .entry("went back past what came and went".into())
+                    .or_default() += 1;
+            }
+        }
+        let again = |number: &u64| {
+            let mut undone = self.change(*number).undoes.iter();
+            undone.any(|undone| !self.change(*undone).undoes.is_empty())
+        };
+        if by_entry.is_some() && self.landed.iter().any(again) {
+            *counts
+                .entry("went back past an undo of an undo".into())
+                .or_default() += 1;
+        }
     }
 
     /// Mostly something recent.
