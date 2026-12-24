@@ -185,8 +185,8 @@ struct Heard {
     afresh: BTreeSet<Id>,
     /// A cue or a person has had the song go elsewhere since, and no plan has brought the player there yet.
     went: bool,
-    /// Where a person last had the song go, and from which running tick of the stage's on. It may not be heard yet.
-    by_hand: Option<Next>,
+    /// Where a person last had the song go. It may not be heard yet.
+    by_hand: Option<ByHand>,
     /// The plans on their way to the player.
     away: VecDeque<Away>,
     /// From which of its samples on it can take another plan.
@@ -195,6 +195,15 @@ struct Heard {
     was_free: i64,
     /// Why what landed last can't be played.
     refused: Option<String>,
+}
+
+/// A person's jump while it plays.
+struct ByHand {
+    to: Ticks,
+    /// The plan that brings the player there, once there is one, and the player's sample it was taken on. That's later than it
+    /// was meant for if it had to wait for another.
+    plan: Option<u64>,
+    taken: Option<i64>,
 }
 
 /// A plan on its way to the player.
@@ -925,6 +934,9 @@ impl OpenSong {
                 (heard.missing, heard.refused) = (None, None);
                 heard.afresh.clear();
                 let goes = std::mem::take(&mut heard.went);
+                if let Some(by_hand) = heard.by_hand.as_mut().filter(|_| goes) {
+                    by_hand.plan.get_or_insert(number);
+                }
                 heard.away.push_back(Away {
                     number,
                     at,
@@ -1033,11 +1045,13 @@ impl OpenSong {
     pub fn pause(&mut self) -> Result<(), String> {
         self.wake();
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
+            // Before what's next, because the device goes on meanwhile.
+            let to = heard.goes_by_hand();
             let mut next = heard.next();
-            if let Some(there) = heard.by_hand.filter(|there| next.running <= there.running) {
+            if let Some(to) = to {
                 // They went there and paused before it was heard. It stands where they want it, and what was launched stays
                 // in step, because the running clock is still what was heard.
-                next.tick = there.tick;
+                next.tick = to;
             }
             heard.remote.stop()?;
             self.stage.pause();
@@ -1083,9 +1097,10 @@ impl OpenSong {
         self.sounds_different(now);
         if let Some(heard) = &mut self.heard {
             heard.went = true;
-            heard.by_hand = Some(Next {
-                tick: to,
-                running: now,
+            heard.by_hand = Some(ByHand {
+                to,
+                plan: None,
+                taken: None,
             });
         }
         // What's for this very place comes with it, such as what waits for a bar when someone jumps onto one.
@@ -1582,6 +1597,13 @@ impl Heard {
                         late.most = late.most.max(by);
                     }
                 }
+                if let Some(by_hand) = self
+                    .by_hand
+                    .as_mut()
+                    .filter(|b| b.plan == Some(plan.number))
+                {
+                    by_hand.taken = Some(at);
+                }
                 self.was_free = at + self.over_after(self.remote.late());
                 (self.time, self.clips) = (plan.time, plan.clips);
             }
@@ -1592,6 +1614,14 @@ impl Heard {
     /// The song has gone elsewhere, and the player isn't there yet.
     fn goes_elsewhere(&self) -> bool {
         self.went || self.away.iter().any(|plan| plan.goes)
+    }
+
+    /// Where a person had the song go, if that isn't heard yet.
+    fn goes_by_hand(&self) -> Option<Ticks> {
+        let by_hand = self.by_hand.as_ref()?;
+        let heard = self.given() + self.early as i64 - self.remote.late() as i64;
+        let is_heard = by_hand.taken.is_some_and(|taken| heard > taken);
+        (!is_heard).then_some(by_hand.to)
     }
 
     /// How long after a plan's moment the next one can have its own: it's taken a little before that, and only once the one

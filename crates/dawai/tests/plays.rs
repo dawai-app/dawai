@@ -536,6 +536,31 @@ fn a_pause_right_after_a_jump_by_hand_stands_where_the_person_went() {
     }
 }
 
+/// The jump has to wait for the edit's plan, so it's heard later than it was meant for.
+#[test]
+fn a_jump_by_hand_that_comes_late_isnt_lost_by_a_pause_either() {
+    let to = Ticks(5 * 960);
+    let mut came = false;
+    for ms in 0..=40 {
+        let mut open = open(1);
+        let level = own(&open, "Bass", Part::Level);
+        open.play().unwrap();
+        played(&mut open, 5_000);
+        let quieter = Step::set(level, "set.level", -9.0);
+        open.edit(vec![quieter], person()).unwrap();
+        open.jump(to).unwrap();
+        played(&mut open, ms * RATE as usize / 1_000);
+        open.pause().unwrap();
+        let at = open.sounding().at;
+        assert!(
+            (to..Ticks(to.0 + 60)).contains(&at),
+            "after {ms} ms: {at:?}"
+        );
+        came |= at > to;
+    }
+    assert!(came, "it was heard in the end");
+}
+
 /// What waits for a bar is there when someone jumps right onto one.
 #[test]
 fn what_waits_for_a_bar_comes_with_a_jump_onto_one() {
