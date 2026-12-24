@@ -34,4 +34,4 @@ pub use keep::{Began, Kept, Progress};
 pub use keeper::{Device, Devices, Keeper, State};
 pub use memory::memory;
 pub use speakers::Speakers;
-pub use voice::{Hands, Heard};
+pub use voice::{Cut, Hands, Heard};

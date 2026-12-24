@@ -1,5 +1,6 @@
 //! The song through a sound device: a pretend one, which asks for sound when the test says so.
 use common::Pretend;
+use dawai::songs::{self, Asked};
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
 use serde_json::json;
@@ -12,6 +13,8 @@ use time::Ticks;
 mod common;
 #[path = "common/echo.rs"]
 mod echo;
+#[path = "common/mod.rs"]
+mod place;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 
@@ -773,6 +776,169 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     assert!(!silent(&ask(&device, 5_000)));
 }
 
+/// A window that's connected to it, and the port it came in by.
+fn window_to(owner: &Owner) -> (window::Window, u16) {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (secret, pages) = ("secret".to_string(), vec![]);
+    let hears = owner.clone();
+    let door = link::Door { secret, pages };
+    link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+    let mut window = window::Window::at(port, None).unwrap();
+    window.greet("secret", None);
+    (window, port)
+}
+
+/// Keeps the song's thread busy until what it gives is dropped.
+fn hangs(owner: &Owner) -> std::sync::mpsc::Sender<()> {
+    let (go_on, waits) = std::sync::mpsc::channel::<()>();
+    let (busy, begun) = std::sync::mpsc::channel();
+    let its = owner.clone();
+    std::thread::spawn(move || {
+        its.ask(move |_| {
+            busy.send(()).unwrap();
+            let _ = waits.recv();
+        })
+    });
+    begun.recv().unwrap();
+    go_on
+}
+
+/// The device, which has `played` this much of the song, goes on asking until that's cut.
+fn cut_within_5_ms(device: &Pretend, song: &[[f32; 2]], played: usize) {
+    let (began, mut heard) = (Instant::now(), vec![]);
+    let is_over = |heard: &[[f32; 2]]| heard.len() > 960 && silent(&heard[heard.len() - 960..]);
+    while !is_over(&heard) {
+        assert!(began.elapsed() < Duration::from_secs(20), "it goes on");
+        heard.extend(ask_in(48, device, 48));
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let both = heard.iter().zip(&song[played..]);
+    let cut = both.clone().position(|(now, was)| now != was).unwrap();
+    let fades = RATE as usize / 200 + 1;
+    assert!(silent(&heard[cut + fades..]), "quiet within 5 ms");
+    for (now, was) in both.skip(cut) {
+        assert!((0..2).all(|side| now[side].abs() <= was[side].abs()));
+    }
+}
+
+/// The emergency stop doesn't wait for it. Once it goes on, the song stands still, and Play is whole.
+#[test]
+fn silence_works_while_the_songs_thread_hangs() {
+    let song = rendered();
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let (mut window, _) = window_to(&owner);
+    ask(&device, 24_000);
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(ask(&device, 5_000)[..] == song[..5_000]);
+
+    let go_on = hangs(&owner);
+    let silence = window.asks(json!({"is": "silence"}));
+    cut_within_5_ms(&device, &song, 5_000);
+    drop(go_on);
+    window.until(silence);
+    assert!(!owner.ask(|song| song.sounding().is_playing).unwrap());
+    assert!(silent(&ask(&device, 5_000)), "it began again by itself");
+    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play_aloud());
+    owner.ask(again).unwrap().unwrap();
+    assert!(ask(&device, 5_000)[..] == song[..5_000]);
+    assert_eq!(owner.stop(), Ok(()));
+}
+
+/// The sound is cut before anyone has looked at the request. One without a number is dropped then.
+#[test]
+fn after_a_silence_that_was_dropped_play_is_still_heard() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let (mut window, _) = window_to(&owner);
+    ask(&device, 24_000);
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    window.say(&json!({"is": "silence"}));
+    until("it stands still", || {
+        !owner.ask(|song| song.sounding().is_playing).unwrap()
+    });
+    ask(&device, 1_000);
+    assert!(silent(&ask(&device, 5_000)));
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    assert_eq!(owner.stop(), Ok(()));
+}
+
+/// The new device has another rate, so there's another player by then, and that's the one that's cut.
+#[test]
+fn silence_after_the_device_has_changed_and_play_on_the_new_one() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let (mut window, _) = window_to(&owner);
+    ask(&device, 24_000);
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    device.switch(2, 44_100);
+    let is_new = || device.world().tried.last().map(|device| device.id) == Some(2);
+    until("the song goes on there", || {
+        is_new() && device.is_playing() && !silent(&ask(&device, 4_410))
+    });
+    let silence = window.asks(json!({"is": "silence"}));
+    window.until(silence);
+    ask(&device, 441); // 10 ms, and it fades in 5
+    assert!(silent(&ask(&device, 22_050)));
+    let again = |open: &mut OpenSong| open.jump(Ticks(0)).and_then(|()| open.play_aloud());
+    owner.ask(again).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    assert_eq!(owner.stop(), Ok(()));
+}
+
+/// Stopping waits much longer than that for a song that's kept, but nobody has to hear it. What was done is still saved.
+#[test]
+fn quitting_is_quiet_after_a_second_while_the_songs_thread_hangs() {
+    let place = place::Place::new();
+    let own = dawai::folder::open(&place.at("data")).unwrap();
+    let asked = Asked::First(place.at("songs"));
+    let opened = songs::open(&asked, &own).unwrap().opened;
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::opened(opened, moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    ask(&device, 24_000);
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    assert!(!silent(&ask(&device, 24_000)));
+    let name = Step::set(song::Id::SONG, "name", "Late");
+    let edit = move |open: &mut OpenSong| open.edit(vec![name], Ask::person(agent())).is_ok();
+    assert_eq!(owner.ask(edit), Ok(true));
+
+    let go_on = hangs(&owner);
+    let (stops, began) = (owner.clone(), Instant::now());
+    let stopping = std::thread::spawn(move || stops.stop());
+    // The drums are never silent for as long as this.
+    let mut silence = 0;
+    while silence < RATE as usize {
+        assert!(began.elapsed() < Duration::from_secs(10), "it goes on");
+        silence = match silent(&ask_often(&device, 480)) {
+            true => silence + 480,
+            false => 0,
+        };
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!stopping.is_finished(), "it still waits to save");
+    drop(go_on);
+    assert_eq!(stopping.join().unwrap(), Ok(()));
+    let asked = Asked::Last(place.at("songs"));
+    let song = songs::open(&asked, &own).unwrap().opened.song;
+    assert_eq!(song.records().name(song::Id::SONG), Some("Late"));
+}
+
 /// Pause too, because that's what a person presses first.
 #[test]
 fn after_a_fault_pause_and_silence_cut_the_music_in_5_ms() {
@@ -783,14 +949,7 @@ fn after_a_fault_pause_and_silence_cut_the_music_in_5_ms() {
         let moves = speakers(&device, LOUD);
         let make = || OpenSong::new(test_song(1).unwrap(), moves);
         let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let (secret, pages) = ("secret".to_string(), vec![]);
-        let hears = owner.clone();
-        let door = link::Door { secret, pages };
-        link::open(listener, door, move |heard| hears.window(heard)).unwrap();
-        let mut window = window::Window::at(port, None).unwrap();
-        window.greet("secret", None);
+        let (mut window, port) = window_to(&owner);
         ask(&device, 24_000);
         owner.ask(OpenSong::play_aloud).unwrap().unwrap();
         let mut heard = ask(&device, 5_000);

@@ -3,9 +3,9 @@
 use crate::OpenSong;
 use link::{Fault, Heard, Saving, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use tools::Bell;
@@ -35,6 +35,9 @@ const GOODBYE: Duration = Duration::from_millis(500);
 
 /// How often it looks how far the sound has got, while a song plays. And what has been read, while recordings load.
 const WAKES: Duration = Duration::from_millis(10);
+
+/// How long the song's thread has to let go of the sound when dawai stops. Then it's cut from here.
+const HANGS: Duration = Duration::from_secs(1);
 
 /// How long stopping waits for the song's thread at most, if the song is kept nowhere.
 const STOPS: Duration = Duration::from_secs(2);
@@ -80,6 +83,8 @@ pub struct Owner {
     bell: Bell,
     /// The song is kept in a folder, so there's something to lose.
     is_kept: Arc<AtomicBool>,
+    /// Once there's a song. Nothing if it has no sound device.
+    cut: Arc<OnceLock<Option<mac::Cut>>>,
 }
 
 impl Owner {
@@ -93,9 +98,13 @@ impl Owner {
         let rings = bell.clone();
         let is_kept = Arc::new(AtomicBool::new(false));
         let kept = is_kept.clone();
+        let cut = Arc::new(OnceLock::new());
+        let its_cut = cut.clone();
         let own = move || {
             let mut song = make();
             kept.store(song.saving() != Saving::Never, Ordering::Release);
+            // Another song that's opened later has the same device.
+            let _ = its_cut.set(song.cut_from_anywhere());
             let went = catch_unwind(AssertUnwindSafe(|| {
                 keep(&mut song, &mut windows, &asked, &rings);
             }));
@@ -112,7 +121,12 @@ impl Owner {
         let thread = thread::Builder::new().name("song".into());
         let started = thread.spawn(own);
         started.map_err(|e| format!("it couldn't start the thread for the song: {e}"))?;
-        Ok(Owner { ask, bell, is_kept })
+        Ok(Owner {
+            ask,
+            bell,
+            is_kept,
+            cut,
+        })
     }
 
     /// Has something done to the song, once everything asked before is done, and waits for the answer.
@@ -133,8 +147,18 @@ impl Owner {
         self.bell.clone()
     }
 
-    /// Passes on what a window says, and doesn't wait.
+    fn cut(&self) -> Option<&mac::Cut> {
+        self.cut.get()?.as_ref()
+    }
+
+    /// Passes on what a window says, and doesn't wait. The emergency stop is heard at once, even if the song's thread is busy or
+    /// hangs. That thread still gets it, so the song stands still too.
     pub fn window(&self, heard: Heard) {
+        if heard.is_emergency()
+            && let Some(cut) = self.cut()
+        {
+            cut.now();
+        }
         let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
@@ -149,7 +173,16 @@ impl Owner {
         }
         // Something that hangs, or a disk that never answers, mustn't keep dawai from stopping.
         let is_kept = self.is_kept.load(Ordering::Acquire);
-        match told.recv_timeout(if is_kept { LAST_SAVE } else { STOPS }) {
+        let most = if is_kept { LAST_SAVE } else { STOPS };
+        let mut went = told.recv_timeout(HANGS);
+        if went == Err(RecvTimeoutError::Timeout) {
+            // Nobody who has quit dawai should have to hear it for as long as that takes.
+            if let Some(cut) = self.cut() {
+                cut.for_good();
+            }
+            went = told.recv_timeout(most.saturating_sub(HANGS));
+        }
+        match went {
             Ok(went) => went,
             Err(RecvTimeoutError::Disconnected) => Ok(()),
             Err(RecvTimeoutError::Timeout) if !is_kept => Ok(()),
@@ -180,7 +213,11 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => {
+                let was_cut = heard.is_emergency();
                 windows.heard(heard, song);
+                if was_cut {
+                    song.follows_a_cut();
+                }
                 song.has_window(windows.is_anyone_there());
             }
             Some(Work::Stop(told)) => return stop(song, windows, &told),
