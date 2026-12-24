@@ -455,6 +455,12 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
                 "#{number} won't do anything to {name}: {by} took hold of it while that waited. If you still want it, ask them first."
             ))
         }
+        Told::RampDoesntFit { node, setting } => {
+            let name = name(*node, setting);
+            Some(format!(
+                "#{number}'s ramp on {name} didn't begin: that node was changed for another while it waited, and the value doesn't fit it. Look at it before you ask for a new ramp."
+            ))
+        }
         Told::RampTaken {
             node,
             setting,

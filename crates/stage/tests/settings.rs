@@ -379,6 +379,35 @@ fn a_ramp_that_begins_as_its_node_is_swapped_starts_from_the_new_ones_setting() 
     assert_eq!((from.1, to.1), (start, 2.0));
 }
 
+/// A multiply's amount is in percent, and a drive's in decibels: far louder at the same number.
+#[test]
+fn a_ramp_never_goes_to_a_number_of_the_node_that_was_there_before() {
+    let amount = |node, to| Act::Ramp {
+        node,
+        setting: "amount".into(),
+        to,
+        over: Long::Bars(1),
+    };
+    let (mut stage, node) = tried("multiply");
+    stage.play_to(100);
+    let ramp = cue(&mut stage, vec![amount(node, 30.0)]).number;
+    does(&mut stage, Step::set(node, "is", "drive"));
+    stage.take_news();
+    stage.play_to(SAMPLES + 1);
+    assert_eq!(stage.settings(), []);
+    let setting = "amount".into();
+    let news: Vec<_> = stage.take_news().into_iter().collect();
+    let [news] = &news[..] else {
+        panic!("{news:?}");
+    };
+    assert_eq!(news.number, ramp);
+    assert_eq!(news.what, Told::RampDoesntFit { node, setting });
+    // One for the node that's there now.
+    cue(&mut stage, vec![amount(node, 12.0)]);
+    stage.play_to(2 * SAMPLES + 1);
+    assert_eq!(ends(&stage)[1].1, 12.0);
+}
+
 #[test]
 fn stopping_a_ramp_whose_node_is_swapped_leaves_no_number_of_the_new_one() {
     let (mut stage, node) = tried("delay");
