@@ -553,10 +553,13 @@ fn a_film_is_one_and_a_cover_isnt() {
     let sound = of(&bytes);
     assert!(!sound.is_film);
     assert_eq!(sound.bytes, bytes.len() as u64);
-    // What's about the whole file comes last, so another track goes behind it.
-    let movie = bytes.windows(4).position(|four| four == b"moov").unwrap() - 4;
-    let kind = [&[0; 8][..], b"vide", &[0; 13]].concat();
-    bytes.extend(boxed(b"trak", &boxed(b"mdia", &boxed(b"hdlr", &kind))));
+    // What's about the whole file comes last, so another track goes behind it: the same as the first, but of pictures.
+    let place = |name: &[u8]| bytes.windows(4).position(|four| four == name).unwrap();
+    let (movie, track, kind) = (place(b"moov") - 4, place(b"trak") - 4, place(b"soun"));
+    let long = u32::from_be_bytes(bytes[track..track + 4].try_into().unwrap()) as usize;
+    let mut pictures = bytes[track..track + long].to_vec();
+    pictures[kind - track..][..4].copy_from_slice(b"vide");
+    bytes.extend(pictures);
     let whole = (bytes.len() - movie) as u32;
     bytes[movie..movie + 4].copy_from_slice(&whole.to_be_bytes());
     assert!(of(&bytes).is_film);

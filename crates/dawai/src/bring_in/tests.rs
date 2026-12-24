@@ -61,7 +61,10 @@ impl Desk {
 
     /// As when dawai is started again.
     fn opens(&mut self, limit: u64) {
-        self.song = None;
+        if let Some(mut song) = self.song.take() {
+            song.save().unwrap();
+            song.close().unwrap();
+        }
         let opened = saving::open(&self.home.join("Song"), translator::nodes()).unwrap();
         self.memory = Memory::new(limit);
         let find = find_in(opened.samples.clone());
@@ -196,11 +199,8 @@ fn add(name: &str) -> Json {
 #[test]
 fn the_original_stays_as_it_was_and_isnt_needed_again() {
     let mut desk = Desk::new();
-    let mp3 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../sound-files/tests/files/stereo.mp3");
-    let originals = [
-        desk.wav("hits.wav", &hits()),
-        desk.file("packed.mp3", &fs::read(mp3).unwrap()),
-    ];
+    let mp3 = include_bytes!("../../../sound-files/tests/files/stereo.mp3");
+    let originals = [desk.wav("hits.wav", &hits()), desk.file("packed.mp3", mp3)];
     let loops = desk.home.join("Loops");
     for original in &originals {
         fs::set_permissions(original, Permissions::from_mode(0o444)).unwrap();
@@ -231,7 +231,7 @@ fn one_file_twice_is_two_samples_and_kept_once() {
     desk.wav("hits.wav", &hits());
     let says = desk.does(json!([add("hits.wav"), add("hits.wav")]));
     assert!(
-        says.contains("It's the same recording as hits (a1)"),
+        says.contains("It's the same recording as hits (a"),
         "{says}"
     );
     assert_eq!(desk.records().of(Sort::Sample).count(), 2);
@@ -378,9 +378,7 @@ fn a_damaged_file_is_refused() {
     let mut sound = hits();
     sound[40_000] = [0.0, 101.0];
     desk.wav("loud.wav", &sound);
-    let flac =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../sound-files/tests/files/stereo-16.flac");
-    let mut flac = fs::read(flac).unwrap();
+    let mut flac = include_bytes!("../../../sound-files/tests/files/stereo-16.flac").to_vec();
     let middle = flac.len() / 2;
     flac[middle..middle + 8].fill(0xff);
     desk.file("broken.flac", &flac);

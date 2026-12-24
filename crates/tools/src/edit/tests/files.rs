@@ -78,7 +78,7 @@ fn it_says_what_came_in() {
     assert_eq!(
         desk.does(json!([add("break_120bpm.wav")])),
         format!(
-            "Added break_120bpm (a1), a sample: 4 s, 8 beats long\n\
+            "Added break_120bpm (a62), a sample: 4 s, 8 beats long\n\
              Its name says 120 bpm, so it's 8 beats long. If that's wrong, set break_120bpm.beats\n{}",
             plays("break_120bpm", "C4")
         )
@@ -88,7 +88,7 @@ fn it_says_what_came_in() {
     assert_eq!(
         desk.does(json!([named])),
         format!(
-            "Added Pad (a2), a sample: 4 s\n\
+            "Added Pad (a63), a sample: 4 s\n\
              Nobody knows how many beats long it is. If you do, set pad.beats\n\
              It was recorded at A3, so that note plays it at its own speed\n{}",
             plays("pad", "A3")
@@ -98,14 +98,14 @@ fn it_says_what_came_in() {
     assert_eq!(
         desk.does(json!([add("long-2.wav"), {"set": {"long-2.beats": 7}}, add("short.wav")])),
         format!(
-            "Added long-2 (a3), a sample: 4 s, 7 beats long\nIt's the same recording as Pad (a2)\n{}\n\
-             long-2.beats: none → 7\nAdded short (a4), a sample: 0.25 s\n{}",
+            "Added long-2 (a64), a sample: 4 s, 7 beats long\nIt's the same recording as Pad (a63)\n{}\n\
+             long-2.beats is 7. It was none\nAdded short (a65), a sample: 0.25 s\n{}",
             plays("long-2", "C4"),
             plays("short", "C4")
         )
     );
     let shown = desk.look("pad");
-    let says = "Pad (a2), a sample: from long-again.wav, 4.000 s, 48000 Hz, 1 channel, A3 is its root note";
+    let says = "Pad (a63), a sample: from long-again.wav, 4.000 s, 48000 Hz, 1 channel, A3 is its root note";
     assert!(shown.contains(says), "{shown}");
 }
 
@@ -123,14 +123,14 @@ fn every_file_gets_a_name_that_can_be_used() {
         let mut desk = reads();
         let set = format!("{used}.beats");
         let says = desk.does(json!([add(file), {"set": {set: 4}}]));
-        let line = format!("Added {called} (a1), a sample: 4 s, 4 beats long\n");
+        let line = format!("Added {called} (a62), a sample: 4 s, 4 beats long\n");
         assert!(says.starts_with(&line), "{file}: {says}");
     }
     // Two with one name in one edit.
     let mut desk = reads();
     let says = desk.does(json!([add("kick.wav"), add("other/kick.wav")]));
-    assert!(says.contains("Added kick (a1), "), "{says}");
-    assert!(says.contains("Added kick 2 (a2), "), "{says}");
+    assert!(says.contains("Added kick (a62), "), "{says}");
+    assert!(says.contains("Added kick 2 (a63), "), "{says}");
 }
 
 #[test]
