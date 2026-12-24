@@ -37,8 +37,9 @@ const KEEP_FOR: u64 = 60_000;
 const LONGEST_WAIT: f64 = 50.0;
 /// How often one that waits looks whether its agent is still there.
 const LOOKS: Duration = Duration::from_secs(5);
-/// How often one that waits looks at the agent's own ramps, if it has any: the end of one is no change, so nothing rings.
-const LOOKS_AT_RAMPS: Duration = Duration::from_millis(500);
+/// How often one that waits looks at the agent's own ramps and players, if it has any: the end of one is no change, so nothing
+/// rings.
+const LOOKS_AT_ITS_OWN: Duration = Duration::from_millis(500);
 
 /// What the head of a request says about the message in it.
 #[derive(Default)]
@@ -410,7 +411,7 @@ impl Desk {
         }
     }
 
-    /// Waits until someone else has changed something or a ramp of the agent's own has ended, for so many seconds at most, and
+    /// Waits until someone else has changed something or a ramp or player of the agent's own has ended, for so many seconds at most, and
     /// says how that went. What an agent asked for is looked at first, so that a wrong name is refused at once.
     fn waits(
         &self,
@@ -425,7 +426,7 @@ impl Desk {
         let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         // Before looking at the song: what changes after that rings.
         let mut newest = self.bell.newest();
-        let (mut news, mut ramps) =
+        let (mut news, mut own) =
             self.calls(asker, song, false, fields, look::before_waiting)??;
         match news {
             News::First => return Ok(String::new()),
@@ -433,22 +434,22 @@ impl Desk {
             News::None => {}
         }
         while news == News::None {
-            let pause = match ramps.is_empty() {
+            let pause = match own.is_empty() {
                 true => LOOKS,
-                false => LOOKS_AT_RAMPS,
+                false => LOOKS_AT_ITS_OWN,
             };
             let woken = self.bell.wait(newest, until.min(Instant::now() + pause));
             // Nothing may count as told to an agent that has stopped listening.
             self.goes_on(is_there)?;
-            if woken == Woken::Changed || !ramps.is_empty() {
+            if woken == Woken::Changed || !own.is_empty() {
                 newest = self.bell.newest();
-                let before = std::mem::take(&mut ramps);
+                let before = std::mem::take(&mut own);
                 let looks = move |call: &mut Call| {
-                    let (ended, now) = look::ramps::ended(call, &before);
+                    let (ended, now) = before.ended(call);
                     (look::news(call), ended, now)
                 };
                 let ended;
-                (news, ended, ramps) = self.calls(asker, song, false, fields, looks)?;
+                (news, ended, own) = self.calls(asker, song, false, fields, looks)?;
                 if let Some(ended) = ended {
                     return Ok(format!("Waited {} s, until {ended}.\n\n", waited()));
                 }

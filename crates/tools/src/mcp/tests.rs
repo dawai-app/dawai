@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_song::small;
 use crate::{Dawai, Job, Playback, Seen, Someone};
-use song::{By, Id, Nodes, Song, Step, Who};
+use song::{By, Id, Kind, Nodes, Song, Step, Who};
 use stage::{Act, Ask, Asked, Long, Refused, Stage, When};
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicUsize;
@@ -840,6 +840,46 @@ fn a_wait_ends_when_a_ramp_of_its_own_does() {
     let others = [("Fern", "cutoff", 1), ("Juniper", "value", 16)];
     let text = waits(&others, 1.2, |stage, _| drop(stage.play_to(11 * SECOND)));
     assert!(text.contains(" s. Nobody else changed anything."), "{text}");
+}
+
+#[test]
+fn a_wait_ends_when_a_player_of_its_own_is_stopped() {
+    let (desk, stand) = desk();
+    let mut song = small();
+    let fields = [
+        ("name", "gaps".into()),
+        ("on", song.answer.into()),
+        ("code", "function loop() { return [] }".into()),
+        ("seed", 7i64.into()),
+        ("by", "Juniper".into()),
+    ];
+    let player = song.made.make(Kind::Player, fields);
+    stand.lock().unwrap().stage = song.made.stage;
+    look(&desk, json!({}));
+    let does = |act: Act, who: &Who| {
+        let ask = Ask::agent(By::new(who, 0, 1)).at(When::Now);
+        let mut stand = stand.lock().unwrap();
+        stand.stage.cue("a player", vec![act], ask).unwrap();
+    };
+    let juniper = stand.lock().unwrap().people[0].who.clone();
+    stand.lock().unwrap().stage.play();
+    does(Act::StartPlayer { player }, &juniper);
+    look(&desk, json!({"me": "Juniper"}));
+    let (text, is_error) = thread::scope(|scope| {
+        let waits = scope.spawn(|| look(&desk, json!({"me": "Juniper", "wait": 50})));
+        a_moment();
+        does(Act::EndPlayer { player }, &crate::test_song::who("Robin"));
+        waits.join().unwrap()
+    });
+    assert!(!is_error, "{text}");
+    assert!(
+        text.contains(" s, until your player gaps stopped.\n\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Your player gaps stopped by Robin at bar "),
+        "{text}"
+    );
 }
 
 #[test]

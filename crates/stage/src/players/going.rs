@@ -5,6 +5,7 @@ use crate::stage::Item;
 use crate::{Landed, Place, Stage, Told};
 use players::{Gave, Stopped};
 use song::{Id, Who};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use time::Ticks;
 use translator::Note;
@@ -69,6 +70,16 @@ impl Stage {
     pub(crate) fn stops_player(&mut self, player: Id, by: &Who, turned: &mut Turned) -> bool {
         let has = self.players.has(player);
         if has {
+            let runs = self.players.runs.get(&player);
+            let runs = runs.map(|runs| (runs.by.clone(), runs.number));
+            let starts = self.players.starting.get(&player);
+            let starts = starts.map(|starts| (starts.by.clone(), starts.number));
+            // Whoever started it, and whoever is starting it again, once each.
+            let all: BTreeMap<Who, u64> = runs.into_iter().chain(starts).collect();
+            for (who, number) in all.into_iter().filter(|(who, _)| who != by) {
+                let how = Ended::By(by.clone());
+                self.tell(&who, number, Told::PlayerEnded { player, how });
+            }
             self.ends(player, Ended::By(by.clone()), turned);
         }
         has
@@ -341,12 +352,17 @@ impl Stage {
         let (at, track) = (self.now(), self.track_of_player(player));
         let mut old = None;
         if let Some(other) = self.on_the_clip_of(player) {
-            old = self.players.runs.remove(&other).and_then(|runs| runs.now);
+            let was = self.players.runs.remove(&other);
             self.players.forgets(other);
             if other != player {
                 let how = Ended::TookOver(player);
+                if let Some(was) = was.as_ref().filter(|was| was.by != starts.by) {
+                    let (player, how) = (other, how.clone());
+                    self.tell(&was.by, was.number, Told::PlayerEnded { player, how });
+                }
                 self.players.ended.insert(other, (how, at));
             }
+            old = was.and_then(|was| was.now);
         }
         self.players.ended.remove(&player);
         let old = old.filter(|old| Some(old.round) == round);

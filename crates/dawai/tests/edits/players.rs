@@ -119,6 +119,22 @@ fn its_started_looked_at_and_stopped_by_name() {
     assert!(full.contains(": stopped by "), "{full}");
     let same = desk.cues("Robin", json!({"stop": "gaps"}));
     assert_eq!(same, "gaps isn't running, so nothing was done.");
+    let told = told(&mut desk, "Juniper");
+    assert!(told.starts_with("Your player gaps stopped by "), "{told}");
+}
+
+/// What stands before this agent's next reply.
+fn told(desk: &mut Desk, name: &str) -> String {
+    let who = Who::new(name);
+    let fields = json!({});
+    tools::news(&mut Call {
+        by: &who,
+        name,
+        is_new: false,
+        fields: fields.as_object().unwrap(),
+        here: &[],
+        dawai: &mut desk.song,
+    })
 }
 
 #[test]
@@ -134,17 +150,7 @@ fn whoever_started_one_is_told_when_it_fails() {
         full.contains(": failed at bar ") && full.contains(", in loop 3: "),
         "{full}"
     );
-    let who = Who::new("Juniper");
-    let fields = json!({});
-    let mut call = Call {
-        by: &who,
-        name: "Juniper",
-        is_new: false,
-        fields: fields.as_object().unwrap(),
-        here: &[],
-        dawai: &mut desk.song,
-    };
-    let told = tools::news(&mut call);
+    let told = told(&mut desk, "Juniper");
     assert!(
         told.starts_with("Your player gaps failed at bar "),
         "{told}"

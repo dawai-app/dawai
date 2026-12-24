@@ -43,7 +43,7 @@ mod words;
 
 pub use agents::{Agents, Someone};
 pub use bell::Bell;
-pub use cue::cue;
+pub use cue::{cue, news};
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;

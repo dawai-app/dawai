@@ -381,7 +381,7 @@ pub fn news(call: &mut Call) -> String {
     says.extend(all.iter().filter_map(|(number, what)| {
         let told = looping::told(call, *number, what);
         let told = told.or_else(|| settings::told(call, *number, what));
-        told.or_else(|| crate::players::told(call.dawai.stage(), what))
+        told.or_else(|| crate::players::told(call.dawai.stage(), what, &|who| call.name_of(who)))
     }));
     let says = says.into_iter().map(|one| one + "\n\n");
     says.collect()

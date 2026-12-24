@@ -16,7 +16,8 @@ pub(crate) mod full;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
-pub(crate) mod ramps;
+mod players;
+mod ramps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod values;
@@ -79,12 +80,42 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     reply
 }
 
-/// The same question [`news`] answers, and the agent's own ramps, or the refusal that `look` would give. Nothing counts as seen.
-pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, ramps::Ramps), Refusal> {
+/// What an agent has going itself. When one of these ends, a `look` that waits is over.
+#[derive(Default)]
+pub(crate) struct Own {
+    ramps: ramps::Ramps,
+    players: players::Players,
+}
+
+impl Own {
+    fn under_way(call: &Call) -> Own {
+        let stage = call.dawai.stage();
+        Own {
+            ramps: ramps::under_way(stage, call.by),
+            players: players::under_way(stage, call.by),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ramps.is_empty() && self.players.is_empty()
+    }
+
+    /// What became of the first of these to end, or nothing while all of them go on. And what's under way now.
+    pub fn ended(&self, call: &Call) -> (Option<String>, Own) {
+        let (player, players) = players::ended(call, &self.players);
+        let (ramp, ramps) = ramps::ended(call, &self.ramps);
+        let said = Vec::from_iter(player.into_iter().chain(ramp));
+        let said = (!said.is_empty()).then(|| said.join(" and "));
+        (said, Own { ramps, players })
+    }
+}
+
+/// The same question [`news`] answers, and what the agent has going itself, or the refusal that `look` would give. Nothing counts as seen.
+pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Own), Refusal> {
     let found = news(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());
     read_with(call, &mut seen, false)?;
-    Ok((found, ramps::under_way(call.dawai.stage(), call.by)))
+    Ok((found, Own::under_way(call)))
 }
 
 pub(crate) fn news(call: &mut Call) -> News {

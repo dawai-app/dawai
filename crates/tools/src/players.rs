@@ -194,7 +194,7 @@ fn reason(why: &str) -> &str {
 }
 
 /// What an agent is told of a player that it started, or tried to.
-pub fn told(stage: &Stage, what: &Told) -> Option<String> {
+pub fn told(stage: &Stage, what: &Told, name_of: &dyn Fn(&Who) -> String) -> Option<String> {
     // It can be gone from the song by now.
     let records = stage.song().records();
     match what {
@@ -224,10 +224,9 @@ pub fn told(stage: &Stage, what: &Told) -> Option<String> {
                 _ => stage.now().song,
             };
             let bar = Bars::of_song(stage.sound()).bar(bar);
-            let nobody = |_: &Who| String::new(); // these words are for what nobody did
             Some(format!(
                 "Your player {name} {}.",
-                ended(records, how, bar, &nobody)
+                ended(records, how, bar, name_of)
             ))
         }
         _ => None,
