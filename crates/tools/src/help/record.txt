@@ -11,6 +11,14 @@ In one edit, this records two bars of the bass, cuts them into eight equal slice
 
 `"render": "main"` records the whole song, as it leaves Master. Only what you name is in it, and the song itself goes on undisturbed. The tracks you recorded play on too, unless you mute them.
 
+To choose which slices to play, see how loud and how bright each one is. It's measured as it was recorded, and nobody hears it:
+
+hear {"me": "your name", "what": ["chop"]}
+
+The same for another cut, without making it:
+
+hear {"me": "your name", "what": ["chop"], "steps": [{"set": {"chop.slices": "16 equal"}}]}
+
 A track is recorded with its effects, and with its part of an effect it's sent to. What still rings after the last bar isn't in it: to keep that, take in one bar more.
 
 `"from": "C2"` gives each slice a note of its own, from C2 up. With the box's `play` at `Mono`, each new slice cuts off the last, as in a chopped break. With `Poly` they overlap.
