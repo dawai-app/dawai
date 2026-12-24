@@ -844,11 +844,8 @@ fn outcomes(songs: u64) {
             is_the_whole_outcome(&outcome, &before, song.records());
         }
     }
-    // Or it would have compared next to nothing. The other two are too rare for the short run, and have plain examples above.
-    let [nowhere, trigger, nothing] = found;
-    let is_long = songs >= 1_000;
-    assert!(
-        nowhere > 0 && (!is_long || trigger > 0 && nothing > 0),
-        "{found:?}"
-    );
+    // Or it would have compared next to nothing. Something that moves nothing any more is too rare for the short run, and a lost
+    // trigger for both: not once in a thousand songs. Each has plain examples, above and in swaps.rs.
+    let [nowhere, _, nothing] = found;
+    assert!(nowhere > 0 && (nothing > 0 || songs < 1_000), "{found:?}");
 }
