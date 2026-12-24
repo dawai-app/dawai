@@ -22,7 +22,7 @@ const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, 
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have. That lasts until the music stops.";
-const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, because dawai's window isn't open. The person has to open it and press \"Hear it\". That lasts until the music stops.";
+const SILENT_WITHOUT_A_WINDOW: &str = "It plays with the sound off, and dawai's window isn't open, or isn't ready yet. Ask the person to press \"Hear it\" there. That lasts until the music stops.";
 const STAYS_SILENT: &str =
     "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
