@@ -909,7 +909,9 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         // The others are still answered when one finds nothing.
         let two = said(&["trombone", "vibrato"]);
         assert!(two.starts_with("Nothing found for \"trombone\". "), "{two}");
-        assert!(two.ends_with(vibrato.trim_end()), "{two}");
+        // What there is comes after it, for the one that wasn't found.
+        let then = format!("{vibrato}\nAll there is, by name. ");
+        assert!(two.contains(&then), "{two}");
     }
 
     /// An agent asked for it, and was told that there's no such node.
@@ -1014,7 +1016,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert_eq!(format!("{nodes}{tools}"), without_help);
         let breaks = in_song(song, json!({"for": ["breaks"]}));
         let says = format!(
-            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n{GIVE_A_NAME}"
+            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n  record, help: Record bars of the song, cut the recording into slices, and play them\n{GIVE_A_NAME}"
         );
         assert_eq!(breaks, says);
         let only_nodes = in_song(song, json!({"for": ["breaks"], "kind": "node"}));
