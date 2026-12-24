@@ -13,7 +13,7 @@ use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::sleep;
@@ -141,9 +141,10 @@ pub struct OpenSong {
     run: u64,
     /// For opening another one. None for a song that nobody saves.
     shelf: Option<Shelf>,
-    /// Who opened this one in place of another, and which agents haven't been told yet.
-    news: Option<tools::OtherSong>,
-    untold: HashSet<Who>,
+    /// The name of whoever opened this one in place of another.
+    opened_by: Option<String>,
+    /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
+    knows: HashMap<Who, String>,
     /// Whether there's a window.
     is_seen: bool,
 }
@@ -267,8 +268,8 @@ impl OpenSong {
             notes: vec![],
             run: 0,
             shelf: None,
-            news: None,
-            untold: HashSet::new(),
+            opened_by: None,
+            knows: HashMap::new(),
             is_seen: false,
         }
     }
@@ -1343,7 +1344,7 @@ impl link::Dawai for OpenSong {
     }
 
     fn opened_by(&self) -> Option<&str> {
-        self.news.as_ref().map(|news| &*news.by)
+        self.opened_by.as_deref()
     }
 
     fn playback(&self) -> link::Playback {

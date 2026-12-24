@@ -113,6 +113,31 @@ test("an agent opens another song: the window begins afresh, and nothing of the 
   assert.equal(await view("Song").getAttribute("aria-selected"), "true");
 });
 
+test("a drag that's held while another song opens changes nothing in it, and nothing is selected there", async () => {
+  const { page } = await open(), clips = () => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Clips" }).click(), chosen = page.locator(".track-name[aria-pressed=true]");
+  await clips();
+  await page.locator(".track-name[aria-pressed]").first().click();
+  assert.equal(await chosen.count(), 1);
+  await turn(page, 20);
+  const edits = () => pretend(page, (p) => p.heard.filter((m) => m.is === "edit").length), at = (await knob(page).boundingBox())!;
+  assert.ok(await edits() > 0);
+  await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
+  await says(page, "Moss opened “Rain”.");
+  const before = await edits();
+  await page.mouse.move(at.x + 10, at.y - 60, { steps: 5 });
+  await frames(page);
+  await page.mouse.up();
+  await frames(page);
+  assert.equal(await edits(), before);
+  await clips();
+  assert.equal(await chosen.count(), 0);
+  // The next press counts again.
+  await turn(page, 30);
+  await page.mouse.up();
+  await frames(page);
+  assert.ok(await edits() > before);
+});
+
 test("dawai is away for long: it says only what it knows, and takes it back when dawai is there again", async () => {
   const { page } = await open("away"), says = page.getByText("This window keeps trying. If you still hear music, leave dawai open. If it has stopped, everything you and agents did is gone, because this song wasn’t saved.");
   await says.waitFor();

@@ -313,7 +313,10 @@ fn others(call: &Call) -> Vec<String> {
     others.extend(here.cloned());
     let waiting = call.dawai.stage().waiting().into_iter();
     let mut waiting: Vec<Who> = waiting.map(|one| one.who).collect();
-    waiting.retain(|who| who != call.by);
+    // The person is named above, if they're here.
+    let people = call.dawai.people();
+    waiting
+        .retain(|who| who != call.by && !people.iter().any(|one| one.is_person && one.who == *who));
     for who in waiting {
         let name = call.name_of(&who);
         if !others.contains(&name) {

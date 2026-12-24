@@ -118,7 +118,13 @@ impl There {
     fn place(&self, name: &str) -> Result<PathBuf, String> {
         let songs = self.songs.as_ref();
         let songs = songs.ok_or("dawai was started with one song and no folder for others")?;
-        folders::ours(&songs.join(format!("{name}.{ENDS}")))
+        let at = songs.join(format!("{name}.{ENDS}"));
+        // Also a link that leads to where nothing is yet, or the song would be made there.
+        match fs::symlink_metadata(&at) {
+            Ok(_) => Err(format!("there's already something at {}", at.display())),
+            Err(e) if e.kind() == ErrorKind::NotFound => folders::ours(&at),
+            Err(e) => Err(format!("{} can't be looked at: {e}", at.display())),
+        }
     }
 
     fn ready(&self, opened: Opened, at: PathBuf, made_after: Option<u64>) -> Result<Other, String> {

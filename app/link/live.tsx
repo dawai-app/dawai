@@ -20,11 +20,11 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
-  const gesture = useGesture();
+  const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
-  }), [dawai, takes, say, gesture]);
+  }), [dawai, known.songs, takes, say, gesture]);
 
   const who = useMemo(() => peopleOf(known), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
@@ -71,16 +71,16 @@ function NotYet({ there, quit }: { there: boolean; quit?: string }) {
   return at ? <Reaching now={at < 2 ? "opening" : there ? "slow" : "away"} quit={quit} /> : null;
 }
 
-/** Another number after each press or key is let go, and when what's down now will be. */
-function useGesture() {
-  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<void>; go: () => void } | undefined }));
+/** Another number after each press or key is let go, when what's down now will be, and whether it went down in the song before. */
+function useGesture(dawai: Dawai) {
+  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<void>; go: () => void; songs: number } | undefined }));
   useEffect(() => {
     const down = (e: Event) => {
       if (e.type === "pointerdown") hand.pointer = true;
       if (hand.down) return;
       hand.n++; // a double-click comes after its button is let go, and isn't part of the next press
       let go!: () => void;
-      hand.down = { until: new Promise((r) => { go = r; }), go };
+      hand.down = { until: new Promise((r) => { go = r; }), go, songs: dawai.known().songs };
     };
     const up = (e: Event) => {
       if (e.type === "keyup" && hand.pointer) return; // such as Shift during a drag
@@ -93,8 +93,8 @@ function useGesture() {
     downs.forEach((e) => addEventListener(e, down, true)); // before whatever it's on, which may keep it to itself
     ups.forEach((e) => addEventListener(e, up));
     return () => { downs.forEach((e) => removeEventListener(e, down, true)); ups.forEach((e) => removeEventListener(e, up)); };
-  }, [hand]);
-  return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until }), [hand]);
+  }, [hand, dawai]);
+  return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until, before: () => !!hand.down && hand.down.songs !== dawai.songs }), [hand, dawai]);
 }
 
 /** Says who has come since the first song. dawai adds an agent when it first asks for something. */

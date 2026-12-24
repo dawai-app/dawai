@@ -4,6 +4,7 @@ use super::common::{Dawai, Place};
 use super::has;
 use serde_json::{Value, json};
 use std::fs;
+use std::os::unix::fs::symlink;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
@@ -110,6 +111,33 @@ fn others_are_asked_first_and_told_after() {
     assert_eq!(how["notes"], json!([]));
 }
 
+#[test]
+fn who_missed_two_songs_hears_where_its_own_edits_are() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let moss = Agent::joins(&place, &dawai);
+    moss.does("edit", adds("Lead"));
+    let new = |name: &str| json!({"do": "new", "name": name, "anyway": true});
+    fern.does("project", new("Rain"));
+    fern.does("project", new("Snow"));
+    let said = moss.refused("edit", adds("Lost"));
+    assert!(said.contains("another song, \"Snow\""), "{said}");
+    assert!(said.contains("are all in \"First song\""), "{said}");
+    // Moss has done nothing in Snow yet, and Fern nothing since it opened that. Both still hear of the next one.
+    moss.does("project", new("Hail"));
+    fern.does(
+        "project",
+        json!({"do": "open", "name": "Rain", "anyway": true}),
+    );
+    let said = moss.refused("edit", adds("Lost"));
+    assert!(said.contains("are all in \"Hail\""), "{said}");
+    moss.does("project", new("Mist"));
+    let said = fern.refused("edit", adds("Lost"));
+    assert!(said.contains("are all in \"Rain\""), "{said}");
+    assert!(!has(&song(&dawai, &place), "Lost"));
+}
+
 /// Nothing is left behind, and nothing outside the songs folder can be reached.
 #[test]
 fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
@@ -142,6 +170,13 @@ fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
     ] {
         fern.refused("project", wrong);
     }
+    // A link that leads to where nothing is yet.
+    symlink(place.at("elsewhere"), place.at("songs/Rain.dawai")).unwrap();
+    for what in ["new", "copy"] {
+        fern.refused("project", json!({"do": what, "name": "Rain"}));
+    }
+    assert!(!place.at("elsewhere").exists());
+    fs::remove_file(place.at("songs/Rain.dawai")).unwrap();
     assert_eq!(fs::read(place.at("songs/Notes.dawai")).unwrap(), b"mine");
     assert_eq!(fs::read_dir(place.at("songs")).unwrap().count(), 2);
     assert_eq!(song(&dawai, &place), before);

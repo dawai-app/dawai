@@ -80,15 +80,14 @@ impl OpenSong {
         let now = shelf.as_ref().map(Shelf::name).unwrap_or_default();
         self.shelf = shelf;
 
-        let agents = old.people.iter().filter(|one| !one.is_person);
-        self.untold = agents.map(|one| Who::new(&one.id)).collect();
-        self.untold.extend(std::mem::take(&mut old.untold));
-        self.untold.remove(by);
-        self.news = Some(OtherSong {
-            by: name.into(),
-            before,
-            now,
-        });
+        // One that hasn't been told of the last song still thinks of the one before that.
+        self.knows = std::mem::take(&mut old.knows);
+        for one in old.people.iter().filter(|one| !one.is_person) {
+            let who = Who::new(&one.id);
+            self.knows.entry(who).or_insert_with(|| before.clone());
+        }
+        self.knows.insert(by.clone(), now);
+        self.opened_by = Some(name.into());
 
         let (saver, stage) = (old.saver.take(), old.stage);
         // Its sounds can be many megabytes, so they're let go of there too.
@@ -115,8 +114,14 @@ impl OpenSong {
         })
     }
 
-    /// Which song is open now and since when, for an agent that hasn't been told. Only once.
+    /// That another song is open than this agent thinks, and which one that was. Only once.
     pub(crate) fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
-        self.untold.remove(who).then(|| self.news.clone()).flatten()
+        let now = self.shelf.as_ref()?.name();
+        let knows = self.knows.get_mut(who).filter(|knows| **knows != now)?;
+        Some(OtherSong {
+            by: self.opened_by.clone()?,
+            before: std::mem::replace(knows, now.clone()),
+            now,
+        })
     }
 }

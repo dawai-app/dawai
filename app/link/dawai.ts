@@ -97,6 +97,9 @@ export class Dawai {
   /** The records as this window shows them, to look things up in. */
   get song(): Pick<Held, "get" | "is" | "naming"> { return this.#held; }
 
+  /** `songs`, but another as soon as dawai says that it has another song: a moment before that song is here. */
+  get songs() { return this.#known.songs + Number(this.#moved); }
+
   /** Where the song is heard now, in quarter notes. Paused, it's exactly the same number every time. */
   beat = () => this.#place().at;
   /** How much has been played in all, which is what things that wait to land go by. */
@@ -373,7 +376,7 @@ export class Dawai {
     this.#greeted = true;
     const was = this.#hello, again = was && was.run !== m.run, other = again && was.started === m.started; // `other`: another song, in the dawai that was there all along
     this.#hello = m;
-    this.#moved = !!other;
+    if (other) this.#moved = true; // also if this connection breaks before the song is here
     const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])], sent = all.filter((p) => p.ask !== undefined);
     const over = again ? all.map((p) => [p, { is: "gone" }] as const)
       : m.back ? sent.filter((p) => p.ask! > m.back!.until).map((p) => [p, { is: "not made" }] as const)
@@ -401,8 +404,9 @@ export class Dawai {
     this.#retry = RETRY;
     this.#ready = true;
     this.#at(m.playback.place);
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs: this.#known.songs + Number(this.#moved), openedBy: this.#hello?.opened_by });
+    const { songs } = this;
     this.#moved = false;
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
