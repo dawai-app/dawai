@@ -218,9 +218,10 @@ test("a selected point's value is typed, from Enter or its menu: one move_points
   await panel.waitFor({ state: "hidden" });
   assert.deepEqual(await asked(), [[{ do: "move_points", moves: [{ id: "p2", at: 32, value: 1600 }] }]]);
   // The menu has the same field. Leaving it without typing sends nothing, and leaving it typed sends it.
-  const moved = [at[0], box.y + 8 + (1 - hz(1600)) * (box.height - 16)] as const;
+  // (The stand-in didn't move the point, so it's still where it was.)
   const fromMenu = async () => {
-    await page.mouse.click(...moved, { button: "right" });
+    const now = (await lane.boundingBox())!; // the page has scrolled since
+    await page.mouse.click(at[0], now.y + 8 + (1 - hz(2000)) * (now.height - 16), { button: "right" });
     await page.getByRole("menuitem", { name: "Type a value…" }).click();
     await field.waitFor();
   };

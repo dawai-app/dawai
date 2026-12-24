@@ -114,6 +114,7 @@
 .editor .bar .typed { flex: none; }
 .typed.shown .field { grid-template-columns: auto auto; align-items: center; column-gap: 6px; } /* its label beside it */
 .typed.shown .problem { grid-column: 1 / -1; }
+.editor .bar .typed .problem { grid-column: 3; } /* what's wrong stands beside the field: under it, the bar would grow */
 .typed.shown .box { width: 72px; }
 .typed.shown input { padding: 0 6px; min-height: var(--size-small); }
 .row-head .loop { min-height: calc(var(--size-small) + 6px); padding-bottom: 6px; } /* kept while no clip is there, so the page doesn't move */
