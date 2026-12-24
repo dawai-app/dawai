@@ -61,7 +61,8 @@ impl<'a> Reading<'a> {
     /// The nodes that failed and are off because of it, without those that aren't in the song any more.
     pub fn failed(&self) -> impl Iterator<Item = &Failed> {
         let all = self.room.map_or(&[][..], |room| room.failed);
-        all.iter().filter(|one| self.song.get(one.node).is_some())
+        all.iter()
+            .filter(move |one| self.song.get(one.node).is_some())
     }
 
     /// What there is to say of this one, if it has failed.

@@ -385,8 +385,9 @@ impl Voice {
     ) {
         heard.fill([0.0; 2]);
         if let Some(now) = &mut self.now {
+            let stays = !now.is_gone();
             now.fill(sound);
-            now.add(sound, heard, !now.is_gone());
+            now.add(sound, heard, stays);
         }
         if let Some(mut left) = self.leaves.take() {
             if left.loud > 0.0 && left.rate == rate {

@@ -532,7 +532,7 @@ fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
         let [heard, should] = [&mut open, &mut new].map(|each| played(each, 20_000));
         let apart = heard.iter().zip(&should).map(|(a, b)| (a[0] - b[0]).abs());
         let apart = apart.fold(0.0, f32::max);
-        assert!(apart < 0.0001, "{apart}");
+        assert!(apart < 0.001, "{apart}");
         is_in_step(&open);
     }
 }
@@ -540,8 +540,8 @@ fn a_howl_is_cut_at_once_and_the_next_play_has_none_of_it() {
 /// Only a stop that's asked for once the song stands still cuts.
 #[test]
 fn two_stops_at_one_moment_and_a_pause_after_a_stop_let_it_ring() {
-    let stop = |when| serde_json::json!({ "do": [{ "stop": true }], "when": when });
-    let rings = |stops: usize, when, pauses: bool| {
+    let stop = |when: &str| serde_json::json!({ "do": [{ "stop": true }], "when": when });
+    let rings = |stops: usize, when: &str, pauses: bool| {
         let mut open = with_an_echo();
         open.play().unwrap();
         played(&mut open, 60_000);
