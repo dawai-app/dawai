@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test file uses some of it
 use link::{Address, Dawai, Door, Heard, Playback, Saving, Someone, Windows};
 use song::{By, Id, Kind, Song, Step, Who};
-use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -81,6 +81,9 @@ impl Dawai for Program {
         self.stage.jump(to);
         self.playback.turn += 1;
         Ok(())
+    }
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.cue(title, acts, ask)
     }
     fn playback(&self) -> Playback {
         let now = self.stage.now();

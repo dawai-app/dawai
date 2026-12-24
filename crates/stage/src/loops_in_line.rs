@@ -88,6 +88,12 @@ impl Stage {
         clock.stays_in(band)
     }
 
+    /// When the song next goes back after a running tick, and to where, if nothing that's waiting takes it elsewhere before.
+    pub fn goes_back(&self, running: Ticks) -> Option<(Ticks, Ticks)> {
+        let at = self.clock.next_round(running)?;
+        Some((at, self.clock.place(at).song))
+    }
+
     /// Where the song goes on if it was heard up to here: right there, or at the loop's start if that's outside the loop.
     pub fn inside(&self, at: Ticks) -> Ticks {
         self.clock.inside(at)

@@ -2,7 +2,7 @@
 //! clip written on the timeline from there on, so that's what each of these compares with.
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, When};
+use stage::{Act, Ask, Loops, When};
 use time::{BarBeat, Ticks};
 
 /// How long each clip goes round for: not a whole number of bars, in 4/4 or in 7/8.
@@ -261,7 +261,11 @@ fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
             let acts = vec![silence.clone(), Act::Launch { clip }];
             open.cue("launch", acts, agent()).unwrap();
             played(&mut open, 5_000);
-            open.go_round(round);
+            if let Some((from, to)) = round {
+                let loops = Act::Loop(Loops::These { from, to });
+                open.cue("loop", vec![loops], agent().at(When::Now))
+                    .unwrap();
+            }
             let heard = played(&mut open, 4 * back);
             let sounds = |part: &[[f32; 2]]| part.iter().any(|x| x[0].abs() > 0.01);
             heard.chunks(480).map(sounds).collect::<Vec<_>>()
