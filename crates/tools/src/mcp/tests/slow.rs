@@ -498,3 +498,15 @@ fn a_bar_that_goes_by_while_files_are_read_leaves_none_of_them() {
     assert!(before == held.records());
     assert_eq!(held.held(), 0);
 }
+
+#[test]
+fn an_edit_that_was_slow_never_lands_in_another_song() {
+    let held = Held::new();
+    let cut = json!([{"set": {"break.slices": "hits"}}]);
+    let (text, is_error, _) = held.meanwhile(cut, None, |held| {
+        held.stand.lock().unwrap().opens_another();
+    });
+    assert!(is_error && text.starts_with(OPENED), "{text}");
+    let stand = held.stand.lock().unwrap();
+    assert_eq!(stand.stage.song().since(0).count(), 0);
+}

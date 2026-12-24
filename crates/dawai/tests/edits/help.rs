@@ -114,6 +114,16 @@ fn every_example_works(has_calls: bool, listens: bool) {
             if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
                 continue;
             }
+            // It needs a dawai with a folder of songs: together/songs.rs tries these.
+            if matches!(
+                example,
+                Example::Call {
+                    tool: "project",
+                    ..
+                }
+            ) {
+                continue;
+            }
             tried += 1;
             let said = match desk.tries(&example) {
                 Ok(said) if said.starts_with("It was all like that already") => said,

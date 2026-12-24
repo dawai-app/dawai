@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 pub const LAST: &str = "last-song.json";
 
 /// What a song's folder ends with.
-const ENDS: &str = "dawai";
+pub const ENDS: &str = "dawai";
 
 /// How many of our first song there can be beside each other. Each but the last can't be opened, so it's never many.
 const MOST_FIRST: usize = 20;
@@ -30,6 +30,16 @@ pub enum Asked {
     First(PathBuf),
     /// The song in this folder, or a new one if nothing is there.
     This(PathBuf),
+}
+
+impl Asked {
+    /// The person's folder of songs, by where it really is. None if dawai was given only one song.
+    pub fn songs(&self) -> Result<Option<PathBuf>, String> {
+        match self {
+            Asked::Last(songs) | Asked::First(songs) => folders::ours(songs).map(Some),
+            Asked::This(_) => Ok(None),
+        }
+    }
 }
 
 /// A song that's open, and where it is.
@@ -115,7 +125,7 @@ fn cant_tell(why: &str) -> String {
     format!("it can't tell which song was open last, from {LAST} in its own folder: {why}")
 }
 
-fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
+pub(crate) fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
     let name = song.to_str();
     let name = name.ok_or_else(|| io::Error::other("its folder's name isn't text"))?;
     kept.write(&format!("{}\n", json!({ "song": name })))

@@ -27,6 +27,7 @@ mod look;
 mod mcp;
 mod names;
 mod places;
+mod project;
 mod random;
 mod refusal;
 mod seen;
@@ -48,6 +49,7 @@ pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
+pub use project::{Closing, Listed, Other, OtherSong, Saved, Songs, check_name};
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
@@ -136,6 +138,33 @@ pub trait Dawai {
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
+    /// Another number for each song that's opened in place of the one before. What a call began in one song never goes on in
+    /// the next.
+    fn run(&self) -> u64 {
+        0
+    }
+    /// Which song is open now, for an agent that worked on the one before and hasn't been told. Only once.
+    fn other_song(&mut self, _who: &Who) -> Option<OtherSong> {
+        None
+    }
+    /// Whether the person has a window open.
+    fn is_person_here(&self) -> bool {
+        false
+    }
+    /// The songs there are, for opening another. With `copies` also what it takes to copy this one. An error says why this song
+    /// is the only one.
+    fn songs(&self, _copies: bool) -> Result<Box<dyn Songs>, String> {
+        Err("this dawai has only this song".into())
+    }
+    /// Whether everything that was done to the song is on the disk. It doesn't wait.
+    fn saved(&mut self) -> Saved {
+        Saved::Cant("this dawai doesn't save".into())
+    }
+    /// Puts this song in place of the one that's open, paused. Only right after [`saved`](Self::saved) said that everything is.
+    /// `by` opened it, and is called `name`.
+    fn opens(&mut self, _other: Other, _by: &Who, _name: &str) -> Closing {
+        Box::new(Vec::new)
+    }
 }
 
 fn cant(what: &str) -> stage::Refused {
@@ -285,6 +314,8 @@ enum Tool {
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
+    /// Goes to and fro between the song and the disk, on the agent's own thread. It has the song for each turn it asks for.
+    Between(fn(&mcp::Turns) -> Result<String, Refusal>),
     /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
     ForAnyone(fn(&Records, &Map<String, Value>) -> Result<String, Refusal>),
 }
@@ -299,13 +330,14 @@ pub type GoesOn<'a> = &'a dyn Fn() -> Result<(), Refusal>;
 const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 6] = [
+const TOOLS: [(&str, Tool); 7] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::InTurns(edit::in_turns)),
     ("cue", Tool::WithSong(cue::cue)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
     ("hear", Tool::TakesLong(hear::hear)),
+    ("project", Tool::Between(project::project)),
 ];
 
 /// Whether agents have this tool.
