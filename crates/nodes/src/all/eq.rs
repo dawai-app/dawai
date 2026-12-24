@@ -23,12 +23,16 @@ node! {
 }
 
 /// The peak of a filter that's as flat as can be: the square root of a half.
-const FLAT: f32 = std::f32::consts::FRAC_1_SQRT_2;
+fn flat_peak() -> f32 {
+    0.5f32.sqrt()
+}
 
 pub struct State<const V: usize> {
     rate: SampleRate,
     /// The low cut, and the four bands.
     filters: [Filter<V>; 5],
+    /// How much of the low cut is mixed in. Below 0 for a voice that hasn't begun.
+    share: Wide<V>,
 }
 
 /// One band at one sample: where it splits, and how much of the middle and of the end is added.
@@ -57,8 +61,8 @@ fn shelf<const V: usize>(rate: SampleRate, hz: Wide<V>, db: Wide<V>, side: f32) 
     let at = (hz * turn).min(0.49 * PI).map(f32::tan);
     let edge = (at * (db * side).from_db()).map(f32::atan) / turn;
     Band {
-        edge: Edge::new(rate, edge, Wide::all(FLAT)),
-        middle: ((db * 0.5).from_db() - 1.0) / FLAT,
+        edge: Edge::new(rate, edge, Wide::all(flat_peak())),
+        middle: ((db * 0.5).from_db() - 1.0) / flat_peak(),
         end: db.from_db() - 1.0,
     }
 }
@@ -88,6 +92,7 @@ impl<const V: usize> Node<V> for State<V> {
         State {
             rate,
             filters: [(); 5].map(|_| Filter::new()),
+            share: Wide::all(-1.0),
         }
     }
 
@@ -95,20 +100,25 @@ impl<const V: usize> Node<V> for State<V> {
         let rate = self.rate;
         let [cut, low, low_mid, high_mid, high] = &mut self.filters;
 
-        // The low cut fades in over its first 5 Hz, so at 20 Hz the sound comes out exactly as it went in.
+        // The low cut fades in over its first 5 Hz, so at 20 Hz the sound comes out exactly as it went in. A knob passes those
+        // in a few samples, which clicks, so the fade takes at least 5 ms.
         let at = |hz: Wide<V>| {
-            let share = ((hz - 20.0) / 5.0).max(0.0).min(1.0);
-            (Edge::new(rate, hz, Wide::all(FLAT)), share)
+            let wanted = ((hz - 20.0) / 5.0).max(0.0).min(1.0);
+            (Edge::new(rate, hz, Wide::all(flat_peak())), wanted)
         };
+        let step = 1.0 / rate.samples(5.0) as f32;
         let moves = set.low_cut.at(0) != set.low_cut.end();
         let mut now = at(set.low_cut.end());
+        let begins = self.share.below(0.0);
+        self.share = begins.pick(at(set.low_cut.at(0)).1, self.share);
         for i in 0..BLOCK {
             if moves {
                 now = at(set.low_cut.at(i));
             }
+            self.share += (now.1 - self.share).max(-step).min(step);
             let x = io.sound[i];
             let high = cut.next(x, &now.0).high;
-            io.sound[i] = x + (high + x * -1.0) * now.1;
+            io.sound[i] = x + (high + x * -1.0) * self.share;
         }
 
         let still = |x: Wide<V>, end: Wide<V>| x == end;
@@ -156,6 +166,7 @@ impl<const V: usize> Node<V> for State<V> {
         for filter in &mut self.filters {
             filter.clear(which);
         }
+        self.share = which.pick(-1.0, self.share);
     }
 }
 
@@ -206,9 +217,12 @@ fn each_band_does_what_it_says() {
     for (id, hz, far) in [("low_mid", 400.0, 12_800.0), ("high_mid", 2_500.0, 78.125)] {
         let bell = flat().set(id, 12.0);
         is_near(&bell, hz, 12.0);
-        // It's an octave wide, so half an octave to either side.
-        is_near(&bell, hz * 2f64.sqrt(), 6.0);
-        is_near(&bell, hz / 2f64.sqrt(), 6.0);
+        // It's an octave wide, so half an octave to either side. High up a digital filter is a little off there: at 3.5 kHz
+        // and 48,000 samples a second it's 5.86 dB.
+        for side in [hz * 2f64.sqrt(), hz / 2f64.sqrt()] {
+            let is = gain(&bell, side);
+            assert!((is - 6.0).abs() < 0.2, "at {side} Hz it's {is} dB, not 6");
+        }
         is_near(&bell, far, 0.0);
     }
 }
