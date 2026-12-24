@@ -152,6 +152,10 @@ pub trait Dawai {
     fn unheard(&self, _who: &Who) -> Vec<u64> {
         vec![]
     }
+    /// The stage's running tick that's heard now, or would be if the sound were on. While it plays, the stage is ahead of it.
+    fn heard_up_to(&self) -> Ticks {
+        self.stage().now().running
+    }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.

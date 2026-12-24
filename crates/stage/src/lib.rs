@@ -16,6 +16,7 @@
 //! - `find` is the one search, for agents and the window.
 //! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `keep` makes clips of the last bars that were heard, from the log.
+//! - `played` says which bars were played with the sound on since a change landed, from the log and a record beside it.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
@@ -30,6 +31,7 @@ mod loops_in_line;
 mod moments;
 mod performing;
 mod players;
+mod played;
 mod said;
 mod settle;
 mod shape;
@@ -51,6 +53,7 @@ pub use note_tools::{
 };
 pub use performing::{OnTrack, TrackPlays};
 pub use players::{Ended, InLoop, LoopPlays, PlayerIs};
+pub use played::{PlayedSince, Since};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;

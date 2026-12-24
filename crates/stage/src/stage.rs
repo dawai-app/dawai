@@ -3,6 +3,7 @@ use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
 use crate::performing::OnTracks;
 use crate::players::{Expected, Players, Turned};
+use crate::played::Sounds;
 use crate::taken::Taken;
 use crate::{Act, Keep, Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
@@ -51,6 +52,10 @@ pub struct Stage {
     pub(crate) taken: Taken,
     pub(crate) players: Players,
     pub(crate) log: Log,
+    /// When the sound went on and off, for as long as the log goes back.
+    pub(crate) sounds: Sounds,
+    /// The newest change the song had when it was opened.
+    pub(crate) opened_with: u64,
     /// The newest keeps, for swapping one for another.
     pub(crate) keeps: VecDeque<(u64, Keep)>,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
@@ -179,6 +184,7 @@ impl Item {
 impl Stage {
     /// Everything in the song is sounding, playback is paused at the start, and no recording is loaded yet.
     pub fn new(song: Song, samples_a_second: f64) -> Stage {
+        let newest = song.since(0).next_back().map(|change| change.number);
         Stage {
             landing: Landing::new(song.records().clone()),
             clock: Clock::new(song.records(), samples_a_second),
@@ -190,6 +196,8 @@ impl Stage {
             taken: Taken::default(),
             players: Players::default(),
             log: Log::new(),
+            sounds: Sounds::default(),
+            opened_with: newest.unwrap_or(0),
             keeps: VecDeque::new(),
             recent: VecDeque::new(),
             news: vec![],
