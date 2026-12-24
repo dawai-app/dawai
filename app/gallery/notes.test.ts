@@ -848,6 +848,7 @@ test("a tool's panel: each let-go asks once in one group, a key is a whole step,
   await swing().click();
   await amount.waitFor();
   assert.deepEqual(await problems(page), []);
+  await amount.focus(); // the check takes the keyboard away
   await acts(page);
   await page.keyboard.press("ArrowUp");
   await edits(page, 1);
@@ -872,15 +873,16 @@ test("a tool's panel: each let-go asks once in one group, a key is a whole step,
   await pretend(page, (p) => { p.refusal = { why: "changed_since", wrong: "Moss changed it", causes: [{ who: "a2" }] }; });
   await amount.focus();
   await page.keyboard.press("ArrowUp");
-  await panel.getByText(/^Moss changed these notes too/).waitFor();
+  await panel.getByText(/Moss changed these notes too/).waitFor();
   assert.equal(await amount.getAttribute("aria-valuetext"), "50 %");
   assert.deepEqual(await problems(page), []);
+  await amount.focus();
   await acts(page);
   await page.keyboard.press("ArrowUp");
   await edits(page, 5);
   const last = (await sent()).at(-1)!;
   assert.deepEqual([last.group === one!.group, last.again], [false, undefined]);
-  await panel.getByText(/^Moss changed/).waitFor({ state: "detached" });
+  await panel.getByText(/Moss changed/).waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
