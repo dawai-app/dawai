@@ -4,7 +4,7 @@ choices!(Motion: Slide, Fade);
 
 node! {
     id: "echo", name: "Echo",
-    about: "A delay in time with the song: the sound comes back again and again.",
+    about: "Repeats the sound again and again, in time with the song. A delay counted in beats.",
     takes: [sound],
     gives: Sound,
     runs: Once,
@@ -16,6 +16,8 @@ node! {
         motion:   Choice(Motion) = Motion::Slide,    "What happens when the time is turned. Slide bends the pitch, as tape does. Fade keeps it. When the tempo moves, both bend a little, to stay on the beat.";
         mix:      Percent(0.0..100.0)      = 30.0,   "How much of the echo is heard, against the sound as it came.";
     }
+    // With a short time the first echo is there while the shared tests are still moving `sides`.
+    test_with: { time: 0.25 }
 }
 
 /// The longest `time`, in beats.
@@ -234,7 +236,8 @@ const RATE: f64 = 48_000.0;
 /// An echo alone, with nothing taken off.
 #[cfg(test)]
 fn wet() -> Try {
-    Try::node("echo").set("mix", 100.0).set("tone", 20_000.0)
+    let echo = Try::node("echo").set("mix", 100.0).set("tone", 20_000.0);
+    echo.set("time", 0.75)
 }
 
 /// One sample of full level, this many samples in.
@@ -344,7 +347,7 @@ fn with_sides_up_the_repeats_take_turns() {
 
 #[test]
 fn as_it_starts_its_about_as_loud_as_what_came_in() {
-    let heard = Try::node("echo").wave(hiss).play(8.0);
+    let heard = Try::node("echo").set("time", 0.75).wave(hiss).play(8.0);
     let db = 20.0 * (heard.loud(4.0, 8.0) / (1.0f32 / 3.0).sqrt()).log10();
     assert!(db.abs() < 1.5, "{db} dB");
 }
