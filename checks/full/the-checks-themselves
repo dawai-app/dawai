@@ -20,7 +20,16 @@ def pretended(step, seconds, errors=None):
     return "passed" if took <= seconds else "too slow", "", min(took, seconds), counts
 
 
-run = pretended
+def pretended_beside(step, seconds, errors, others):
+    since = now[0]
+    others()
+    after = now[0]
+    result, said, took, counts = pretended(step, seconds)
+    now[0] = max(since + took, after)
+    return result, said, took, counts
+
+
+run, run_beside = pretended, pretended_beside
 time.monotonic = lambda: now[0]
 '''
 
@@ -242,6 +251,132 @@ class Check(unittest.TestCase):
         self.assertNotIn("a first build", said)
         self.assertIn("so nothing was checked", said)
         self.assertEqual(self.happened(), ["ran"])
+
+    # Steps side by side. The tests' own computer may be small, so the copy is told how many processors are enough.
+
+    def enough_is(self, processors):
+        check = self.work / "check"
+        text, n = re.subn(r"(?m)^PROCESSORS = \d+", f"PROCESSORS = {processors}", check.read_text())
+        self.assertEqual(n, 1)
+        check.write_text(text)
+
+    def seconds(self, limit):
+        (self.work / "checks/limits.json").write_text(json.dumps({k: {"seconds": limit, "reason": "test"} for k in ("quick", "full", "deep", "build")}))
+
+    def meeting(self):
+        """Two steps that each wait up to 3 s for the other to begin, so one after another the first of them fails."""
+        meet = "#!/bin/sh\n{more}touch {me}-began; n=0; until [ -e {other}-began ]; do sleep 0.01; n=$((n+1)); [ $n -lt 300 ] || exit 1; done\necho {me} met\n"
+        self.step("full/aside", meet.format(me="aside", other="fine", more="# beside: full/fine\n"))
+        self.step("full/fine", meet.format(me="fine", other="aside", more="") + 'echo "Note: beside ${CHECK_BESIDE:-nothing}"\n')
+        self.step("full/later", '#!/bin/sh\necho "Note: later, beside ${CHECK_BESIDE:-nothing}"\n')
+        self.seconds(60)
+
+    def test_a_step_runs_while_those_it_names_do(self):
+        self.meeting()
+        self.enough_is(1)
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"passed .*checks/full/fine\n.*\npassed .*checks/full/aside, beside the one above\n +those 2 took .* together")
+        self.assertEqual(said.count("checks/full/fine\n"), 1, "it ran once, not again in its own turn")
+        # A step is told what runs beside it, for what must run alone.
+        self.assertIn("    Note: beside checks/full/aside\n", said)
+        self.assertIn("    Note: later, beside nothing\n", said)
+
+    def test_work_done_beside_a_step_is_not_counted_as_its_own(self):
+        # `aside` works for 0.4 s and ends while `fine` still waits, which does no work itself.
+        work = "import time\nwhile time.process_time() < 0.4: pass"
+        self.step("full/aside", f"#!/bin/sh\n# beside: full/fine\n{sys.executable} -c '{work}'\ntouch aside-ended\n")
+        self.step("full/fine", "#!/bin/sh\nn=0; until [ -e aside-ended ]; do sleep 0.01; n=$((n+1)); [ $n -lt 3000 ] || exit 1; done; sleep 0.3\n")
+        self.seconds(60)
+        self.enough_is(1)
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        fine, aside = (float(re.search(rf"used +([\d.]+) s, counts +[\d.]+ s  checks/full/{name}", said)[1]) for name in ("fine", "aside"))
+        self.assertLess(fine, 0.3, said)
+        self.assertGreaterEqual(aside, 0.4, said)
+        self.assertLess(float(re.search(r"PASSED: .* used ([\d.]+) s", said)[1]), fine + aside + 0.05, said)
+
+    def test_on_a_small_computer_they_run_one_after_another(self):
+        self.meeting()
+        self.enough_is(10_000)
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        self.assertIn("FAILED: checks/full/aside", said)
+        self.assertNotIn("above", said)
+        self.assertIn("    Note: beside nothing\n", said)
+
+    def test_a_step_that_fails_beside_others_fails_it_and_shows_why(self):
+        self.step("full/aside", "#!/bin/sh\n# beside: full/fine\necho no good\necho nor this >&2\nexit 1\n")
+        self.enough_is(1)
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("    no good\n    nor this\n", said)
+        self.assertIn("FAILED: checks/full/aside", said)
+        self.assertIn("passed", said)
+
+    def test_a_step_that_takes_too_long_beside_others_is_stopped(self):
+        # It would only end after a minute, and the limit of 1 s stops it after 2.
+        self.step("full/aside", "#!/bin/sh\n# beside: full/fine\necho began\nsleep 60 &\nwait\n")
+        self.enough_is(1)
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertRegex(said, r"too slow took +2\.\d s.*checks/full/aside, beside the one above\n    began\n")
+        self.assertIn("full took over its limit of 1 s", said)
+
+    def test_a_name_that_is_no_step_stops_it(self):
+        self.step("full/aside", "#!/bin/sh\n# beside: full/fine, full/gone\n")
+        self.enough_is(1)
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("checks/full/aside names checks/full/gone to run beside it, and that's no step.", said)
+
+    def together(self, aside, **others):
+        """`aside` and the steps it names, each with how long it took and what it counts for."""
+        self.pretend(**others)
+        names = ", ".join(name.replace("__", "/") for name in others)
+        self.step("full/aside", f"#!/bin/sh\n# took {aside[0]} counts {aside[1]}\n# beside: {names}\n")
+        self.enough_is(1)
+
+    def test_side_by_side_counts_by_the_clock_on_a_quiet_machine(self):
+        # One after another that's 1.1 s, over the limit of 1 s. Side by side the longer of 0.6 and 0.3 + 0.2.
+        self.together((0.6, 0.6), full__fine=(0.3, 0.3), full__more=(0.2, 0.2))
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"checks/full/more\npassed +took +0\.6 s, used +0\.6 s, counts +0\.6 s  checks/full/aside, beside the 2 above\n")
+        self.assertRegex(said, r"those 3 took +0\.6 s together and would count +1\.1 s one after another: counts +0\.6 s\n")
+        self.assertIn("PASSED: full, 3 steps, took 0.6 s, used 1.1 s, counts 0.6 s of 1 s.\nOn a busy machine it could count 1.1 s, 0.1 s over its limit.\n", said)
+        # With too few processors it's as it always was.
+        self.enough_is(10_000)
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        self.assertIn("full took over its limit of 1 s", said)
+
+    def test_side_by_side_never_counts_more_than_one_after_another(self):
+        # On a busy machine both wait a lot: 0.9 s by the clock, and 0.3 + 0.2 s of work.
+        self.together((0.9, 0.3), full__fine=(0.8, 0.2))
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"those 2 took +0\.9 s together and would count +0\.5 s one after another: counts +0\.5 s\n")
+        self.assertIn("took 0.9 s, used 0.5 s, counts 0.5 s of 1 s.", said)
+
+    def test_what_is_over_the_limit_before_all_ran_stops_there(self):
+        self.together((0.1, 0.1), full__fine=(0.6, 0.6), full__more=(0.6, 0.6), full__other=(0.1, 0.1))
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        self.assertNotIn("checks/full/other", said)
+        self.assertIn("full took over its limit of 1 s", said)
+
+    def test_what_comes_after_a_pair_counts_on_top(self):
+        self.together((0.6, 0.6), full__fine=(0.3, 0.3))
+        self.pretend(full__later=(0.3, 0.3))
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertNotIn("later", said.split("those 2")[0])
+        self.assertIn("took 0.9 s, used 1.2 s, counts 0.9 s of 1 s.", said)
+        self.pretend(full__zz=(0.3, 0.3))
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        self.assertIn("full took over its limit of 1 s", said)
 
 
 class TheLintsFirstBuild(unittest.TestCase):
@@ -467,6 +602,16 @@ class SideBySide(unittest.TestCase):
         for each in alone:
             each.crate = next(iter(programs.ALONE))
         self.assertEqual([each.name for each in programs.run_all([*alone, *pair], 2)], ["a", "b", "c", "d"])
+
+    def test_what_runs_alone_refuses_a_step_that_has_something_beside_it(self):
+        alone = self.program("a", "touch ran")
+        alone.crate = next(iter(programs.ALONE))
+        os.environ["CHECK_BESIDE"] = "checks/full/look"
+        self.addCleanup(os.environ.pop, "CHECK_BESIDE", None)
+        with self.assertRaises(SystemExit) as end:
+            programs.run_all([alone, self.program("b", "touch ran")], 1)
+        self.assertIn("a must run with nothing beside it, and this step runs beside checks/full/look", end.exception.code)
+        self.assertFalse((self.work / "ran").exists())
 
     def test_one_that_crashes_is_named_and_the_others_still_run(self):
         all_three = [self.program("crashes", "echo so far; kill -SEGV $$"), self.program("fails", "echo no good; exit 3"), self.program("fine", "touch ran")]

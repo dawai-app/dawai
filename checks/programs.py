@@ -109,6 +109,9 @@ def most(went):
 def run_all(programs, at_once, *words):
     """Runs them all, also when one fails. Then it ends the check if any did, and shows everything that those said."""
     together = [program for program in programs if not program.is_alone()]
+    if len(together) < len(programs) and (other := os.environ.get("CHECK_BESIDE")):
+        alone = ", ".join(program.name for program in programs if program.is_alone())
+        sys.exit(f"{alone} must run with nothing beside it, and this step runs beside {other}. Take this step out of that one's `beside` line.")
     # Before them all what's cargo's own, which still has to build something.
     together.sort(key=lambda program: -1 if not program.crate else FIRST.index(program.name) if program.name in FIRST else len(FIRST))
     with ThreadPoolExecutor(at_once) as side_by_side:

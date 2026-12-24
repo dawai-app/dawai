@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Every shared control and every view, in a real browser: readable, reached by keyboard, and doing what its keys say.
+# Not beside what must run alone (rust-test, players-are-stopped) or what measures time itself (the-checks-themselves).
+# beside: full/nodes-are-found, full/nodes-keep-old-songs, full/rust-on-first-use, full/stage-random-sessions, full/tests-in-full, full/the-nodes-rule
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }

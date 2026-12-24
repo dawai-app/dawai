@@ -10,12 +10,15 @@ A quick step can say which files it is about, in a comment in its first 10 lines
   # affects: crates/**, Cargo.lock
 A step can have a file of the same name in checks/build that builds what it needs. Those run first, so a new copy, where
 everything is built for the first time, has a limit of its own for that.
+A full step can name steps that may run while it does, where there are 8 processors or more:
+  # beside: full/tests-in-full, full/the-nodes-rule
 The limits are in checks/limits.json.
 """
-import argparse, fnmatch, hashlib, json, os, re, resource, signal, subprocess, sys, time
+import argparse, fnmatch, hashlib, json, os, re, resource, signal, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 LEVELS = ["quick", "full", "deep"]
+PROCESSORS = 8  # with fewer, steps side by side only take each other's time: GitHub's computers have 2 to 4
 root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
 os.chdir(root)
 
@@ -57,9 +60,28 @@ def built_from(build, rust):
     return everything.hexdigest()
 
 
+def beside(step):
+    """The steps that may run while this one does: its own list, and nothing on a small computer."""
+    if (os.cpu_count() or 1) < PROCESSORS:
+        return []
+    for line in step.read_text(errors="replace").splitlines()[:10]:
+        if "beside:" in line:
+            named = [Path("checks", name.strip()) for name in line.split("beside:", 1)[1].split(",")]
+            if gone := [str(each) for each in named if not each.is_file()]:
+                sys.exit(f"FAILED: {step} names {', '.join(gone)} to run beside it, and that's no step.")
+            return named
+    return []
+
+
+# The system adds a step's processor time to ours when the step is taken away. For a step that ran beside others that
+# can happen in the middle of another step, so its time is noted here in the same moment, and never counts twice.
+taking, taken = threading.Lock(), [0.0]
+
+
 def processor_time():
-    used = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return used.ru_utime + used.ru_stime
+    with taking:
+        used = resource.getrusage(resource.RUSAGE_CHILDREN)
+        return used.ru_utime + used.ru_stime - taken[0]
 
 
 def run(step, seconds, errors=subprocess.STDOUT):
@@ -76,6 +98,40 @@ def run(step, seconds, errors=subprocess.STDOUT):
         output, _ = p.communicate()
         result = "too slow"
     return result, output, time.monotonic() - clock, processor_time() - processor
+
+
+def run_beside(step, seconds, errors, others):
+    """Runs one step while `others()` runs those that may go beside it. Returns the same as `run`, with its own times."""
+    if not os.access(step, os.X_OK):
+        others()
+        return "failed", "It isn't executable: chmod +x it.", 0.0, 0.0
+    since, ended = time.monotonic(), {}
+    with tempfile.TemporaryFile("w+", errors="replace") as said:
+        p = subprocess.Popen([f"./{step}"], stdout=said, stderr=errors, start_new_session=True)
+
+        def watch():
+            while "status" not in ended:
+                if "slow" not in ended and time.monotonic() - since > max(seconds, 0.1):
+                    os.killpg(p.pid, signal.SIGKILL)  # until it's taken away, its number is nobody else's
+                    ended["slow"] = True
+                with taking:
+                    pid, status, used = os.wait4(p.pid, os.WNOHANG)
+                    if pid:
+                        ended["status"], ended["processor"], ended["clock"] = status, used.ru_utime + used.ru_stime, time.monotonic() - since
+                        taken[0] += ended["processor"]
+                        break
+                time.sleep(0.02)
+
+        watching = threading.Thread(target=watch)
+        watching.start()
+        try:
+            others()
+        finally:
+            watching.join()
+        p.returncode = os.waitstatus_to_exitcode(ended["status"])
+        said.seek(0)
+        result = "too slow" if "slow" in ended else "passed" if p.returncode == 0 else "failed"
+        return result, said.read(), ended["clock"], ended["processor"]
 
 
 def worth_showing(step, output):
@@ -113,12 +169,12 @@ todo = [step for step in steps(args.level) if args.level != "quick" or affected(
 times, used, failed, counted, took, started = {}, {}, [], 0.0, 0.0, time.monotonic()
 
 
-def measured(step, limit, since, note="", errors=subprocess.STDOUT):
+def measured(step, limit, since, note="", errors=subprocess.STDOUT, how=run):
     """Runs one step and says how it went. Returns its result, what it counts for, its time by the clock, and what it said."""
     # A step counts for its clock time or its processor time, whichever is less, so a busy Mac doesn't fail a good
     # change. Both are shown, so work that grows can be seen on a quiet one. Twice the limit by the clock is always too
     # long, so waiting around doesn't pass either.
-    result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - since), errors)
+    result, output, clock, processor = how(step, 2 * limit - (time.monotonic() - since), errors)
     seconds = clock if result == "too slow" else min(clock, processor)
     used[str(step.relative_to("checks"))] = processor
     print(f"{result:8} took {clock:6.1f} s, used {processor:6.1f} s, counts {seconds:6.1f} s  {step}{note}", flush=True)
@@ -180,12 +236,44 @@ for step, build in builds:
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(sources)
 
-for step in todo:
-    result, seconds, clock, _ = measured(step, limit, started + first_took)
+
+def goes(step, **more):
+    """Runs one step and counts it. False when it took too long by the clock, which ends the check."""
+    global counted, took
+    result, seconds, clock, _ = measured(step, limit, started + first_took, **more)
     counted += seconds
     times[str(step.relative_to("checks"))] = seconds
     took += clock
-    if result == "too slow" or counted > limit:
+    return result != "too slow"
+
+
+def goes_with(step, others):
+    """Runs one step with others beside it. Together they count their time by the clock, or what they'd have counted
+    one after another if that's less. So it never counts more than it did, and on a busy machine it's as before."""
+    global counted, took
+    before, since, on = (counted, took), time.monotonic(), [True]
+
+    def rest():
+        os.environ["CHECK_BESIDE"] = str(step)  # for a step that has something to run alone: checks/programs.py
+        for each in others:
+            if on[0]:
+                on[0] = goes(each) and counted <= limit
+        del os.environ["CHECK_BESIDE"]
+
+    note = f", beside the {len(others)} above" if len(others) > 1 else ", beside the one above"
+    on[0] = goes(step, note=note, how=lambda *asked: run_beside(*asked, rest)) and on[0]
+    clock, apart = time.monotonic() - since, counted - before[0]
+    counted, took = before[0] + min(clock, apart), before[1] + clock
+    print(f"         those {len(others) + 1} took {clock:6.1f} s together and would count {apart:6.1f} s one after another: counts {min(clock, apart):6.1f} s", flush=True)
+    return on[0]
+
+
+left = list(todo)
+while left:
+    step = left.pop(0)
+    others = [each for each in beside(step) if each in left] if args.level != "quick" else []
+    left = [each for each in left if each not in others]
+    if not (goes_with(step, others) if others else goes(step)) or counted > limit:
         break
 
 if counted > limit:
