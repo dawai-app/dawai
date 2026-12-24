@@ -227,7 +227,7 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
     assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
 }
 
-/// Clips of three beats, and of two and a half, while two bars go round: every note is heard when it is without that. The sound
+/// Clips of three beats, and of two and a half, while a bar goes round: every note is heard when it is without that. The sound
 /// itself isn't the same, because a note's luck goes by where in the song it is.
 #[test]
 fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
@@ -236,7 +236,7 @@ fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
     let tempo = song.records().of(Kind::Tempo).next().unwrap().0;
     edit(&mut song, vec![Step::set(tempo, "bpm", 120.0)]);
     let (grid, clips) = with_a_row(&song);
-    let round = (Ticks(0), bar(&song, 3));
+    let round = (Ticks(0), bar(&song, 2));
     let back = sample(&song, round.1);
     for (clip, other) in clips.into_iter().zip(["Tune", "Bass"]) {
         let silence = Act::Silence {
