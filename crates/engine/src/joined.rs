@@ -31,6 +31,9 @@ pub(crate) struct Line {
     pub shuts: bool,
     /// Nothing comes by it any more, because it would have closed a loop. What it gave last fades.
     pub cut: bool,
+    /// A cable that can be shut went elsewhere and kept its id. To whoever shuts it, it's another cable from then on. This is
+    /// that cable in the plan, or what's left of it where it was, which stays as open as it was while it fades.
+    pub apart: bool,
 }
 
 /// It has just come or is about to go.
@@ -425,6 +428,22 @@ impl Described {
             }
         }
         self.serial = serial;
+        // Where each cable that can be shut went before, by its id.
+        let mut went = HashMap::new();
+        for line in self.lines.iter().filter(|line| line.shuts && !line.old) {
+            let to = line.to.map(|to| now[to]);
+            let now = now[line.from].zip(to).map(|(from, to)| (from, to.flatten()));
+            went.extend(line.id.map(|id| (id, now)));
+        }
+        let mut apart = HashSet::new();
+        for line in lines.iter_mut().filter(|line| line.shuts && !line.old) {
+            let was = line.id.and_then(|id| went.get(&id));
+            line.apart = was.is_some_and(|was| *was != Some((line.from, line.to)));
+            apart.extend(line.id.filter(|_| line.apart));
+        }
+        for line in lines.iter_mut().filter(|line| line.shuts && line.old) {
+            line.apart |= line.id.is_some_and(|id| apart.contains(&id));
+        }
         lines
     }
 }

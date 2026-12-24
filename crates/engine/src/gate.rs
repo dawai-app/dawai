@@ -19,6 +19,8 @@ pub(crate) struct Gate {
     waits: Option<(i64, f32)>,
     /// How many samples late whatever it leads to runs. What's asked for on a sample is heard there that much later.
     late: usize,
+    /// Its cable has the id of one that went elsewhere in the plan before. So it's another cable, and begins as a new one.
+    another: bool,
 }
 
 impl Gate {
@@ -32,7 +34,17 @@ impl Gate {
             each: 1.0 / blocks as f32,
             waits: None,
             late: 0,
+            another: false,
         }
+    }
+
+    /// The same for a cable that has the id of one that went elsewhere before.
+    pub fn of_another(self, another: bool) -> Self {
+        Gate { another, ..self }
+    }
+
+    pub fn is_another(&self) -> bool {
+        self.another
     }
 
     /// The same before something that runs this many samples late.
@@ -82,7 +94,31 @@ impl Gate {
 
     /// It's the same cable in another plan, where what it leads to can run at another time.
     pub fn is_now(&mut self, was: &Gate) {
-        *self = was.before(self.late);
+        *self = was.before(self.late).of_another(false);
+    }
+
+    /// The same in a plan that says whether it's shut: that's where this one was going when it came. It's as open as it was, and
+    /// if the plan wants it elsewhere than it was going, it's there by the block that has `sample` in it, the plan's moment.
+    ///
+    /// What was asked of the old one after the plan was made was asked of this one too, so both are going the same way then,
+    /// and how it was getting there stays.
+    pub fn goes_on_from(&mut self, was: &Gate, sample: i64, played: i64) {
+        let (goal, waits) = (self.goal, self.waits);
+        let ends = self.ends();
+        self.is_now(was);
+        if was.ends() == ends {
+            return;
+        }
+        match waits {
+            None => self.goes_by(goal, sample, played),
+            // Something was asked for a later moment as well. There's room for one, so the plan's begins now.
+            Some(_) => (self.goal, self.waits) = (goal, waits),
+        }
+    }
+
+    /// Whether to shut it, before it plays or takes over: see [`begin`](Self::begin) and [`goes_on_from`](Self::goes_on_from).
+    pub fn says(&mut self, shut: bool) {
+        self.goal = if shut { 0.0 } else { 1.0 };
     }
 
     /// It has got to where it was going, and stays there.
@@ -124,9 +160,10 @@ impl Gate {
         (heard.div_euclid(BLOCK as i64) - blocks) * BLOCK as i64
     }
 
-    /// As it's asked to be, with no fade: for before anything has played.
+    /// As it's asked to be, with no fade: for before anything has played, and for a cable that's new.
     pub fn begin(&mut self) {
         self.to = self.goal;
+        self.another = false;
     }
 
     /// Once before every block, with how many samples have been played before it.
@@ -181,7 +218,7 @@ pub(crate) struct Fade {
 /// Everything that changes what comes by a cable in this block.
 #[derive(Clone, Copy)]
 pub(crate) struct Gates<'a> {
-    /// The cables between two tracks, in the order of their ids.
+    /// The cables between two tracks, as in [`Ready::gates`](crate::ready::Ready).
     pub cables: &'a [(CableId, Gate)],
     pub fades: &'a [Fade],
     pub shifts: &'a [Shift],
