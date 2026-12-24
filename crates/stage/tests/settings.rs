@@ -1040,11 +1040,12 @@ fn a_launch_that_a_person_goes_before_gives_nothing_back() {
         .iter()
         .map(|one| (&one.to, one.number, &one.what))
         .collect();
-    let (does, rest) = (Act::Silence { track }, false);
+    let (does, rest, waited) = (Act::Silence { track }, false, false);
     let what = Told::PersonsTrack {
         track,
         by,
         does,
+        waited,
         rest,
     };
     assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);

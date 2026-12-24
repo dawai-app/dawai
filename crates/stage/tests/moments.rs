@@ -2359,6 +2359,7 @@ fn for_the_same_moment_a_persons_launch_wins_over_an_agents() {
             track,
             by: person,
             does,
+            waited: false,
             rest,
         };
         assert_eq!(told, [(&by("agent").who, agents.number, &what)]);
@@ -2439,4 +2440,69 @@ fn a_persons_stop_or_way_back_wins_too_and_an_agents_way_back_for_all_leaves_the
     cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
     t.stage.play_to(6 * SAMPLES + 1);
     assert_eq!(on(&t, track), t.launched(t.beat, Ticks(6 * BAR)));
+}
+
+fn on_that_track(news: &[News]) -> Vec<(u64, bool, bool)> {
+    let told = news.iter().filter_map(|one| match one.what {
+        Told::PersonsTrack { waited, rest, .. } => Some((one.number, waited, rest)),
+        _ => None,
+    });
+    told.collect()
+}
+
+/// An agent's launch waits for its recording. Whatever a person does to that track, at the same moment or a bar later, it never
+/// comes after that.
+#[test]
+fn an_agents_launch_whose_clip_is_not_ready_gives_way_too() {
+    for later in [false, true] {
+        for which in 0..3 {
+            let mut t = tried();
+            t.stage.play_to(1_000);
+            let track = t.track;
+            cued(&mut t, &[Act::Silence { track }], agent(When::Now));
+            let (clip, _) = makes_a_clip(&mut t, Some("rain.wav"));
+            let launch = cued(&mut t, &[Act::Launch { clip }], agent(When::Bar));
+            let mut to = SAMPLES + 1;
+            if later {
+                t.stage.play_to(to);
+                assert!(t.waiting(&launch).held);
+                to += SAMPLES;
+            }
+            let beat = t.beat;
+            let act = match which {
+                0 => Act::Launch { clip: beat },
+                1 => Act::Silence { track },
+                _ => Act::Back { track: Some(track) },
+            };
+            cued(&mut t, &[act], person().at(When::Bar));
+            t.stage.take_news();
+            t.stage.play_to(to);
+            let told = on_that_track(&t.stage.take_news());
+            assert_eq!(told, [(launch.number, later, false)], "{which}");
+            let plays = t.plays();
+            t.stage.loaded(&["rain.wav"]);
+            t.stage.play_to(to + 6 * SAMPLES);
+            assert_eq!(t.plays(), plays, "{which}, {later}");
+            assert!(t.stage.waiting().iter().all(|w| w.number != launch.number));
+        }
+    }
+}
+
+/// A person's launch that waits keeps nobody away, and takes the track over once its clip is ready.
+#[test]
+fn a_persons_launch_whose_clip_is_not_ready_comes_once_it_is() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let (clip, _) = makes_a_clip(&mut t, Some("rain.wav"));
+    let beat = t.beat;
+    cued(&mut t, &[Act::Launch { clip }], person().at(When::Bar));
+    for bar in 1..3 {
+        cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
+        t.stage.play_to(bar * SAMPLES + 1);
+        assert_eq!(t.plays().0, t.launched(beat, Ticks(bar * BAR)));
+    }
+    assert_eq!(on_that_track(&t.stage.take_news()), []);
+    t.stage.loaded(&["rain.wav"]);
+    t.stage.play_to(4 * SAMPLES + 1);
+    assert_eq!(t.plays().0.clip(), Some(clip));
 }

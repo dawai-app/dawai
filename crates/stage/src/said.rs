@@ -220,12 +220,14 @@ pub enum Told {
     WentBy { bar: i64, to: Option<Place> },
     /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.
     OtherLoop { by: Who, bars: Option<String> },
-    /// It would have launched, stopped or given back this track, and a person did one of those to it for the same moment.
-    /// On this track it did nothing at all. `does` is what the person did there, and `rest` whether this did anything else.
+    /// It would have launched, stopped or given back this track, and a person did one of those to it for the same moment, or while this still waited for its clip.
+    /// On this track it did nothing at all. `does` is what the person did there. `waited`: this was asked for an earlier moment,
+    /// and its clip wasn't ready then. `rest`: it did something else, and all of that.
     PersonsTrack {
         track: Id,
         by: Who,
         does: Act,
+        waited: bool,
         rest: bool,
     },
     /// It would have launched this clip, but that's not in the song any more.

@@ -1489,11 +1489,15 @@ impl OpenSong {
                 self.has_landed(Some(&landed));
                 came = true;
             }
-            if came && self.stage.is_playing() {
-                self.start(to, next.running)?;
-            }
+            // What landed can have taken the song elsewhere, so it begins where the song is now.
+            let now = self.stage.now();
+            let begun = match came && self.stage.is_playing() {
+                true => self.start(now.song, now.running),
+                false => Ok(()),
+            };
+            // If it couldn't be made, the first one still gets what landed.
             self.wake();
-            return Ok(());
+            return begun;
         }
         self.turn += 1;
         let now = self.stage.now().running;

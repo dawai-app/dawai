@@ -453,6 +453,7 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
             track,
             by,
             does,
+            waited,
             rest,
         } => {
             let (on, by) = (shown_name(records, *track), call.name_of(by));
@@ -467,8 +468,12 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
                 true => format!(" The rest of #{number} happened."),
                 false => String::new(),
             };
+            let when = match waited {
+                true => format!("while #{number} was still waiting"),
+                false => "for the same moment".to_string(),
+            };
             Some(format!(
-                "#{number} did nothing on {on}: {by} {did} for the same moment, and a person goes first.{rest}"
+                "#{number} did nothing on {on}: {by} {did} {when}, and a person goes first.{rest}"
             ))
         }
         Told::KnobTaken { node, setting, by } => {

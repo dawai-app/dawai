@@ -188,6 +188,8 @@ struct Session {
     cued: BTreeMap<u64, Id>,
     /// Who asked for each cue, and what it does.
     acts: BTreeMap<u64, (Who, Vec<Act>)>,
+    /// What a person's cue is doing right now, if it never waited.
+    at_once: Vec<Act>,
     /// The files that are loaded.
     loaded: BTreeSet<String>,
     /// The place that was last chosen to loop, and whether it's on, unless a jump has turned it off since.
@@ -227,6 +229,7 @@ impl Session {
             cues: BTreeSet::new(),
             cued: BTreeMap::new(),
             acts: BTreeMap::new(),
+            at_once: vec![],
             loaded: BTreeSet::new(),
             chosen: None,
             again: BTreeSet::new(),
@@ -677,15 +680,19 @@ impl Session {
         let acts = |cue: &u64| Some((*cue, self.acts.remove(cue)?));
         let all: Vec<_> = now.cues.iter().filter_map(acts).collect();
         let person = self.people[0].clone();
-        let clips = plain(self.stage.sound());
-        let about = |act: &Act| match act {
+        let clips = [self.stage.sound(), self.stage.song().records()].map(plain);
+        let of = |clips: &Plain, act: &Act| match act {
             Act::Launch { clip } => clips.get(clip)?.get("in")?.id(),
             Act::Silence { track } => Some(*track),
             Act::Back { track } => *track,
             _ => None,
         };
+        // An agent's clip needn't be ready yet.
+        let about = |act: &Act| of(&clips[0], act).or_else(|| of(&clips[1], act));
+        let at_once = std::mem::take(&mut self.at_once);
         let theirs = all.iter().filter(|(_, (who, _))| *who == person);
-        let theirs = theirs.flat_map(|(_, (_, acts))| acts.iter().filter_map(about));
+        let theirs = theirs.flat_map(|(_, (_, acts))| acts).chain(&at_once);
+        let theirs = theirs.filter_map(|act| of(&clips[0], act));
         let theirs: BTreeSet<Id> = theirs.collect();
         let mut lost = BTreeSet::new();
         for (cue, (who, mut acts)) in all {
@@ -1092,9 +1099,15 @@ impl Session {
                 if !landed.afresh.is_empty() && landed.edits.is_empty() {
                     self.moved_right(&was);
                 }
+                if who == self.people[0] {
+                    self.at_once = acts;
+                }
+                // An agent's that still waited for its clip can give way to it.
+                let mut others = landed.cues.clone();
+                others.retain(|cue| *cue != asked.number);
                 self.landed_now(
                     Some(&Landed {
-                        cues: vec![],
+                        cues: others,
                         ..landed
                     }),
                     &mut Counts::new(),

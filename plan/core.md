@@ -71,7 +71,7 @@ Some bars can go round while people and agents work on them: [#365](https://gith
 
 **It runs ahead of the sound,** so that what lands is with the engine before its moment: by 30 ms for making a plan, by the longest piece the sound device asks for, and by the 6 ms or so that a plan is taken before its moment. What the nodes delay comes on top, because the engine plays ahead by that. People and agents are told where the song is as it's heard, and how long it is until something is heard.
 
-**One queue** holds edits, launches, ramps and other cues. What's due together lands together, on the exact sample, before that beat's notes. If a person and an agent launch on the same track for the same moment, the person's wins and the agent is told. Otherwise the latest wins.
+**One queue** holds edits, launches, ramps and other cues. What's due together lands together, on the exact sample, before that beat's notes. If a person and an agent launch, stop or give back the same track for the same moment, the person's wins, whoever asked first, and the agent is told. On that track the agent's does nothing at all, and the rest of its cue happens. An agent's launch whose clip isn't ready yet also gives way to what a person does to that track while it waits. A person's launch that waits like that keeps nobody away, and takes the track over once it's ready. Otherwise the latest wins.
 
 **Landing works field by field.** These rules were tried with a million landings. The first is the one that matters most:
 

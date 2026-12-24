@@ -205,7 +205,8 @@ impl Stage {
         persons
     }
 
-    /// The track whose playing this changes, if it's a launch, a stop or a way back for one track.
+    /// The track whose playing this changes, if it's a launch, a stop or a way back for one track. None if it launches a clip
+    /// that isn't ready yet: a person's launch takes the track over once it is, and until then keeps nobody away.
     fn track_put_on(&self, act: &Act) -> Option<Id> {
         match act {
             Act::Launch { clip } => self.sound().get(*clip).and_then(|clip| clip.owner()),
@@ -222,6 +223,15 @@ impl Stage {
         }
         let tracks = match act {
             Act::Back { track: None } => self.on_tracks.away(),
+            // Its clip may not be ready yet. It gives way all the same, or it would come later, over what the person did.
+            Act::Launch { clip } => self
+                .track_put_on(&act)
+                .or_else(|| {
+                    let made = self.song.records().get(clip)?;
+                    made.owner()
+                })
+                .into_iter()
+                .collect(),
             _ => self.track_put_on(&act).into_iter().collect(),
         };
         let taken = |track: &Id| {
@@ -262,7 +272,12 @@ impl Stage {
             }
             let (left, taken) = self.without_the_persons(&item, act, did);
             rest |= !left.is_empty();
-            theirs.extend(taken);
+            for one in taken {
+                // It can do more than one thing to a track, and is told once.
+                if theirs.iter().all(|(track, ..)| *track != one.0) {
+                    theirs.push(one);
+                }
+            }
             for act in left {
                 let maker = match act {
                     Act::Launch { clip } => self.maker(clip),
@@ -284,7 +299,8 @@ impl Stage {
                 track,
                 by,
                 does,
-                rest,
+                waited: item.held,
+                rest: rest && later.is_empty(),
             };
             self.tell(&item.who, number, told);
         }

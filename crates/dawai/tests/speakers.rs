@@ -1615,51 +1615,68 @@ fn written_from_bar_two() -> Song {
     song
 }
 
-/// A launch waits for bar 2, and a person jumps there while the device is changing, so the player that plays can't be told
-/// in time and another is made. Nothing of what the track played before is in it: it sounds like the clip written there.
+/// This song plays, someone else's cue waits for bar 2, and a person jumps to `to` while the device is changing, so the
+/// player that plays can't be told in time and another is made. Gives what's heard then, and where the song says it is.
+fn jumps_while_it_changes(song: Song, waits: Option<Act>, to: Ticks) -> (Vec<[f32; 2]>, Ticks) {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let mut open = OpenSong::new(song, speakers(&device, LOUD));
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
+    open.play_aloud().unwrap();
+    ask(&device, 9_600);
+    open.wake();
+    if let Some(act) = waits {
+        let ask = Ask::agent(agent()).at(When::AtBar(2));
+        assert!(open.cue("it", vec![act], ask).unwrap().landed.is_none());
+    }
+    // Another device at another rate, which the song hasn't looked at yet.
+    let tried = device.tried();
+    device.switch(2, 44_100);
+    until("the other one runs", || {
+        device.tried() > tried && device.is_playing()
+    });
+    open.jump(to).unwrap();
+    assert!(open.has_everything_landed());
+    until("it plays there", || {
+        open.wake();
+        let now = open.how_are_you().device.and_then(|state| state.device());
+        now.is_some_and(|now| now.rate == 44_100)
+    });
+    let mut sound = vec![];
+    for _ in 0..10 {
+        sound.extend(ask(&device, 4_410));
+        open.wake();
+    }
+    assert!(!silent(&sound));
+    (sound, open.sounding().at)
+}
+
+#[track_caller]
+fn sound_alike(a: (Vec<[f32; 2]>, Ticks), b: (Vec<[f32; 2]>, Ticks)) {
+    let differs = a.0.iter().zip(&b.0).position(|(a, b)| a != b);
+    assert_eq!((differs, a.1), (None, b.1));
+}
+
+/// Nothing of what the track played before is heard: it sounds like the clip written there.
 #[test]
 fn a_jump_onto_a_waiting_launch_with_a_player_that_cant_follow_has_only_the_new_clip() {
     let (launched, clip) = with_a_clip_to_launch();
-    let heard = [Some(clip), None].map(|launch| {
-        let song = match launch {
-            Some(_) => launched.clone(),
-            None => written_from_bar_two(),
-        };
-        let device = Pretend::with(1, RATE);
-        device.world().settles = true;
-        let mut open = OpenSong::new(song, speakers(&device, LOUD));
-        for _ in 0..2 {
-            assert!(silent(&ask(&device, 12_000)));
-        }
-        open.play_aloud().unwrap();
-        ask(&device, 9_600);
-        open.wake();
-        if let Some(clip) = launch {
-            let ask = Ask::agent(agent()).at(When::AtBar(2));
-            let asked = open.cue("launch", vec![Act::Launch { clip }], ask).unwrap();
-            assert!(asked.landed.is_none());
-        }
-        // Another device at another rate, which the song hasn't looked at yet.
-        let tried = device.tried();
-        device.switch(2, 44_100);
-        until("the other one runs", || {
-            device.tried() > tried && device.is_playing()
-        });
-        open.jump(Ticks(3_840)).unwrap();
-        assert!(open.has_everything_landed());
-        until("it plays there", || {
-            open.wake();
-            let now = open.how_are_you().device.and_then(|state| state.device());
-            now.is_some_and(|now| now.rate == 44_100)
-        });
-        let mut sound = vec![];
-        for _ in 0..10 {
-            sound.extend(ask(&device, 4_410));
-            open.wake();
-        }
-        sound
-    });
-    assert!(!silent(&heard[0]));
-    let differs = heard[0].iter().zip(&heard[1]).position(|(a, b)| a != b);
-    assert_eq!(differs, None, "what's launched and what's written");
+    let there = Ticks(3_840);
+    let heard = jumps_while_it_changes(launched, Some(Act::Launch { clip }), there);
+    sound_alike(
+        heard,
+        jumps_while_it_changes(written_from_bar_two(), None, there),
+    );
+}
+
+/// What waits for that bar takes the song elsewhere, and that's where it's heard from.
+#[test]
+fn a_jump_onto_a_waiting_jump_with_a_player_that_cant_follow_goes_on_from_there() {
+    let song = || test_song(1).unwrap();
+    let there = Ticks(3_840 + 1_920);
+    let plays = Act::Play { from: Some(there) };
+    let heard = jumps_while_it_changes(song(), Some(plays), Ticks(3_840));
+    sound_alike(heard, jumps_while_it_changes(song(), None, there));
 }
