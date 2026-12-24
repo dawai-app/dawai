@@ -519,7 +519,7 @@ fn begun_at(at: Ticks) -> Vec<[f32; 2]> {
     goes_on(&device, &mut open)
 }
 
-/// From here on Play goes on with the player that's there. Until it's known, there'd be another one, and the echo would be cut.
+/// From here on Play goes on with the player that's there. While the device is still starting it makes another one.
 fn until_it_plays(open: &mut OpenSong) {
     until("it says that it plays", || {
         open.wake();
@@ -586,25 +586,29 @@ fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
     assert!(!silent(&heard[..4_800]), "it begins at once");
 }
 
+/// The device goes away while an echo rings after a pause, and then there's one again. It hasn't run evenly yet.
+fn an_echo_without_a_device_for_a_while() -> (Pretend, OpenSong, f32) {
+    let (device, mut open, before) = an_echo_after_a_pause();
+    let at = open.sounding().at;
+    device.world().device = None;
+    until("it says so", || {
+        open.wake();
+        open.how_are_you().device == Some(State::NoDevice)
+    });
+    let why = open.play_aloud().unwrap_err();
+    assert!(why.contains("no sound device"), "{why}");
+    assert!(!open.sounding().is_playing);
+    switch(&device, &mut open, 3, RATE);
+    assert_eq!(open.sounding().at, at, "nobody has pressed Play since");
+    (device, open, before)
+}
+
 #[test]
 fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
     // One where somebody presses Play once there's a device again, and one where nobody does.
     let [(device, mut open), (other, mut rings)] = [0, 1].map(|_| {
-        let (device, mut open, before) = an_echo_after_a_pause();
-        let at = open.sounding().at;
-        device.world().device = None;
-        until("it says so", || {
-            open.wake();
-            open.how_are_you().device == Some(State::NoDevice)
-        });
-        let why = open.play_aloud().unwrap_err();
-        assert!(why.contains("no sound device"), "{why}");
-        assert!(!open.sounding().is_playing);
-        assert_eq!(open.sounding().at, at);
-
-        switch(&device, &mut open, 3, RATE);
+        let (device, mut open, before) = an_echo_without_a_device_for_a_while();
         is_no_louder(&goes_on(&device, &mut open), before);
-        assert_eq!(open.sounding().at, at, "nobody has pressed Play since");
         until_it_plays(&mut open);
         (device, open)
     });
@@ -612,6 +616,26 @@ fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
     open.play_aloud().unwrap();
     let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
     is_only_the_two(&heard, &alone, &begun_at(at));
+    assert!(open.sounding().is_heard && open.sounding().at > at);
+}
+
+/// Until a device has run evenly for a quarter of a second, Play makes another player. So the echo is over, and the song waits
+/// and then begins whole.
+#[test]
+fn play_on_a_device_that_is_still_starting_begins_without_the_echo() {
+    let (device, mut open, _) = an_echo_without_a_device_for_a_while();
+    let at = open.sounding().at;
+    assert!(silent(&ask(&device, 4_800)));
+    open.wake();
+    assert!(matches!(
+        open.how_are_you().device,
+        Some(State::Starting(_))
+    ));
+    open.play_aloud().unwrap();
+    assert!(silent(&ask(&device, 7_200)));
+    let heard = goes_on(&device, &mut open);
+    assert!(!silent(&heard[..4_800]), "it begins at once");
+    is_only_the_two(&heard, &[[0.0; 2]; 1], &begun_at(at));
     assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
