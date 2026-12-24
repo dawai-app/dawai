@@ -134,6 +134,22 @@ fn each_on_a_note(reading: &Reading, sample: Id, slices: &[Id]) -> Vec<HadAll> {
             is.or(setting.start.clone())
         };
         let lines = entries(song, node, &list);
+        // The line to send again says nothing else, so anything that's been changed would be lost.
+        let is_as_sent = |line: &Id| {
+            let others = about.values.iter();
+            let mut others =
+                others.filter(|value| !["sample", "lowest", "highest"].contains(&value.id));
+            others.all(|value| {
+                let sent = match value.id {
+                    "follow" => value.read("off").ok(),
+                    _ => value.start.clone(),
+                };
+                is(*line, value.id) == sent
+            })
+        };
+        if !lines.iter().all(is_as_sent) {
+            return None;
+        }
         let mut lines: Vec<(i64, i64, Option<Value>)> = lines
             .into_iter()
             .map(|line| {
@@ -483,7 +499,9 @@ impl Cut {
             }
         }
         let name = plain(&reading.names.name(self.sample));
-        for one in &self.had_all {
+        let slices = slices(song, self.sample);
+        // With none left the line would be refused.
+        for one in self.had_all.iter().filter(|_| !slices.is_empty()) {
             if song.get(one.node).is_some() && entries(song, one.node, &one.list) == one.left {
                 let node = reading.names.name(one.node);
                 lines.push(format!(
@@ -496,7 +514,6 @@ impl Cut {
                 ));
             }
         }
-        let slices = slices(song, self.sample);
         let is_played = |slice: &Id| {
             let mut by = [Kind::Entry, Kind::Node].into_iter();
             by.any(|kind| song.naming_of(*slice, kind).next().is_some())
