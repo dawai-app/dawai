@@ -4,8 +4,10 @@ use crate::engine::{Runner, SHOWS};
 use crate::{Audio, SampleRate, Which};
 use playing::Playing;
 use std::sync::Arc;
+use tempo::{Glide, Tempo};
 
 mod playing;
+mod tempo;
 
 /// Samples in a second, unless a test says otherwise.
 const RATE: f64 = 48_000.0;
@@ -52,6 +54,8 @@ pub struct Try {
     alone: bool,
     from: f64,
     bpm: f64,
+    /// How the tempo moves, in order.
+    glides: Vec<Glide>,
     /// Samples in a second.
     rate: f64,
     /// Which random numbers it gets. 0 is the usual ones.
@@ -73,9 +77,8 @@ pub struct Heard {
     pub finished: Option<usize>,
     /// Whether it said in every block that it will finish by itself, or had finished.
     pub will_finish: bool,
-    /// The beat it started from, and how many beats a sample lasts.
-    from: f64,
-    each: f64,
+    /// Which beat was when.
+    tempo: Tempo,
     /// Samples in a second.
     rate: f64,
 }
@@ -84,7 +87,7 @@ impl Heard {
     /// The left side between two beats of the song.
     #[track_caller]
     fn part(&self, from: f64, to: f64) -> &[f32] {
-        let sample = |beat: f64| ((beat - self.from) / self.each).round().max(0.0) as usize;
+        let sample = |beat: f64| self.tempo.sample(beat).round().max(0.0) as usize;
         let part = sample(from)..sample(to).min(self.sound.len());
         assert!(
             part.len() > 1,
@@ -170,6 +173,7 @@ impl Try {
             alone: false,
             from: 0.0,
             bpm: 120.0,
+            glides: vec![],
             rate: RATE,
             random: 0,
         };
@@ -397,6 +401,14 @@ impl Try {
             bpm,
             ..self.clone()
         }
+    }
+
+    /// The tempo goes to this many beats a minute, evenly from the first beat to the second. With the same beat twice, it
+    /// steps there: `.bpm_to(4.0, 90.0, 4.0)`. Give them in order. `.play`, `.then` and `loud` still count in beats.
+    pub fn bpm_to(&self, from: f64, bpm: f64, to: f64) -> Self {
+        let mut new = self.clone();
+        new.glides.push(Glide { from, bpm, to });
+        new
     }
 
     /// Runs it at this many samples a second. It's 48,000 otherwise. The test recording then has another rate too, so a

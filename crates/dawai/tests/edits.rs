@@ -732,8 +732,8 @@ fn what_is_refused_says_what_to_do() {
             "An \"add\" step has no \"colour\"",
         ),
         (
-            json!({"add": "sample", "name": "Pad"}),
-            "dawai can't add a sample yet. An edit can",
+            json!({"add": "section", "name": "Drop"}),
+            "dawai can't add a section yet. An edit can",
         ),
         (
             json!({"add": "node", "to": "bass"}),
@@ -913,7 +913,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             connect("drums/kick", "bass/filter.trigger", none.clone()),
-            "Bass/Filter has no trigger. These do: compressor and gate",
+            "Bass/Filter has no trigger. These do: compressor, follow, gate and random",
         ),
         (
             connect("drums/kick", "bass/compressor.trigger", json!("-6 dB")),

@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "room", name: "Room",
-    about: "Puts the sound in a space, from a small room to a huge hall.",
+    about: "A reverb: puts the sound in a space, from a small room to a huge hall.",
     takes: [sound],
     gives: Sound,
     runs: Once,

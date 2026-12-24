@@ -217,7 +217,7 @@ fn what_makes_no_sense_is_refused() {
 
 #[test]
 fn renders_are_done_one_at_a_time_in_order_and_a_fault_stops_none_of_the_others() {
-    let renders = Renders::start().unwrap();
+    let renders = Renders::start("renders").unwrap();
     let (tell, told) = channel();
     let (go, wait) = channel::<()>();
     let first = tell.clone();
