@@ -72,6 +72,8 @@ impl OpenSong {
 
     /// Whether everything is on the disk. It doesn't wait.
     pub(crate) fn saved(&mut self) -> Saved {
+        // What a hand is doing just now is part of it too.
+        self.all_let_go();
         self.save_soon();
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),

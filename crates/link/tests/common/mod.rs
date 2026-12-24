@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test file uses some of it
 use link::{Address, Dawai, Door, Heard, Playback, Saving, Someone, Windows};
 use song::{By, Id, Kind, Song, Step, Who};
-use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -57,6 +57,20 @@ impl Dawai for Program {
         self.playback.unheard |= self.stage.is_playing();
         self.stage.edit(steps, ask)
     }
+    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
+        if let Step::Set { id, field, to } = to {
+            let setting = field.strip_prefix("set.").unwrap();
+            assert!(self.stage.turns(id, setting, to.unwrap(), &ask.by.who));
+        }
+        Ok(())
+    }
+    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.stage.edit(vec![to], ask)
+    }
+    fn gives_up(&mut self, node: Id, field: &str, _: Ask) {
+        let setting = field.strip_prefix("set.").unwrap();
+        self.stage.gives_up(node, setting);
+    }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
     }
@@ -81,6 +95,9 @@ impl Dawai for Program {
         self.stage.jump(to);
         self.playback.turn += 1;
         Ok(())
+    }
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.cue(title, acts, ask)
     }
     fn playback(&self) -> Playback {
         let now = self.stage.now();

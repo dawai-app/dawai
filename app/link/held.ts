@@ -1,6 +1,6 @@
-// The song as this window has it: the records dawai last said, and over them the person's own requests that have no answer
-// yet. So what a person does shows at once, and a refusal, or the whole song again, needs nothing to be put back by hand.
-import type { MadeUp, Ref, Step } from "./messages.ts";
+// The song as this window has it: the records dawai last said, over them the settings that something else than the song sets
+// just now, and over those the person's own requests that have no answer yet. So what a person does shows at once, and a refusal, or the whole song again, needs nothing to be put back by hand.
+import type { MadeUp, Moved, Ref, Step } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Settings, Thing, Value } from "./records.ts";
 
 type Any = Thing<Kind, Ref>;
@@ -13,6 +13,7 @@ export class Held {
   readonly #naming = new Map<Ref, Set<Ref>>(); // what's in each record, or names it some other way
   readonly #laid = new Set<Ref>(); // where the two may differ
   #asked: Asked[] = [];
+  #moved: readonly Moved[] = [];
   #changed = new Map<Ref, Any | undefined>(); // as each was when `changes` was last asked
 
   /** Never change what this gives: anything that's changed gets a new one. */
@@ -36,8 +37,9 @@ export class Held {
   }
 
   /** Everything, at any time. Where a record is the same it's kept, so nothing is drawn again for it. */
-  whole(song: readonly Thing[], answered: readonly Answered[] = []) {
+  whole(song: readonly Thing[], answered: readonly Answered[] = [], moved: readonly Moved[] = []) {
     this.#lay(() => {
+      this.#moved = moved;
       const gone = new Set(this.#said.keys());
       for (const x of song) { gone.delete(x.id); this.#say(x.id, x); }
       for (const id of gone) this.#say(id, undefined);
@@ -52,6 +54,9 @@ export class Held {
       if (answered) this.#settle(answered);
     });
   }
+
+  /** Every setting that's moved or held, and at what. */
+  moves(moved: readonly Moved[]) { this.#lay(() => { this.#moved = moved; }); }
 
   /** Lays a request over the song. The same number again takes the place of what it asked before. */
   ask(ask: number, steps: readonly Step[]) {
@@ -80,6 +85,7 @@ export class Held {
     this.#laid.clear();
     for (const id of under) this.#show(id, this.#said.get(id));
     change();
+    for (const { set, field, now } of this.#moved) this.#try({ set, field, now });
     for (const { steps } of this.#asked) for (const step of steps) this.#try(step);
   }
 

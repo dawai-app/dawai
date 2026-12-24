@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Playing, Plays, Recordings, Translator, node_id, shut_all_but};
+use translator::{Performed, Plays, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
 mod push;
@@ -78,10 +78,10 @@ pub enum What {
 
 /// What each track plays. With clips of the grid, each goes round on its track as if launched at the song's start, and
 /// the other tracks play nothing.
-fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Playing, String> {
-    let mut playing = Playing::new();
+fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Performed, String> {
+    let mut performed = Performed::default();
     if launched.is_empty() {
-        return Ok(playing);
+        return Ok(performed);
     }
     if from != Ticks(0) {
         return Err("clips of the grid are heard from the start".into());
@@ -97,14 +97,15 @@ fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Playing, Strin
             clip,
             since: Ticks(0),
         };
-        if playing.insert(track, plays).is_some() {
+        if performed.tracks.insert(track, plays).is_some() {
             return Err("a track plays one clip at a time".into());
         }
     }
     for (track, _) in song.of(Kind::Track) {
-        playing.entry(track).or_insert(Plays::Nothing);
+        performed.tracks.entry(track).or_insert(Plays::Nothing);
     }
-    Ok(playing)
+    // No settings: what's heard is the song, never a knob that someone holds just then.
+    Ok(performed)
 }
 
 /// A render that's going on. It's asked for each next piece, so it can wait between two, or be dropped.
@@ -164,13 +165,13 @@ impl Render {
             };
         }
         let rate = self.rate;
-        let playing = match self.what {
+        let performed = match self.what {
             What::Bars {
                 from, ref launched, ..
             } => played(&self.song, from, launched)?,
-            _ => Playing::new(),
+            _ => Performed::default(),
         };
-        let plan = Translator::default().plan(&self.song, &playing, &self.recordings)?;
+        let plan = Translator::default().plan(&self.song, &performed, &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {

@@ -730,6 +730,7 @@ dependencies = [
 name = "stage"
 version = "0.0.0"
 dependencies = [
+ "nodes",
  "note-tools",
  "song",
  "time",

@@ -6,12 +6,13 @@ use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
     shown_name, time_in, timeline, title_of,
 };
+use crate::heard::while_looping;
 use crate::names::Names;
 use crate::performed::{self, away, together};
 use crate::places::Bars;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
-use stage::{OnTrack, Waiting};
+use stage::{Act, OnTrack, Waiting, bars_in_words};
 use std::cmp::Reverse;
 use time::Ticks;
 
@@ -227,6 +228,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    lines.extend(looping(room, reading));
     // An agent that reads only the top would take the timeline for what's heard.
     let away = away(room.stage);
     let names: Vec<String> = away
@@ -238,6 +240,16 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         lines.push(format!(
             "{} {dont} play the timeline now.",
             together(&names)
+        ));
+    }
+    let moved = reading.taken.iter();
+    let moved: Vec<String> = moved
+        .map(|line| reading.names.setting(line.node, &line.setting))
+        .collect();
+    if !moved.is_empty() {
+        lines.push(format!(
+            "Moved live, so not as the song has it now: {}.",
+            together(&moved)
         ));
     }
     if !room.here.is_empty() {
@@ -253,6 +265,38 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         lines.push(format!("Agents here: {}", here.join(", ")));
     }
     lines
+}
+
+/// The bars that go round, or did, and those that will.
+fn looping(room: &Room, reading: &Reading) -> Vec<String> {
+    let stage = room.stage;
+    let bars = |band| bars_in_words(stage.time_map(), band);
+    let now = stage.looping().map(|now| {
+        let (bars, by) = (bars((now.from, now.to)), (room.name_of)(&now.by));
+        match now.is_on {
+            true => format!("Looping {bars}, set by {by}."),
+            false => format!("The loop of {bars} is off. {by} set it."),
+        }
+    });
+    let next = reading.waiting.iter().find_map(|one| {
+        let loops = one.acts.iter().find_map(|act| match act {
+            Act::Loop(loops) if loops.starts() => Some(*loops),
+            _ => None,
+        })?;
+        let bars = bars(stage.band_of(loops)?);
+        let starts = if bars.starts_with("bars") {
+            "start"
+        } else {
+            "starts"
+        };
+        let at = Bars::of_song(reading.sound).bar(one.lands?.song);
+        let by = (room.name_of)(&one.who);
+        let first = bars.replacen('b', "B", 1);
+        Some(format!(
+            "{first} {starts} looping at bar {at}, asked for by {by}."
+        ))
+    });
+    now.into_iter().chain(next).collect()
 }
 
 /// `124 bpm`, or `7/8`.
@@ -321,10 +365,10 @@ fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
             let all: Vec<String> = changes.chain(files).collect();
             format!("waiting for {}", listed(&all))
         }
-        None => format!(
-            "at {}, which this stretch of the song never gets to",
-            one.asked
-        ),
+        None => match while_looping(room.stage) {
+            Some(bars) => format!("{}, not {bars}", one.asked),
+            None => one.asked.to_string(),
+        },
     };
     let who = (room.name_of)(&one.who);
     let song = room.stage.song();
