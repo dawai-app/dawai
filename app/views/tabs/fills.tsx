@@ -5,6 +5,7 @@ import { Drawing, colours, drawGrid, drawPlace, drawPlayhead, drawSelected, keyN
 import { follow } from "../drag.ts";
 import { atLeast, fillAt, joined, put } from "../fills.ts";
 import { stepOf } from "../grid.tsx";
+import { useKept } from "../kept.ts";
 import { RATES, type Fill } from "../model.ts";
 import { tab, type TabPart } from "../slot.ts";
 import { near, nextLine, snapTo, stepLong } from "../snap.ts";
@@ -30,6 +31,9 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   const latest = useRef({ track, song, act, line });
   latest.current = { track, song, act, line };
   const key = `fills ${track.id}`;
+  // So the spoken line below is told again when either changes. The canvas looks for itself.
+  useKept<number | undefined>(kept, `${key} picked`, undefined);
+  useKept<Place | undefined>(kept, `${key} place`, undefined);
   /** What's shown until dawai has answered, and the start of the selected one. */
   const draft = () => kept.get<readonly Fill[] | undefined>(`${key} draft`, undefined), picked = () => kept.get<number | undefined>(`${key} picked`, undefined);
   const pick = (from: number | undefined) => kept.set(`${key} picked`, from);
