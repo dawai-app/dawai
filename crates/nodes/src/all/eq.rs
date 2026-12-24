@@ -23,7 +23,9 @@ node! {
 }
 
 /// The peak of a filter that's as flat as can be: the square root of a half.
-const FLAT: f32 = std::f32::consts::FRAC_1_SQRT_2;
+fn flat_peak() -> f32 {
+    0.5f32.sqrt()
+}
 
 pub struct State<const V: usize> {
     rate: SampleRate,
@@ -57,8 +59,8 @@ fn shelf<const V: usize>(rate: SampleRate, hz: Wide<V>, db: Wide<V>, side: f32) 
     let at = (hz * turn).min(0.49 * PI).map(f32::tan);
     let edge = (at * (db * side).from_db()).map(f32::atan) / turn;
     Band {
-        edge: Edge::new(rate, edge, Wide::all(FLAT)),
-        middle: ((db * 0.5).from_db() - 1.0) / FLAT,
+        edge: Edge::new(rate, edge, Wide::all(flat_peak())),
+        middle: ((db * 0.5).from_db() - 1.0) / flat_peak(),
         end: db.from_db() - 1.0,
     }
 }
@@ -98,7 +100,7 @@ impl<const V: usize> Node<V> for State<V> {
         // The low cut fades in over its first 5 Hz, so at 20 Hz the sound comes out exactly as it went in.
         let at = |hz: Wide<V>| {
             let share = ((hz - 20.0) / 5.0).max(0.0).min(1.0);
-            (Edge::new(rate, hz, Wide::all(FLAT)), share)
+            (Edge::new(rate, hz, Wide::all(flat_peak())), share)
         };
         let moves = set.low_cut.at(0) != set.low_cut.end();
         let mut now = at(set.low_cut.end());
