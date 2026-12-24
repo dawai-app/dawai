@@ -17,8 +17,9 @@ node! {
 const PITCHES: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
 /// What each square's share of the note's `luck` is, so that every hit begins them somewhere else.
 const SHARES: [f32; 6] = [1.0, 3.0, 7.0, 11.0, 17.0, 23.0];
-/// How strong it's made, whatever `tone` has left of it, before the fade and `level`.
-const STRENGTH: f32 = 0.25;
+/// How strong it's made, whatever `tone` has left of it, before the fade and `level`. Its peaks are sharp: at 0.25 a hit
+/// at the starting values passed full level by 2 dB.
+const STRENGTH: f32 = 0.125;
 /// How quickly what was left of the last hit goes, when a new one cuts it off. Only outside a Notes box, where one voice
 /// plays every hit.
 const CUT_MS: f32 = 1.0;
