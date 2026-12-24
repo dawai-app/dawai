@@ -300,6 +300,12 @@ pub fn playback(now: &Playback) -> Json {
             said["by"] = by.id().into();
         }
     }
+    if now.would_be_heard {
+        said["would_be_heard"] = true.into();
+        if let Some(who) = &now.stopped_by {
+            said["stopped_by"] = who.id().into();
+        }
+    }
     said
 }
 
@@ -729,6 +735,17 @@ mod tests {
             is_heard: false,
             silent: true,
             by: Some(Who::new("a2")),
+            would_be_heard: false,
+            stopped_by: None,
+        };
+        let stopped = Playback {
+            is_playing: false,
+            turn: 5,
+            unheard: false,
+            by: None,
+            would_be_heard: true,
+            stopped_by: Some(Who::new("a2")),
+            ..place.clone()
         };
         let later = Playback {
             at: Ticks::from_quarters(83.104),
@@ -864,6 +881,13 @@ mod tests {
                 "dawai-playback",
                 now(Now {
                     playback: playback(&place),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-playback-stopped",
+                now(Now {
+                    playback: playback(&stopped),
                     ..Now::default()
                 }),
             ),

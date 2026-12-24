@@ -145,8 +145,10 @@ export interface NextBar { bar: number; long: number; running: number; goes?: tr
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
  *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it: neither by
- *  Play since they last paused, nor by "Hear it" since it last started. And `by`: who started it last, or turned its sound on, if that's known. */
-export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string }
+ *  Play since they last paused, nor by "Hear it" since it last started. And `by`: who started it last, or turned its sound on, if that's known. While
+ *  nothing plays, `would_be_heard`: if an agent starts it, it's heard, because the person had pressed Play. And `stopped_by`: the
+ *  agent that stopped it, if that's known. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 

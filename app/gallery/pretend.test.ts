@@ -56,6 +56,32 @@ test("an agent plays with the sound off: the button says Hear it, nothing lights
   assert.deepEqual(faults, []);
 });
 
+test("an agent stopped the music, and can start it again with sound: a notice says so until you stay quiet, close it or music plays", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "stopped the music" }), quiet = notice.getByRole("button", { name: "Stay quiet" }), play = page.getByRole("button", { name: "Play", exact: true });
+  const stops = (by?: string) => page.evaluate((by) => { const { pretend: p } = window as unknown as Its; p.playback = { ...p.playback, playing: false, turn: p.playback.turn + 1, would_be_heard: true, stopped_by: by }; p.say({ is: "playback", playback: p.playback }); }, by);
+  assert.equal(await notice.count(), 0, "not when dawai opens");
+  assert.equal(await play.getAttribute("title"), null);
+  await stops("a2");
+  await says(page, "Moss stopped the music. If an agent starts it again, you’ll hear it.");
+  assert.equal(await play.getAttribute("title"), "Agents can start it too, and you’ll hear it.");
+  await notice.getByRole("button", { name: "Close" }).click();
+  await notice.waitFor({ state: "detached" });
+  assert.notEqual(await play.getAttribute("title"), null, "it's still so");
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  await stops();
+  await says(page, "An agent stopped the music.");
+  await page.keyboard.press("Space");
+  await notice.waitFor({ state: "detached" });
+  await stops("a2");
+  await quiet.focus();
+  await page.keyboard.press("Enter");
+  await notice.waitFor({ state: "detached" });
+  await page.waitForFunction(() => !document.querySelector(".topbar .button.main")!.hasAttribute("title"));
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["play", "play", "pause"]);
+  assert.deepEqual(faults, []);
+});
+
 test("play and pause, the place in the bar, and the ruler", async () => {
   const { page } = await open(), place = page.getByRole("timer");
   assert.equal(await place.innerText(), "11.1");

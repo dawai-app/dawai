@@ -158,6 +158,8 @@ pub struct OpenSong {
     wanted: Wanted,
     /// Who started what plays, or turned its sound on. Nobody, if it was started from outside.
     started_by: Option<Who>,
+    /// The agent whose cue stopped it last.
+    stopped_by: Option<Who>,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     /// The same for the windows, without those whose name nobody knows.
@@ -345,6 +347,7 @@ impl OpenSong {
             next_bar: None,
             wanted: Wanted::No,
             started_by: None,
+            stopped_by: None,
             cant_play: None,
             people: vec![],
             visitors: vec![],
@@ -878,6 +881,9 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
+        if landed.stopped_by.is_some() {
+            self.stopped_by = landed.stopped_by.clone();
+        }
         if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
             self.sounds_different(landed.at.running);
         }
@@ -1857,6 +1863,7 @@ impl link::Dawai for OpenSong {
 
     fn playback(&self) -> link::Playback {
         let now = self.sounding();
+        let would_be_heard = !now.is_playing && self.is_wanted() && self.no_sound().is_none();
         // As it's heard, like the place.
         let running = match self.heard.as_ref().filter(|_| now.is_playing) {
             Some(heard) => heard.next().running,
@@ -1872,6 +1879,8 @@ impl link::Dawai for OpenSong {
             is_heard: now.is_heard,
             silent: now.is_playing && !self.is_wanted(),
             by: self.started_by.clone().filter(|_| now.is_playing),
+            would_be_heard,
+            stopped_by: self.stopped_by.clone().filter(|_| would_be_heard),
         }
     }
 
