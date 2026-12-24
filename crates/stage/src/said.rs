@@ -112,6 +112,8 @@ pub struct Landed {
     pub facts: Vec<Fact>,
     /// If a cue changed the song's course. Everything else here landed before that.
     pub turn: Option<Turn>,
+    /// Whose cue stopped the song, if it did.
+    pub stopped_by: Option<Who>,
     /// What goes round is another from here on, or nothing. If the song stays where it is, there's no `turn`. What plays it
     /// has to follow this too.
     pub goes_round: bool,
@@ -129,6 +131,7 @@ impl Landed {
             cues: vec![],
             facts: vec![],
             turn: None,
+            stopped_by: None,
             goes_round: false,
             afresh: vec![],
             settings: vec![],
@@ -208,6 +211,9 @@ pub enum Told {
     ClipIsGone { clip: Id },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
     KnobTaken { node: Id, setting: String, by: Who },
+    /// Its ramp didn't begin: the node was swapped while it waited, and the setting has another unit now, can't go there, or is
+    /// gone.
+    RampDoesntFit { node: Id, setting: String },
     /// Its ramp was on the way there, and someone took hold of the knob when it was here. It's over.
     RampTaken {
         node: Id,

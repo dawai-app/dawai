@@ -4,7 +4,7 @@ use crate::looping::{Went, bars_in_words, has, whole_bars};
 use crate::stage::{Cue, Item};
 use crate::{Act, Landed, Looping, Loops, Place, Refused, Stage, Told, When, time_map};
 use song::{LONGEST, Who};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, SHORTEST_ROUND, Ticks};
 
 /// What to do about a loop that's too short to go round.
@@ -220,6 +220,7 @@ impl Stage {
                 title,
                 acts,
                 spares: BTreeSet::new(),
+                units: BTreeMap::new(),
             }),
             moment: Some(self.clock.next_line(Line::Bar, self.now().running)),
             ..Item::new(kept.by)

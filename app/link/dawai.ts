@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type NextBar, type NodeInfo, type Next, type PlaceNow, type Playing, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type NextBar, type NodeInfo, type Next, type PlaceNow, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -77,6 +77,7 @@ export class Dawai {
   #line: Line | undefined;
   #places: Line | undefined;
   #levels: PlaceNow["levels"] = {};
+  #moving: PlaceNow["moving"] = {};
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
   #moved = false; // the whole song that comes next is another one
@@ -205,6 +206,10 @@ export class Dawai {
   /** How far from 0 a track's sound is on its louder side: 1 is the most a sound device can play. It changes without `watch`. */
   loud = (track: string) => Math.max(...(this.#levels[track] ?? [0]));
 
+  /** Where a ramp, a player or a curve has a setting now, in its own unit. Nothing while it's as this window shows it: a hand's
+   *  value and the person's own requests count before what's told here, which can be from just before them. */
+  moving = (node: Ref, setting: string) => (this.#held.isSet(node, `set.${setting}`) ? undefined : this.#moving[node]?.[setting]);
+
   // Sending.
 
   #add(to: Pending[], what: Partial<Pending>) {
@@ -315,7 +320,7 @@ export class Dawai {
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = {};
+    this.#levels = this.#moving = {};
     if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
     if (this.#stopping) {
       this.#stopping = false;
@@ -356,7 +361,7 @@ export class Dawai {
         return this.#line!.close();
       case "nodes":
         if (this.#shown && JSON.stringify(m.nodes) === JSON.stringify(this.#known.nodes)) return; // so nothing is drawn again
-        this.#shown = new Shown(this.#held, m.nodes);
+        this.#shown = new Shown(this.#held, m.nodes, this.moving);
         return this.#tell({ nodes: m.nodes });
       case "whole": return this.#whole(m);
       case "change": {
@@ -397,7 +402,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = {};
+    this.#levels = this.#moving = {};
     this.#nothing("fault", { wrong, fix });
   }
   /** There's no song to show, and nothing can be asked. */
@@ -461,12 +466,13 @@ export class Dawai {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
         if (this.#places !== line || m.is !== "place") return;
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
+        this.#moving = m.moving;
         if (playing && m.turn === turn) this.#at(m.place, true);
       },
       closed: () => {
         if (this.#places !== line) return;
         this.#places = undefined;
-        this.#levels = {};
+        this.#levels = this.#moving = {};
         this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
       },
     });

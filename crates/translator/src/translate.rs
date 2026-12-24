@@ -126,26 +126,43 @@ pub fn place_in_plan(records: &Records, track: Id) -> Option<usize> {
 pub fn value_before(
     records: &Records,
     performed: &Performed,
-    (node, setting): (Id, &str),
-    (at, running): (Ticks, Ticks),
+    setting: (Id, &str),
+    moment: (Ticks, Ticks),
 ) -> Option<f32> {
-    let is = definition(records, node).ok()?;
-    let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
-    let track = records.track_of(node).unwrap_or(Id::SONG);
-    let plays = performed.tracks.get(&track).copied().unwrap_or_default();
-    let mut work = Work {
-        kept: &mut Translator::default(),
-        records,
-        recordings: &Recordings::default(),
-        performed,
-        spans: &spans(records, track, plays),
+    values_before(records, performed, [setting], moment).pop()?
+}
+
+/// The same for many at one moment. What several of them need is only worked out once.
+pub fn values_before<'a>(
+    records: &Records,
+    performed: &Performed,
+    settings: impl IntoIterator<Item = (Id, &'a str)>,
+    (at, running): (Ticks, Ticks),
+) -> Vec<Option<f32>> {
+    let mut kept = Translator::default();
+    let mut clips = HashMap::<Id, Vec<Span>>::new();
+    let recordings = Recordings::default();
+    let value = |(node, setting): (Id, &str)| {
+        let is = definition(records, node).ok()?;
+        let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
+        let track = records.track_of(node).unwrap_or(Id::SONG);
+        let plays = performed.tracks.get(&track).copied().unwrap_or_default();
+        let playing = clips.entry(track);
+        let mut work = Work {
+            kept: &mut kept,
+            records,
+            recordings: &recordings,
+            performed,
+            spans: playing.or_insert_with(|| spans(records, track, plays)),
+        };
+        let curves = work.curves(node, is).ok()?;
+        let set = work.set_one(node, records.get(node)?, setting, &curves);
+        match set.ok()? {
+            Some(set) => engine::value_before(setting, &set, at, running),
+            None => Some(setting.start),
+        }
     };
-    let curves = work.curves(node, is).ok()?;
-    let set = work.set_one(node, records.get(node)?, setting, &curves);
-    match set.ok()? {
-        Some(set) => engine::value_before(setting, &set, at, running),
-        None => Some(setting.start),
-    }
+    settings.into_iter().map(value).collect()
 }
 
 /// One track being translated.

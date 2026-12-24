@@ -55,7 +55,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 ### When
 
-Without `when`, a change lands on the next bar. The moments are in [core.md](core.md#when-changes-land). **Every reply to `edit`, `cue` and `undo` starts with the change's number and when it will be heard:** `#415 lands at bar 33, in 1.97 s.` Nothing in a try has a number. `loop` means the longest clip it touches that's playing, and is refused if there's none.
+Without `when`, a change lands on the next bar. The moments are in [core.md](core.md#when-changes-land). **Every reply to `edit`, `cue` and `undo` starts with the change's number and when it will be heard:** `#415 lands at bar 33, in 1.97 s.` Nothing in a try has a number. `loop` is the next time the longest thing that's going round comes back to its start: the bars that loop, or a launched clip. With nothing going round it's `4 bars`.
 
 ## `look`
 
@@ -254,10 +254,10 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
-- **What `play` starts is always silent,** also if the person had pressed Play before. The reply says so, and that only the person can turn the sound on, by pressing "Hear it". So does the first line of `look` while it runs. If the person is hearing the song already, `play` and a jump leave it heard. The reply to `stop` says that only they can start it with sound again.
+- **What `play` starts is heard if the person has pressed Play, and hasn't paused since.** Otherwise it runs with the sound off, until they press "Hear it". That turns it on only until the music stops, whoever stops it. The reply to `play` says each time which it is, and if it's off, that only the person can turn it on, by pressing "Hear it". So does the first line of `look` while it runs. While nothing plays, that line says if a `play` would be heard, and the reply to a `stop` if it wouldn't. After the person's Play, an agent's own `stop` changes nothing about it.
 - **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
-**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. The agent's next reply says how far it had got, from any tool. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
+**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. The agent's next reply says how far it had got, from any tool. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. So does one whose node is swapped while it waits, if the setting has another unit there or can't go to that value, and the agent is told in its next reply. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
 
 ## `hear`
 
@@ -319,7 +319,7 @@ The first version has `change` and `when`.
 
 Stems come later, with [#185](https://github.com/dawai-app/dawai/issues/185).
 
-- **The song that's opened is open for everyone,** paused and silent until the person presses Play. Every window comes back to the new song by itself.
+- **The song that's opened is open for everyone,** paused, and silent until the person presses Play there, also if they had pressed it in the song before. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
 - **The song before is saved first.** If it can't be, it stays open, and the reply says why.
 - **If the song changes while it's being copied,** the copy isn't opened. The reply says that it's there and what it's called. Otherwise somebody's last change would seem to vanish.

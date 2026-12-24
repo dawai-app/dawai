@@ -97,8 +97,8 @@ impl Dawai for Stand {
         Ok(Box::new(slow::Counts(self.holds.clone())))
     }
 
-    fn importer(&mut self) -> Result<Box<dyn crate::Importer>, crate::NoImporter> {
-        Ok(Box::new(slow::Counts(self.holds.clone())))
+    fn importer(&mut self) -> Option<Box<dyn crate::Importer>> {
+        Some(Box::new(slow::Counts(self.holds.clone())))
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {

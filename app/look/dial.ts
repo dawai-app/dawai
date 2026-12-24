@@ -7,6 +7,7 @@ export interface Setting {
   value: number; // where it was left, 0 to 1
   text: string; // how it reads now, such as "420 Hz"
   live?: number; // where other things have moved it to
+  at?: () => number | undefined; // where a ramp or a curve has it at this moment, if that isn't `value`. A hand begins there
   start?: number; // where Delete and double-click put it back
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
@@ -21,7 +22,7 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
 export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; reach: number | "itself" | (() => Element) }) {
   const [typing, setTyping] = useState(false);
   const [turning, setTurning] = useState(false);
-  const drag = useRef<{ at: number; value: number; from: number; long: number; on: HTMLElement; pointer: number } | null>(null);
+  const drag = useRef<{ at: number; value: number; from: number; long: number; begins: boolean; on: HTMLElement; pointer: number } | null>(null);
   const keying = useRef<number | null>(null); // the value before a key went down
   const last = useRef(s.value);
   last.current = s.value;
@@ -66,7 +67,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       const box = (typeof reach === "function" ? reach() : e.currentTarget).getBoundingClientRect();
       const long = typeof reach === "number" ? reach : along === "right" ? box.width : box.height;
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { at: along === "right" ? e.clientX : e.clientY, value: s.value, from: s.value, long, on: e.currentTarget, pointer: e.pointerId };
+      drag.current = { at: along === "right" ? e.clientX : e.clientY, value: s.value, from: s.value, long, begins: true, on: e.currentTarget, pointer: e.pointerId };
       setTurning(true);
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -75,6 +76,9 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       const at = along === "right" ? e.clientX : e.clientY;
       const moved = ((along === "right" ? at - d.at : d.at - at) / d.long) * (e.shiftKey ? 0.1 : 1);
       d.at = at;
+      // Only now, because it moves on while the button is down and the hand still.
+      if (d.begins) d.value = d.from = s.at?.() ?? d.value;
+      d.begins = false;
       d.value += moved; // kept unclamped, so the hand and the knob stay together past the ends
       turn(d.value);
     },
@@ -95,12 +99,13 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       if (e.key === "Escape" && d) {
         drag.current = null;
         setTurning(false);
-        turn(d.from);
+        if (!d.begins) turn(d.from); // nothing was turned yet, and what's stored can be far from what's heard
       } else if (e.key === "Enter" && s.onType) setTyping(true);
       else {
-        const v = keyed(e.key, e.shiftKey, last.current, s.start);
+        const from = keying.current === null ? s.at?.() ?? last.current : last.current;
+        const v = keyed(e.key, e.shiftKey, from, s.start);
         if (v === undefined) return;
-        keying.current ??= last.current;
+        keying.current ??= from;
         turn(v);
       }
       e.preventDefault();

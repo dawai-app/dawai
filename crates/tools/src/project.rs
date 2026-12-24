@@ -214,7 +214,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         ),
     };
     let mut said = format!(
-        "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
+        "{what} It isn't playing, and it's silent until the person presses Play. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
     );
     if others.iter().any(|one| one != PERSON) {
         said += "\nAgents that were here are told in their next reply.";

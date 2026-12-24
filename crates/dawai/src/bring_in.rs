@@ -1,5 +1,5 @@
 //! Brings a sound file from the Mac into the song. It begins with an opened file and the name it had, so nothing here knows
-//! what a path is, but for one line: `song::folders` opens what an agent named, or refuses.
+//! what a path is, but for one line: `song::folders` opens what an agent named, or says why it can't.
 //!
 //! What's played is the copy in the song's folder, read back from there. So what's heard now is what's heard after dawai is
 //! opened again, and the original can be moved or deleted. It's only ever read.
@@ -11,7 +11,7 @@ use song::folders::{self, NotOpened};
 use song::saving::{Ending, Found};
 use sound_files::{Kind, SoundFile, Unreadable};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use tools::{BroughtIn, Imported, NotImported, Recording};
@@ -27,53 +27,22 @@ const BESIDES: u64 = 50_000_000;
 /// How much stays free on the disk. The song itself has to be saved too, and so does everything else on the Mac.
 const STAYS_FREE: u64 = 1_000_000_000;
 
-/// Where a file that an agent names may come from.
-#[derive(Clone)]
-pub struct Places {
-    folders: Vec<PathBuf>,
-    /// For a path that begins with `~/`.
-    home: Option<PathBuf>,
-}
-
-impl Places {
-    /// **None, until the owner has said which.** Nothing can add one while dawai runs: no option, no tool and no song.
-    pub fn so_far() -> Places {
-        Places {
-            folders: vec![],
-            home: std::env::home_dir(),
-        }
-    }
-
-    pub fn are_none(&self) -> bool {
-        self.folders.is_empty()
-    }
-
-    #[cfg(test)]
-    pub fn only(folder: PathBuf, home: PathBuf) -> Places {
-        Places {
-            folders: vec![folder],
-            home: Some(home),
-        }
-    }
-}
-
 /// For one edit, on a thread of its own.
 pub struct Importer {
     pub fresh: Fresh,
-    pub places: Places,
+    /// For a path that begins with `~/`.
+    pub home: Option<PathBuf>,
 }
 
 impl tools::Importer for Importer {
     fn bring_in(&self, file: &str, is_wanted: &dyn Fn() -> bool) -> Result<Imported, NotImported> {
-        let Places { folders, home } = &self.places;
-        let open = folders::open_in(folders, file, home.as_deref());
+        let open = folders::open_named(file, self.home.as_deref());
         let open = open.map_err(|why| match why {
-            NotOpened::NoFolders | NotOpened::Outside => NotImported::Outside,
             NotOpened::NotWhole => NotImported::NotWhole,
-            NotOpened::Theirs(whose) => NotImported::Theirs(whose),
             NotOpened::NotThere => NotImported::NotThere,
             NotOpened::NotAFile => NotImported::NotAFile,
-            NotOpened::Failed(e) => NotImported::NoAccess(reason(&e)),
+            NotOpened::OnlyOnline => NotImported::OnlyOnline,
+            NotOpened::Failed(e) => no_access(&e),
         })?;
         let source = Path::new(file).file_name().unwrap_or_default();
         bring_in(open, &source.to_string_lossy(), &self.fresh, is_wanted)
@@ -89,10 +58,12 @@ pub fn bring_in(
     is_wanted: &dyn Fn() -> bool,
 ) -> Result<Imported, NotImported> {
     // What can be known without reading all of it is refused before anything is copied.
-    let same = file
-        .try_clone()
-        .map_err(|e| NotImported::NoAccess(reason(&e)))?;
-    let looked = SoundFile::of(same).map_err(unreadable)?;
+    let same = file.try_clone().map_err(|e| no_access(&e))?;
+    let goes_on = |_| match is_wanted() {
+        true => ControlFlow::Continue(()),
+        false => ControlFlow::Break(()),
+    };
+    let looked = SoundFile::of(same, goes_on).map_err(unreadable)?;
     let (kind, frames, bytes) = (looked.kind, looked.frames, looked.bytes);
     let of_sound = frames.saturating_mul(looked.channels as u64 * BIGGEST);
     if looked.is_film || bytes > of_sound.saturating_add(BESIDES) {
@@ -127,7 +98,8 @@ pub fn bring_in(
         Found::At(path) => path,
         Found::Missing | Found::Changed => return Err(damaged()),
     };
-    let copy = SoundFile::open(&path).map_err(unreadable)?;
+    let copy = File::open(&path).map_err(not_copied)?;
+    let copy = SoundFile::of(copy, goes_on).map_err(unreadable)?;
     // Someone may have written in the original meanwhile.
     if copy.frames != frames {
         return Err(damaged());
@@ -135,11 +107,7 @@ pub fn bring_in(
     fresh.takes_room(&name, frames).map_err(full)?;
     let about = (copy.rate, copy.channels as i64, copy.note, copy.loops);
     let (rate, channels, note, loops) = about;
-    let sound = copy.read(|_| match is_wanted() {
-        true => ControlFlow::Continue(()),
-        false => ControlFlow::Break(()),
-    });
-    let sound = sound.map_err(unreadable)?;
+    let sound = copy.read(goes_on).map_err(unreadable)?;
     // What it's told at the very end doesn't stop it any more.
     if !is_wanted() {
         return Err(NotImported::Stopped);
@@ -193,7 +161,7 @@ fn full(Full { needs, used, limit }: Full) -> NotImported {
 
 fn unreadable(why: Unreadable) -> NotImported {
     match why {
-        Unreadable::NoAccess(e) => NotImported::NoAccess(reason(&e)),
+        Unreadable::NoAccess(e) => no_access(&e),
         Unreadable::NotSound => NotImported::NotSound,
         Unreadable::Unsupported(..) => NotImported::Unsupported(why.to_string()),
         Unreadable::Empty | Unreadable::CutShort(_) | Unreadable::Damaged(_) => {
@@ -201,6 +169,13 @@ fn unreadable(why: Unreadable) -> NotImported {
         }
         Unreadable::TooBig => NotImported::NoAccess("there isn't enough memory for it".into()),
         Unreadable::Stopped => NotImported::Stopped,
+    }
+}
+
+fn no_access(e: &io::Error) -> NotImported {
+    match e.kind() {
+        ErrorKind::PermissionDenied => NotImported::NotAllowed,
+        _ => NotImported::NoAccess(reason(e)),
     }
 }
 
