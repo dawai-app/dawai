@@ -461,6 +461,7 @@ fn take(
             all.push(sample);
         }
         let pace = Pace {
+            times: 1.0,
             done: all.len() as f64 / f64::from(rate),
             all: samples as f64 / f64::from(rate),
             took: began.elapsed(),
