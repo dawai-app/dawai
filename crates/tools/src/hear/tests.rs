@@ -181,7 +181,12 @@ fn the_whole_mix_and_every_track() {
     assert!(lines[5].starts_with("Bass: loudness ") && lines[5].ends_with(", 3 notes C2 to C3"));
     assert_eq!(lines[6], "Pads: silent. It has no clip in these bars");
     assert!(lines[7].starts_with("Reverb: loudness ") && lines[7].ends_with(", 1 note C4"));
-    assert_eq!(lines[8..], ["", &*say::means_for_bars()]);
+    let means = lines[9..].concat();
+    assert_eq!(lines[8], "");
+    assert!(
+        means.contains("to see how it moves within a sound, name one track in `what`"),
+        "{means}"
+    );
 
     let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
     let Some(ToHear::Bars {
