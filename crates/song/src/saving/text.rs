@@ -486,7 +486,12 @@ pub(super) fn put_people(out: &mut Vec<u8>, people: &People) {
         put_each(out, &person.before, |out, name| put_text(out, name));
         match person.who.is_person() {
             true => out.extend(b",\"is\":\"person\"}"),
-            false => put!(out, ",\"is\":\"agent\",\"not_seen\":{}}}", person.not_seen),
+            false => put!(
+                out,
+                ",\"is\":\"agent\",\"not_seen\":{},\"unknown_up_to\":{}}}",
+                person.not_seen,
+                person.unknown_up_to
+            ),
         }
     });
     out.extend(b"}\n");
@@ -496,15 +501,17 @@ pub(super) fn read_person(json: Json) -> Result<Person, NotRead> {
     let mut json = Line::new(json)?;
     let who = Who::new(&json.text("id")?);
     let is = json.text("is")?;
+    let (not_seen, unknown_up_to) = match (&*is, who.is_person()) {
+        ("person", true) => (0, 0),
+        ("agent", false) => (json.number("not_seen")?, json.number("unknown_up_to")?),
+        ("person" | "agent", _) => return Err(format!("{who} isn't a {is}'s id").into()),
+        _ => return Err(unknown(&format!("someone who is a {is:?}"))),
+    };
     let person = Person {
         name: json.text("name")?,
         before: json.each("before", as_text)?,
-        not_seen: match (&*is, who.is_person()) {
-            ("person", true) => 0,
-            ("agent", false) => json.number("not_seen")?,
-            ("person" | "agent", _) => return Err(format!("{who} isn't a {is}'s id").into()),
-            _ => return Err(unknown(&format!("someone who is a {is:?}"))),
-        },
+        not_seen,
+        unknown_up_to,
         who,
     };
     json.is_done()?;

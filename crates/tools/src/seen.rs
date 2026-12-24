@@ -45,10 +45,16 @@ impl Seen {
         }
     }
 
-    /// For one that comes back, with the number that was kept. Every change after it counts as not seen.
-    pub fn up_to(listed: u64) -> Seen {
+    fn up_to(listed: u64) -> Seen {
+        Seen::kept(listed, 0)
+    }
+
+    /// For one that comes back, with the numbers that were kept. Every change after the first counts as not seen. Of those up to
+    /// the second it still isn't known, and the agent has been told that.
+    pub fn kept(listed: u64, forgotten: u64) -> Seen {
         Seen {
             listed,
+            forgotten,
             ..Seen::default()
         }
     }
@@ -62,9 +68,10 @@ impl Seen {
         self.say_forgotten = false;
     }
 
-    /// The number to keep, for [`Seen::up_to`]. Nothing after [`Seen::forgotten`]: older changes may still be unseen.
-    pub fn to_keep(&self) -> Option<u64> {
-        (self.forgotten == 0).then_some(self.listed)
+    /// The numbers to keep, for [`Seen::kept`]. Nothing while the agent hasn't been told that something was forgotten: it's told
+    /// after the next restart then.
+    pub fn to_keep(&self) -> Option<(u64, u64)> {
+        (!self.say_forgotten).then_some((self.listed, self.forgotten))
     }
 
     /// What there is to tell this agent, oldest first.

@@ -219,8 +219,8 @@ impl tools::Dawai for OpenSong {
     }
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
-        if let Some(number) = seen.to_keep() {
-            self.known.has_seen(who, number + 1);
+        if let Some((listed, forgotten)) = seen.to_keep() {
+            self.known.has_seen(who, listed + 1, forgotten);
         }
         self.seen.insert(who.clone(), seen);
     }

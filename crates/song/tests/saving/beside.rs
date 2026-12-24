@@ -27,7 +27,7 @@ fn with_people() -> (Song, People, Pretend) {
     rename(&mut song, "One");
     let step = Step::set(Id::SONG, "name", "Two");
     song.edit(vec![step], by("agent 1")).unwrap();
-    people.has_seen(&two, 3);
+    people.has_seen(&two, 3, 1);
     let people = people.clone();
     (song.clone(), people, steps.close(&song).unwrap())
 }
@@ -42,7 +42,7 @@ fn everyone_is_there_again() {
     assert_eq!((&*one.name, one.not_seen), ("Bassist", 0));
     assert_eq!(one.before, ["Juniper", "Moss"]);
     let two = steps.people.agent_called("Fern").unwrap();
-    assert_eq!(two.not_seen, 3);
+    assert_eq!((two.not_seen, two.unknown_up_to), (3, 1));
 }
 
 /// The song opens all the same. Whoever changed it is there by their id, and what they had seen isn't known.

@@ -484,7 +484,7 @@ fn people_are_saved_with_the_song() {
     assert!(on_disk().contains("Juniper"));
     rename(&mut opened.song, "One");
     // How far it has seen is written when the song is closed.
-    opened.people.has_seen(&one, 2);
+    opened.people.has_seen(&one, 2, 0);
     opened.saver.save_people(&opened.people);
     opened.saver.close(&opened.song).unwrap();
     let again = open(&folder, all_nodes()).unwrap();

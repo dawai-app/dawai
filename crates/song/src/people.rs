@@ -12,6 +12,9 @@ pub struct Person {
     /// The oldest change an agent hasn't seen, or the number the next one gets if it has seen them all. 0 if that isn't known,
     /// and for a person.
     pub not_seen: u64,
+    /// Up to this change it isn't known what an agent has seen, so there only what it's shown again counts. 0 if it's all known,
+    /// which is usual, and for a person.
+    pub unknown_up_to: u64,
 }
 
 /// The people of one song. It's saved with the song, by
@@ -104,14 +107,16 @@ impl People {
         Ok(())
     }
 
-    /// An agent has seen every change before this number. What it has seen once stays seen.
-    pub fn has_seen(&mut self, who: &Who, before: u64) {
+    /// An agent has seen every change before this number, but for those up to `unknown_up_to`: of these it isn't known.
+    /// Neither number goes back.
+    pub fn has_seen(&mut self, who: &Who, before: u64, unknown_up_to: u64) {
         let mut all = self.all.iter_mut();
         let person = all.find(|person| person.who == *who);
         if let Some(agent) = person.filter(|person| person.who.is_agent())
-            && agent.not_seen < before
+            && (agent.not_seen < before || agent.unknown_up_to < unknown_up_to)
         {
-            agent.not_seen = before;
+            agent.not_seen = agent.not_seen.max(before);
+            agent.unknown_up_to = agent.unknown_up_to.max(unknown_up_to);
             self.edition += 1;
         }
     }
@@ -146,6 +151,7 @@ impl People {
                 name,
                 before: vec![],
                 not_seen: 0,
+                unknown_up_to: 0,
             }),
         }
         self.edition += 1;
@@ -232,15 +238,24 @@ mod tests {
     fn what_has_been_seen_stays_seen() {
         let mut people = People::default();
         let one = Who::new("a1");
-        let seen = |people: &People| people.get(&Who::new("a1")).unwrap().not_seen;
+        let seen = |people: &People| {
+            let one = people.get(&Who::new("a1")).unwrap();
+            (one.not_seen, one.unknown_up_to)
+        };
         people.agent(&one, "Juniper").unwrap();
-        for (before, not_seen) in [(5, 5), (3, 5), (9, 9), (7, 9)] {
-            people.has_seen(&one, before);
-            assert_eq!(seen(&people), not_seen);
+        for (before, unknown, now) in [
+            (5, 0, (5, 0)),
+            (3, 0, (5, 0)),
+            (9, 8, (9, 8)),
+            (7, 0, (9, 8)),
+            (7, 8, (9, 8)),
+        ] {
+            people.has_seen(&one, before, unknown);
+            assert_eq!(seen(&people), now);
         }
         // Coming back isn't a first look.
         people.agent(&one, "Juniper").unwrap();
-        assert_eq!(seen(&people), 9);
+        assert_eq!(seen(&people), (9, 8));
     }
 
     /// Only a new name or someone new can't wait. What changes nothing isn't written at all.
@@ -251,10 +266,10 @@ mod tests {
         people.agent(&one, "Juniper").unwrap();
         let first = people.edition();
         assert!(people.is_urgent_after(0));
-        people.has_seen(&one, 6);
+        people.has_seen(&one, 6, 0);
         assert!(people.edition() > first && !people.is_urgent_after(first));
         let second = people.edition();
-        people.has_seen(&one, 6);
+        people.has_seen(&one, 6, 0);
         people.agent(&one, "Juniper").unwrap();
         assert_eq!(people.edition(), second);
         people.rename_agent(&one, "Moss").unwrap();

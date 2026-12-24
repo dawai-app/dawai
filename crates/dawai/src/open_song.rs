@@ -263,7 +263,10 @@ impl OpenSong {
             // An agent goes on from what it had seen. Of one that isn't here that isn't known.
             seen: { opened.people.all().iter() }
                 .filter(|one| one.not_seen > 0)
-                .map(|one| (one.who.clone(), tools::Seen::up_to(one.not_seen - 1)))
+                .map(|one| {
+                    let seen = tools::Seen::kept(one.not_seen - 1, one.unknown_up_to);
+                    (one.who.clone(), seen)
+                })
                 .collect(),
             ..OpenSong::new(opened.song, moves)
         }
