@@ -10,7 +10,7 @@ use time::Ticks;
 /// How far it looks, in seconds. It looks again after `AGAIN`, so what counts is always seen more than `EARLY` ahead.
 const LOOKS: f64 = 0.7;
 const AGAIN: f64 = 0.1;
-/// The most loops of one player that are asked for at once. Tiny ones come in thousands.
+/// The most loops of one player that are asked for at once. At a fast tempo short ones come in hundreds.
 const MOST_AT_ONCE: usize = 32;
 
 /// A loop it came across while it looked.

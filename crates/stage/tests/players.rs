@@ -643,3 +643,21 @@ fn of_two_that_come_together_on_a_clip_the_one_started_last_goes_on() {
         assert_eq!(t.in_loop(second), Some((1, true)));
     }
 }
+
+#[test]
+fn on_a_tiny_loop_whats_written_plays_and_nothing_is_asked_for() {
+    for (long, is_asked) in [(59, false), (60, true)] {
+        let mut t = tried();
+        let steps = vec![Step::set(t.clip, "loop", time(long))];
+        let ask = Ask::person(by("person")).at(When::Now);
+        t.stage.edit(steps, ask).unwrap();
+        t.stage.play();
+        t.starts(0, When::Now);
+        // Its first run still decides whether it starts.
+        assert_eq!(t.asked()[0].1, 1);
+        t.stage.loop_came(1, hat(1).unwrap());
+        t.stage.play_to(1_000);
+        assert_eq!(!t.asked().is_empty(), is_asked, "{long}");
+        assert!(matches!(t.is(0), PlayerIs::Running { .. }));
+    }
+}

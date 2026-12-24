@@ -15,6 +15,10 @@ pub(super) struct Round {
     pub apart: i64,
 }
 
+/// A sixteenth of a beat. On a shorter loop what's written plays: a loop of one tick would come round about two thousand times a
+/// second, and each would have to be asked for and planned.
+const SHORTEST: i64 = time::TICKS_PER_QUARTER / 16;
+
 /// How a clip plays now.
 struct Plays {
     is_launched: bool,
@@ -44,11 +48,11 @@ impl Plays {
 }
 
 impl Stage {
-    /// Nothing if its track plays something else.
+    /// Nothing if its track plays something else, or if its loop is too short for a player.
     fn plays_clip(&self, clip: Id) -> Option<Plays> {
         let record = self.sound().get(clip)?;
         let time = |field| record.get(field).and_then(Value::time).map(|at| at.0);
-        let long = time("loop").filter(|long| *long > 0)?;
+        let long = time("loop").filter(|long| *long >= SHORTEST)?;
         let into = time("from").unwrap_or(0).rem_euclid(long);
         let (is_launched, from, to) = match self.on_tracks.of(record.owner()?) {
             OnTrack::Timeline => (false, time("at")?, time("at")? + time("for")?),
