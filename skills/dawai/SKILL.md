@@ -48,6 +48,7 @@ If you can't tell which it is, do the smaller one and say what you could do next
 - Ask first before removing or replacing something the person made, unless that's what they asked for.
 - After a sketch or a big change, stop and let them listen.
 - When something is unclear, choose, do it and say what you chose. Ask only if the two answers would lead to very different music.
+- **A new part goes over the bars it's meant to go with.** If they don't say which, put it in empty bars, say where it is and offer to move it.
 
 ## Changing the song
 
