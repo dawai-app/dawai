@@ -176,7 +176,9 @@ fn run() -> Result<(), Ended> {
         Opens::Test(number) => {
             let song = test_song(number)?;
             let reader = Reader::start(memory, Box::new(|_| Ok(None)))?;
-            Owner::start(windows, move || OpenSong::new(song, moves).read_by(reader))?
+            Owner::start(windows, move || {
+                OpenSong::new(song, moves).of(you).read_by(reader)
+            })?
         }
         Opens::Kept(song) => {
             let Found {

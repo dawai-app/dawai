@@ -348,6 +348,12 @@ impl OpenSong {
         self
     }
 
+    /// For a new one that isn't kept, but that a person has windows on.
+    pub fn of(mut self, you: You) -> OpenSong {
+        self.you = you;
+        self.with(People::default())
+    }
+
     /// A song from its folder. From here on everything that's done to it is saved there. `you` is the person at this Mac.
     pub fn opened(opened: Opened, moves: Moves, you: You) -> OpenSong {
         OpenSong {
