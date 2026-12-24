@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Blank, Button } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
-import { GridMenu } from "../grid.tsx";
+import { GridMenu, inWords } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
 import { useKept } from "../kept.ts";
 import { NAME, NOTHING, STRIP, reached, spanOf, type Chosen } from "../notes.ts";
@@ -26,7 +26,8 @@ export default tab({
 function NoteTools(p: TabPart) {
   const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
   const mine = clip && chosen.clip === p.inClip!.id ? reached(clip.notes, clip.beats).filter((n) => chosen.ids.has(n.id!)) : [];
-  return <div className="tools"><ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>;
+  const line = (p.inClip ?? p.inSong).line;
+  return <div className="tools"><ToolButtons {...p} step={() => inWords(p.grid, line.beat, !!p.track.rows)} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>;
 }
 
 /** Above the tools of an open track. The bar is the song's where the clip starts, and a clip from the grid has its own. */
