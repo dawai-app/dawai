@@ -1,7 +1,7 @@
 //! How much work it is to land something while many recordings are still to come. It's counted, because time says little
 //! on a busy computer.
 use crate::{Ask, Asked, Stage};
-use song::{By, Hold, Id, Kind, NodeInfo, Nodes, Setting, Song, Step, Who, Written};
+use song::{By, Hold, Id, Kind, NodeInfo, Nodes, Scale, Setting, Song, Step, Who, Written};
 use std::sync::Arc;
 
 fn stage() -> Stage {
@@ -36,6 +36,7 @@ fn stage_with_tapes() -> Stage {
     let reel = Setting {
         id: "reel",
         holds: Hold::Recording,
+        scale: Scale::Never,
         start: None,
         unit: "sample",
         fast: false,
