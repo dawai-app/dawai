@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents can list, open, make and copy songs. A song keeps who worked on it, Cmd S no longer holds up the song when the disk is slow, and a song that can't be opened says why in plain words. Agents can put rows and clips in the grid. ([#644](https://github.com/dawai-app/dawai/pull/644))
 - Echo, a delay that keeps time with the song, is in. Nobody has listened to it yet. Importing a sound file as a sample is built but switched off until the owner says which folders it may read. ([#640](https://github.com/dawai-app/dawai/pull/640))
 - Agents can now play, stop, jump to a place in the song and cancel what's waiting. Anything an agent starts stays silent until the person presses Hear it. ([#634](https://github.com/dawai-app/dawai/pull/634))
 - `main` now means the whole song wherever only a track makes sense, such as `render` and `connect`. Cutting a sample again and refusing an agent that hasn't seen the new slices are now handled, and a refused recording leaves nothing behind. ([#628](https://github.com/dawai-app/dawai/pull/628))
