@@ -8,6 +8,7 @@
 //!
 //! The window's connection writes with the same [`put_record`] and [`put_change`], and reads with [`read_field`].
 use super::VERSION;
+use super::{Because, CantOpen};
 use crate::value::Field;
 use crate::{
     By, Change, Fact, Group, Hold, Id, Kind, Nodes, People, Person, Record, SAMPLE_LISTS, Value,
