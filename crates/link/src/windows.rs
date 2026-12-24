@@ -12,7 +12,7 @@ use crate::messages::{self, Answer, Now};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Step, Who};
+use song::{By, Id, Step, Who};
 use stage::{Act, Ask, Loops, Refused};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -240,7 +240,9 @@ impl Windows {
 
     /// The window that says it was here before, if it's one we know.
     fn coming_back(&self, hello: &Map<String, Json>) -> Option<usize> {
-        let back = hello.get("back").filter(|back| back["run"] == *self.run())?;
+        let back = hello
+            .get("back")
+            .filter(|back| back["run"] == *self.run())?;
         self.windows.iter().position(|w| back["window"] == *w.name)
     }
 
@@ -706,7 +708,10 @@ impl Windows {
         let word = |name| ask.get(name).and_then(Json::as_str);
         let (Some(set), Some(field), Some(group)) = (word("set"), word("field"), word("group"))
         else {
-            return Answer::cannot(number, "it doesn't say which setting, or which drag it's in");
+            return Answer::cannot(
+                number,
+                "it doesn't say which setting, or which drag it's in",
+            );
         };
         let nothing_new = MadeUp::new();
         let window = &mut self.windows[window];

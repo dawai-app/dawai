@@ -58,7 +58,7 @@ export type Turn = { set: Id; field: string; now: number };
 /** What an edit is if a hand makes it: it's still on, or it's off, and then it may be as if it had never been there. */
 type Turning = "on" | "off" | "back";
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
-interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; letGo?: Promise<void>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
 
 const addressIn = ({ address, key, new_key }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }) } : undefined);
 

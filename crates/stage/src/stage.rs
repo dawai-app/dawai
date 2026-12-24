@@ -89,6 +89,8 @@ pub(crate) struct Item {
 pub(crate) struct Cue {
     pub title: String,
     pub acts: Vec<Act>,
+    /// The settings a hand was on when it was asked for, or took since. It gives none of these back.
+    pub spares: BTreeSet<(Id, String)>,
 }
 
 impl Item {
@@ -126,8 +128,12 @@ impl Item {
 
     /// Whether it changes what a track plays, and so where its loops end.
     pub fn changes_loops(&self) -> bool {
-        let others = |act: &Act| matches!(act, Act::Play { .. } | Act::Stop | Act::Loop(_));
-        self.acts().any(|act| !others(act))
+        self.acts().any(|act| {
+            matches!(
+                act,
+                Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. }
+            )
+        })
     }
 
     /// Whether the song can be somewhere else after it than it would be: by a jump, or by what goes round.
@@ -299,7 +305,7 @@ impl Stage {
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
-        let on_tracks = self.on_tracks.clone();
+        let (on_tracks, taken) = (self.on_tracks.clone(), self.taken.clone());
         // A cue the stage makes itself on the way gets the same number again when it's really made.
         let number = self.song.next_number();
         let (landed, done) = self.run(sample, usize::MAX);
@@ -307,7 +313,8 @@ impl Stage {
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
-        (self.queue, self.clock, self.on_tracks) = (queue, clock, on_tracks);
+        (self.queue, self.clock) = (queue, clock);
+        (self.on_tracks, self.taken) = (on_tracks, taken);
         (self.recent, self.news) = (recent, news);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);

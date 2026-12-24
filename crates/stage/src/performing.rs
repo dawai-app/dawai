@@ -140,7 +140,15 @@ impl Stage {
                 away.retain(|one| track.is_none_or(|track| track == *one));
                 (away, OnTrack::Timeline)
             }
-            Act::Play { .. } | Act::Stop | Act::Loop(_) => return vec![],
+            Act::Play { .. }
+            | Act::Stop
+            | Act::Loop(_)
+            | Act::GiveBack { .. }
+            | Act::AutomationOn { .. }
+            | Act::Ramp { .. }
+            | Act::EndRamp { .. } => {
+                return vec![];
+            }
         };
         let at = self.now().song;
         for track in &tracks {

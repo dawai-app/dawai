@@ -138,7 +138,7 @@ pub struct OpenSong {
     /// Those dawai itself had a name for when this was opened, for a song that's opened later.
     named: Vec<tools::Someone>,
     /// What became of each agent's cues and edits because of others, until it's told: a person's Play, Pause or jump, or another
-    /// loop, took them out, or the bar they were for doesn't come any more.
+    /// loop, took them out, the bar they were for doesn't come any more, or someone took hold of a knob they were for.
     news: HashMap<Who, Vec<(u64, Told)>>,
     /// The running tick of the next bar line. Once that's heard, the windows are told which bars come after it. Nothing until
     /// it's looked up again.
@@ -458,6 +458,9 @@ impl OpenSong {
         let asked = self.stage.edit(steps, ask)?;
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
+        if is_person {
+            self.keep_the_news();
+        }
         if is_person && landed.is_none() {
             // Nothing sounds different in the song yet, but a curve can have moved a knob that the person has now.
             self.sounds_different(self.stage.now().running);
@@ -673,7 +676,11 @@ impl OpenSong {
         for news in self.stage.take_news() {
             let is_told = matches!(
                 news.what,
-                Told::PersonFirst | Told::OtherLoop { .. } | Told::WentBy { .. }
+                Told::PersonFirst
+                    | Told::OtherLoop { .. }
+                    | Told::WentBy { .. }
+                    | Told::KnobTaken { .. }
+                    | Told::RampTaken { .. }
             );
             if is_told && news.to != Who::new(YOU) {
                 let all = self.news.entry(news.to).or_default();
@@ -834,7 +841,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
-        if landed.facts.iter().any(can_be_heard) {
+        if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
             self.sounds_different(landed.at.running);
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.

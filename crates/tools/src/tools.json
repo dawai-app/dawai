@@ -1,5 +1,5 @@
 {
-  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `find` looks up the parts sounds are made of, and how things are done, `edit` changes the song, `cue` plays it, stops it and launches clips, and `undo` takes back your own edits. `hear` measures how it sounds. `project` opens another song, makes one, or exports this one.\n\nThis is an early version, and those are all the tools there are. You can add tracks, nodes, macros and clips, connect them, change notes and settings, draw how a setting changes over time, and record bars of the song and chop them. You can't bring in a sound from outside dawai, such as a file on the Mac. Music that you start with `cue` is silent until the person turns its sound on, so ask them to. They tell you what they hear.\n\nThe song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts. There's also a grid of clips, in rows. Those play only when they're launched, each in place of what its track plays.\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit. A setting in Hz takes a note too: \"A2\".\nWhile music plays, what you do lands on the next bar unless you say `when`: \"now\", \"beat\", \"bar\", \"4 bars\" (the next line of every four), \"loop\" (the end of that clip's loop) or \"bar 33\". The reply says when it will be heard.",
+  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `find` looks up the parts sounds are made of, and how things are done, `edit` changes the song, `cue` plays it, stops it and launches clips, and `undo` takes back your own edits. `hear` measures how it sounds. `project` opens another song, makes one, or exports this one.\n\nThose are all the tools there are. You can add tracks, nodes, macros and clips, connect them, change notes and settings, draw how a setting changes over time, and record bars of the song and chop them. You can't bring in a sound from outside dawai, such as a file on the Mac.\n\nThe song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts. There's also a grid of clips, in rows. Those play only when they're launched, each in place of what its track plays.\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit. A setting in Hz takes a note too: \"A2\".\nWhile music plays, what you do lands on the next bar unless you say `when`: \"now\", \"beat\", \"bar\", \"4 bars\" (the next line of every four), \"loop\" (the end of that clip's loop) or \"bar 33\". The reply says when it will be heard.",
   "tools": [
     {
       "name": "look",
@@ -64,7 +64,7 @@
     },
     {
       "name": "cue",
-      "description": "Play the song, stop it, go to another place in it, loop some of its bars, or launch clips from the grid. `do` is a list of these, and they all happen at one moment, or none do:\n{\"play\": true}  from where the song is\n{\"play\": \"17|1\"}  from there. While it plays, that's a jump\n{\"stop\": true}  the whole song\n{\"loop\": \"bars 17-20\"}  those bars go round, for everyone. If the song is anywhere else then, it jumps to the first. \"off\" and \"on\" switch it, and \"remove\" takes it away\n{\"launch\": \"bass/Answer\"}  a clip in the grid. Its track plays that, round and round, and the other tracks go on\n{\"launch\": \"Row 1\"}  all the clips in a row at once. A track without one goes on as it was\n{\"stop\": \"bass\"}  silences a track until something is launched on it, or it's given back\n{\"back\": \"bass\"}  a track plays the song's timeline again, at the place the song is now. {\"back\": true} does that for all of them\nWhile music plays it lands on the next bar unless you say `when`. If nothing is playing, a launch waits for the music, and the rest happens at once.\n{\"cancel\": 415}  takes back one edit or cue of yours that's still waiting, at once. It goes alone, without `when`.\nMusic that you start is always silent, also if the person pressed Play before. Only they can turn the sound on, by pressing \"Hear it\" in dawai's window, so if they should hear it, ask them to. While they hear the song, a jump goes on being heard. After a stop, your next play is silent again. The reply says when it's silent.",
+      "description": "Play the song, stop it, go to another place in it, loop some of its bars, launch clips from the grid, or move a setting live. `do` is a list of these. They all happen at one moment, or none do:\n{\"play\": true}  from where the song is\n{\"play\": \"17|1\"}  from there. While it plays, that's a jump\n{\"stop\": true}  the whole song\n{\"loop\": \"bars 17-20\"}  those bars go round, for everyone. If the song is anywhere else then, it jumps to the first. \"off\" and \"on\" switch it, and \"remove\" takes it away\n{\"launch\": \"bass/Answer\"}  a clip in the grid, round and round. The other tracks go on\n{\"launch\": \"Row 1\"}  all the clips in a row. A track without one goes on as it was\n{\"stop\": \"bass\"}  silences a track until it's launched or given back\n{\"back\": \"bass\"}  a track plays the timeline again, at the place the song is now. {\"back\": true} does that for all\n{\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}  moves a setting or a macro from where it is now, and leaves it there. It isn't saved in the song. {\"stop\": \"energy\"} ends it on the way\n{\"automation_on\": \"bass/filter.cutoff\"}  a setting that was moved follows its curve again. Also a track, or true for all. One without a curve: {\"back\": \"energy\"}\nWhile music plays it lands on the next bar unless you say `when`. If nothing is playing, a launch or a ramp waits for the music, and the rest happens at once.\n{\"cancel\": 415}  takes back an edit or cue of yours that's still waiting. It goes alone, without `when`.\nMusic that you start is silent until the person presses \"Hear it\" in dawai's window, so if they should hear it, ask them to. While they hear the song, a jump goes on being heard. After a stop, your next play is silent again.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -86,7 +86,7 @@
           },
           "when": {
             "type": "string",
-            "description": "When it happens: \"now\", \"beat\", \"bar\", \"4 bars\" or \"bar 33\""
+            "description": "When it happens, as in `edit`"
           }
         }
       }
@@ -111,7 +111,7 @@
           },
           "when": {
             "type": "string",
-            "description": "When it lands: \"now\", \"beat\", \"bar\", \"4 bars\", \"loop\" or \"bar 33\""
+            "description": "When it lands, as in `edit`"
           }
         }
       }
@@ -138,7 +138,7 @@
               "help",
               "sample"
             ],
-            "description": "Only these: \"node\", \"note tool\", \"sample\" or \"help\""
+            "description": "Only this kind"
           },
           "me": {
             "type": "string",

@@ -1049,7 +1049,8 @@ fn every_window_hears_where_a_hand_has_a_knob_and_then_of_one_edit() {
         let ask = one.asks(hand("turn", now));
         assert_eq!(are(&one.until(ask)), ["moved", "answer"]);
         let moved = &two.hears("moved")["moved"][0];
-        assert_eq!((&moved["now"], &moved["on"]), (&json!(now as f64), &json!(true)));
+        assert_eq!(moved["now"].as_f64(), Some(now as f64));
+        assert_eq!(moved["on"], true);
     }
     let ask = one.asks(hand("let_go", 1_000));
     let last = one.until(ask).pop().unwrap();

@@ -1,6 +1,6 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
 use crate::names::{Names, grid_clip};
-use crate::performed::{covered, is_or_will_be};
+use crate::performed::{covered, is_or_will_be, moved};
 use crate::{Call, Dawai, Refusal};
 use song::{By, Fact, Id, Record, Records};
 use stage::{Ask, Asked, Stage, When, bars_in_words};
@@ -58,9 +58,11 @@ fn is_unheard(stage: &Stage, facts: &[Fact]) -> bool {
 }
 
 /// What a change is about that nobody hears yet, a line for each reason.
-pub fn silent(dawai: &dyn Dawai, number: u64) -> Vec<String> {
-    let mut lines = covered(dawai.stage(), number);
-    lines.extend(silent_clips(dawai, number));
+pub fn silent(call: &Call, number: u64) -> Vec<String> {
+    let stage = call.dawai.stage();
+    let mut lines = covered(stage, number);
+    lines.extend(moved(stage, number, call.by, &|who| call.name_of(who)));
+    lines.extend(silent_clips(&*call.dawai, number));
     lines
 }
 

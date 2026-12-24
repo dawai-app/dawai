@@ -112,7 +112,8 @@ pub trait Dawai {
         Err(cant("cancel"))
     }
     /// What became of this agent's cues and edits because of what someone else did, and that it hasn't been told of yet: a
-    /// person's Play, Pause or jump, or another loop, took them out, or the bar one was for doesn't come any more.
+    /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
+    /// someone took hold of a knob.
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }

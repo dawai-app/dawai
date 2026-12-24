@@ -678,7 +678,12 @@ impl Session {
         let by = who.clone();
         for act in acts {
             match *act {
-                Act::Play { .. } | Act::Stop => {}
+                Act::Play { .. }
+                | Act::Stop
+                | Act::GiveBack { .. }
+                | Act::AutomationOn { .. }
+                | Act::Ramp { .. }
+                | Act::EndRamp { .. } => {}
                 Act::Loop(Loops::These { from, to }) => self.chosen = Some(((from, to), true)),
                 Act::Loop(Loops::Remove) => self.chosen = None,
                 Act::Loop(what) => {

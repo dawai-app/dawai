@@ -98,8 +98,8 @@ impl Stage {
         for (node, id) in set {
             let key = (*node, id.clone());
             let is_taken = self.taken.0.contains_key(&key) && !self.is_over(&key);
-            let mut songs = [self.sound(), self.song.records()].into_iter();
-            if !is_taken && !songs.any(|song| has_curve(song, *node, id)) {
+            let songs = [self.sound(), self.song.records()];
+            if !is_taken && !songs.iter().any(|song| has_curve(song, *node, id)) {
                 continue;
             }
             let Some(now) = self.song.records().value(*node, &format!("set.{id}")) else {
@@ -113,7 +113,10 @@ impl Stage {
 
     /// A line that was only there until its edit landed.
     fn is_over(&self, key: &(Id, String)) -> bool {
-        self.taken.0.get(key).is_some_and(|line| self.has_ended(line))
+        self.taken
+            .0
+            .get(key)
+            .is_some_and(|line| self.has_ended(line))
     }
 
     /// The same line, but a ramp that hasn't arrived stands still where it is now.

@@ -24,6 +24,8 @@ What's launched goes on until something else is launched on its track. This lets
 
 cue {"me": "your name", "do": [{"back": true}]}
 
+That leaves every setting where it is. To move a setting slowly, or turn its automation back on, see `ramp`.
+
 `{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
 
 Stopping a track is for playing live, and isn't saved in the song. To silence it in the song itself, turn on its mute:

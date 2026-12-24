@@ -41,6 +41,7 @@ impl OpenSong {
         let (node, setting, value) = (*node, setting.to_string(), value.clone());
         // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
         let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
+        self.keep_the_news();
         let group = ask.group.clone();
         let before = (self.hands.on).insert((node, setting.clone()), (to, ask));
         let before = before.and_then(|(_, ask)| ask.group);
@@ -93,7 +94,10 @@ impl OpenSong {
     /// The hand of this drag is off. Says whether the setting was its own, or nobody's.
     fn takes_off(&mut self, node: Id, setting: &str, ask: &Ask) -> bool {
         let key = (node, setting.to_string());
-        let is_lost = ask.group.as_ref().is_some_and(|g| self.hands.lost.remove(g));
+        let is_lost = ask
+            .group
+            .as_ref()
+            .is_some_and(|g| self.hands.lost.remove(g));
         if let Some((_, by)) = self.hands.on.get(&key) {
             if by.group != ask.group {
                 return false;
