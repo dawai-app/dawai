@@ -35,11 +35,9 @@ fn own(place: &Place) -> Folder {
 
 /// A window that's connected to it, and the whole song as it was told.
 fn connects(place: &Place, data: &str, dawai: &Dawai) -> (Window, Value) {
-    let said = fs::read_to_string(place.at(data).join("running.json")).expect("it's there");
-    let said: Value = serde_json::from_str(&said).expect("one line");
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let secret = said["window_secret"].as_str().expect("a secret");
-    let whole = window.greet(secret, None).1;
+    let secret = common::window_secret(&place.at(data));
+    let whole = window.greet(&secret, None).1;
     (window, whole)
 }
 

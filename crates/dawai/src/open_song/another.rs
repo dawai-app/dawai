@@ -1,10 +1,12 @@
 //! Another song in place of the one that's open, while dawai runs.
 use super::OpenSong;
-use crate::Moves;
+use crate::exports::FromSong;
 use crate::shelf::{Ready, Shelf};
+use crate::{Exports, Moves, What};
 use link::Saving;
 use song::Who;
-use tools::{Closing, OtherSong, Saved, Songs};
+use time::Ticks;
+use tools::{Closing, Exporter, Exporting, OtherSong, Saved, Songs};
 
 impl OpenSong {
     /// From here on another song can be opened.
@@ -24,6 +26,35 @@ impl OpenSong {
 
     pub fn has_window(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
+        self.may_be_silent_again();
+    }
+
+    /// A file of this song goes into the songs folder, also if the song lies somewhere else.
+    pub(crate) fn exporter(
+        &mut self,
+        bars: Option<(Ticks, Ticks)>,
+    ) -> Result<Box<dyn Exporter>, String> {
+        let songs = self.shelf.as_ref().and_then(Shelf::songs_folder);
+        let songs =
+            songs.ok_or("This song isn't kept in a folder, so there's nowhere to export it to")?;
+        let songs = songs.to_path_buf();
+        let what = bars.map_or(What::Song, |(from, to)| What::Bars {
+            from,
+            to,
+            tracks: vec![],
+            only_these: false,
+            launched: vec![],
+        });
+        Ok(Box::new(FromSong {
+            render: self.to_hear(what),
+            songs,
+            exports: self.exports()?,
+        }))
+    }
+
+    pub(crate) fn being_exported(&self) -> Vec<Box<dyn Exporting>> {
+        let all = self.exports.iter().flat_map(Exports::list);
+        all.map(|one| Box::new(one) as Box<dyn Exporting>).collect()
     }
 
     /// `copies`: if this song is to be copied.
@@ -42,6 +73,8 @@ impl OpenSong {
 
     /// Whether everything is on the disk. It doesn't wait.
     pub(crate) fn saved(&mut self) -> Saved {
+        // What a hand is doing just now is part of it too.
+        self.all_let_go();
         self.save_soon();
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
@@ -69,10 +102,13 @@ impl OpenSong {
         self.turn = old.turn + 1;
         self.renders = old.renders.take();
         self.works = old.works.take();
+        self.reads_files = old.reads_files.take();
         self.keeping = old.keeping.take();
+        self.exports = old.exports.take();
         self.cant_play = old.cant_play;
         self.late = old.late;
         self.is_seen = old.is_seen;
+        self.called = std::mem::take(&mut old.called);
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         let mut shelf = old.shelf.take();
@@ -95,7 +131,11 @@ impl OpenSong {
         let here = tools::Dawai::people(&old);
         named.retain(|one| here.iter().all(|now| now.who != one.who));
         named.extend(here);
+        // Those of the last song, and with them whoever was only listed there.
+        self.visitors = std::mem::take(&mut old.people);
+        self.visitors.retain(|one| !one.is_person);
         self.names(&named);
+        self.tells_who_there_is();
 
         let (mut saver, stage) = (old.saver.take(), old.stage);
         if let Some(saver) = &mut saver {

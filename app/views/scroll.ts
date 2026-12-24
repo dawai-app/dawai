@@ -62,7 +62,14 @@ export function useScrolling(ref: RefObject<HTMLElement | null>, line: Zooming |
         owner = "inside";
         if (way === "zoom") e.preventDefault(); // or the browser makes everything bigger
       }
-      else if (!(owner instanceof HTMLElement && canGo(owner, way, e))) owner = (way === "zoom" ? undefined : inside(owner instanceof HTMLElement ? owner.parentElement : on, e, way)) ?? (way === "up" ? page : "line");
+      else if (!(owner instanceof HTMLElement && canGo(owner, way, e))) {
+        owner = (way === "zoom" ? undefined : inside(owner instanceof HTMLElement ? owner.parentElement : on, e, way)) ?? (way === "up" ? page : "line");
+        // A page that never scrolls up or down, as around the notes below Clips, keeps nothing: the next one looks again.
+        if (owner === page && way === "up" && !scrolls(page, way)) {
+          owner = undefined;
+          if (e.cancelable) e.preventDefault(); // or the browser may move something outside
+        }
+      }
       if (owner !== "inside") move(e);
       latch(e);
     };
@@ -85,8 +92,14 @@ export function zoomKey(key: string, line: Zooming) {
 
 const limit = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 
+/** Whether it scrolls that way at all, wherever it is now. */
+function scrolls(e: HTMLElement, way: "up" | "side") {
+  const [end, flow] = way === "side" ? [e.scrollWidth - e.clientWidth, "overflowX" as const] : [e.scrollHeight - e.clientHeight, "overflowY" as const];
+  return end > 0 && /auto|scroll/.test(getComputedStyle(e)[flow]);
+}
+
 function canGo(e: HTMLElement, way: Way, { deltaX, deltaY }: WheelEvent) {
-  if (way === "zoom") return false;
-  const [by, at, end, flow] = way === "side" ? [deltaX, e.scrollLeft, e.scrollWidth - e.clientWidth, "overflowX" as const] : [deltaY, e.scrollTop, e.scrollHeight - e.clientHeight, "overflowY" as const];
-  return end > 0 && (by > 0 ? at < end - 1 : by < 0 && at > 0) && /auto|scroll/.test(getComputedStyle(e)[flow]);
+  if (way === "zoom" || !scrolls(e, way)) return false;
+  const [by, at, end] = way === "side" ? [deltaX, e.scrollLeft, e.scrollWidth - e.clientWidth] : [deltaY, e.scrollTop, e.scrollHeight - e.clientHeight];
+  return by > 0 ? at < end - 1 : by < 0 && at > 0;
 }

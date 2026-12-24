@@ -3,7 +3,7 @@ use common::Pretend;
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
 use song::{By, Kind, Song, Step, Who};
-use stage::{Act, Ask, When};
+use stage::{Act, Ask, Loops, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
 
@@ -17,9 +17,9 @@ const RATE: u32 = 48_000;
 const TICKS_A_SECOND: i64 = 1_456;
 /// The stage says where the next tick is, so it can be this many samples further.
 const TICK: i64 = 33;
-/// How far the stage is ahead of what the device was given: its longest piece in these tests, 30 ms, a block, and what the
-/// limiter on the final mix delays.
-const AHEAD: i64 = 4_800 + 1_440 + 32 + 144;
+/// How far the stage is ahead of what the device was given: its longest piece in these tests, 30 ms, a block, what the
+/// limiter on the final mix delays, and how much earlier a plan is taken than its moment.
+const AHEAD: i64 = 4_800 + 1_440 + 32 + 144 + 288;
 const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
@@ -134,8 +134,6 @@ fn an_agents_play_is_never_heard_by_itself() {
     open.play().unwrap();
     assert!(open.sounding().is_playing && !open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
-    open.jump(Ticks(0)).unwrap();
-    assert!(silent(&ask(&device, 20_000)), "nor after a jump");
     // A person presses Play in the window. It doesn't start again.
     open.play_aloud().unwrap();
     assert!(open.sounding().is_heard);
@@ -144,6 +142,8 @@ fn an_agents_play_is_never_heard_by_itself() {
     // An agent that presses it as well doesn't turn the sound off for them, and a jump doesn't either.
     open.play().unwrap();
     open.jump(Ticks(0)).unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
+    open.wake();
     assert!(!silent(&ask(&device, 5_000)));
 
     open.pause().unwrap();
@@ -154,13 +154,17 @@ fn an_agents_play_is_never_heard_by_itself() {
         silent(&ask(&device, 20_000)),
         "that was only until the pause"
     );
+    open.jump(Ticks(0)).unwrap();
+    open.wake();
+    assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
-/// What plays is heard once the person asks for it, until it stops. A walk through every order of three of these.
+/// Their Play lasts until they pause, and their "Hear it" until it stops. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
-    let (mut wants, mut by) = (false, None);
+    open.has_window(true);
+    let (mut wants, mut lasts, mut by) = (false, false, None);
     for walk in 0..5 * 5 * 5 {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
@@ -171,6 +175,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
             match what {
                 0 => {
                     link::Dawai::play(&mut open).unwrap();
+                    lasts = !was_playing || wants && lasts;
                     (wants, by) = (true, Some("p1"));
                 }
                 1 => {
@@ -185,7 +190,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                 }
                 3 => {
                     cue(Act::Stop);
-                    wants = false;
+                    wants &= lasts;
                 }
                 _ => link::Dawai::jump(&mut open, Ticks(960)).unwrap(),
             }
@@ -197,6 +202,14 @@ fn whether_its_heard_is_only_up_to_the_person() {
             );
             assert_eq!(now.is_heard, is_playing && wants, "{walk}: {what}");
             assert_eq!(now.silent, is_playing && !wants, "{walk}: {what}");
+            // What the window's notice goes by.
+            assert_eq!(now.would_be_heard, !is_playing && wants, "{walk}: {what}");
+            let stopped_by = now.stopped_by.as_ref().map(Who::id);
+            assert_eq!(
+                stopped_by,
+                now.would_be_heard.then_some("agent"),
+                "{walk}: {what}"
+            );
             let says = now.by.as_ref().map(Who::id);
             assert_eq!(says, by.filter(|_| is_playing), "{walk}: {what}");
         }
@@ -249,28 +262,90 @@ fn an_agents_stop_and_jump_are_heard_right_on_the_bar_line() {
     }
 }
 
-/// The person pressed Play and hears it. An agent's jump leaves that so. Once it has stopped the song, what it starts is silent.
+/// An agent can stop, change something and start again in a jam. The first sound, and the first after a pause, is the person's.
 #[test]
-fn after_an_agents_stop_its_play_is_silent() {
+fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     let (device, mut open) = open(LOUD);
-    let cue = |open: &mut OpenSong, act| {
-        let ask = Ask::agent(agent()).at(When::Now);
+    open.has_window(true);
+    let cue = |open: &mut OpenSong, act, when| {
+        let ask = Ask::agent(agent()).at(when);
         open.cue("cue", vec![act], ask).unwrap();
     };
     let to_the_start = || Act::Play {
         from: Some(Ticks(0)),
     };
+    cue(&mut open, to_the_start(), When::Now);
+    assert!(silent(&ask(&device, 5_000)), "nobody has pressed Play yet");
+    cue(&mut open, Act::Stop, When::Now);
     link::Dawai::play(&mut open).unwrap();
     ask(&device, 5_000);
-    cue(&mut open, to_the_start());
+    cue(&mut open, to_the_start(), When::Now);
     assert!(!silent(&ask(&device, 5_000)), "a jump leaves it heard");
-    cue(&mut open, Act::Stop);
+    cue(&mut open, Act::Stop, When::Now);
     ask(&device, RATE as usize * 10); // what still rings
-    cue(&mut open, to_the_start());
-    assert!(silent(&ask(&device, 20_000)));
-    // One press turns it on.
-    link::Dawai::play(&mut open).unwrap();
+    cue(&mut open, to_the_start(), When::Now);
     assert!(!silent(&ask(&device, 5_000)));
+
+    // The person's Pause takes out what waits, and counts also if it comes just after an agent's stop.
+    cue(&mut open, to_the_start(), When::Bar);
+    cue(&mut open, Act::Stop, When::Now);
+    link::Dawai::pause(&mut open).unwrap();
+    ask(&device, RATE as usize * 10);
+    open.wake();
+    assert!(!open.sounding().is_playing && open.has_everything_landed());
+    cue(&mut open, to_the_start(), When::Now);
+    assert!(silent(&ask(&device, 20_000)));
+}
+
+/// They only asked for that one time.
+#[test]
+fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
+    let (device, mut open) = open(LOUD);
+    open.has_window(true);
+    let cue = |open: &mut OpenSong, act| {
+        let ask = Ask::agent(agent()).at(When::Now);
+        open.cue("cue", vec![act], ask).unwrap();
+    };
+    for plays_first in [true, false] {
+        if plays_first {
+            cue(&mut open, Act::Play { from: None });
+        }
+        link::Dawai::play(&mut open).unwrap();
+        assert!(!silent(&ask(&device, 5_000)));
+        cue(&mut open, Act::Stop);
+        ask(&device, RATE as usize * 10); // what still rings
+        cue(&mut open, Act::Play { from: None });
+        assert_eq!(silent(&ask(&device, 20_000)), plays_first);
+        link::Dawai::pause(&mut open).unwrap();
+        ask(&device, RATE as usize * 10);
+    }
+}
+
+/// The window can close without stopping the sound. Whoever opens it again later has the first sound again.
+#[test]
+fn without_a_window_what_an_agent_starts_is_silent_once_it_has_stopped() {
+    for closes_first in [true, false] {
+        let (device, mut open) = open(LOUD);
+        let cue = |open: &mut OpenSong, act| {
+            let ask = Ask::agent(agent()).at(When::Now);
+            open.cue("cue", vec![act], ask).unwrap();
+        };
+        open.has_window(true);
+        link::Dawai::play(&mut open).unwrap();
+        ask(&device, 5_000);
+        if closes_first {
+            open.has_window(false);
+            assert!(!silent(&ask(&device, 5_000)), "it goes on");
+        }
+        cue(&mut open, Act::Stop);
+        open.has_window(false);
+        ask(&device, RATE as usize * 10); // what still rings
+        open.has_window(true);
+        cue(&mut open, Act::Play { from: None });
+        assert!(silent(&ask(&device, 20_000)), "{closes_first}");
+        link::Dawai::play(&mut open).unwrap();
+        assert!(!silent(&ask(&device, 5_000)), "one press turns it on");
+    }
 }
 
 #[test]
@@ -527,6 +602,37 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     assert!(!silent(&ask(&device, 5_000)));
 }
 
+/// The windows count down to the next bars, so there's news at each bar line that's heard, and nothing else is new. Two bars go
+/// round here.
+#[test]
+fn every_bar_line_is_news_for_the_windows() {
+    let (device, mut open) = open(LOUD);
+    let bar = 4 * 960;
+    let (from, to) = (Ticks(0), Ticks(2 * bar));
+    let loops = vec![Act::Loop(Loops::These { from, to })];
+    open.cue("loop", loops, Ask::person(agent())).unwrap();
+    open.play().unwrap();
+    for _ in 0..5 {
+        ask(&device, 4_800);
+        open.wake();
+    }
+    let mut news = vec![];
+    // Four and a half bars.
+    for _ in 0..9 * bar * i64::from(RATE) / 2 / TICKS_A_SECOND / 4_800 {
+        ask(&device, 4_800);
+        if open.wake() {
+            news.push(open.sounding().at.0);
+        }
+    }
+    // In the first piece after each line.
+    let since: Vec<i64> = news.iter().map(|at| at % bar).collect();
+    let first = 4_800 * TICKS_A_SECOND / i64::from(RATE) + 1;
+    assert!(
+        news.len() == 4 && since.iter().all(|at| *at <= first),
+        "{news:?}"
+    );
+}
+
 #[test]
 fn edits_are_heard_on_the_device_while_it_plays() {
     let (device, mut open) = open_asked(LOUD, ask_often);
@@ -739,14 +845,15 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
         .unwrap();
     assert!(said.contains(r#""heard":false"#), "{said}");
     assert!(silent(&ask(&device, 5_000)));
-    let muted = &window.hears("playback")["playback"];
+    let next = std::iter::from_fn(|| window.hear()).find(|one| one["is"] != "bars");
+    let muted = &next.expect("it plays")["playback"];
     assert_eq!(
         (&muted["playing"], &muted["silent"], muted.get("by")),
         (&true.into(), &true.into(), None)
     );
 
     let asked = window.asks(serde_json::json!({"is": "play"}));
-    let heard = &window.until(asked)[0]["playback"];
+    let heard = &window.plays(asked)["playback"];
     assert_eq!(
         (&heard["heard"], &heard["silent"], &heard["by"]),
         (&true.into(), &false.into(), &"p1".into())

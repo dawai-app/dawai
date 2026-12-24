@@ -1,0 +1,257 @@
+//! `project` with `export` and `cancel`, over an agent's real connection to a real dawai. Every folder is made for the
+//! test. What keeps people's files safe is tried more closely in `tests/exports.rs`.
+use super::agent::Agent;
+use super::common::{Dawai, Place, until};
+use serde_json::{Value, json};
+use sound_files::SoundFile;
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::PathBuf;
+use std::thread;
+
+const SONGS: [&str; 2] = ["--songs", "songs"];
+
+/// A track that plays one note a bar, for this many bars.
+fn line(bars: u32) -> Value {
+    json!({"steps": [
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "saw"}]},
+        {"add": "clip", "to": "lead", "name": "Hook", "at": "1|1", "loop": "1 bar", "for": format!("{bars} bars"),
+            "notes": "1|1 C4 1"}
+    ]})
+}
+
+fn exports(name: &str) -> Value {
+    json!({"do": "export", "name": name})
+}
+
+fn cancels(name: &str) -> Value {
+    json!({"do": "cancel", "name": name})
+}
+
+/// Every file in the songs folder's `Exports`, hidden ones too.
+fn files(place: &Place) -> Vec<String> {
+    let all = fs::read_dir(place.at("songs/Exports"))
+        .into_iter()
+        .flatten();
+    let mut all: Vec<String> = all
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    all.sort();
+    all
+}
+
+/// The same call on a connection of its own, while this one goes on with something else.
+fn meanwhile(
+    place: &Place,
+    dawai: &Dawai,
+    agent: &Agent,
+    fields: Value,
+) -> thread::JoinHandle<String> {
+    let other = Agent::again(place, dawai, &agent.name);
+    thread::spawn(move || other.does("project", fields))
+}
+
+#[test]
+fn what_the_reply_says_is_true_of_the_file() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    // The song it opens with has music in it.
+    fern.does("project", json!({"do": "new", "name": "Empty"}));
+    fern.does("look", json!({}));
+    let why = fern.refused("project", json!({"do": "export"}));
+    assert!(why.starts_with("There's nothing on the timeline"), "{why}");
+    fern.does("edit", line(1));
+
+    let said = fern.does(
+        "project",
+        json!({"do": "export", "name": "Hook.wav", "bars": "1-2", "as": "32-bit float 48 kHz"}),
+    );
+    let mut lines = said.lines();
+    let (first, at) = (lines.next().unwrap(), lines.next().unwrap());
+    let file = PathBuf::from(at);
+    assert_eq!(
+        file,
+        place.at("songs/Exports/Hook.wav").canonicalize().unwrap()
+    );
+    let found = SoundFile::open(&file).unwrap();
+    assert_eq!(found.rate, 48_000);
+    let sound = found.read(|_| ControlFlow::Continue(())).unwrap();
+    let seconds = (sound.len() as f64 / 48_000.0).round() as u64;
+    assert_eq!(
+        first,
+        format!("Exported Hook.wav: bars 1-2, 0:{seconds:02} long, 32-bit float 48 kHz.")
+    );
+    // The clip is one bar long.
+    assert!(said.contains("Bar 2 is silent."), "{said}");
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(list.ends_with(&format!("\n{first}")), "{list}");
+
+    let why = fern.refused("project", cancels("hook"));
+    assert!(why.starts_with("Hook.wav is done already"), "{why}");
+    assert!(file.exists());
+    let why = fern.refused("project", cancels("Night"));
+    assert!(
+        why.starts_with("Nothing called \"Night\" is being exported"),
+        "{why}"
+    );
+    let why = fern.refused("project", json!({"do": "cancel"}));
+    assert!(why.starts_with("`cancel` needs `name`"), "{why}");
+
+    let small = fern.does(
+        "project",
+        json!({"do": "export", "name": "Small", "bars": "1-1", "as": "16-bit 44.1 kHz"}),
+    );
+    assert!(small.contains("16-bit 44.1 kHz."), "{small}");
+    let small = small.lines().nth(1).unwrap();
+    assert_eq!(SoundFile::open(&PathBuf::from(small)).unwrap().rate, 44_100);
+}
+
+#[test]
+fn what_cannot_be_exported_is_refused_and_writes_nothing() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", line(1));
+    let names = || {
+        let all = fs::read_dir(place.at("songs")).unwrap();
+        let mut all: Vec<_> = all.map(|one| one.unwrap().file_name()).collect();
+        all.sort();
+        all
+    };
+    let before = names();
+    let beside = fs::read_dir(place.at("")).unwrap().count();
+    let outside = place.at("x").display().to_string();
+    for name in ["../x", &outside, "a/b", ".x", ""] {
+        fern.refused("project", exports(name));
+    }
+    for (fields, why) in [
+        (
+            json!({"do": "export", "as": "mp3"}),
+            "dawai can't export as \"mp3\"",
+        ),
+        (
+            json!({"do": "export", "bars": "1-3000"}),
+            "That's more than dawai can export as bars at once",
+        ),
+    ] {
+        let said = fern.refused("project", fields);
+        assert!(said.starts_with(why), "{said}");
+    }
+    assert_eq!(names(), before);
+    assert_eq!(fs::read_dir(place.at("")).unwrap().count(), beside);
+}
+
+#[test]
+fn a_song_that_is_not_in_a_folder_has_nowhere_to_go() {
+    let place = Place::new();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let fern = Agent::joins(&place, &dawai);
+    let why = fern.refused("project", json!({"do": "export"}));
+    assert!(why.starts_with("This song isn't kept in a folder"), "{why}");
+}
+
+#[test]
+fn only_its_own_can_be_cancelled_and_then_nothing_is_left() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let marlow = Agent::joins(&place, &dawai);
+    // Over an hour of sound, so it's still going when it's cancelled.
+    fern.does("edit", line(2_000));
+    let call = meanwhile(&place, &dawai, &fern, exports("Long"));
+    let list = || marlow.does("project", json!({"do": "list"}));
+    let exporting = format!("\nExporting Long.wav for {}: ", fern.name);
+    until("it's listed", || list().contains(&exporting));
+
+    let why = marlow.refused("project", cancels("Long"));
+    assert_eq!(
+        why,
+        format!(
+            "Long.wav is {0}'s export, and you can only cancel your own. Ask {0}, or leave it.",
+            fern.name
+        )
+    );
+    let cancelled = "Cancelled Long.wav. Nothing of it is left.";
+    assert_eq!(fern.does("project", cancels("long.wav")), cancelled);
+    assert_eq!(files(&place), Vec::<String>::new());
+    assert_eq!(call.join().unwrap(), cancelled);
+}
+
+/// The exports go from song to song, and quitting stops them. If either were lost, only half a file would show it.
+#[test]
+fn quitting_after_another_song_was_opened_leaves_nothing() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    // Over an hour of sound, so it's still going when dawai stops.
+    fern.does("edit", line(2_000));
+    // It's told that dawai is closing, or finds it gone. Either way nobody waits for it.
+    let _call = meanwhile(&place, &dawai, &fern, exports("Long"));
+    until("it has begun", || !files(&place).is_empty());
+    fern.does("project", json!({"do": "new", "name": "Other"}));
+    let list = fern.does("project", json!({"do": "list"}));
+    let mine = format!("\n\nExports:\nExporting Long.wav for {} (you): ", fern.name);
+    assert!(list.contains(&mine), "{list}");
+    assert!(!files(&place).is_empty());
+    dawai.stops("TERM");
+    assert_eq!(files(&place), Vec::<String>::new());
+}
+
+/// The export has to be long enough that another song is open before it's done, which takes a while.
+#[test]
+#[ignore = "it exports minutes of sound"]
+fn an_export_goes_on_when_another_song_is_opened_in_full() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", line(100));
+    let call = meanwhile(&place, &dawai, &fern, exports("First"));
+    until("it has begun", || !files(&place).is_empty());
+    fern.does("project", json!({"do": "new", "name": "Other"}));
+    let list = fern.does("project", json!({"do": "list"}));
+    assert!(list.contains("\nExporting First.wav for "), "{list}");
+
+    let said = call.join().unwrap();
+    assert!(
+        said.starts_with("Exported First.wav: all of the song, "),
+        "{said}"
+    );
+    // The new song is empty, so this is the one that was asked for.
+    assert!(!said.contains("silent"), "{said}");
+    assert_eq!(files(&place), ["First.wav"]);
+}
+
+/// It's started again without its recordings, so one is missing.
+#[test]
+#[ignore = "it starts dawai twice"]
+fn a_recording_that_is_not_loaded_is_said_in_full() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    fern.does("edit", line(1));
+    fern.does(
+        "edit",
+        json!({"steps": [{"add": "sample", "name": "Chop", "render": ["lead"], "bars": "1"}]}),
+    );
+    fern.does(
+        "edit",
+        json!({"steps": [
+            {"add": "track", "name": "Chops"},
+            {"add": "node", "is": "notes", "name": "Box", "to": "chops", "inside": [{"is": "sampler"}]},
+            {"set": {"chops/box/sampler.samples": [{"sample": "chop"}]}}
+        ]}),
+    );
+    let song = dawai.song();
+    dawai.stops("TERM");
+    fs::remove_dir_all(song.join("samples")).unwrap();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let why = fern.refused("project", json!({"do": "export"}));
+    assert!(
+        why.starts_with("The recording \"Chop\" isn't loaded"),
+        "{why}"
+    );
+    assert_eq!(files(&place), Vec::<String>::new());
+}

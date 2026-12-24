@@ -1,5 +1,5 @@
 //! `project`: from one song to another and back, in a real dawai. Every folder is made for the test.
-use super::agent::{Agent, person, song};
+use super::agent::{Agent, listed, person, song};
 use super::common::{Dawai, Place};
 use super::has;
 use serde_json::{Value, json};
@@ -21,13 +21,25 @@ fn opens(name: &str) -> Value {
     json!({"do": "open", "name": name})
 }
 
+/// The whole song, for before this agent calls `project`. A window reads it, and dawai can still count that one for a moment
+/// after it's gone: then the person is there, and the call is rightly refused. So this waits until dawai says that nobody is.
+/// Only for an agent that's here by itself.
+fn reads(dawai: &Dawai, place: &Place, agent: &Agent) -> Value {
+    let song = song(dawai, place);
+    super::until("dawai has noticed that the window is gone", || {
+        let said = agent.refused("project", opens("Nowhere"));
+        said.contains("There's no song called \"Nowhere\"")
+    });
+    song
+}
+
 #[test]
 fn an_agent_goes_to_another_song_and_back() {
     let place = Place::new();
     let mut dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
     fern.does("edit", adds("Lead"));
-    let first = song(&dawai, &place);
+    let first = reads(&dawai, &place, &fern);
     assert_eq!(
         fern.does("project", json!({"do": "list"})),
         "Songs:\nFirst song (open)"
@@ -44,17 +56,17 @@ fn an_agent_goes_to_another_song_and_back() {
     );
     let list = fern.does("project", json!({"do": "list"}));
     assert_eq!(list, "Songs:\nFirst song\nRain (open)");
-    let rain = song(&dawai, &place);
+    let rain = reads(&dawai, &place, &fern);
     assert!(!has(&rain, "Lead") && has(&rain, "Rain"), "{rain}");
     fern.does("look", json!({}));
     fern.does("edit", adds("Drops"));
 
     // Exactly as it was, and its edits can still be undone.
     fern.does("project", opens("first song"));
-    assert_eq!(song(&dawai, &place), first);
+    assert_eq!(reads(&dawai, &place, &fern), first);
     fern.does("look", json!({}));
     fern.does("undo", json!({}));
-    assert!(!has(&song(&dawai, &place), "Lead"));
+    assert!(!has(&reads(&dawai, &place, &fern), "Lead"));
     fern.does("project", opens("Rain"));
     assert!(has(&song(&dawai, &place), "Drops"));
 
@@ -72,7 +84,7 @@ fn a_copy_is_open_and_the_original_stays_as_it_is() {
     fern.does("edit", adds("Lead"));
     let said = fern.does("project", json!({"do": "copy", "name": "Try"}));
     assert!(said.contains("is a copy of \"First song\""), "{said}");
-    assert!(has(&song(&dawai, &place), "Lead"));
+    assert!(has(&reads(&dawai, &place, &fern), "Lead"));
     fern.does("look", json!({}));
     fern.refused("undo", json!({}));
     fern.does("edit", adds("Only here"));
@@ -122,11 +134,17 @@ fn others_are_asked_first_and_told_after() {
     window.until(ask);
     let said = fern.refused("project", new(true));
     assert!(said.contains("is listening"), "{said}");
-    let ask = window.asks(json!({"is": "pause"}));
-    window.until(ask);
     assert!(!place.at("songs/Rain.dawai").exists());
+    // Once it's stopped the next play is heard, but not in another song: nobody has pressed Play there.
+    fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
+    let said = fern.does("look", json!({}));
+    assert!(said.contains("and the person would hear it"), "{said}");
 
-    fern.does("project", new(true));
+    let said = fern.does("project", new(true));
+    assert!(said.contains("silent until the person"), "{said}");
+    let said = fern.does("cue", json!({"do": [{"play": true}]}));
+    assert!(said.contains("with the sound off"), "{said}");
+    fern.does("cue", json!({"do": [{"stop": true}], "when": "now"}));
     while window.hear().is_some() {}
     let said = moss.refused("edit", adds("Lost"));
     let told = format!("{} has opened another song, \"Rain\"", fern.name);
@@ -166,13 +184,40 @@ fn who_missed_two_songs_hears_where_its_own_edits_are() {
     assert!(!has(&song(&dawai, &place), "Lost"));
 }
 
+#[test]
+fn agents_stay_listed_when_another_song_opens() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let moss = Agent::joins(&place, &dawai);
+    let all = ["You", &fern.name, &moss.name];
+    assert_eq!(listed(&dawai, &place), all);
+    // Through two songs, too. Neither has done anything in them.
+    for name in ["Rain", "Snow"] {
+        let new = json!({"do": "new", "name": name, "anyway": true});
+        fern.does("project", new);
+        assert_eq!(listed(&dawai, &place), all, "in {name}");
+    }
+    let saved = || fs::read_to_string(place.at("songs/Snow.dawai/people.json")).unwrap_or_default();
+    assert!(!saved().contains(&moss.name), "{}", saved());
+    moss.does("look", json!({}));
+    moss.does("edit", adds("Lead"));
+    super::until("it's saved with the song", || saved().contains(&moss.name));
+    // Once each, and those who worked on the song come first.
+    let mut now = listed(&dawai, &place);
+    now.sort();
+    let mut all = all.map(String::from);
+    all.sort();
+    assert_eq!(now, all);
+}
+
 /// Nothing is left behind, and nothing outside the songs folder can be reached.
 #[test]
 fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
-    let before = song(&dawai, &place);
+    let before = reads(&dawai, &place, &fern);
     for name in [
         "",
         " ",
@@ -213,7 +258,7 @@ fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
 #[test]
 fn a_song_that_cant_be_saved_stays_open() {
     let place = Place::new();
-    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
     fern.does("project", json!({"do": "new", "name": "Rain"}));
     fern.does("project", opens("First song"));
@@ -228,14 +273,16 @@ fn a_song_that_cant_be_saved_stays_open() {
         said.contains("can't be saved now, so it stays open"),
         "{said}"
     );
-    assert!(has(&song(&dawai, &place), "Lead"));
+    assert!(has(&reads(&dawai, &place, &fern), "Lead"));
     // Once that's put right it goes on, with nothing lost.
     fs::rename(&aside, &history).unwrap();
     fern.does("edit", adds("Bells"));
+    // The edit is in the file a little before the disk says that it's safe there. Until then dawai says no.
     super::until("it's saved again", || {
-        fs::read_to_string(&history).is_ok_and(|text| text.contains("Bells"))
+        let how = dawai.does(r#"{"do":"how are you"}"#);
+        (&how["saved"], &how["saving"]) == (&json!(true), &json!("yes"))
     });
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(fs::read_to_string(&history).unwrap().contains("Bells"));
     fern.does("project", opens("Rain"));
     fern.does("project", opens("First song"));
     let first = song(&dawai, &place);

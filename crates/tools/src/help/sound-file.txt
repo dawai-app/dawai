@@ -1,0 +1,19 @@
+Bring a sound file from the Mac into the song, to play it or chop it
+also: import load open wav aiff mp3 flac m4a audio sample recording loop break one shot outside disk folder path sampler
+
+Use only a file that the person asked for or pointed to, and tell them which one you brought in. You can't look through their files, so if you don't have its whole path, ask them for it.
+
+In one edit, this brings in a file and plays it once on a new track:
+
+{"add": "sample", "name": "Break", "file": "~/Music/break.wav"}
+{"add": "track", "name": "Breaks"}
+{"add": "node", "is": "notes", "name": "Player", "to": "breaks", "set": {"until": "The end"}, "inside": [{"is": "sampler", "set": {"level": "-12 dB", "samples": [{"sample": "break"}]}}]}
+{"add": "clip", "to": "breaks", "name": "Once", "at": "9|1", "for": "4 bars", "notes": "1|1 C4 4"}
+
+A file can be much louder than the song. So start low, and `hear` its track before the song gets there.
+
+C4 plays it at its own speed, unless the reply names another note. The reply also says how many beats long it is, if the file's name has its tempo. If it doesn't and you know, set `break.beats`.
+
+To chop it, set its `slices`, as in `record`. It can all be one edit, with up to 16 files.
+
+The song has a copy of its own. dawai never changes the file, and if it's moved or deleted, the song still plays.

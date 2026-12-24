@@ -3,19 +3,28 @@
 """Every Rust test passes.
 
 In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
-one of them, in its tests too. Everything is still built as for all tests, because asking cargo for some crates can give
+one of them, in its tests too. If all that changed in `nodes` are single nodes, those are held to the rules and the others
+aren't: a node uses nothing of another. Everything is still built as for all tests, because asking cargo for some crates can give
 outside packages other features, and build them again.
 
 The test programs run a few at a time: see checks/programs.py. The examples in the crates' own words are left to cargo.
 """
-import fnmatch, json, os, subprocess, sys
+import fnmatch, json, os, re, subprocess, sys
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, "checks")
 from programs import Program, built, most, run_all
 
-AT_ONCE = 3  # each runs its own tests side by side as well
+# Each runs its own tests side by side as well. On the Mac's ten processors five at once took about a fifth less time than
+# three. GitHub's computers have two.
+AT_ONCE = max(3, min(5, (os.cpu_count() or 1) // 2))
+
+
+def concerns(file):
+    """Whether this check is about it. The app's files aren't, for example."""
+    ours = Path(__file__).read_text().split("\n")[1].split("affects:", 1)[1].split(",")
+    return any(fnmatch.fnmatch(file, pattern.strip()) for pattern in ours)
 
 
 def reached(changed):
@@ -30,11 +39,10 @@ def reached(changed):
     for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items():
         for file in rule.get("reads", []):
             readers.setdefault(file, set()).add(name)
-    ours = [pattern.strip() for pattern in Path(__file__).read_text().split("\n")[1].split("affects:", 1)[1].split(",")]
     found = set()
     for file in changed:
-        if not any(fnmatch.fnmatch(file, pattern) for pattern in ours):
-            continue  # such as the app's
+        if not concerns(file):
+            continue
         inside = [name for folder, name in folders.items() if file.startswith(folder + "/")]
         reading = readers.get(file, set())
         # A Cargo.toml can change what outside packages are built with.
@@ -50,16 +58,40 @@ def reached(changed):
         found |= more
 
 
+NODES = "crates/nodes/src/all"
+
+
+def single_nodes(changed):
+    """The nodes that these changes can reach, by their ids. None is all of them, and so is whatever isn't sure: a change to
+    the kit or to the rules, or a node that's gone."""
+    single = [file for file in changed if re.fullmatch(rf"{NODES}/\w+\.rs", file)]
+    if not single or not all(Path(file).is_file() for file in single):
+        return None
+    others = [file for file in changed if file not in single and concerns(file)]
+    if others and ((found := reached(others)) is None or "nodes" in found):
+        return None
+    ids = {Path(file).stem for file in single}
+    # The tests of one may play another, by its id.
+    return ids | {file.stem for file in Path(NODES).glob("*.rs") if any(f'"{id}"' in file.read_text() for id in ids)}
+
+
 command = ["cargo", "test", "--quiet", "--locked", "--workspace"]
 if sys.argv[1:]:  # checks/build has this built first
     os.execvp(command[0], [*command, *sys.argv[1:]])
 known = os.environ.get("CHANGED_FILES")  # ./check quick says which, when it knows
 only = reached(known.split("\n")) if known else None
+alone = single_nodes(known.split("\n")) if only else None
 
 programs = [program for program in built() if only is None or program.crate in only]
 missed = (only or set()) - {program.crate for program in programs}
 if missed or not programs:
     sys.exit(f"The tests of {', '.join(sorted(missed)) or 'every crate'} didn't run.")
+rules = [program for program in programs if program.name == "nodes, src/lib.rs"] if alone else []
+if alone and not rules:
+    sys.exit("The rules for every node didn't run.")
+for program in rules:
+    program.start += [*(f"{id}::" for id in sorted(alone)), "every_node::"]
+    program.env["NODE"] = " ".join(sorted(alone))
 env = dict(os.environ)
 if only is not None:
     env |= {"ONLY": " ".join(sorted(only)), "RUSTDOC": str(Path("checks/only/rustdoc").absolute())}
@@ -67,7 +99,12 @@ here = Path.cwd()
 words = Program("the examples in the crates' words", "", here, here, [*command, "--doc"], env)
 
 went = run_all([words, *programs], AT_ONCE)
+# With another name for them, none would run and it would pass.
+if alone and not any(re.search(r"^test every_node::", each.said, re.M) for each in went if each.name == rules[0].name):
+    sys.exit("The rules for every node didn't run.")
 which = f"only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all" if only else "every crate"
 passed, ignored = (sum(each.count(what) for each in went) for what in ("passed", "ignored"))
 print(f"Note: tested {which}. {passed} tests passed and {ignored} were left for later, in {len(programs)} programs and the crates' words.")
+if alone:
+    print(f"Note: of the nodes only {', '.join(sorted(alone))}: nothing changed that the others use.")
 print(most(went))

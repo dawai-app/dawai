@@ -1,7 +1,7 @@
 //! Which notes begin in a block, and on which samples. Every note is found from where the song is, so none is lost
 //! between two blocks or played twice, however long a loop has gone round.
 use crate::place::{Both, Place, Stretch, Turns};
-use crate::plan::{Note, Pattern};
+use crate::plan::{Clock, Note, Pattern};
 use kit::engine::mix;
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
 
@@ -21,6 +21,8 @@ pub(crate) fn latest(rate: f64) -> i64 {
 /// The notes of one track.
 #[derive(Default)]
 pub(crate) struct Score {
+    /// What all ticks in here count, those that are asked for too. Only a [`Stretch`] can tell which samples they're on.
+    counts: Clock,
     patterns: Vec<Pattern>,
     /// How long the longest note of each pattern is, so that one that's already sounding is found without going back to
     /// the start.
@@ -35,7 +37,8 @@ pub(crate) enum Event {
     /// The track begins afresh at this sample, as with a launch, or the song goes elsewhere. Every note is let go, and what's left of it rings out
     /// whether later plans have it or not.
     Afresh(usize),
-    /// Another plan takes over. Every note that sounds asks it when it ends now, with [`Turned::ends`].
+    /// Another plan takes over, or the song goes back or elsewhere under a track that plays on. Every note that sounds asks
+    /// when it ends now, with [`Turned::ends`].
     Turns(Turned),
     Begins(Begins),
 }
@@ -51,7 +54,8 @@ impl Event {
     }
 }
 
-/// The moment from which another plan is heard, and what its ticks are counted from there.
+/// A moment from which the same ticks are on other samples, or another plan is heard: `stretch` begins there, on this tick of
+/// the song.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turned {
     pub sample: usize,
@@ -85,8 +89,20 @@ impl Scores<'_> {
         }
         let mut turns = place.turns;
         for (i, s) in place.stretches().iter().enumerate() {
+            let score = if s.new { Some(self.now) } else { self.was };
+            let runs = score.is_some_and(|score| score.counts == Clock::Running);
             let mut afresh = i == 0 && place.starts.is_some();
-            if s.jumped_from.is_some() {
+            if s.jumped_from.is_some() && runs {
+                // It plays on. But what sounds ends on another sample now, by the plan that this part of the block is from.
+                // If another takes over right here, that one is asked below.
+                if !s.new || turns.is_none() {
+                    take(Event::Turns(Turned {
+                        sample: s.first,
+                        tick: s.ticks.0,
+                        stretch: *s,
+                    }));
+                }
+            } else if s.jumped_from.is_some() {
                 let elsewhere = s.new && turns.is_some_and(|turns| turns.elsewhere);
                 take(match elsewhere {
                     true => Event::Afresh(s.first),
@@ -101,7 +117,7 @@ impl Scores<'_> {
                 } else if i > 0 || place.starts.is_none() {
                     take(Event::Turns(Turned {
                         sample: turns.sample,
-                        tick: turns.tick,
+                        tick: turns.tick.song,
                         stretch: *s,
                     }));
                     if !afresh {
@@ -109,18 +125,20 @@ impl Scores<'_> {
                     }
                 }
             }
-            let Some(score) = (if s.new { Some(self.now) } else { self.was }) else {
+            let Some(score) = score else {
                 continue;
             };
             let time = time.of(s);
             let mut begins = |played: Played| {
                 take(Event::Begins(played.in_block(s, time, rate)));
             };
+            let (from, to) = s.ticks;
+            let (from, to) = (score.count(from, s), score.count(to, s));
             // Nothing before it is still sounding.
             if afresh {
-                score.sounding(s.ticks.0, &mut begins);
+                score.sounding(from, &mut begins);
             }
-            score.begin(s.ticks, afresh, &mut begins);
+            score.begin((from, to), afresh, &mut begins);
         }
         if let Some(sample) = place.stops {
             take(Event::Back(sample));
@@ -135,21 +153,30 @@ impl Scores<'_> {
         (time, rate): (&TimeMap, f64),
         take: &mut impl FnMut(Event),
     ) {
-        if turns.since >= turns.tick {
+        let score = self.now;
+        // What plays on over it has notes from before the song last went back too.
+        let since = match score.counts {
+            Clock::Song => turns.since,
+            Clock::Running => turns.running_since,
+        };
+        let (until, heard) = (score.count(turns.tick.song, s), score.count(turns.heard, s));
+        if since >= until {
             return;
         }
-        (self.now).begin((turns.since, turns.tick), false, &mut |played| {
+        score.begin((since, until), false, &mut |played| {
             let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
             let began = (played.written, played.from);
-            let has = |score: &Score| score.ends(key, began, right_after).is_some();
+            // One that goes by the other clock has none of these: then the track begins afresh.
+            let has = |before: &Score| before.ends(key, began, right_after).is_some();
             // One that the song leaves out was never played, also if the plan before had it.
-            if played.from < turns.heard && self.before.is_some_and(has) {
+            if played.from < heard && self.before.is_some_and(has) {
                 return;
             }
             let mut begins = played.in_block(s, time, rate);
             begins.sample = turns.sample;
             // It ends where it's written to, but a short hit still counts, also when it's over already.
-            let long = begins.ends - s.sample_past(played.from, time, rate);
+            let from = Ticks(played.from.0 - score.counts.more(s.running));
+            let long = begins.ends - s.sample_past(from, time, rate);
             begins.written.least = turns.sample as i64 + long.min(latest(rate));
             begins.ends = begins.ends.max(begins.written.least);
             take(Event::Begins(begins));
@@ -168,12 +195,30 @@ pub(crate) enum Ends {
 
 impl Turned {
     /// Also for a note that's over, or that was played before the song last went back. That one is still there, so it isn't
-    /// gone, but when it ends is no use.
-    pub fn ends(&self, score: &Score, note: &Written, time: &TimeMap, rate: f64) -> Ends {
-        let running = self.stretch.running_at(note.from);
-        let song = |tick: Ticks| Ticks(tick.0 - running);
-        match score.ends(note.key, (song(note.at), song(note.from)), self.tick) {
-            Some(ends) => Ends::At(self.stretch.sample_past(ends, time, rate)),
+    /// gone, but when it ends is no use. Once the song goes round something else, nobody can tell what was played before it last
+    /// went back, so that's still there too.
+    ///
+    /// **This is the one place where it's worked out again when a sounding note ends.** While the song is still to go back,
+    /// the end of one that plays on over that isn't right yet. But it's never before that, and there it's asked again.
+    pub fn ends(&self, scores: &Scores, note: &Written, time: Both<&TimeMap>, rate: f64) -> Ends {
+        let s = &self.stretch;
+        let Some(score) = (if s.new { Some(scores.now) } else { scores.was }) else {
+            return Ends::Gone;
+        };
+        let running = match score.counts {
+            // Every running tick is only there once, however often the song went back.
+            Clock::Running => 0,
+            Clock::Song if note.from < s.known => return Ends::At(i64::MIN / 2),
+            Clock::Song => s.running_at(note.from),
+        };
+        let by = |tick: Ticks| Ticks(tick.0 - running);
+        let there = (by(note.at), by(note.from));
+        match score.ends(note.key, there, score.count(self.tick, s)) {
+            Some(ends) => {
+                // It can be past what goes round. Then it's where the song would be if it didn't go back.
+                let ends = Ticks(ends.0.saturating_sub(score.counts.more(s.running)));
+                Ends::At(s.sample_past(ends, time.of(s), rate))
+            }
             None => Ends::Gone,
         }
     }
@@ -231,6 +276,10 @@ pub(crate) struct Begins {
 
 impl Score {
     pub fn new(patterns: Vec<Pattern>) -> Result<Score, String> {
+        let counts = patterns.first().map(|p| p.counts).unwrap_or_default();
+        if patterns.iter().any(|pattern| pattern.counts != counts) {
+            return Err("the notes of a track have to go by one clock, all of them".into());
+        }
         for (i, pattern) in patterns.iter().enumerate() {
             check(pattern, patterns.get(i + 1))?;
         }
@@ -243,12 +292,23 @@ impl Score {
                 .unwrap_or_default()
         };
         Ok(Score {
+            counts,
             longest: patterns.iter().map(longest).collect(),
             patterns,
         })
     }
 
-    /// The notes that sound from one tick to before another, by the song's ticks. One that's held already begins on the first.
+    /// What its notes go by. One without any goes by neither.
+    pub fn counts(&self) -> Option<Clock> {
+        (!self.patterns.is_empty()).then_some(self.counts)
+    }
+
+    fn count(&self, tick: Ticks, s: &Stretch) -> Ticks {
+        self.counts.count(s.spot(tick))
+    }
+
+    /// The notes that sound from one tick to before another, by the ticks they count. One that's held already begins on the
+    /// first.
     pub fn notes(&self, from: Ticks, to: Ticks) -> Vec<Note> {
         let mut notes = vec![];
         let mut take = |played: Played| {
@@ -377,8 +437,9 @@ impl Score {
     }
 }
 
-/// A note in one time round, by the song's ticks.
+/// A note in one time round, by the ticks its pattern counts.
 struct Played {
+    counts: Clock,
     note: Note,
     /// Where it's written, and where it starts to sound. They differ only when the song starts partway through it.
     written: Ticks,
@@ -392,6 +453,7 @@ impl Played {
         let written = Ticks(began + note.at.0);
         let ends = (written.0.saturating_add(note.long.0)).min(began + pattern.round.0);
         Played {
+            counts: pattern.counts,
             note,
             written,
             from: from.unwrap_or(written),
@@ -399,22 +461,29 @@ impl Played {
         }
     }
 
+    /// One that has played since before the song last went back can be written before what goes round, or before the song's
+    /// start. Nothing is wrong with that.
     fn in_block(&self, s: &Stretch, time: &TimeMap, rate: f64) -> Begins {
-        let at = self.written.0;
+        // Once for all three: where the song goes back, every held note comes through here for every box.
+        let more = self.counts.more(s.running);
+        let song = |tick: Ticks| Ticks(tick.0.saturating_sub(more));
+        let (written, from, ends) = (song(self.written), song(self.from), song(self.ends));
+        let at = written.0;
+        let begins = time.seconds(from);
         let seed = [self.note.key as u32, at as u32, (at >> 32) as u32];
         Begins {
             note: self.note,
-            sample: s.sample_of(self.from, time, rate),
-            ends: s.sample_past(self.ends, time, rate),
+            sample: s.sample_at(begins, rate),
+            ends: s.sample_past(ends, time, rate),
             new: s.new,
             written: Written {
                 key: self.note.key,
-                at: Ticks(self.written.0 + s.running),
-                from: Ticks(self.from.0 + s.running),
+                at: Ticks(written.0 + s.running),
+                from: Ticks(from.0 + s.running),
                 ..Written::NOWHERE
             },
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
-            since: time.seconds(self.from).0 - time.seconds(self.written).0,
+            since: begins.0 - time.seconds(written).0,
             seed: seed.into_iter().fold(0, mix),
         }
     }

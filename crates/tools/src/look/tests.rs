@@ -61,6 +61,7 @@ fn read_with(
         stage: &made.stage,
         is_playing,
         is_silent: false,
+        would_be_heard: false,
         while_playing,
         at: made.stage.now().song,
         here: &["me".into(), "Marlow".into()],
@@ -338,6 +339,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
             stage: &desk.song.made.stage,
             is_playing: false,
             is_silent: false,
+            would_be_heard: false,
             while_playing: true,
             at: desk.song.made.stage.now().song,
             here: &[],
@@ -379,6 +381,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         stage: &made.stage,
         is_playing: false,
         is_silent: false,
+        would_be_heard: false,
         while_playing: true,
         at: made.stage.now().song,
         here: &[],
@@ -886,4 +889,25 @@ fn a_track_says_what_it_plays_instead_of_the_timeline() {
         .stage
         .plays_on(bass, stage::OnTrack::Nothing { by });
     assert!(looks(&song, &["bass"]).contains("stopped since bar 3, by Marlow"));
+}
+
+#[test]
+fn a_setting_that_was_moved_says_where_it_is_and_who_moved_it() {
+    let mut desk = desk();
+    desk.playing = true;
+    let filter = desk.song.filter;
+    let value = 400.0.into();
+    let left = stage::Taker::Left { value };
+    let stage = &mut desk.song.made.stage;
+    assert!(stage.takes(filter, "cutoff", left, &who("Marlow")));
+    let said = desk.look(&["bass/filter"]);
+    let says = "400 Hz now [a player of Marlow left it there at bar 1; the song has 1000 Hz";
+    assert!(said.contains(says), "{said}");
+    let said = desk.look(&[]);
+    let says = "Moved live, so not as the song has it now: Bass/Filter.cutoff.";
+    assert!(said.contains(says), "{said}");
+    // In a try it's the song by itself.
+    desk.while_playing = false;
+    let said = desk.look(&["bass/filter"]);
+    assert!(!said.contains("Marlow"), "{said}");
 }

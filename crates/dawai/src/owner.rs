@@ -153,6 +153,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         song.needs_waking()
             || song.is_reading()
             || windows.may_ring()
+            || windows.owes_places()
             || windows.wait_for_the_disk()
     };
     while let Some(work) = next(asked, more, wakes(song, windows)) {
@@ -186,8 +187,8 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         windows.tell_who_waits(song);
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
         let is_time = song.moves_by_hand() || told_where.elapsed() >= Windows::EVERY;
-        // After a pause something can still ring.
-        let changes = song.stage().is_playing() || windows.may_ring();
+        // After a pause something can still ring, and a jump or an edit can put a setting elsewhere.
+        let changes = song.stage().is_playing() || windows.may_ring() || windows.owes_places();
         if is_time && windows.want_places() && changes {
             windows.tell_place(song);
             told_where = Instant::now();
@@ -206,9 +207,11 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
 /// disk doesn't keep the music going. Windows hear how it went before they hear that dawai stops, because after that they
 /// only have what they were told to go by.
 fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
+    song.all_let_go();
     song.save_soon();
     song.close_speakers();
     let went = song.close();
+    song.stop_exports();
     windows.look(song);
     windows.tell_who_waits(song);
     windows.stop(GOODBYE);
@@ -224,6 +227,7 @@ fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Wo
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
             Work::Stop(told) => {
                 song.close_speakers();
+                song.stop_exports();
                 windows.stop(GOODBYE);
                 let _ = told.send(Ok(())); // whoever asked can have given up
                 return;

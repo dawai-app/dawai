@@ -87,6 +87,7 @@ fn an_envelope_goes_on_through_a_legato_line() {
 fn a_plucked_line_written_end_to_end_is_heard_on_every_round() {
     // The sound of each is over long before its end, so one that slid on would be silent.
     let pattern = Pattern {
+        counts: Clock::Song,
         from: Ticks(0),
         to: None,
         round: Ticks(960),

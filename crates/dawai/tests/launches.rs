@@ -2,7 +2,7 @@
 //! clip written on the timeline from there on, so that's what each of these compares with.
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, When};
+use stage::{Act, Ask, Long, Loops, When};
 use time::{BarBeat, Ticks};
 
 /// How long each clip goes round for: not a whole number of bars, in 4/4 or in 7/8.
@@ -151,13 +151,25 @@ fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
 /// Round and round with every note, and on past the end of the song, which is eight beats long.
 #[test]
 fn a_clip_and_a_row_start_on_the_exact_sample() {
-    for eighths in [8, 7] {
+    start_exactly(&[8], &[2]);
+}
+
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn a_clip_and_a_row_start_on_the_exact_sample_in_full() {
+    start_exactly(&[8, 7], &[1, 2]);
+}
+
+/// In songs with so many eighths in a bar, with so many clips started at once.
+fn start_exactly(eighths: &[i64], at_once: &[usize]) {
+    for &eighths in eighths {
         let song = a_song(eighths);
         let (grid, clips) = with_a_row(&song);
         let at = bar(&song, 2);
         let bass = written(&song, 0, at, Ticks(0));
         let both = written(&bass, 1, at, Ticks(0));
-        for (clips, written) in [(&clips[..1], &bass), (&clips[..], &both)] {
+        for &many in at_once {
+            let (clips, written) = (&clips[..many], [&bass, &both][many - 1]);
             let [mut open, mut twin] = [&grid, written].map(open);
             for each in [&mut open, &mut twin] {
                 each.play().unwrap();
@@ -207,18 +219,64 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
         same(&played(&mut open, 5_000), &played(&mut twin, 5_000), &what);
     }
     // The song goes elsewhere, and the clip goes on from where it was in its loop.
-    let running = link::Dawai::playback(&open).running;
+    let running = open.stage().now().running;
     let into = Ticks((running.0 - at.0).rem_euclid(ROUND[0].0));
     let to = Ticks(960);
     open.jump(to).unwrap();
+    // A block, the 6 ms that a plan is taken before its moment, and what the limiter delays.
+    played(&mut open, 32 + 288 + 144);
     let mut twin = self::open(&written(&song, 0, to, into));
     twin.jump(to).unwrap();
     twin.play().unwrap();
-    same(
-        &played(&mut open, 50_000),
-        &played(&mut twin, 50_000),
-        "a jump",
-    );
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 50_000));
+    // What sounded before rings on over it for a while.
+    let much = |by: usize| {
+        apart(
+            &heard[20_000 + by..50_000 - 1 + by],
+            &should[20_000..49_999],
+        )
+    };
+    assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
+}
+
+/// Clips of three beats, and of two and a half, while a bar goes round: every note is heard when it is without that. The sound
+/// itself isn't the same, because a note's luck goes by where in the song it is.
+#[test]
+fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
+    let mut song = a_song(8);
+    // So that the bars are a whole number of samples.
+    let tempo = song.records().of(Kind::Tempo).next().unwrap().0;
+    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0)]);
+    let (grid, clips) = with_a_row(&song);
+    let round = (Ticks(0), bar(&song, 2));
+    let back = sample(&song, round.1);
+    for (clip, other) in clips.into_iter().zip(["Tune", "Bass"]) {
+        let silence = Act::Silence {
+            track: track(&grid, other),
+        };
+        // Whether it sounds, for every hundredth of a second.
+        let play = |round| {
+            let mut open = open(&grid);
+            open.play().unwrap();
+            let acts = vec![silence.clone(), Act::Launch { clip }];
+            open.cue("launch", acts, agent()).unwrap();
+            played(&mut open, 5_000);
+            if let Some((from, to)) = round {
+                let loops = Act::Loop(Loops::These { from, to });
+                open.cue("loop", vec![loops], agent().at(When::Now))
+                    .unwrap();
+            }
+            let heard = played(&mut open, 4 * back);
+            let sounds = |part: &[[f32; 2]]| part.iter().any(|x| x[0].abs() > 0.01);
+            heard.chunks(480).map(sounds).collect::<Vec<_>>()
+        };
+        let (round, evenly) = (play(Some(round)), play(None));
+        let on = evenly.iter().filter(|on| **on).count();
+        assert!((evenly.len() / 4..evenly.len() * 3 / 4).contains(&on));
+        // Where a note begins or ends, luck can put it in the hundredth beside it.
+        let differ = round.iter().zip(&evenly).filter(|(a, b)| a != b).count();
+        assert!(differ < evenly.len() / 50, "{differ} of {}", evenly.len());
+    }
 }
 
 /// The edit comes so shortly before that both are on their way to the player at once.
@@ -243,7 +301,10 @@ fn an_edit_just_before_a_launch_comes_on_its_own_moment() {
         sound.extend(played(each, 20_000));
         sound
     });
-    same(&heard, &should, "an edit and then a launch");
+    // They're one plan, so the level is there just before the bar, and the last of its way there is rounded. That's far below
+    // anything that can be heard. A sample early or late would be a thousand times as much and more.
+    let much = apart(&heard, &should);
+    assert!(much < 1e-6, "an edit and then a launch: {much}");
     // And a second one after it, while the clip plays.
     for (each, sound) in [(&mut open, &mut heard), (&mut twin, &mut should)] {
         let louder = Step::set(level, "set.level", -3.0);
@@ -308,4 +369,189 @@ fn a_launch_that_waits_for_play_is_there_from_the_first_sample() {
     twin.play().unwrap();
     let long = 3 * RATE as usize;
     same(&played(&mut open, long), &played(&mut twin, long), "Play");
+}
+
+/// A ramp has to sound exactly like the same line drawn in the song.
+#[test]
+fn a_ramp_sounds_like_the_same_line_written_down() {
+    let song = a_song(8);
+    let bass = track(&song, "Bass");
+    let level = song.records().own_node(bass, Part::Level).unwrap();
+    let was = song.records().value(level, "set.level").unwrap();
+    let quiet = -30.0;
+    let mut line = song.clone();
+    let curve = line.new_id(Kind::Curve);
+    let fields = [("node", level.into()), ("setting", "level".into())];
+    edit(&mut line, vec![Step::make(curve, fields)]);
+    for (at, value, then) in [(2, was, "line"), (4, quiet.into(), "hold")] {
+        let point = line.new_id(Kind::Point);
+        let fields = [
+            ("in", curve.into()),
+            ("at", Value::Time(bar(&song, at))),
+            ("value", value),
+            ("then", then.into()),
+        ];
+        edit(&mut line, vec![Step::make(point, fields)]);
+    }
+    let [mut open, mut twin] = [&song, &line].map(open);
+    open.play().unwrap();
+    twin.play().unwrap();
+    // On the bar's line itself it would begin at once.
+    for each in [&mut open, &mut twin] {
+        played(each, 1_000);
+    }
+    let ramp = Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to: quiet,
+        over: Long::Bars(2),
+    };
+    open.cue("ramp", vec![ramp], agent()).unwrap();
+    let much = sample(&song, bar(&song, 5));
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, much));
+    let differ = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
+    let most = heard.iter().zip(&should).map(differ).fold(0.0, f32::max);
+    assert!(most < 0.001, "{most}");
+    assert!(!open.stage().settings()[0].is_moving);
+}
+
+/// Two bars go round, and the ramp takes three, so it's over in the middle of them.
+#[test]
+fn a_ramp_is_heard_to_its_end_while_some_bars_go_round() {
+    let song = a_song(8);
+    let bass = track(&song, "Bass");
+    let level = song.records().own_node(bass, Part::Level).unwrap();
+    let mut quiet = song.clone();
+    edit(&mut quiet, vec![Step::set(level, "set.level", -40.0)]);
+    let [mut open, mut twin] = [&song, &quiet].map(open);
+    let (from, to) = (Ticks(0), bar(&song, 3));
+    for each in [&mut open, &mut twin] {
+        each.play().unwrap();
+        each.cue("loop", vec![Act::Loop(Loops::These { from, to })], agent())
+            .unwrap();
+        // On the bar's line itself it would begin at once.
+        played(each, 1_000);
+    }
+    let ramp = Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to: -40.0,
+        over: Long::Bars(3),
+    };
+    open.cue("ramp", vec![ramp], agent()).unwrap();
+    let long = sample(&song, bar(&song, 2));
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 6 * long - 1_000));
+    // The most they differ within a bar, counted from the first.
+    let most = |which: usize| {
+        let of = which * long - 1_000..(which + 1) * long - 1_000;
+        let both = heard[of.clone()].iter().zip(&should[of]);
+        both.map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max)
+    };
+    assert!(most(1) > 0.02, "{}", most(1));
+    assert!(most(2) > most(3), "{} {}", most(2), most(3));
+    assert!(most(5) < 0.001, "{}", most(5));
+}
+
+/// The bass at -30 dB from bar 2 on, or all along. Bar 2 goes round, and both sound the same by then. With a clip in the grid.
+fn quiet_from_bar_two() -> ([Song; 2], Id, Id) {
+    let (song, clips) = with_a_row(&a_song(8));
+    let level = song.records().own_node(track(&song, "Bass"), Part::Level);
+    let level = level.unwrap();
+    let [mut steps, mut still] = [&song, &song].map(Song::clone);
+    edit(&mut still, vec![Step::set(level, "set.level", QUIET)]);
+    let curve = steps.new_id(Kind::Curve);
+    let fields = [("node", level.into()), ("setting", "level".into())];
+    let mut all = vec![Step::make(curve, fields)];
+    for (at, value) in [(1, 0.0), (2, QUIET)] {
+        let point = steps.new_id(Kind::Point);
+        let fields = [
+            ("in", curve.into()),
+            ("at", Value::Time(bar(&song, at))),
+            ("value", value.into()),
+            ("then", "hold".into()),
+        ];
+        all.push(Step::make(point, fields));
+    }
+    edit(&mut steps, all);
+    ([steps, still], level, clips[0])
+}
+
+const QUIET: f64 = -30.0;
+
+/// A ramp to where the level is already has to change nothing at all. `with` happens to both at the ramp's moment, and that's
+/// `when`, once this many samples have been played. So does a new tempo, if there's one. A start anywhere else would be heard: the curve is at 0 dB before bar 2.
+fn a_ramp_to_where_it_is_is_silent(
+    with: &[Act],
+    bpm: Option<f64>,
+    when: When,
+    played_first: usize,
+) {
+    let (songs, level, _) = quiet_from_bar_two();
+    let tempo = songs[0].records().of(Kind::Tempo).next().unwrap().0;
+    let (from, to) = (bar(&songs[0], 2), bar(&songs[0], 3));
+    let long = sample(&songs[0], from);
+    let mut both = songs.each_ref().map(open);
+    let ramp = Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to: QUIET,
+        over: Long::Bars(1),
+    };
+    let heard = both.each_mut().map(|each| {
+        each.play().unwrap();
+        played(each, 1_000);
+        each.cue("loop", vec![Act::Loop(Loops::These { from, to })], agent())
+            .unwrap();
+        // Well into bar 2, and what bar 1 left has died away.
+        played(each, played_first - 1_000);
+        if let Some(bpm) = bpm {
+            let step = vec![Step::set(tempo, "bpm", bpm)];
+            each.edit(step, agent().at(when)).unwrap();
+        }
+        let mut acts = with.to_vec();
+        if each
+            .stage()
+            .song()
+            .records()
+            .of(Kind::Curve)
+            .next()
+            .is_some()
+        {
+            acts.push(ramp.clone());
+        }
+        if !acts.is_empty() {
+            each.cue("both", acts, agent().at(when)).unwrap();
+        }
+        // Half a bar to the next line, and a bit.
+        played(each, long * 3 / 4)
+    });
+    let differ = heard[0].iter().zip(&heard[1]);
+    let most = differ
+        .map(|(a, b)| (a[0] - b[0]).abs().max((a[1] - b[1]).abs()))
+        .fold(0.0, f32::max);
+    assert!(
+        most < 0.002,
+        "{with:?} {bpm:?} {when:?} {played_first}: {most}"
+    );
+}
+
+#[test]
+fn a_ramp_never_jumps_where_the_song_does() {
+    let (songs, _, clip) = quiet_from_bar_two();
+    let long = sample(&songs[0], bar(&songs[0], 2));
+    // On the bar, as it comes round. By itself, and with whatever else can take the song elsewhere.
+    let into = 2 * long + long / 2;
+    let away = Act::Play {
+        from: Some(Ticks(0)),
+    };
+    a_ramp_to_where_it_is_is_silent(&[], None, When::Bar, into);
+    a_ramp_to_where_it_is_is_silent(&[away], None, When::Bar, into);
+    a_ramp_to_where_it_is_is_silent(&[Act::Launch { clip }], None, When::Bar, into);
+    a_ramp_to_where_it_is_is_silent(&[], Some(90.0), When::Bar, into);
+    // Around the very tick that it comes round on. A tick is about 33 samples here, and the stage is this far ahead.
+    let ahead = 32 + 288 + 144;
+    for off in [-99, -66, -33, -16, 0, 16, 33, 66] {
+        let at = (3 * long - ahead).strict_add_signed(off);
+        a_ramp_to_where_it_is_is_silent(&[], None, When::Now, at);
+    }
 }

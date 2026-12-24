@@ -22,6 +22,9 @@ const LINES: usize = 10;
 const SETTINGS: usize = 5;
 /// And names of what else a node's name was found in.
 const ALSO: usize = 5;
+/// Names that a search's one line has, and characters of names on a line of all there is.
+const SHORT: usize = 5;
+const NAMES_LONG: usize = 500;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
@@ -53,6 +56,8 @@ struct Part {
     /// What to ask for to get it.
     ask: String,
     text: String,
+    /// One line of it, for when it doesn't fit.
+    short: String,
 }
 
 pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refusal> {
@@ -110,70 +115,158 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
                     (Is::Help, _) => Some(page_in_full(item)),
                     (Is::Sample, None) => None,
                 };
-                let text = text.unwrap_or_else(|| line(song, item, true));
+                let short = line(song, item, true);
+                let text = text.unwrap_or_else(|| short.clone());
                 let ask = item.id.clone();
-                parts.push(Part { ask, text });
+                let short = short.trim().to_string();
+                parts.push(Part { ask, text, short });
             }
         } else {
             let ask = quoted(asked);
             let text = by_words(song, asked, &found.items);
+            let short = found_in_short(song, asked, &found.items);
             last_by_words = Some(parts.len());
-            parts.push(Part { ask, text });
+            parts.push(Part { ask, text, short });
         }
     }
-    let everything = searches.is_empty() || searches.contains(&"");
-    // First, so that it's never cut away.
-    if everything || !not_found.is_empty() {
-        // The others get half of the reply if they need it.
-        let others = parts.iter().map(|part| part.text.chars().count() + 1);
-        // 100 are for the line that says how many more there are, and what goes between the parts.
-        let room = ROOM.saturating_sub(others.sum()).max(ROOM / 2) - 100;
+    // Asked for nothing: all there is, a line for each.
+    if searches.iter().all(|one| one.is_empty()) {
         // Only their names, unless they're what was asked for.
-        let pages_in_lines = kind == Some("help") && searches.iter().all(|one| one.is_empty());
-        let text = list(song, &things, &not_found, room, pages_in_lines);
-        let ask = String::new();
-        parts.insert(0, Part { ask, text });
-    } else if let Some(last) = last_by_words {
-        parts[last].text += GIVE_A_NAME;
-        parts[last].text.push('\n');
+        let pages_in_lines = kind == Some("help");
+        let first = format!("{GIVE_A_NAME}\n");
+        let text = list(song, &things, first, ROOM - 100, pages_in_lines);
+        return Ok(text.trim_end().into());
     }
-    Ok(cut(parts))
+    let all_too = searches.contains(&"");
+    // Nothing at all was found, so there's room to say what each thing does, which helps to find one.
+    if parts.is_empty() && !not_found.is_empty() && !all_too {
+        let first = nothing_found(&not_found, "the list below");
+        let first = format!("{first} {GIVE_A_NAME}\n");
+        let text = list(song, &things, first, ROOM - 100, false);
+        return Ok(text.trim_end().into());
+    }
+    // First, so that it's never cut away.
+    let first = match not_found.is_empty() {
+        true => String::new(),
+        false => nothing_found(&not_found, "the names at the end"),
+    };
+    let last = match all_too || !not_found.is_empty() {
+        true => names_of_all(song, &things),
+        false => {
+            if let Some(last) = last_by_words {
+                parts[last].text += GIVE_A_NAME;
+                parts[last].text.push('\n');
+            }
+            String::new()
+        }
+    };
+    Ok(cut(first, parts, last))
 }
 
 /// Without room for saying what was cut.
 const ROOM: usize = MOST - 500;
 
-/// As many as fit, whole, and which don't.
-fn cut(parts: Vec<Part>) -> String {
-    let (mut text, mut length, mut left_out) = (String::new(), 0, vec![]);
+/// What comes first, then each answer: whole if there's room for it beside a line for every other, or else in that line.
+/// Then what comes last, and which were cut short.
+fn cut(first: String, parts: Vec<Part>, last: String) -> String {
+    let long = |text: &str| text.chars().count() + 1;
+    let alone = parts.len() == 1 && first.is_empty() && last.is_empty();
+    let shorts = parts.iter().map(|part| long(&part.short));
+    let mut used = long(&first) + long(&last) + shorts.sum::<usize>();
+    let (mut all, mut cut_short) = (vec![first], vec![]);
     for part in parts {
-        let long = part.text.chars().count() + 1;
-        if left_out.is_empty() && (length + long < ROOM || text.is_empty()) {
-            if !text.is_empty() {
-                text.push('\n');
-            }
-            text += &part.text;
-            length += long;
+        let more = long(&part.text).saturating_sub(long(&part.short));
+        if used + more <= ROOM || alone {
+            used += more;
+            all.push(part.text);
         } else {
-            left_out.push(part.ask);
+            all.push(part.short);
+            cut_short.push(part.ask);
         }
     }
-    if !left_out.is_empty() {
+    all.push(last);
+    all.retain(|one| !one.is_empty());
+    let mut text = all.join("\n").trim_end().to_string();
+    if !cut_short.is_empty() {
         // Some of these can be long too.
         let mut length = 0;
-        let fits = left_out.iter().take_while(|ask| {
+        let fits = cut_short.iter().take_while(|ask| {
             length += ask.chars().count() + 2;
             length < 400
         });
         let fits = fits.count();
-        let names = left_out[..fits].join(", ");
-        let _ = write!(text, "\nCut here. Ask again for: {names}");
-        if fits < left_out.len() {
-            let _ = write!(text, ", and {} more", left_out.len() - fits);
+        let names = cut_short[..fits].join(", ");
+        let _ = write!(text, "\nCut short: {names}");
+        if fits < cut_short.len() {
+            let _ = write!(text, ", and {} more", cut_short.len() - fits);
         }
-        text.push('.');
+        text += ". Ask for those again, a few at a time.";
     }
-    text.trim_end().into()
+    text
+}
+
+/// What a search by words found, in one line.
+fn found_in_short(song: &Records, asked: &str, items: &[&Item]) -> String {
+    let names = items.iter().take(SHORT).map(|item| name_of(song, item));
+    let mut names: Vec<String> = names.collect();
+    let more = items.len() - names.len();
+    let names = match more {
+        0 => {
+            let last = names.pop().unwrap_or_default();
+            match names.is_empty() {
+                true => last,
+                false => format!("{} and {last}", names.join(", ")),
+            }
+        }
+        more => format!("{} and {more} more", names.join(", ")),
+    };
+    format!("Found for {}: {names}.", quoted(asked))
+}
+
+fn nothing_found(not_found: &[&str], where_to_look: &str) -> String {
+    let mut names: Vec<_> = not_found.iter().take(NAMES).map(|n| quoted(n)).collect();
+    match not_found.len() - names.len() {
+        0 => {}
+        1 => names.push("1 other".into()),
+        more => names.push(format!("{more} others")),
+    }
+    let names = names.join(" or ");
+    let them = if not_found.len() == 1 { "it" } else { "them" };
+    format!(
+        "Nothing found for {names}. Try plainer words, or look through {where_to_look}. If you do without {them}, \
+         tell the person you didn't find {them}."
+    )
+}
+
+/// All there is by name, a line for each heading.
+fn names_of_all(song: &Records, things: &Things) -> String {
+    let mut text = "All there is, by name. `find` without `for` says what each does.\n".to_string();
+    for (is, heading, _) in HEADINGS {
+        let some = things.all.iter();
+        let some: Vec<_> = some
+            .filter(|item| item.is == is && !item.is_hidden)
+            .collect();
+        if some.is_empty() {
+            continue;
+        }
+        let short = heading.split(['.', ':']).next().unwrap_or(heading);
+        let mut line = format!("{short}: ");
+        let mut length = 0;
+        for (n, item) in some.iter().enumerate() {
+            let name = name_of(song, item);
+            length += name.chars().count() + 2;
+            if length > NAMES_LONG && n > 0 {
+                let _ = write!(line, " and {} more", some.len() - n);
+                break;
+            }
+            if n > 0 {
+                line += ", ";
+            }
+            line += &name;
+        }
+        let _ = writeln!(text, "{line}");
+    }
+    text + GIVE_A_NAME
 }
 
 /// The best few, in a line each.
@@ -198,14 +291,19 @@ fn by_words(song: &Records, asked: &str, items: &[&Item]) -> String {
     text
 }
 
-/// `says_what` is whether it says what sort of thing it is, where no heading does.
-fn line(song: &Records, item: &Item, says_what: bool) -> String {
-    let name = match item.record {
+/// What to ask for it by.
+fn name_of(song: &Records, item: &Item) -> String {
+    match item.record {
         Some(id) => Reading::of(song).short(id),
         // As an edit has it.
         None if item.is == Is::NoteTool => item.name.clone(),
         None => item.id.clone(),
-    };
+    }
+}
+
+/// `says_what` is whether it says what sort of thing it is, where no heading does.
+fn line(song: &Records, item: &Item, says_what: bool) -> String {
+    let name = name_of(song, item);
     let what = match says_what {
         true => format!(", {}", called(item.is)),
         false => String::new(),
@@ -353,32 +451,16 @@ fn setting_line(space: &str, setting: &AboutSetting) -> String {
     format!("{space}{id}: {range}. {start}. {help}{fast}\n")
 }
 
-/// Everything that can be used, in this many characters: a line each, but the pages of help have only their names, on one
-/// line, unless `pages_in_lines`.
+/// Everything that can be used, after `first` and in this many characters: a line each, but the pages of help have only
+/// their names, on one line, unless `pages_in_lines`.
 fn list(
     song: &Records,
     things: &Things,
-    not_found: &[&str],
+    first: String,
     room: usize,
     pages_in_lines: bool,
 ) -> String {
-    let mut text = String::new();
-    if !not_found.is_empty() {
-        let mut names: Vec<_> = not_found.iter().take(NAMES).map(|n| quoted(n)).collect();
-        match not_found.len() - names.len() {
-            0 => {}
-            1 => names.push("1 other".into()),
-            more => names.push(format!("{more} others")),
-        }
-        let names = names.join(" or ");
-        let them = if not_found.len() == 1 { "it" } else { "them" };
-        let _ = write!(
-            text,
-            "Nothing found for {names}. This is all there is. If you do without {them}, tell the person that dawai \
-             doesn't have {them}. "
-        );
-    }
-    let _ = writeln!(text, "{GIVE_A_NAME}");
+    let mut text = first;
     let mut length = text.chars().count();
     for (is, heading, _) in HEADINGS {
         let some = things.all.iter();
@@ -509,12 +591,27 @@ It plays notes, so it goes in a Notes box (notes).
             "{list}"
         );
         let two = said(&["trombone", "xylophone"]);
-        let begins = "Nothing found for \"trombone\" or \"xylophone\". This is all there is. If you do without them, \
-                      tell the person that dawai doesn't have them. ";
+        let begins = "Nothing found for \"trombone\" or \"xylophone\". Try plainer words, or look through the list below. \
+                      If you do without them, tell the person you didn't find them. ";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["", "  "]), list);
         assert_eq!(in_song(Made::new().song().records(), json!({})), list);
-        assert_eq!(said(&["saw", "trombone"]).matches("Sources:").count(), 1);
+        // Next to something that was found, there are only names.
+        let some = said(&["trombone", "filter"]);
+        let begins = "Nothing found for \"trombone\". Try plainer words, or look through the names at the end. If you do \
+                      without it, tell the person you didn't find it.\nfilter, an effect. ";
+        assert!(some.starts_with(begins), "{some}");
+        let (_, names) = some
+            .split_once("\n\nAll there is, by name. `find` without `for` says what each does.\n")
+            .unwrap();
+        assert!(names.starts_with("Sources: grains, "), "{names}");
+        assert!(names.ends_with(&format!("\n{GIVE_A_NAME}")), "{names}");
+        assert!(
+            ["Effects: ", "Controls: ", "Note tools: ", "Help: "]
+                .iter()
+                .all(|one| names.contains(&format!("\n{one}"))),
+            "{names}"
+        );
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, can_be_added(&node), "{}", node.id);
@@ -595,17 +692,23 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert!(said(&["in"]).contains("Every track has one already."));
         for some in ids.chunks(SEARCHES) {
             let together = said(some);
-            // Whatever isn't in it is named.
+            // Whatever isn't whole in it has its line, and is named at the end.
             let (whole, rest) = together
-                .rsplit_once("Cut here. Ask again for: ")
+                .rsplit_once("\nCut short: ")
                 .unwrap_or((&together, ""));
+            let rest = rest
+                .strip_suffix(". Ask for those again, a few at a time.")
+                .unwrap_or(rest);
             for node in all.iter().filter(|node| some.contains(&node.id)) {
                 let is_in = whole.contains(node.about);
-                let named = rest
-                    .trim_end_matches('.')
-                    .split(", ")
-                    .any(|id| id == node.id);
-                assert!(is_in != named, "{}", node.id);
+                let named = rest.split(", ").any(|id| id == node.id);
+                assert!(
+                    whole.contains(&format!("{}, ", node.id)),
+                    "{}: {together}",
+                    node.id
+                );
+                // A line in short says what it does too.
+                assert!(is_in && (named || whole.contains(node.id)), "{}", node.id);
             }
         }
     }
@@ -687,8 +790,8 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         );
         assert!(
             text.contains(
-                "\"no9\" or 3 others. This is all there is. If you do without them, tell the person that dawai doesn't \
-                 have them. "
+                "\"no9\" or 3 others. Try plainer words, or look through the names at the end. If you do without them, \
+                 tell the person you didn't find them."
             ),
             "{text}"
         );
@@ -696,21 +799,98 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     }
 
     #[test]
-    fn what_doesnt_fit_is_named() {
+    fn what_doesnt_fit_has_a_line_and_is_named() {
         let part = |ask: &str, long| Part {
             ask: ask.into(),
             text: "x".repeat(long),
+            short: format!("{ask} in short."),
         };
-        let text = cut(vec![
+        let parts = vec![
             part("one", 3_000),
             part("two", 3_000),
             part("three", 3_000),
             part("four", 5),
-        ]);
-        assert!(text.ends_with("\nCut here. Ask again for: three, four."));
-        let text = cut((0..500).map(|_| part("a12", ROOM / 2)).collect());
-        assert!(text.ends_with("a12, a12, and 420 more."), "{text}");
+        ];
+        let text = cut(String::new(), parts, "Last.".into());
+        // What comes later and fits is whole.
+        let ends = "\nthree in short.\nxxxxx\nLast.\nCut short: three. Ask for those again, a few at a time.";
+        assert!(text.ends_with(ends), "{text}");
+        let many = (0..20).map(|_| part("a12", ROOM / 2)).collect();
+        let text = cut(String::new(), many, String::new());
+        assert_eq!(text.matches("a12 in short.").count(), 19);
         assert!(text.chars().count() < MOST);
+    }
+
+    /// An agent asked for these, and most got no answer.
+    #[test]
+    fn every_word_gets_at_least_a_line() {
+        let asked = [
+            "bubbling water",
+            "random pitch",
+            "random",
+            "sine tone",
+            "filter",
+            "reverb",
+            "envelope",
+            "lfo",
+            "noise",
+        ];
+        let text = said(&asked);
+        let (body, cut_short) = text.split_once("\nCut short: ").unwrap_or((&text, ""));
+        let things = Made::new();
+        let things = Things::of(things.song().records());
+        for word in &asked[1..] {
+            let found = things.search(word);
+            let has_line = match found.items.first() {
+                None => body.contains(&format!("{word:?}")),
+                Some(item) if found.is_exact => body.contains(&format!("{}, ", item.id)),
+                Some(_) => body.contains(&format!("Found for {word:?}")),
+            };
+            assert!(has_line, "{word}: {text}");
+        }
+        // What's named at the end is what isn't there whole.
+        for node in Found::every_node() {
+            if asked.contains(&node.id) {
+                let is_whole =
+                    body.contains(&format!("{}, {}. ", node.id, called(Is::Node(node.sort))));
+                let named = cut_short.split([',', '.']).any(|one| one.trim() == node.id);
+                assert!(is_whole != named, "{}: {text}", node.id);
+            }
+        }
+    }
+
+    #[test]
+    fn twenty_long_answers_among_hundreds_of_samples_all_get_a_line() {
+        let mut made = Made::new();
+        let steps = made.stage.make_steps(|song| {
+            let one = |n| {
+                Step::make(
+                    song.new_id(Kind::Sample),
+                    fields(&format!("Rain {n}"), 48_000),
+                )
+            };
+            (0..400).map(one).collect()
+        });
+        made.edit(steps, "Robin");
+        let all = Found::every_node();
+        let ids = all
+            .iter()
+            .filter(|node| can_be_added(node))
+            .map(|node| node.id);
+        let mut names: Vec<_> = ids.take(SEARCHES - 1).collect();
+        names.push("trombone");
+        let text = in_song(made.song().records(), json!({"for": names}));
+        assert!(
+            text.starts_with("Nothing found for \"trombone\". "),
+            "{text}"
+        );
+        for name in &names[..names.len() - 1] {
+            assert!(text.contains(&format!("\n{name}, ")), "{name}: {text}");
+        }
+        assert!(
+            text.contains(" and ") && text.contains("\nSamples in this song: Rain 0"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -732,7 +912,9 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         // The others are still answered when one finds nothing.
         let two = said(&["trombone", "vibrato"]);
         assert!(two.starts_with("Nothing found for \"trombone\". "), "{two}");
-        assert!(two.ends_with(vibrato.trim_end()), "{two}");
+        // What there is comes after it, for the one that wasn't found.
+        let then = format!("{vibrato}\nAll there is, by name. ");
+        assert!(two.contains(&then), "{two}");
     }
 
     /// An agent asked for it, and was told that there's no such node.
@@ -837,7 +1019,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert_eq!(format!("{nodes}{tools}"), without_help);
         let breaks = in_song(song, json!({"for": ["breaks"]}));
         let says = format!(
-            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n{GIVE_A_NAME}"
+            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n  record, help: Record bars of the song, cut the recording into slices, and play them\n  sound file, help: Bring a sound file from the Mac into the song, to play it or chop it\n{GIVE_A_NAME}"
         );
         assert_eq!(breaks, says);
         let only_nodes = in_song(song, json!({"for": ["breaks"], "kind": "node"}));
@@ -879,18 +1061,24 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         let ends =
             "\n  and 390 more. Use other words to narrow it down\nGive a name to read it in full.";
         assert!(found.ends_with(ends), "{found}");
-        // What's asked for besides the list is still there.
-        for fields in [json!({}), json!({"for": ["", "saw"]})] {
-            let text = in_song(song, fields.clone());
-            let more = text.split_once("\n  and ").unwrap().1;
-            let (more, after) = more
-                .split_once(" more. Search for one by its name")
-                .unwrap();
-            let shown = text.lines().filter(|line| line.ends_with("): 1 s")).count();
-            assert_eq!(shown + more.parse::<usize>().unwrap(), 400);
-            let has_saw = after.starts_with("\n\nsaw, a source. ");
-            assert_eq!(has_saw, fields["for"].is_array(), "{after}");
-        }
+        let text = in_song(song, json!({}));
+        let more = text.split_once("\n  and ").unwrap().1;
+        let (more, _) = more
+            .split_once(" more. Search for one by its name")
+            .unwrap();
+        let shown = text.lines().filter(|line| line.ends_with("): 1 s")).count();
+        assert_eq!(shown + more.parse::<usize>().unwrap(), 400);
+        // What's asked for besides the list comes first, and the list has names only.
+        let text = in_song(song, json!({"for": ["", "saw"]}));
+        assert!(text.starts_with("saw, a source. "), "{text}");
+        let (_, samples) = text.split_once("\nSamples in this song: ").unwrap();
+        let (line, _) = samples.split_once('\n').unwrap();
+        let (shown, more) = line.split_once(" and ").unwrap();
+        let more = more.strip_suffix(" more").unwrap();
+        assert_eq!(
+            shown.split(", ").count() + more.parse::<usize>().unwrap(),
+            400
+        );
     }
 
     #[test]
@@ -919,6 +1107,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
     fn every_question_finds_its_page_among_the_first_three() {
         for (asked, page) in [
             ("how do I sidechain the bass to the kick", "trigger"),
+            ("pitch bend", "curve"),
             ("how do I automate a filter", "curve"),
             ("how do I fade a track in", "curve"),
             ("undo an older edit", "undo"),

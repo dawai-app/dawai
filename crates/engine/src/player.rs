@@ -8,6 +8,7 @@ use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
 use crate::score::Scores;
 use crate::settings::blocks_ahead;
+use crate::shift::Shift;
 use crate::spare::Spare;
 use crate::wiring::Comes;
 use kit::engine::mix;
@@ -115,11 +116,15 @@ impl Player {
         let first = self.played == 0;
         while let Ok(ask) = self.line.asks.pop() {
             match ask {
-                Ask::Shut(cable, shut) => {
+                Ask::Shut(cable, shut, at) => {
                     let waiting = self.waiting.iter_mut().map(|swap| &mut swap.ready);
                     for ready in waiting.chain([&mut self.ready]) {
                         if let Ok(i) = ready.gates.binary_search_by_key(&cable, |(id, _)| *id) {
-                            ready.gates[i].1.shut(shut);
+                            let gate = &mut ready.gates[i].1;
+                            match at {
+                                Some(at) => gate.shut_by(shut, at, self.played),
+                                None => gate.shut(shut),
+                            }
                         }
                     }
                 }
@@ -158,6 +163,7 @@ impl Player {
             outs,
             gates,
             fades,
+            shifts,
             chokes,
             heard,
             levels,
@@ -165,11 +171,14 @@ impl Player {
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
         let time = self.way.times();
-        gates.iter_mut().for_each(|(_, gate)| gate.next());
-        fades.iter_mut().for_each(|fade| fade.gate.next());
+        let now = self.played;
+        gates.iter_mut().for_each(|(_, gate)| gate.next(now));
+        fades.iter_mut().for_each(|fade| fade.gate.next(now));
+        shifts.iter_mut().for_each(Shift::next);
         let gates = Gates {
             cables: gates,
             fades,
+            shifts,
         };
         let rate = SampleRate(*rate as f32);
         for chokes in chokes.iter_mut() {
@@ -272,12 +281,19 @@ impl Player {
         for fade in fades.iter_mut().filter(|fade| !fade.told) {
             fade.told = fade.gate.is_there() && self.line.over.push(fade.serial).is_ok();
         }
+        for shift in shifts.iter_mut().filter(|shift| !shift.told) {
+            shift.told = shift.is_there() && self.line.over.push(shift.serial).is_ok();
+        }
         self.played += BLOCK as i64;
         self.let_go();
     }
 }
 
 pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: Gates) {
+    let add = |comes: &Comes, sound: &mut Sound<1>| match comes.shift {
+        Some(shift) => gates.shifts[shift].add(&outs[comes.from], sound),
+        None => outs[comes.from].add_to(sound, comes.wait),
+    };
     for comes in from {
         let fade = comes.fade.map(|fade| &gates.fades[fade]);
         let gate = comes.gate.map(|gate| &gates.cables[gate].1);
@@ -288,12 +304,12 @@ pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: 
         }
         let tail = fade.and_then(|fade| fade.tail);
         if tail.is_none() && ways.clone().all(|gate| gate.is_open()) {
-            outs[comes.from].add_to(sound, comes.wait);
+            add(comes, sound);
             continue;
         }
         let mut fading = [tail.unwrap_or(Stereo::SILENCE); BLOCK];
         if tail.is_none() {
-            outs[comes.from].add_to(&mut fading, comes.wait);
+            add(comes, &mut fading);
         }
         ways.for_each(|gate| gate.fade(&mut fading));
         for (sample, fading) in sound.iter_mut().zip(fading) {

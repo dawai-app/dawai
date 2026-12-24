@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type PlaceNow, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type Looping, type MadeUp, type NextBar, type NodeInfo, type Next, type PlaceNow, type Playing, type Playback, type Ref, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -26,6 +26,9 @@ export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { 
 /** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
 export interface Happened { change: Edit; together?: string; undone?: { by: number; who: string }; redone?: number }
 
+/** Someone turned the loop on or off, or chose other bars for it while it was on. `after`: the last change before that. */
+export interface Looped { id: number; who: string; on: boolean; from: number; to: number; after: number }
+
 /** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
 export interface Known {
   state: State;
@@ -36,6 +39,9 @@ export interface Known {
   takes: ReadonlySet<string>;
   people: readonly Someone[];
   waiting: readonly Waiting[];
+  loop?: Looping; // nothing from a dawai that can't loop
+  looped: readonly Looped[]; // since this window opened, newest first
+  bars: readonly NextBar[];
   playback: Playback;
   saving?: Saving; // nothing until this dawai has said it
   next: Next;
@@ -52,8 +58,12 @@ const BLINK = 500, RETRY = 250, SLOWEST = 2000, GIVE_UP = 10_000, TRY = 5000; //
 const CATCH_UP = 300, JUMP = 0.25; // milliseconds, and seconds: further off than that, the place jumps
 const KEPT = 200; // of what happened
 
+/** One setting, to one number. */
+export type Turn = { set: Id; field: string; now: number };
+/** What an edit is if a hand makes it: it's still on, or it's off, and then it may be as if it had never been there. */
+type Turning = "on" | "off" | "back";
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
-interface Pending { key: number; ask?: number; steps?: Step[]; mine?: "undo" | "redo"; group?: string; letGo?: Promise<void>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+interface Pending { key: number; ask?: number; steps?: Step[]; turn?: Turning; mine?: "undo" | "redo"; group?: string; letGo?: Promise<unknown>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
 
 const addressIn = ({ address, key, new_key }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }) } : undefined);
 
@@ -67,6 +77,7 @@ export class Dawai {
   #line: Line | undefined;
   #places: Line | undefined;
   #levels: PlaceNow["levels"] = {};
+  #moving: PlaceNow["moving"] = {};
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
   #moved = false; // the whole song that comes next is another one
@@ -77,17 +88,18 @@ export class Dawai {
   #keys = 0;
   #pending: Pending[] = []; // edits, undos and saves, in order
   #plain: Pending[] = []; // the rest: they don't wait for those
+  readonly #hands = new Map<string, { last: Turn; done: (what: Outcome) => void; until: Promise<Outcome> }>(); // on a knob, by the name of the drag
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   #jump: { at: number; made: Pending } | undefined; // the newest place asked for, while an earlier one has no answer
   #retry = RETRY;
   #broken = false; // since the connection broke, until the whole song is here again
   readonly #cancel = new Set<() => void>(); // what's to happen later
-  #from: { place: Place; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
+  #from: { place: Playing; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
 
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], looped: [], bars: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -107,21 +119,48 @@ export class Dawai {
 
   /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. What becomes
    *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand. */
-  edit(steps: Step[], group?: string, letGo?: Promise<void>): Promise<Outcome> {
+  edit(steps: Step[], group?: string, letGo?: Promise<unknown>, turn?: Turning): Promise<Outcome> {
     const last = this.#pending.at(-1);
     if (group && last && last.ask === undefined && last.steps && last.group === group) {
       last.steps = steps;
+      last.turn = turn;
       last.letGo = letGo;
       this.#held.ask(last.key, steps);
       this.#tell({});
       return last.until;
     }
-    const p = this.#add(this.#pending, { steps, group, letGo });
+    const p = this.#add(this.#pending, { steps, group, letGo, turn });
     this.#held.ask(p.key, steps);
     for (const o of this.#under) if (group && o.group === group) this.#follow(o, p);
     this.#tell({});
     this.#send();
     return p.until;
+  }
+
+  /** A hand moves a setting, and it's heard at once. It's one edit when it lets go, or none if it gives up. What becomes of that
+   *  is the same for each call with this `group`. */
+  turn(to: Turn, group: string, letGo: Promise<"back" | undefined>): Promise<Outcome> {
+    let hand = this.#hands.get(group);
+    if (hand) hand.last = to;
+    else {
+      let done!: (what: Outcome) => void;
+      const until = new Promise<Outcome>((r) => { done = r; });
+      this.#hands.set(group, (hand = { last: to, done, until }));
+      void letGo.then((how) => this.#letGo(group, how));
+    }
+    void this.edit([to], group, letGo, "on");
+    return hand.until;
+  }
+  #letGo(group: string, how: "back" | undefined) {
+    const hand = this.#hands.get(group);
+    if (!hand) return; // there's another song now
+    this.#hands.delete(group);
+    if (!this.#ready && this.#known.state !== "on") hand.done({ is: "unknown" }); // dawai has let go of it by itself
+    else void this.edit([hand.last], group, undefined, how ?? "off").then(hand.done);
+  }
+  #noHands() {
+    this.#hands.forEach((hand) => hand.done({ is: "gone" }));
+    this.#hands.clear();
   }
 
   /** The person's own last change, or their last undo. It waits until dawai has answered everything before it. */
@@ -133,7 +172,7 @@ export class Dawai {
 
   /** The rest: at once, whatever else is waiting for an answer. Only a save comes after all that was asked before it, or "saved"
    *  would be said about a song without the last change. */
-  ask<A extends Exclude<AskName, "edit">>(is: A, more: Asks[A]): Promise<Outcome> {
+  ask<A extends Exclude<AskName, "edit" | "turn" | "let_go">>(is: A, more: Asks[A]): Promise<Outcome> {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     const before = is === "jump" && this.#plain.find((p) => p.plain!.is === "jump");
     if (before && before.ask === undefined) { // not sent yet, so the newer place takes its place
@@ -167,6 +206,10 @@ export class Dawai {
   /** How far from 0 a track's sound is on its louder side: 1 is the most a sound device can play. It changes without `watch`. */
   loud = (track: string) => Math.max(...(this.#levels[track] ?? [0]));
 
+  /** Where a ramp, a player or a curve has a setting now, in its own unit. Nothing while it's as this window shows it: a hand's
+   *  value and the person's own requests count before what's told here, which can be from just before them. */
+  moving = (node: Ref, setting: string) => (this.#held.isSet(node, `set.${setting}`) ? undefined : this.#moving[node]?.[setting]);
+
   // Sending.
 
   #add(to: Pending[], what: Partial<Pending>) {
@@ -177,7 +220,7 @@ export class Dawai {
   }
   #put(p: Pending, ask: Ask) {
     p.ask = ask.ask;
-    if (ask.is !== "edit") p.plain = ask;
+    if (!p.steps) p.plain = ask;
     this.#line!.send(JSON.stringify(ask));
   }
 
@@ -189,7 +232,7 @@ export class Dawai {
       const before = this.#pending.slice(0, this.#pending.indexOf(p));
       if (p.steps) {
         if (needs(p.steps).size || (p.group && before.some((o) => o.group === p.group))) return;
-        this.#put(p, { is: "edit", ask: ++this.#asks, steps: p.steps, ...(p.group && { group: p.group }) });
+        this.#put(p, asked(p, ++this.#asks));
       } else if (!p.mine) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // dawai does them in this order too
       else {
         if (before.some((o) => o.steps || o.mine) || this.#plain.length) return;
@@ -277,7 +320,7 @@ export class Dawai {
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = {};
+    this.#levels = this.#moving = {};
     if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
     if (this.#stopping) {
       this.#stopping = false;
@@ -299,7 +342,7 @@ export class Dawai {
     if (this.#known.state === "on") this.#tell({ state: "lost" });
     for (const p of all) {
       const same = p.group && this.#pending.find((o) => o.ask !== undefined && o.group === p.group); // the rest of a drag has one end with what was sent of it
-      if (!same) { this.#finish(p, { is: "not made" }); continue; }
+      if (!same) { this.#finish(p, { is: notMade(p) }); continue; }
       this.#pending = this.#pending.filter((o) => o !== p);
       void same.until.then(p.done);
     }
@@ -318,7 +361,7 @@ export class Dawai {
         return this.#line!.close();
       case "nodes":
         if (this.#shown && JSON.stringify(m.nodes) === JSON.stringify(this.#known.nodes)) return; // so nothing is drawn again
-        this.#shown = new Shown(this.#held, m.nodes);
+        this.#shown = new Shown(this.#held, m.nodes, this.moving);
         return this.#tell({ nodes: m.nodes });
       case "whole": return this.#whole(m);
       case "change": {
@@ -330,8 +373,11 @@ export class Dawai {
       }
       case "people": return this.#tell({ people: m.people });
       case "waiting": return this.#tell({ waiting: m.waiting });
+      case "loop": return this.#tell({ loop: m.loop, looped: this.#looped(m.loop) });
+      case "bars": return this.#tell({ bars: m.bars });
       case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
       case "saving": return this.#tell({ saving: m.saving });
+      case "moved": this.#held.moves(m.moved); return this.#tell({});
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.drop(this.#keyOf(m.ask)); // it was already as asked
@@ -356,7 +402,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#places?.close();
     this.#places = undefined;
-    this.#levels = {};
+    this.#levels = this.#moving = {};
     this.#nothing("fault", { wrong, fix });
   }
   /** There's no song to show, and nothing can be asked. */
@@ -367,8 +413,9 @@ export class Dawai {
     this.#jump = undefined;
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], happened: [], last: undefined });
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], loop: undefined, looped: [], bars: [], happened: [], last: undefined });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
+    this.#noHands();
   }
 
   /** It knows this window, or it's all new. */
@@ -379,11 +426,11 @@ export class Dawai {
     if (other) this.#moved = true; // also if this connection breaks before the song is here
     const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])], sent = all.filter((p) => p.ask !== undefined);
     const over = again ? all.map((p) => [p, { is: "gone" }] as const)
-      : m.back ? sent.filter((p) => p.ask! > m.back!.until).map((p) => [p, { is: "not made" }] as const)
+      : m.back ? sent.filter((p) => p.ask! > m.back!.until).map((p) => [p, { is: notMade(p) }] as const)
       : was ? sent.map((p) => [p, { is: "unknown" }] as const) : [];
     this.#held.drop(...over.map(([p]) => p.key));
     over.forEach(([p, what]) => this.#finish(p, what));
-    if (again) this.#jump = undefined;
+    if (again) { this.#jump = undefined; this.#noHands(); }
     if (this.#jump && !this.#plain.some((p) => p.plain!.is === "jump")) { // the one it waited for never got there
       const { at, made: next } = this.#jump;
       this.#jump = undefined;
@@ -393,11 +440,11 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], looped: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
-    this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })));
+    this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })), m.moved);
     for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined, a.is === "answer" ? addressIn(a) : undefined);
     this.#calm();
     this.#broken = false;
@@ -406,7 +453,7 @@ export class Dawai {
     this.#at(m.playback.place);
     const { songs } = this;
     this.#moved = false;
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, loop: m.loop, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
@@ -419,12 +466,13 @@ export class Dawai {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
         if (this.#places !== line || m.is !== "place") return;
         this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
+        this.#moving = m.moving;
         if (playing && m.turn === turn) this.#at(m.place, true);
       },
       closed: () => {
         if (this.#places !== line) return;
         this.#places = undefined;
-        this.#levels = {};
+        this.#levels = this.#moving = {};
         this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
       },
     });
@@ -433,22 +481,45 @@ export class Dawai {
 
   // Where the song is.
 
-  #at(place: Place, on = false) {
+  #at(place: Playing, on = false) {
     const now = this.#clock.now(), time = this.#known.music?.time;
     let off = 0;
     if (on && time) {
-      const was = this.#place().at, apart = Math.abs(time.seconds(was * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
-      if (apart < JUMP) off = was - place.at; // it slides there, so the playhead never jerks
+      const was = this.#place(), ahead = was.running - place.running, apart = Math.abs(time.seconds((place.at + ahead) * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
+      // It slides there, so the playhead never jerks. Not when the song went elsewhere, or back, between the two.
+      if (apart < JUMP && Math.abs(was.at - place.at - ahead) < 0.01) off = ahead;
     }
     this.#from = { place, since: now, off };
   }
 
-  #place(): Place {
+  #place(): Playing {
     const { place, since, off } = this.#from, { playback, music } = this.#known;
     if (!playback.playing || !music) return place;
-    const gone = this.#clock.now() - since, { time } = music;
-    const at = time.ticksAtSeconds(time.seconds(place.at * TICKS_PER_QUARTER) + gone / 1000) / TICKS_PER_QUARTER + off * Math.max(0, 1 - gone / CATCH_UP);
-    return { at, running: place.running + at - place.at };
+    const gone = this.#clock.now() - since, here = this.#after(place, gone / 1000, music.time), more = off * Math.max(0, 1 - gone / CATCH_UP), running = here.running + more, { back } = here;
+    return back && running >= back.running ? { at: back.at + running - back.running, running } : { ...here, at: here.at + more, running };
+  }
+
+  /** Where it is so many seconds after `place`. It goes back when it's time, also a few times if dawai says nothing for long. */
+  #after(place: Playing, seconds: number, time: Music["time"]): Playing {
+    const at = (beat: number) => time.seconds(beat * TICKS_PER_QUARTER), { now } = this.#known.loop ?? {};
+    for (let { at: from, running, back } = place; ;) {
+      const end = back && from + back.running - running, left = end === undefined ? Infinity : at(end) - at(from);
+      if (!back || seconds < left) {
+        const to = time.ticksAtSeconds(at(from) + seconds) / TICKS_PER_QUARTER;
+        return { at: to, running: running + to - from, ...(back && { back }) };
+      }
+      seconds -= left;
+      from = back.at;
+      running = back.running;
+      back = now?.on && now.from === from && now.to > from ? { at: from, running: running + now.to - from } : undefined;
+    }
+  }
+
+  /** With what this one says that's new. If the loop went off because the song went elsewhere, that isn't something someone did. */
+  #looped({ now }: Looping): readonly Looped[] {
+    const { loop, looped, last } = this.#known, was = loop?.now, on = !!now?.on, others = on && !!was?.on && (was.from !== now!.from || was.to !== now!.to), who = others ? now!.by : now?.switched_by;
+    if (!now || !who || (on === !!was?.on && !others)) return looped;
+    return [{ id: (looped[0]?.id ?? 0) + 1, who, on, from: now.from, to: now.to, after: last?.edit ?? 0 }, ...looped].slice(0, KEPT);
   }
 
   #tell(what: Partial<Known>) {
@@ -459,6 +530,16 @@ export class Dawai {
     this.#watching.forEach((look) => look());
   }
 }
+
+/** The request for these steps. */
+function asked({ steps, group, turn }: Pending, ask: number): Ask {
+  if (!turn) return { is: "edit", ask, steps: steps!, ...(group && { group }) };
+  const { set, field, now } = steps![0] as Turn;
+  const which = { ask, set, field, group: group! };
+  return turn === "on" ? { is: "turn", ...which, now } : { is: "let_go", ...which, ...(turn === "back" ? { back: true } : { now }) };
+}
+/** When the connection breaks, dawai lets go for a hand, with the last value that got there. */
+const notMade = ({ turn }: Pending) => (turn ? "unknown" : "not made");
 
 const made = (steps: readonly Step[] = []) => steps.flatMap((s) => ("make" in s ? [s.make.id] : []));
 

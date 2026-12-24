@@ -4,7 +4,7 @@
 //!
 //! `from_file` is what a file's name says, and why one can't come in.
 use super::act::Act;
-use super::from_file::{beats_at, called, cant, name_from, refused, tempo_in};
+use super::from_file::{beats_at, in_no_folder, name_from, refused, tempo_in, took_too_long};
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Wanted, from_draft, gone_by, in_step, too_late};
 use crate::about::{from_outside, nothing_plays, seconds};
@@ -79,7 +79,8 @@ pub(crate) fn bring_in(
 ) -> Result<Waits, Refusal> {
     let all = steps.len();
     let no = |no| in_step(wanted.step, all, no);
-    let importer = call.dawai.importer().map_err(|why| no(cant(why)))?;
+    let importer = call.dawai.importer();
+    let importer = importer.ok_or_else(|| no(in_no_folder()))?;
     wanted.right.map_err(no)?;
     let mut files: Vec<(usize, String, Option<String>)> = vec![];
     for (n, step) in steps.iter().enumerate() {
@@ -98,18 +99,9 @@ pub(crate) fn bring_in(
         let fix = "Ask for a later bar, or leave `when` out";
         return Err(too_late(&found, bar).unwrap_or_else(|| Refusal::new(wrong, fix)));
     }
-    let (what, shorter) = match &files[..] {
-        [(_, file, _)] => (called(file), "a shorter file"),
-        files => (
-            format!("{} sound files", files.len()),
-            "fewer or shorter files",
-        ),
-    };
-    let busy = Refusal::new(
-        format!("Reading {what} took more than 50 seconds, so it was stopped"),
-        format!("Use {shorter}, or try again when the Mac is less busy"),
-    );
-    slow::work(call, found, busy, move |is_wanted| {
+    let named: Vec<&str> = files.iter().map(|(_, file, _)| &**file).collect();
+    let busy = took_too_long(&named);
+    slow::read_files(call, found, busy, move |is_wanted| {
         let each = files.into_iter().map(|(n, file, name)| {
             let one = importer.bring_in(&file, is_wanted);
             let one = one.map_err(|why| in_step(n, all, refused(&file, name.as_deref(), why)))?;

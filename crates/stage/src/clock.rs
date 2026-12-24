@@ -1,4 +1,5 @@
 //! The running clock: how much has been played, and where in the song that is.
+use crate::looping::Kept;
 use song::{Id, Kind, Records, Value};
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,8 @@ pub(crate) struct Clock {
     /// Samples played so far.
     played: i64,
     pub playing: bool,
+    /// The bars that go round, or did. See `looping`.
+    pub kept: Option<Kept>,
 }
 
 impl Clock {
@@ -37,6 +40,7 @@ impl Clock {
             map,
             played: 0,
             playing: false,
+            kept: None,
         }
     }
 
@@ -74,6 +78,12 @@ impl Clock {
         let round = round.filter(|(from, end)| from < end);
         let began = (self.played, running);
         self.course = Course::begin(song, round, began, &self.map, self.rate());
+    }
+
+    /// It goes round another stretch from now on, or none. The song stays where it is, on the same part of a tick.
+    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
+        let round = round.filter(|(from, end)| from < end);
+        self.course = self.course.go_round(round, self.played, &self.map);
     }
 
     pub fn round(&self) -> Option<(Ticks, Ticks)> {

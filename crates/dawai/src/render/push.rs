@@ -151,6 +151,7 @@ impl Render {
                 to,
                 tracks: vec![],
                 only_these: false,
+                launched: vec![],
             },
             ref other => other.clone(),
         };
@@ -158,6 +159,7 @@ impl Render {
             song,
             recordings: self.recordings.clone(),
             what,
+            rate: crate::RATE,
         };
         let from = match render.what {
             What::Bars { from, .. } => from,
