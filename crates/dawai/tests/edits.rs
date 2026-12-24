@@ -913,7 +913,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             connect("drums/kick", "bass/filter.trigger", none.clone()),
-            "Bass/Filter has no trigger. These do: compressor and gate",
+            "Bass/Filter has no trigger. These do: compressor, follow, gate and random",
         ),
         (
             connect("drums/kick", "bass/compressor.trigger", json!("-6 dB")),
@@ -1462,7 +1462,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, drive, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),

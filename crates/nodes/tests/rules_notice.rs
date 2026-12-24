@@ -699,6 +699,55 @@ fn other_ways_to_break_a_rule_are_noticed_too() {
     }
 }
 
+#[test]
+fn a_node_that_is_late_on_purpose_keeps_its_promise() {
+    let known = RULES
+        .iter()
+        .find(|rule| rule.0 == "it_is_as_late_as_it_says");
+    let said = |id| broken(known.unwrap().1, find(id).unwrap());
+    assert_eq!(said("echoes"), None);
+    let leaks = said("leaks").unwrap_or_default();
+    assert!(leaks.contains("some leaves after 0.00 ms"), "{leaks}");
+    let early = said("sometimes_early").unwrap_or_default();
+    assert!(
+        early.contains("some leaves after 0.50 ms with time at its lowest"),
+        "{early}"
+    );
+}
+
+test_node!(echoes: {
+    id: "echoes", name: "Echoes", about: "Is late on purpose.", takes: [sound], gives: Sound, late_on_purpose: true, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        std::mem::swap(&mut me.line[me.at], x);
+        me.at = (me.at + 1) % me.line.len();
+    }
+});
+
+test_node!(leaks: {
+    id: "leaks", name: "Leaks", about: "Lets a little through at once.", takes: [sound], gives: Sound, late_on_purpose: true, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        let dry = *x;
+        std::mem::swap(&mut me.line[me.at], x);
+        me.at = (me.at + 1) % me.line.len();
+        *x = *x + dry * 0.001;
+    }
+});
+
+test_node!(sometimes_early: {
+    id: "sometimes_early", name: "Early", about: "Can be set to less than 1 ms.", takes: [sound], gives: Sound, late_on_purpose: true,
+    settings: { time: Ms(0.5..20.0) = 5.0, "How much later the sound comes."; }
+} |me, set, io| {
+    let long = me.room.len();
+    let ago = me.rate.samples(set.time.end().0[0]);
+    for x in &mut io.sound {
+        me.room[me.at] = *x;
+        *x = me.room[(me.at + long - ago) % long];
+        me.at = (me.at + 1) % long;
+    }
+});
+
 /// The rules that try a node in use, when something does nothing without.
 const IN_USE: [&str; 3] = [
     "every_setting_matters",

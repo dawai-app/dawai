@@ -12,6 +12,7 @@ node! {
     gives: Control(fast),
     runs: Once,
     delays: 3.0 ms,
+    late_on_purpose: true,
     only_sends: true,
     settings: {
         cutoff: Hz(20.0..20000.0) fast = 1000.0, "Where it acts.";
@@ -136,7 +137,8 @@ fn the_description_has_everything() {
             .zip(units)
             .collect::<Vec<_>>()
     );
-    assert!(def.only_sends && !def.holds_nodes);
+    assert!(def.only_sends && def.late_on_purpose && !def.holds_nodes);
+    assert!(!find("notes").unwrap().late_on_purpose);
     let tone = def.setting("tone").unwrap();
     assert_eq!(tone.choices, ["Quite dark", "Bright"]); // several words, or its own name
     let shows: Vec<_> = def

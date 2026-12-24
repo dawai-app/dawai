@@ -4,7 +4,7 @@ choices!(Shape: Sine, Triangle, Saw, Square);
 
 node! {
     id: "lfo", name: "LFO",
-    about: "Moves a setting up and down in a repeating shape.",
+    about: "Moves a setting up and down in a repeating shape, such as a wobble. In a Notes box it starts again with each note. On a track it goes on, the same for every note.",
     takes: [],
     gives: Control,
     settings: {
