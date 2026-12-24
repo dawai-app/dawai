@@ -8,7 +8,7 @@ A person has a song open and is probably listening to it now. You change it with
 
 - **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `undo` and `hear`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
-- **If you'd have used something dawai doesn't have, say so in a sentence,** also when you made it another way or left it out. They can't tell that from the result.
+- **At the end, name what you missed in dawai for this,** such as a kind of effect or movement, also when you made it another way or left it out. They can't tell that from the result.
 - **What you can't do yet:** start or stop the music, or bring in a sound from outside dawai, such as a file on the Mac or a microphone. The person presses Play. If what's asked needs something you can't do, say so and offer what you can do instead.
 
 ## You can't hear it, but you can measure it
@@ -95,7 +95,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 
 - **A Notes box plays the notes on its track.** What makes sound from notes goes inside it, and so does what should happen to each note by itself, such as an envelope on a filter. Effects for the whole track go after the box.
 - **Start quiet:** -18 to -12 dB for a sound that plays chords. Sources add up, and so do notes.
-- **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle.
+- **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle. Add both first, then a `level` `after` each, with its `pan` to one side.
 - The reply gives the order sound goes in. Read it: is that what you meant?
 - **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
 - If the wrong thing was built, `undo` it, or `swap` the part for another of the same sort: what fits is kept, and the reply says what isn't.
@@ -107,7 +107,6 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 - **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
 - **`noise`, `saw` and `tone` never end by themselves,** so `The end` does nothing for them, or for anything in the same box. To make them short, give the box a short `decay` with `sustain` at 0, and write notes at least as long as that decay.
 - For a drum with noise on top of a tone, use two boxes on the same note, one for each.
-- Outside a Notes box, `noise` sounds all the time.
 - For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.
 - **Every box plays every note on its track.** With several drums on one track, set `lowest` and `highest` of each box to its own note, such as both `C2` for one and both `D2` for the next.
 - **Slices of a recording work the same way.** In the sampler's `samples`, give each slice its own note as `lowest` and `highest`, with `follow` off. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap.
