@@ -15,6 +15,9 @@ node! {
 
 /// How long a filter takes to join or leave, when `dips` changes. At once, it would click.
 const TURN_MS: f32 = 5.0;
+/// The soonest the sound with dips is turned all the way up, when `feedback` changes. What still rings is up to ten times
+/// as loud as what came in, and only being turned down hides it. At once, going from 90 % to 0 was 10 dB louder.
+const RISE_MS: f32 = 200.0;
 const FILTERS: usize = 6;
 
 pub struct State<const V: usize> {
@@ -85,7 +88,8 @@ impl<const V: usize> Node<V> for State<V> {
             .gain
             .below(0.0)
             .pick(loudness(set.feedback.at(0)), self.gain);
-        let to = loudness(set.feedback.at(BLOCK - 1));
+        let rise = BLOCK as f32 * 1000.0 / (RISE_MS * self.rate.0);
+        let to = loudness(set.feedback.at(BLOCK - 1)).min(from + rise);
         self.gain = to;
         for i in 0..BLOCK {
             let edge = Edge::new(self.rate, set.centre.at(i), Wide::all(0.5));
@@ -220,5 +224,21 @@ fn changing_dips_does_not_click() {
     for (i, pair) in heard.windows(2).enumerate().skip(2400) {
         let step = (pair[1] - pair[0]).abs();
         assert!(step < 0.02, "sample {i}: a step of {step}");
+    }
+}
+
+#[test]
+fn less_feedback_does_not_let_the_ringing_out() {
+    let ringing = |t: f64| (t * 200.0 * TAU as f64).sin() as f32 * 0.25;
+    let phaser = Try::node("phaser").set("centre", 200.0).wave(ringing);
+    let phaser = phaser.set("feedback", 90.0);
+    for feedback in [0.0, -90.0] {
+        let heard = phaser.then(2.0, "feedback", feedback).play(4.0).sound;
+        let [before, after] = [&heard[36_000..47_000], &heard[47_000..]]
+            .map(|part| part.iter().fold(0.0f32, |top, x| top.max(x.abs())));
+        assert!(
+            after < before * 1.15,
+            "to {feedback} %: from {before} to {after}"
+        );
     }
 }
