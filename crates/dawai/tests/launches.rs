@@ -227,10 +227,13 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
     assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
 }
 
-/// Clips of three beats, and of two and a half, while two bars go round.
+/// Clips of three beats, and of two and a half, while two bars go round. At 120 beats a minute, so that the bars are a whole
+/// number of samples and it's the same to the sample.
 #[test]
 fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
-    let song = a_song(8);
+    let mut song = a_song(8);
+    let tempo = song.records().of(Kind::Tempo).next().unwrap().0;
+    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0)]);
     let (grid, clips) = with_a_row(&song);
     let row = clips.map(|clip| grid.records().get(clip).unwrap().owner().unwrap());
     let others = grid.records().of(Kind::Track).map(|(track, _)| track);
