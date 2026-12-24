@@ -77,8 +77,7 @@ impl Desk {
 }
 
 /// What a cut into two slices or more says last of its own.
-const HEARS: &str =
-    "\nhear with \"what\": [\"Break\"] says how loud and how bright each one is";
+const HEARS: &str = "\nhear with \"what\": [\"Break\"] says how loud and how bright each one is";
 
 #[test]
 fn equal_parts_say_how_long_each_is() {
