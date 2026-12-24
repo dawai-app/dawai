@@ -31,6 +31,11 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
     return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
   }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
+  useEffect(() => dawai.watch(() => {
+    const undone = dawai.known().last?.undoes;
+    if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
+  }), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },

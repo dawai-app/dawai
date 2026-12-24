@@ -108,7 +108,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       const made = o?.ids?.[as[0]!];
       if (!o || made === undefined) return;
       const did = clips.length > 1 ? `Copied ${clips.length} clips to Clips.` : `Copied “${first.name}” to row ${slotOf(made) + 1} in Clips.`;
-      notice("copied to clips", curly(did + playersLeft(o, clips.length)), o.number, "Undo", made);
+      notice("copied to clips", curly(did + playersLeft(o, clips.length)), o.number, { clip: made });
     },
     addClip: async (track, slot) => {
       const row = slot === undefined ? undefined : song.all("row").sort(byOrder)[slot]?.id, { music } = dawai.known();
@@ -181,14 +181,20 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       if (players.length) {
         // Its players are named after the clip they're on, which is still the first part.
         const [only] = inside, what = inside.length === 1 ? `“${nameOf(only!)}”` : `${inside.length} clips`, theirs = inside.length === 1 ? "Its" : "Their";
-        notice("left out", curly(`Split ${what}. ${players.length === 1 ? `${theirs} player, ${players[0]!.name}, stays` : `${theirs} ${players.length} players stay`} with the first part.`), o.number);
+        notice("left out", curly(`Split ${what}. ${players.length === 1 ? `${theirs} player, ${players[0]!.name}, stays` : `${theirs} ${players.length} players stay`} with the first ${inside.length === 1 ? "part" : "parts"}.`), o.number);
       }
       return as.flatMap((name) => o.ids?.[name] ?? []);
     },
     renameClip: rename,
+    loopClip: async (id, beats) => {
+      const name = nameOf(id), o = await change([{ set: id as Ref, field: "loop", now: beats }]);
+      if (o.is === "refused") return reason(o.why);
+      tell(o, { name, done: "changed", doing: "changing" });
+      return undefined;
+    },
     lostClip: (id, name, doing) => {
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id), mine = by?.who === you;
-      notice("lost clip", curly(`${mine ? "You" : (people.find((p) => p.id === by?.who)?.name ?? "Someone")} removed “${name}”, so it wasn’t ${doing}.`), by?.number, mine ? "Undo" : "Undo theirs");
+      notice("lost clip", curly(`${mine ? "You" : (people.find((p) => p.id === by?.who)?.name ?? "Someone")} removed “${name}”, so it wasn’t ${doing}.`), by?.number, { back: mine ? "Undo" : "Undo theirs" });
     },
   };
 

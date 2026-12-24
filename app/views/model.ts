@@ -122,7 +122,7 @@ export interface Song {
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
  *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
-export interface Said extends Message { kept?: string; clip?: string }
+export interface Said extends Message { kept?: string; clip?: string; change?: number }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
