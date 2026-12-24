@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { useDial, type Setting } from "../dial.ts";
+import { reads, useDial, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
 import { Button, Rename, useMenu, type MenuItem } from "./basic.tsx";
@@ -159,7 +159,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Set
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
         <i className="live" />
         <i className="handle" />
-        <span className="bubble" aria-hidden>{s.text}</span>
+        <span className="bubble" aria-hidden>{reads(s)}</span>
       </div>
       {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`${s.name} clipped. Clear the mark`}>Clip</button>}
       {dial.typing && <Type setting={s} close={dial.stopTyping} />}
@@ -177,7 +177,7 @@ export function Amount({ ends, showText = true, ...s }: Setting & { ends?: [stri
         <span className="well"><i className="fill" /><i className="zero" /></span>
         <i className="live" />
         <i className="handle" />
-        {!showText && <span className="bubble" aria-hidden>{s.text}</span>}
+        {!showText && <span className="bubble" aria-hidden>{reads(s)}</span>}
       </div>
       {ends && <span className="ends" aria-hidden><span>{ends[0]}</span><span>{ends[1]}</span></span>}
       {dial.typing ? <Type setting={s} close={dial.stopTyping} /> : showText && <span className="reads" aria-hidden>{s.text}</span>}

@@ -16,6 +16,9 @@ export interface Setting {
   onType?: (text: string) => string | undefined | void; // typed after Enter. Return what's wrong, if anything
 }
 
+/** What a person reads and hears of it: "−8.0 dB, moved by Energy". The first is where they left it. */
+export const reads = (s: Setting) => s.text + (s.movedBy ? `, moved by ${s.movedBy}` : "");
+
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 /** `along`: which way a drag goes. `reach`: how many pixels from one end to the other, or the element it runs along. */
@@ -59,7 +62,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     "aria-valuemin": 0,
     "aria-valuemax": 100,
     "aria-valuenow": Math.round(s.value * 100),
-    "aria-valuetext": s.text + (s.movedBy ? `, moved by ${s.movedBy}` : ""),
+    "aria-valuetext": reads(s),
     "aria-disabled": s.disabled || undefined,
     "aria-orientation": along === "right" ? ("horizontal" as const) : ("vertical" as const),
     onPointerDown(e: PointerEvent<HTMLElement>) {
