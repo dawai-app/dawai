@@ -960,7 +960,10 @@ impl Landing {
         let (mut found, mut missing) = (BTreeSet::new(), HashSet::new());
         loop {
             let before = found.len();
-            for number in self.pending.keys().filter(|n| !found.contains(*n)) {
+            for number in self.pending.keys() {
+                if found.contains(number) {
+                    continue;
+                }
                 let is_missing =
                     |value: &Value| value.id().is_some_and(|named| missing.contains(&named));
                 let mut alone = { self.still_to_do(*number) }.filter(|f| on_each[&f.id()] == 1);
