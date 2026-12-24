@@ -190,6 +190,8 @@ struct Session {
     acts: BTreeMap<u64, (Who, Vec<Act>)>,
     /// What a person's cue is doing right now, if it never waited.
     at_once: Vec<Act>,
+    /// Only some sessions have these. They're dice of their own, so the other sessions stay as they were.
+    rivals: Option<Dice>,
     /// The files that are loaded.
     loaded: BTreeSet<String>,
     /// The place that was last chosen to loop, and whether it's on, unless a jump has turned it off since.
@@ -230,6 +232,7 @@ impl Session {
             cued: BTreeMap::new(),
             acts: BTreeMap::new(),
             at_once: vec![],
+            rivals: (seed % 4 == 0 && !FOUND.contains(&seed)).then(|| Dice::new(seed + 1)),
             loaded: BTreeSet::new(),
             chosen: None,
             again: BTreeSet::new(),
@@ -1050,7 +1053,39 @@ impl Session {
                 }
             },
         };
+        let rival = self.rival(&acts, &ask);
         self.cues_it(acts, ask, Some(about));
+        if let Some((act, ask, about)) = rival {
+            self.cues_it(vec![act], ask, Some(about));
+        }
+    }
+
+    /// In some sessions, now and then a person and an agent want the same track for the same moment.
+    fn rival(&mut self, acts: &[Act], ask: &Ask) -> Option<(Act, Ask, Id)> {
+        let sound = self.stage.sound();
+        let track = match acts[0] {
+            Act::Launch { clip } => sound.get(clip)?.owner()?,
+            Act::Silence { track } | Act::Back { track: Some(track) } => track,
+            _ => return None,
+        };
+        let on_it = |clip: &Id| sound.get(*clip).and_then(|clip| clip.owner()) == Some(track);
+        let clips = sound.of(Kind::Clip).map(|(clip, _)| clip);
+        let clips: Vec<Id> = clips.filter(on_it).collect();
+        let dice = self.rivals.as_mut()?;
+        if !dice.one_in(2) {
+            return None;
+        }
+        let (act, about) = match (dice.whole(1, 3), dice.pick(clips)) {
+            (1, _) => (Act::Silence { track }, track),
+            (2, Some(clip)) => (Act::Launch { clip }, clip),
+            _ => (Act::Back { track: Some(track) }, track),
+        };
+        let by = |n: usize| By::new(&self.people[n], 0, 1);
+        let ask_too = match ask.person {
+            true => Ask::agent(by(1)),
+            false => Ask::person(by(0)),
+        };
+        Some((act, ask_too.at(ask.when.unwrap_or(When::Bar)), about))
     }
 
     /// `about`: what it launches, or the track it's for, if it can be.
