@@ -9,10 +9,12 @@ export const off = (yes: boolean | undefined) => (yes ? { inert: true, "data-off
 export const cannotYet = (why: string | undefined, onPress?: () => void) => (why ? { "aria-disabled": true, "data-cannot": true, title: why } : { onClick: onPress });
 
 /** `main`: the one bright button in its area. `quiet`: no background until pointed at. `alarm`: recording. */
-export function Button({ kind = "plain", small, on, keys, disabled, cannot, label, onPress, children, ...rest }: {
+export function Button({ kind = "plain", small, on, hollow, waiting, keys, disabled, cannot, label, onPress, children, ...rest }: {
   kind?: "plain" | "main" | "quiet" | "alarm";
   small?: boolean;
   on?: boolean; // makes it an on/off button
+  hollow?: boolean; // on, it has an outline and isn't filled, as Mute does
+  waiting?: boolean; // what it's for is about to happen: dashed, as Stop is until the next bar
   keys?: string; // the key that does the same
   disabled?: boolean;
   cannot?: string; // why it does nothing for now, such as "dawai can’t do this yet."
@@ -24,7 +26,7 @@ export function Button({ kind = "plain", small, on, keys, disabled, cannot, labe
   "data-item"?: boolean;
 }) {
   return (
-    <button type="button" className={`button ${kind}${small ? " small" : ""}`} aria-pressed={on} aria-label={label}
+    <button type="button" className={`button ${kind}${small ? " small" : ""}${hollow ? " hollow" : ""}${waiting ? " waiting" : ""}`} aria-pressed={on} aria-label={label}
       disabled={disabled} {...rest} {...cannotYet(cannot, onPress)}>
       {kind === "alarm" && <span className="dot" aria-hidden />}
       {children}
@@ -35,7 +37,7 @@ export function Button({ kind = "plain", small, on, keys, disabled, cannot, labe
 
 /** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
 export function Mute({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
-  return <button type="button" className="button small mute" aria-pressed={on} aria-label={`Mute ${track}`} onClick={onPress}>{on ? "Muted" : "Mute"}</button>;
+  return <button type="button" className="button small mute hollow" aria-pressed={on} aria-label={`Mute ${track}`} onClick={onPress}>{on ? "Muted" : "Mute"}</button>;
 }
 export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
   return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;
