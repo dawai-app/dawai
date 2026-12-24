@@ -29,6 +29,7 @@ Each wish goes to one fresh agent first, so four in all, one after the other. Tw
 **What would change the plan**
 - **A doubt is** any of the four that has no player doing what was wished by its second go, or that asks for something a player isn't given. Then the other eight run.
 - Two or more agents stumble over the same thing: the page or what a player is given has to change. The new page is then tried once more on that wish, with a new agent.
+- **A job doesn't fit** when two of its three agents have no player that does what was wished by their second go, and the round with the new page doesn't change that. That job then gets a feature of its own.
 - If the eight ran, and fewer than ten of the twelve have a working player by their second go: tell the chief architect before #140 starts.
 
 **Four agents show that it can work, not how often.** The write-up says how many there were.
