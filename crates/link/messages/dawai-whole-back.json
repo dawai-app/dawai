@@ -46,7 +46,7 @@
     {"id": "p25", "kind": "point", "in": "v24", "at": 0, "value": 400, "then": "line"},
     {"id": "p26", "kind": "point", "in": "v24", "at": 8, "value": 2000, "then": "hold"}
   ],
-  "people": [{"id": "p1", "name": "Anna", "person": true}, {"id": "a2", "name": "Moss", "person": false}],
+  "people": [{"id": "p1", "name": "Anna", "person": true}, {"id": "a2", "name": "Moss", "person": false, "is": "here"}],
   "waiting": [],
   "loop": {"now": {"from": 64, "to": 80, "on": false, "by": "p1", "switched_by": "p1"}},
   "bars": [{"bar": 22, "long": 4, "running": 124.5}, {"bar": 23, "long": 4, "running": 128.5}, {"bar": 24, "long": 4, "running": 132.5}, {"bar": 25, "long": 4, "running": 136.5}, {"bar": 26, "long": 4, "running": 140.5}, {"bar": 27, "long": 4, "running": 144.5}, {"bar": 28, "long": 4, "running": 148.5}, {"bar": 29, "long": 4, "running": 152.5}],

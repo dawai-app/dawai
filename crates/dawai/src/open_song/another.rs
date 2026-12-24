@@ -106,6 +106,7 @@ impl OpenSong {
         self.cant_play = old.cant_play;
         self.late = old.late;
         self.is_seen = old.is_seen;
+        self.called = std::mem::take(&mut old.called);
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         let mut shelf = old.shelf.take();
