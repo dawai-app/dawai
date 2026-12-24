@@ -1,0 +1,17 @@
+Build drums and other short sounds, several on one track or one that rings for long
+also: drum kit beat percussion hit hits short long ring rings tail decay pile up choke mono notes box layer
+
+Give each drum a Notes box of its own. Then each has its own level, and can move other things. Every box plays every note on its track, so set `lowest` and `highest` of each to its own note:
+
+{"add": "track", "name": "Kit"}
+{"add": "node", "is": "notes", "name": "Low", "to": "kit", "set": {"lowest": "C2", "highest": "C2", "until": "The end"}, "inside": [{"is": "kick"}]}
+{"add": "node", "is": "notes", "name": "Short", "to": "kit", "set": {"lowest": "D2", "highest": "D2", "decay": "80 ms", "sustain": "0 %"}, "inside": [{"is": "noise", "set": {"level": "-18 dB"}}]}
+{"add": "clip", "to": "kit", "name": "Both", "at": "9|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 C2 .25 v110\n1|2 D2 .25 v90\n1|3 C2 .25 v110\n1|4 D2 .25 v90"}
+
+A drum that ends by itself, such as a `kick` or a recording, needs `until` at `The end`. Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
+
+`noise`, `saw` and `tone` never end by themselves, so `The end` does nothing for them, or for anything in the same box. A short `decay` with `sustain` at 0 makes them short. Write notes at least as long as that decay.
+
+For a drum with noise on top of a tone, use two boxes on the same note, one for each.
+
+For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.

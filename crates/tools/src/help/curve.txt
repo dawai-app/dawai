@@ -5,6 +5,8 @@ A track's level and pan can have one too, and so can a macro:
 
 {"curve": "bass.level", "are": "1|1 -40 dB\n5|1 -6 dB"}
 
+Before its first point and after its last, the setting stays at that point's value, so begin and end where it was.
+
 For a jump, put `hold` on the point before it:
 
 {"curve": "bass.level", "are": "1|1 -12 dB hold\n5|1 -6 dB"}
