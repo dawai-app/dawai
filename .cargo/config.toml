@@ -1,3 +1,4 @@
-# In Docker, where most of us build. On the Mac itself and on other computers nothing changes.
+# Linux on arm: Docker on the Mac, where most of us build, and the computers that GitHub runs our checks on. On the Mac itself
+# nothing changes.
 [target.aarch64-unknown-linux-gnu]
 linker = ".cargo/fast-linker"
