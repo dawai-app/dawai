@@ -276,6 +276,7 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     };
     cue(&mut open, to_the_start(), When::Now);
     assert!(silent(&ask(&device, 5_000)), "nobody has pressed Play yet");
+    cue(&mut open, Act::Stop, When::Now);
     link::Dawai::play(&mut open).unwrap();
     ask(&device, 5_000);
     cue(&mut open, to_the_start(), When::Now);
