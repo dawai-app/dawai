@@ -11,8 +11,9 @@ os.chdir(Path(__file__).resolve().parent.parent)
 # Everything that the Rust tests build, so nothing is built twice after this.
 built = subprocess.run(["cargo", "build", "--locked", "--workspace", "--tests", "--examples", "--keep-going"], stderr=subprocess.PIPE, text=True)
 if built.returncode:
-    # Without the lines on what went well.
-    print(re.sub(r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n", "", built.stderr, flags=re.M))
+    # Without the lines on what went well, and without Cargo's warnings on examples that share a name.
+    dull = r"^ +(Compiling|Downloading|Downloaded|Updating|Fresh|Locking) .*\n|^warning: output filename collision.*\n(  +[|=].*\n)*"
+    print(re.sub(dull, "", built.stderr, flags=re.M), flush=True)
     broken = re.findall(r"^error: could not compile `(\S+)`", built.stderr, re.M)
     sys.exit(f"FAILED: {', '.join(dict.fromkeys(broken)) or 'the build'} didn't compile, so nothing was tested. What needs one of those hasn't been tried.")
 failed = []
