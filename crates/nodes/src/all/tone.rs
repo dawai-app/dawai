@@ -9,8 +9,8 @@ node! {
     gives: Sound,
     settings: {
         wave:  Choice(Wave) = Wave::Sine, "The shape of each cycle.";
-        tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note.";
-        width: Percent(5.0..95.0) fast = 50.0, "How much of each cycle a square is up. It changes nothing on the other two.";
+        tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents.";
+        width: Percent(5.0..95.0) fast = 50.0, "The pulse width: how much of each cycle a square is up. It changes nothing on the other two.";
         phase: Percent(-400.0..400.0) fast = 0.0, "Pushes it ahead in its cycle. 100 % is one whole cycle. Connect another tone here for FM that stays in tune.";
         level: Level(-60.0..6.0) fast = -6.0, "How loud it is.";
     }

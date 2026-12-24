@@ -1,12 +1,16 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
-use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
+use crate::recordings::State;
+use crate::{OpenSong, Owner, RATE, Render, Rendering, What, YOU};
 use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use time::Ticks;
-use tools::{Agents, Door, Key, Listens, Playback, Seen, Someone, Sound, ToHear, Within};
+use tools::{
+    Agents, BroughtIn, Door, Find, Key, Listens, NotHere, Playback, Push, Recorder, Recording,
+    Seen, Someone, Sound, ToHear, Within,
+};
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
 pub const KEY: &str = "agents-key";
@@ -142,11 +146,39 @@ impl tools::Dawai for OpenSong {
         self.edit(steps, ask)
     }
 
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: Ask,
+        new: &[&BroughtIn],
+    ) -> Result<Option<Asked>, Refused> {
+        self.edit_with(steps, ask, new)
+    }
+
+    fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
+        Ok(Box::new(self.fresh()?))
+    }
+
     fn is_loaded(&self, sample: Id) -> bool {
         self.has_loaded(sample)
     }
 
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn recording(&self, file: &str) -> Result<Recording, NotHere> {
+        match self.sound_of(file) {
+            Ok((rate, sound)) => Ok(Recording { rate, sound }),
+            Err(State::Loading | State::Loaded) => Err(NotHere::Loading),
+            Err(State::Missing) => Err(NotHere::Missing),
+            Err(State::CantBeRead(_)) => Err(NotHere::CantBeRead),
+            Err(State::DoesntFit(_)) => Err(NotHere::DoesntFit),
+        }
+    }
+
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.works()?.ask(job);
+        Ok(())
+    }
+
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         let what = match what {
             ToHear::Bars {
                 from,
@@ -159,6 +191,7 @@ impl tools::Dawai for OpenSong {
                 tracks,
                 only_these,
             },
+            ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {
                 track,
                 pitch,
@@ -171,9 +204,11 @@ impl tools::Dawai for OpenSong {
                 long,
             },
         };
-        let render = self.to_hear(what);
+        let render = self.to_hear_in(song, what);
+        // For an aim the same is played again with another push.
+        let again = render.clone();
         self.renders()?.ask(move || match render.begin() {
-            Ok(mut rendering) => listens(Ok(&mut rendering)),
+            Ok(rendering) => listens(Ok(&mut Heard { rendering, again })),
             Err(why) => listens(Err(why)),
         });
         Ok(())
@@ -187,6 +222,50 @@ impl tools::Dawai for OpenSong {
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
+    }
+}
+
+/// A render that's listened to, with what it takes to try another push.
+struct Heard {
+    rendering: Rendering,
+    again: Render,
+}
+
+impl Sound for Heard {
+    fn rate(&self) -> u32 {
+        self.rendering.rate()
+    }
+
+    fn samples(&self) -> usize {
+        self.rendering.samples()
+    }
+
+    fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        self.rendering.piece()
+    }
+
+    fn still_sounding(&self) -> bool {
+        Sound::still_sounding(&self.rendering)
+    }
+
+    fn broken(&mut self) -> Vec<Id> {
+        self.rendering.broken()
+    }
+
+    fn song(&self) -> &Records {
+        Sound::song(&self.rendering)
+    }
+
+    fn pitches(&self) -> Vec<Vec<i64>> {
+        self.rendering.pitches()
+    }
+
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+        Sound::starts(&self.rendering)
+    }
+
+    fn find_push(&mut self, find: &Find) -> Result<Push, String> {
+        self.again.find_push(find)
     }
 }
 

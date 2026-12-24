@@ -12,6 +12,7 @@ export const LIMITS = {
   "view=Song&state=big&open=t5": 4, // with the note editor
   "view=Clips&state=long": 8,
   "view=Clips&state=long&selected=t5&move=pitches": 8, // 2,000 notes, drawn again in every frame
+  "view=Clips&state=long&selected=t5&move=pinch": 8, // the same, zoomed in and out
 };
 
 const FRAMES = 40; // in one stretch: more than half a second, so there's always a beat in it, when React looks again

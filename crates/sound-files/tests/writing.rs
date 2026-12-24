@@ -44,6 +44,8 @@ fn read(path: &Path) -> (u32, usize, Box<[[f32; 2]]>) {
 /// The smallest step in 24 bits.
 const SMALLEST: f32 = 1.0 / 8_388_608.0;
 
+const EVERY: [Format; 3] = [Format::Int24, Format::Float32, Format::Int16];
+
 /// Every value here can be said exactly in 24 bits.
 fn exact(i: usize) -> [f32; 2] {
     let left = (i * 7_919) % (1 << 24);
@@ -94,57 +96,70 @@ fn what_is_too_loud_is_held_and_what_is_no_number_is_silent() {
 
 #[test]
 fn half_a_file_never_has_the_name_of_a_whole_one() {
-    let folder = Scratch::new();
-    let path = folder.0.join("song.wav");
-    let mut wav = NewWav::create(&path, 48_000).unwrap();
-    wav.add(&[[0.5; 2]; 100_000]).unwrap();
-    assert!(!path.exists());
-    assert!(!folder.names().iter().any(|name| name.ends_with(".wav")));
-    // It's never finished, as when a render fails.
-    drop(wav);
-    assert!(folder.names().is_empty());
+    for format in EVERY {
+        let folder = Scratch::new();
+        let path = folder.0.join("song.wav");
+        let mut wav = NewWav::create_as(format, &path, 48_000).unwrap();
+        wav.add(&[[0.5; 2]; 100_000]).unwrap();
+        assert!(!path.exists());
+        assert!(!folder.names().iter().any(|name| name.ends_with(".wav")));
+        // It's never finished, as when a render fails.
+        drop(wav);
+        assert!(folder.names().is_empty());
 
-    let mut wav = NewWav::create(&path, 48_000).unwrap();
-    wav.add(&[[0.5; 2]; 10]).unwrap();
-    wav.finish().unwrap();
-    assert_eq!(folder.names(), ["song.wav"]);
+        let mut wav = NewWav::create_as(format, &path, 48_000).unwrap();
+        wav.add(&[[0.5; 2]; 10]).unwrap();
+        wav.finish().unwrap();
+        assert_eq!(folder.names(), ["song.wav"]);
+    }
 }
 
 #[test]
 fn a_file_that_is_already_there_is_never_written_over() {
-    let folder = Scratch::new();
-    let path = folder.0.join("song.wav");
-    let refused = |wav: std::io::Result<()>| wav.unwrap_err().kind() == ErrorKind::AlreadyExists;
-    fs::write(&path, "mine").unwrap();
-    assert!(refused(NewWav::create(&path, 48_000).map(drop)));
-    fs::remove_file(&path).unwrap();
+    for format in EVERY {
+        let folder = Scratch::new();
+        let path = folder.0.join("song.wav");
+        let refused =
+            |wav: std::io::Result<()>| wav.unwrap_err().kind() == ErrorKind::AlreadyExists;
+        fs::write(&path, "mine").unwrap();
+        assert!(refused(NewWav::create_as(format, &path, 48_000).map(drop)));
+        fs::remove_file(&path).unwrap();
 
-    // Nor one that came while it was being written.
-    let wav = NewWav::create(&path, 48_000).unwrap();
-    fs::write(&path, "mine").unwrap();
-    assert!(refused(wav.finish().map(drop)));
-    assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
-    assert_eq!(folder.names(), ["song.wav"]);
-    // Nor a link, wherever it leads.
-    let link = folder.0.join("link.wav");
-    std::os::unix::fs::symlink("nowhere", &link).unwrap();
-    assert!(refused(NewWav::create(&link, 48_000).map(drop)));
+        // Nor one that came while it was being written.
+        let wav = NewWav::create_as(format, &path, 48_000).unwrap();
+        fs::write(&path, "mine").unwrap();
+        assert!(refused(wav.finish().map(drop)));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
+        assert_eq!(folder.names(), ["song.wav"]);
+        // Nor a link, wherever it leads.
+        let link = folder.0.join("link.wav");
+        std::os::unix::fs::symlink("nowhere", &link).unwrap();
+        assert!(refused(NewWav::create_as(format, &link, 48_000).map(drop)));
 
-    let nowhere = folder.0.join("not-there/song.wav");
-    let missing = NewWav::create(&nowhere, 48_000).map(drop).unwrap_err();
-    assert_eq!(missing.kind(), ErrorKind::NotFound);
+        let nowhere = folder.0.join("not-there/song.wav");
+        let missing = NewWav::create_as(format, &nowhere, 48_000)
+            .map(drop)
+            .unwrap_err();
+        assert_eq!(missing.kind(), ErrorKind::NotFound);
+    }
 }
 
 #[test]
 fn two_of_the_same_name_at_once_do_not_spoil_each_other() {
-    let folder = Scratch::new();
-    let path = folder.0.join("song.wav");
-    let [mut one, mut two] = [0, 1].map(|_| NewWav::create(&path, 48_000).unwrap());
-    one.add(&[[0.25; 2]; 100]).unwrap();
-    two.add(&[[0.75; 2]; 100]).unwrap();
-    one.finish().unwrap();
-    assert!(two.finish().is_err());
-    assert_eq!(read(&path).2[..], [[0.25; 2]; 100]);
+    for format in EVERY {
+        let folder = Scratch::new();
+        let path = folder.0.join("song.wav");
+        let [mut one, mut two] = [0, 1].map(|_| NewWav::create_as(format, &path, 48_000).unwrap());
+        one.add(&[[0.25; 2]; 100]).unwrap();
+        two.add(&[[0.75; 2]; 100]).unwrap();
+        one.finish().unwrap();
+        assert!(two.finish().is_err());
+        let back = read(&path).2;
+        assert_eq!(back.len(), 100);
+        // In 16 bits a little noise is on it.
+        let near = |x: &f32| (x - 0.25).abs() <= 2.0 / 32_768.0;
+        assert!(back.as_flattened().iter().all(near));
+    }
 }
 
 /// Values that 24 bits can't say: far over 0 dB, the smallest there are, and everything between.
@@ -249,7 +264,7 @@ fn in_32_bit_float_what_is_no_number_or_infinite_is_silent() {
 }
 
 #[test]
-fn in_24_bit_it_says_how_many_moments_were_over() {
+fn in_whole_numbers_it_says_how_many_moments_were_over() {
     let folder = Scratch::new();
     let just = 1.0 + f32::EPSILON;
     let sound = [
@@ -263,12 +278,76 @@ fn in_24_bit_it_says_how_many_moments_were_over() {
         [f32::NAN, 0.0],
         [0.5, 0.5],
     ];
-    for piece in [1, 7] {
-        let path = folder.0.join(format!("{piece}.wav"));
-        let mut wav = NewWav::create(&path, 48_000).unwrap();
+    for (format, piece) in [Format::Int24, Format::Int16]
+        .into_iter()
+        .flat_map(|format| [1, 7].map(|piece| (format, piece)))
+    {
+        let path = folder.0.join(format!("{format:?}-{piece}.wav"));
+        let mut wav = NewWav::create_as(format, &path, 48_000).unwrap();
         for piece in sound.chunks(piece) {
             wav.add(piece).unwrap();
         }
         assert_eq!(wav.finish().unwrap(), 4);
+    }
+}
+
+/// One step of 16 bits.
+const STEP: f32 = 1.0 / 32_768.0;
+
+fn write_16(path: &Path, sound: &[[f32; 2]], piece: usize) {
+    let mut wav = NewWav::create_as(Format::Int16, path, 48_000).unwrap();
+    for piece in sound.chunks(piece) {
+        wav.add(piece).unwrap();
+    }
+    wav.finish().unwrap();
+}
+
+#[test]
+fn in_16_bit_the_same_sound_makes_the_same_file() {
+    let folder = Scratch::new();
+    let sound: Vec<[f32; 2]> = (0..20_000)
+        .map(|i| {
+            let x = (i as f32 * 0.05).sin() * 0.7;
+            [x, -x * 0.5]
+        })
+        .collect();
+    let files = [32, 5_000].map(|piece| {
+        let path = folder.0.join(format!("{piece}.wav"));
+        write_16(&path, &sound, piece);
+        let (rate, channels, back) = read(&path);
+        assert_eq!((rate, channels, back.len()), (48_000, 2, sound.len()));
+        let off = back.as_flattened().iter().zip(sound.as_flattened());
+        assert!(off.into_iter().all(|(a, b)| (a - b).abs() <= 2.0 * STEP));
+        fs::read(&path).unwrap()
+    });
+    assert!(files[0] == files[1]);
+}
+
+#[test]
+fn dither_keeps_what_is_smaller_than_a_step() {
+    let folder = Scratch::new();
+    let path = folder.0.join("small.wav");
+    write_16(&path, &[[0.3 * STEP; 2]; 48_000], 512);
+    let back = read(&path).2;
+    let steps = |side: usize| back.iter().map(move |frame| f64::from(frame[side] / STEP));
+    let mean = |all: f64| all / back.len() as f64;
+    for side in [0, 1] {
+        let average = mean(steps(side).sum());
+        assert!((average - 0.3).abs() < 0.02, "{average}");
+    }
+    // The two sides have nothing to do with each other.
+    let together = steps(0).zip(steps(1)).map(|(l, r)| (l - 0.3) * (r - 0.3));
+    let together = mean(together.sum());
+    assert!(together.abs() < 0.02, "{together}");
+}
+
+#[test]
+fn in_16_bit_what_is_too_loud_is_held_at_its_own_end() {
+    let folder = Scratch::new();
+    let path = folder.0.join("loud.wav");
+    write_16(&path, &[[3.5, -3.5], [f32::INFINITY, f32::NEG_INFINITY]], 2);
+    for [left, right] in read(&path).2.iter() {
+        assert!((left - 1.0).abs() <= 2.0 * STEP, "{left}");
+        assert!((right + 1.0).abs() <= 2.0 * STEP, "{right}");
     }
 }

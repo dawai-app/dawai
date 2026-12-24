@@ -4,11 +4,11 @@ choices!(Shape: Sine, Triangle, Saw, Square);
 
 node! {
     id: "free_lfo", name: "Free LFO",
-    about: "Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO.",
+    about: "Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.",
     takes: [],
     gives: Control,
     settings: {
-        shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
+        shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
         speed: Hz(0.01..50.0) = 5.0, "How many cycles a second, whatever the song's tempo.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";

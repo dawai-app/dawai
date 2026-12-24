@@ -15,6 +15,7 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
+mod push;
 
 /// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
 /// echoes and held notes from before are in them.
@@ -25,6 +26,7 @@ const SONG_RINGS: usize = 30 * RATE as usize;
 const NOTE_RINGS: usize = 10 * RATE as usize;
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
+#[derive(Clone)]
 pub struct Render {
     pub(crate) song: Records,
     pub(crate) recordings: Recordings,
@@ -47,6 +49,13 @@ pub enum What {
         /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them. It's
         /// refused if there are none.
         only_these: bool,
+    },
+    /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
+    /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
+    Arriving {
+        from: Ticks,
+        to: Ticks,
+        tracks: Vec<Id>,
     },
     /// One note by itself through one track and the final mix, from the start of the note until it has rung out: 2 to 10
     /// seconds after it ends. Every setting is as it's set, because no automation belongs to it. The track is handed over by
@@ -91,6 +100,17 @@ impl Render {
         {
             self.song = with_only(self.song, track, [pitch, velocity], long)?;
         }
+        let mut also = None;
+        if let What::Arriving { from, to, tracks } = self.what {
+            let arrives = self.song.own_node(Id::MAIN, Part::In);
+            also = Some(arrives.ok_or("nothing can arrive at Master in this song")?);
+            self.what = What::Bars {
+                from,
+                to,
+                tracks,
+                only_these: true,
+            };
+        }
         let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(RATE.into());
@@ -123,6 +143,7 @@ impl Render {
                 let only = if only_these { &tracks[..] } else { &[] };
                 (run_in(from, &time), from, ends, places, only)
             }
+            What::Arriving { .. } => unreachable!("it was made into bars above"),
             What::Note {
                 ref track, long, ..
             } => {
@@ -138,7 +159,7 @@ impl Render {
             }
         };
         let to = match self.what {
-            What::Song | What::Note { .. } => Ticks(i64::MAX),
+            What::Song | What::Note { .. } | What::Arriving { .. } => Ticks(i64::MAX),
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
@@ -158,7 +179,8 @@ impl Render {
             }
             What::Song | What::Note { .. } => vec![],
         };
-        let places: Vec<_> = tracks.iter().map(|(_, out)| node_id(*out)).collect();
+        let places = tracks.iter().map(|(_, out)| *out).chain(also);
+        let places: Vec<_> = places.map(node_id).collect();
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
         engine.skip((sample(from) - sample(begins)) as usize);
         Ok(Rendering {
@@ -334,13 +356,14 @@ fn run_in(from: Ticks, time: &TimeMap) -> Ticks {
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// The one thread that renders, one at a time and in the order they were asked for. It gives way to the sound. A clone asks
-/// the same one.
+/// A thread for slow work: one thing at a time, in the order they were asked for. It gives way to the sound. One of these
+/// renders, and another does what an edit waits for, such as finding hits. A clone asks the same one.
 #[derive(Clone)]
 pub struct Renders(Sender<Job>);
 
 impl Renders {
-    pub fn start() -> Result<Renders, String> {
+    /// With what it does as its name.
+    pub fn start(name: &str) -> Result<Renders, String> {
         let (ask, asked) = channel::<Job>();
         let work = move || {
             let _ = mac::gives_way(); // if it's refused it only gives way less
@@ -349,8 +372,8 @@ impl Renders {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
             }
         };
-        let started = thread::Builder::new().name("renders".into()).spawn(work);
-        started.map_err(|e| format!("it couldn't start the thread that renders: {e}"))?;
+        let started = thread::Builder::new().name(name.into()).spawn(work);
+        started.map_err(|e| format!("it couldn't start the thread for {name}: {e}"))?;
         Ok(Renders(ask))
     }
 
