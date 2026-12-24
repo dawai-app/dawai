@@ -76,6 +76,8 @@ fn many_sessions_go_right_and_try_everything() {
         "the next bars come by something that waits",
         "landed with the list unfinished",
         "hidden, and not heard",
+        "a cut brought forward what waits",
+        "a cut waited for what waits",
         "a group started again",
     ] {
         assert!(
@@ -207,6 +209,8 @@ struct Session {
     performs: bool,
     /// The edits and cues whose moments are worked out here too.
     asked: BTreeSet<u64>,
+    /// The second part of each clip that was cut in two, and what was waiting on that clip then.
+    parts: BTreeMap<Id, BTreeSet<u64>>,
     /// How many samples had been played when each change landed or was cancelled.
     when: Vec<(i64, u64)>,
 }
@@ -241,6 +245,7 @@ impl Session {
             launched: Launched::new(),
             performs: !FOUND.contains(&seed),
             asked: BTreeSet::new(),
+            parts: BTreeMap::new(),
             when: vec![],
         }
     }
@@ -341,6 +346,9 @@ impl Session {
     }
 
     fn edit(&mut self, counts: &mut Counts) {
+        if self.performs && self.dice.one_in(8) {
+            return self.cut(counts);
+        }
         let ask = self.ask();
         let fits = !self.dice.one_in(3);
         let dice = &mut self.dice;
@@ -359,6 +367,103 @@ impl Session {
             };
             *counts.entry(what.into()).or_default() += 1;
         }
+    }
+
+    /// A clip is cut in two, mostly while a change to one of its notes waits.
+    fn cut(&mut self, counts: &mut Counts) {
+        let song = self.stage.song().records();
+        let long = song.of(Kind::Clip).filter_map(|(id, clip)| {
+            let time = |field| match clip.get(field) {
+                Some(Value::Time(time)) => Some(time.0),
+                _ => None,
+            };
+            let (at, long) = (time("at")?, time("for")?);
+            (long > 1).then_some((id, at + long / 2))
+        });
+        let Some((clip, middle)) = self.dice.pick(long) else {
+            return;
+        };
+        let notes = song.of(Kind::Note);
+        let notes = notes.filter(|(_, note)| note.owner() == Some(clip));
+        if let Some((note, _)) = self.dice.pick(notes)
+            && !self.dice.one_in(4)
+        {
+            let vel = self.dice.whole(1, 127);
+            let ask = Ask::agent(By::new(&self.people[1], 0, 1)).at(When::FourBars);
+            self.asks(vec![Step::set(note, "vel", vel)], ask, counts);
+        }
+        let done = self.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let split = draft.split_clip(clip, Ticks(middle));
+            split.ok().map(|part| (part, draft.done()))
+        });
+        let Some((part, (steps, outcome))) = done else {
+            return;
+        };
+        assert_eq!(outcome.cut, [(clip, part)]);
+        let mut on_it = self.waits_on(clip);
+        on_it.extend(self.parts.get(&clip).into_iter().flatten());
+        let needs = on_it.iter().any(|n| self.is_to_come(&self.landed, *n));
+        // Before it's asked for, because that's looked at right after it.
+        self.parts.insert(part, on_it);
+        let ask = self.ask().cutting(&outcome.cut);
+        if self.asks(steps, ask, counts).is_none() {
+            self.parts.remove(&part);
+        } else if needs {
+            let what = if self.stage.sound().get(part).is_some() {
+                "a cut brought forward what waits"
+            } else {
+                "a cut waited for what waits"
+            };
+            *counts.entry(what.into()).or_default() += 1;
+        }
+    }
+
+    /// The changes still to land that do something to this clip, or to what's in it.
+    fn waits_on(&self, clip: Id) -> BTreeSet<u64> {
+        let (song, sound) = (self.stage.song().records(), self.stage.sound());
+        let is_in = |id: Id| {
+            [song, sound].iter().any(|records| {
+                let owner = |id: &Id| records.get(*id).and_then(|record| record.owner());
+                std::iter::successors(Some(id), owner).any(|id| id == clip)
+            })
+        };
+        let touches = |fact: &&Fact| match fact {
+            Fact::Set { id, .. } => is_in(*id),
+            Fact::Made(id, record) | Fact::Gone(id, record) => {
+                is_in(*id) || record.owner().is_some_and(is_in)
+            }
+        };
+        let changes = self.stage.song().since(0);
+        let changes = changes.filter(|c| !self.landed.contains(&c.number));
+        let changes = changes.filter(|c| !self.gone.contains(&c.number));
+        let on_it = changes.filter(|c| {
+            let mut left = c.facts.iter().filter(touches);
+            left.any(|fact| !self.is_settled(&self.landed, c.number, fact))
+        });
+        on_it.map(|c| c.number).collect()
+    }
+
+    /// Whether something newer that has landed decides that already.
+    fn is_settled(&self, landed: &BTreeSet<u64>, number: u64, fact: &Fact) -> bool {
+        let newer = landed.range(number + 1..);
+        let mut newer = newer.flat_map(|n| &self.change(*n).facts);
+        newer.any(|other| {
+            let same = match (fact, other) {
+                (Fact::Set { field, .. }, Fact::Set { field: other, .. }) => field == other,
+                (_, Fact::Set { .. }) => false,
+                _ => true,
+            };
+            same && other.id() == fact.id()
+        })
+    }
+
+    /// Whether something of it is still to be heard.
+    fn is_to_come(&self, landed: &BTreeSet<u64>, number: u64) -> bool {
+        let mut facts = self.change(number).facts.iter();
+        !landed.contains(&number)
+            && !self.gone.contains(&number)
+            && facts.any(|fact| !self.is_settled(landed, number, fact))
     }
 
     fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {
@@ -860,7 +965,14 @@ impl Session {
                 };
                 there && !all.contains(&on.copy) && !settled()
             });
-            if twice {
+            // The second part of a clip that was cut has what was waiting on that clip.
+            let too_soon = facts.iter().any(|fact| {
+                let on_it = matches!(fact, Fact::Made(..)).then(|| self.parts.get(&fact.id()));
+                let mut on_it = on_it.flatten().into_iter().flatten();
+                on_it.any(|n| !all.contains(n) && self.is_to_come(landed, *n))
+                    && !self.is_settled(&all, *number, fact)
+            });
+            if twice || too_soon {
                 return None;
             }
         }

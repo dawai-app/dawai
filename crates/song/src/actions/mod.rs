@@ -46,6 +46,8 @@ pub struct SongDraft<'a> {
     cleared: Vec<Cleared>,
     /// Each thing that was copied, and its copy.
     copied: Vec<(Id, Id)>,
+    /// Each clip that was cut in two, and the new clip that's its second part.
+    cut: Vec<(Id, Id)>,
     left_out: Vec<Id>,
     /// The first larger action, if it came before anything else, and how many steps there were after it.
     deed: Option<(Deed, usize)>,
@@ -122,6 +124,7 @@ impl Song {
             boxes: vec![],
             cleared: vec![],
             copied: vec![],
+            cut: vec![],
             left_out: vec![],
             deed: None,
         }
@@ -181,6 +184,7 @@ impl SongDraft<'_> {
         let (steps, facts) = (self.steps.len(), self.facts.len());
         let (boxes, cleared) = (self.boxes.len(), self.cleared.len());
         let (copied, left_out) = (self.copied.len(), self.left_out.len());
+        let cut = self.cut.len();
         act(self).inspect_err(|_| {
             let undone = self.facts.split_off(facts);
             self.song.records_mut().put_back(undone);
@@ -188,6 +192,7 @@ impl SongDraft<'_> {
             self.boxes.truncate(boxes);
             self.cleared.truncate(cleared);
             self.copied.truncate(copied);
+            self.cut.truncate(cut);
             self.left_out.truncate(left_out);
         })
     }
@@ -210,6 +215,8 @@ impl SongDraft<'_> {
         cleared.retain(|c| !c.is_in(self.records()));
         let mut copied = std::mem::take(&mut self.copied);
         copied.retain(|(_, copy)| self.records().get(*copy).is_some());
+        let mut cut = std::mem::take(&mut self.cut);
+        cut.retain(|(_, part)| self.records().get(*part).is_some());
         let mut left_out = std::mem::take(&mut self.left_out);
         left_out.sort();
         left_out.dedup();
@@ -219,6 +226,7 @@ impl SongDraft<'_> {
         cleared.retain(|c| c.is_in(self.records()));
         outcome.lost(&outcome::Has::new(self.records(), &touched), &after);
         (outcome.cleared, outcome.copied, outcome.left_out) = (cleared, copied, left_out);
+        outcome.cut = cut;
         outcome.deed = self.only_deed();
         (std::mem::take(&mut self.steps), outcome)
     }

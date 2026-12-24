@@ -14,6 +14,9 @@ pub struct Ask {
     pub when: Option<When>,
     /// The name of the group an edit is part of.
     pub group: Option<String>,
+    /// The clips it cuts in two, each with the new clip that's its second part: [`song::Outcome::cut`]. What waits on such a clip
+    /// has to land before the cut or with it, because the second part has it already.
+    pub cuts: Vec<(Id, Id)>,
     /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
     pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
@@ -27,6 +30,7 @@ impl Ask {
             person: true,
             when: None,
             group: None,
+            cuts: vec![],
             again: false,
             deed: None,
         }
@@ -49,6 +53,13 @@ impl Ask {
     pub fn in_group(self, name: &str) -> Ask {
         Ask {
             group: Some(name.into()),
+            ..self
+        }
+    }
+
+    pub fn cutting(self, cuts: &[(Id, Id)]) -> Ask {
+        Ask {
+            cuts: cuts.to_vec(),
             ..self
         }
     }
