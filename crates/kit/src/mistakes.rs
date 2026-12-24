@@ -107,13 +107,18 @@ macro_rules! __node_is_wrong {
     (@runs runs: $x:ident, $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
     (@runs runs $($rest:tt)*) => { $crate::__expected!(comma "it as `runs: Once,`", runs $($rest)*); };
     (@runs $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
-    (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
+    (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@late_on_purpose $($rest)*); };
     (@delays delays $($rest:tt)*) => { $crate::__expected!(comma "it as `delays: 3.0 ms,`", delays $($rest)*); };
     (@delays runs $($rest:tt)*) => { compile_error!("`node!` has two of `runs`. Take one out"); };
-    (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
+    (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@late_on_purpose $($rest)*); };
+    (@late_on_purpose late_on_purpose: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
+    (@late_on_purpose late_on_purpose $($rest:tt)*) => { $crate::__expected!(comma "it as `late_on_purpose: true,`", late_on_purpose $($rest)*); };
+    (@late_on_purpose delays $($rest:tt)*) => { compile_error!("`node!` has two of `delays`. Take one out"); };
+    (@late_on_purpose $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
     (@only_sends only_sends: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
     (@only_sends only_sends $($rest:tt)*) => { $crate::__expected!(comma "it as `only_sends: true,`", only_sends $($rest)*); };
-    (@only_sends delays $($rest:tt)*) => { compile_error!("`node!` has two of `delays`. Take one out"); };
+    (@only_sends late_on_purpose $($rest:tt)*) => { compile_error!("`node!` has two of `late_on_purpose`. Take one out"); };
+    (@only_sends delays $($rest:tt)*) => { $crate::__must_move!("delays", "above `late_on_purpose`"); };
     (@only_sends $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
     (@holds_nodes holds_nodes $($rest:tt)*) => { compile_error!("`holds_nodes` is only for the Notes box, which is in the kit"); };
     (@holds_nodes only_sends $($rest:tt)*) => { compile_error!("`node!` has two of `only_sends`. Take one out"); };
@@ -127,9 +132,10 @@ macro_rules! __node_is_wrong {
     (@settings test_with $($rest:tt)*) => { $crate::__must_move!("test_with", "below `settings`"); };
     (@settings runs $($rest:tt)*) => { $crate::__must_move!("runs", "to just after `gives`"); };
     (@settings delays $($rest:tt)*) => { $crate::__must_move!("delays", "above `only_sends`"); };
+    (@settings late_on_purpose $($rest:tt)*) => { $crate::__must_move!("late_on_purpose", "above `only_sends`"); };
     (@settings settings $($rest:tt)*) => { $crate::__expected!("it as `settings: { ... }`", settings $($rest)*); };
     (@settings $($rest:tt)*) => {
-        $crate::__expected!("`settings: { ... }` after `gives`, with only `runs`, `delays` and `only_sends` between them, in that order", $($rest)*);
+        $crate::__expected!("`settings: { ... }` after `gives`, with only `runs`, `delays`, `late_on_purpose` and `only_sends` between them, in that order", $($rest)*);
     };
     (@list list $x:ident: $y:literal { $($lines:tt)* }, $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @shows $($rest)*); };
     (@list list $x:ident: $y:literal { $($lines:tt)* } $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @shows $($rest)*); };
@@ -153,6 +159,7 @@ macro_rules! __node_is_wrong {
     (@end settings $($rest:tt)*) => { compile_error!("`node!` has two of `settings`. Put them all in one"); };
     (@end runs $($rest:tt)*) => { $crate::__must_move!("runs", "above `settings`"); };
     (@end delays $($rest:tt)*) => { $crate::__must_move!("delays", "above `settings`"); };
+    (@end late_on_purpose $($rest:tt)*) => { $crate::__must_move!("late_on_purpose", "above `settings`"); };
     (@end only_sends $($rest:tt)*) => { $crate::__must_move!("only_sends", "above `settings`"); };
     (@end $($rest:tt)*) => {
         $crate::__expected!("only `list`, `shows` and `test_with` after `settings`, in that order", $($rest)*);
@@ -202,7 +209,7 @@ macro_rules! __must_move {
             $part,
             "` is in the wrong place. Move it ",
             $to,
-            ". After `gives`, the order is: runs, delays, only_sends, settings, list, shows, test_with. Only `settings` has to be there, as `settings: {}` if there are none"
+            ". After `gives`, the order is: runs, delays, late_on_purpose, only_sends, settings, list, shows, test_with. Only `settings` has to be there, as `settings: {}` if there are none"
         ));
     };
 }

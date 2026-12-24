@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "level", name: "Level",
-    about: "Sets how loud the sound is, and where it is between left and right.",
+    about: "Sets the volume: how loud the sound is, and where it is in stereo, between left and right.",
     takes: [sound],
     gives: Sound,
     settings: {

@@ -1,5 +1,5 @@
-//! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes,
-//! the note tools and the song's samples. It names none of them, so a new one turns up by itself.
+//! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes, the
+//! note tools, the song's samples and, for agents, pages of help. It names none of them, so a new one turns up by itself.
 //!
 //! **For another source to join:** a line in [`Is`] and its words there, and its items in [`Things::of`].
 //! The matching never asks what an item is. `tools` then has a heading for it, and tools.json its word for `kind`.
@@ -45,6 +45,7 @@ pub enum Is {
     Node(Sort),
     NoteTool,
     Sample,
+    Help,
 }
 
 /// As it's written, and with only its words.
@@ -67,6 +68,9 @@ pub struct Found<'a> {
     pub is_exact: bool,
     /// All that fit, the best first.
     pub items: Vec<&'a Item>,
+    /// Only after an exact name: the nodes and pages that have every word of it in a name, in what they are or in what
+    /// they do, the best first.
+    pub also: Vec<&'a Item>,
 }
 
 /// Words that say nothing of what's looked for.
@@ -121,31 +125,48 @@ impl Things {
         if items.is_empty() && !exact.words.is_empty() {
             items = named(&|own| own.words == exact.words);
         }
-        if !items.is_empty() {
-            return Found {
-                is_exact: true,
-                items,
-            };
-        }
         let mut words = words(asked);
         words.sort();
         words.dedup();
-        let all = self.all.iter().filter(|item| !item.is_hidden);
-        let fits = all.map(|item| (item.fits(&words), item));
-        let mut fits: Vec<_> = fits.filter(|(places, _)| !places.is_empty()).collect();
-        fits.sort_by(|(a, one), (b, other)| {
-            let most = b.len().cmp(&a.len());
-            // Records first, because a10 comes after a9.
-            most.then_with(|| a.cmp(b))
-                .then_with(|| one.exact[1].written.cmp(&other.exact[1].written))
-                .then_with(|| one.record.cmp(&other.record))
-                .then_with(|| one.id.cmp(&other.id))
-        });
+        let shown = self.all.iter().filter(|item| !item.is_hidden);
+        if !items.is_empty() {
+            // With no words left, such as for `in`, every word would fit everything.
+            let also = shown.filter(|item| {
+                let says_it =
+                    |word: &String| item.place(word).is_some_and(|at| at < item.places.len());
+                !words.is_empty()
+                    && matches!(item.is, Is::Node(_) | Is::Help)
+                    && !items.iter().any(|found| std::ptr::eq(*found, *item))
+                    && words.iter().all(says_it)
+            });
+            let also = best_first(also.map(|item| (item.fits(&words), item)).collect());
+            return Found {
+                is_exact: true,
+                items,
+                also,
+            };
+        }
+        let fits = shown.map(|item| (item.fits(&words), item));
+        let fits = fits.filter(|(places, _)| !places.is_empty()).collect();
         Found {
             is_exact: false,
-            items: fits.into_iter().map(|(_, item)| item).collect(),
+            items: best_first(fits),
+            also: vec![],
         }
     }
+}
+
+/// Each with the places its words were found in: more of them first, then better places, then by name.
+fn best_first(mut fits: Vec<(Vec<usize>, &Item)>) -> Vec<&Item> {
+    fits.sort_by(|(a, one), (b, other)| {
+        let most = b.len().cmp(&a.len());
+        // Records first, because a10 comes after a9.
+        most.then_with(|| a.cmp(b))
+            .then_with(|| one.exact[1].written.cmp(&other.exact[1].written))
+            .then_with(|| one.record.cmp(&other.record))
+            .then_with(|| one.id.cmp(&other.id))
+    });
+    fits.into_iter().map(|(_, item)| item).collect()
 }
 
 impl Item {
@@ -175,6 +196,13 @@ impl Item {
                 .map(|(name, says)| (name.into(), words(&format!("{name} {says}"))))
                 .collect(),
         }
+    }
+
+    /// A page of help. `also` has more words to find it by.
+    pub fn help(name: &str, about: &str, also: &str) -> Item {
+        let mut item = Item::new(Is::Help, name, name, about, []);
+        item.places[1].extend(words(also));
+        item
     }
 
     fn node(node: &About) -> Item {
@@ -238,6 +266,7 @@ impl Is {
             Is::Node(_) => "node",
             Is::NoteTool => "note tool",
             Is::Sample => "sample",
+            Is::Help => "help",
         }
     }
 
@@ -249,6 +278,7 @@ impl Is {
             Is::Node(Sort::Control) => "node control",
             Is::NoteTool => "note tool",
             Is::Sample => "sample",
+            Is::Help => "help",
         }
     }
 }

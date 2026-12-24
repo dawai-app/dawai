@@ -1,0 +1,8 @@
+Take back an edit of your own, or bring one back
+also: revert restore redo mistake older earlier
+
+Each call without `change` goes one of your edits further back:
+
+undo {"me": "your name"}
+
+With `change`, only that edit goes, and what came after it stays: `"change": 416`. The first line of each reply to `edit` has its number. If a later edit stands in the way, the reply says which.
