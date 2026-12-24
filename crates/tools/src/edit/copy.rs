@@ -113,27 +113,39 @@ pub fn what_was_cut(reading: &Reading, before: &[Was], copies: &[Id]) -> Option<
         .iter()
         .take(MOST_CUT)
         .map(|was| {
-            let Some((at, end)) = span(reading.song, was.clip) else {
-                return format!("{} is gone", was.called);
+            // What's new inside where it was is what's left of it, besides itself.
+            let mut parts: Vec<(Id, Ticks, Ticks)> = timeline(reading.song, was.track)
+                .into_iter()
+                .filter(|clip| !old.contains(clip) && !copies.contains(clip))
+                .filter_map(|clip| {
+                    let (at, end) = span(reading.song, clip)?;
+                    (was.at < at && at < was.end).then_some((clip, at, end))
+                })
+                .collect();
+            parts.sort_by_key(|(_, at, _)| *at);
+            let goes = |(clip, at, end): &(Id, Ticks, Ticks)| {
+                format!("{clip} goes from {} to {}", place(*at), place(*end))
             };
-            // What's new inside where it was is its other part.
-            let other = timeline(reading.song, was.track).into_iter().find(|clip| {
-                let starts = time_in(reading.song, *clip, "at");
-                !old.contains(clip)
-                    && !copies.contains(clip)
-                    && starts.is_some_and(|at| was.at < at && at < was.end)
-            });
-            let starts = other.and_then(|clip| Some((clip, time_in(reading.song, clip, "at")?)));
-            match starts {
-                Some((clip, on)) => format!(
-                    "{} is two now: it goes to {}, and {clip} goes on at {}",
-                    was.called,
+            let mut others: Vec<String> = parts.iter().map(goes).collect();
+            if let Some(last) = others.len().checked_sub(1).filter(|last| *last > 0) {
+                others[last] = format!("and {}", others[last]);
+            }
+            let others = others.join(", ");
+            let called = &was.called;
+            match (span(reading.song, was.clip), &parts[..]) {
+                (None, []) => format!("{called} is gone"),
+                (None, _) => format!("{called} is gone, but {others} still"),
+                (Some((at, end)), []) => {
+                    format!("{called} goes from {} to {} now", place(at), place(end))
+                }
+                (Some((at, end)), [(clip, on, _)]) if at == was.at => format!(
+                    "{called} is two now: it goes to {}, and {clip} goes on at {}",
                     place(end),
-                    place(on)
+                    place(*on)
                 ),
-                None => format!(
-                    "{} goes from {} to {} now",
-                    was.called,
+                (Some((at, end)), _) => format!(
+                    "{called} is {} parts now: it goes from {} to {}, {others}",
+                    parts.len() + 1,
                     place(at),
                     place(end)
                 ),
@@ -513,8 +525,26 @@ pub fn clear(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     Ok(vec![Act::Said(says)])
 }
 
-/// What stayed with the first one: its players, automation with no place on the other track, and connections.
-fn stayed(reading: &Reading, outcome: &Outcome, sources: &[Id], copy: Id) -> Vec<String> {
+/// Whether a clip has a curve like this one: for the same setting of a node of the same type and name.
+fn has_one_like(records: &Records, clip: Id, curve: &Record) -> bool {
+    let like = |curve: &Record| {
+        let node = curve.get("node")?.id()?;
+        let of = records.get(node)?.get("is").cloned();
+        Some((of, records.name(node), curve.get("setting").cloned()))
+    };
+    let wanted = like(curve);
+    let mut curves = records.naming_of(clip, Kind::Curve);
+    curves.any(|one| records.get(one).and_then(like) == wanted)
+}
+
+/// What stayed with the first one: its players and connections, and the automation that a clip's `copy` has no place for.
+/// The song says what stayed for the whole edit, and not for which copy.
+fn stayed(
+    reading: &Reading,
+    outcome: &Outcome,
+    sources: &[Id],
+    clip_copy: Option<Id>,
+) -> Vec<String> {
     let song = reading.song;
     let belongs = |id: Id| {
         sources.iter().any(|source| match source.kind() {
@@ -540,14 +570,17 @@ fn stayed(reading: &Reading, outcome: &Outcome, sources: &[Id], copy: Id) -> Vec
                 "Its player {} stays with the first",
                 reading.names.name(id)
             )),
-            Kind::Curve => named("node").zip(text("setting")).map(|(node, setting)| {
-                let on = track_of(song, copy).unwrap_or(copy);
-                format!(
-                    "Its automation of {} stays with the first: {} has nothing like that",
-                    reading.names.setting(node, setting),
-                    reading.names.name(on)
-                )
-            }),
+            Kind::Curve => clip_copy
+                .filter(|copy| !has_one_like(song, *copy, record))
+                .zip(named("node").zip(text("setting")))
+                .map(|(copy, (node, setting))| {
+                    let on = track_of(song, copy).unwrap_or(copy);
+                    format!(
+                        "Its automation of {} stays with the first: {} has nothing like that",
+                        reading.names.setting(node, setting),
+                        reading.names.name(on)
+                    )
+                }),
             Kind::Cable => named("from").zip(named("to")).map(|(from, to)| {
                 let into = text("into").map_or(reading.names.name(to), |into| {
                     reading.names.setting(to, into)
@@ -600,7 +633,7 @@ impl Done {
                     }
                 }
                 let mut lines = vec![line];
-                lines.extend(stayed(reading, outcome, &[*source], *copy));
+                lines.extend(stayed(reading, outcome, &[*source], Some(*copy)));
                 lines
             }
             Done::Bars {
@@ -628,10 +661,7 @@ impl Done {
                     true => says.clone(),
                     false => format!("{says}: {}", few(&each)),
                 }];
-                if let Some(first) = copies.first() {
-                    let stayed = stayed(reading, outcome, sources, *first);
-                    lines.extend(stayed);
-                }
+                lines.extend(stayed(reading, outcome, sources, None));
                 lines.extend(more.iter().cloned());
                 lines
             }
@@ -649,7 +679,7 @@ impl Done {
                      turn one down",
                     names.with_id(*copy)
                 )];
-                lines.extend(stayed(reading, outcome, &[*source], *copy));
+                lines.extend(stayed(reading, outcome, &[*source], None));
                 lines
             }
         }

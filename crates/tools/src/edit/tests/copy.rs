@@ -91,14 +91,18 @@ fn a_clip_from_the_grid_takes_its_notes_and_automation_into_the_song() {
     let curve =
         json!({"curve": "bass/filter.cutoff", "in": "bass/idea", "are": "1|1 400 Hz\n2|1 2000 Hz"});
     desk.does(json!([curve]));
-    let says = desk.does(json!([{"copy": "bass/idea", "at": "17|1", "name": "Out"}]));
+    let says = desk.does(json!([{"copy": "bass/idea", "at": "17|1", "name": "Lead"}]));
     assert!(says.contains("at 17|1, for 1 bar."), "{says}");
-    assert_eq!(desk.notes("bass/out"), desk.notes("bass/idea"));
+    // The same notes and points, under its own name.
+    let as_the_first = |line: &String| line.split(" (v").next().unwrap().replace("Lead", "Idea");
+    let copied: Vec<String> = desk.notes("bass/lead").iter().map(as_the_first).collect();
+    let first: Vec<String> = desk.notes("bass/idea").iter().map(as_the_first).collect();
+    assert_eq!(copied, first);
     let records = desk.song.made.song().records();
     let copy = crate::about::timeline(records, desk.song.bass)[1];
     assert_eq!(records.naming_of(copy, Kind::Curve).count(), 1);
     // Where a track has no such setting it stays, and the reply says so.
-    let says = desk.does(json!([{"copy": "bass/out", "to": "reverb", "at": "1|1"}]));
+    let says = desk.does(json!([{"copy": "bass/lead", "to": "reverb", "at": "1|1"}]));
     let line =
         "\nIts automation of Bass/Filter.cutoff stays with the first: Reverb has nothing like that";
     assert!(says.ends_with(line), "{says}");
@@ -217,4 +221,33 @@ fn over_and_clear_are_refused_when_someone_else_changed_what_they_take() {
         assert!(no.contains("Someone else changed this"), "{no}");
         desk.does(json!([step]));
     }
+}
+
+#[test]
+fn a_clip_that_is_cut_twice_has_every_part_named() {
+    let mut desk = desk();
+    for at in ["17|1", "19|1"] {
+        desk.does(json!([{"copy": "bass/idea", "at": at}]));
+    }
+    let says =
+        no_ids(&desk.does(json!([{"copy": ["bass"], "bars": "17-19", "at": "3|1", "over": true}])));
+    let line = "Bass/Answer is 3 parts now: it goes from 1|1 to 3|1, c";
+    assert!(
+        says.contains(line) && says.contains(" goes from 4|1 to 5|1, and c"),
+        "{says}"
+    );
+    assert!(says.ends_with(" goes from 6|1 to 9|1"), "{says}");
+}
+
+#[test]
+fn only_the_copy_that_lost_automation_says_so() {
+    let mut desk = desk();
+    let curve = json!({"curve": "bass/filter.cutoff", "in": "bass/answer", "are": "1|1 400 Hz"});
+    desk.does(json!([curve]));
+    let says = desk.does(json!([
+        {"copy": "bass/answer", "at": "17|1", "name": "Again"},
+        {"copy": "bass/answer", "to": "reverb", "at": "17|1"}
+    ]));
+    assert_eq!(says.matches("Its automation").count(), 1, "{says}");
+    assert!(says.ends_with("Reverb has nothing like that"), "{says}");
 }

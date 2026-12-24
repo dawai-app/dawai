@@ -1,5 +1,5 @@
 Take the clips out of some bars
-also: empty delete remove cut silence break gap drop out bars
+also: empty delete remove cut silence gap drop out bars
 
 {"clear": ["drums"], "bars": "7-8"}
 
