@@ -7,6 +7,8 @@ import type { Ref, Step, WhatItDid } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { asNumber, atPlace, noteNames, place, written } from "./units.ts";
 
+const WITHIN = 0.01; // of the setting's range: how far the few points dawai keeps may be from the stroke
+
 interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice }
 
 export function pointActs({ dawai, change, tell, notice }: With): PointActs {
@@ -58,6 +60,12 @@ export function pointActs({ dawai, change, tell, notice }: With): PointActs {
     removePoints: async (line, ids) => {
       const there = points(ids).map((p) => p.id);
       if (there.length) await does(line, [{ do: "remove_points", ids: there }]);
+    },
+    drawLine: async (line, { from, until, points: drawn }) => {
+      const at = own(line.id);
+      if (!at) return;
+      const { setting: s } = at, then = s.moves === "never" ? ("hold" as const) : ("line" as const);
+      await does(line, [{ do: "replace_stretch", node: at.node, setting: s.id, ...(line.clip && { in: line.clip as Ref }), from, until, within: WITHIN, points: drawn.map(({ at, value }) => ({ at, value: atPlace(s, value), then })) }]);
     },
     setThen: async (line, ids, then) => {
       const steps = points(ids).filter((p) => p.then !== then).map((p): Step => ({ set: p.id as Id, field: "then", now: then }));
