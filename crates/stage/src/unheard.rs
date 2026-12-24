@@ -106,8 +106,11 @@ impl Stage {
         }
         let (all, files) = (self.landing.by_record(), self.landing.files_to_come());
         let moving = all.iter().filter(|(id, _)| moves_moments(**id));
-        let moving = moving.flat_map(|(id, all)| all.iter().map(|number| (*number, *id)));
-        let mut moving: Vec<(Ticks, u64, Id)> = moving
+        let moving = moving.flat_map(|(id, all)| all.iter().map(|number| (*number, Some(*id))));
+        // Going to another place can bring anything forward that comes after it.
+        let jumps = self.queue.iter().filter(|(_, item)| item.jumps());
+        let moving = moving.chain(jumps.map(|(number, _)| (*number, None)));
+        let mut moving: Vec<(Ticks, u64, Option<Id>)> = moving
             .filter_map(|(number, id)| Some((self.own_moment(&self.queue[&number])?, number, id)))
             .collect();
         moving.sort();
@@ -157,13 +160,13 @@ impl Stage {
         }
     }
 
-    /// The same, but as early and as late as it can become. When a new signature or tempo lands first, it's worked out
-    /// again.
-    fn own_moments(&self, number: u64, moving: &[(Ticks, u64, Id)]) -> Option<Lands> {
+    /// The same, but as early and as late as it can become. When a new signature or tempo lands first, or the song jumps,
+    /// it's worked out again.
+    fn own_moments(&self, number: u64, moving: &[(Ticks, u64, Option<Id>)]) -> Option<Lands> {
         let item = &self.queue[&number];
         let own = self.own_moment(item);
-        let can_move = |(_, other, id): &&(Ticks, u64, Id)| {
-            *other != number && !item.due && can_move(item.asked, *id)
+        let can_move = |(_, other, id): &&(Ticks, u64, Option<Id>)| {
+            *other != number && !item.due && id.is_none_or(|id| can_move(item.asked, id))
         };
         let first = moving.iter().find(can_move).map(|(at, ..)| *at);
         match first {

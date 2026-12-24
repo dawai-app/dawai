@@ -2,7 +2,7 @@
 //! at random. Whatever they do and answer has to be the same, and so does the list once both have finished it.
 use song::random::Dice;
 use song::{By, Id, Song, Step};
-use stage::{Ask, Asked, Cancelled, Landed, News, Refused, Stage, Told};
+use stage::{Act, Ask, Asked, Cancelled, Landed, News, OnTrack, Refused, Stage, Told};
 use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::Arc;
@@ -141,8 +141,14 @@ impl Both {
         self.both(|stage| stage.cancel(number, by.clone()))
     }
 
-    pub fn cue(&mut self, title: &str, about: &[Id], ask: Ask) -> Result<Asked, Refused> {
-        self.both(|stage| stage.cue(title, about, ask.clone()))
+    pub fn cue(
+        &mut self,
+        title: &str,
+        about: &[Id],
+        acts: Vec<Act>,
+        ask: Ask,
+    ) -> Result<Asked, Refused> {
+        self.both(|stage| stage.cue(title, about, acts.clone(), ask.clone()))
     }
 
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
@@ -192,8 +198,8 @@ impl Both {
         self.both(|stage| stage.go_round(round));
     }
 
-    pub fn plays_from_grid(&mut self, track: Id, clip: Option<(Id, Ticks)>) {
-        self.both(|stage| stage.plays_from_grid(track, clip));
+    pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
+        self.both(|stage| stage.plays_on(track, plays.clone()));
     }
 
     pub fn make_steps<T>(&mut self, make: impl FnOnce(&mut Song) -> T) -> T {
