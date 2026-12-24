@@ -114,6 +114,7 @@ export interface Song {
   macros: Macro[];
   shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   coming: Change[];
   happened: Event[];
   players: Player[];

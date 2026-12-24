@@ -26,9 +26,14 @@ test("launch in Clips, see it waiting and then playing, stop it, and go back to 
   await pretend(page, (p) => p.land());
   await page.getByRole("button", { name: "Stopped Bass" }).waitFor();
   assert.deepEqual(await problems(page), []);
-  await back.click(); // nothing on a track says it's on its way, so the program is asked
+  await back.click();
+  const coming = page.getByRole("button", { name: "Back next bar" });
+  await coming.and(page.locator(".waiting")).waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await page.screenshot({ path: "/tmp/back-waiting.png" });
   await land();
-  await back.waitFor({ state: "detached" });
+  await coming.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "Stop Bass" }).waitFor();
   await page.getByRole("button", { name: "Launch row 1" }).click();
   await land();
@@ -48,6 +53,25 @@ test("launch in Clips, see it waiting and then playing, stop it, and go back to 
   await settled(page);
   await page.screenshot({ path: "/tmp/launched-clips.png" });
   assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});
+
+test("Enter held down on an empty slot makes one clip and launches nothing", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.map((m) => m.is));
+  const slot = page.getByRole("button", { name: "Empty slot on Bass" }).first(), slots = await page.locator(".tile.empty").count();
+  await slot.focus();
+  await page.keyboard.down("Enter");
+  await page.waitForFunction(() => document.activeElement?.matches(".tile.open:not(.empty)"));
+  await page.keyboard.down("Enter"); // a second press without a release is a repeat
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await settled(page);
+  assert.equal(await page.locator(".tile.empty").count(), slots - 1);
+  assert.ok(!(await asked()).includes("launch"));
+  await page.keyboard.press("Enter"); // pressed again, it launches
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "launch"));
   assert.deepEqual(faults, []);
   await gallery.done(page);
 });

@@ -39,7 +39,8 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
         <div className="rows">
           {Array.from({ length: rows }, (_, r) => <Button key={r} label={`Launch row ${r + 1}`} cannot={notYet(act, "launchRow")} onPress={() => act.launchRow(r)}>{r + 1}</Button>)}
         </div>
-        <div className="grid" role="group" aria-label="Clips" {...arrows}>
+        {/* Enter held down on an empty slot makes one clip, and the keyboard goes to it: the repeats mustn't launch it. */}
+        <div className="grid" role="group" aria-label="Clips" {...arrows} onKeyDownCapture={(e) => { if (e.repeat && e.key === "Enter") e.preventDefault(); }}>
           {Array.from({ length: rows }, (_, r) => song.tracks.map((t) => {
             const c = t.clips[r], waits = t.waiting?.slot === r, show = () => { onSelect(t.id); p.onSlot(r); };
             return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
