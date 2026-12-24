@@ -172,11 +172,12 @@ fn an_agent_is_told_while_its_folder_is_gone() {
     let agent = Agent::joins(&place, &dawai);
     let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
     fs::rename(&here, &away).expect("it's ours");
-    agent.does("edit", json!({"steps": [{"set": {"song.name": "One"}}]}));
-    until("it's told", || {
-        let says = agent.does("look", json!({}));
-        says.contains("The song isn't being saved right now. ")
-    });
+    let edited = agent.does("edit", json!({"steps": [{"set": {"song.name": "One"}}]}));
+    // It's told once, in the first reply after saving has failed. That can be the edit's own.
+    let tells = |says: &str| says.contains("The song isn't being saved right now. ");
+    if !tells(&edited) {
+        until("it's told", || tells(&agent.does("look", json!({}))));
+    }
     let says = agent.does("look", json!({}));
     assert!(says.contains("\nNot being saved. "), "{says}");
     assert!(!says.contains("right now"), "{says}");
