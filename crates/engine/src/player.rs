@@ -116,11 +116,15 @@ impl Player {
         let first = self.played == 0;
         while let Ok(ask) = self.line.asks.pop() {
             match ask {
-                Ask::Shut(cable, shut) => {
+                Ask::Shut(cable, shut, at) => {
                     let waiting = self.waiting.iter_mut().map(|swap| &mut swap.ready);
                     for ready in waiting.chain([&mut self.ready]) {
                         if let Ok(i) = ready.gates.binary_search_by_key(&cable, |(id, _)| *id) {
-                            ready.gates[i].1.shut(shut);
+                            let gate = &mut ready.gates[i].1;
+                            match at {
+                                Some(at) => gate.shut_by(shut, at, self.played),
+                                None => gate.shut(shut),
+                            }
                         }
                     }
                 }
@@ -167,8 +171,9 @@ impl Player {
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
         let time = self.way.times();
-        gates.iter_mut().for_each(|(_, gate)| gate.next());
-        fades.iter_mut().for_each(|fade| fade.gate.next());
+        let now = self.played;
+        gates.iter_mut().for_each(|(_, gate)| gate.next(now));
+        fades.iter_mut().for_each(|fade| fade.gate.next(now));
         shifts.iter_mut().for_each(Shift::next);
         let gates = Gates {
             cables: gates,

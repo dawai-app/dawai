@@ -63,8 +63,9 @@ pub(crate) struct Wiring {
     pub gates: Vec<(CableId, Gate)>,
     /// Every cable, also those that only what leaves still has.
     pub lines: Vec<Line>,
-    /// The fades, and for each one whose cable is cut, which node it came from and how long it waited.
-    pub fades: Vec<(Fades, Option<(usize, usize)>)>,
+    /// The fades, each with how late what it leads to runs. And for one whose cable is cut, which node it came from and how long
+    /// it waited.
+    pub fades: Vec<(Fades, usize, Option<(usize, usize)>)>,
     /// The cables that are on their way to another wait, each with that.
     pub shifts: Vec<(Shifts, usize)>,
     /// What goes to the speakers.
@@ -337,7 +338,13 @@ impl Wiring {
     fn connect(&mut self, joined: &Joined, rate: SampleRate) {
         let nodes = &joined.nodes;
         let lines = std::mem::take(&mut self.lines);
-        self.gates = gates(&lines, rate);
+        let late: Vec<usize> = (lines.iter())
+            .map(|line| match line.to {
+                Some(to) => self.late[to],
+                None => self.late[line.from] + self.delays[line.from] + line.wait,
+            })
+            .collect();
+        self.gates = gates(&lines, &late, rate);
         for line in &lines {
             // Sound can only leave by the box, so this is a control.
             let leaves =
@@ -358,7 +365,7 @@ impl Wiring {
                 }
             }
         }
-        for line in &lines {
+        for (line, &late) in lines.iter().zip(&late) {
             let from = line.from;
             let sound = !matches!(line.into, Goes::Setting(..));
             if line.cut && !sound {
@@ -379,7 +386,7 @@ impl Wiring {
             });
             let fade = line.fade.map(|fade| {
                 let cut = line.cut.then_some((from, line.wait));
-                self.fades.push((fade, cut));
+                self.fades.push((fade, late, cut));
                 self.fades.len() - 1
             });
             let id = line.id.filter(|_| line.shuts);
@@ -407,10 +414,10 @@ impl Wiring {
     }
 }
 
-fn gates(lines: &[Line], rate: SampleRate) -> Vec<(CableId, Gate)> {
-    let shut = lines.iter().filter(|line| line.shuts);
+fn gates(lines: &[Line], late: &[usize], rate: SampleRate) -> Vec<(CableId, Gate)> {
+    let shut = lines.iter().zip(late).filter(|(line, _)| line.shuts);
     let mut gates: Vec<_> = shut
-        .filter_map(|line| Some((line.id?, Gate::open(rate))))
+        .filter_map(|(line, &late)| Some((line.id?, Gate::open(rate).before(late))))
         .collect();
     gates.sort_by_key(|(id, _)| *id);
     gates.dedup_by_key(|(id, _)| *id);

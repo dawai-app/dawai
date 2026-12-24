@@ -182,11 +182,11 @@ impl Ready {
         let was = |at: usize| Some(before.each[joined.was[at]?].at);
         let was = (0..count).map(was).collect();
         let (mut fades, mut tails) = (vec![], vec![]);
-        for (i, (fade, cut)) in std::mem::take(&mut wiring.fades).into_iter().enumerate() {
+        for (i, (fade, late, cut)) in std::mem::take(&mut wiring.fades).into_iter().enumerate() {
             let way = if fade.opens { Gate::opens } else { Gate::shuts };
             fades.push(Fade {
                 serial: fade.serial,
-                gate: way(samples),
+                gate: way(samples).before(late),
                 tail: cut.map(|_| Stereo::SILENCE),
                 told: false,
             });

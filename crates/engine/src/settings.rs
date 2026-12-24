@@ -1,7 +1,7 @@
 //! What each setting is in a block: what sets it, and everything that's added to that.
 use crate::curve::{marks, value, value_from, value_until};
 use crate::out::Out;
-use crate::place::{Both, Place, Turns};
+use crate::place::{self, Both, Place, Turns};
 use crate::plan::{Curve, NodeId, Set};
 use kit::describe::Setting;
 use kit::engine::{Given, Slide};
@@ -47,6 +47,8 @@ pub(crate) struct Moving {
     fresh: bool,
     /// In a plan that's about to take over: it's set as in the one before.
     same: bool,
+    /// What another plan sets it to on a moment that's still to come. It slides there before that.
+    will: Option<f32>,
     movers: Vec<Mover>,
     /// What changed since the last block, and for how many blocks it still slides because of that.
     changed: Changed,
@@ -142,6 +144,7 @@ impl Moving {
             held: None,
             fresh: false,
             same: false,
+            will: None,
             movers,
             changed: Changed::default(),
             settles: 0,
@@ -173,6 +176,7 @@ impl Moving {
     /// Whether anything can change it.
     pub fn moves(&self) -> bool {
         let changes = self.changed.set.is_some() || self.changed.movers || self.settles > 0;
+        let changes = changes || self.will.is_some();
         changes || !self.movers.is_empty() || matches!(self.set, Set::Curve(_))
     }
 
@@ -191,11 +195,37 @@ impl Moving {
         std::mem::swap(&mut self.went.every, &mut next.went.every);
     }
 
+    /// Another plan sets it as `next` is, from sample `at` on. That's still to come, so the slide is over by then, as for a step
+    /// in a curve. If someone is moving it, it goes on evenly from one change to the next instead, and begins on the moment.
+    pub fn sees(&mut self, next: &Moving, at: i64, coming: &place::Coming) {
+        let slides = self.of.slides();
+        if !(slides || self.of.fades()) || !self.is_set_by(next, coming.skips) {
+            return;
+        }
+        if slides && at - self.set_at <= self.longest as i64 {
+            return;
+        }
+        self.will = Some(next.set_from(coming.tick));
+        self.changed.ahead = true;
+        if self.gone > 0.0 {
+            // It's on its way to a step already, so it goes on from there.
+            self.changed.movers = true;
+        } else {
+            self.since = 0;
+        }
+    }
+
+    /// Whether anything about what sets it is another once `next` takes over.
+    fn is_set_by(&self, next: &Moving, skips: bool) -> bool {
+        let stepped = skips && matches!(next.set, Set::Curve(_));
+        !next.same || self.held != next.held || stepped
+    }
+
     /// From the moment on that the next block holds, it's set as `next` is. So many samples have been `played` before it.
     /// `skips`: the song leaves something out there. A curve can have a step in that, so then it slides to where it is.
     pub fn turn(&mut self, next: &mut Moving, played: i64, skips: bool) {
-        let stepped = skips && matches!(next.set, Set::Curve(_));
-        if next.same && self.held == next.held && !stepped {
+        self.will = None;
+        if !self.is_set_by(next, skips) {
             return;
         }
         std::mem::swap(&mut self.set, &mut next.set);
@@ -216,6 +246,7 @@ impl Moving {
     /// Someone turns the knob to this, from the next block on. So many samples have been `played` before it.
     pub fn hold(&mut self, x: f32, played: i64) {
         self.held = Some(x);
+        self.will = None;
         self.changed.set = Some((By::Hand, played));
     }
 
@@ -339,6 +370,7 @@ impl Moving {
                 tick: first_tick(place),
                 since: first_tick(place),
                 heard: first_tick(place),
+                until: first_tick(place),
                 elsewhere: false,
             },
         };
@@ -407,17 +439,23 @@ impl Moving {
             (self.since, self.gone) = (0, 0.0);
         }
         let curve = match (&self.set, self.held) {
-            (Set::Curve(curve), None) => curve,
+            (Set::Curve(curve), None) => Some(curve),
+            _ if self.will.is_some() => None,
             _ => return None,
+        };
+        let sets = Sets {
+            curve,
+            still: self.was.0,
+            will: self.will,
         };
         if jumped || changed.ahead {
             for (i, (step, place)) in self.steps.iter_mut().zip(places).enumerate() {
                 let starts = if i == 0 { starts } else { place.starts };
-                *step = step_in(self.of, curve, place, starts, changed.set.is_some());
+                *step = step_in(self.of, &sets, place, starts, changed.set.is_some());
             }
         } else if let (Some(last), Some(place)) = (self.steps.last_mut(), places.last()) {
             // The rest were found in the blocks before.
-            *last = step_in(self.of, curve, place, place.starts, false);
+            *last = step_in(self.of, &sets, place, place.starts, false);
         }
         if let Some(Some((from, to))) = self.steps.first() {
             // A line can still be on its way to where the loop goes round.
@@ -509,12 +547,19 @@ impl Moving {
     }
 }
 
-/// From what to what a curve steps in a block, if it does. If it steps more than once, it's all of them together.
+/// What sets something in the blocks ahead: a curve, or `still`. And from the moment on that another plan takes over, `will`.
+struct Sets<'a> {
+    curve: Option<&'a Curve>,
+    still: f32,
+    will: Option<f32>,
+}
+
+/// From what to what it steps in a block, if it does. If it steps more than once, it's all of them together.
 /// `starts`: it begins at this tick of the block, with what it is there. `turned`: the curve counts only from where another
 /// plan takes over, if that's in this block.
 fn step_in(
     of: &Setting,
-    curve: &Curve,
+    sets: &Sets,
     place: &Place,
     starts: Option<Ticks>,
     turned: bool,
@@ -530,6 +575,13 @@ fn step_in(
         if turns.is_some() && !s.new {
             continue;
         }
+        if sets.will.is_some() && s.new {
+            // From here on it's the next plan's.
+            break;
+        }
+        let Some(curve) = sets.curve else {
+            continue;
+        };
         let (mut start, end) = s.ticks;
         if turns.take().is_some() {
             // It's there already right at the moment.
@@ -546,6 +598,10 @@ fn step_in(
         marks(curve, (start, end), |at| {
             add(value_until(of, curve, at), value_from(of, curve, at));
         });
+    }
+    if let (Some(to), Some(turns)) = (sets.will, place.turns) {
+        let until = |curve| value_until(of, curve, turns.until);
+        add(sets.curve.map_or(sets.still, until), to);
     }
     all
 }

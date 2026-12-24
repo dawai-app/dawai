@@ -87,7 +87,8 @@ fn another_change_on_the_way_goes_on_from_where_it_is() {
     let heard = play(None, &[(8_000, Some("test_late")), (48_000, None)]);
     let waits = waits(&heard);
     // 40,000 samples there, and as many back.
-    assert!((waits[47_990] - 48.0).abs() < 0.2, "{}", waits[47_990]);
+    let went = waits[47_990] - waits[7_999];
+    assert!((went - 48.0).abs() < 0.2, "{went}");
     let steps = heard[48_000 - 64..48_000 + 64].windows(2);
     let most = steps.map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
     assert!(most * CYCLE < 1.2, "{}", most * CYCLE);

@@ -77,9 +77,33 @@ pub(crate) struct Turns {
     /// Everything before this tick was played by the plan before. It's before `tick` if a new tempo that came late has put
     /// the song forward.
     pub heard: Ticks,
+    /// The song's tick there by the course before. It's another one if the song goes somewhere else.
+    pub until: Ticks,
     /// The song has gone to a place that it doesn't get to by itself. What sounds is let go, and rings out whatever plan
     /// comes: from there on nobody can tell which note it was.
     pub elsewhere: bool,
+}
+
+/// A moment that's still to come when the plan for it is taken. So what slides or fades can be over by then.
+#[derive(Clone, Copy)]
+pub(crate) struct Coming<'a> {
+    /// The sample it's on, and how many have been played.
+    pub at: i64,
+    pub played: i64,
+    /// The song's tick from there on.
+    pub tick: Ticks,
+    /// As [`Way::skips`].
+    pub skips: bool,
+    /// How many samples late each of the places runs.
+    pub late: &'a [usize],
+}
+
+impl Coming<'_> {
+    /// The sample it's on for what runs in this place. Nothing, if it's in the next block already.
+    pub fn at(&self, place: usize) -> Option<i64> {
+        let at = self.at + self.late[place] as i64;
+        (at >= self.played + BLOCK as i64).then_some(at)
+    }
 }
 
 /// Two things of which the first belongs to the plan that played before, and the second to the one that plays now.
@@ -435,6 +459,11 @@ impl Way {
         self.turn.as_ref().is_some_and(|turn| turn.then.is_some())
     }
 
+    /// The song's tick from which the next plan counts, if one is about to.
+    pub fn begins(&self) -> Option<Ticks> {
+        self.turn.as_ref().map(|turn| turn.begins)
+    }
+
     /// Where the plan takes over, the song leaves something out or isn't in the time round any more that it was in. Nobody could
     /// see that coming.
     pub fn skips(&self) -> bool {
@@ -470,6 +499,7 @@ impl Way {
                 tick: turn.begins,
                 since: turn.since,
                 heard: turn.heard,
+                until: turn.tick,
                 elsewhere: turn.elsewhere,
             }),
             count: 0,

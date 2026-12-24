@@ -163,8 +163,8 @@ struct Heard {
     time: TimeMap,
     clips: Vec<(Id, Ticks, Ticks)>,
     off: Vec<Off>,
-    /// The stage's running tick from which something is missing here that has landed.
-    missing: Option<Ticks>,
+    /// The stage's running ticks from which something is missing here that has landed: the first and the last.
+    missing: Option<(Ticks, Ticks)>,
     /// A cue has had the song go elsewhere since, and no plan has brought the player there yet.
     went: bool,
     /// The plans on their way to the player.
@@ -761,7 +761,8 @@ impl OpenSong {
     fn sounds_different(&mut self, from: Ticks) {
         // Whatever lands while it's paused is in the player that the next Play makes.
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
-            heard.missing = Some(heard.missing.map_or(from, |before| before.min(from)));
+            let (first, last) = heard.missing.unwrap_or((from, from));
+            heard.missing = Some((first.min(from), last.max(from)));
         }
     }
 
@@ -776,14 +777,26 @@ impl OpenSong {
             return false;
         };
         let news = heard.follow(&mut self.late);
-        let Some(missing) = heard.missing else {
+        let Some((first, last)) = heard.missing else {
             return news;
         };
         let map = self.stage.time_map();
         let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
-        // It's never taken before the last tempo in it, even if something else in it landed before that.
-        let from = Ticks(missing.0 - heard.since.1.0);
-        let at = course.sample_of(from, map);
+        let ticks = |running: Ticks| Ticks(running.0 - heard.since.1.0);
+        // It takes over where the last thing in it landed, so that this is right.
+        let (from, last) = (ticks(first), ticks(last));
+        let at = course.sample_of(last, map);
+        // A plan is only taken once the one before is over. So what lands just before something else goes with that, a few
+        // milliseconds late, or the other would be late. That's an edit for now right before a bar, for one. A jump isn't held
+        // back: it has to be right itself.
+        let next = self.stage.next_moment();
+        let next = next.map(|next| course.sample_of(ticks(next), map));
+        let gap = heard.over_after(heard.remote.late());
+        if !heard.went
+            && next.is_some_and(|next| next > at && next - course.sample_of(from, map) < gap)
+        {
+            return news;
+        }
         // What isn't handed over yet goes with what lands next, or once there's room.
         let most = if at < heard.free { QUEUED } else { AWAY };
         if heard.away.len() >= most || !heard.remote.has_room() {
@@ -796,7 +809,7 @@ impl OpenSong {
         let told = plan.and_then(|plan| {
             let time = plan.time.clone();
             let before = heard.remote.late();
-            let number = (heard.remote).change_course(plan, from, &[], course)?;
+            let number = (heard.remote).change_course_at(plan, (from, last), &[], course)?;
             Ok((number, time, before.max(heard.remote.late())))
         });
         match told {
@@ -813,8 +826,7 @@ impl OpenSong {
                     time,
                     clips,
                 });
-                // It has to be over everywhere, and that's only looked at once a block.
-                heard.free = heard.free.max(at) + (late + 2 * BLOCK) as i64;
+                heard.free = heard.free.max(at) + heard.over_after(late);
             }
             // What plays goes on as it was. The next thing that lands tries again.
             Err(why) => {
@@ -992,9 +1004,9 @@ impl OpenSong {
     /// most that's asked of the player at once, in its own samples. Also says whether there's anything new.
     ///
     /// **It runs ahead of the sound,** because a plan has to be there before its moment is played. So it's ahead of what the
-    /// player has been asked for by the next piece, and by the time it takes to make a plan. What nodes delay is played that
-    /// much earlier, so the player is ahead of what's heard by that already. It never goes back: if it's further ahead than it
-    /// has to be, it waits.
+    /// player has been asked for by the next piece, by the time it takes to make a plan, and by what a slide needs to be over in
+    /// time. What nodes delay is played that much earlier, so the player is ahead of what's heard by that already. It never
+    /// goes back: if it's further ahead than it has to be, it waits.
     fn run_ahead(&mut self, piece: usize) -> (Vec<Landed>, bool) {
         let Some(heard) = self.heard.as_ref().filter(|_| self.stage.is_playing()) else {
             return (vec![], false);
@@ -1004,8 +1016,9 @@ impl OpenSong {
             PlayedBy::Steps(..) => 0.0,
             PlayedBy::Device(_) => READY.as_secs_f64() * f64::from(heard.rate),
         };
-        // It plays whole blocks, and can be up to one further than it was asked for.
-        let next = heard.given() + heard.early as i64 + (piece + BLOCK) as i64 + ready as i64;
+        // It plays whole blocks, and can be up to one further than it was asked for. And it takes a plan before its moment.
+        let more = piece + BLOCK + heard.remote.early();
+        let next = heard.given() + heard.early as i64 + more as i64 + ready as i64;
         let to = self.stage.played().max(heard.in_stage(next));
         let (mut all, mut news) = (vec![], false);
         while let Some(landed) = self.stage.play_to_next(to) {
@@ -1399,7 +1412,7 @@ impl Heard {
                         late.most = late.most.max(by);
                     }
                 }
-                self.was_free = at + (self.remote.late() + 2 * BLOCK) as i64;
+                self.was_free = at + self.over_after(self.remote.late());
                 (self.time, self.clips) = (plan.time, plan.clips);
             }
         }
@@ -1409,6 +1422,12 @@ impl Heard {
     /// A cue has had the song go elsewhere, and the player isn't there yet.
     fn goes_elsewhere(&self) -> bool {
         self.went || self.away.iter().any(|plan| plan.goes)
+    }
+
+    /// How long after a plan's moment the next one can have its own: it's taken a little before that, and only once the one
+    /// before is over everywhere. That's looked at once a block. `late` is what the nodes delay.
+    fn over_after(&self, late: usize) -> i64 {
+        (late + 2 * BLOCK + self.remote.early()) as i64
     }
 
     /// How many samples of it have been asked for since it began.

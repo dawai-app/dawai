@@ -136,6 +136,12 @@ impl Stage {
         self.clock.now()
     }
 
+    /// The running tick of the next thing that's due, as things are now.
+    pub fn next_moment(&self) -> Option<Ticks> {
+        let waiting = self.queue.values().filter(|item| !item.due);
+        waiting.filter_map(|item| item.moment).min()
+    }
+
     /// How many samples have been played.
     pub fn played(&self) -> i64 {
         self.clock.played()
