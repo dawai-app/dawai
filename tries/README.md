@@ -706,6 +706,32 @@ The words don't name `keep` in `edit`. If it has no bass or no drums, the coordi
 
 **Rehearsed on 24 December 2026,** on the file that's sent, with made-up calls: Play from bar 3, a new bassline with `"loop"`, the drums out and back, `keep`. The playback gave the same replies. Keep wrote bars 54-61, which is what the bar-by-bar note had, with each clip 3 bars into its round, as it should be. The waits between messages were made by turning the log's clock back.
 
+### The second jam, as it went
+
+On 24 December 2026, by helper-36 (opus), on b4ce803, in an empty song. Judged by its log, its answers and our own playback, in which every reply was the same. Nobody has heard it.
+
+**It went right: every row holds. It found Keep by itself, and what it kept is what had played.**
+
+| After | What it did | Holds |
+|---|---|---|
+| 1 | Drums, bass and chords, each 4 bars, in one row, launched together. It asked for Play and stopped | Yes |
+| 2, "ok, it's playing" | Added a tune, in from bar 15, the top of a round. Peaks stay under -1 dB | Yes |
+| 3, "nice. now try a different bassline" | A new bass clip in a second row, in from bar 39, in step. It also made the bass dip on each kick, and said so | Yes |
+| 4, "take the drums out for a bit" | Only the drums, from bar 55, the top of a round | Yes |
+| 5, "bring them back" | The same clip from bar 75, in step | Yes |
+| 6, "hang on to those last 8 bars" | `find` "keep", then `keep` of bars 83-90 to bar 1, one bar before the very last 8, so that it starts on a round. It said so. The jam went on | Yes |
+| 6, what's kept | All four tracks, each the clip that played in bars 83-90, with the same notes, from the top of its round | Yes |
+| 7, "now play me what you hung on to" | Gave the tracks back and looped bars 1-8. The kept clips are what sounds | Yes |
+| All | What we checked is true. "In about two seconds" couldn't be judged, because here the music waits for the agent | Yes |
+
+**Also written down**
+- **Finding Keep:** the person never said the word. The instructions name it once, and it then read the page. No call was refused in the whole try.
+- **What it wished for:** `keep` that starts at the top of a round (it worked the bars out by hand: "last 8 bars" would have started on the loop's second bar); adding a clip and launching it in one call (its tune missed a round between the two); a way to wait for its own change to land.
+- **Unclear to it:** the seconds in "lands in 6 s" (partly our setup, where time only moves with calls), and `look` saying again that its name might be another agent's, as in the first jam.
+- **It didn't say** that the dip also works on the first bassline, or anything about settings that keep doesn't save (none were moved).
+
+**What this doesn't show:** how it sounds, how timing is on a real clock, or anything about knobs moved while playing, which `keep` doesn't save yet. #719 isn't in this build; nothing came in out of step, so it wasn't needed. One try.
+
 ## The whole-track sketch, and how it's judged
 
 Written on 24 December 2026, before it. epic-lead-6 asked for it: agents can now copy clips, bars and tracks, and clear bars (#790), which no try has used. The owner: "sometimes its a full track i want sketched". epic-lead-6 most wants to know: does it write a part once and copy it, or write every bar again; is the song in sections that come back; where does it get stuck. The words and the rows are architect-5's, comment 8032422259 on #6. **None of this goes in a message.**

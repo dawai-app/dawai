@@ -57,5 +57,9 @@ try:
     clips = sorted(set(re.findall(r"\(c\d+\)", outline)), key=lambda c: int(c[2:-1]))
     (folder / "clips.txt").write_text("".join(dawai.call("look", json.dumps({**me, "at": [c[1:-1]]}))[0] + "\n\n" for c in clips))
     print(f"{len(heard)} bars heard, {len(clips)} clips in the song or its rows.")
+    heard.clear()
+    dawai.goes_on(dawai.STEP * 8)  # what plays once the agent is done, for a try that ends by playing what it kept
+    print("After the last call:", "; ".join(f"bar {n}: {heard[n]}" for n in sorted(heard)))
+    #, {len(clips)} clips in the song or its rows.")
 finally:
     replay["stop"](folder)
