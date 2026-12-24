@@ -120,10 +120,6 @@ fn what_cannot_be_exported_is_refused_and_writes_nothing() {
     }
     for (fields, why) in [
         (
-            json!({"do": "export", "what": "stems"}),
-            "dawai can't export stems yet",
-        ),
-        (
             json!({"do": "export", "as": "mp3"}),
             "dawai can't export as \"mp3\"",
         ),
@@ -173,6 +169,26 @@ fn only_its_own_can_be_cancelled_and_then_nothing_is_left() {
     assert_eq!(fern.does("project", cancels("long.wav")), cancelled);
     assert_eq!(files(&place), Vec::<String>::new());
     assert_eq!(call.join().unwrap(), cancelled);
+}
+
+/// The exports go from song to song, and quitting stops them. If either were lost, only half a file would show it.
+#[test]
+fn quitting_after_another_song_was_opened_leaves_nothing() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    // Over an hour of sound, so it's still going when dawai stops.
+    fern.does("edit", line(2_000));
+    // It's told that dawai is closing, or finds it gone. Either way nobody waits for it.
+    let _call = meanwhile(&place, &dawai, &fern, exports("Long"));
+    until("it has begun", || !files(&place).is_empty());
+    fern.does("project", json!({"do": "new", "name": "Other"}));
+    let list = fern.does("project", json!({"do": "list"}));
+    let mine = format!("\n\nExports:\nExporting Long.wav for {} (you): ", fern.name);
+    assert!(list.contains(&mine), "{list}");
+    assert!(!files(&place).is_empty());
+    dawai.stops("TERM");
+    assert_eq!(files(&place), Vec::<String>::new());
 }
 
 /// The export has to be long enough that another song is open before it's done, which takes a while.

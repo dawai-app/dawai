@@ -308,9 +308,7 @@ impl Exports {
         if let Some(job) = job {
             // After a fault the writer is dropped like any other, and that removes the file.
             let went = catch_unwind(AssertUnwindSafe(|| self.write(export, job)));
-            let how = went.unwrap_or_else(|_| {
-                HowItIs::Failed("a fault in dawai".into())
-            });
+            let how = went.unwrap_or_else(|_| HowItIs::Failed("a fault in dawai".into()));
             export.now().how = how;
         }
         self.tidy();

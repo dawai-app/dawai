@@ -303,12 +303,12 @@ The first version has `change` and `when`.
 
 | `do` | Also takes | |
 |---|---|---|
-| `list` | | Songs, which one is open, and exports still going |
+| `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
-| `export` | `name`, `what` (`mix` or `stems`), `bars`, `as` | `as` is such as `16-bit 44.1 kHz`. Without it, 24-bit 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit`, as without it, or `32-bit float`, both at 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
 | `cancel` | `name` | An export that's still going |
 
-`export` and its `cancel` come with [#184](https://github.com/dawai-app/dawai/issues/184).
+16-bit and 44.1 kHz come later with [#184](https://github.com/dawai-app/dawai/issues/184), and stems with [#185](https://github.com/dawai-app/dawai/issues/185).
 
 - **The song that's opened is open for everyone,** paused and silent until the person presses Play. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
