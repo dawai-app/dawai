@@ -248,9 +248,10 @@ impl Stage {
         };
         if self.clock.next_round(Ticks(running.0 - 1)) == Some(running)
             && self.queue.values().any(goes_off)
-            && let Some(now) = self.looping()
+            // Its bars can have moved away, and then the old ones still go round.
+            && let Some((_, end)) = self.clock.round()
         {
-            place.song = now.to;
+            place.song = end;
         }
         place
     }
