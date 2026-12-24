@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asNumber, atPlace, noteNames, place, signs, written } from "./units.ts";
+import { asNumber, atPlace, noteNames, place, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -44,4 +44,17 @@ test("notes are named by the song's key, with ♭ and ♯, as dawai spells them 
   const sharps = "C♯4 D♯4 F♯4 G♯4 A♯4", flats = "D♭4 E♭4 G♭4 A♭4 B♭4";
   for (const [key, says] of [["F minor", flats], ["E minor", sharps], ["D minor", "C♯4 E♭4 G♭4 A♭4 B♭4"], ["A minor", sharps], ["Bb lydian", flats], ["F# major", sharps], ["No key", sharps]] as const) assert.equal(blacks(key), says, key);
   assert.equal(signs("Bass/Answer: Ab1 to G#-1, not Ab, C4 or Cab1"), "Bass/Answer: A♭1 to G♯-1, not Ab, C4 or Cab1");
+});
+
+test("a key is written with ♭ and ♯, and each mode's menu has its own names", () => {
+  assert.deepEqual(["Db major", "F# minor", "D dorian", "Bb major", undefined].map(keyName), ["D♭ major", "F♯ minor", "D dorian", "B♭ major", "No key"]);
+  const black = (mode: (typeof MODES)[number]) => keyNotes(mode).filter((n) => n.length > 1).join(" ");
+  assert.deepEqual(MODES.map((m) => `${m}: ${black(m)}`), [
+    "major: Db Eb Gb Ab Bb", "minor: C# Eb F# G# Bb", "dorian: C# Eb F# Ab Bb", "phrygian: C# D# F# G# Bb", "lydian: Db Eb Gb Ab Bb", "mixolydian: Db Eb F# Ab Bb", "locrian: C# D# F# G# A#",
+  ]);
+  // The same key on the piano, by the new mode's name: G♭ major to minor is F♯ minor.
+  assert.equal(keyNotes("minor")[pitchClass("Gb")], "F#");
+  // However the song spells it, that's what the menu has in that note's place.
+  assert.deepEqual([noteMenu("C# major")[1], noteMenu("Cb major")[11], noteMenu("E# minor")[5]], ["C#", "Cb", "E#"]);
+  assert.deepEqual(noteMenu(undefined), keyNotes("major"));
 });

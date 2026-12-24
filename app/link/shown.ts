@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Clip, Control, DrumRow, Macro, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import type { Held, Of } from "./held.ts";
 import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
@@ -9,7 +9,7 @@ import type { Kind, Settings } from "./records.ts";
 import { asNumber, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempo" | "metre" | "key" | "sections" | "tracks" | "macros">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros">;
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -70,8 +70,8 @@ export class Shown {
     // A track's place in another's sound, or its name, can show there: only its own macros and triggers, which are few.
     const all = this.#held.all("track").filter((t) => t.id !== "main").sort(byOrder), rows = this.#held.all("row").sort(byOrder);
     // A note in a box's settings is named by the key.
-    const key = this.#held.is("song", "song")?.key ?? "No key", renamed = !first && key !== this.#song!.key;
-    this.#names = noteNames(key);
+    const key = this.#held.is("song", "song")?.key, renamed = !first && (key || undefined) !== this.#song!.key;
+    this.#names = noteNames(key ?? "No key");
     const everyone = first || renamed || has.has("row") || has.has("sample");
     for (const id of this.#tracks.keys()) if (!this.#held.is(id, "track")) this.#tracks.delete(id);
     const tracks = kept(this.#song?.tracks, all.map((t) => {
@@ -84,10 +84,11 @@ export class Shown {
     const was = this.#song, timed = first || has.has("tempo") || has.has("signature");
     const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
-    const [tempo] = this.#held.all("tempo").sort(byTime), [signature] = this.#held.all("signature").sort(byTime);
+    const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
+    const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
-      name: song?.name ?? "", key, tempo: tempo?.bpm ?? 120, metre: `${signature?.top ?? 4}/${signature?.bottom ?? 4}`,
-      bars, time, tracks,
+      name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
+      bars, time, tracks, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") ? this.#macros() : was!.macros,
     });
@@ -108,15 +109,40 @@ export class Shown {
     const nodes = held.naming(t.id, "node").filter((n) => n.in === t.id), clips = held.naming(t.id, "clip"), inRow = new Map(clips.map((c) => [c.row, c]));
     const slots = grid.map((r) => { const c = inRow.get(r.id); return c && this.#clip(c); });
     while (slots.length && !slots.at(-1)) slots.pop();
-    const level = this.#settings(own("level")).find((s) => s.id === "level"), mute = own("mute");
+    const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
+    const levelBy = this.#movers(strip, "level"), panBy = this.#movers(strip, "pan");
+    const curved = ([["level", strip], ["pan", strip], ["mute", mute]] as const).flatMap(([setting, n]): Curved[] => (this.#curved(n, setting) ? [setting] : []));
     const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at }), ...(levelBy && { levelBy }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
       trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
     };
+  }
+
+  #master(): Master | undefined {
+    const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
+    if (!level) return undefined;
+    const levelBy = this.#movers(strip, "level");
+    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at }), ...(levelBy && { levelBy }) };
+  }
+
+  #curved(n: Of<"node"> | undefined, setting: string) {
+    return !!n && this.#held.naming(n.id, "curve").some((c) => c.node === n.id && c.setting === setting);
+  }
+
+  /** What else moves a setting, by name if it's one thing. A line is "automation", wherever it is and however many there are. */
+  #movers(n: Of<"node"> | undefined, setting: string): string | undefined {
+    if (!n) return undefined;
+    const by = this.#held.naming(n.id, "cable").flatMap((w) => {
+      const from = w.to === n.id && w.into === setting ? this.#held.is(w.from, "node") : undefined;
+      return from ? [nameOf(from, this.#nodes.get(from.is))] : [];
+    });
+    if (this.#curved(n, setting)) by.push("automation");
+    return by.length > 1 ? `${by.length} things` : by[0];
   }
 
   #clip(c: Of<"clip">): Clip {
@@ -284,6 +310,12 @@ export class Shown {
         moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }
+}
+
+/** Where a pan is, in words, by where its handle is. */
+export function side(at: number) {
+  const x = Math.round((at - 0.5) * 200);
+  return x ? `${Math.abs(x)} % ${x < 0 ? "left" : "right"}` : "Centre";
 }
 
 /** Its own name, or else the proper name of what it is: "Filter", never "filter". */

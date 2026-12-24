@@ -164,7 +164,9 @@ test("tempo, signature and key are one button, also when only the tempo shows", 
   assert.equal((await button.innerText()).trim(), "122 bpm");
   await button.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Tempo, signature and key" }).getByText("F minor").waitFor();
+  const panel = page.getByRole("dialog", { name: "Tempo, signature and key" });
+  await panel.getByRole("textbox", { name: "Tempo" }).waitFor();
+  assert.deepEqual([await panel.getByRole("combobox", { name: "Key" }).inputValue(), await panel.getByRole("combobox", { name: "Mode" }).inputValue()], ["F", "minor"]);
   assert.deepEqual(await problems(page), []);
 });
 
@@ -879,4 +881,78 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
   await page.getByRole("button", { name: "Undo", exact: true }).last().click();
   assert.deepEqual(await names(), before);
+});
+
+test("a track's strip: pan turns, a moved level says by what, Master has a level, and “Listens to” shows the trigger", async () => {
+  const { page, faults } = await open("view=Clips&state=live");
+  const pan = page.getByRole("slider", { name: "Bass pan" }), master = page.getByRole("slider", { name: "Master level" }), says = async (at: Locator) => (await at.getAttribute("aria-valuetext"))!;
+  assert.equal(await says(page.getByRole("slider", { name: "Bass level" })), "−4.8 dB, moved by Energy");
+  assert.equal(await says(pan), "Centre, moved by Space");
+  assert.equal(await says(master), "0.0 dB, moved by Energy");
+  assert.match(await page.locator(".strip").nth(1).innerText(), /Automated/);
+  assert.match(await page.locator(".strip").nth(2).innerText(), /Moved: 3 things/);
+  await master.press("ArrowDown");
+  await pan.press("ArrowLeft");
+  await settled(page);
+  assert.notEqual(await says(master), "0.0 dB, moved by Energy");
+  assert.match(await says(pan), /% left/);
+  await page.getByRole("button", { name: "Bass: Listens to Kick. Show where" }).click();
+  await page.locator('[data-part="trigger"] button:focus').waitFor();
+  assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
+  assert.deepEqual(faults, []);
+});
+
+test("Song’s launch buttons: with twelve clips the playing one has a button, and “…” reaches them all by keyboard", async () => {
+  const { page, faults } = await open("view=Song&state=clips12"), bass = page.getByRole("group", { name: "Bass clips" });
+  const buttons = () => bass.getByRole("button").allInnerTexts();
+  assert.deepEqual(await buttons(), ["1", "9", "…"]);
+  assert.deepEqual(await page.getByRole("group", { name: "Lead clips" }).getByRole("button").allInnerTexts(), ["1", "5"], "also past empty slots");
+  await bass.getByRole("button", { name: "Launch Answer" }).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  const items = page.getByRole("menu", { name: "Bass clips" }).locator("button");
+  assert.equal(await items.count(), 13);
+  assert.match(await page.getByRole("menuitemcheckbox", { checked: true }).innerText(), /9\s+Late night/);
+  assert.match(await items.last().innerText(), /Stop Bass/);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.deepEqual(await buttons(), ["5", "9", "…"], "the one that waits has a button too");
+  assert.deepEqual(faults, []);
+});
+
+test("“Back to the song” names the tracks that go back, and a moved knob doesn’t bring it up", async () => {
+  const back = async (state: string) => (await open(`view=Song&state=${state}`)).page.getByRole("button", { name: "Back to the song", exact: true });
+  assert.equal(await (await back("waiting")).getAttribute("title"), "Perc");
+  assert.equal(await (await back("away")).getAttribute("title"), "Kick, Hats, Perc and 4 more");
+  assert.equal(await (await back("knobs")).count(), 0, "knobs held and ramping, and no track launched");
+});
+
+test("the next 8 bars: yours get their places first, the arrows go left to right, and paused says why", async () => {
+  const road = async (ask: string) => {
+    const { page } = await open(`view=Song&state=${ask}`), group = page.getByRole("group", { name: "The next 8 bars" });
+    return { page, labels: () => group.getByRole("button").allInnerTexts() };
+  };
+  const twenty = await (await road("twenty")).labels();
+  assert.deepEqual(twenty, ["Stop Lead", "Launch row 2"]);
+  const crowd = await road("crowd"), shown = await crowd.labels();
+  assert.equal(shown.length, 2);
+  assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
+  const paused = (await road("waiting&paused")).page;
+  await paused.getByText("Paused. These land once you press Play.").waitFor();
+  const row = (name: string) => paused.getByRole("list", { name: "About to land" }).getByRole("listitem").filter({ hasText: name });
+  assert.match(await row("Launch row 2").innerText(), /on Play/);
+  assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);
+  assert.match(await row("Perc: add a rain loop").innerText(), /when loaded[\s\S]*Waits for rain\.wav to load/);
+  await row("Space to 90 %").getByRole("button", { name: "Stop: Space to 90 %" }).waitFor();
+});
+
+test("a refused Cancel: “Show it” takes the keyboard to the change that’s in the way", async () => {
+  const { page } = await open("view=Song&state=refused");
+  const focus = async () => { await settled(page); return (await focused(page)).id; };
+  await page.getByRole("button", { name: "Show it: Echo on Drive, by Pico" }).press("Enter");
+  assert.equal(await focus(), "change-n0");
+  await page.getByText("and 4 more").waitFor();
+  await page.getByRole("button", { name: "Show it: More room, by Pico" }).press("Enter");
+  assert.equal(await focus(), "change-n3");
 });

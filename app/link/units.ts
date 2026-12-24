@@ -16,12 +16,12 @@ const SHARPS = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A
 const FLATS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 /** How many sharps a major key on this letter has, and its pitch. */
 const LETTERS: Record<string, [number, number]> = { F: [-1, 5], C: [0, 0], G: [1, 7], D: [2, 2], A: [3, 9], E: [4, 4], B: [5, 11] };
-const MODES: Record<string, number> = { lydian: 1, major: 0, mixolydian: -1, dorian: -2, minor: -3, phrygian: -4, locrian: -5 };
+const MODE_SHARPS: Record<string, number> = { lydian: 1, major: 0, mixolydian: -1, dorian: -2, minor: -3, phrygian: -4, locrian: -5 };
 const named = new Map<string, readonly string[]>();
 
 function namesIn(key: string) {
   const [, letter = "", sign = "", mode = ""] = /^([A-G])([#b]?) (\w+)$/.exec(key) ?? [];
-  const home = LETTERS[letter], by = MODES[mode], sharp = sign === "#" ? 7 : sign === "b" ? -7 : 0;
+  const home = LETTERS[letter], by = MODE_SHARPS[mode], sharp = sign === "#" ? 7 : sign === "b" ? -7 : 0;
   if (!home || by === undefined || home[0] + sharp + by >= 0) return SHARPS;
   // Half a step below a home note without a sign leads up to it, so it's a sharp: C♯ in D minor.
   const leads = sign ? -1 : (home[1] + 11) % 12;
@@ -94,3 +94,19 @@ export function atPlace(s: Scale, at: number): Value {
   const round = s.moves === "evenly" ? digits(Math.round(x / step) * step) : digits(x, wide > 7.2 ? 3 : 4);
   return Math.max(low, Math.min(high, round));
 }
+
+/** A key as the screen writes it, "D♭ major" for "Db major", or "No key". The song keeps b and #. */
+export const keyName = (key?: string) => (key ? key.replace(/^([A-G])([b#])/, (_, letter: string, sign: string) => letter + (sign === "b" ? "♭" : "♯")) : "No key");
+
+export const MODES = ["major", "minor", "dorian", "phrygian", "lydian", "mixolydian", "locrian"] as const;
+export type Mode = (typeof MODES)[number];
+/** The five black keys as each mode's key menu names them: the spelling with the fewest sharps or flats (#158). */
+const BLACK: Record<Mode, string> = { major: "Db Eb Gb Ab Bb", lydian: "Db Eb Gb Ab Bb", mixolydian: "Db Eb F# Ab Bb", dorian: "C# Eb F# Ab Bb", minor: "C# Eb F# G# Bb", phrygian: "C# D# F# G# Bb", locrian: "C# D# F# G# A#" };
+
+export const readKey = (key?: string) => (key ? { note: key.split(" ")[0]!, mode: key.split(" ")[1] as Mode } : undefined);
+/** Which of the twelve keys on a piano a note such as "Db" or "E#" is, from C at 0. */
+export const pitchClass = (note: string) => ("C D EF G A B".indexOf(note[0]!) + (note[1] === "#" ? 1 : note[1] === "b" ? -1 : 0) + 12) % 12;
+/** The twelve notes of a mode's key menu, as a song keeps them. */
+export const keyNotes = (mode: Mode = "major") => { const [a, b, c, d, e] = BLACK[mode].split(" ") as [string, string, string, string, string]; return ["C", a, "D", b, "E", "F", c, "G", d, "A", e, "B"]; };
+/** The same, with the song's own spelling in place of the same note. */
+export const noteMenu = (key?: string) => { const now = readKey(key), names = keyNotes(now?.mode); if (now) names[pitchClass(now.note)] = now.note; return names; };
