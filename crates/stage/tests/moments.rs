@@ -1155,6 +1155,56 @@ fn what_was_cancelled_stays_out_of_the_list_when_the_song_can_go_elsewhere() {
     assert!(t.stage.sound().get(rain).is_none());
 }
 
+/// An undo that has to wait for something its change doesn't wait for lands later than the change, which is heard till then.
+#[test]
+fn an_undo_that_waits_for_more_stays_in_the_list_when_the_song_can_go_elsewhere() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let (rain, steps) = t.stage.make_steps(|song| song.new_track("Rain", 1, 2.0));
+    let adds = t.stage.edit(steps, agent(When::AtBar(9)));
+    let adds = adds.unwrap().unwrap().number;
+    // The track is renamed and that's undone, so it has been changed in between. Another edit puts a node on it for
+    // bar 9, and a third takes the node off again for bar 20.
+    let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", Value::from(rain)),
+        ("is", "plain".into()),
+        ("name", "Plain".into()),
+        ("on", true.into()),
+    ];
+    let renames = vec![Step::set(rain, "name", "Rain again")];
+    let renames = t.stage.edit(renames, agent(When::AtBar(9)));
+    let renames = renames.unwrap().unwrap().number;
+    t.stage.undo(renames, agent(When::AtBar(9))).unwrap();
+    let uses = t
+        .stage
+        .edit(vec![Step::make(node, fields)], agent(When::AtBar(9)));
+    uses.unwrap().unwrap();
+    let stops = t
+        .stage
+        .edit(vec![Step::Remove(node)], agent(When::AtBar(20)));
+    stops.unwrap().unwrap();
+    // The track can only go once the node has gone. So it's there from bar 9 to bar 20.
+    let undo = t.stage.cancel(adds, by("person")).unwrap().undo.unwrap();
+    let line = |t: &Tried, number| hears(t).into_iter().find(|line| line.0 == number);
+    assert_eq!(line(&t, adds), Some((adds, false, false)));
+    assert_eq!(line(&t, undo), Some((undo, false, false)));
+    // The same when the bars go round before bar 9, and when the song is to go on from bar 7.
+    let (from, to) = (Ticks(4 * BAR), Ticks(6 * BAR));
+    let round = Act::Loop(Loops::These { from, to });
+    t.stage.cue("cue", vec![round], agent(When::Bar)).unwrap();
+    assert_eq!(line(&t, adds), Some((adds, false, false)));
+    t.stage.play_to(5 * SAMPLES);
+    assert_eq!(line(&t, adds), Some((adds, false, false)));
+    let to_bar_7 = Act::Play {
+        from: Some(Ticks(6 * BAR)),
+    };
+    t.stage
+        .cue("cue", vec![to_bar_7], agent(When::Bar))
+        .unwrap();
+    assert_eq!(line(&t, adds), Some((adds, false, false)));
+}
+
 /// An undo that asked for another moment than its change doesn't move with it, so a jump can part them.
 #[test]
 fn an_undo_for_another_moment_stays_in_the_list_when_the_song_can_go_elsewhere() {
