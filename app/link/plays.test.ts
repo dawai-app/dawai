@@ -32,7 +32,7 @@ test("a launch, a stop, a row and the way back are asked for as dawai takes them
   const { act, asked, bass, dawai } = await start(), t = bass(), rows = dawai.song.all("row").sort((a, b) => a.order - b.order);
   act.launch(t.id, 1); act.launch(t.id, "stop"); act.launchRow(1); act.launchRow("stop"); act.backToSong();
   act.launch(t.id, 2); // an empty slot
-  assert.deepEqual(asked(), [{ is: "launch", clip: t.clips[1]!.id }, { is: "stop", track: t.id }, { is: "launch", row: rows[1]!.id }, { is: "stop", all: true }, { is: "back" }]);
+  assert.deepEqual(asked(), [{ is: "launch", clip: t.clips[1]!.id }, { is: "stop", track: t.id }, { is: "launch", row: rows[1]!.id }, { is: "stop", all: true }, { is: "back", all: true }]);
 });
 
 test("each track shows what waits for it and then what it plays", async () => {
@@ -52,7 +52,14 @@ test("each track shows what waits for it and then what it plays", async () => {
   act.backToSong();
   pretend.land();
   assert.deepEqual(is()[1], ["Bass", undefined, undefined]);
-  // While nothing plays it's at once, and a clip that's no longer on the track leaves it silent.
+  // While nothing plays a stop waits for Play, and a launch starts the music.
+  pretend.playback = { ...pretend.playback, playing: false }; pretend.say({ is: "playback", playback: pretend.playback });
+  act.launch(bass().id, "stop");
+  assert.deepEqual(is()[1], ["Bass", undefined, "stop Stops on Play (You)"]);
+  act.play();
+  assert.deepEqual(is()[1], ["Bass", "stopped", undefined]);
+  act.backToSong(); pretend.land();
+  // And a clip that's no longer on the track leaves it silent.
   pretend.playback = { ...pretend.playback, playing: false }; pretend.say({ is: "playback", playback: pretend.playback });
   act.launch(bass().id, 0);
   assert.deepEqual([is()[1], dawai.known().playback.playing], [["Bass", 0, undefined], true]);

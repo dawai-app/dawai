@@ -157,6 +157,7 @@ export class Pretend {
       const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
+      if (m.is === "play") this.land();
     }
     if (m.is === "launch" || m.is === "stop" || m.is === "back") return void this.say(done({ is: "answer", ask: m.ask, number: this.#cue(m) }));
     if (m.is === "loop") { // at once, wherever the song is
@@ -168,18 +169,18 @@ export class Pretend {
     this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
   }
 
-  /** Launch, stop and "Back to the song": at once while nothing plays, where a launch starts the music. Otherwise it waits
-   *  until the test says `land`. */
+  /** Launch, stop and "Back to the song" wait until the test says `land`, or while nothing plays until Play. A launch then
+   *  starts the music by itself. */
   #cue(m: Extract<Ask, { is: "launch" | "stop" | "back" }>) {
     const all = [...this.song.values()], number = ++this.number;
     const does: Does[] = m.is === "launch" ? ("clip" in m ? [{ launch: m.clip }] : all.flatMap((x) => (x.kind === "clip" && x.row === m.row ? [{ launch: x.id as Id }] : [])))
-      : m.is === "stop" ? ("all" in m ? all.flatMap((x) => (x.kind === "track" && x.id !== "main" ? [{ stop: x.id as Id }] : [])) : [{ stop: m.track }]) : [{ back: m.track ?? "all" }];
-    if (this.playback.playing) {
-      const { at, running } = this.playback.place, tracks = does.flatMap((d) => ("launch" in d ? this.#trackOf(d.launch) : "stop" in d ? d.stop : d.back === "all" ? [] : d.back));
-      this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: m.is, tracks, cue: true, asked: m.when ?? "bar", lands: { at: at + 4, running: running + 4 }, held: false, needs: [], loading: [], does }]) });
-    } else {
-      if (m.is === "launch") this.say({ is: "playback", playback: (this.playback = { playing: true, turn: this.playback.turn + 1, place: this.playback.place, unheard: false }) });
-      this.#land(does, "p1", this.playback.place);
+      : m.is === "stop" ? ("all" in m ? all.flatMap((x) => (x.kind === "track" && x.id !== "main" ? [{ stop: x.id as Id }] : [])) : [{ stop: m.track }]) : [{ back: "all" in m ? "all" : m.track }];
+    const playing = this.playback.playing, { at, running } = this.playback.place, ahead = playing ? 4 : 0;
+    const tracks = does.flatMap((d) => ("launch" in d ? this.#trackOf(d.launch) : "stop" in d ? d.stop : d.back === "all" ? [] : d.back));
+    this.say({ is: "waiting", waiting: (this.waiting = [...this.waiting, { number, who: "p1", title: m.is, tracks, cue: true, asked: m.when ?? "bar", lands: { at: at + ahead, running: running + ahead }, held: false, needs: [], loading: [], does }]) });
+    if (!playing && m.is === "launch") {
+      this.say({ is: "playback", playback: (this.playback = { playing: true, turn: this.playback.turn + 1, place: this.playback.place, unheard: false }) });
+      this.land();
     }
     return number;
   }

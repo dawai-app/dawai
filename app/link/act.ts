@@ -262,7 +262,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const r = dawai.song.all("row").sort(byOrder)[row]; // as the grid has them
       if (r) void ask("launch", { row: r.id as Id }).then((o) => tell(o, { name: r.name, done: "launched", doing: "launching" }));
     },
-    backToSong: () => void ask("back", {}).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" })),
+    backToSong: () => void ask("back", { all: true }).then((o) => tell(o, { name: "Back to the song", done: "done", doing: "doing" })),
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => strip(track, "level", value),
     pan: (track, value) => strip(track, "pan", value),
