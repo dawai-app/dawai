@@ -551,6 +551,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
+        would_be_heard: call.would_be_heard(),
         at: playback.at,
         while_playing: heard::WHILE_PLAYING,
         here: call.here,

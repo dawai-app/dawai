@@ -149,6 +149,14 @@ impl tools::Dawai for OpenSong {
         self.is_wanted()
     }
 
+    fn is_wanted_after_a_stop(&self) -> bool {
+        self.is_wanted_after_a_stop()
+    }
+
+    fn no_sound(&self) -> Option<String> {
+        self.no_sound()
+    }
+
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         self.cue(title, acts, ask)
     }
