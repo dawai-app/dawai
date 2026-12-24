@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { settled, theGallery } from "./open.ts";
+import { problems } from "../look/check-screen.ts";
 import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
 
 const gallery = theGallery();
@@ -196,6 +197,11 @@ test("a refused cancel says so under its row", async () => {
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
+    // A dawai that can't launch: one that takes none of those requests.
+    await knob(page).waitFor();
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back"].includes(t)); p.cut(); });
+    await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
+    await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
       if (name === "Swing" && view === "Song") continue; // no track is open
       const button = page.getByRole("button", { name, exact: true });
@@ -343,6 +349,33 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
   await says(page, "You’ll hear this after you pause and press Play again.");
+});
+
+test("a level and Mute in Song's header change that track, open or closed, and Clips and Sound show the same", async () => {
+  const { page, faults } = await open();
+  const levels = () => page.getByRole("slider", { name: /^(?!Master).+ level$/ }).evaluateAll((all) => all.map((e) => [e.getAttribute("aria-label"), e.getAttribute("aria-valuetext"), !!e.closest(".level.muted")].join()));
+  const mute = page.getByRole("button", { name: "Mute Drums", exact: true });
+  await page.getByRole("slider", { name: "Bass level" }).waitFor();
+  const before = await levels();
+  await page.getByRole("slider", { name: "Bass level" }).press("ArrowLeft");
+  await mute.click();
+  await answered(page);
+  const after = await levels();
+  assert.deepEqual(after.filter((l) => !before.includes(l)).map((l) => l.split(",")[0]), ["Drums level", "Bass level"]);
+  assert.equal(await mute.innerText(), "Muted");
+  assert.deepEqual(await problems(page), []);
+  await page.locator("[data-track-name]", { hasText: /^Drums$/ }).click();
+  await page.locator(".song-track.open").waitFor();
+  await settled(page);
+  assert.equal(await mute.innerText(), "Muted");
+  assert.deepEqual(await levels(), after);
+  assert.deepEqual(await problems(page), []);
+  for (const [key, view] of [["2", ".strip"], ["3", ".sound-row"]] as const) {
+    await page.keyboard.press(key);
+    await page.locator(view).first().waitFor();
+    assert.deepEqual(await levels(), after, view);
+  }
+  assert.deepEqual(faults, []);
 });
 
 test("in Sound a level is in line with its track's cable", async () => {

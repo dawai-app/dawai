@@ -10,6 +10,7 @@ use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::line::Text;
 use crate::messages::{self, Answer, Fault, Now};
+use crate::performs;
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
@@ -32,8 +33,9 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 10] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "save",
+const TAKES: [&str; 13] = [
+    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "launch", "stop",
+    "back", "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -102,8 +104,6 @@ pub struct Windows {
     told: Option<Playback>,
     /// What they were last told of the settings that move.
     moving: Map<String, Json>,
-    /// When that was worked out.
-    moved: Option<Instant>,
     /// Something was done since, so those may be elsewhere, also while it's paused.
     owes: bool,
     /// Another one listens, which hasn't been told where they are.
@@ -181,7 +181,6 @@ impl Windows {
             listening: false,
             sounds: false,
             moving: Map::new(),
-            moved: None,
             owes: false,
             is_new: false,
             heard: None,
@@ -405,6 +404,7 @@ impl Windows {
             loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
                 stage.band_of(loops)
             }),
+            plays: messages::plays(&stage.tracks()),
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&stage.settings()),
             ..self.now.clone()
@@ -475,10 +475,6 @@ impl Windows {
     /// How often windows are told where the song is while it plays. They move it on by themselves in between.
     pub const EVERY: Duration = Duration::from_millis(33);
 
-    /// How often it's worked out where the settings are that something moves, while the song plays. With 200 tracks that takes
-    /// some 2 ms.
-    const MOVES: Duration = Duration::from_millis(100);
-
     /// Whether anyone wants to know where the song is.
     pub fn want_places(&self) -> bool {
         !self.places.is_empty()
@@ -523,15 +519,9 @@ impl Windows {
             self.heard = Some(Instant::now());
         }
         let before = std::mem::replace(&mut self.sounds, sounds);
-        let is_due = !now.is_playing || self.is_new;
-        let moving = match self.moved {
-            Some(at) if !is_due && at.elapsed() < Self::MOVES => self.moving.clone(),
-            _ => {
-                self.moved = Some(Instant::now());
-                self.owes = false;
-                messages::moving(&dawai.stage().moving())
-            }
-        };
+        self.owes = false;
+        // With 200 tracks this takes some 0.4 ms, so it can go along each time.
+        let moving = messages::moving(&dawai.moving());
         let is_new = std::mem::take(&mut self.is_new) && !moving.is_empty();
         let has_moved = is_new || moving != self.moving;
         if !(now.is_playing || sounds || before || has_moved) {
@@ -646,10 +636,21 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
+                // Two windows can call theirs the same.
+                let group = ask.get("group").and_then(Json::as_str);
+                let group = group.map(|group| format!("{} {group}", self.windows[window].name));
+                let again = match (ask.get("again"), &group) {
+                    (None | Some(Json::Bool(false)), _) => None,
+                    (Some(Json::Bool(true)), Some(group)) => Some((&by.who, &**group)),
+                    _ => return Answer::cannot(number, "only a group can be started again"),
+                };
+                let starts_again = again.is_some();
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
-                        edit = Some(edits::put_together(song, steps));
+                        let first = group.as_ref().and_then(|name| song.group(&by.who, name));
+                        let into = edits::InGroup { first, again };
+                        edit = Some(edits::put_together(song, steps, into));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -657,15 +658,20 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new, &self.you)
-                            .at_step(Some(step));
+                        return Answer::refused(number, &refused, &new, &self.you).at_step(step);
                     }
                 };
                 let mut asks = Ask::person(by);
-                if let Some(group) = ask.get("group").and_then(Json::as_str) {
-                    // Two windows can call theirs the same.
-                    asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
+                if let Some(group) = &group {
+                    asks = asks.in_group(group);
                 }
+                if let Some(told) = &edit.told {
+                    asks = asks.cutting(&told.outcome.cut);
+                }
+                if starts_again {
+                    asks = asks.again();
+                }
+                asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {
                         let told = edit.told.unwrap_or_default();
@@ -725,6 +731,17 @@ impl Windows {
                 };
                 let title = dawai.stage().title_of(loops);
                 match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
+                    Ok(_) => Answer::done(number, None, &nothing_new),
+                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                }
+            }
+            ("launch" | "stop" | "back", _) => {
+                let records = dawai.stage().song().records();
+                let asked = match performs::read(what, |name| ask.get(name), records) {
+                    Ok(asked) => asked,
+                    Err(why) => return Answer::cannot(number, &why),
+                };
+                match dawai.performs(&asked.title, asked.acts, asked.when, by) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }

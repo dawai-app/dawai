@@ -169,12 +169,12 @@ fn an_agents_play_is_never_heard_by_itself() {
     assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
-/// Their Play lasts until they pause, and their "Hear it" until it stops. A walk through every order of three of these.
+/// Their Play or "Hear it" lasts until they pause. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
-    let (mut wants, mut lasts, mut whose) = (false, false, None);
+    let (mut wants, mut whose) = (false, None);
     for walk in 0..5 * 5 * 5 {
         for what in [walk / 25, walk / 5 % 5, walk % 5] {
             let was_playing = open.sounding().is_playing;
@@ -185,7 +185,6 @@ fn whether_its_heard_is_only_up_to_the_person() {
             match what {
                 0 => {
                     link::Dawai::play(&mut open, by()).unwrap();
-                    lasts = !was_playing || wants && lasts;
                     (wants, whose) = (true, Some("p1"));
                 }
                 1 => {
@@ -198,10 +197,7 @@ fn whether_its_heard_is_only_up_to_the_person() {
                         whose = Some("agent");
                     }
                 }
-                3 => {
-                    cue(Act::Stop);
-                    wants &= lasts;
-                }
+                3 => cue(Act::Stop),
                 _ => link::Dawai::jump(&mut open, Ticks(960), by()).unwrap(),
             }
             let now = link::Dawai::playback(&open);
@@ -308,9 +304,9 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     assert!(silent(&ask(&device, 20_000)));
 }
 
-/// They only asked for that one time.
+/// "Hear it", for what an agent had started, counts as their Play (the owner, 24 December 2026).
 #[test]
-fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
+fn hear_it_and_play_both_last_until_the_person_pauses() {
     let (device, mut open) = open(LOUD);
     open.has_window(true);
     let cue = |open: &mut OpenSong, act| {
@@ -326,7 +322,11 @@ fn hear_it_lasts_until_the_music_stops_and_play_until_the_person_pauses() {
         cue(&mut open, Act::Stop);
         ask(&device, RATE as usize * 10); // what still rings
         cue(&mut open, Act::Play { from: None });
-        assert_eq!(silent(&ask(&device, 20_000)), plays_first);
+        assert!(!silent(&ask(&device, 20_000)), "{plays_first}");
+        link::Dawai::pause(&mut open, by()).unwrap();
+        ask(&device, RATE as usize * 10);
+        cue(&mut open, Act::Play { from: None });
+        assert!(silent(&ask(&device, 20_000)), "after their pause");
         link::Dawai::pause(&mut open, by()).unwrap();
         ask(&device, RATE as usize * 10);
     }
@@ -466,8 +466,22 @@ fn loudest(sound: &[[f32; 2]]) -> f32 {
     all.fold(0.0, |most, x| x.abs().max(most))
 }
 
+/// The made-up device only asks for sound when the test does. If a swamped computer keeps the test from that for a second, dawai
+/// takes the device for stopped and opens it again. Such a run shows nothing, so it's left and tried again.
+fn steadily(mut run: impl FnMut() -> Option<()>) {
+    let told = (0..10).any(|_| run().is_some());
+    assert!(told, "this computer is too busy to tell");
+}
+
+/// Each of these devices was opened just as often as the test changed it.
+fn stayed_open(all: &[(&Pretend, usize)]) -> Option<()> {
+    let mut all = all.iter();
+    all.all(|(device, opened)| device.tried() == *opened)
+        .then_some(())
+}
+
 /// A long echo rings, because the person has paused. And how loud it was at the most until then.
-fn an_echo_after_a_pause() -> (Pretend, OpenSong, f32) {
+fn an_echo_after_a_pause() -> Option<(Pretend, OpenSong, f32)> {
     let (device, mut open) = open(LOUD);
     echo::add(&mut open, 95.0);
     open.play_aloud().unwrap();
@@ -480,8 +494,9 @@ fn an_echo_after_a_pause() -> (Pretend, OpenSong, f32) {
     ask(&device, 4_800);
     open.wake();
     let rings = loudest(&ask(&device, 24_000));
+    stayed_open(&[(&device, 1)])?;
     assert!(rings > 0.001, "nothing rings: {rings}");
-    (device, open, loudest(&before))
+    Some((device, open, loudest(&before)))
 }
 
 /// What's heard in the next second and a half, while the song plays or stands still.
@@ -494,48 +509,114 @@ fn goes_on(device: &Pretend, open: &mut OpenSong) -> Vec<[f32; 2]> {
     heard
 }
 
-/// Up to half a dB: the song's own notes come at other moments of the echo than they would have.
+/// For as long as only the echo rings.
 #[track_caller]
 fn is_no_louder(heard: &[[f32; 2]], before: f32) {
     let most = loudest(heard);
-    assert!(most <= before * 1.06, "{most}, and it was {before}");
+    assert!(most <= before * 1.01, "{most}, and it was {before}");
+}
+
+/// The echo and the song add up, so together they can be louder than before the pause. But at no moment is there more than what
+/// rings without a Play, and the song as it begins there with nothing ringing.
+#[track_caller]
+fn is_only_the_two(heard: &[[f32; 2]], rings: &[[f32; 2]], song: &[[f32; 2]]) {
+    let each = |sound: &[[f32; 2]]| sound.chunks(4_800).map(loudest).collect::<Vec<_>>();
+    let [heard, rings, song] = [heard, rings, song].map(each);
+    for i in 0..heard.len() {
+        // It begins a moment later than the new one, so what's next to it counts too.
+        let near = |all: &[f32]| {
+            let near = &all[i.saturating_sub(1)..(i + 2).min(all.len())];
+            near.iter().fold(0.0, |most: f32, x| most.max(*x))
+        };
+        let (is, most) = (heard[i], near(&rings) + near(&song));
+        assert!(is <= 1.01 * most, "{i}: {is}, and the two are {most}");
+    }
+}
+
+/// The same to the sample: take away what rings without a Play, and what's left is the song as it begins there. Both are lined
+/// up by their first sound.
+#[track_caller]
+fn is_their_sum(heard: &[[f32; 2]], rings: &[[f32; 2]], song: &[[f32; 2]]) {
+    let over: Vec<f32> = heard.iter().zip(rings).map(|(a, b)| a[0] - b[0]).collect();
+    let begins = over.iter().position(|x| x.abs() > 0.001);
+    let begins = begins.expect("Play is heard");
+    let first = song.iter().position(|x| x[0].abs() > 0.001);
+    let first = first.expect("the song is heard");
+    let pairs = over[begins..].iter().zip(&song[first..]);
+    let apart = pairs.fold(0.0, |most: f32, (a, b)| most.max((a - b[0]).abs()));
+    assert!(apart < 0.02, "{apart}, of {}", loudest(song));
+}
+
+/// The song with its echo as it begins there, on a device that has run on silence.
+fn begun_at(at: Ticks) -> Option<Vec<[f32; 2]>> {
+    let (device, mut open) = open(LOUD);
+    echo::add(&mut open, 95.0);
+    open.jump(at).unwrap();
+    open.play_aloud().unwrap();
+    let song = goes_on(&device, &mut open);
+    stayed_open(&[(&device, 1)])?;
+    Some(song)
+}
+
+/// From here on Play goes on with the player that's there. While the device is still starting it makes another one.
+fn until_it_plays(open: &mut OpenSong) {
+    until("it says that it plays", || {
+        open.wake();
+        matches!(open.how_are_you().device, Some(State::Playing(_)))
+    });
+}
+
+type Rings = (Pretend, OpenSong, f32);
+
+fn an_echo_on_another_device() -> Option<()> {
+    // One where somebody presses Play, and one where nobody does.
+    let mut both = vec![];
+    for _ in 0..2 {
+        let (device, mut open, before) = an_echo_after_a_pause()?;
+        switch(&device, &mut open, 2, RATE);
+        let rings = goes_on(&device, &mut open);
+        until_it_plays(&mut open);
+        // In the middle of one of its repeats.
+        let sounds = (0..100).any(|_| loudest(&ask_often(&device, 480)) > 0.01);
+        stayed_open(&[(&device, 2)])?;
+        is_no_louder(&rings, before);
+        assert!(loudest(&rings[48_000..]) > 0.001, "the echo is gone");
+        assert!(sounds, "it's too quiet to tell");
+        both.push((device, open, before));
+    }
+    let both: [Rings; 2] = both.try_into().ok()?;
+    let [(device, mut open, before), (other, mut rings, _)] = both;
+    let at = open.sounding().at;
+    open.play_aloud().unwrap();
+    // Another player would have begun by now, and it would have cut the echo in 5 ms.
+    let next = ask_often(&device, 960);
+    open.wake();
+    let stands = open.sounding().at;
+    ask_often(&other, 960);
+    let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
+    let song = begun_at(at)?;
+    stayed_open(&[(&device, 2), (&other, 2)])?;
+    assert_eq!(stands, at);
+    assert!(loudest(&next[480..]) > 0.001, "Play cut the echo");
+    is_no_louder(&next, before);
+    is_only_the_two(&heard, &alone, &song);
+    is_their_sum(&heard, &alone, &song);
+    assert!(open.sounding().is_heard && open.sounding().at > at);
+    Some(())
 }
 
 /// Headphones are plugged in, say, while an echo rings after a pause.
 #[test]
 fn an_echo_goes_on_on_another_device_and_so_does_the_player() {
-    let (device, mut open, before) = an_echo_after_a_pause();
-    let at = open.sounding().at;
-    switch(&device, &mut open, 2, RATE);
-    let rings = goes_on(&device, &mut open);
-    is_no_louder(&rings, before);
-    assert!(loudest(&rings[48_000..]) > 0.001, "the echo is gone");
-
-    until("it says that it plays", || {
-        open.wake();
-        matches!(open.how_are_you().device, Some(State::Playing(_)))
-    });
-    // In the middle of one of its repeats.
-    let sounds = |_: &i32| loudest(&ask_often(&device, 480)) > 0.01;
-    assert!((0..100).find(sounds).is_some(), "it's too quiet to tell");
-    open.play_aloud().unwrap();
-    // Another player would have begun by now, and it would have cut the echo in 5 ms.
-    let next = ask_often(&device, 960);
-    open.wake();
-    assert_eq!(open.sounding().at, at);
-    assert!(loudest(&next[480..]) > 0.001, "Play cut the echo");
-    is_no_louder(&next, before);
-    is_no_louder(&goes_on(&device, &mut open), before);
-    assert!(open.sounding().is_heard && open.sounding().at > at);
+    steadily(an_echo_on_another_device);
 }
 
-#[test]
-fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
-    let (device, mut open, before) = an_echo_after_a_pause();
+fn an_echo_at_another_rate() -> Option<()> {
+    let (device, mut open, _) = an_echo_after_a_pause()?;
     let at = open.sounding().at;
     switch(&device, &mut open, 2, 44_100);
-    assert!(silent(&goes_on(&device, &mut open)));
-    assert_eq!(open.sounding().at, at);
+    let quiet = goes_on(&device, &mut open);
+    let stands = open.sounding().at;
     open.play_aloud().unwrap();
     let heard = goes_on(&device, &mut open);
 
@@ -544,10 +625,13 @@ fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
     other.world().settles = true;
     let mut new = OpenSong::new(test_song(1).unwrap(), speakers(&other, LOUD));
     echo::add(&mut new, 95.0);
-    assert!(silent(&ask(&other, 24_000)));
+    let waits = ask(&other, 24_000);
     new.jump(at).unwrap();
     new.play_aloud().unwrap();
     let should = goes_on(&other, &mut new);
+    stayed_open(&[(&device, 2), (&other, 1)])?;
+    assert!(silent(&quiet) && silent(&waits));
+    assert_eq!(stands, at);
     // The one before waited here in silence, so the device still fades in what comes: 5 ms, which are softer and never louder.
     let fades = 44_100 / 200 + 1;
     let softer = |(is, new): (&[f32; 2], &[f32; 2])| is[0].abs() <= new[0].abs();
@@ -556,12 +640,17 @@ fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
     assert_eq!(first, None, "it isn't what a new one plays");
     assert_eq!(open.sounding().at, new.sounding().at);
     assert!(!silent(&heard[..4_800]), "it begins at once");
-    is_no_louder(&heard, before);
+    Some(())
 }
 
 #[test]
-fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
-    let (device, mut open, before) = an_echo_after_a_pause();
+fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
+    steadily(an_echo_at_another_rate);
+}
+
+/// The device goes away while an echo rings after a pause, and then there's one again. It hasn't run evenly yet.
+fn an_echo_without_a_device_for_a_while() -> Option<Rings> {
+    let (device, mut open, before) = an_echo_after_a_pause()?;
     let at = open.sounding().at;
     device.world().device = None;
     until("it says so", || {
@@ -571,14 +660,65 @@ fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
     let why = open.play_aloud().unwrap_err();
     assert!(why.contains("no sound device"), "{why}");
     assert!(!open.sounding().is_playing);
-    assert_eq!(open.sounding().at, at);
-
     switch(&device, &mut open, 3, RATE);
-    is_no_louder(&goes_on(&device, &mut open), before);
     assert_eq!(open.sounding().at, at, "nobody has pressed Play since");
+    Some((device, open, before))
+}
+
+fn play_once_there_is_a_device_again() -> Option<()> {
+    // One where somebody presses Play once there's a device again, and one where nobody does.
+    let mut both = vec![];
+    for _ in 0..2 {
+        let (device, mut open, before) = an_echo_without_a_device_for_a_while()?;
+        let rings = goes_on(&device, &mut open);
+        until_it_plays(&mut open);
+        stayed_open(&[(&device, 2)])?;
+        is_no_louder(&rings, before);
+        both.push((device, open, before));
+    }
+    let both: [Rings; 2] = both.try_into().ok()?;
+    let [(device, mut open, _), (other, mut rings, _)] = both;
+    let at = open.sounding().at;
     open.play_aloud().unwrap();
-    is_no_louder(&goes_on(&device, &mut open), before);
+    let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
+    let song = begun_at(at)?;
+    stayed_open(&[(&device, 2), (&other, 2)])?;
+    is_only_the_two(&heard, &alone, &song);
+    is_their_sum(&heard, &alone, &song);
     assert!(open.sounding().is_heard && open.sounding().at > at);
+    Some(())
+}
+
+#[test]
+fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
+    steadily(play_once_there_is_a_device_again);
+}
+
+fn play_while_the_device_is_still_starting() -> Option<()> {
+    let (device, mut open, _) = an_echo_without_a_device_for_a_while()?;
+    let at = open.sounding().at;
+    let quiet = ask(&device, 4_800);
+    open.wake();
+    let state = open.how_are_you().device;
+    open.play_aloud().unwrap();
+    let waits = ask(&device, 7_200);
+    let heard = goes_on(&device, &mut open);
+    let song = begun_at(at)?;
+    stayed_open(&[(&device, 2)])?;
+    assert!(silent(&quiet) && silent(&waits));
+    assert!(matches!(state, Some(State::Starting(_))), "{state:?}");
+    assert!(!silent(&heard[..4_800]), "it begins at once");
+    let nothing = vec![[0.0; 2]; heard.len()];
+    is_only_the_two(&heard, &nothing, &song);
+    assert!(open.sounding().is_heard && open.sounding().at > at);
+    Some(())
+}
+
+/// Until a device has run evenly for a quarter of a second, Play makes another player. So the echo is over, and the song waits
+/// and then begins whole.
+#[test]
+fn play_on_a_device_that_is_still_starting_begins_without_the_echo() {
+    steadily(play_while_the_device_is_still_starting);
 }
 
 #[test]
@@ -1323,4 +1463,220 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
         "{first}, {second}, {third}"
     );
     assert!((third - fourth).abs() < 0.01, "{third}, {fourth}");
+}
+
+/// The test song with a clip of one note for its bass in a row of the grid.
+fn with_a_clip_to_launch() -> (Song, song::Id) {
+    let mut song = test_song(1).unwrap();
+    let records = song.records();
+    let is_bass = |id: &song::Id| records.name(*id) == Some("Bass");
+    let track = records.of(Kind::Track).map(|(id, _)| id).find(is_bass);
+    let track = track.unwrap();
+    let note = song::NewNote {
+        at: Ticks(0),
+        pitch: 52,
+        len: Ticks(900),
+        vel: 110,
+    };
+    let clip = song::NewClip {
+        name: "Idea".into(),
+        repeats: Ticks(960),
+        from: Ticks(0),
+        notes: vec![note],
+        curves: vec![],
+        signature: None,
+        to: song::ClipAt::Grid {
+            track,
+            row: song::RowAt::New("Row 1".into()),
+        },
+    };
+    let mut draft = song.draft();
+    let clip = draft.put_clip(clip).unwrap().clip;
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, by()).unwrap();
+    (song, clip)
+}
+
+fn open_to_launch() -> (Pretend, OpenSong, Vec<Act>) {
+    let (song, clip) = with_a_clip_to_launch();
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let open = OpenSong::new(song, speakers(&device, LOUD));
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
+    (device, open, vec![Act::Launch { clip }])
+}
+
+/// The owner presses a clip in a song that stands still, and hears it.
+#[test]
+fn a_persons_launch_while_nothing_plays_is_heard() {
+    let (device, mut open, launch) = open_to_launch();
+    open.jump(Ticks(4_500)).unwrap();
+    let asked = open.performs("launch Bass/Idea", launch.clone(), None, by());
+    assert!(asked.unwrap().waiting.is_none());
+    let now = open.sounding();
+    assert!(now.is_playing && now.is_heard, "{now:?}");
+    let Act::Launch { clip } = launch[0] else {
+        panic!()
+    };
+    assert!(now.clips.contains(&clip));
+    assert!(!silent(&ask(&device, 20_000)));
+    // It's their Play, so it stays heard after an agent's stop and play, as any Play of theirs does.
+    open.cue("stop", vec![Act::Stop], Ask::agent(agent()))
+        .unwrap();
+    ask(&device, RATE as usize * 10);
+    open.play().unwrap();
+    assert!(open.sounding().is_heard);
+}
+
+/// An agent plays the song with the sound off. A person who launches a clip wants to hear it: the sound comes on at once, and
+/// the clip on its bar.
+#[test]
+fn a_persons_launch_turns_the_sound_on_for_what_an_agent_plays() {
+    let (device, mut open, launch) = open_to_launch();
+    open.play().unwrap();
+    assert!(silent(&ask(&device, 20_000)));
+    // It's their Play: a stop the agent has waiting would end what they've begun to listen to.
+    let stop = Ask::agent(agent()).at(When::FourBars);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
+    let asked = open.performs("launch Bass/Idea", launch, None, by());
+    assert!(asked.unwrap().landed.is_none());
+    assert!(open.sounding().is_heard);
+    assert!(!silent(&ask(&device, 20_000)));
+    let waiting = open.stage().waiting();
+    assert_eq!(waiting.len(), 1, "only the launch: {waiting:?}");
+    // A stop doesn't turn anything on.
+    let (device, mut open, _) = open_to_launch();
+    open.play().unwrap();
+    let track = open.stage().tracks()[0].track;
+    let stop = vec![Act::Silence { track }];
+    open.performs("stop", stop, None, by()).unwrap();
+    assert!(!open.sounding().is_heard);
+    assert!(silent(&ask(&device, 20_000)));
+}
+
+/// Without a sound device nothing is launched, and nothing waits to be by whoever plays next.
+#[test]
+fn a_persons_launch_is_refused_whole_if_the_song_cant_play() {
+    let (device, mut open, launch) = open_to_launch();
+    open.jump(Ticks(4_500)).unwrap();
+    device.world().device = None;
+    until("it says so", || {
+        open.wake();
+        open.how_are_you().device == Some(State::NoDevice)
+    });
+    let refused = open.performs("launch Bass/Idea", launch, None, by());
+    let stage::Refused::Stage { wrong, .. } = refused.unwrap_err() else {
+        panic!("it says why in words");
+    };
+    assert!(wrong.contains("no sound device"), "{wrong}");
+    assert!(!open.sounding().is_playing);
+    assert_eq!(open.sounding().at, Ticks(4_500));
+    assert!(open.stage().waiting().is_empty());
+}
+
+/// The same song with that clip written on the bass's timeline from the second bar on, in place of what was there.
+fn written_from_bar_two() -> Song {
+    let (mut song, clip) = with_a_clip_to_launch();
+    let records = song.records();
+    let track = records.get(clip).unwrap().owner().unwrap();
+    let own = records
+        .naming_of(track, Kind::Clip)
+        .find(|one| *one != clip);
+    let mut steps = vec![Step::Remove(clip)];
+    steps.extend(own.map(|own| Step::set(own, "for", song::Value::Time(Ticks(3_840)))));
+    song.edit(steps, by()).unwrap();
+    let note = song::NewNote {
+        at: Ticks(0),
+        pitch: 52,
+        len: Ticks(900),
+        vel: 110,
+    };
+    let new = song::NewClip {
+        name: "Idea".into(),
+        repeats: Ticks(960),
+        from: Ticks(0),
+        notes: vec![note],
+        curves: vec![],
+        signature: None,
+        to: song::ClipAt::Song {
+            track,
+            at: Ticks(3_840),
+            long: Some(Ticks(200 * 960)),
+        },
+    };
+    let mut draft = song.draft();
+    draft.put_clip(new).unwrap();
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, by()).unwrap();
+    song
+}
+
+/// This song plays, someone else's cue waits for bar 2, and a person jumps to `to` while the device is changing, so the
+/// player that plays can't be told in time and another is made. Gives what's heard then, and where the song says it is.
+fn jumps_while_it_changes(song: Song, waits: Option<Act>, to: Ticks) -> (Vec<[f32; 2]>, Ticks) {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let mut open = OpenSong::new(song, speakers(&device, LOUD));
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
+    open.play_aloud().unwrap();
+    ask(&device, 9_600);
+    open.wake();
+    if let Some(act) = waits {
+        let ask = Ask::agent(agent()).at(When::AtBar(2));
+        assert!(open.cue("it", vec![act], ask).unwrap().landed.is_none());
+    }
+    // Another device at another rate, which the song hasn't looked at yet.
+    let tried = device.tried();
+    device.switch(2, 44_100);
+    until("the other one runs", || {
+        device.tried() > tried && device.is_playing()
+    });
+    open.jump(to).unwrap();
+    assert!(open.has_everything_landed());
+    until("it plays there", || {
+        open.wake();
+        let now = open.how_are_you().device.and_then(|state| state.device());
+        now.is_some_and(|now| now.rate == 44_100)
+    });
+    let mut sound = vec![];
+    for _ in 0..10 {
+        sound.extend(ask(&device, 4_410));
+        open.wake();
+    }
+    assert!(!silent(&sound));
+    (sound, open.sounding().at)
+}
+
+#[track_caller]
+fn sound_alike(a: (Vec<[f32; 2]>, Ticks), b: (Vec<[f32; 2]>, Ticks)) {
+    let differs = a.0.iter().zip(&b.0).position(|(a, b)| a != b);
+    assert_eq!((differs, a.1), (None, b.1));
+}
+
+/// Nothing of what the track played before is heard: it sounds like the clip written there.
+#[test]
+fn a_jump_onto_a_waiting_launch_with_a_player_that_cant_follow_has_only_the_new_clip() {
+    let (launched, clip) = with_a_clip_to_launch();
+    let there = Ticks(3_840);
+    let heard = jumps_while_it_changes(launched, Some(Act::Launch { clip }), there);
+    sound_alike(
+        heard,
+        jumps_while_it_changes(written_from_bar_two(), None, there),
+    );
+}
+
+/// What waits for that bar takes the song elsewhere, and that's where it's heard from.
+#[test]
+fn a_jump_onto_a_waiting_jump_with_a_player_that_cant_follow_goes_on_from_there() {
+    let song = || test_song(1).unwrap();
+    let there = Ticks(3_840 + 1_920);
+    let plays = Act::Play { from: Some(there) };
+    let heard = jumps_while_it_changes(song(), Some(plays), Ticks(3_840));
+    sound_alike(heard, jumps_while_it_changes(song(), None, there));
 }

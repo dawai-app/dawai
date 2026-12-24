@@ -8,8 +8,9 @@ import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, curly, linedUp, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
+import { launchedAt } from "./plays.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -30,6 +31,11 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
     return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
   }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // A notice about one change goes once that's undone, however it was. It watches dawai itself, so no change is missed.
+  useEffect(() => dawai.watch(() => {
+    const undone = dawai.known().last?.undoes;
+    if (undone?.length) setSaid((all) => (all.some((m) => undone.includes(m.change!)) ? all.filter((m) => !undone.includes(m.change!)) : all));
+  }), [dawai]);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, unsay, quit, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
@@ -43,14 +49,19 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const [shapes] = useState(() => new Shapes()), who = useMemo(() => peopleOf(known, shapes), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
-  const song = useMemo(() => songOf(known, coming, refused, who, loop, needed), [music, coming, refused, needed, who, known.happened, known.looped, loop]);
+  const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
+  const song = useMemo(() => ({ ...songOf(known, coming, refused, who, loop, needed), hands }), [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, playback.playing, hands]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
   newest.current = known;
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, agentsHeard: !!playback.would_be_heard, beat: dawai.beat,
-    clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
+    clipAt: (t, c) => {
+      if (typeof t.launched === "number" && t.clips[t.launched] === c) return launchedAt(newest.current.plays, t.id, c, dawai);
+      const p = placedAt(t, dawai.beat());
+      return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0;
+    },
     ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),

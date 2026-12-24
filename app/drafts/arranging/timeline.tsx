@@ -9,7 +9,7 @@ import { TICKS_PER_QUARTER, type TimeMap } from "../../time/map.ts";
 import { GridMenu, stepOf, type Grid } from "../../views/grid.tsx";
 import { Timeline as Line, useSeen } from "../../views/timeline.ts";
 import { snapTo, stepLong } from "./grid.tsx";
-import { Automation, Fills } from "./lanes.tsx";
+import { Automation } from "./lanes.tsx";
 import { changeTimes } from "./times.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
 import { barAt, barsUntil, clips as usual, endOf, full, put, signatures, split, tempos, tracks as few, trim, useTimes, type Bar, type Clip, type Track } from "./song.ts";
@@ -267,7 +267,7 @@ export function Timeline({ time, beat, playing, seek, waitingJump, onSeek, onMar
               const asked = low ? "Thin out the low notes" : "Change the pattern";
               const lanes = { track: t, clip: c, bars, range: (): [number, number] => [view.current.from, view.current.to], beat, grid };
               return <>{!ask.has("auto") && <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined}
-                agent={changing ? { who: moss, what: `${asked}: ${free.length} new, ${going.length} going`, when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: `${low ? "Thinned out the low notes" : "Changed the pattern"}. It came forward with your change`, when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />}<Automation {...lanes} /><Fills {...lanes} /></>;
+                agent={changing ? { who: moss, what: `${asked}: ${free.length} new, ${going.length} going`, when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: `${low ? "Thinned out the low notes" : "Changed the pattern"}. It came forward with your change`, when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />}<Automation {...lanes} /></>;
             })()}</div>}
           </section>
         ))}

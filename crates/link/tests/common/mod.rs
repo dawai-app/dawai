@@ -2,7 +2,7 @@
 #![allow(dead_code)] // each test file uses some of it
 use link::{Address, Dawai, Door, Fault, Heard, Playback, Saving, Someone, Windows};
 use song::{By, Id, Song, Step, Who};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, When};
 use std::net::{Ipv4Addr, TcpListener};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
@@ -105,6 +105,20 @@ impl Dawai for Program {
         self.playback.turn += 1;
         Ok(())
     }
+    fn performs(
+        &mut self,
+        title: &str,
+        acts: Vec<Act>,
+        when: Option<When>,
+        by: By,
+    ) -> Result<Asked, Refused> {
+        let usual = match self.stage.is_playing() {
+            true => When::Bar,
+            false => When::Now,
+        };
+        let ask = Ask::person(by).at(when.unwrap_or(usual));
+        self.stage.cue(title, acts, ask)
+    }
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         self.stage.cue(title, acts, ask)
     }
@@ -119,6 +133,9 @@ impl Dawai for Program {
     }
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
         std::mem::take(&mut self.levels)
+    }
+    fn moving(&mut self) -> Vec<(Id, String, f32)> {
+        vec![] // crates/dawai tries that, with nodes that sound
     }
     fn saving(&self) -> Saving {
         self.saving.clone()

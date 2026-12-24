@@ -179,7 +179,8 @@ test("a refused name: in its field, or a notice when the person has gone on", as
 
 test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
   const all = (await start()).act.cannot!, few = (await start(["play", "pause"])).act.cannot!;
-  for (const does of ["solo", "launch", "keep", "stopAgents", "duplicate"]) assert.ok(all.has(does), does);
+  for (const does of ["solo", "keep", "stopAgents", "duplicate"]) assert.ok(all.has(does), does);
+  for (const does of ["launch", "launchRow", "backToSong"]) assert.deepEqual([all.has(does), few.has(does)], [false, true], does);
   for (const does of ["undo", "back", "cancel", "seek", "play"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
 });
 

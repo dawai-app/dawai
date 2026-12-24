@@ -27,7 +27,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 | Written | Means |
 |---|---|
-| `bass` | a track, a macro, a player or a row |
+| `bass` | a track, a macro, a player, a row, a sample or a section |
 | `bass/filter` | a node on a track, wherever it is in the patch |
 | `break/3` | the third slice of a sample |
 | `bass/Answer` | a clip. If several share the name, the one in the grid |
@@ -36,9 +36,9 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 | `bass/filter.cutoff`, `bass.level`, `song.key` | a setting. A macro's name alone is its knob: `energy`. `song.tempo` is the tempo at the start, and the reply says if there are others |
 | `n12` | anything, by its id |
 
-- Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses.
+- Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses. **Only what can stand in that place counts:** a track or a sample before `/`, a track before `@`, and after a dot only what has that part. So `drums.level` is the track, also when a row is called Drums.
 - **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works, but for `main` (see below). A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
-- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, `none`, `section`, `tempo`, `signature`, and the words `look` takes in `at`). **On a track those words are ordinary names,** all but `in` and `out`, because what's on a track is always written with it: `strings/main`. If a person made one of the others, the word means dawai's. Only `main` doesn't, because people do call things Main: while something else that goes by its name alone has that name, `main` is refused, and the reply lists them all and says what to write for the final mix, such as `Master`. If the final mix's own name isn't clear, `main` still means it. Before a `/` or an `@`, and where only a track makes sense, such as `render` or `to`, only another track called Main makes it unclear. `main.level` is unclear only if the other has a level too.
+- **An agent can't make a name that would be unclear:** one that a track, macro, player, row, sample or section already has (but a section and a row can share a name, and so can two sections), one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, `none`, `section`, `tempo`, `signature`, and the words `look` takes in `at`). **On a track those words are ordinary names,** all but `in` and `out`, because what's on a track is always written with it: `strings/main`. If a person made one of the others, the word means dawai's. Only `main` doesn't, because people do call things Main: while something else that goes by its name alone has that name, `main` is refused, and the reply lists them all and says what to write for the final mix, such as `Master`. If the final mix's own name isn't clear, `main` still means it. Where `main` is written, what can't stand there doesn't count either.
 - **A node or a clip can't get a name** that something else on its track has already. Only a copied clip keeps its name: `bass@17` tells them apart. A copied node gets the next free number if its name is taken.
 - **Names dawai makes itself are always free ones on that track:** the type's name, or for a send the name of the track it goes to, and with the next number if that's taken, such as `Filter 2`.
 - Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, such as `bass.colour`, `bass.order`, or `section@33.at` to move a section. A sample's `file` gives it another recording. `none` empties what can be empty: `song.key`, `song.aim`, or a setting that holds a recording. `song.aim` is a loudness, `-9 LUFS` or `-9`. Three things can't be set: what a thing belongs to, a node's `is` (use `swap`), and what dawai fills in itself, such as a player's `by` or a sample's `rate`.
@@ -87,6 +87,8 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 **Something an agent wasn't told in time** comes first in its next reply, from any tool: its change moved or came forward, a cue lost to someone else's, a ramp ended, or a person renamed it. It also ends a `wait`. **Saving that fails or works again** is told there too, but doesn't end a `wait`: it's no change in the song. While it fails, `look` has a line on it.
 
+**An edit that landed and that the player couldn't take** comes first in every `look` of the agent that made it: its number, that it isn't heard yet, and that it is the next time Play is pressed, so that it can tell the person. It's gone then, or once a later change gets through.
+
 ## `find`
 
 | Accepts | |
@@ -110,7 +112,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, a clip or a section, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip, a row or a section. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -223,8 +225,12 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Without `at` it goes where it was heard.** If the song jumped or went round during those bars, there's no such place, and it asks for `at`.
 - It replaces what's there, and says what. It also says if the grid is still covering the song.
 - It reaches back ten minutes of playing. Further back than that, it's refused. If fewer bars were played than `last` asks for, it keeps what there is and says so.
-- Settings that were moved stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
-- Kept where it was heard, a track that only played what's written is left alone. Soloing isn't kept.
+- **One keep writes 2,500 notes, clips and automation points at most,** so that doing it doesn't hold up the song for long. A larger one is refused before anything changes, and says how many bars fit. The notes in a clip that it cuts aren't counted, so cutting very full clips can still take a quarter of a second ([#931](https://github.com/dawai-app/dawai/issues/931)).
+- It's a step by itself in its edit, and `when` can only be `now`. It lands at once, unless it cuts a clip that a change still waits on. Then it waits with that change, and a person's brings the change along instead. If the song is just then playing the part after the cut, on the timeline, it needn't wait. It changes nothing that's heard, unless it writes where the song is just then on a track that plays the timeline. It can't be tried first in `hear`.
+- **A player on a clip it takes away whole goes with it,** and the reply names it. If a clip is cut in two, the part that plays stays that clip, with its players and whatever waits for it.
+- Only clips are kept so far. A clip's own automation goes with it, unless the clip has to be written out because it changed while it played, or the node is gone. The reply then names it. Settings that were moved come once the log has them. Those then stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
+- Kept where it was heard, a track that only played the timeline is left alone, also if its clips were edited since. The newer edit then stays. Soloing isn't kept.
+- **One thing can sound a little different:** if the clip before it on the timeline holds a note over the bar line, and what's kept has a note of the same pitch that began on the same tick, the first one goes on, as loud as it was. The engine plays any two clips of the timeline like that. When it was launched, the note began anew.
 
 ## `cue`
 
@@ -257,7 +263,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **A restart is one try, and changes nothing in the song.** A node that hasn't failed is refused, or its sound would be cut. The reply to one that lands at once waits up to a second, to say whether the node runs or has failed again, and why. If that isn't known yet, or it's for a later moment, the agent's next reply says it. If the node fails again after that, they're told once. If somebody else has started it by the time a restart lands, it does nothing and says so. While nothing plays there's nothing to do, because the next Play gives every failed node another try.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already does nothing, and the reply says so. **`stop` while nothing plays cuts what still rings,** and the next `play` has none of it. If there was nothing that could ring, the reply says that nothing was playing. Neither is a refusal.
-- **What `play` starts is heard if the person has pressed Play, and hasn't paused since.** Otherwise it runs with the sound off, until they press "Hear it". That turns it on only until the music stops, whoever stops it. The reply to `play` says each time which it is, and if it's off, that only the person can turn it on, by pressing "Hear it". So does the first line of `look` while it runs. While nothing plays, that line says if a `play` would be heard, and the reply to a `stop` if it wouldn't. After the person's Play, an agent's own `stop` changes nothing about it.
+- **What `play` starts is heard if the person has pressed Play or "Hear it", and hasn't paused since.** Otherwise it runs with the sound off. The reply to `play` says each time which it is, and if it's off, that only the person can turn it on, by pressing "Hear it". So does the first line of `look` while it runs. While nothing plays, that line says if a `play` would be heard, and the reply to a `stop` if it wouldn't. An agent's own `stop` changes nothing about it.
 - **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
 **If a person takes a ramping knob,** the ramp ends there and the knob stays with them. The agent's next reply says how far it had got, from any tool. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. So does one whose node is swapped while it waits, if the setting has another unit there or can't go to that value, and the agent is told in its next reply. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
@@ -321,9 +327,8 @@ The first version has `change` and `when`.
 | `list` | | Songs, which one is open, exports still going, and the last ones that ended |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true, and always while the person listens |
 | `export` | `name`, `bars`, `as` | The whole mix. `as` is `24-bit` (also without it), `16-bit` or `32-bit float`, at 48 kHz unless `44.1 kHz` comes after it. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `stems` | `name`, `bars`, `as` | A folder in `Exports`, with a file for each track that sends sound straight to Master: what it sends there, after its level, its pan and the send's amount. All are equally long, and together they're what arrives at Master. A track that's silent all through gets none, and the reply says which have none and why. At most 64. The folder only turns up once every file in it is whole, and 1 GB of the disk stays free |
 | `cancel` | `name` | An export that's still going |
-
-Stems come later, with [#185](https://github.com/dawai-app/dawai/issues/185).
 
 - **The song that's opened is open for everyone,** paused, and silent until the person presses Play there, also if they had pressed it in the song before. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
