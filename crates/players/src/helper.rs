@@ -365,7 +365,8 @@ impl Key {
         } else {
             "an object"
         };
-        let says = format!("random was given {what}. It takes numbers or text, such as random(part, i)");
+        let says =
+            format!("random was given {what}. It takes numbers or text, such as random(part, i)");
         Err(Exception::throw_type(js, &says))
     }
 }

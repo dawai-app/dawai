@@ -32,6 +32,7 @@ fn dawai_runs_a_player_and_one_that_never_ends_doesnt_stop_the_next() {
                 code: code.into(),
                 seed: 1,
                 n: 1,
+                bar: 1,
                 beats: 4.0,
                 key: "C".into(),
                 tracks: vec![],
@@ -45,7 +46,7 @@ fn dawai_runs_a_player_and_one_that_never_ends_doesnt_stop_the_next() {
         Some(vec![Note { at: 2.0, ..hat }])
     );
     let stuck = went("function loop() { [].reverse.call({length: 2**53-1}) }");
-    assert!(matches!(stuck, Err(Stopped::Failed { .. })), "{stuck:?}");
+    assert!(matches!(stuck, Err(Stopped::OutOfTime { .. })), "{stuck:?}");
     assert!(went(good).is_ok());
 }
 

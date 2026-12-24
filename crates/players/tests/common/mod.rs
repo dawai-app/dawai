@@ -18,8 +18,9 @@ pub fn helper() -> Helper {
 
 /// A player on a setting, which can give back one number or text. `inside` starts on line 2.
 pub fn ask(inside: &str) -> Ask {
-    let code =
-        format!("function loop({{n, random, notes, bar, beats, key, tracks, pitch}}) {{\n{inside}\n}}");
+    let code = format!(
+        "function loop({{n, random, notes, bar, beats, key, tracks, pitch}}) {{\n{inside}\n}}"
+    );
     Ask {
         to: To::Setting,
         code,

@@ -11,7 +11,7 @@ use std::thread::{scope, sleep};
 use std::time::{Duration, Instant};
 
 use attempts::ATTEMPTS;
-use common::{HELPER, LONG, ask, helper, number, run, text, went, why};
+use common::{HELPER, LONG, ask, helper, number, out_of_time, run, text, went, why};
 use players::{Ask, Helper, Runner, Stopped};
 use serde_json::json;
 
@@ -91,7 +91,12 @@ fn all_fail(attempts: &[&(&str, &str)]) {
             s.spawn(move || {
                 let runner = Runner::new(helper(), LONG);
                 for (name, code) in attempts.iter().skip(part).step_by(at_once) {
-                    let (message, _) = why(went(&runner, code));
+                    let message = match went(&runner, code) {
+                        Err(stopped @ (Stopped::Failed { .. } | Stopped::OutOfTime { .. })) => {
+                            stopped.to_string()
+                        }
+                        other => panic!("{name} wasn't stopped: {other:?}"),
+                    };
                     // One that finished by itself shows nothing about stopping.
                     let stopped = !message.is_empty() && !message.contains("gave nothing back");
                     assert!(stopped, "{name}: {message}");
@@ -117,11 +122,8 @@ fn only_the_player_that_failed_is_stopped() {
         let answer = runner.wait(LONG).expect("an answer");
         assert_eq!(answer.id, id);
         match id {
-            1 | 3 => assert!(
-                matches!(answer.went, Err(Stopped::Failed { .. })),
-                "{id}: {:?}",
-                answer.went
-            ),
+            1 => drop(out_of_time(answer.went)),
+            3 => drop(why(answer.went)),
             _ => assert_eq!(answer.went, number(id as f64)),
         }
     }
@@ -160,13 +162,13 @@ fn a_failure_says_which_line() {
         assert_eq!(line, Some(3), "{code}: {message}");
     }
     // One that never ends gives the last place the engine knew, which is in the loop or before it.
-    let (message, line) = why(went(&runner, "\nwhile (true) {\n[].slice()\n}\nn"));
+    let (message, line) = out_of_time(went(&runner, "\nwhile (true) {\n[].slice()\n}\nn"));
     let line = line.expect("a line");
     assert!((1..=5).contains(&line), "{line}");
     let says = "It used 50 ms without finishing, so it was stopped. The last place known is line";
     assert_eq!(message, format!("{says} {line}."));
     // And none when the helper had to end itself.
-    let stuck = why(went(&runner, "[].reverse.call({length: 2**53-1})"));
+    let stuck = out_of_time(went(&runner, "[].reverse.call({length: 2**53-1})"));
     assert_eq!(
         stuck,
         (
@@ -229,7 +231,7 @@ fn finishing_after_the_limit_is_too_long_too() {
             few = letters;
             continue;
         }
-        let (message, _) = why(went);
+        let (message, _) = out_of_time(went);
         if message == "It used more than 50 ms, which is the most a loop may use." {
             return;
         }
@@ -269,7 +271,7 @@ fn a_busy_computer_never_fails_a_good_player() {
     runner.play(0, ask("return n"));
     let process = process_in(&file);
     let first = runner.wait(LONG).expect("an answer").went;
-    assert!(!matches!(first, Err(Stopped::Failed { .. })), "{first:?}");
+    assert!(matches!(first, Ok(_) | Err(Stopped::Late(_))), "{first:?}");
     if first.is_ok() {
         assert!(signal("-STOP", &process));
         assert!(matches!(went(&runner, "return n"), Err(Stopped::Late(_))));
@@ -430,6 +432,60 @@ fn nothing_is_remembered_and_the_same_seed_repeats() {
         )),
         first
     );
+}
+
+#[test]
+fn random_of_the_same_thing_is_the_same_in_every_loop() {
+    let runner = Runner::new(helper(), LONG);
+    let with = |seed, n, inside: &str| {
+        let ask = ask(&format!("return [{inside}].join(' ')"));
+        text(run(&runner, Ask { seed, n, ..ask }))
+    };
+    let keys = "random(1), random(2), random(1, 2), random(2, 1), random('1'), random('1', 2), random('12'), \
+                random(0), random(''), random('a', 'b'), random('ab'), random(0.5), random(-1)";
+    let first = with(1, 1, keys);
+    let different: std::collections::HashSet<_> = first.split(' ').collect();
+    assert_eq!(different.len(), 13, "{first}");
+    for chance in &different {
+        let chance: f64 = chance.parse().expect("a number");
+        assert!((0.0..1.0).contains(&chance), "{first}");
+    }
+    assert_eq!(with(1, 9, keys), first);
+    let other = with(2, 1, keys);
+    assert!(other.split(' ').all(|chance| !different.contains(chance)));
+    // Asked again it's the same, also as -0 or by the other name.
+    let again = with(
+        1,
+        3,
+        "random(0) == random(-0), random(5) == Math.random(5), random(5) == random(5)",
+    );
+    assert_eq!(again, "true true true");
+    // It takes none of the loop's own.
+    let own = with(1, 1, "random(), random()");
+    assert_eq!(
+        with(1, 1, "(random(3), random()), (random('x'), random())"),
+        own
+    );
+}
+
+#[test]
+fn random_takes_numbers_and_text_and_nothing_else() {
+    let runner = Runner::new(helper(), LONG);
+    for (key, what) in [
+        ("undefined", "undefined"),
+        ("1, notes", "undefined"),
+        ("null", "null"),
+        ("0 / 0", "NaN"),
+        ("[1]", "a list"),
+        ("{}", "an object"),
+        ("true", "true or false"),
+        ("x => x", "a function"),
+    ] {
+        let (message, line) = why(went(&runner, &format!("return random({key})")));
+        let says = "It takes numbers or text, such as random(part, i)";
+        assert_eq!(message, format!("random was given {what}. {says}"), "{key}");
+        assert_eq!(line, Some(2), "{key}");
+    }
 }
 
 /// Every name there is, so that one added by a new version of the engine is looked at first.
