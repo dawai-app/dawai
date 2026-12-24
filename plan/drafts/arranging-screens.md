@@ -73,8 +73,9 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
 - A change may leave the bar before it short.
-- While the tempo glides, the top bar shows the tempo now.
-- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change." Notes have one name each: C, D♭, D, E♭, E, F, G♭, G, A♭, A, B♭, B. With no key the second menu goes, and it says "Agents and players choose their own notes."
+- While the tempo glides, the top bar shows the tempo now, in whole numbers so it counts and doesn't flicker.
+- Opening the panel puts the keyboard in the tempo field.
+- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change." The black keys' names in the first menu change with the mode, so it says F♯ minor and G♭ major: the spelling with the fewest sharps or flats (the table is on #158). With no key the second menu goes, and it says "Agents and players choose their own notes."
 
 ## Tracks
 
