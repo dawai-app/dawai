@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { clipsOf, landing, pasting, roomAt, trimmed } from "../views/picked.ts";
+import { clipsOf, landing, pasting, roomAt, stretched, trimmed } from "../views/picked.ts";
 import { nextLine, snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
@@ -89,6 +89,55 @@ test("a move says which automation it left out, though that's gone by then, and 
   assert.deepEqual([asked().at(-1), said.length], [{ is: "undo", number: pretend.number - 1 }, 0]);
 });
 
+test("put in the song and copy to Clips are dawai's own copy, each said with where it went and with its own Undo", async () => {
+  const { act, said, asked, bass, clip, other, lead, pretend } = await start();
+  const made = (id: string, inside: string, place: object) => ({ made: { id, kind: "clip", in: inside, name: "Rolling", loop: 8, from: 6, ...place } }) as never;
+  pretend.acts = { did: [made("c9000", bass, { at: 84, for: 8 })], ids: { "?copy0": "c9000" } };
+  await act.putInSong(clip, 84);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, at: 84 } }] }] });
+  assert.deepEqual(said.map((m) => m.text), ["Put “Rolling” in the song, bars 22–23."]);
+  said[0]!.actions![0]!.onPress();
+  await settled();
+  assert.deepEqual(asked().at(-1), { is: "undo", number: pretend.number - 1 });
+
+  // A new row, and a player that stays behind.
+  said.length = 0;
+  const newRow = { made: { id: "r9000", kind: "row", name: "", order: 1 } } as never;
+  const player = { made: { id: "y9000", kind: "player", name: "Hat variations", on: clip, code: "", seed: 1, by: "a2" } } as never;
+  pretend.acts = { did: [newRow, made("c9001", bass, { row: "r9000" }), player], ids: { "?copy0": "c9001" }, outcome: { left_out: ["y9000" as never] } };
+  await act.copyToClips([clip]);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "copy_clips", as: ["?copy0"], copies: [{ id: clip, to: { in: bass, row: "free" } }] }] });
+  assert.deepEqual([said.map((m) => m.text), said[0]!.clip], [["Copied “Rolling” to row 1 in Clips. Its player, Hat variations, wasn’t copied."], "c9001"]);
+
+  said.length = 0;
+  pretend.acts = { did: [made("c9002", bass, { row: "r9000" }), made("c9003", lead, { row: "r9000" })], ids: { "?copy0": "c9002", "?copy1": "c9003" } };
+  await act.copyToClips([clip, other]);
+  assert.deepEqual([said.map((m) => m.text), said[0]!.clip], [["Copied 2 clips to Clips."], "c9002"]);
+});
+
+test("an empty clip in a slot: a row that's there, a new one, or the first free one. A slot with a clip in it is left alone", async () => {
+  const { act, asked, bass, pretend, said, dawai } = await start(), put = (row: string) => ({ is: "edit", steps: [{ do: "put_clip", as: "?clip", name: "Clip", loop: 4, from: 0, notes: [], to: { in: bass, row } }] });
+  const add = async (id: string, row: string, slot?: number) => {
+    const there = dawai.song.is(row as never, "row"), made = [{ made: { id, kind: "clip", in: bass, row, name: "Clip", loop: 4, from: 0 } }];
+    pretend.acts = { did: [...(there ? [] : [{ made: { id: row, kind: "row", name: "", order: Number(row.slice(1)) } }]), ...made] as never, ids: { "?clip": id as never } };
+    return act.addClip(bass, slot);
+  };
+  // The song has no rows yet.
+  assert.deepEqual(await add("c9000", "r9000", 0), { id: "c9000", slot: 0 });
+  assert.deepEqual(asked().at(-1), put("new"));
+  const before = asked().length;
+  assert.equal(await add("c9001", "r9000", 0), undefined);
+  assert.equal(asked().length, before);
+  await add("c9002", "r9000");
+  assert.deepEqual(asked().at(-1), put("free"));
+  pretend.by("a2", { make: { id: "?row", kind: "row", name: "", order: 9001 } });
+  await settled();
+  const second = dawai.song.all("row").find((r) => r.order === 9001)!.id;
+  assert.deepEqual(await add("c9003", second, 1), { id: "c9003", slot: 1 });
+  assert.deepEqual(asked().at(-1), put(second));
+  assert.deepEqual(said, []);
+});
+
 test("a trimmed edge: the notes stay where they are in the song, whichever way round the loop it goes", async () => {
   const { tracks, clip } = await start(), was = clipsOf(tracks()).find((c) => c.id === clip)!; // beats 4 to 20, 6 into a loop of 8
   const edges = (c: ReturnType<typeof trimmed>) => [c.is.from, c.is.beats, c.is.into];
@@ -98,6 +147,18 @@ test("a trimmed edge: the notes stay where they are in the song, whichever way r
   assert.deepEqual(edges(trimmed(later, "start", 4)), [4, 16, 6]);
   assert.deepEqual(edges(trimmed(was, "start", -5)), [0, 20, 2]); // out past the loop's beginning, and not before the song's
   assert.deepEqual([edges(trimmed(was, "end", 0)), edges(trimmed(was, "start", 99))], [[4, 0.125, 6], [19.875, 0.125, 5.875]]);
+});
+
+test("two that touch both get longer: the second starts where the first now ends, and is trimmed first", async () => {
+  const { tracks, clip } = await start(), [first] = clipsOf(tracks()).filter((c) => c.id === clip); // beats 4 to 20
+  const then = (id: string, from: number, beats: number, track = first!.track) => ({ id, track, is: { ...first!.is, from, beats } });
+  const out = (all: (typeof first)[], step: number) => stretched(all as never, (c) => c.is.from + c.is.beats + step).map((l) => [l.id, l.at, l.at + l.is.beats]);
+  assert.deepEqual(out([first, then("second", 20, 4)], 4), [["second", 24, 28], [clip, 4, 24]]);
+  // Both ends snap to the same line, and one shorter than the step is still there.
+  assert.deepEqual(stretched([first, then("second", 20, 1)] as never, () => 24).map((l) => [l.id, l.at, l.at + l.is.beats]), [["second", 23.875, 24], [clip, 4, 23.875]]);
+  // Apart, or on another track, or going back, nothing else moves.
+  assert.deepEqual(out([first, then("second", 32, 4), then("other", 20, 4, "elsewhere")], 4), [["second", 32, 40], ["other", 20, 28], [clip, 4, 24]]);
+  assert.deepEqual(out([first, then("second", 20, 4)], -1), [["second", 20, 23], [clip, 4, 19]]);
 });
 
 test("a split says which players stay with the first part, and one outside every clip asks for nothing", async () => {

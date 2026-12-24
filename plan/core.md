@@ -187,7 +187,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **Every entry says what was there before and what's there now,** for what each track plays, for the song's course and for what landed. So any of the last ten minutes of playing is found again by walking back from now, and no picture of what was sounding is kept.
 - **It's read by number first, and by the running clock second,** because that clock goes back by what nobody heard. Walk back to the first entry that isn't later than the moment.
 - **An edit or a cue that has to wait has its landing in an entry of its own.** What lands right when it's asked for is in the same one. A landing says what it really changed, if that isn't just what its edits say.
-- **One press of Play, Pause or a jump is one entry,** with who pressed it and which waiting cues it took out. One that changes nothing has no entry. If something lands in the middle of a press, that has an entry of its own, and what the press does after it is in a second one.
+- **One press of Play, Pause or a jump is one entry,** with who pressed it and which waiting cues it took out. One that changes nothing has no entry. Cutting what rings while the song plays is a Pause here. If something lands in the middle of a press, that has an entry of its own, and what the press does after it is in a second one.
 - **What's only worked out ahead is never in it.** What has landed stays landed, so nothing is taken out again.
 - **A ramp that arrives has no entry:** its line says when and where.
 
