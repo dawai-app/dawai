@@ -19,7 +19,7 @@ Each player ran live for 32 bars. Each loop was asked for half a second ahead. T
 
 61 seconds of sound for each. The comparisons ran at least twice and gave the same result.
 
-**A player's old notes mustn't be deleted when its next loop comes.** At first the trial took a loop's notes out of the clip and put the next ones in. The engine rightly fades the tail of a note that's deleted, so the last hat of a loop, and most of all a slow pad, was cut short. The difference was at most -49 dB, with the song at -1. Once each loop came as something new beside the old one, it was gone. #140 has to do it that way.
+**A player's old notes mustn't be deleted when its next loop comes.** At first the trial took a loop's notes out of the clip and put the next ones in. The engine rightly fades the tail of a note that's deleted, so the last hat of a loop, and most of all a slow pad, was cut short. The difference was at most -49 dB, with the song at -1. Once each loop came as something new beside the old one, it was gone. So a note whose loop is over must never look deleted, and #140 has a check for it.
 
 ## Four fresh agents
 
@@ -40,6 +40,8 @@ They were also asked what was unclear and what they missed. That question invite
 
 **Nobody stumbled over nothing being remembered.** The page says so, and all four used `n`.
 
+**What came of it** ([the chief architect](https://github.com/dawai-app/dawai/issues/21#issuecomment-8027322612)): a player is also given `bar`, the song's bar in which its loop begins, and `random(k)`, luck that's the same in every loop for the same `k`. The reply says that it still has to be started. All three are in #140.
+
 ## Settled by reading, so not run
 
 | Question | Answer | From |
@@ -52,11 +54,21 @@ They were also asked what was unclear and what they missed. That question invite
 
 - **A clip that only repeats needs no player.** It goes round by itself. A player is for what's different some of the times.
 - **A fixed plan is waiting cues,** and plan/tools.md says so already. A player on the song is for a plan that goes on changing. It can't play a clip from the grid.
-- **A plan by `n` counts from where the player was started.** After a jump, `n` no longer says where the song is. The trial starts at bar 1, so it doesn't show this.
+- **A plan by `n` counts from where the player was started.** After a jump, `n` no longer says where the song is, and that's what `bar` is for. The trial starts at bar 1, so it doesn't show this.
 
 ## Is half a second ahead enough?
 
-LATE
+**Yes, beside other builds.** Ten players for a minute, five on short clips and five on the whole song, often all from the same bar line. In Docker on the owner's Mac, with two builders at work beside it: a load of 22 to 27 on 10 processors. One run of each.
+
+| | Loops | Late | Middle | 99 of 100 within | At most |
+|---|---|---|---|---|---|
+| Ten players | 158 | 0 | 4.4 ms | 17.2 ms | 24.1 ms |
+| And one that gets stuck every four bars | 158 | 0 | 7.3 ms | 224.7 ms | 225.7 ms |
+| Ten players, with nothing heavy beside them | CALM |
+
+The time is from asking for a loop to having its notes. A stuck player holds up all that wait behind it, once: the 7 stuck ones were all stopped. #139 once saw that take 417 ms, so with a stuck one half a second is enough, but not by much.
+
+**Not tried:** dawai's own program on the Mac outside Docker, with sound. #140's checks do that.
 
 ## A jump under a launched clip
 
