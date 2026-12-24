@@ -197,7 +197,9 @@ export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawa
  *  they're different versions, so there's no song to show. With `fault` there's none either: the song has stopped for good. */
 export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other" | "fault"; // ended: on purpose, and nothing went wrong
 /** What dawai says is wrong, and what to do. */
-export interface Fault { title: string; text: string }
+export interface Fault { title: string; text: string; quiet?: boolean }
+/** Whether music may go on after a fault, and this window can still silence it. */
+export const canSilence = (act: Act, trouble?: Trouble, fault?: Fault) => trouble === "fault" && !!fault && !fault.quiet && !notYet(act, "silence");
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. `unsaid`: dawai
  *  hasn't told this window, so it says nothing about it. */

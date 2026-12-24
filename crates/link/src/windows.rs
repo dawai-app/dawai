@@ -6,9 +6,10 @@
 //!
 //! Only one kind of request is answered later than those after it: to have everything saved. The disk can be slow, and nothing
 //! waits for it here. See [`Windows::tell_who_waits`].
+use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::line::Text;
-use crate::messages::{self, Answer, Now};
+use crate::messages::{self, Answer, Fault, Now};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
@@ -803,27 +804,33 @@ impl Windows {
     }
 
     /// The song's thread has stopped because of a fault, and nothing more can be done to the song. Every window is told.
-    pub fn fault(&self, wrong: &str, fix: &str) {
-        let text = Text::new(messages::fault(wrong, fix).into());
+    /// Again once it's `quiet`.
+    pub fn fault(&self, now: &Fault) {
+        let text = Text::new(messages::fault(now).into());
         for to in self.windows.iter().filter_map(|window| window.to.as_ref()) {
             let _ = to.say(text.clone());
         }
     }
 
-    /// What windows say after that. The same reason answers everything.
-    pub fn heard_after_fault(&mut self, heard: Heard, wrong: &str, fix: &str) {
+    /// What windows say after that. The same reason answers everything, but for `silence`
+    /// and `pause` once it's quiet: that's done.
+    pub fn heard_after_fault(&mut self, heard: Heard, now: &Fault) {
         match heard {
             Heard::Came { line, to, hello } => {
                 self.hello(line, &to, &hello, &TAKES, None);
-                to.begin(Text::new(messages::fault(wrong, fix).into()));
+                to.begin(Text::new(messages::fault(now).into()));
             }
             Heard::Asked { line, ask } => {
                 let window = self.windows.iter().position(|w| w.line == line);
                 let number = ask.get("ask").and_then(Json::as_u64);
                 if let (Some(window), Some(number)) = (window, number) {
-                    let (wrong, fix) = (wrong.to_string(), fix.to_string());
-                    let why = stage::Refused::Stage { wrong, fix };
-                    let answer = Answer::refused(number, &why, &MadeUp::new());
+                    let answer = if now.quiet && wants_quiet(&ask) {
+                        Answer::done(number, None, &MadeUp::new())
+                    } else {
+                        let (wrong, fix) = (now.wrong.to_string(), now.fix.to_string());
+                        let why = stage::Refused::Stage { wrong, fix };
+                        Answer::refused(number, &why, &MadeUp::new())
+                    };
                     self.keep(window, number, Said::Now(answer.clone()));
                     if let Some(to) = &self.windows[window].to {
                         let _ = to.say(Text::new(answer.text().into()));

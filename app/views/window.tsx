@@ -8,7 +8,7 @@ import type { KeepAsked } from "./keep.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
-import { type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { canSilence, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Picked } from "./picked.ts";
 import { zoomKey } from "./scroll.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
@@ -151,9 +151,10 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       act.back(e.shiftKey ? "redo" : "undo");
     };
     // Shift Space silences what rings, whatever has the keyboard, except where a space is being typed. So it too comes before
-    // what has the keyboard, and it's asked whatever trouble there is.
+    // what has the keyboard, and it's asked whatever trouble there is. In a fault Space alone does it too, while music may go on.
+    const stops = canSilence(act, trouble, fault);
     const silence = (e: KeyboardEvent) => {
-      if (e.key !== " " || !e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
+      if (e.key !== " " || !(e.shiftKey || stops) || e.altKey || e.metaKey || e.ctrlKey || (e.target as HTMLElement).matches("input, textarea, [contenteditable=true]")) return;
       e.preventDefault();
       e.stopPropagation(); // or what has the keyboard would take it for a Space
       if (!e.repeat) act.silence();
@@ -170,7 +171,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       removeEventListener("keydown", back);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble, view, line, song, now]);
+  }, [act, selected, trouble, fault, view, line, song, now]);
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {

@@ -1,7 +1,7 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { Ask, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
 const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address"];
@@ -38,6 +38,8 @@ export class Pretend {
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
   refusal: Pick<Refused, "wrong" | "fix" | "why" | "causes" | "causes_in_all"> | undefined;
+  /** After a fault: what it says once it's silenced. */
+  quiet: Fault | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
@@ -149,6 +151,7 @@ export class Pretend {
       if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: `Change ${m.number} is already undone`, why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
+    if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
     if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
       const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };

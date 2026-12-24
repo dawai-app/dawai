@@ -54,6 +54,19 @@ test("while a hand is on a knob its moves are no edits, and one that was refused
   assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
 });
 
+test("silence that never got there says that the sound may go on, but not once dawai has been quit", async () => {
+  const gone = async (quits: boolean) => {
+    const { pretend, act, said, dawai } = await start();
+    pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" }, ...(quits ? [{ is: "stopping" } as const] : []));
+    pretend.cut(true);
+    act.silence();
+    await settled();
+    dawai.close();
+    return said.map((m) => m.text);
+  };
+  assert.deepEqual([await gone(false), await gone(true)], [["The sound may go on, because the connection to dawai broke. Quit dawai to stop it."], []]);
+});
+
 test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
   const w = new Writing(), bass = w.track("Bass", 1), name = (is: string) => ({ name: is }), drive = w.node(bass.track, "filter", name("filter")), notes = w.node(bass.track, "notes", name("notes")), saw = w.node(notes, "sampler", name("sampler")), filter = w.node(notes, "filter", name("filter")), lfo = w.node(notes, "lfo", name("lfo"));
   w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");

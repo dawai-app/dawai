@@ -1772,6 +1772,15 @@ impl OpenSong {
         place.collect()
     }
 
+    /// Quiet at once and for good, after a fault: it cuts what plays in 5 ms and lets go of the sound device. It reads nothing of
+    /// the song, which can be half changed.
+    pub(crate) fn cut(&mut self) {
+        if let Moves::Speakers(speakers) = &mut self.moves {
+            speakers.let_go();
+        }
+        self.close_speakers();
+    }
+
     /// Lets go of the sound device, for when dawai stops. What plays fades out first, so this takes up to half a second.
     pub fn close_speakers(&mut self) {
         self.moves = Moves::Nothing;
