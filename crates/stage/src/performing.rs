@@ -142,6 +142,7 @@ impl Stage {
             }
             Act::Play { .. }
             | Act::Stop
+            | Act::Loop(_)
             | Act::GiveBack { .. }
             | Act::AutomationOn { .. }
             | Act::Ramp { .. }

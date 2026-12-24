@@ -63,19 +63,6 @@ use stage::Stage;
 use std::sync::Arc;
 use time::Ticks;
 
-/// Someone has taken hold of a setting that a cue had something to do with.
-#[derive(Clone, Debug, PartialEq)]
-pub struct KnobTaken {
-    /// The cue's.
-    pub number: u64,
-    pub node: Id,
-    pub setting: String,
-    pub by: Who,
-    /// If a ramp was on its way: where that was, and where it was going. Otherwise the cue was still waiting, and leaves the
-    /// setting alone.
-    pub ramp: Option<(f64, f64)>,
-}
-
 /// What the tools need of the program. Whoever has the song does it.
 pub trait Dawai {
     fn stage(&self) -> &Stage;
@@ -124,13 +111,10 @@ pub trait Dawai {
     fn cancel(&mut self, _number: u64, _by: song::By) -> Result<stage::Cancelled, stage::Refused> {
         Err(cant("cancel"))
     }
-    /// The cues of this agent's that a person's Play, Pause or jump has taken out, and that it hasn't been told of yet.
-    fn taken_out(&mut self, _who: &Who) -> Vec<u64> {
-        vec![]
-    }
-    /// The settings that cues of this agent's were going to do something to and that someone took hold of first, those it hasn't
-    /// been told of yet.
-    fn knobs_taken(&mut self, _who: &Who) -> Vec<KnobTaken> {
+    /// What became of this agent's cues and edits because of what someone else did, and that it hasn't been told of yet: a
+    /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
+    /// someone took hold of a knob.
+    fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
     /// Whether a recording's sound is there, so that it can be heard.

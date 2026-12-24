@@ -2,7 +2,7 @@
 //! clip written on the timeline from there on, so that's what each of these compares with.
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, Long, When};
+use stage::{Act, Ask, Long, Loops, When};
 use time::{BarBeat, Ticks};
 
 /// How long each clip goes round for: not a whole number of bars, in 4/4 or in 7/8.
@@ -261,7 +261,11 @@ fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
             let acts = vec![silence.clone(), Act::Launch { clip }];
             open.cue("launch", acts, agent()).unwrap();
             played(&mut open, 5_000);
-            open.go_round(round);
+            if let Some((from, to)) = round {
+                let loops = Act::Loop(Loops::These { from, to });
+                open.cue("loop", vec![loops], agent().at(When::Now))
+                    .unwrap();
+            }
             let heard = played(&mut open, 4 * back);
             let sounds = |part: &[[f32; 2]]| part.iter().any(|x| x[0].abs() > 0.01);
             heard.chunks(480).map(sounds).collect::<Vec<_>>()
@@ -405,4 +409,39 @@ fn a_ramp_sounds_like_the_same_line_written_down() {
     let most = heard.iter().zip(&should).map(differ).fold(0.0, f32::max);
     assert!(most < 0.001, "{most}");
     assert!(!open.stage().settings()[0].is_moving);
+}
+
+/// Two bars go round, and the ramp takes three, so it's over in the middle of them.
+#[test]
+fn a_ramp_is_heard_to_its_end_while_some_bars_go_round() {
+    let song = a_song(8);
+    let bass = track(&song, "Bass");
+    let level = song.records().own_node(bass, Part::Level).unwrap();
+    let mut quiet = song.clone();
+    edit(&mut quiet, vec![Step::set(level, "set.level", -40.0)]);
+    let [mut open, mut twin] = [&song, &quiet].map(open);
+    let (from, to) = (Ticks(0), bar(&song, 3));
+    for each in [&mut open, &mut twin] {
+        each.play().unwrap();
+        each.cue("loop", vec![Act::Loop(Loops::These { from, to })], agent())
+            .unwrap();
+    }
+    let ramp = Act::Ramp {
+        node: level,
+        setting: "level".into(),
+        to: -40.0,
+        over: Long::Bars(3),
+    };
+    open.cue("ramp", vec![ramp], agent()).unwrap();
+    let long = sample(&song, bar(&song, 2));
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 6 * long));
+    // The most they differ within a bar, counted from the first.
+    let most = |which: usize| {
+        let of = which * long..(which + 1) * long;
+        let both = heard[of.clone()].iter().zip(&should[of]);
+        both.map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max)
+    };
+    assert!(most(1) > 0.02, "{}", most(1));
+    assert!(most(2) > most(3), "{} {}", most(2), most(3));
+    assert!(most(5) < 0.001, "{}", most(5));
 }

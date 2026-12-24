@@ -63,8 +63,11 @@ pub(crate) struct Item {
     pub who: Who,
     pub person: bool,
     pub asked: When,
-    /// The bar it asked for went by while its recording was loading, so it's for the next bar instead.
+    /// The bar it asked for went by while its recording was loading, or doesn't come round any more, so it's for the next bar
+    /// instead.
     pub missed: bool,
+    /// The bar it asked for had gone by, and comes round again.
+    pub next_time: bool,
     /// Only a cue has this.
     pub cue: Option<Cue>,
     pub tracks: Vec<Id>,
@@ -89,10 +92,32 @@ pub(crate) struct Cue {
 }
 
 impl Item {
+    /// One that's about nothing yet, and has no moment.
+    pub fn new(who: Who) -> Item {
+        Item {
+            who,
+            person: false,
+            asked: When::Now,
+            missed: false,
+            next_time: false,
+            cue: None,
+            tracks: vec![],
+            clips: vec![],
+            moment: None,
+            due: false,
+            held: false,
+            lacks: Lacks::default(),
+        }
+    }
+
+    /// What it does, if it's a cue.
+    pub fn acts(&self) -> impl Iterator<Item = &Act> {
+        self.cue.iter().flat_map(|cue| &cue.acts)
+    }
+
     /// The clips it launches.
     pub fn launches(&self) -> impl Iterator<Item = Id> {
-        let acts = self.cue.iter().flat_map(|cue| &cue.acts);
-        acts.filter_map(|act| match act {
+        self.acts().filter_map(|act| match act {
             Act::Launch { clip } => Some(*clip),
             _ => None,
         })
@@ -100,20 +125,23 @@ impl Item {
 
     /// Whether it changes what a track plays, and so where its loops end.
     pub fn changes_loops(&self) -> bool {
-        let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
-        let of_tracks = |act: &Act| {
+        self.acts().any(|act| {
             matches!(
                 act,
                 Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. }
             )
-        };
-        acts.any(of_tracks)
+        })
     }
 
-    /// Whether it goes to another place in the song.
+    /// Whether the song can be somewhere else after it than it would be: by a jump, or by what goes round.
     pub fn jumps(&self) -> bool {
-        let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
-        acts.any(|act| matches!(act, Act::Play { from: Some(_) }))
+        let jumps = |act: &Act| matches!(act, Act::Play { from: Some(_) } | Act::Loop(_));
+        self.acts().any(jumps)
+    }
+
+    /// The same, or it stops.
+    pub fn turns(&self) -> bool {
+        self.jumps() || self.acts().any(|act| matches!(act, Act::Stop))
     }
 }
 
@@ -228,10 +256,10 @@ impl Stage {
         self.clock.playing = false;
     }
 
-    /// Goes to another place in the song, before anything more is played.
+    /// Goes to another place in the song, before anything more is played. If that's outside the loop, the loop goes off.
     pub fn jump(&mut self, to: Ticks) {
         let before = self.clock.clone();
-        self.clock.jump(to, self.clock.round());
+        self.clock.goes_to(to);
         self.work_out_again(&before, self.now().running);
     }
 
@@ -240,24 +268,18 @@ impl Stage {
     /// stays landed, and what's waiting gets its moment again. How many samples have been played only goes on.
     ///
     /// Both go back by as much, so the one is as far from the other as before. That's how a clip that was launched stays in
-    /// step.
+    /// step. Only if the song was heard to a place outside the loop, it goes to the loop's start. The loop can have come on in
+    /// between, or the song was just about to go back.
     pub fn was_heard_to(&mut self, next: Next) {
         let now = self.now();
         if (now.song, now.running) == (next.tick, next.running) {
             return;
         }
-        (self.clock).begin(next.tick, self.clock.round(), next.running);
+        let at = self.clock.inside(next.tick);
+        (self.clock).begin(at, self.clock.band(), next.running);
         // The moments are the same as before, so nobody has to be told of those.
         let before = self.clock.clone();
         self.work_out_again(&before, next.running);
-    }
-
-    /// Goes round from the first to the second again and again, once the song gets there. Past its end it never does. The song
-    /// stays where it is, to the exact sample, so this can be turned on, off and moved while it plays.
-    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
-        let before = self.clock.clone();
-        self.clock.go_round(round);
-        self.work_out_again(&before, self.now().running);
     }
 
     /// Plays up to this many samples in all, not including the last, and lands everything whose moment is in there.
@@ -361,10 +383,11 @@ impl Stage {
         for number in late {
             let item = &self.queue[&number];
             let (moment, missed) = self.work_out_late(item.asked, &item.clips);
+            let next_time = !missed && self.has_gone_by(item.asked);
             let (from, to) = (None, moment.map(|at| self.clock.place(at)));
             let who = item.who.clone();
             let item = self.queue.get_mut(&number).expect("it's in the queue");
-            (item.moment, item.missed) = (moment, missed);
+            (item.moment, item.missed, item.next_time) = (moment, missed, next_time);
             item.due = moment.is_some_and(|at| at <= now);
             (item.held, item.lacks) = (false, Lacks::default());
             self.unlisted.remove(&number);

@@ -2,7 +2,7 @@
 //! bar is 3,840 ticks and 96,000 samples.
 use nodes as _;
 use song::{By, ClipAt, Id, Kind, NewClip, NewCurve, RowAt, Song, Step, Timed, Value, Who};
-use stage::{Act, Ask, Asked, IsSet, Long, Stage, Taker, Told, When};
+use stage::{Act, Ask, Asked, IsSet, Long, Loops, Stage, Taker, Told, When};
 use time::Ticks;
 
 const BAR: i64 = 3_840;
@@ -276,6 +276,26 @@ fn a_ramp_begins_where_the_setting_is_and_arrives_on_a_bar_line() {
     stage.play_to(5 * SAMPLES);
     assert_eq!(list(&stage), []);
     assert_eq!(is(&stage, filter), 1_000.0);
+}
+
+/// Bars 1 and 2 go round. The ramp takes three bars, so it's on its way over the end of them, and arrives in the middle.
+#[test]
+fn a_ramp_ends_at_its_moment_while_some_bars_go_round() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    let (from, to) = (Ticks(0), Ticks(2 * BAR));
+    cue(&mut stage, vec![Act::Loop(Loops::These { from, to })]);
+    cue(&mut stage, vec![ramp(filter, 8_000.0, 3)]);
+    // An octave a bar.
+    for (bars, song, hz) in [(2, 0, 2_000.0), (3, BAR, 4_000.0), (4, 0, 8_000.0)] {
+        stage.play_to(bars * SAMPLES);
+        assert_eq!(stage.now().song, Ticks(song));
+        assert_eq!(ends(&stage)[0].0, Ticks(BAR));
+        near(is(&stage, filter), hz);
+        assert_eq!(stage.settings()[0].is_moving, bars < 4);
+    }
+    stage.play_to(9 * SAMPLES);
+    assert_eq!(is(&stage, filter), 8_000.0);
 }
 
 #[test]

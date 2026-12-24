@@ -6,7 +6,7 @@ use crate::places::{Bars, plain};
 use crate::{Call, Refusal};
 use serde_json::{Map, Value as Json, json};
 use song::{Hold, Id, Kind, Records, Scale, Value};
-use stage::{Act, Asked, Long, SettingTaken, Taker};
+use stage::{Act, Asked, Long, SettingTaken, Taker, Told};
 use std::collections::BTreeSet;
 
 /// A node, and which of its settings.
@@ -420,28 +420,36 @@ fn named(records: &Records, all: &BTreeSet<Which>) -> Vec<String> {
     each.map(|(node, id)| names.setting(*node, id)).collect()
 }
 
-/// What an agent is told before anything else, if someone took hold of a knob that a cue of its own was going to do something to.
-pub fn knobs_taken(call: &mut Call) -> String {
-    let taken = call.dawai.knobs_taken(call.by);
+/// What an agent is told of a cue of its own, if someone took hold of a knob that it was moving or going to do something to.
+pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
     let records = call.dawai.stage().song().records();
     let names = Names::new(records);
-    let lines = taken.iter().map(|one| {
-        let name = match records.get(one.node) {
-            Some(_) => names.setting(one.node, &one.setting),
-            None => shown_name(records, one.node),
-        };
-        let (number, by) = (one.number, call.name_of(&one.by));
-        if let Some((here, there)) = one.ramp {
-            let of = info(records, one.node).and_then(|info| info.setting(&one.setting));
-            let [here, there] = [here, there]
-                .map(|x| of.map_or(x.to_string(), |of| of.write(x, names.notes)));
-            return format!(
-                "Your ramp on {name} (#{number}) has ended at {here}, on its way to {there}: {by} took hold of it. Leave it to them, unless they ask.\n\n"
-            );
+    let name = |node: Id, setting: &str| match records.get(node) {
+        Some(_) => names.setting(node, setting),
+        None => shown_name(records, node),
+    };
+    match what {
+        Told::KnobTaken { node, setting, by } => {
+            let (name, by) = (name(*node, setting), call.name_of(by));
+            Some(format!(
+                "#{number} won't do anything to {name}: {by} took hold of it while that waited. If you still want it, ask them first."
+            ))
         }
-        format!(
-            "#{number} won't do anything to {name}: {by} took hold of it while that waited. If you still want it, ask them first.\n\n"
-        )
-    });
-    lines.collect()
+        Told::RampTaken {
+            node,
+            setting,
+            by,
+            here,
+            there,
+        } => {
+            let (name, by) = (name(*node, setting), call.name_of(by));
+            let of = info(records, *node).and_then(|info| info.setting(setting));
+            let [here, there] =
+                [here, there].map(|x| of.map_or(x.to_string(), |of| of.write(*x, names.notes)));
+            Some(format!(
+                "Your ramp on {name} (#{number}) has ended at {here}, on its way to {there}: {by} took hold of it. Leave it to them, unless they ask."
+            ))
+        }
+        _ => None,
+    }
 }
