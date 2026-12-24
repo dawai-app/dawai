@@ -880,6 +880,45 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_setting_is_the_example() {
+        let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
+        let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+        let (track, mut steps) = stage.make_steps(|song| song.new_track("Bass", 1, 1.0));
+        let [node, curve, point] = [Kind::Node, Kind::Curve, Kind::Point]
+            .map(|kind| stage.make_steps(|song| song.new_id(kind)));
+        let fields: [(&str, Value); 5] = [
+            ("in", track.into()),
+            ("is", "filter".into()),
+            ("name", "Filter".into()),
+            ("on", true.into()),
+            ("set.cutoff", 200.0.into()),
+        ];
+        steps.push(Step::make(node, fields));
+        steps.push(Step::make(
+            curve,
+            [("node", node.into()), ("setting", "cutoff".into())],
+        ));
+        let fields: [(&str, Value); 4] = [
+            ("in", curve.into()),
+            ("at", Ticks(0).into()),
+            ("value", 100.0.into()),
+            ("then", "line".into()),
+        ];
+        steps.push(Step::make(point, fields));
+        stage.edit(steps, person()).unwrap();
+        let turn = Step::set(node, "set.cutoff", 950.0);
+        stage.edit(vec![turn], person()).unwrap();
+        let now = Now {
+            moved: moved(&stage.settings()),
+            ..Now::default()
+        };
+        let mut written = json(now.moved_since(&Now::default()).unwrap());
+        assert_eq!(written["moved"][0]["set"], node.to_string());
+        written["moved"][0]["set"] = "n21".into();
+        assert_eq!(numbers(&written), numbers(&example("dawai-moved")));
+    }
+
+    #[test]
     fn the_list_of_what_waits_is_the_example() {
         let line = |number, title: &str, asked, lands: Option<(f64, f64)>| Waiting {
             worked_out: true,
@@ -972,6 +1011,7 @@ mod tests {
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
             next: example["next"].clone(),
+            moved: example["moved"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

@@ -285,6 +285,35 @@ fn a_setting_that_nothing_else_moves_is_only_held_by_a_hand_thats_on_it() {
     assert_eq!(list(&stage), still("cutoff", 500.0));
 }
 
+/// An agent's edit puts another node in this one's place, and waits for a recording. The hand's is a setting of the new one, so it
+/// waits too. Until both land, what the hand did is only heard because the hand's line is still there.
+#[test]
+fn a_hands_edit_that_has_to_wait_is_heard_until_it_lands() {
+    let (mut stage, node) = tried("drive");
+    stage.play_to(100);
+    let kick = stage.make_steps(|song| song.new_id(Kind::Sample));
+    let numbers = [("rate", 48_000i64), ("frames", 100), ("channels", 1)];
+    let names = [("name", Value::from("Kick")), ("file", "kick.wav".into())];
+    let numbers = numbers.map(|(name, n)| (name, n.into()));
+    let make = Step::make(kick, names.into_iter().chain(numbers));
+    let agents = vec![make, Step::set(node, "is", "room")];
+    let agents = stage.edit(agents, Ask::agent(by("a1"))).unwrap().unwrap();
+
+    stage.turns(node, "tone", 900.0.into(), &hand());
+    let mine = vec![Step::set(node, "set.tone", 900.0)];
+    let mine = stage.edit(mine, Ask::person(by("p1"))).unwrap().unwrap();
+    assert_eq!(mine.waiting.unwrap().needs, [agents.number]);
+    assert_eq!(list(&stage), still("tone", 900.0));
+    stage.play_to(3 * SAMPLES);
+    assert_eq!(list(&stage), still("tone", 900.0));
+    let landed = stage.loaded(&["kick.wav"]).unwrap();
+    assert_eq!(landed.edits, [agents.number, mine.number]);
+    assert_eq!(
+        (list(&stage), stage.is_at(node, "tone")),
+        (vec![], Some(900.0))
+    );
+}
+
 fn cue(stage: &mut Stage, acts: Vec<Act>) -> Asked {
     stage.cue("it", acts, Ask::agent(by("a1"))).unwrap()
 }
