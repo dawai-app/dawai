@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Drawing, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
 import { boxOf, stepOf } from "./grid.tsx";
-import { chosenIn, repeatsIn, shown, type Loop } from "./notes.ts";
+import { chosenIn, reached, repeatsIn, shown, type Loop } from "./notes.ts";
 import { usePencil } from "./pencil.tsx";
 import { boxes, firstTop, many, mostRows, repeats, rowHigh, rowsOf } from "./rows.ts";
 import { drawNumbers } from "./ruler.tsx";
@@ -139,7 +139,7 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
       const all = repeats.flatMap((origin) => drafted.flatMap((n) => { const p = inSight(n.pitch) && part(n.at, n.long, origin); return p ? [{ ...n, at: p[0], long: p[1] - p[0] }] : []; }));
       drawNotes(c, all, { x: 0, y: -top.current, w, h: count * row }, line.view, [low, high], paint.editor, tallest);
     }
-    const all = ids.size || place ? shown(rows.notes, drafts) : NONE;
+    const all = ids.size || place ? reached(shown(rows.notes, drafts), every) : NONE;
     if (ids.size) {
       const mine = all.filter((n) => ids.has(n.id!) && inSight(n.pitch));
       for (const origin of repeats) for (const n of mine) { const p = part(n.at, n.long, origin); if (p) drawSelected(c, box(p, n.pitch)); }

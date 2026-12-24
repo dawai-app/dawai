@@ -6,7 +6,7 @@ import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
 import { useKept } from "../kept.ts";
 import { notYet } from "../model.ts";
-import { NAME, NOTHING, spanOf, type Chosen } from "../notes.ts";
+import { NAME, NOTHING, reached, spanOf, type Chosen } from "../notes.ts";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
 
@@ -21,7 +21,7 @@ export default tab({
 /** The tools are told which notes are selected. */
 function NoteTools(p: TabPart) {
   const [chosen] = useKept<Chosen>(p.kept, NAME, NOTHING), clip = p.inClip?.clip;
-  const mine = clip && chosen.clip === p.inClip!.id ? clip.notes.filter((n) => chosen.ids.has(n.id!)) : [];
+  const mine = clip && chosen.clip === p.inClip!.id ? reached(clip.notes, clip.beats).filter((n) => chosen.ids.has(n.id!)) : [];
   return <div className="tools"><ToolButtons {...p} clip={clip} {...(mine.length && { notes: mine.map((n) => n.id!), stretch: spanOf(mine) })} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>;
 }
 
