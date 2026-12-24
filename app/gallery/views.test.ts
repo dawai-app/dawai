@@ -868,6 +868,25 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   assert.deepEqual(await names(), before);
 });
 
+test("a track's strip: pan turns, a moved level says by what, Master has a level, and “Listens to” shows the trigger", async () => {
+  const { page, faults } = await open("view=Clips&state=live");
+  const pan = page.getByRole("slider", { name: "Bass pan" }), master = page.getByRole("slider", { name: "Master level" }), says = async (at: Locator) => (await at.getAttribute("aria-valuetext"))!;
+  assert.equal(await says(page.getByRole("slider", { name: "Bass level" })), "−4.8 dB, moved by Energy");
+  assert.equal(await says(pan), "Centre, moved by Space");
+  assert.equal(await says(master), "0.0 dB, moved by Energy");
+  assert.match(await page.locator(".strip").nth(1).innerText(), /Automated/);
+  assert.match(await page.locator(".strip").nth(2).innerText(), /Moved: 3 things/);
+  await master.press("ArrowDown");
+  await pan.press("ArrowLeft");
+  await settled(page);
+  assert.notEqual(await says(master), "0.0 dB, moved by Energy");
+  assert.match(await says(pan), /% left/);
+  await page.getByRole("button", { name: "Bass: Listens to Kick. Show where" }).click();
+  await page.locator('[data-part="trigger"] button:focus').waitFor();
+  assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
+  assert.deepEqual(faults, []);
+});
+
 test("Song’s launch buttons: with twelve clips the playing one has a button, and “…” reaches them all by keyboard", async () => {
   const { page, faults } = await open("view=Song&state=clips12"), bass = page.getByRole("group", { name: "Bass clips" });
   const buttons = () => bass.getByRole("button").allInnerTexts();

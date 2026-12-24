@@ -357,7 +357,7 @@ To play a track with nothing written, give it an empty clip.
 
 **A player never launches or ramps.** A fixed plan, such as "bring the bass in at bar 9", is ordinary cues, each waiting for its bar, so each can be seen and cancelled.
 
-Whether one kind of player does all four of its jobs is [still to be tried](https://github.com/dawai-app/dawai/issues/21).
+One kind of player does all four of its jobs, for notes: [the trial](evidence/players.md). Settings that a player moves are still to be tried (#142).
 
 ## Adding to dawai later
 
