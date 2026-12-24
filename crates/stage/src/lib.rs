@@ -6,6 +6,7 @@
 //!
 //! - `clock` is the running clock: how much has been played, and where in the song that is.
 //! - `moments` works out when something lands, and works it out again when the song's course changes.
+//! - `looping` is the bars that go round while people and agents work on them, and `loops_in_line` is asking for that.
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
 //! - `shape` uses a note tool in an edit.
@@ -19,6 +20,8 @@ mod asking;
 mod clock;
 mod find;
 mod landing;
+mod looping;
+mod loops_in_line;
 mod moments;
 mod performing;
 mod said;
@@ -30,6 +33,8 @@ mod when;
 
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
+pub use looping::{Looping, Loops, bars_in_words};
+pub use loops_in_line::NextBar;
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };

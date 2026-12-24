@@ -2,7 +2,7 @@
 use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
 use crate::stage::{Cue, Item};
-use crate::{Act, Ask, Asked, Cancelled, OnTrack, Refused, Stage, Told, When};
+use crate::{Act, Ask, Asked, Cancelled, Landed, OnTrack, Refused, Stage, Told, When};
 use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step};
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -43,7 +43,11 @@ impl Stage {
         let tracks = self.tracks_of(&acts);
         // A loop's end is that of what these tracks play until then.
         let clips: Vec<Id> = tracks.iter().flat_map(|id| self.plays_now(*id)).collect();
-        let asked = ask.moment();
+        self.can_loop(&acts)?;
+        let asked = match ask.person {
+            true => ask.when.unwrap_or(self.usual_for_a_person(&acts)),
+            false => ask.moment(),
+        };
         let has = |what: fn(&Act) -> bool| acts.iter().any(what);
         let launches = has(|act| matches!(act, Act::Launch { .. }));
         let plays = has(|act| matches!(act, Act::Play { .. }));
@@ -52,11 +56,12 @@ impl Stage {
             true => Some(self.now().running),
             false => self.work_out(asked, &clips)?,
         };
+        self.takes_the_place(&acts, (&ask.by.who, ask.person), moment)?;
         let come = self.is_playing() && moment.is_some_and(|at| at <= self.now().running);
         let item = Item {
-            who: ask.by.who,
             person: ask.person,
             asked,
+            next_time: self.has_gone_by(asked),
             cue: Some(Cue {
                 title: title.into(),
                 acts,
@@ -64,10 +69,8 @@ impl Stage {
             tracks,
             clips,
             moment,
-            missed: false,
             due: asked == When::Now || come || at_once,
-            held: false,
-            lacks: Lacks::default(),
+            ..Item::new(ask.by.who)
         };
         let number = self.song.new_number();
         Ok(self.put_in_queue(number, item))
@@ -92,7 +95,8 @@ impl Stage {
                 "That track isn't in the song",
                 "Name one that is",
             ),
-            Act::Stop | Act::Back { track: None } => return Ok(()),
+            // What it loops is looked at together with everything else.
+            Act::Stop | Act::Back { track: None } | Act::Loop(_) => return Ok(()),
         };
         can.then_some(()).ok_or_else(|| Refused::stage(wrong, fix))
     }
@@ -102,7 +106,7 @@ impl Stage {
         let mut tracks = BTreeSet::new();
         for act in acts {
             match act {
-                Act::Play { .. } | Act::Stop => {}
+                Act::Play { .. } | Act::Stop | Act::Loop(_) => {}
                 Act::Launch { clip } => tracks.extend(clip_owner(self.song.records(), *clip)),
                 Act::Silence { track } | Act::Back { track: Some(track) } => {
                     tracks.insert(*track);
@@ -152,9 +156,10 @@ impl Stage {
             });
         };
         let who = by.who.clone();
-        let mut undo = None;
+        let (mut undo, mut landed) = (None, None);
         if item.cue.is_some() {
             self.queue.remove(&number);
+            landed = self.stays_outside();
         } else {
             let made = self.song.cancel(number, by)?;
             undo = Some(made);
@@ -184,10 +189,16 @@ impl Stage {
         if item.who != who {
             self.tell(&item.who, number, Told::Cancelled { by: who });
         }
-        Ok(Cancelled {
-            undo,
-            landed: self.settle_what_is_due(true),
-        })
+        let settled = self.settle_what_is_due(true);
+        // Both are right here, so they're one.
+        landed = match (landed, settled) {
+            (Some(_), Some(settled)) => Some(Landed {
+                goes_round: true,
+                ..settled
+            }),
+            (landed, settled) => landed.or(settled),
+        };
+        Ok(Cancelled { undo, landed })
     }
 
     fn clips_of_change(&self, number: u64) -> Vec<Id> {
@@ -231,17 +242,14 @@ impl Stage {
         // What nobody can hear before its moment doesn't have to wait for it.
         let due = moment.is_some_and(|at| at <= now) || !about.heard(&before);
         let item = Item {
-            who: ask.by.who.clone(),
             person: ask.person,
             asked: ask.moment(),
-            cue: None,
+            next_time: self.has_gone_by(ask.moment()),
             tracks: about.tracks(),
             clips,
             moment: if due { Some(now) } else { moment },
-            missed: false,
             due,
-            held: false,
-            lacks: Lacks::default(),
+            ..Item::new(ask.by.who.clone())
         };
         self.landing.add(change);
         self.put_in_queue(number, item)

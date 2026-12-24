@@ -137,7 +137,7 @@ impl Stage {
                 away.retain(|one| track.is_none_or(|track| track == *one));
                 (away, OnTrack::Timeline)
             }
-            Act::Play { .. } | Act::Stop => return vec![],
+            Act::Play { .. } | Act::Stop | Act::Loop(_) => return vec![],
         };
         let at = self.now().song;
         for track in &tracks {

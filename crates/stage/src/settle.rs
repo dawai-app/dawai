@@ -1,6 +1,7 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
 use crate::landing::{Done, Lacks};
+use crate::looping::Went;
 use crate::moments::moves_moments;
 use crate::stage::Item;
 use crate::{Act, Landed, Place, Stage, Told, Turn, When};
@@ -15,6 +16,8 @@ const AGAIN: usize = 2;
 struct Did {
     /// The song started, stopped or went elsewhere.
     turned: bool,
+    /// What goes round is another, and the song stays where it is.
+    goes_round: bool,
     /// The tracks that play something else.
     afresh: BTreeSet<Id>,
 }
@@ -73,14 +76,21 @@ impl Stage {
         for number in held {
             self.ask_what_it_lacks(number, keep);
         }
+        let mut did = Did::default();
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
         if facts.iter().any(|fact| moves_moments(fact.id())) {
             let before = self.clock.clone();
             self.clock.use_map(time_map(self.landing.sound()), at);
+            match self.clock.keeps_the_band() {
+                Went::No => {}
+                Went::Round => did.goes_round = true,
+                Went::Elsewhere => did.turned = true,
+                Went::Outside if self.is_playing() => self.goes_there_soon(),
+                Went::Outside => did.turned |= self.clock.goes_there(),
+            }
             self.work_out_again(&before, at.running);
         }
         // Last, so that everything that's still waiting gets its moment by the bars and tempos of now.
-        let mut did = Did::default();
         cues.retain(|number| self.does_all(*number, &mut did));
         let turn = did.turned.then(|| Turn {
             is_playing: self.is_playing(),
@@ -99,6 +109,7 @@ impl Stage {
             cues,
             facts,
             turn,
+            goes_round: did.goes_round,
             afresh: did.afresh.into_iter().collect(),
         });
         (landed, done)
@@ -144,7 +155,7 @@ impl Stage {
                 lacks.files.extend(self.landing.lacks(maker).files);
                 lacks.changes.push(maker);
                 later.push(act);
-            } else if !self.does(&act, &item.who, did)
+            } else if !self.does(&act, &item, did)
                 && let Act::Launch { clip } = act
             {
                 self.tell(&item.who, number, Told::ClipIsGone { clip });
@@ -169,7 +180,7 @@ impl Stage {
     }
 
     /// Does one thing of a cue. Says whether that changed anything.
-    fn does(&mut self, act: &Act, who: &Who, did: &mut Did) -> bool {
+    fn does(&mut self, act: &Act, item: &Item, did: &mut Did) -> bool {
         let was_playing = self.is_playing();
         let turned = match act {
             Act::Play { from } => {
@@ -185,8 +196,17 @@ impl Stage {
                 self.pause();
                 was_playing
             }
+            Act::Loop(loops) => {
+                let before = self.clock.clone();
+                let went = self.clock.loops(*loops, &item.who, item.person);
+                if went != Went::No {
+                    self.work_out_again(&before, self.now().running);
+                }
+                did.goes_round |= went == Went::Round;
+                went == Went::Elsewhere
+            }
             Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. } => {
-                let tracks = self.puts_on(act, who);
+                let tracks = self.puts_on(act, &item.who);
                 did.afresh.extend(&tracks);
                 return !tracks.is_empty();
             }
