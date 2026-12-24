@@ -53,6 +53,8 @@ struct Agent {
     /// When it last called, if that was since dawai started.
     called: Option<Instant>,
     edits: Edits,
+    /// Whether it was told that the song isn't being saved, and not yet that it is again.
+    told_unsaved: bool,
 }
 
 /// What's known about an agent's edits since dawai started, so that `hear` can say what it left out. They're numbered in
@@ -147,6 +149,7 @@ impl Agents {
             before: vec![],
             called: Some(now),
             edits: Edits::default(),
+            told_unsaved: false,
         };
         let asker = agent.asker();
         let new = all.iter().cloned().chain([agent]).collect();
@@ -214,6 +217,28 @@ impl Agents {
         }
     }
 
+    /// What this agent has to be told about saving, if anything. `why` is why the song can't be saved, if it can't.
+    pub(crate) fn about_saving(&self, who: &Who, why: Option<&str>) -> Option<String> {
+        let all = self.all();
+        let told = all.iter().find(|agent| agent.who == *who)?.told_unsaved;
+        match why {
+            Some(why) if !told => Some(format!(
+                "The song isn't being saved right now. {why} What's changed meanwhile is lost if dawai stops, so tell \
+                 the person."
+            )),
+            None if told => Some("The song is being saved again.".into()),
+            _ => None,
+        }
+    }
+
+    /// That has reached it: `failing` is what it was told.
+    pub(crate) fn told_about_saving(&self, who: &Who, failing: bool) {
+        let mut all = self.all();
+        if let Some(agent) = all.iter_mut().find(|agent| agent.who == *who) {
+            agent.told_unsaved = failing;
+        }
+    }
+
     /// Finds the one with this name and notes that it called. Gives how long ago it called before this. One that's in the
     /// song has the name it has there: it may have got another on another Mac.
     fn back(
@@ -276,6 +301,7 @@ impl Agents {
                 before: song.before.clone(),
                 called: None,
                 edits: Edits::default(),
+                told_unsaved: false,
             }),
         }
         self.save(all, new)
@@ -391,6 +417,7 @@ fn read(saved: &str) -> Result<Vec<Agent>, String> {
                 .collect::<Option<_>>()?,
             called: None,
             edits: Edits::default(),
+            told_unsaved: false,
         })
     });
     read.collect::<Option<_>>()

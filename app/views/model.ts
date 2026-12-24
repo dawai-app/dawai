@@ -50,7 +50,13 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `refused`: why it couldn't be cancelled
+/** About to land, counted in bars from now. `long`: it takes that many, such as a ramp, and with `bar` 0 or less it's running.
+ *  `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `waits`: what it waits for, after
+ *  "Waits for". `loading`: that's a recording, so it can't land before it's loaded. `refused`: why it couldn't be cancelled.
+ *  `needs`: the other waiting changes that are the reason, by their ids. */
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
+/** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
+export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
 export interface Band { from: number; to: number }

@@ -24,6 +24,8 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
 
+**What "the core" means when a builder is chosen:** `src` in `time`, `kit`, `song`, `engine`, `translator`, `stage`, `players`, `sound-files`, `mac` and `dawai`, and the doors: `door.rs` in `tools` and `link`, and `key.rs`. It's always written on opus, however small the change.
+
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
 - **`tools` and `link` both stand on `stage`,** so agents and the window have the same actions.
 - **A new feature should land at an edge:** a node file, a note tool, a record kind, a measurement, a panel. If it has to change `song`, `engine` or `stage`, ask the chief architect first.
@@ -121,6 +123,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. There are two ways back: someone gives the setting back, or launches a clip that has a curve for it.
 
+- **A hand's number is for the node the windows show,** which is the one in the song. While a swap waits, another one still sounds. If that has the setting in another unit, it doesn't hear the hand, because 90 % would be 90 dB there. The new node has the number once the hand lets go. If the swap comes while the hand holds still, the new node keeps its own value.
 - Turning a knob is an edit to the stored value. The hand also holds the setting if it has a curve anywhere, in a clip or the arrangement, even one that isn't playing now, or if a ramp or a player is moving it or has left it where it is. It holds it until the setting goes back in one of those ways. Undoing the edit takes the hand's hold back to its turn before that, if one still stands since the hand took the knob, and otherwise gives the setting back to what a ramp or a player had left there. If there was nothing, the hold ends. Then the setting goes to a player that's still running and moves it, or else to its curve or the stored value. A ramp that has taken over since carries on.
 - What sets a value can be a line from one moment to another, not only a number. It follows the unit's scale, as automation does. A ramp goes by the running clock, as a launched clip's curve does, so the song going round or elsewhere doesn't touch it.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value, and taking a knob ends that too, and what a player had left there.
