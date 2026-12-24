@@ -37,7 +37,7 @@ export const keys: Record<string, Key[]> = {
   "Grids, lists and tabs": [
     { keys: "Arrows", does: "Move to the next one. In a list, right goes to a row's buttons" },
     { keys: "Home, End", does: "The first, the last. In a grid, of that row" },
-    { keys: "Enter", does: "Launch a clip, open a row" },
+    { keys: "Enter", does: "Launch a clip, add one to an empty slot, open a row" },
     { keys: "Option Enter", does: "Open a clip without launching it. Option-click does the same" },
     { keys: "T", does: "Try the sound, in the list of sounds" },
   ],

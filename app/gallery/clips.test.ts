@@ -179,6 +179,34 @@ test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it 
   assert.deepEqual(faults, []);
 });
 
+/** The next clip that's asked for goes in this track's first row without one. `of`: the clip it's a copy of. */
+const putsInGrid = (page: Page, track: string, name: "?clip" | "?copy0", of?: string) => page.evaluate(({ track, name, of }) => {
+  const { pretend: p } = window as unknown as Its, all = [...p.song.values()];
+  const rows = all.flatMap((x) => (x.kind === "row" ? [x] : [])).sort((a, b) => a.order - b.order), taken = new Set(all.flatMap((x) => (x.kind === "clip" && x.in === track ? [x.row] : [])));
+  const row = rows.find((r) => !taken.has(r.id))?.id ?? ("r9000" as never), made = rows.some((r) => r.id === row) ? [] : [{ made: { id: row, kind: "row", name: "", order: rows.length + 1 } }];
+  const { at: _, for: __, ...from } = (of ? p.song.get(of as never) : { name: "Clip", loop: 4, from: 0 }) as Record<string, unknown>;
+  p.acts = { did: [...made, { made: { ...from, id: "c9000", kind: "clip", in: track, row } }] as never, ids: { [name]: "c9000" as never } };
+}, { track, name, of });
+const openTile = (page: Page, name: RegExp) => page.waitForFunction((name) => new RegExp(name).test(document.activeElement?.matches(".clips .tile.open") ? document.activeElement.getAttribute("aria-label")! : ""), name.source);
+
+test("Copy to Clips from a clip's menu, then Show it. And a double-click on an empty slot makes a clip and opens it, without a launch", async () => {
+  const { page, faults, ids, x, y } = await open();
+  await putsInGrid(page, ids.bass, "?copy0", ids.answer);
+  await page.mouse.click(x(10), await y("Bass"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Copy to Clips" }).click();
+  await page.getByRole("button", { name: "Show it" }).click();
+  await openTile(page, /^Answer, Bass/);
+  assert.equal(await page.getByRole("button", { name: "Show it" }).count(), 0);
+  assert.deepEqual(await problems(page), []);
+  await putsInGrid(page, ids.chords, "?clip");
+  await page.getByRole("button", { name: "Empty slot on Chords" }).first().dblclick();
+  await openTile(page, /^Clip, Chords/);
+  assert.deepEqual((await asked(page)).map((steps) => steps.map((s) => ("do" in s ? s.do : s))), [["copy_clips"], ["put_clip"]]);
+  assert.equal(await page.evaluate(() => (window as unknown as Its).pretend.heard.some((m) => (m.is as string) === "launch")), false);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
 test("in a very large song: everything selected and dragged together", async () => {
   const { page, faults } = await gallery.open("view=Song&state=big"), first = page.locator("[data-lane]").first(), box = (await first.boundingBox())!;
   await first.focus();

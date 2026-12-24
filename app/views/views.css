@@ -179,6 +179,7 @@
 .inside .tools { padding-left: 18px; gap: 4px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
+.row-head .with-tools.apart { padding-top: 12px; } /* a different kind of thing from the tools */
 .inside .lane.notes { margin-left: calc(-1 * var(--strip)); }
 .row-of:has(.lane.notes) .row-head { padding-right: 26px; } /* room for the strip */
 .row-of:has(.lane.drums) .row-head { padding-right: 52px; }

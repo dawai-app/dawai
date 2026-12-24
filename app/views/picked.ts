@@ -43,6 +43,10 @@ export interface ClipActs {
   trimClips: (to: readonly Edges[]) => Promise<boolean> | void;
   splitClips: (ids: readonly string[], at: number) => Promise<string[] | void> | void; // the second parts
   renameClip: (id: string, name: string) => Promise<string | void> | string | void; // what's wrong, as `renameMacro` answers
+  putInSong: (id: string, at: number) => Promise<void> | void; // a copy of a clip in the grid, on its track's timeline
+  copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
+  // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
+  addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
   lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
 }
 

@@ -214,7 +214,7 @@ export function useClips(given: Given) {
     picked.choose(made, place && { track: place.track, at: place.at + copied.long }); // so the next goes after it
     line.reveal(Math.min(...all.map((c) => c.at)));
   };
-  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, remove: () => remove() }) : []; };
+  const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, toClips: () => void ask(() => act().copyToClips(all.map((c) => c.id))), remove: () => remove() }) : []; };
 
   /* ---- With the keyboard ---- */
 
