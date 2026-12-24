@@ -618,11 +618,15 @@ fn stems_of_the_whole_song_all_ring_out_as_long_as_the_song() {
 /// Every stem whole, by its track.
 fn stems(open: &OpenSong, bars: Option<(Ticks, Ticks)>) -> (BTreeMap<Id, Vec<[f32; 2]>>, Rendered) {
     let mut stems: BTreeMap<Id, Vec<[f32; 2]>> = BTreeMap::new();
-    let went = open.to_hear(What::Stems { bars }).run_stems(|pieces, _| {
-        for (track, piece) in pieces {
-            stems.entry(*track).or_default().extend_from_slice(piece);
-        }
-        ControlFlow::Continue(())
-    });
-    (stems, went.unwrap().unwrap())
+    let went = open
+        .to_hear(What::Stems { bars })
+        .begin()
+        .unwrap()
+        .run_stems(|pieces, _| {
+            for (track, piece) in pieces {
+                stems.entry(*track).or_default().extend_from_slice(piece);
+            }
+            ControlFlow::Continue(())
+        });
+    (stems, went.unwrap())
 }

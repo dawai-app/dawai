@@ -67,7 +67,7 @@ pub enum What {
         tracks: Vec<Id>,
     },
     /// What each track that sends to Master sends there: after its level, its pan and the send's amount, and before
-    /// anything on Master. Without `bars` it begins and ends as [`Song`](What::Song) does. See [`Render::run_stems`].
+    /// anything on Master. Without `bars` it begins and ends as [`Song`](What::Song) does. See [`Rendering::run_stems`].
     Stems { bars: Option<(Ticks, Ticks)> },
     /// One note by itself through one track and the final mix, from the start of the note until it has rung out: 2 to 10
     /// seconds after it ends. Every setting is as it's set, because no automation belongs to it. The track is handed over by
@@ -315,50 +315,6 @@ impl Render {
         Ok(Some(rendering.finish()))
     }
 
-    /// Plays [`What::Stems`] and hands over what every track sends to Master: all at once, a piece at a time, always in the
-    /// same order. So they begin together and are equally long. A track with two cables there has both, added up. It can be
-    /// stopped as [`run_while`](Render::run_while) can, and its pieces are empty for the same reason.
-    pub fn run_stems(
-        self,
-        mut take: impl FnMut(&[(Id, &[[f32; 2]])], (usize, usize)) -> ControlFlow<()>,
-    ) -> Result<Option<Rendered>, String> {
-        if !matches!(self.what, What::Stems { .. }) {
-            return Err("this render wasn't asked for stems".into());
-        }
-        let mut rendering = self.begin()?;
-        let cables = std::mem::take(&mut rendering.stems);
-        let tracks: BTreeSet<Id> = cables.iter().copied().collect();
-        let mut held: Vec<HeldBack> = tracks.iter().map(|_| HeldBack::default()).collect();
-        while let Some([_mix, pieces @ ..]) = rendering.next() {
-            let sum = |track: &Id| {
-                let its = cables.iter().zip(pieces).filter(|(of, _)| *of == track);
-                let mut its = its.map(|(_, piece)| piece);
-                let mut sum = its.next().cloned().unwrap_or_default();
-                for more in its {
-                    for (sum, more) in sum.iter_mut().zip(more) {
-                        *sum = [sum[0] + more[0], sum[1] + more[1]];
-                    }
-                }
-                sum
-            };
-            let sums: Vec<Vec<[f32; 2]>> = tracks.iter().map(sum).collect();
-            let (past, far) = (rendering.past_the_end(), rendering.how_far());
-            // They all hold back as much, so what they hand over is equally long too.
-            let ready = held.iter_mut().zip(sums).map(|(held, sum)| {
-                let mut ready = vec![];
-                held.add(&sum, past, &mut |piece| ready = piece.to_vec());
-                ready
-            });
-            let ready: Vec<_> = ready.collect();
-            let each = tracks.iter().zip(&ready);
-            let each: Vec<_> = each.map(|(track, ready)| (*track, &ready[..])).collect();
-            if take(&each, far).is_break() {
-                return Ok(None);
-            }
-        }
-        Ok(Some(rendering.finish()))
-    }
-
     /// The same, as a WAV. It refuses a file that's already there. `to` must be known to be ours: see
     /// [`song::folders::ours`].
     pub fn write(self, to: &Path) -> Result<Rendered, String> {
@@ -394,6 +350,47 @@ impl Rendering {
         self.ends.hears(self.done, pieces);
         self.done += pieces.first().map_or(0, Vec::len);
         Some(pieces)
+    }
+
+    /// For [`What::Stems`]: plays all of it and hands over what each track sends to Master. They come all at once, a piece
+    /// at a time, always in the same order, so they begin together and are equally long. A track with two cables there has
+    /// both, added up. It can be stopped as [`run_while`](Render::run_while) can, and then this gives nothing. Its pieces
+    /// are empty for the same reason.
+    pub fn run_stems(
+        mut self,
+        mut take: impl FnMut(&[(Id, &[[f32; 2]])], (usize, usize)) -> ControlFlow<()>,
+    ) -> Option<Rendered> {
+        let cables = std::mem::take(&mut self.stems);
+        let tracks: BTreeSet<Id> = cables.iter().copied().collect();
+        let mut held: Vec<HeldBack> = tracks.iter().map(|_| HeldBack::default()).collect();
+        while let Some([_mix, pieces @ ..]) = self.next() {
+            let sum = |track: &Id| {
+                let its = cables.iter().zip(pieces).filter(|(of, _)| *of == track);
+                let mut its = its.map(|(_, piece)| piece);
+                let mut sum = its.next().cloned().unwrap_or_default();
+                for more in its {
+                    for (sum, more) in sum.iter_mut().zip(more) {
+                        *sum = [sum[0] + more[0], sum[1] + more[1]];
+                    }
+                }
+                sum
+            };
+            let sums: Vec<Vec<[f32; 2]>> = tracks.iter().map(sum).collect();
+            let (past, far) = (self.past_the_end(), self.how_far());
+            // They all hold back as much, so what they hand over is equally long too.
+            let ready = held.iter_mut().zip(sums).map(|(held, sum)| {
+                let mut ready = vec![];
+                held.add(&sum, past, &mut |piece| ready = piece.to_vec());
+                ready
+            });
+            let ready: Vec<_> = ready.collect();
+            let each = tracks.iter().zip(&ready);
+            let each: Vec<_> = each.map(|(track, ready)| (*track, &ready[..])).collect();
+            if take(&each, far).is_break() {
+                return None;
+            }
+        }
+        Some(self.finish())
     }
 
     /// How many of the samples it has given come after the end, as far as is known now. With bars and a note there are none.
