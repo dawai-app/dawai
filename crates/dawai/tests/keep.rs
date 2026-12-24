@@ -381,8 +381,7 @@ fn with_curves(song: &mut Song, dice: &mut Dice) {
 fn curve_in(song: &mut Song, clip: Id, points: Vec<(i64, f64, bool)>) {
     let records = song.records();
     let track = records.get(clip).and_then(|clip| clip.owner());
-    let mut nodes = records.of(Kind::Node);
-    let says = nodes.find(|(id, node)| {
+    let says = records.of(Kind::Node).find(|(id, node)| {
         node.get("is") == Some(&"test_says".into()) && records.track_of(*id) == track
     });
     let of = CurveOf {
