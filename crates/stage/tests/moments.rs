@@ -1105,7 +1105,7 @@ fn what_was_cancelled_stays_out_of_the_list_when_the_song_can_go_elsewhere() {
     let filter = t.stage.make_steps(|song| song.new_id(Kind::Node));
     let fields = [
         ("in", Value::from(rain)),
-        ("is", "filter".into()),
+        ("is", "plain".into()),
         ("name", "Filter".into()),
         ("on", true.into()),
     ];
