@@ -11,7 +11,7 @@ pub struct Then {
     /// The running tick.
     pub at: Ticks,
     pub course: Moves,
-    /// What each track was told to play. The others followed the timeline.
+    /// What each track was told to play, also one that's gone by then. The others followed the timeline.
     pub tracks: BTreeMap<Id, OnTrack>,
     /// The song as it sounded.
     pub sound: Records,

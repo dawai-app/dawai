@@ -164,7 +164,10 @@ impl Jam {
         for at in ticks.into_iter().rev() {
             then = then.back_to(&self.stage, at).expect("it's ten minutes");
             let one = self.was.iter().rev().find(|one| one.from <= at).unwrap();
-            assert_eq!(then.tracks, one.tracks, "at {at:?}");
+            // The stage also remembers what a track played that's gone, for when it's brought back.
+            let mut tracks = then.tracks.clone();
+            tracks.retain(|track, _| one.sound.get(*track).is_some());
+            assert_eq!(tracks, one.tracks, "at {at:?}");
             assert!(then.sound == one.sound, "at {at:?} another song sounded");
             if let Some(place) = self.places.get(&at) {
                 assert_eq!(then.song(), *place, "at {at:?}");
