@@ -1,0 +1,3 @@
+# In Docker, where most of us build. On the Mac itself and on other computers nothing changes.
+[target.aarch64-unknown-linux-gnu]
+linker = ".cargo/fast-linker"
