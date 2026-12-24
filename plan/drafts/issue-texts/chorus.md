@@ -25,7 +25,7 @@ At every sample, for each side:
 1. **Where it reads:** a straight line from the end of the last block to the end of this one. The distance follows that by at most half a sample for each sample. So nothing clicks, whatever is turned and wherever the song jumps to. A new voice, and a new node, is there at once.
 2. **Read before anything goes in:** `line.between(distance - 1.0)`, because the newest in the line is still the sample before. It takes one distance for both sides, so ask twice, and keep the left of one and the right of the other. That's `late`.
 3. **Put in:** what came in, plus `late` after the limit, times `feedback / 100`. The limit, on each side: `m = (x.abs() / 4.0).max(1.0)`, then `x * ((2.0 - 1.0 / m) / m)`. Up to 12 dB over full level it changes nothing.
-4. **Out:** with `m = mix / 100`, `came * (1 - m)` plus `late * m * √(1 - f * f)`, where `f` is `feedback / 100`. All of it divided by `√((1 - m) * (1 - m) + m * m)`. (A `Wide` has its square root by `.map(f32::sqrt)`.). That keeps it as loud as what came in. With `mix` at 0 it's exactly what came in.
+4. **Out:** with `m = mix / 100`, `came * (1 - m)` plus `late * m * √(1 - f * f)`, where `f` is `feedback / 100`. All of it divided by `√((1 - m) * (1 - m) + m * m)`. (A `Wide` has its square root by `.map(f32::sqrt)`.) That keeps it as loud as what came in. With `mix` at 0 it's exactly what came in.
 
 The line needs 30 ms times 1.9, and a few samples more. `clear` clears the line and the `Turning`, and marks the voices as new.
 
