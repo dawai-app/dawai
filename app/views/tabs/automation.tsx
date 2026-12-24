@@ -34,6 +34,9 @@ function useLanes(p: TabPart) {
   return { all, lanes: open.map((id) => by.get(id)!), open, choose };
 }
 
+/** What a place without a lane says. */
+const without = (all: readonly Automates[]) => (all.some(hasLine) ? "No lane is open." : "Nothing is automated yet.");
+
 /** "Has automation" first, then the track, each box, the sends and what's shared. */
 function menu(all: readonly Automates[], now: string | undefined, choose: (id: string) => void): MenuItem[] {
   const has = all.filter(hasLine), rest = all.filter((a) => !hasLine(a));
@@ -68,7 +71,7 @@ function Several(p: TabPart) {
             {!lanes.length && <h3>Automation</h3>}
             {left.length > 0 && <Actions small button="Add lane" label="Add a lane" items={menu(left, undefined, (id) => choose([...open, id]))} />}
           </div>
-          {lanes.length ? <span /> : <div className="lane auto"><p className="none inside">Nothing is automated yet.</p></div>}
+          {lanes.length ? <span /> : <div className="lane auto"><p className="none inside">{without(all)}</p></div>}
         </div>
       )}
     </>
@@ -84,7 +87,7 @@ function One(p: TabPart) {
         {a ? <Head p={p} a={a} items={menu(all, a.id, (id) => choose(swapped(open, 0, id)))} />
           : all.length > 0 && <Actions small button="Add lane" label="Add a lane" items={menu(all, undefined, (id) => choose([id]))} />}
       </div>
-      {a ? <Lane p={p} a={a} /> : <div className="lane auto"><p className="none inside">Nothing is automated yet.</p></div>}
+      {a ? <Lane p={p} a={a} /> : <div className="lane auto"><p className="none inside">{without(all)}</p></div>}
     </div>
   );
 }

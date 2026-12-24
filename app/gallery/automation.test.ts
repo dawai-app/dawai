@@ -55,7 +55,7 @@ test("nothing wrong with no lane, three lanes, a long name and a long menu, whic
   for (const name of ["Level", "Box 1: Amount", "Filter with the long name someone gave it: Cutoff"]) await page.getByRole("button", { name: `Close ${name}` }).click();
   await settled(page);
   assert.deepEqual(await lanes(page), []);
-  await page.getByText("Nothing is automated yet.").waitFor();
+  await page.getByText("No lane is open.").waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
