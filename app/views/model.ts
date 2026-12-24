@@ -44,6 +44,18 @@ export const SHARED = "Shared by the whole song";
 /** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
  *  `clips`: by the clip's id. */
 export interface Automates { id: string; name: string; group: string; steps?: true; song?: readonly Point[]; clips?: ReadonlyMap<string, readonly Point[]> }
+/** The rows of the Fills tab: how long each repeat is, in beats. */
+export const RATES = [{ name: "1/4", beats: 1 }, { name: "1/8", beats: 0.5 }, { name: "1/16", beats: 0.25 }, { name: "1/32", beats: 0.125 }] as const;
+/** A stretch of the song where a track's Stutter holds. `rate`: its row in `RATES`. `fresh`: it grabs again, though it touches
+ *  the one before. `says`: how long its slices are, if that's on no row. */
+export interface Fill { from: number; beats: number; rate: 0 | 1 | 2 | 3; fresh?: boolean; says?: string }
+/** What a person does to fills. `track`: by its id. The first on a track adds a Stutter to it. */
+export interface FillActs {
+  putFill: (track: string, fill: Pick<Fill, "from" | "beats" | "rate">) => Promise<unknown>;
+  changeFill: (track: string, was: Fill, now: Fill) => Promise<unknown>;
+  cutFill: (track: string, at: number) => Promise<unknown>;
+  removeFill: (track: string, fill: Fill) => Promise<unknown>;
+}
 /** A setting that isn't as the song has it, because a hand moved it. `on`: the hand is on it still. */
 export interface Hand { who: Person; on: boolean; value: number; text: string }
 /** Master's own level, which isn't a track. */
@@ -81,7 +93,7 @@ export interface Track {
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
   automation?: readonly Automates[]; // every setting of its own that can be automated, with a line or not
-  fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
+  fills: Fill[]; // in order of time
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
@@ -178,7 +190,7 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, NoteActs, TrackActs, PointActs {
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again

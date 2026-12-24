@@ -102,6 +102,7 @@ export class Dawai {
 
   /** Whose setting a lane of automation is, by its id. */
   lane(id: string) { return this.#shown?.lane(id); }
+  stutter(track: string) { return this.#shown?.stutter(track); }
   /** A setting that's moved or held, as a lane says it. */
   hand = (moved: Moved) => this.#shown?.hand(moved);
 
