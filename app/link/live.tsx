@@ -60,7 +60,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
   // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
-  return <Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  return <Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={known.songs ? undefined : first} />;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
