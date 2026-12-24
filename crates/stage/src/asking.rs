@@ -50,7 +50,7 @@ impl Stage {
     /// there, and it comes back in [`Landed::cues`](crate::Landed::cues). If a clip it launches is still being made by a
     /// waiting change, that comes forward. If that has to wait for a recording, only this clip waits for it too.
     ///
-    /// While playback is paused only a launch or a ramp waits, unless it's asked for `now` or the same cue plays the song.
+    /// While playback is paused only a launch, a ramp or a player's start waits, unless it's asked for `now` or the same cue plays the song.
     pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
         for act in &acts {
             self.can_be(act, &ask.by.who)?;

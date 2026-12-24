@@ -5,6 +5,7 @@ use crate::stage::Item;
 use crate::{Landed, Place, Stage, Told};
 use players::{Gave, Stopped};
 use song::{Id, Who};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use time::Ticks;
 use translator::Note;
@@ -113,6 +114,7 @@ impl Stage {
             self.players.starting.remove(&player);
             self.players.forgets(player);
         }
+        self.one_runs_on_each_clip(turned);
         for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
             self.loop_goes_on(player, at, turned);
         }
@@ -123,6 +125,23 @@ impl Stage {
             }
         }
         self.compares_loops(turned);
+    }
+
+    /// An edit can put a player that runs on a clip where another does. The one that was started last goes on.
+    fn one_runs_on_each_clip(&mut self, turned: &mut Turned) {
+        let runs = self.players.runs.iter();
+        let mut all: Vec<(u64, Id)> = runs.map(|(id, runs)| (runs.number, *id)).collect();
+        all.sort_unstable();
+        let mut taken = BTreeMap::new();
+        for (_, player) in all.into_iter().rev() {
+            let Some(clip) = self.clip_of(player) else {
+                continue;
+            };
+            let first = *taken.entry(clip).or_insert(player);
+            if first != player {
+                self.ends(player, Ended::TookOver(first), turned);
+            }
+        }
     }
 
     /// Which tracks play another loop than before, or none any more.
@@ -160,7 +179,7 @@ impl Stage {
             self.comes_again(player, now);
             if let Some(before) = runs.before.take_if(|before| Some(before.round) == round) {
                 if let Some(track) = track {
-                    self.players.over.insert(track, before.began.running);
+                    self.players.over.insert(track, before.over);
                 }
                 runs.now = Some(before);
                 self.players.runs.insert(player, runs);
@@ -173,8 +192,9 @@ impl Stage {
             return;
         };
         runs.n += 1;
+        let over = at.running;
         if let Some(track) = track {
-            self.players.over.insert(track, at.running);
+            self.players.over.insert(track, over);
         }
         let (is, lacks) = match self.log.is_looking {
             true => {
@@ -187,6 +207,7 @@ impl Stage {
             round,
             n: runs.n,
             began: at,
+            over,
             is,
         });
         self.players.runs.insert(player, runs);
@@ -372,10 +393,16 @@ impl Stage {
                 Is::Written
             }
         };
+        // What sounds now may belong to a loop that isn't over, so nothing more is than was before.
+        let never = Ticks(i64::MIN / 2);
+        let over = track.map_or(never, |track| {
+            *self.players.over.entry(track).or_insert(never)
+        });
         let now = round.map(|round| Now {
             round,
             n: 1,
             began: at,
+            over,
             is,
         });
         let runs = Runs {
@@ -388,11 +415,6 @@ impl Stage {
             row: vec![],
         };
         self.players.runs.insert(player, runs);
-        if let Some(track) = track {
-            // What sounds now may belong to a loop that isn't over, so nothing more is than was before.
-            let never = Ticks(i64::MIN / 2);
-            self.players.over.entry(track).or_insert(never);
-        }
     }
 
     /// The notes with which this loop goes on from here, and whether its track begins afresh for that.

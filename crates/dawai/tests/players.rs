@@ -87,10 +87,13 @@ fn a_long_tail_on_a_clip_of_one_beat_sounds_as_if_it_was_written() {
     does(&mut open, Act::StartPlayer { player });
     open.play().unwrap();
     twin.play().unwrap();
-    same(
-        &played(&mut open, 6 * SECOND),
-        &played(&mut twin, 6 * SECOND),
-    );
+    let mut goes = |open: &mut OpenSong| {
+        same(
+            &played(open, 9 * SECOND / 2),
+            &played(&mut twin, 9 * SECOND / 2),
+        )
+    };
+    goes(&mut open);
     let is = open.stage().player(player);
     let PlayerIs::Running {
         in_loop: Some(one), ..
@@ -99,6 +102,13 @@ fn a_long_tail_on_a_clip_of_one_beat_sounds_as_if_it_was_written() {
         panic!("{is:?}");
     };
     assert!(one.n > 5, "{one:?}");
+    // The clip ends in here, and its last tail rings on.
+    goes(&mut open);
+    let is = open.stage().player(player);
+    assert!(
+        matches!(is, PlayerIs::Running { in_loop: None, .. }),
+        "{is:?}"
+    );
     assert_eq!(open.how_are_you().late, Default::default());
 }
 
