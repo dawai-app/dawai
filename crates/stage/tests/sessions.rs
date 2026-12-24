@@ -2,7 +2,7 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 10 in the quick check, 23 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 68 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, Launched, is_silent, time_map};
@@ -50,7 +50,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
     // Two edits that each need the other are rare. 573, in `FOUND`, has them.
-    let total = run(FOUND.into_iter().chain(seeds(15)));
+    let total = run(FOUND.into_iter().chain(seeds(60)));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
@@ -1551,10 +1551,18 @@ impl Session {
         self.played = if self.stage.is_playing() { to } else { to - 1 };
         self.all_landed(&landed, counts);
         for one in landed.iter().filter(|l| l.edits.len() > 1) {
+            if landed.len() != 1 {
+                continue;
+            }
             let mut only = self.landed.clone();
             only.retain(|n| !one.edits.contains(n));
-            let alone = |n: &&u64| self.fits(&only, &[**n].into());
-            if landed.len() == 1 && !one.edits.iter().any(|n| alone(&n)) {
+            // Those that fit one after the other only came at the same moment. The rest each need another of the rest.
+            let mut rest = one.edits.clone();
+            while let Some(n) = rest.iter().position(|n| self.fits(&only, &[*n].into())) {
+                only.insert(rest.remove(n));
+            }
+            if !rest.is_empty() {
+                assert!(rest.len() > 1, "{rest:?} doesn't fit, and landed");
                 *counts.entry("landed together".into()).or_default() += 1;
             }
         }
