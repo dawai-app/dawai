@@ -54,21 +54,17 @@ pub(crate) struct Spot {
 }
 
 impl Clock {
-    /// Where this is, as the clock counts.
-    pub(crate) fn count(self, at: Spot) -> Ticks {
+    /// How much more it counts than the song's tick, where that's what to add to get the running one.
+    pub(crate) fn more(self, running: i64) -> i64 {
         match self {
-            Clock::Song => at.song,
-            Clock::Running => Ticks(at.song.0 + at.running),
+            Clock::Song => 0,
+            Clock::Running => running,
         }
     }
 
-    /// The other way round, with what to add there. It can be past what goes round, or before the song's start: then it's where
-    /// the song would be if it had come here without going back.
-    pub(crate) fn in_song(self, tick: Ticks, running: i64) -> Ticks {
-        match self {
-            Clock::Song => tick,
-            Clock::Running => Ticks(tick.0.saturating_sub(running)),
-        }
+    /// Where this is, as the clock counts.
+    pub(crate) fn count(self, at: Spot) -> Ticks {
+        Ticks(at.song.0 + self.more(at.running))
     }
 }
 
@@ -242,8 +238,13 @@ impl Stretch {
 
     /// Which sample of the block a tick in this stretch is heard on.
     pub fn sample_of(&self, tick: Ticks, time: &TimeMap, rate: f64) -> usize {
+        self.sample_at(time.seconds(tick), rate)
+    }
+
+    /// The same for a tick whose time is known already.
+    pub fn sample_at(&self, time: Seconds, rate: f64) -> usize {
         // A time round that's a sample short plays its last tick on its last sample.
-        let at = self.sample_past(tick, time, rate);
+        let at = self.first as i64 + TimeMap::sample_at(time, rate, self.part) - self.sample;
         at.clamp(self.first as i64, self.end as i64 - 1) as usize
     }
 

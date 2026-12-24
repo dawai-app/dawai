@@ -38,11 +38,7 @@ impl Curve {
     /// What to add to a tick of the song to get the one its patterns count, with what the running one needs there.
     fn on(&self, running: i64) -> i64 {
         let counts = self.patterns.first().map(|round| round.counts);
-        let start = Spot {
-            song: Ticks(0),
-            running,
-        };
-        counts.map_or(0, |counts| counts.count(start).0)
+        counts.map_or(0, |counts| counts.more(running))
     }
 }
 

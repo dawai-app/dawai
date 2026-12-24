@@ -175,7 +175,8 @@ impl Scores<'_> {
             let mut begins = played.in_block(s, time, rate);
             begins.sample = turns.sample;
             // It ends where it's written to, but a short hit still counts, also when it's over already.
-            let long = begins.ends - s.sample_past(played.in_song(played.from, s), time, rate);
+            let from = Ticks(played.from.0 - score.counts.more(s.running));
+            let long = begins.ends - s.sample_past(from, time, rate);
             begins.written.least = turns.sample as i64 + long.min(latest(rate));
             begins.ends = begins.ends.max(begins.written.least);
             take(Event::Begins(begins));
@@ -214,7 +215,8 @@ impl Turned {
         let there = (by(note.at), by(note.from));
         match score.ends(note.key, there, score.count(self.tick, s)) {
             Some(ends) => {
-                let ends = score.counts.in_song(ends, s.running);
+                // It can be past what goes round. Then it's where the song would be if it didn't go back.
+                let ends = Ticks(ends.0.saturating_sub(score.counts.more(s.running)));
                 Ends::At(s.sample_past(ends, time.of(s), rate))
             }
             None => Ends::Gone,
@@ -459,20 +461,19 @@ impl Played {
         }
     }
 
-    fn in_song(&self, tick: Ticks, s: &Stretch) -> Ticks {
-        self.counts.in_song(tick, s.running)
-    }
-
     /// One that has played since before the song last went back can be written before what goes round, or before the song's
     /// start. Nothing is wrong with that.
     fn in_block(&self, s: &Stretch, time: &TimeMap, rate: f64) -> Begins {
-        let [written, from, ends] =
-            [self.written, self.from, self.ends].map(|t| self.in_song(t, s));
+        // Once for all three: where the song goes back, every held note comes through here for every box.
+        let more = self.counts.more(s.running);
+        let song = |tick: Ticks| Ticks(tick.0.saturating_sub(more));
+        let (written, from, ends) = (song(self.written), song(self.from), song(self.ends));
         let at = written.0;
+        let begins = time.seconds(from);
         let seed = [self.note.key as u32, at as u32, (at >> 32) as u32];
         Begins {
             note: self.note,
-            sample: s.sample_of(from, time, rate),
+            sample: s.sample_at(begins, rate),
             ends: s.sample_past(ends, time, rate),
             new: s.new,
             written: Written {
@@ -482,7 +483,7 @@ impl Played {
                 ..Written::NOWHERE
             },
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
-            since: time.seconds(from).0 - time.seconds(written).0,
+            since: begins.0 - time.seconds(written).0,
             seed: seed.into_iter().fold(0, mix),
         }
     }
