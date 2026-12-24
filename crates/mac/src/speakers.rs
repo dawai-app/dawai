@@ -3,7 +3,7 @@ use crate::callback::Out;
 use crate::counts::{Counts, Numbers};
 use crate::keep::Kept;
 use crate::keeper::{Devices, Keeper, State};
-use crate::voice::{Hands, Heard};
+use crate::voice::{Cut, Hands, Heard};
 use engine::Player;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -116,6 +116,16 @@ impl Speakers {
     /// See [`Hands::let_go`].
     pub fn let_go(&mut self) -> bool {
         self.hands.let_go()
+    }
+
+    /// See [`Hands::is_let_go`].
+    pub fn is_let_go(&self) -> bool {
+        self.hands.is_let_go()
+    }
+
+    /// See [`Hands::cut`].
+    pub fn cut(&self) -> Cut {
+        self.hands.cut()
     }
 
     /// The song goes on with the player that's there already. If the device was closed for a while, it's opened again.

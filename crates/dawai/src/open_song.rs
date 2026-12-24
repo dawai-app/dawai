@@ -1533,8 +1533,10 @@ impl OpenSong {
         }
         // It waits in silence on a device with another rate, until there's a player for that.
         let device = speakers.state().and_then(|state| state.device());
+        // One that was cut from another thread is silent. Whoever did that comes here too, and says what's next.
         if let Some(device) = device
             && device.rate != heard.rate
+            && !speakers.is_let_go()
             && self.cant_play != Some(device.rate)
         {
             // If the song has gone elsewhere and that isn't heard yet, it begins there.
@@ -1770,6 +1772,14 @@ impl OpenSong {
             }
         });
         place.collect()
+    }
+
+    /// Cuts what plays from any thread, also while this one is busy or hangs. Nothing without a sound device.
+    pub(crate) fn cut_from_anywhere(&self) -> Option<mac::Cut> {
+        match &self.moves {
+            Moves::Speakers(speakers) => Some(speakers.cut()),
+            _ => None,
+        }
     }
 
     /// Quiet at once and for good, after a fault: it cuts what plays in 5 ms and lets go of the sound device. It reads nothing of

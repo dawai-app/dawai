@@ -57,6 +57,11 @@ impl Heard {
     pub fn wants_quiet(&self) -> bool {
         matches!(self, Heard::Asked { ask, .. } if wants_quiet(ask))
     }
+
+    /// The emergency stop, which can't wait for anything. A Pause isn't: it never cuts what rings.
+    pub fn is_emergency(&self) -> bool {
+        matches!(self, Heard::Asked { ask, .. } if ask.get("is").is_some_and(|is| is == "silence"))
+    }
 }
 
 pub(crate) fn wants_quiet(ask: &Map<String, Value>) -> bool {
