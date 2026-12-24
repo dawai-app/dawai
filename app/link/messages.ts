@@ -141,7 +141,7 @@ export interface Hello { is: "hello"; version: number; run: string; started: str
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
 
-/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. */
+/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. A number is then a whole one. */
 export type Moves = "semitones" | "times" | "evenly" | "never";
 export type Unit = "hz" | "semitones" | "db" | "level" | "percent" | "ms" | "beats" | "ratio" | "count" | "pitch" | "choice" | "switch" | "sample" | "text";
 export interface SettingInfo {
@@ -169,7 +169,17 @@ export interface NodeInfo {
   settings: SettingInfo[];
   list?: { id: string; help: string; each: SettingInfo[] };
 }
-export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
+/** What `shape` can use. A setting starts at its `start` each time a panel opens. */
+export interface NoteTool {
+  id: string; // what `shape` has in `tool`
+  name: string;
+  about: string;
+  pitch: boolean; // it can move notes to another pitch, which in a step grid would be another sound
+  settings: SettingInfo[];
+  main?: string; // the id of its main setting, if it has one
+  grid?: string; // the id of the one that's filled in from the Grid menu
+}
+export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
  *  in what's happened, and isn't shown as here. */

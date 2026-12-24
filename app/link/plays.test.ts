@@ -93,3 +93,23 @@ test("refused, a notice says why", async () => {
   await settled();
   assert.deepEqual([said.map((m) => m.text), is()[1]], [["“Reply” wasn’t launched. It isn’t there any more."], ["Bass", undefined, undefined]]);
 });
+
+test("\"Back to the song\" says when, while every track waits to go back", async () => {
+  const { pretend, act, dawai } = await start(), back = () => songOf(dawai.known(), comingOf(dawai.known().waiting, new Map(), dawai.known().music!, 0, 8), new Map(), new Map()).back;
+  plays(pretend);
+  act.launch(dawai.song.all("track").find((t) => t.name === "Bass")!.id, 1);
+  assert.equal(back(), undefined, "a launch that waits is not a way back");
+  act.backToSong();
+  assert.equal(back(), "Back next bar");
+  pretend.land();
+  assert.equal(back(), undefined);
+});
+
+test("a launch that waits for a recording says so, also while nothing plays", async () => {
+  const { pretend, tracks, bass } = await start(), clip = bass().clips[1]!.id as Waiting["tracks"][number];
+  const held = (needs: number[]): Waiting => ({ number: 9, who: "p1", title: "launch", tracks: [], cue: true, asked: "bar", held: true, needs, loading: ["rain.wav"], does: [{ launch: clip }] });
+  for (const needs of [[], [8]]) {
+    pretend.say({ is: "waiting", waiting: (pretend.waiting = [held(needs)]) });
+    assert.equal(tracks().find((t) => t.name === "Bass")!.waiting!.text, "When loaded");
+  }
+});
