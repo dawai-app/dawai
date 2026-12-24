@@ -4,7 +4,7 @@ import type { Connect, Hears, Line } from "./dawai.ts";
 import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save", "address"];
+const TAKES = ["edit", "turn", "undo", "cancel", "play", "pause", "jump", "save", "address"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
 
 export class Pretend {
@@ -44,6 +44,8 @@ export class Pretend {
   waiting: Whole["waiting"] = [];
   saving: Whole["saving"] = { saving: "never" };
   next: Whole["next"] = {};
+  /** What a hand holds. As it knows no curves, only for as long as that's on it. */
+  moved: Whole["moved"] = [];
   #nodes: readonly NodeInfo[];
   #all: Hears | undefined;
   #place: Hears | undefined;
@@ -76,6 +78,7 @@ export class Pretend {
     this.down = down;
     const [a, b] = [this.#all, this.#place];
     this.#all = this.#place = undefined;
+    this.#letsGo();
     a?.closed();
     b?.closed();
   }
@@ -85,7 +88,7 @@ export class Pretend {
     this.secret += "+";
     this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
-    this.#waits = []; this.#sent = []; this.#until = 0;
+    this.#waits = []; this.#sent = []; this.#until = 0; this.moved = [];
     this.cut();
   }
 
@@ -108,8 +111,8 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, saving, next } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, answers });
+    const { number, playback, people, waiting, saving, next, moved } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, moved, answers });
   }
 
   /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
@@ -122,10 +125,19 @@ export class Pretend {
     this.refusal = undefined;
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
     if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
-    if (m.is === "edit") {
-      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.steps, ids, m.group);
+    if (m.is === "turn") {
+      const { set, field, now } = m;
+      this.moved = [...this.moved.filter((x) => x.set !== set || x.field !== field), { set, field, now, by: "p1", does: "hand", on: true, back: "song" }];
+      this.say({ is: "moved", moved: this.moved });
+    }
+    if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
+    if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
+    if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
+      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
-      return this.say({ is: "change", change, answer: { ask: m.ask, ids } });
+      this.say({ is: "change", change, answer: { ask: m.ask, ids } });
+      if (m.is === "let_go") this.say({ is: "moved", moved: this.moved });
+      return;
     }
     if (m.is === "undo") {
       const change = this.#undo(m.number);
@@ -139,6 +151,12 @@ export class Pretend {
     }
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
     this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
+  }
+
+  /** The connection of a window with a hand on something has broken. */
+  #letsGo() {
+    const all = this.moved.splice(0);
+    for (const { set, field, now } of all) this.#edit("p1", [{ set, field, now }], {});
   }
 
   /** Someone else does something. */

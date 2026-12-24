@@ -10,10 +10,10 @@ use crate::line::Text;
 use crate::messages::{self, Answer, Now};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
-use serde_json::{Map, Value as Json};
-use song::{By, Who};
+use serde_json::{Map, Value as Json, json};
+use song::{By, Step, Who};
 use stage::Ask;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
@@ -30,7 +30,9 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 7] = ["edit", "undo", "cancel", "play", "pause", "jump", "save"];
+const TAKES: [&str; 8] = [
+    "edit", "turn", "undo", "cancel", "play", "pause", "jump", "save",
+];
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 
@@ -99,6 +101,8 @@ struct Window {
     /// The last request that got here.
     until: u64,
     answers: VecDeque<Given>,
+    /// The drags that are under way in it, and what each has moved its setting to.
+    hands: BTreeMap<String, Step>,
 }
 
 /// What became of one request.
@@ -197,6 +201,10 @@ impl Windows {
         self.is_about(dawai);
         match heard {
             Heard::Came { line, to, hello } => {
+                // Its old connection may not have ended yet.
+                if let Some(window) = self.coming_back(&hello) {
+                    self.lets_go(window, dawai);
+                }
                 self.tell(dawai, None);
                 self.came(line, to, &hello, dawai);
             }
@@ -206,8 +214,29 @@ impl Windows {
                     self.asked(window, ask, dawai);
                 }
             }
+            Heard::Gone { line } => {
+                if let Some(window) = self.windows.iter().position(|w| w.line == line) {
+                    self.lets_go(window, dawai);
+                }
+                self.any_time(heard);
+            }
             heard => self.any_time(heard),
         }
+    }
+
+    /// For a window that can't do it any more. What its hands did is kept, as if they had let go there.
+    fn lets_go(&mut self, window: usize, dawai: &mut impl Dawai) {
+        for (group, last) in std::mem::take(&mut self.windows[window].hands) {
+            let ask = Ask::person(self.by(dawai)).in_group(&group);
+            // If it can't be done, such as when the node is gone, nobody is there to be told.
+            let _ = dawai.lets_go(last, ask);
+        }
+    }
+
+    /// The window that says it was here before, if it's one we know.
+    fn coming_back(&self, hello: &Map<String, Json>) -> Option<usize> {
+        let back = hello.get("back").filter(|back| back["run"] == *self.run())?;
+        self.windows.iter().position(|w| back["window"] == *w.name)
     }
 
     /// What needs no song.
@@ -248,11 +277,10 @@ impl Windows {
         takes: &[&str],
         opened_by: Option<&str>,
     ) -> (usize, u64) {
-        let back = hello.get("back").filter(|back| back["run"] == *self.run());
-        let known = back.and_then(|back| {
-            let answered = back["answered"].as_u64()?;
-            let mut all = self.windows.iter();
-            Some((all.position(|w| back["window"] == *w.name)?, answered))
+        let window = self.coming_back(hello);
+        let known = window.and_then(|window| {
+            let answered = hello.get("back")?["answered"].as_u64()?;
+            Some((window, answered))
         });
         if let Some((window, _)) = known
             && let Some(old) = self.windows[window].to.take()
@@ -270,6 +298,7 @@ impl Windows {
                 to: None,
                 until: 0,
                 answers: VecDeque::new(),
+                hands: BTreeMap::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -539,7 +568,7 @@ impl Windows {
     }
 
     fn carry_out(
-        &self,
+        &mut self,
         window: usize,
         number: u64,
         mut ask: Map<String, Json>,
@@ -572,6 +601,7 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &new),
                 }
             }
+            ("turn" | "let_go", _) => self.turned(window, number, what, &ask, by, dawai),
             ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
                 Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
                 Err(refused) => Answer::refused(number, &refused, &nothing_new),
@@ -597,6 +627,60 @@ impl Windows {
                 let why = format!("this dawai doesn't know how to do \"{what}\"");
                 Answer::cannot(number, &why)
             }
+        }
+    }
+
+    /// A hand on a setting has moved it, or lets go.
+    fn turned(
+        &mut self,
+        window: usize,
+        number: u64,
+        what: &str,
+        ask: &Map<String, Json>,
+        by: By,
+        dawai: &mut impl Dawai,
+    ) -> Answer {
+        let word = |name| ask.get(name).and_then(Json::as_str);
+        let (Some(set), Some(field), Some(group)) = (word("set"), word("field"), word("group"))
+        else {
+            return Answer::cannot(number, "it doesn't say which setting, or which drag it's in");
+        };
+        let nothing_new = MadeUp::new();
+        let window = &mut self.windows[window];
+        // Two windows can call theirs the same.
+        let group = format!("{} {group}", window.name);
+        let asks = Ask::person(by).in_group(&group);
+        if ask.get("back").and_then(Json::as_bool) == Some(true) && what == "let_go" {
+            window.hands.remove(&group);
+            return match set.parse() {
+                Ok(node) => {
+                    dawai.gives_up(node, field, asks);
+                    Answer::done(number, None, &nothing_new)
+                }
+                Err(_) => Answer::cannot(number, &format!("there's nothing called {set}")),
+            };
+        }
+        let Some(now) = ask.get("now").filter(|now| now.is_number()) else {
+            return Answer::cannot(number, "a hand can only move a setting to a number");
+        };
+        let step = json!({"set": set, "field": field, "now": now});
+        let step = match steps::read(vec![step], |kind| dawai.new_id(kind)) {
+            Ok((mut steps, _)) => steps.remove(0),
+            Err(wrong) => return Answer::wrong(number, &wrong),
+        };
+        if what == "turn" {
+            return match dawai.turns(step.clone(), asks) {
+                Ok(()) => {
+                    window.hands.insert(group, step);
+                    Answer::done(number, None, &nothing_new)
+                }
+                Err(refused) => Answer::refused(number, &refused, &nothing_new),
+            };
+        }
+        window.hands.remove(&group);
+        match dawai.lets_go(step, asks) {
+            Ok(asked) => Answer::done(number, asked.map(|a| a.number), &nothing_new),
+            Err(refused) => Answer::refused(number, &refused, &nothing_new),
         }
     }
 
