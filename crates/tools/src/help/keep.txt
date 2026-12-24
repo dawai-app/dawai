@@ -1,0 +1,24 @@
+Keep the last bars as they were heard, as clips on the timeline
+also: jam capture record performance arrange session grid launched timeline improvise
+
+This launches a row. Let it play on, launch other things, and stop some:
+
+cue {"me": "your name", "do": [{"play": true}, {"launch": "Loops"}]}
+
+Then this writes the last eight whole bars into the song, where they were heard. A bar that isn't over yet isn't in it:
+
+{"keep": "last 8 bars"}
+
+This takes bars of the song, the last time they were heard, and puts them in another place:
+
+{"keep": "bars 1-4", "at": "33|1"}
+
+What was in that place before goes, and the reply names it. `undo` brings it back. If the song jumped or went round while those bars were heard, there's no one place for them, and it needs `at`.
+
+It has to be the only step in its edit, and it lands at once. It reaches back ten minutes of playing. If fewer bars were heard than you ask for, it keeps those, and says so. It writes 2,500 notes, clips and automation points at most. A keep of more is refused, and says how many bars fit.
+
+So far it keeps clips with their notes and automation, and silence. Settings that were moved aren't in it yet. Solo never is.
+
+A clip that was launched goes on playing from the grid afterwards. To hear what was kept, give the tracks back to the song and go there:
+
+cue {"me": "your name", "do": [{"back": true}, {"play": "33|1"}]}

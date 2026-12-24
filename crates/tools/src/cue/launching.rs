@@ -107,7 +107,8 @@ pub(crate) fn nothing_in(row: Id, records: &Records, names: &Names) -> Refusal {
 
 /// The track that `stop` or `back` is for.
 pub fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Result<Id, Refusal> {
-    let thing = names.find(name)?;
+    // Only a track can be stopped or given back, so nothing else with its name makes it unclear.
+    let thing = names.find_one_of(name, &[Kind::Track])?;
     let (id, called) = (thing.id, names.name(thing.id));
     let is_whole = thing.part.is_none();
     let such = |track: Option<Id>| {
