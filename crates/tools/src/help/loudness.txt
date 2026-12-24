@@ -11,4 +11,8 @@ Nothing in the song changes until you set it: {"set": {"main/limiter.push": "+5.
 
 Use all the bars you want to be that loud. A quiet part by itself needs more push than the whole song.
 
+If all of the bars don't fit, try a push yourself and look at the loudness. Change it by what's missing, and try again:
+
+hear {"me": "your name", "bars": "1-2", "steps": [{"set": {"main/limiter.push": "+5 dB"}}]}
+
 Setting it makes everything louder or quieter at once. If the person is listening, tell them first.
