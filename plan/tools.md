@@ -70,7 +70,7 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 **Without `at` it gives an outline,** in this order:
 
-1. Tempo, key, signature, whether it's playing and where, and who is here.
+1. Tempo, key, signature, whether it's playing and where, which nodes failed while it played and are switched off, and who is here. `look` at such a node, or at its track, says why.
 2. **What others changed since this agent last looked,** one line each: its number, who, the title they gave, and what it did in dawai's own words, such as `Bass/Loop: 4 notes → 16`.
 3. What's playing from the grid, ramps, what's held and by whom, solo, players running, what's waiting to land, and the agent's own tries.
 4. Macros, sections, rows and samples.
@@ -243,15 +243,16 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `solo: "bass"`, `unsolo: "bass"`, `unsolo: true` | |
 | `cancel: 415` | One edit or cue of the agent's own that's still waiting. The rest of its group stays |
 | `stop_agents: true` | Ends everything agents have waiting or running |
-| `restart: "bass/phaser"` | A node that failed |
+| `restart: "bass/phaser"` | A node that failed gets one more try, from nothing. With a track, everything on it that failed |
 
-**So far it takes `play`, `stop` for the song, a track or a ramp, `loop`, `launch`, `back`, `automation_on`, `ramp` and `cancel`.** Anything else is refused as not there yet.
+**So far it takes `play`, `stop` for the song, a track or a ramp, `loop`, `launch`, `back`, `automation_on`, `ramp`, `cancel` and `restart`.** Anything else is refused as not there yet.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
 - **The reply to a `loop` says whether the song jumps,** by where it is when it lands. It also says if other bars go round until then, and whose waiting loop it took the place of. A jump to a place outside says that the bars stop looping with it. If someone else's loop takes the place of an agent's, that agent is told in its next reply. `look` has a line on the loop right after where the song is.
 - **While some bars go round,** what waits for a bar outside them says that the song doesn't get there, and what's for one that has gone by says "the next time round".
 - **A launch or a ramp while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
 - **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
+- **A restart is one try, and changes nothing in the song.** A node that hasn't failed is refused, or its sound would be cut. The reply to one that lands at once waits up to a second, to say whether the node runs or has failed again, and why. If that isn't known yet, or it's for a later moment, the agent's next reply says it. If the node fails again after that, they're told once. If somebody else has started it by the time a restart lands, it does nothing and says so. While nothing plays there's nothing to do, because the next Play gives every failed node another try.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
 - **What `play` starts is heard if the person has pressed Play, and hasn't paused since.** Otherwise it runs with the sound off, until they press "Hear it". That turns it on only until the music stops, whoever stops it. The reply to `play` says each time which it is, and if it's off, that only the person can turn it on, by pressing "Hear it". So does the first line of `look` while it runs. While nothing plays, that line says if a `play` would be heard, and the reply to a `stop` if it wouldn't. After the person's Play, an agent's own `stop` changes nothing about it.

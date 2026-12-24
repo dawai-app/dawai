@@ -150,8 +150,13 @@ impl Described {
 
     /// The nodes of a new plan, and which of those here they are. Those that leave are added by [`Described::leave`], once
     /// it's known how late the new ones run.
-    pub fn join(&mut self, tracks: Vec<Vec<Node>>, cables: &[crate::plan::Cable]) -> Joined {
-        let on = {
+    pub fn join(
+        &mut self,
+        tracks: Vec<Vec<Node>>,
+        cables: &[crate::plan::Cable],
+        anew: &[NodeId],
+    ) -> Joined {
+        let mut on = {
             let before = self.whole();
             let olds = self.lines.iter().filter_map(|line| self.cable(line));
             let olds: Vec<_> = olds.collect();
@@ -162,6 +167,12 @@ impl Described {
                 .collect();
             was.go_on(&now, |id| rooms.get(&id).copied().unwrap_or(0.0))
         };
+        for node in tracks.iter().flatten() {
+            let mut all = [node].into_iter().chain(&node.holds);
+            if all.any(|node| anew.contains(&node.id)) {
+                on.remove(&node.id);
+            }
+        }
         // Where the nodes that go on were, those in boxes too.
         let mut before: HashMap<NodeId, usize> = HashMap::new();
         for i in 0..self.nodes.all.len() {

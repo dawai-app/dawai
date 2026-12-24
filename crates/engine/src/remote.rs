@@ -89,7 +89,9 @@ pub enum Why {
 /// The other end of a player. Keep it on any thread but the audio one.
 pub struct Remote {
     asks: Producer<Ask>,
-    failed: Consumer<Failed>,
+    failed: Consumer<(u64, Failed)>,
+    /// Those that have been read from there, each with its number: a node that's made again has another one.
+    off: Vec<(u64, Failed)>,
     landed: Consumer<(u64, i64)>,
     over: Consumer<u64>,
     back: Consumer<Box<Swap>>,
@@ -160,7 +162,8 @@ type Knobs = HashMap<NodeId, (usize, Option<usize>, &'static Def)>;
 /// The player's end.
 pub(crate) struct Line {
     pub asks: Consumer<Ask>,
-    pub failed: Producer<Failed>,
+    /// With the number of the node, or of the box it's in.
+    pub failed: Producer<(u64, Failed)>,
     /// Which plan has taken over, and on which sample.
     pub landed: Producer<(u64, i64)>,
     /// What has fallen silent, by its number.
@@ -189,6 +192,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let remote = Remote {
         asks: ask,
         failed,
+        off: vec![],
         landed,
         over,
         back,
@@ -262,7 +266,7 @@ impl Remote {
     /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
     /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
-        self.swap(plan, when, afresh, None, None)
+        self.swap(plan, when, (afresh, &[]), None, None)
     }
 
     /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
@@ -283,20 +287,22 @@ impl Remote {
         afresh: &[usize],
         course: time::Course,
     ) -> Result<u64, String> {
-        self.change_course_at(plan, (from, from), afresh, course)
+        self.change_course_at(plan, (from, from), (afresh, &[]), course)
     }
 
     /// The same for a plan with several moments in it, of which the last has to be right. `at` is the running tick of that one,
-    /// and there the plan takes over. What's from before it comes late.
+    /// and there the plan takes over. What's from before it comes late. `begin` has the tracks that begin afresh, and the nodes that
+    /// begin anew: with nothing of what they had in them, as if they had been switched off and on again. If one is in a Notes box,
+    /// what sounds there rings out in the box as it was, and new notes play in the new one.
     pub fn change_course_at(
         &mut self,
         plan: Plan,
         (from, at): (Ticks, Ticks),
-        afresh: &[usize],
+        begin: (&[usize], &[NodeId]),
         course: time::Course,
     ) -> Result<u64, String> {
         let at = When::At(course.sample_of(at.max(from), &plan.time));
-        let number = self.swap(plan, at, afresh, Some(course), Some(from))?;
+        let number = self.swap(plan, at, begin, Some(course), Some(from))?;
         self.start.round = course.round();
         Ok(number)
     }
@@ -305,7 +311,7 @@ impl Remote {
         &mut self,
         plan: Plan,
         when: When,
-        afresh: &[usize],
+        (afresh, anew): (&[usize], &[NodeId]),
         course: Option<time::Course>,
         since: Option<Ticks>,
     ) -> Result<u64, String> {
@@ -313,7 +319,7 @@ impl Remote {
         if self.away == WAITING {
             return Err("the player hasn't taken the plans before this one yet".into());
         }
-        let (ready, described) = Ready::after(plan, self.rate, &mut self.described)?;
+        let (ready, described) = Ready::after(plan, self.rate, &mut self.described, anew)?;
         if let Some(track) = (ready.other_clock.iter()).find(|track| !afresh.contains(track)) {
             return Err(format!(
                 "track {track} goes over to the other clock, so it has to begin afresh"
@@ -455,6 +461,20 @@ impl Remote {
 
     /// The next node that failed since this was last asked.
     pub fn failed(&mut self) -> Option<Failed> {
-        self.failed.pop().ok()
+        let (serial, failed) = self.failed.pop().ok()?;
+        self.off.push((serial, failed));
+        Some(failed)
+    }
+
+    /// The nodes that failed and are still switched off because of it. A plan that has been asked for counts already: a node that it
+    /// makes again isn't one of them any more, and neither is one that it leaves out.
+    pub fn off(&mut self) -> Vec<Failed> {
+        while self.failed().is_some() {}
+        let (nodes, each) = (&self.described.nodes.all, &self.described.each);
+        self.off.retain(|(serial, failed)| {
+            let mut all = nodes.iter().zip(each);
+            all.any(|(n, known)| n.id == failed.node && known.serial == *serial && !known.leaves)
+        });
+        self.off.iter().map(|(_, failed)| *failed).collect()
     }
 }
