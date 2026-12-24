@@ -86,3 +86,16 @@ fn a_section_needs_a_name_nothing_else_has_and_a_place() {
         assert!(no.starts_with(says), "{no}");
     }
 }
+
+/// A song has two verses, and the small song has one already.
+#[test]
+fn two_sections_of_one_name_can_be_added_in_one_edit() {
+    let mut desk = desk();
+    desk.does(json!([
+        {"add": "section", "name": "Verse", "at": "17|1"},
+        {"add": "section", "name": "Verse", "at": "25|1"}
+    ]));
+    let now = sections(&desk);
+    assert!(now.contains(&(64.0, "Verse".to_string())), "{now:?}");
+    assert!(now.contains(&(96.0, "Verse".to_string())), "{now:?}");
+}
