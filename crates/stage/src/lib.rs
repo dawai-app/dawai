@@ -13,6 +13,7 @@
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
 //! - `find` is the one search, for agents and the window.
+//! - `log` is what happened, by number, with how it was before, so that any of the last ten minutes can be found again.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
@@ -20,6 +21,7 @@ mod asking;
 mod clock;
 mod find;
 mod landing;
+mod log;
 mod looping;
 mod loops_in_line;
 mod moments;
@@ -34,6 +36,7 @@ mod when;
 
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
+pub use log::{Did, Entry, Moves, Noted, Press, Then, Together, What};
 pub use looping::{Looping, Loops, bars_in_words};
 pub use loops_in_line::{MORE_BARS, NextBar};
 pub use note_tools::{

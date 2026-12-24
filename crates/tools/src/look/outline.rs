@@ -234,6 +234,8 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    let unsaved = room.cant_save.as_ref();
+    lines.extend(unsaved.map(|why| format!("Not being saved. {why}")));
     lines.extend(failed(room, reading));
     lines.extend(looping(room, reading));
     // An agent that reads only the top would take the timeline for what's heard.

@@ -41,7 +41,7 @@ Each writes the answer into the repository, next to this plan.
 ## Not proven yet
 
 - Whether seven tools work better than about twelve.
-- Whether players can do all four jobs they're meant for.
+- Whether players can move settings well (#142). For notes, one kind of player does all four of its jobs: [the trial](evidence/players.md).
 - Whether measurements help an agent mix well.
 - Notes, samples, automation and musical units in the core. The tests had none of them.
 - Speed with a full-sized song. Everything was tested small.

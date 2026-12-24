@@ -439,7 +439,14 @@ pub fn fill(draft: &mut Making, holder: Id, within: &[Json]) -> Result<Vec<Id>, 
         if let Some((odd, _)) = odd.next() {
             let odd: String = odd.chars().take(40).collect();
             let wrong = format!("A node in \"inside\" has no \"{odd}\"");
-            return Err(Refusal::new(wrong, "It has is, name and set"));
+            let fix = match odd.as_str() {
+                "after" => {
+                    "They work in the order you list them. To put one after a single source, leave it out here and add it \
+                     in a later step, with the box as \"to\" and that source as \"after\""
+                }
+                _ => "It has is, name and set",
+            };
+            return Err(Refusal::new(wrong, fix));
         }
         inside.push(one(draft, each, holder, None)?.node);
     }

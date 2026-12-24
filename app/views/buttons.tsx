@@ -1,14 +1,24 @@
 // The buttons beside the note tools, and the small forms they open.
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Button, Popover } from "../look/index.ts";
+import type { Picked } from "./picked.ts";
 import { Guard } from "./row.tsx";
 import { forTrack, type Slots, type ToolButton, type ToolPart } from "./slot.ts";
 
 /** Which there are. The window says. */
 export const Tools = createContext<Slots["tools"]>([]);
 
-export const ToolButtons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) => <Guard key={t.id} small name={t.name}><Some p={p} buttons={t.buttons} /></Guard>);
+/** What's selected in Song. The window says. */
+export const Selected = createContext<Picked | undefined>(undefined);
+const never = () => () => {};
+
+export function ToolButtons(p: ToolPart) {
+  const picked = useContext(Selected), all = useSyncExternalStore(picked?.watch ?? never, () => picked?.bars), here = all?.tracks.includes(p.track.id) ? all : undefined;
+  const bars = useMemo(() => here && ([here.from, here.to] as const), [here?.from, here?.to]);
+  return <Buttons {...p} bars={bars} />;
+}
+const Buttons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) => <Guard key={t.id} small name={t.name}><Some p={p} buttons={t.buttons} /></Guard>);
 
 const Some = ({ p, buttons }: { p: ToolPart; buttons: Slots["tools"][number]["buttons"] }) => buttons(p).map((b) => (b.Form
   ? <Guard key={b.id} small name={b.name}><Opens p={p} name={b.name} off={b.off} Form={b.Form} /></Guard>

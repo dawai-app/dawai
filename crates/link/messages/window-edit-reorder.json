@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "reorder", "id": "t1", "place": {"after": "t2"}}, {"do": "reorder", "id": "r1", "place": "last"}]
+}

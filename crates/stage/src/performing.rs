@@ -1,6 +1,7 @@
 //! What's performed beside the song: never saved in it, undone or exported. "Performing" in plan/core.md has the rules.
 //!
 //! So far that's what each track plays, and in `taken` the settings that aren't set by the song now.
+use crate::log::What;
 use crate::{Act, Stage};
 use song::{Id, Kind, Records, Who};
 use std::collections::BTreeMap;
@@ -176,6 +177,8 @@ impl Stage {
 
     /// From now on this track plays that. It changes nothing in the song.
     pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
+        self.step_begins();
         self.on_tracks.set(track, plays, self.now().song);
+        self.notes(None, None, What::Itself);
     }
 }

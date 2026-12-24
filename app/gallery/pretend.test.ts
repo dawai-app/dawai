@@ -457,6 +457,21 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
   assert.deepEqual(faults, []);
 });
 
+test("a note is named by the song's key, and by the new one as soon as the key changes", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), lowest = page.locator(".box-panel").getByRole("slider", { name: "Lowest" });
+  await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Notes box/ }).click();
+  await patch.getByRole("button", { name: "11 settings of Notes box", exact: true }).click();
+  await pretend(page, (p) => {
+    const all = [...p.song.values()] as unknown as { id: string; kind: string; is?: string; name?: string; in?: string }[], bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id;
+    p.by("Moss", { set: all.find((x) => x.in === bass && x.is === "notes")!.id, field: "set.lowest", now: 44 } as never);
+  });
+  const reads = (text: string) => lowest.and(page.locator(`[aria-valuetext="${text}"]`)).waitFor();
+  await reads("A♭2"); // in F minor
+  await pretend(page, (p) => p.by("Moss", { set: "song", field: "key", was: "F minor", now: "E minor" } as never));
+  await reads("G♯2");
+  assert.deepEqual(faults, []);
+});
+
 test("a box that nobody has joined up isn't in Sound's row, and stands after the mixer without a cable, and takes its place once it's joined, in a hand that holds its neighbour", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
   await row.getByRole("button", { name: /^Duck/ }).click();

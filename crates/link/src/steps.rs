@@ -4,7 +4,7 @@ use serde_json::{Map, Value as Json};
 use song::saving::text::read_field;
 use song::{Id, KINDS, Kind, Step};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What the window called its new things, and what they're called now.
 pub type MadeUp = BTreeMap<String, Id>;
@@ -16,23 +16,21 @@ pub struct Wrong {
     pub fix: &'static str,
 }
 
-fn wrong<T>(wrong: impl Into<String>, fix: &'static str) -> Result<T, Wrong> {
+pub fn wrong<T>(wrong: impl Into<String>, fix: &'static str) -> Result<T, Wrong> {
     Err(Wrong {
         wrong: wrong.into(),
         fix,
     })
 }
 
-const FIX_STEP: &str = "A step has make, or set and a field, or remove";
+const FIX_STEP: &str = "A step has make, or set and a field, or remove, or do";
 const FIX_NAME: &str = "Give each new thing a name of its own that starts with ?, such as ?clip";
 
-/// `new_id` is only asked once all the new things have been looked at.
-pub fn read(
-    steps: Vec<Json>,
-    mut new_id: impl FnMut(Kind) -> Id,
-) -> Result<(Vec<Step>, MadeUp), Wrong> {
+/// What each new thing that a step makes is called, and its kind. The names of what actions make are looked at too, so none is
+/// there twice. What those are is only known once they're done.
+pub fn new_names(steps: &[Json]) -> Result<BTreeMap<String, Kind>, Wrong> {
     let mut new: BTreeMap<String, Kind> = BTreeMap::new();
-    for step in &steps {
+    for step in steps {
         let Some(thing) = step.get("make") else {
             continue;
         };
@@ -46,13 +44,27 @@ pub fn read(
             return wrong(format!("a new {kind} can't be called \"{name}\""), FIX_NAME);
         }
     }
-    let new = new.into_iter().map(|(name, kind)| (name, new_id(kind)));
-    let new: MadeUp = new.collect();
-    let steps = steps.into_iter().map(|step| read_step(step, &new));
-    Ok((steps.collect::<Result<_, _>>()?, new))
+    let mut by_actions = BTreeSet::new();
+    for names in steps.iter().filter_map(|step| step.get("as")) {
+        let names = match names {
+            Json::Array(names) => &names[..],
+            name => std::slice::from_ref(name),
+        };
+        for name in names {
+            let is_new = |name: &&str| {
+                name.starts_with('?')
+                    && !new.contains_key(*name)
+                    && by_actions.insert(name.to_string())
+            };
+            if name.as_str().filter(is_new).is_none() {
+                return wrong(format!("something new can't be called {name}"), FIX_NAME);
+            }
+        }
+    }
+    Ok(new)
 }
 
-fn read_step(step: Json, new: &MadeUp) -> Result<Step, Wrong> {
+pub fn read_step(step: Json, new: &MadeUp) -> Result<Step, Wrong> {
     let Json::Object(mut step) = step else {
         return wrong("a step isn't an object", FIX_STEP);
     };
@@ -103,7 +115,7 @@ fn make(mut thing: Map<String, Json>, new: &MadeUp) -> Result<Step, Wrong> {
     Ok(Step::make(id, fields))
 }
 
-fn value(id: Id, field: &str, holds: Json, new: &MadeUp) -> Result<song::Value, Wrong> {
+pub fn value(id: Id, field: &str, holds: Json, new: &MadeUp) -> Result<song::Value, Wrong> {
     let read = read_field(id.kind(), field, holds, |name| new.get(name).copied());
     read.or_else(|why| {
         let fix = "Give it as a song's file has it. plan/song-format.md says how";
@@ -112,7 +124,7 @@ fn value(id: Id, field: &str, holds: Json, new: &MadeUp) -> Result<song::Value, 
 }
 
 /// A new thing by its made-up name, or anything else by its id.
-fn find(name: &str, new: &MadeUp) -> Result<Id, Wrong> {
+pub fn find(name: &str, new: &MadeUp) -> Result<Id, Wrong> {
     if let Some(id) = new.get(name) {
         return Ok(*id);
     }
@@ -137,11 +149,14 @@ mod tests {
 
     fn read_all(steps: &Json) -> Result<(Vec<Step>, MadeUp), Wrong> {
         let mut last = 59;
-        let new_id = |kind| {
+        let steps = steps.as_array().unwrap();
+        let new = new_names(steps)?.into_iter().map(|(name, kind)| {
             last += 1;
-            Id::new(kind, last)
-        };
-        read(steps.as_array().unwrap().clone(), new_id)
+            (name, Id::new(kind, last))
+        });
+        let new: MadeUp = new.collect();
+        let steps = steps.iter().map(|step| read_step(step.clone(), &new));
+        Ok((steps.collect::<Result<_, _>>()?, new))
     }
 
     #[test]
@@ -225,6 +240,9 @@ mod tests {
         for wrong in [
             json!([{"make": {"id": "?a", "kind": "clip"}}, {"make": {"id": "?a", "kind": "note"}}]),
             json!([{"set": "n4", "field": "set.sample", "now": {"id": "?b"}}]),
+            json!([{"make": {"id": "?a", "kind": "clip"}}, {"do": "add_track", "as": "?a"}]),
+            json!([{"do": "copy_clips", "copies": [], "as": ["?a", "?a"]}]),
+            json!([{"do": "add_track", "as": "t4"}]),
         ] {
             assert!(read_all(&wrong).is_err(), "{wrong}");
         }

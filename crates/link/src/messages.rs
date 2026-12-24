@@ -1,5 +1,6 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
+use crate::edits::Told;
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves};
@@ -120,8 +121,10 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
         return b"}".to_vec();
     };
     let mut own = json!({ "ask": answer.ask });
-    if let Some(ids) = answer.by_itself.get("ids") {
-        own["ids"] = ids.clone();
+    for field in ["ids", "outcome"] {
+        if let Some(holds) = answer.by_itself.get(field) {
+            own[field] = holds.clone();
+        }
     }
     format!(",\"answer\":{own}}}").into_bytes()
 }
@@ -395,16 +398,33 @@ impl Answer {
         let mut by_itself = json!({"is": "answer", "ask": ask});
         if let Some(number) = number {
             by_itself["number"] = number.into();
-            if !new.is_empty() {
-                let ids = new.iter().map(|(name, id)| (name.clone(), id.to_string()));
-                by_itself["ids"] = ids.collect();
-            }
+        }
+        if !new.is_empty() {
+            let ids = new.iter().map(|(name, id)| (name.clone(), id.to_string()));
+            by_itself["ids"] = ids.collect();
         }
         Answer {
             ask,
             number,
             by_itself,
         }
+    }
+
+    /// What the edit did beside its facts, if there's anything to say.
+    pub fn that_did(mut self, told: &Told) -> Answer {
+        let outcome = outcome(told);
+        if !outcome.is_empty() {
+            self.by_itself["outcome"] = outcome.into();
+        }
+        self
+    }
+
+    /// Which of the window's steps was refused, counted from 0.
+    pub fn at_step(mut self, step: Option<usize>) -> Answer {
+        if let Some(step) = step {
+            self.by_itself["step"] = step.into();
+        }
+        self
     }
 
     fn no(ask: u64, by_itself: Json) -> Answer {
@@ -446,6 +466,58 @@ impl Answer {
     pub fn text(&self) -> Vec<u8> {
         text(&self.by_itself)
     }
+}
+
+/// As data, with only what isn't empty. What's new and what's gone is in the change already.
+fn outcome(told: &Told) -> Map<String, Json> {
+    let Told { outcome, no_place } = told;
+    let mut out = Map::new();
+    let mut put = |field: &str, all: Vec<Json>| {
+        if !all.is_empty() {
+            out.insert(field.into(), all.into());
+        }
+    };
+    let text = |id: &Id| id.to_string();
+    let ids = |all: &[Id]| all.iter().map(|id| text(id).into()).collect::<Vec<Json>>();
+    let boxes = outcome.boxes.iter();
+    let boxes = boxes.map(|(around, node)| json!({"box": text(around), "round": text(node)}));
+    put("boxes", boxes.collect());
+    put("silent", ids(&outcome.silent));
+    put("unheard", ids(&outcome.unheard));
+    put("go_nowhere", ids(&outcome.go_nowhere));
+    put("lost_trigger", ids(&outcome.lost_trigger));
+    put("move_nothing", ids(&outcome.move_nothing));
+    let cleared = outcome.cleared.iter().map(|one| match one.setting {
+        Some(setting) => json!({"id": text(&one.id), "setting": setting}),
+        None => json!({"id": text(&one.id)}),
+    });
+    put("cleared", cleared.collect());
+    let copied = outcome.copied.iter();
+    let copied = copied.map(|(id, copy)| json!({"id": text(id), "copy": text(copy)}));
+    put("copied", copied.collect());
+    put("left_out", ids(&outcome.left_out));
+    let no_place = no_place.iter();
+    let no_place = no_place.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
+    put("no_place", no_place.collect());
+    let automated = outcome.automated.iter().map(|one| {
+        let mut all = json!({"curve": text(&one.curve)});
+        if let Some(covers) = &one.covers {
+            all["covers"] = text(covers).into();
+        }
+        all
+    });
+    put("automated", automated.collect());
+    let unautomated = outcome.unautomated.iter().map(|one| {
+        let mut all = json!({"node": text(&one.of.node), "setting": one.of.setting});
+        for (field, id) in [("in", &one.of.clip), ("follows", &one.follows)] {
+            if let Some(id) = id {
+                all[field] = text(id).into();
+            }
+        }
+        all
+    });
+    put("unautomated", unautomated.collect());
+    out
 }
 
 fn plain(ask: u64, wrong: &str, fix: Option<&str>) -> Json {
@@ -613,7 +685,10 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 mod tests {
     use super::*;
     use song::saving::text::Reader;
-    use song::{By, Kind, NodeInfo, Scale, Setting, Step, Who, Written};
+    use song::{
+        Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
+        Unautomated, Who, Written,
+    };
     use stage::{Ask, Place, Stage, When};
     use std::collections::BTreeSet;
     use std::sync::Arc;
@@ -1050,6 +1125,68 @@ mod tests {
         for field in ["ask", "why", "id", "name"] {
             assert_eq!(written[field], example[field], "{field}");
         }
+    }
+
+    #[test]
+    fn an_outcome_is_written_as_in_the_example() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let on = |setting: &str, node, clip| CurveOf {
+            node: id(node),
+            setting: setting.into(),
+            clip,
+        };
+        let outcome = Outcome {
+            boxes: vec![(id("n71"), id("n72"))],
+            silent: vec![id("t70")],
+            unheard: vec![id("n73")],
+            go_nowhere: vec![id("t11")],
+            lost_trigger: vec![id("n21")],
+            move_nothing: vec![id("n24")],
+            cleared: vec![
+                Cleared {
+                    id: id("n21"),
+                    setting: Some("cutoff"),
+                },
+                Cleared {
+                    id: id("v24"),
+                    setting: None,
+                },
+            ],
+            copied: vec![(id("t10"), id("t70"))],
+            left_out: vec![id("w15")],
+            automated: vec![
+                Automated {
+                    curve: id("v75"),
+                    covers: None,
+                },
+                Automated {
+                    curve: id("v76"),
+                    covers: Some(id("v75")),
+                },
+            ],
+            unautomated: vec![
+                Unautomated {
+                    of: on("cutoff", "n21", Some(id("c31"))),
+                    follows: Some(id("v24")),
+                },
+                Unautomated {
+                    of: on("level", "n20", None),
+                    follows: None,
+                },
+            ],
+            // These are in the change already.
+            made: vec![id("t70")],
+            gone: vec![id("x1")],
+        };
+        let no_place = vec![(id("n21"), "cutoff".to_string())];
+        let told = Told { outcome, no_place };
+        let new = [("?track".to_string(), id("t70"))].into();
+        let answer = Answer::done(9, Some(420), &new).that_did(&told);
+        assert_eq!(answer.by_itself, example("dawai-answer-outcome"));
+        let end = json([b"{\"is\":1".to_vec(), change_ends(Some(&answer))].concat());
+        assert_eq!(end["answer"]["outcome"], answer.by_itself["outcome"]);
+        let nothing = Answer::done(9, Some(420), &MadeUp::new()).that_did(&Told::default());
+        assert_eq!(nothing.by_itself.get("outcome"), None);
     }
 
     #[test]
