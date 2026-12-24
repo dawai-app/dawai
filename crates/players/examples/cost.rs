@@ -45,7 +45,7 @@ fn ask(inside: &str) -> Ask {
         bar: 1,
         beats: 16.0,
         key: "C".into(),
-        tracks: vec![],
+        tracks: Default::default(),
     }
 }
 
@@ -75,7 +75,7 @@ fn ordinary(id: u64) -> Ask {
         bar: 1,
         beats: 16.0,
         key: "F minor".into(),
-        tracks,
+        tracks: tracks.into(),
     }
 }
 

@@ -99,6 +99,24 @@ pub(crate) fn render(
     Ok(waits)
 }
 
+/// The same with loops of a player.
+pub(crate) fn try_players(
+    call: &mut Call,
+    found: Vec<Found>,
+    busy: Refusal,
+    loops: Vec<stage::ToRun>,
+    work: impl FnOnce(Vec<Result<stage::Gave, stage::Stopped>>) -> Result<Found, Refusal>
+    + Send
+    + 'static,
+) -> Result<Waits, Refusal> {
+    let (tell, waits) = waits(found, busy);
+    let told = Box::new(move |went| {
+        let _ = tell.send(work(went)); // whoever asked can be gone
+    });
+    call.dawai.tries_players(loops, told).map_err(cant_begin)?;
+    Ok(waits)
+}
+
 fn waits(found: Vec<Found>, busy: Refusal) -> (Sender<Result<Found, Refusal>>, Waits) {
     let (tell, told) = channel();
     let waits = Waits {

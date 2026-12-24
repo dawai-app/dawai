@@ -1,0 +1,41 @@
+Add a player: a little JavaScript that gives a clip other notes each time it goes round
+also: generator generative random vary variation change changing different every loop script code algorithm program itself improvise repetitive start
+
+Before each loop of the clip, dawai runs its function `loop`. What that returns plays instead of what's written in the clip, which isn't changed. This one leaves out some of the hits, others each time:
+
+{"add": "player", "name": "gaps", "to": "drums/Four", "code": "function loop({notes, random}) { return notes.filter(() => random() > 0.2) }"}
+
+It's tried for two loops, and the reply shows what they gave. It's only heard once you start it:
+
+cue {"me": "your name", "do": [{"start": "gaps"}]}
+
+It plays when its clip does, so a clip in the grid has to be launched too. This shows which loop it's in, its notes there, and its code:
+
+look {"me": "your name", "at": ["gaps"]}
+
+After a stop, the written notes play again. Starting another player on the same clip stops the first:
+
+cue {"me": "your name", "do": [{"stop": "gaps"}], "when": "4 bars"}
+
+`loop` is given:
+- notes: what's written in the clip, a list of {at, pitch, length, velocity}
+- n: which loop this is, from 1, counted since the player was started
+- bar: the bar of the song where this loop begins. It goes back when the song does, and `n` never does
+- random(): from 0 to 1, another number each time you ask
+- random(k): also from 0 to 1, but the same in every loop for the same k. So `random(10)` isn't a number up to 10: that's `random() * 10`
+- beats: how long the loop is
+- key: such as "F minor"
+- tracks: what's written on every track for this loop, or for its first 256 beats if it's longer, such as `tracks.bass`. Capitals don't matter
+- pitch("Ab1"): that note's number
+
+It returns a list of notes, each with all four parts. `at` counts beats from 0 at the start of the loop, and a beat is always a quarter note. 60 is C4, and velocity goes from 1 to 127. An empty list is silence.
+
+Nothing is remembered from one loop to the next, so a variable starts afresh each time. Work it out from `n` or `bar`. For something that stays the same for eight loops and then changes, take `const part = Math.floor((n - 1) / 8)`, and then `random(part, i)` for note number i.
+
+New code takes over at the next loop, and `n` goes on:
+
+{"set": {"gaps.code": "function loop({notes, n}) { return n % 2 ? notes : notes.slice(1) }"}}
+
+It can't reach files, the network or the clock. A loop has 50 ms, and gives 5,000 notes at most. If one isn't ready in time, the written notes play for that loop, and after three in a row the player is stopped. An error in the code stops it at once. `look` says why.
+
+A player never launches clips or moves the song. For something that happens once, at a bar you know, use `cue` with `when`.

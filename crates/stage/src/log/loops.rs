@@ -30,7 +30,7 @@ pub struct LoopPlayed {
     pub over: Ticks,
     /// By place in the loop. Nothing if what's written in the clip played, because the player's wasn't there in time.
     pub notes: Option<Arc<[Note]>>,
-    /// It came after the entry with this number.
+    /// It came after the entry with this number, or with that entry if a cue began it.
     pub after: u64,
     /// How many samples had been played when it was over.
     sample: i64,

@@ -53,7 +53,7 @@ fn can_go(reading: &Reading, id: Id) -> Result<(), Refusal> {
         return Err(Refusal::new(wrong, "Remove what's on it instead"));
     }
     match id.kind() {
-        Kind::Track | Kind::Clip | Kind::Row | Kind::Section => Ok(()),
+        Kind::Track | Kind::Clip | Kind::Row | Kind::Section | Kind::Player => Ok(()),
         Kind::Node => {
             let node = reading.song.get(id);
             let owner = node.and_then(|node| node.owner());

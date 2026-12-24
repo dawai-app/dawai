@@ -1776,7 +1776,9 @@ impl OpenSong {
             let waits = self.paused.is_some_and(|since| since.elapsed() < COME_BACK);
             waits && heard.is_some_and(|heard| heard.remote.has_some_away())
         };
-        self.moves_by_itself() || matches!(self.moves, Moves::Speakers(_)) && comes_back()
+        self.moves_by_itself()
+            || self.runs.is_busy()
+            || matches!(self.moves, Moves::Speakers(_)) && comes_back()
     }
 
     /// Goes on from what the device has been given by now, and lands what's due on the way. However late it's called, nothing
@@ -1786,6 +1788,9 @@ impl OpenSong {
     /// Plans are handed over from here too, and what the player has finished with is freed.
     pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
+            if self.runs.is_busy() {
+                self.players_go_on();
+            }
             // What still rings goes on, and what's done with is freed.
             if let Some(heard) = &mut self.heard {
                 heard.follow(&mut self.late);

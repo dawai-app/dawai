@@ -579,7 +579,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro, a clip, a row or a section, add a sample or a player, copy a clip, bars or a track, clear bars, and keep what was heard. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "tempo", "bpm": 90}), format!("dawai can't add a tempo yet. {there_is}")),
         (json!({"remove": "tempo@1"}), format!("dawai can't remove a tempo yet. {there_is}")),
@@ -705,7 +705,11 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
         dawai: desk,
     };
     let steps = std::slice::from_ref(step);
-    match in_song(&mut call, |song| put_together(song, steps, &[], false)).unwrap() {
+    match in_song(&mut call, |song| {
+        put_together(song, steps, &[], ("Juniper", false))
+    })
+    .unwrap()
+    {
         Put::Whole(whole) => whole.steps,
         Put::Wants(_) => panic!("nothing here is slow"),
     }

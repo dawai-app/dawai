@@ -280,7 +280,7 @@ pub enum Told {
         why: String,
         goes_on: Option<Id>,
     },
-    /// The player it started doesn't run any more, and nobody stopped it.
+    /// The player it started doesn't run any more. It stopped by itself, or someone else stopped it.
     PlayerEnded { player: Id, how: Ended },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.
     KnobTaken { node: Id, setting: String, by: Who },
