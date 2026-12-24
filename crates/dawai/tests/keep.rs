@@ -455,11 +455,50 @@ fn what_was_heard_is_what_is_kept() {
     assert!(kept > 0 && ticks > 1_000 * kept && after > 1_000 * kept);
 }
 
-#[test]
-#[ignore = "./check full runs it"]
-fn what_was_heard_is_what_is_kept_in_full() {
-    let (kept, ticks, after) = jams(1..=12, LONG);
-    assert!(kept > 0 && ticks > 2_500 * kept && after > 2_500 * kept);
+/// Twelve long jams, two in each test, so that they're played side by side.
+mod what_was_heard_is_what_is_kept_long {
+    use super::*;
+
+    fn two(first: u64) {
+        let (kept, ticks, after) = jams(first..=first + 1, LONG);
+        assert!(kept == 2 && ticks > 2_500 * kept && after > 2_500 * kept);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn jams_1_and_2_in_full() {
+        two(1);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn jams_3_and_4_in_full() {
+        two(3);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn jams_5_and_6_in_full() {
+        two(5);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn jams_7_and_8_in_full() {
+        two(7);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn jams_9_and_10_in_full() {
+        two(9);
+    }
+
+    #[test]
+    #[ignore = "./check full runs it"]
+    fn jams_11_and_12_in_full() {
+        two(11);
+    }
 }
 
 #[test]
