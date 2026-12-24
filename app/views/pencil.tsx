@@ -371,6 +371,24 @@ export function usePencil(given: Given) {
     });
   }
 
+  /** The notes whose velocity ↑ and ↓ change on the strip: the selected ones, or the one at the place. */
+  const toLouden = (c: Now) => {
+    const chosen = mine(c), { place } = c.sel, there = !chosen.length && place ? noteAt(c.notes, place.at, place.pitch) : undefined;
+    return there?.id === undefined ? chosen : [there];
+  };
+  function loudKey(e: KeyboardEvent) {
+    const name = keyName(e), way = name.endsWith("↑") ? 1 : name.endsWith("↓") ? -1 : 0, c = now();
+    if (!way || !c || !/^⇧?[↑↓]$/.test(name)) return;
+    e.preventDefault();
+    const notes = toLouden(c).map((n) => ({ ...n, loud: Math.max(1, Math.min(127, Math.round(n.loud * 127) + way * (e.shiftKey ? 10 : 1))) / 127 }));
+    if (!notes.length || drag.current || (e.repeat && asking.current)) return;
+    const draft: Draft = { clip: c.id, lifted: new Set(notes.map((n) => n.id!)), notes };
+    shows(draft);
+    void land(draft, () => act().loudNotes(c.id, notes.map((n) => ({ id: n.id!, loud: n.loud }))));
+  }
+  /** What the strip says it's at: the first of those, or nothing. */
+  const loudness = () => { const c = now(), [first] = c ? toLouden(c) : []; return first ? Math.round(first.loud * 127) : 0; };
+
   /* ---- Cut, copy and paste ---- */
 
   const copy = (c: Now) => {
@@ -536,5 +554,5 @@ export function usePencil(given: Given) {
   }, [line]);
   useEffect(() => () => { boxing.current?.stop(); lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
 
-  return { press, twice, key, point, louder };
+  return { press, twice, key, point, louder, loudKey, loudness };
 }

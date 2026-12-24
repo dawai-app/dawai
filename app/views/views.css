@@ -93,6 +93,7 @@
 .lane.notes > .rows { flex: 1; min-height: 0; }
 .notes .velocity { position: relative; flex: none; height: 36px; border-top: 1px solid var(--ground); }
 .notes .velocity .bars { position: absolute; inset: 0 0 0 var(--strip); cursor: ns-resize; }
+.notes .velocity .bars:focus-visible { outline-offset: -2px; }
 .notes .velocity span { position: absolute; left: 7px; top: 10px; width: calc(var(--strip) - 11px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-small); line-height: 14px; }
 .notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
 .notes .rows.empty { overflow: hidden; } /* no clip: the page scrolls */

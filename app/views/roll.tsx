@@ -67,6 +67,7 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
   /** The row whose velocities show on drums: the one the place is on, or the top one. -1 for "Other notes". */
   const stripRow = () => { const place = chosen().place; return !track.rows ? undefined : !place ? track.rows[0]?.note : (track.rows.find((r) => r.note === place.pitch)?.note ?? -1); };
   const shownRow = useSyncExternalStore(kept.watch, () => stripRow() ?? -2), rowName = track.rows ? (track.rows.find((r) => r.note === shownRow)?.name ?? OTHER) : "";
+  const loud = useSyncExternalStore(kept.watch, () => pencil.loudness());
   // Without the notes that are being dragged: those are drawn on top, so the rest aren't drawn again on every move.
   const lifted = () => chosen().drafts.map((d) => d.lifted);
   const unlifted = (notes: typeof NONE) => { const gone = lifted().filter((l) => l.size); return gone.length ? notes.filter((n) => !gone.some((l) => l.has(n.id!))) : notes; };
@@ -136,9 +137,9 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
         </div>
         <div style={{ height: Math.max(0, all - tall), visibility: "hidden" }} />
       </div>
-      <div className="velocity" role="group" aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"}>
+      <div className="velocity">
         {rowName && <span title={rowName}>{rowName}</span>}
-        <div className="bars" onPointerDown={pencil.louder}>
+        <div className="bars" role="slider" tabIndex={0} aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"} aria-valuemin={1} aria-valuemax={127} aria-valuenow={loud || 1} aria-valuetext={loud ? String(loud) : "No note selected"} onPointerDown={pencil.louder} onKeyDown={pencil.loudKey}>
           {clip && <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, paint.editor.note, ...line.moves()]} draw={drawVelocities} />}
         </div>
       </div>

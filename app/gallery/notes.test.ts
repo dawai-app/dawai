@@ -262,7 +262,7 @@ for (const id of ["bass", "perc"] as const) test(`an open track keeps its height
   await section.getByRole("group", { name: /^Small, / }).waitFor();
   await settled(page);
   const was = await layout();
-  assert.deepEqual(was.slice(1), id === "perc" ? [176, 44] : [216, undefined], "as the largest needs: three drums and the rest");
+  assert.deepEqual(was.slice(1), id === "perc" ? [212, 44] : [252, undefined], "as the largest needs: three drums and the rest, and the 36 of velocity");
   await at("No clip", 1200);
   assert.deepEqual(await layout(), was);
   await at("Large", 7000);
@@ -291,11 +291,11 @@ test("a drum clip gets notes on no row while its track is open: the rows share t
   await again.click();
   await settled(page);
   const was = await layout();
-  assert.deepEqual(was.slice(1), [132, 44], "opened again, it's as three drums need");
+  assert.deepEqual(was.slice(1), [168, 44], "opened again, it's as three drums need");
   await clip("Small", [99]);
   await section.getByText("Other notes").waitFor();
   await settled(page);
-  assert.deepEqual(await layout(), [was[0], 132, 33]);
+  assert.deepEqual(await layout(), [was[0], 168, 33]);
 });
 
 test("where there's no clip: only the keys or the names, and up and down moves the page", async () => {
@@ -774,7 +774,11 @@ test("a velocity bar dragged asks once. Painting across three sends three in one
   await page.keyboard.press("Meta+a"); await page.keyboard.press("Meta+c");
   await acts(page);
   await page.keyboard.press("Meta+v"); await edits(page, 3);
-  assert.equal((await asked(page))[2]![0]!.do, "put_notes");
+  assert.equal((await asked(page))[2]!.map((s) => "do" in s && s.do).join(), "put_notes");
+  await acts(page);
+  await page.locator(".editor .notes .rows").focus(); await page.keyboard.press("Meta+a");
+  await page.getByRole("slider", { name: "Velocity" }).focus();
+  await page.keyboard.press("Shift+ArrowUp"); await edits(page, 4);
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
