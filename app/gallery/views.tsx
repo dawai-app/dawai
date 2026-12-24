@@ -272,8 +272,8 @@ function stated(): Song {
     return { ...base, tracks: change(usual, {
       hats: { nodes: more(hats, ["Saturator", "Chorus", "Auto filter", "Stereo width", "Compressor", "Limiter"]), muted: true },
       perc: { nodes: more(perc, ["Compressor", "Delay", "Bit crusher", "Reverb wash", "Limiter", "Tape"], { Tape: "Sample missing" }) },
-      chords: { nodes: [chords.nodes[0]!, ...more({ ...chords, nodes: [] }, ["Ensemble", "Tape wobble", "Ring mod", "Stereo width"]), ...chords.nodes.slice(1, 3), { ...chords.nodes[3]! }] },
-      lead: { nodes: more(lead, ["Chorus", "Phaser", "Delay", "Reverb wash", "Limiter", "Stutter", "Sampler"], { Stutter: "Failed, switched off", Sampler: "Sample missing" }) },
+      chords: { nodes: [chords.nodes[0]!, ...more({ ...chords, nodes: [] }, ["Ensemble", "Tape wobble", "Ring mod", "Stereo width"], { "Ring mod": "Failed, switched off", "Stereo width": "Sample missing" }), ...chords.nodes.slice(1)] },
+      lead: { nodes: more(lead, ["Chorus", "Phaser", "Delay", "Reverb wash", "Limiter", "Stutter", "Tremolo"], { Stutter: "Failed, switched off" }) },
     }), macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [...m.moves, { track: "perc", node: 7 }] } : m)) };
   }
   if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another

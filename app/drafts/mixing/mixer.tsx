@@ -1,4 +1,4 @@
-// The strips under Clips, Mute and Solo in Song, the end of a track in Sound, and the panel that says where a track goes.
+// The strips under Clips, Mute and Solo in Song, and the panel that says where a track goes.
 import { useRef, useState } from "react";
 import { Actions, Amount, Button, Choices, Heading, Launch, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
 import { is, nothing, signed } from "./state.ts";
@@ -91,7 +91,6 @@ export function Mixer() {
       pan: <span className={"pan" + (panBy ? " pan-left-at" : "")}><Amount name={`${t.name} pan`} value={t.pan} text={side(t.pan) + (panBy ? `, moved by ${panBy}` : "")} showText={false} onTurn={(pan) => change({ pan })} /></span>,
       two: <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => change({ muted: !t.muted })} /><Solo track={t.name} on={!!t.soloed} onPress={() => change({ soloed: !t.soloed })} /></span>,
       back: () => change({ held: false, by: "automation" }),
-      unmute: () => change({ muted: false }),
       how: (is("early") ? " no-meter" : "") + (t.by ? " left-at" : ""),
     };
   });
@@ -119,10 +118,6 @@ export function Mixer() {
             <div className="launches">{[1, 2, 3].map((n) => <Launch key={n} track={p.i} label={`Launch ${p.t.name} ${n}`} onPress={nothing}>{n}</Launch>)}</div>
             <div className="mix">{p.level("right")}{p.two}</div>
           </div></div>)}
-        </section>
-        <section>
-          <Heading>Sound: the end of a track</Heading>
-          {some.map((p) => <div key={p.t.name} className={"sound-end" + (p.t.muted || p.quiet ? " silent" : "") + p.how} style={trackVars(p.i)}><i /><div className="end"><div className={p.t.muted ? "both" : undefined}>{p.t.muted && <Mute track={p.t.name} on onPress={p.unmute} />}{p.level("right")}</div>{p.goes}</div></div>)}
         </section>
       </div>}
       {solo.length > 0 && <section>

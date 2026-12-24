@@ -45,9 +45,11 @@ test("boxes that don't fit are “3 more”, which says what failed or is missin
   const { page, faults } = await open("view=Sound&state=rows");
   const at = await inLine(page);
   assert.deepEqual(await problems(page), []);
-  assert.match(at.lead!.more!.says, /^\d more2 not working$/);
-  assert.match(at.lead!.more!.aloud, /on Lead: .*Stutter, failed, switched off, Sampler, sample missing$/);
-  assert.match(at.lead!.more!.names, /Stutter, Sampler$/);
+  assert.match(at.lead!.more!.says, /^\d more1 failed$/);
+  assert.match(at.lead!.more!.aloud, /on Lead: .*Stutter, failed, switched off, Tremolo$/);
+  assert.match(at.lead!.more!.names, /Stutter, Tremolo$/);
+  assert.match(at.chords!.more!.says, /^\d more2 not working$/);
+  assert.match(at.chords!.more!.aloud, /on Chords: .*Ring mod, failed, switched off, Stereo width, sample missing/);
   assert.match(at.perc!.more!.says, /^\d more1 missing$/);
   assert.equal(at.hats!.more!.says, `${at.hats!.hidden} more`);
   // Every cable that goes down to a box ends on one that's in sight, or on “3 more”.
@@ -90,7 +92,7 @@ test("every hidden box is reached through “3 more”, by mouse and by keyboard
   assert.equal(await held(), name);
   // The box it's on goes into “more”: the keyboard goes there.
   await row.locator("[data-node] button").last().focus();
-  await page.setViewportSize({ width: 940, height: 900 });
+  await page.addStyleTag({ content: '[aria-label="Lead: sound"] { margin-right: 120px; }' }); // as when boxes before it need the room
   await settled(page);
   assert.equal(await held(), `${(await inLine(page)).lead!.hidden} more`);
   // And with room for all of them it isn't there.

@@ -17,13 +17,6 @@
 
 .slots { display: grid; grid-template-columns: 196px 300px; gap: 48px; }
 .head.with-mixer { padding: 4px 0; }
-.sound-end { display: flex; align-items: center; min-height: 58px; }
-.sound-end > i { flex: 1; height: 3px; background: var(--track); }
-.sound-end .end { width: 128px; padding: 0 8px; display: grid; justify-items: start; }
-.sound-end.silent > i { background: var(--rest); }
-.sound-end .end > div { width: 100%; }
-.sound-end .both { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
-.sound-end .end > .button.quiet { padding: 0; }
 
 .goes { display: grid; gap: 10px; width: 244px; }
 .goes > * { justify-self: start; }
