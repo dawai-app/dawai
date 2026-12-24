@@ -152,6 +152,9 @@ const EMPTY = 8; // bars after the last with music, and how many more come each 
 
 type Sung = Pick<Song, "bars" | "time" | "loop">;
 
+/** Where the last bars that go round end, or will. They can be anywhere. */
+const ends = ({ loop }: Sung) => Math.max(0, loop?.now?.to ?? 0, loop?.waiting?.to ?? 0);
+
 /** The song's own. There's one, which the window keeps. */
 export class Timeline extends Zooming {
   #song: Sung;
@@ -175,8 +178,8 @@ export class Timeline extends Zooming {
 
   /** The song may have changed. The view stays where it was, unless it shows all of it. */
   set song(song: Sung) {
-    const { bars, time, loop } = this.#song;
-    if (song.bars === bars && song.time === time && song.loop === loop) return;
+    const { bars, time } = this.#song, round = ends(this.#song);
+    if (song.bars === bars && song.time === time && ends(song) === round) return;
     this.#song = song;
     this.use((view) => barsIn(song, view));
     this.#measure(this.playhead);
@@ -205,8 +208,8 @@ export class Timeline extends Zooming {
 
   #measure(playhead: number) {
     const usual = Math.max(0, this.#song.bars) + EMPTY, past = barAt(this.#song, playhead) - usual;
-    // Bars that go round can be anywhere, and are always in it.
-    const { now, waiting } = this.#song.loop ?? {}, round = Math.max(0, ...[now, waiting].map((b) => (b ? barAt(this.#song, b.to) - 1 - usual : 0)));
+    // Bars that go round are always in it.
+    const end = ends(this.#song), round = end ? barAt(this.#song, end) - 1 - usual : 0;
     this.#last = usual + EMPTY * Math.max(past < 0 ? 0 : 1 + Math.floor(past / EMPTY), Math.ceil(round / EMPTY));
     this.endAt(startOf(this.#song, this.#last + 1));
   }

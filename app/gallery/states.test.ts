@@ -49,7 +49,7 @@ async function fits(page: Page, state: string, people: number) {
     await page.setViewportSize({ width, height: 900 });
     const { over, seen } = await page.locator(".topbar").evaluate(async (bar) => {
       await (window as unknown as { settled: () => Promise<void> }).settled(); // measured again
-      const parts = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()), names = bar.querySelector(".people")!.getBoundingClientRect();
+      const parts = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0), names = bar.querySelector(".people")!.getBoundingClientRect();
       const shown = [...bar.querySelectorAll(".people > :not(.no-room)")], end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
       return { seen: shown.map((e) => e.querySelector("button")!.innerText), over: parts.at(-1)!.right > end + 0.5 || parts.some((p, i) => i > 0 && p.left < parts[i - 1]!.right) || shown.some((e) => e.getBoundingClientRect().left < names.left - 1) };
     });
