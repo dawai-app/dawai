@@ -81,10 +81,10 @@ struct Span {
     until: i64,
 }
 
-/// Some time of a clip's. In a draft it can still lack one, or have one that no song has, because that's only looked at when it's
+/// Some time of a clip's, or a point's. In a draft it can still lack one, or have one that no song has, because that's only looked at when it's
 /// all done. Neither counts, so whatever is worked out from these fits.
-fn time_of(clip: &Record, field: &str) -> Option<i64> {
-    let time = clip.get(field)?.time()?.0;
+pub(super) fn time_of(record: &Record, field: &str) -> Option<i64> {
+    let time = record.get(field)?.time()?.0;
     (-LONGEST..=LONGEST).contains(&time).then_some(time)
 }
 

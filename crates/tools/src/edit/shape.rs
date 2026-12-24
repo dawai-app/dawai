@@ -3,13 +3,15 @@
 use super::act::Act;
 use super::step::{Fields, clip_called, maybe, needed, only};
 use super::values::{one_value, text_of};
-use super::{MOST_SHAPED, Making, from_draft};
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{counted, few};
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
 use song::{Id, NoteNames, Value};
-use stage::{NotShaped, NoteTool, Shaped, ToolRefusal, ToolSetting, Which, note_tools};
+use stage::{
+    MOST_SHAPED, NotShaped, NoteTool, Shaped, ToolRefusal, ToolSetting, Which, note_tools,
+};
 
 const SHAPE: &str = "Use {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
 /// The pitches there are. Both are white keys, so no key of a song spells them another way.

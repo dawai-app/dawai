@@ -645,10 +645,14 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
+                let group = ask.get("group").and_then(Json::as_str);
+                // Two windows can call theirs the same.
+                let group = group.map(|name| format!("{} {name}", self.windows[window].name));
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
-                        edit = Some(edits::put_together(song, steps));
+                        let first = group.as_ref().and_then(|name| song.group(&by.who, name));
+                        edit = Some(edits::put_together(song, steps, first));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -660,9 +664,8 @@ impl Windows {
                     }
                 };
                 let mut asks = Ask::person(by);
-                if let Some(group) = ask.get("group").and_then(Json::as_str) {
-                    // Two windows can call theirs the same.
-                    asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
+                if let Some(group) = &group {
+                    asks = asks.in_group(group);
                 }
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {

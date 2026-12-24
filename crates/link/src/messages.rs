@@ -470,7 +470,11 @@ impl Answer {
 
 /// As data, with only what isn't empty. What's new and what's gone is in the change already.
 fn outcome(told: &Told) -> Map<String, Json> {
-    let Told { outcome, no_place } = told;
+    let Told {
+        outcome,
+        no_place,
+        came_back,
+    } = told;
     let mut out = Map::new();
     let mut put = |field: &str, all: Vec<Json>| {
         if !all.is_empty() {
@@ -496,9 +500,11 @@ fn outcome(told: &Told) -> Map<String, Json> {
     let copied = copied.map(|(id, copy)| json!({"id": text(id), "copy": text(copy)}));
     put("copied", copied.collect());
     put("left_out", ids(&outcome.left_out));
-    let no_place = no_place.iter();
-    let no_place = no_place.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
-    put("no_place", no_place.collect());
+    for (field, all) in [("no_place", no_place), ("came_back", came_back)] {
+        let all = all.iter();
+        let all = all.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
+        put(field, all.collect());
+    }
     let automated = outcome.automated.iter().map(|one| {
         let mut all = json!({"curve": text(&one.curve)});
         if let Some(covers) = &one.covers {
@@ -1179,7 +1185,11 @@ mod tests {
             gone: vec![id("x1")],
         };
         let no_place = vec![(id("n21"), "cutoff".to_string())];
-        let told = Told { outcome, no_place };
+        let told = Told {
+            outcome,
+            no_place,
+            came_back: vec![(id("n20"), "level".to_string())],
+        };
         let new = [("?track".to_string(), id("t70"))].into();
         let answer = Answer::done(9, Some(420), &new).that_did(&told);
         assert_eq!(answer.by_itself, example("dawai-answer-outcome"));

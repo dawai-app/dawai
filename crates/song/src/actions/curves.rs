@@ -1,10 +1,12 @@
 //! What a person or an agent does with the points of a curve. "Replacing a stretch of a curve" in plan/song-format.md has the
 //! rules.
+use super::clips::time_of;
 use super::{SongDraft, refuse};
+use crate::value::rounded;
 use crate::{
-    Fact, Id, Kind, Record, Records, Refusal, Setting, Step, Timed, Value, Why, few_points,
+    Fact, Hold, Id, Kind, Record, Records, Refusal, Setting, Step, Timed, Value, Why, few_points,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 
 /// Which curve: the one for a setting, in a clip or in the arrangement. It doesn't have to be there yet.
@@ -115,14 +117,14 @@ impl CurveOf {
     }
 }
 
-/// In order.
+/// In order. One that an earlier step left unfinished, or at a time that no song has, isn't in it.
 pub(super) fn points(records: &Records, curve: Id) -> Vec<Point> {
     let all = records.naming_of(curve, Kind::Point);
     let all = all.filter_map(|id| {
         let point = records.get(id)?;
         Some(Point {
             id,
-            at: point.get("at")?.time()?.0,
+            at: time_of(point, "at")?,
             value: point.get("value")?.clone(),
             line: point.get("then")?.text()? == "line",
         })
@@ -155,6 +157,15 @@ fn at(points: &[Point], at: i64) -> Option<&Point> {
 fn other_end<'a>(points: &'a [Point], point: &Point) -> Option<&'a Point> {
     let after = at(points, point.at + 1).filter(|_| !point.line);
     after.or_else(|| at(points, point.at - 1).filter(|before| !before.line))
+}
+
+/// As the song will keep it: 40 for a setting that takes numbers is 40.0. Here values are compared before they're kept.
+fn as_kept(setting: &Setting, value: Value) -> Value {
+    match (setting.holds, value) {
+        (Hold::Number { .. }, Value::Whole(n)) => rounded(n as f64).into(),
+        (_, Value::Number(x)) => rounded(x).into(),
+        (_, value) => value,
+    }
 }
 
 fn then(line: bool) -> Value {
@@ -252,10 +263,19 @@ impl SongDraft<'_> {
     pub fn move_points(&mut self, moves: &[MovePoint], jump: bool) -> Result<(), Refusal> {
         self.whole(|draft| {
             let mut all: Vec<(Id, Point)> = vec![];
+            let mut lines: BTreeMap<Id, Vec<Point>> = BTreeMap::new();
             for to in moves {
-                let (curve, line) = draft.points_with(to.id)?;
-                let was = line.iter().find(|point| point.id == to.id);
-                let was = was.expect("it's a point of this curve");
+                let curve = draft.curve_with(to.id)?;
+                let line = lines.entry(curve);
+                let line = &*line.or_insert_with(|| points(draft.records(), curve));
+                let Some(was) = line.iter().find(|point| point.id == to.id) else {
+                    return refuse(
+                        "an earlier step left that point unfinished, or at a time no song has",
+                        "Give it a time, a value and what comes after it",
+                        Why::NotAllowed,
+                        to.id,
+                    );
+                };
                 if to.at.0 < 0 {
                     let fix = "Move it to the start or later";
                     return refuse(
@@ -266,7 +286,7 @@ impl SongDraft<'_> {
                     );
                 }
                 let by = to.at.0 - was.at;
-                let other = other_end(&line, was).filter(|_| by != 0);
+                let other = other_end(line, was).filter(|_| by != 0);
                 if let Some(other) = other
                     && !moves.iter().any(|to| to.id == other.id)
                 {
@@ -295,16 +315,20 @@ impl SongDraft<'_> {
                 return draft.put_onto(*curve, Some(point.id), to, true);
             }
             let moving: BTreeSet<Id> = all.iter().map(|(_, point)| point.id).collect();
+            let mut still: BTreeMap<(Id, i64), Vec<Id>> = BTreeMap::new();
+            for (curve, line) in &lines {
+                for point in line.iter().filter(|point| !moving.contains(&point.id)) {
+                    still.entry((*curve, point.at)).or_default().push(point.id);
+                }
+            }
             for (curve, point) in all {
                 // At the very start there's no tick before it, so the value simply begins there.
                 if point.at < 0 {
                     draft.step(Step::Remove(point.id))?;
                     continue;
                 }
-                let there = points(draft.records(), curve).into_iter();
-                let there = there.filter(|p| p.at == point.at && !moving.contains(&p.id));
-                for other in there {
-                    draft.step(Step::Remove(other.id))?;
+                for other in still.remove(&(curve, point.at)).unwrap_or_default() {
+                    draft.step(Step::Remove(other))?;
                 }
                 draft.set_point(&point)?;
             }
@@ -317,7 +341,7 @@ impl SongDraft<'_> {
         self.whole(|draft| {
             let mut curves = BTreeSet::new();
             for id in ids {
-                curves.insert(draft.points_with(*id)?.0);
+                curves.insert(draft.curve_with(*id)?);
             }
             for curve in curves {
                 let line = points(draft.records(), curve);
@@ -352,7 +376,11 @@ impl SongDraft<'_> {
                 of.node,
             );
         }
-        let mut new = in_order(points);
+        let points = points.into_iter().map(|point| Timed {
+            value: as_kept(&setting, point.value),
+            ..point
+        });
+        let mut new = in_order(points.collect());
         if let Some(within) = change.within {
             new = few_points(&setting, &new, within);
         }
@@ -428,6 +456,15 @@ impl SongDraft<'_> {
         to: Timed,
         jump: bool,
     ) -> Result<(), Refusal> {
+        let of = self.records().get(curve).and_then(CurveOf::by);
+        let setting = of.and_then(|of| self.curved(&of).ok());
+        let to = Timed {
+            value: match &setting {
+                Some(setting) => as_kept(setting, to.value),
+                None => to.value,
+            },
+            ..to
+        };
         let mut others = points(self.records(), curve);
         others.retain(|point| Some(point.id) != moving);
         let mut line = to.line;
@@ -436,8 +473,6 @@ impl SongDraft<'_> {
             if jump && there.value != to.value && there.at > 0 {
                 if let Some(earlier) = at(&others, there.at - 1) {
                     // There's a jump already, so it takes the place of the end it's nearer to.
-                    let of = self.records().get(curve).and_then(CurveOf::by);
-                    let setting = of.and_then(|of| self.curved(&of).ok());
                     let is_earlier = setting.is_some_and(|setting| {
                         is_nearer(&setting, &to.value, &earlier.value, &there.value)
                     });
@@ -508,12 +543,12 @@ impl SongDraft<'_> {
         }
     }
 
-    /// The curve this point is on, and all of its points.
-    fn points_with(&self, id: Id) -> Result<(Id, Vec<Point>), Refusal> {
+    /// The curve this point is on.
+    fn curve_with(&self, id: Id) -> Result<Id, Refusal> {
         let records = self.records();
         let point = records.get(id).filter(|_| id.kind() == Kind::Point);
         match point.and_then(Record::owner) {
-            Some(curve) => Ok((curve, points(records, curve))),
+            Some(curve) => Ok(curve),
             None => refuse(
                 format!("there's no point {id}"),
                 "Name a point that's there",

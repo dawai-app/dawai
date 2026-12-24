@@ -2,6 +2,10 @@
 use note_tools::{Refusal as ToolRefusal, Tool, Which};
 use song::{Id, SongDraft, Value};
 
+/// How many notes all the note tools of one edit may be given together: it's done on the song's thread, which everyone
+/// waits for. It's for whoever puts the edit together to hold to.
+pub const MOST_SHAPED: usize = 5_000;
+
 /// What a note tool did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shaped {
