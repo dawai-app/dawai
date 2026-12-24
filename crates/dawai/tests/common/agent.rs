@@ -2,7 +2,7 @@
 //! after the other, so a test that fails can be played again. No key is ever in what a failed test prints.
 #![allow(dead_code)] // each test program uses some of this
 
-use super::common::{Dawai, Place};
+use super::common::{Dawai, Place, window_secret};
 use super::window::Window;
 use serde_json::{Value, json};
 use std::fs;
@@ -13,6 +13,13 @@ use std::time::Duration;
 /// Only a fault takes this long.
 const LONG: Duration = Duration::from_secs(30);
 
+/// The key agents connect with, as dawai keeps it.
+pub fn key(place: &Place) -> String {
+    let key = fs::read_to_string(place.at("data/agents-key")).expect("the key");
+    key.trim().into()
+}
+
+#[derive(Clone)]
 pub struct Agent {
     port: u16,
     key: String,
@@ -32,12 +39,16 @@ impl Agent {
         agent
     }
 
-    /// One that was here before, such as after dawai started again.
+    /// One that was here before, such as after dawai started again. Without a name it passes none.
     pub fn again(place: &Place, dawai: &Dawai, name: &str) -> Agent {
-        let key = fs::read_to_string(place.at("data/agents-key")).expect("the key");
+        Agent::with_key(dawai, &key(place), name)
+    }
+
+    /// One that was given this key.
+    pub fn with_key(dawai: &Dawai, key: &str, name: &str) -> Agent {
         Agent {
             port: dawai.agents,
-            key: key.trim().into(),
+            key: key.into(),
             name: name.into(),
         }
     }
@@ -56,7 +67,9 @@ impl Agent {
     }
 
     fn signed(&self, mut fields: Value) -> Value {
-        fields["me"] = self.name.as_str().into();
+        if !self.name.is_empty() {
+            fields["me"] = self.name.as_str().into();
+        }
         fields
     }
 
@@ -70,7 +83,7 @@ impl Agent {
     fn call(&self, tool: &str, fields: &Value) -> (String, bool) {
         let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": {"name": tool, "arguments": fields}});
-        let (status, body) = post(self.port, &self.key, &call);
+        let (status, body) = post(self.port, &self.key, "", &call);
         assert_eq!(status, 200, "{body}");
         let reply: Value = serde_json::from_str(&body).expect("JSON");
         let result = &reply["result"];
@@ -80,14 +93,14 @@ impl Agent {
     }
 }
 
-/// Sends one request, and gives the status and the body.
-fn post(port: u16, key: &str, body: &Value) -> (u16, String) {
+/// Sends one request, with `more` lines in its head, and gives the status and the body.
+pub fn post(port: u16, key: &str, more: &str, body: &Value) -> (u16, String) {
     let body = body.to_string();
     let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("it answers");
     stream.set_read_timeout(Some(LONG)).expect("it's open");
     let length = body.len();
     let head = format!(
-        "POST /mcp/{key} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {length}\r\n\r\n"
+        "POST /mcp/{key} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: {length}\r\n{more}\r\n"
     );
     let sent = stream.write_all((head + &body).as_bytes());
     sent.expect("it's sent");
@@ -110,11 +123,8 @@ pub fn number(said: &str) -> u64 {
 
 /// The person's window, just opened, and the song it was sent: every record, with its id.
 pub fn person(dawai: &Dawai, place: &Place) -> (Window, Value) {
-    let said = fs::read_to_string(place.at("data/running.json")).expect("it's there");
-    let said: Value = serde_json::from_str(&said).expect("one line");
-    let secret = said["window_secret"].as_str().expect("a secret");
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let (_, whole) = window.greet(secret, None);
+    let (_, whole) = window.greet(&window_secret(&place.at("data")), None);
     assert!(whole["song"].is_array(), "it was sent no song");
     (window, whole["song"].clone())
 }
