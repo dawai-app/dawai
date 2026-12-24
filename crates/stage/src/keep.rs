@@ -37,7 +37,7 @@ pub struct ToKeep {
 
 /// What someone wants when they press Keep, or Change on a keep that's just been made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Press {
+pub enum KeepPress {
     New(ToKeep),
     /// Other bars or another place, from the same moment, instead of the keep with this number.
     Instead {
@@ -139,10 +139,10 @@ fn is_line(map: &TimeMap, at: Ticks) -> bool {
 
 impl Stage {
     /// What this press would do, as things are now: see [`Stage::would_keep`] and [`Stage::would_change`].
-    pub fn would_press(&mut self, press: &Press) -> Result<Keep, CantKeep> {
+    pub fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
         match press {
-            Press::New(wish) => self.would_keep(wish),
-            Press::Instead { of, bars, at } => self.would_change(*of, *bars, *at),
+            KeepPress::New(wish) => self.would_keep(wish),
+            KeepPress::Instead { of, bars, at } => self.would_change(*of, *bars, *at),
         }
     }
 

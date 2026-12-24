@@ -5,7 +5,7 @@
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{By, ClipAt, CopyBars, Id, Kind, Part, RowAt, Song, SongDraft, Step, Value, Who};
-use stage::{Act, Ask, Asked, Press, Refused, Stage, ToKeep, When, WhichBars};
+use stage::{Act, Ask, Asked, KeepPress, Refused, Stage, ToKeep, When, WhichBars};
 use std::time::Instant;
 use time::Ticks;
 use tools::Call;
@@ -186,7 +186,7 @@ fn a_jam(song: &Song, bars: i64) -> Result<OpenSong, String> {
             let to = ClipAt::Grid { track, row };
             let copies = draft.copy_clips(&[(on, to)]);
             let clip = copies.map_err(|no| no.to_string())?[0];
-            let is_in = draft.records().value(clip, "row").and_then(Value::id);
+            let is_in = draft.records().value(clip, "row").and_then(|row| row.id());
             row = RowAt::In(is_in.ok_or("it's in a row")?);
             launches.push(Act::Launch { clip });
         }
@@ -219,7 +219,7 @@ fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
     for _ in 0..5 {
         open.go_on(480, |_| {})?;
         let had = open.stage().song().records().of(Kind::Note).count();
-        let new = Press::New(ToKeep {
+        let new = KeepPress::New(ToKeep {
             bars: WhichBars::Last(bars),
             moment: open.stage().now().running,
             at: None,
@@ -231,7 +231,7 @@ fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
         let has = open.stage().song().records().of(Kind::Note).count();
         (kept, notes) = (keep.bars, has - had);
         // After everything that's there.
-        let other = Press::Instead {
+        let other = KeepPress::Instead {
             of: number,
             bars: WhichBars::Last(bars),
             at: Some(Ticks(keep.until.0 + 3_840 * 400)),

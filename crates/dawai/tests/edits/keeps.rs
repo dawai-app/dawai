@@ -146,14 +146,15 @@ fn a_refusal_says_how_it_would_work() {
     assert!(no.contains("\"at\": \"33|1\""), "{no}");
 }
 
-/// Bass with one clip on the timeline and its copy in the grid, which has a filter sweep as well.
+/// Bass with one clip on the timeline and one with the same notes in the grid, which has a filter sweep as well.
 fn a_jam_with_a_sweep() -> Desk {
     let mut desk = Desk::new();
     desk.does(bass());
     desk.does(json!([
         {"set": {"bass/line.for": "16 bars"}},
         {"add": "row", "name": "Loops"},
-        {"copy": "bass/line", "to": "bass", "row": "Loops", "name": "Sweep"},
+        {"add": "clip", "to": "bass", "name": "Sweep", "row": "Loops", "loop": "2 bars",
+         "notes": "1|1 C2 1.5 v100\n1|3 C2 .5 v80\n1|4 Eb2 1 v96\n2|1 G1 2 v100\n2|3.5 Bb1 1 v88"},
         {"curve": "bass/filter.cutoff", "in": "bass/Sweep", "are": "1|1 300 Hz\n2|1 900 Hz"}
     ]));
     desk.cues(json!([{"play": true}]));

@@ -5,7 +5,7 @@
 use dawai::{Moves, OpenSong};
 use song::random::Dice;
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, CantKeep, First, Keep, Loops, NotKept, Press, ToKeep, When, WhichBars};
+use stage::{Act, Ask, CantKeep, First, Keep, KeepPress, Loops, NotKept, ToKeep, When, WhichBars};
 use std::collections::BTreeMap;
 use time::Ticks;
 
@@ -130,8 +130,8 @@ struct Jam {
 }
 
 /// The press that this came from. Those of [`Keep::bars`] are the last ones before it.
-fn press_for(keep: &Keep) -> Press {
-    Press::New(ToKeep {
+fn press_for(keep: &Keep) -> KeepPress {
+    KeepPress::New(ToKeep {
         bars: WhichBars::Last(keep.bars),
         moment: keep.moment,
         at: Some(keep.at),
@@ -187,7 +187,7 @@ impl Jam {
         self.presses(&press_for(keep), keep)
     }
 
-    fn presses(&mut self, press: &Press, asked: &Keep) -> u64 {
+    fn presses(&mut self, press: &KeepPress, asked: &Keep) -> u64 {
         let (did, made) = self.open.keep(press, person()).unwrap();
         assert_eq!(did, *asked, "it did something else than it said");
         made.number
@@ -620,7 +620,7 @@ fn a_keep_can_be_swapped_for_another() {
     // Later, but it's still the bars before the press.
     jam.goes(2 * BAR);
     let kept = jam.song();
-    let instead = |of, bars, at: i64| Press::Instead {
+    let instead = |of, bars, at: i64| KeepPress::Instead {
         of,
         bars: WhichBars::Last(bars),
         at: Some(Ticks(at)),
@@ -665,7 +665,7 @@ fn a_keep_that_someone_changed_stays() {
     let rename = Step::set(kept.unwrap(), "name", "Mine");
     jam.open.edit(vec![rename], fern).unwrap();
     // The last bar, a bar earlier than it was heard.
-    let instead = |at: i64| Press::Instead {
+    let instead = |at: i64| KeepPress::Instead {
         of: first,
         bars: WhichBars::Last(1),
         at: Some(Ticks(at)),

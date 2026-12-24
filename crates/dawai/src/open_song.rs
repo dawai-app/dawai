@@ -15,8 +15,8 @@ use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, Landed, NotKept, Press, Refused, Stage,
-    Told, Turn, When,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, KeepPress, Landed, NotKept, Press, Refused,
+    Stage, Told, Turn, When,
 };
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -635,7 +635,7 @@ impl OpenSong {
     }
 
     /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
-    pub fn would_press(&mut self, press: &Press) -> Result<Keep, CantKeep> {
+    pub fn would_press(&mut self, press: &KeepPress) -> Result<Keep, CantKeep> {
         self.stage.would_press(press)
     }
 
@@ -643,7 +643,7 @@ impl OpenSong {
     /// in: since it was asked with [`would_press`](Self::would_press), someone may have edited what's in the way.
     ///
     /// It lands at once. If it's instead of another keep, that one is undone in the same go, both or neither.
-    pub fn keep(&mut self, press: &Press, ask: Ask) -> Result<(Keep, Asked), NotKept> {
+    pub fn keep(&mut self, press: &KeepPress, ask: Ask) -> Result<(Keep, Asked), NotKept> {
         let ask = ask.at(When::Now);
         let keep = self.stage.would_press(press)?;
         let steps = self.stage.steps_to_keep(&keep)?;
