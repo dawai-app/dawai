@@ -54,6 +54,10 @@ struct Coming {
     needs: BTreeMap<u64, BTreeSet<u64>>,
     /// What undid each change since the oldest that's waiting.
     undone_by: HashMap<u64, Vec<u64>>,
+    /// Those of which it isn't known when they land for another reason than that the moments can move.
+    unsure: BTreeSet<u64>,
+    /// A launch can bring some of it forward by itself.
+    is_brought: bool,
 }
 
 /// What the lines that will be heard are going to change, and which of them do. Without a field: the record is made or
@@ -122,14 +126,19 @@ impl Stage {
         let brought = launches.filter_map(|item| self.own_moment(item)).min();
         let other_loops = self.queue.values().filter(|item| item.changes_loops());
         let other_loops = other_loops.filter_map(|item| self.own_moment(item)).min();
+        coming.is_brought = brought.is_some();
         // Each only counts on older ones.
         for number in self.queue.keys() {
             let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
             let own = self.own_moments(*number, &moving, brought, other_loops);
-            let lands = own.and_then(|own| {
-                self.when_it_lands(*number, own, &after, waits, &all, &coming.lands)
-            });
+            // Also of one that the song doesn't get to now: something can still bring it there.
+            let is_unsure = self.is_unsure(*number, &after, waits, &all);
+            if is_unsure {
+                coming.unsure.insert(*number);
+            }
+            let lands = own
+                .and_then(|own| self.when_it_lands(*number, own, &after, is_unsure, &coming.lands));
             let mut needs = after.clone();
             for older in after {
                 needs.extend(coming.needs.get(&older).into_iter().flatten());
@@ -215,16 +224,26 @@ impl Stage {
         number: u64,
         own: Lands,
         after: &BTreeSet<u64>,
-        can_be_late: bool,
-        all: &ByRecord,
+        is_unsure: bool,
         lands: &BTreeMap<u64, Option<Lands>>,
     ) -> Option<Lands> {
-        let item = &self.queue[&number];
         let mut from = own.from;
         for older in after {
             from = from.max((*lands.get(older)?)?.from);
         }
-        let mut needs = after.clone();
+        let needs = self.waits_for(number, after);
+        let latest = |needs: &BTreeSet<u64>| {
+            let each = needs.iter().map(|n| (*lands.get(n)?)?.to);
+            let each = each.collect::<Option<Vec<Ticks>>>()?;
+            each.into_iter().chain([own.to?]).max()
+        };
+        let to = (!is_unsure).then(|| latest(&needs)).flatten();
+        Some(Lands { from, to })
+    }
+
+    /// Those it lands with at the earliest. `after`: what it can't land before.
+    fn waits_for(&self, number: u64, after: &BTreeSet<u64>) -> BTreeSet<u64> {
+        let (item, mut needs) = (&self.queue[&number], after.clone());
         if item.due {
             // Until it's worked out what it waits for, that's taken to be what it undoes and what it can't land before.
             let more = if self.unlisted.contains(&number) {
@@ -234,22 +253,44 @@ impl Stage {
             };
             needs.extend(more.iter().filter(|n| self.queue.contains_key(n)));
         }
+        needs
+    }
+
+    /// Whether nobody knows when it lands, even if its moment stays where it is.
+    fn is_unsure(
+        &self,
+        number: u64,
+        after: &BTreeSet<u64>,
+        can_be_late: bool,
+        all: &ByRecord,
+    ) -> bool {
+        let item = &self.queue[&number];
         let is_undo = item.cue.is_none() && !self.change(number).undoes.is_empty();
         let could_be_refused = || {
             let behind = self.everything_behind(number);
             is_undo && self.landing.could_be_refused(number, &behind, all)
         };
-        let is_unknown = can_be_late
+        can_be_late
             || !item.lacks.files.is_empty()
-            || item.due && needs.is_empty()
-            || could_be_refused();
-        let latest = |needs: &BTreeSet<u64>| {
-            let each = needs.iter().map(|n| (*lands.get(n)?)?.to);
-            let each = each.collect::<Option<Vec<Ticks>>>()?;
-            each.into_iter().chain([own.to?]).max()
+            || item.due && self.waits_for(number, after).is_empty()
+            || could_be_refused()
+    }
+
+    /// Whether this undo lands no later than an older one, wherever the song goes until then. So it is if both asked for the same
+    /// moment, as when one was cancelled: whatever moves the one moves the other as far.
+    fn lands_in_time_for(&self, undo: u64, older: u64, coming: &Coming) -> bool {
+        let [this, that] = [undo, older].map(|number| self.queue.get(&number));
+        let (Some(this), Some(that)) = (this, that) else {
+            return false;
         };
-        let to = (!is_unknown).then(|| latest(&needs)).flatten();
-        Some(Lands { from, to })
+        let asks = |item: &Item| (item.asked, item.missed, item.next_time, item.moment);
+        let mut needs = coming.needs[&undo].iter();
+        asks(this) == asks(that)
+            && !this.due
+            && !that.due
+            && !coming.is_brought
+            && !coming.unsure.contains(&undo)
+            && needs.all(|need| *need == older || coming.needs[&older].contains(need))
     }
 
     /// What it undoes, what that undid, and so on.
@@ -279,6 +320,8 @@ impl Stage {
         // One that was cancelled and what cancelled it are next to each other, so the others stay on or off.
         turns.retain(|turn| !self.never_landed.contains(turn));
         let mut moments = vec![];
+        // What turns it on, of those before, and when that can be at the earliest.
+        let mut turns_on: Vec<(u64, Ticks)> = vec![];
         for (turn, number) in turns.iter().enumerate() {
             let is_on = turn % 2 == 0;
             let at = match coming.lands.get(number) {
@@ -287,8 +330,19 @@ impl Stage {
                 Some(None) => continue,
                 Some(Some(lands)) if is_on => lands.from,
                 Some(Some(Lands { to: Some(to), .. })) => *to,
-                Some(Some(_)) => return false,
+                // Nobody knows when. But it's in time if it moves together with all of those.
+                Some(Some(_)) => {
+                    let mut on = turns_on.iter();
+                    let in_time = on.all(|(on, _)| self.lands_in_time_for(*number, *on, coming));
+                    match turns_on.iter().map(|(_, at)| *at).min() {
+                        Some(first) if in_time => first,
+                        _ => return false,
+                    }
+                }
             };
+            if is_on {
+                turns_on.push((*number, at));
+            }
             moments.push((at, turn));
         }
         let newest = |now: Ticks| {
@@ -296,7 +350,14 @@ impl Stage {
             landed.map(|(_, turn)| *turn).max()
         };
         let is_off = |(at, _): &(Ticks, usize)| newest(*at).is_some_and(|turn| turn % 2 == 1);
-        !moments.is_empty() && moments.iter().all(is_off)
+        if moments.is_empty() {
+            // The song gets to none of them now. If it does later, the newest has to be there in time.
+            let newest = turns.last().filter(|_| turns.len() % 2 == 0);
+            let mut on = turns.iter().step_by(2);
+            return newest
+                .is_some_and(|undo| on.all(|older| self.lands_in_time_for(*undo, *older, coming)));
+        }
+        moments.iter().all(is_off)
     }
 
     /// Whether it's an undo, and changes nothing: neither what's sounding, nor what comes with those it can't land
