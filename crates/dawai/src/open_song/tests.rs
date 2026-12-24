@@ -529,7 +529,12 @@ fn a_hand_that_holds_still_while_its_node_is_swapped_leaves_the_new_one_alone() 
     let (mut open, node) = with_a_filter(1_000.0, false);
     let swap = |open: &mut OpenSong, is: &str| {
         let ask = Ask::agent(by()).at(When::Now);
-        let steps = vec![Step::set(node, "is", is)];
+        // What the one before had stays behind, as with an agent's swap.
+        let was = open.stage.song().records().get(node).unwrap();
+        let stored = was.fields().map(|(field, _)| field.to_string());
+        let stored = stored.filter(|field| field.starts_with("set."));
+        let mut steps: Vec<Step> = stored.map(|field| Step::clear(node, field)).collect();
+        steps.push(Step::set(node, "is", is));
         open.edit(steps, ask).unwrap().unwrap().number
     };
     let amount = |open: &OpenSong| {
