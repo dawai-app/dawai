@@ -1,16 +1,17 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import type { Act, Said } from "../views/model.ts";
+import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { nameOf } from "./shown.ts";
 import { atPlace } from "./units.ts";
 
-/** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
+/** `say`: a notice at the bottom. The same `id` again takes its place, and `unsay` takes it away. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
  *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `before`: what's down now went down in the song before this one. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean }
+export interface Window { say: (m: Said) => void; unsay: (id: string) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
@@ -56,7 +57,7 @@ export function telling(say: Window["say"]) {
   };
 }
 
-export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before }: Window): Act {
+export function acting(dawai: Dawai, { say, unsay, refuse, gesture, letGo, elsewhere, before }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
@@ -95,6 +96,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
+    ...clipActs({ dawai, change, ask, tell, named, window: { say, unsay } }),
     play: () => {
       if (!here()) return;
       // A press goes by what was last asked, so a second one before the answer takes the first back.

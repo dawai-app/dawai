@@ -18,7 +18,7 @@ async function start(takes?: string[]) {
   const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false, down: undefined as Promise<"back" | undefined> | undefined };
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const track = () => dawai.known().music!.tracks[0]!;
   return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
@@ -59,7 +59,7 @@ test("a knob inside a Notes box turns that one, and goes by its proper name", as
   w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");
   const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
   await settled();
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
   track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
   act.setting(track.id, 0, 0, 0.5, true);
@@ -265,7 +265,7 @@ test("what's asked in one song never reaches the next, also not from a key that'
   all(act); // dawai has said so, and the last song is still shown
   while (!dawai.known().songs) await settled();
   all(act);
-  const next = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 2, letGo: () => undefined, elsewhere: () => false, before: () => held });
+  const next = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 2, letGo: () => undefined, elsewhere: () => false, before: () => held });
   held = true;
   all(next);
   await settled();
