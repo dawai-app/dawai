@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-/// The permanent id of a person or an agent. Their name is kept elsewhere, because it can change.
+/// The permanent id of a person or an agent. Their name is in [`People`](crate::People), because it can change.
+///
+/// A person's starts with `p`, and an agent's with `a`. It's the same in every song.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Who(Arc<str>);
 
@@ -18,6 +20,14 @@ impl Who {
 
     pub fn id(&self) -> &str {
         &self.0
+    }
+
+    pub fn is_person(&self) -> bool {
+        self.0.starts_with('p')
+    }
+
+    pub fn is_agent(&self) -> bool {
+        self.0.starts_with('a')
     }
 }
 
@@ -203,9 +213,10 @@ impl Song {
     }
 
     /// The same song, as if all of it is from before its history. No id or number it has used is given out again.
-    pub(crate) fn without_history(self) -> Song {
+    /// It isn't saved anywhere yet.
+    pub fn without_history(&self) -> Song {
         let given = self.given();
-        Song::opened(self.records, given.changes, vec![], given)
+        Song::opened(self.records.clone(), given.changes, vec![], given)
     }
 
     /// From here on, numbers are only given out once they've been set aside.

@@ -517,6 +517,79 @@ fn loops_come_from_wavs_and_aiffs() {
     assert_eq!(of(&aiff(16, 1, &sound, 500, &[])), None);
 }
 
+#[test]
+fn the_note_comes_from_wavs_and_aiffs() {
+    let of = |bytes: &[u8]| SoundFile::open(&Scratch::new(bytes).0).unwrap().note;
+    let with = |note: u32, above: u32| {
+        let mut about = [0u32; 9];
+        (about[3], about[4]) = (note, above);
+        let about: Vec<u8> = about.into_iter().flat_map(u32::to_le_bytes).collect();
+        of(&wav(PLAIN, &plain(500, 2), &part(b"smpl", &about)))
+    };
+    assert_eq!(with(57, 0), Some(57.0));
+    assert_eq!(with(57, 0x8000_0000), Some(57.5));
+    for not_said in [0, 128, u32::MAX] {
+        assert_eq!(with(not_said, 0), None);
+    }
+    // One that ends before its note is only without it.
+    let short = part(b"smpl", &[0; 14]);
+    assert_eq!(of(&wav(PLAIN, &plain(500, 2), &short)), None);
+    assert_eq!(of(&wav(PLAIN, &plain(500, 2), &[])), None);
+
+    // An AIFF says it whether or not there's a loop. This one is a third of a semitone off, and that's left out.
+    let instrument = |note: u8| {
+        let mut about = [0; 20];
+        (about[0], about[1]) = (note, 33);
+        of(&aiff(16, 1, &[0; 1_000], 500, &part_big(b"INST", &about)))
+    };
+    assert_eq!(instrument(57), Some(57.0));
+    assert_eq!(instrument(0), None);
+}
+
+#[test]
+fn a_film_is_one_and_a_cover_isnt() {
+    let of = |bytes: &[u8]| SoundFile::open(&Scratch::new(bytes).0).unwrap();
+    let mut bytes = std::fs::read(made("aac.m4a")).unwrap();
+    let sound = of(&bytes);
+    assert!(!sound.is_film);
+    assert_eq!(sound.bytes, bytes.len() as u64);
+    // What's about the whole file comes last, so another track goes behind it: the same as the first, but of pictures.
+    let place = |name: &[u8]| bytes.windows(4).position(|four| four == name).unwrap();
+    let (movie, track, kind) = (place(b"moov") - 4, place(b"trak") - 4, place(b"soun"));
+    let long = u32::from_be_bytes(bytes[track..track + 4].try_into().unwrap()) as usize;
+    let mut pictures = bytes[track..track + long].to_vec();
+    pictures[kind - track..][..4].copy_from_slice(b"vide");
+    bytes.extend(pictures);
+    let whole = (bytes.len() - movie) as u32;
+    bytes[movie..movie + 4].copy_from_slice(&whole.to_be_bytes());
+    assert!(of(&bytes).is_film);
+}
+
+/// Every kind, because each begins to read in another place.
+#[test]
+fn an_open_file_is_read_without_going_back_to_its_path() {
+    let wav = wav(PLAIN, &plain(3_000, 2), &[]);
+    let packed = [
+        "mono-24.flac",
+        "stereo.mp3",
+        "no-length.mp3",
+        "apple-aac.m4a",
+        "lossless.m4a",
+    ];
+    let packed = packed.map(|name| std::fs::read(made(name)).unwrap());
+    for bytes in packed.iter().chain([&wav]) {
+        let right = read(bytes).unwrap();
+        let scratch = Scratch::new(bytes);
+        let mut file = std::fs::File::open(&scratch.0).unwrap();
+        std::fs::remove_file(&scratch.0).unwrap();
+        // Wherever someone else left it.
+        std::io::copy(&mut file, &mut std::io::sink()).unwrap();
+        let found = SoundFile::of(file).unwrap();
+        let sound = found.read(|_| ControlFlow::Continue(())).unwrap();
+        assert!(sound[..] == right[..], "{} bytes", bytes.len());
+    }
+}
+
 /// Recorders and streams write 0 or the most there can be for a length they don't know.
 #[test]
 fn a_wav_with_no_length_goes_to_the_end_of_the_file() {

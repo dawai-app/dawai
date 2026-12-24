@@ -112,7 +112,7 @@ impl Each {
                 by += inside[m.from].at(m.wait, 0) * m.amount;
             }
             let to = of.moved(Wide::all(went.set.0), by);
-            self.slide.turn(Which::ALL, sample, to);
+            self.slide.turn(Which::ALL, sample, to, went.long);
         }
         if starts.any() {
             let by = along(went.by, into) + was;

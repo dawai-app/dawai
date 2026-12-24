@@ -83,6 +83,18 @@ impl Agents {
         !self.all().is_empty()
     }
 
+    /// What each of them is called, and was before. For a song that knows only their ids.
+    pub fn names(&self) -> Vec<Someone> {
+        let all = self.all();
+        let named = all.iter().map(|agent| Someone {
+            who: agent.who.clone(),
+            name: agent.name.clone(),
+            before: agent.before.clone(),
+            is_person: false,
+        });
+        named.collect()
+    }
+
     /// Those that called in the last ten minutes, with the name dawai's own list has.
     pub(crate) fn here(&self, now: Instant) -> Vec<Asker> {
         let all = self.all();

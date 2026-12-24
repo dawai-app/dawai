@@ -4,6 +4,14 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Edits arrive on their beat, and a jump by hand cuts nothing. A buzzing bass no longer gives false hits when a sample is cut at its hits, and agents stay listed when another song opens. Nobody has listened to the timing change yet. ([#671](https://github.com/dawai-app/dawai/pull/671))
+- Agents have four more note tools: swing, humanise, reverse and snap. Scrolling turns round at the last pitch without a pause, and a sample that is still loading no longer slows down each time it is used. ([#657](https://github.com/dawai-app/dawai/pull/657))
+- What lands on a bar is heard right on it, and a new tempo no longer cuts echoes that are still ringing. Agents can launch clips and rows of the grid and stop a track, and what they launch stays silent until the person presses Play or Hear it. Not yet tried on a real Mac. ([#647](https://github.com/dawai-app/dawai/pull/647))
+- Agents can list, open, make and copy songs. A song keeps who worked on it, Cmd S no longer holds up the song when the disk is slow, and a song that can't be opened says why in plain words. Agents can put rows and clips in the grid. ([#644](https://github.com/dawai-app/dawai/pull/644))
+- Echo, a delay that keeps time with the song, is in. Nobody has listened to it yet. Importing a sound file as a sample is built but switched off until the owner says which folders it may read. ([#640](https://github.com/dawai-app/dawai/pull/640))
+- Agents can now play, stop, jump to a place in the song and cancel what's waiting. Anything an agent starts stays silent until the person presses Hear it. ([#634](https://github.com/dawai-app/dawai/pull/634))
+- `main` now means the whole song wherever only a track makes sense, such as `render` and `connect`. Cutting a sample again and refusing an agent that hasn't seen the new slices are now handled, and a refused recording leaves nothing behind. ([#628](https://github.com/dawai-app/dawai/pull/628))
+- New parts: Delay, EQ, Width and Touch. There are help pages for agents, 16-bit WAV files, and levels fall more smoothly. Nobody has listened to Width, EQ, Touch or Delay yet. ([#614](https://github.com/dawai-app/dawai/pull/614))
 - Agents can try an edit without making it, and have note tools for transposing and octaves. A setting in Hz can be given as a note, and measuring is faster, so more bars fit in a `hear`. ([#605](https://github.com/dawai-app/dawai/pull/605))
 - Settings can now be given as a few points instead of many values, and there are two new controls, Follow and Random. Counting back in beats works, and the long tests are quicker. ([#586](https://github.com/dawai-app/dawai/pull/586))
 - An agent can record bars of the song, chop them, and cut a sample at its hits. Agents are now told they can do this. ([#591](https://github.com/dawai-app/dawai/pull/591))

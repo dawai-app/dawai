@@ -2,17 +2,19 @@
 use crate::joined::Described;
 use crate::levels::{Levels, taken};
 use crate::notes_box::V;
-use crate::place::{Place, Start};
+use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
 use crate::spare::Spare;
-use kit::SampleRate;
 use kit::describe::Def;
+use kit::{BLOCK, SampleRate};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use std::sync::atomic::{AtomicI64, AtomicU64, fence};
+use time::{Next, Ticks};
 
 /// How many things can be asked for before the player gets to them.
 const ASKS: usize = 1024;
@@ -25,9 +27,10 @@ const TELLS: usize = 4096;
 
 /// What a player is asked while it plays.
 pub(crate) enum Ask {
-    /// Which of the cables that can be shut, and whether to.
-    Shut(CableId, bool),
-    Stop,
+    /// Which of the cables that can be shut, whether to, and by which sample if it isn't at once.
+    Shut(CableId, bool, Option<i64>),
+    /// On this sample, or as soon as it can.
+    Stop(Option<i64>),
     Turn(Knob),
     Change(Box<Swap>),
 }
@@ -48,8 +51,8 @@ pub(crate) struct Swap {
     pub number: u64,
     /// On which sample since the player began. Nothing for as soon as it can.
     pub at: Option<i64>,
-    /// Its tempo map is another one.
-    pub tempo: bool,
+    /// By which map the song goes on, and from where.
+    pub timing: Timing,
     /// The tracks that begin afresh.
     pub afresh: Vec<usize>,
     pub places: Vec<Box<[Place]>>,
@@ -100,11 +103,55 @@ pub struct Remote {
     away: usize,
     /// How many plans there have been after the first.
     count: u64,
+    /// How late the last one makes everything.
+    late: usize,
     /// The tempo map of the last one.
     time: time::TimeMap,
-    /// The tick the player has got to.
-    at: Arc<AtomicI64>,
+    at: Arc<At>,
     start: Start,
+}
+
+/// The tick the player has got to, and the running one. They're read as a pair, though the audio thread never waits.
+#[derive(Default)]
+pub(crate) struct At {
+    tick: AtomicI64,
+    running: AtomicI64,
+    /// Goes up by two each time. While it's odd, they're being written.
+    count: AtomicU64,
+}
+
+impl At {
+    fn new(tick: Ticks) -> At {
+        At {
+            tick: AtomicI64::new(tick.0),
+            ..At::default()
+        }
+    }
+
+    /// Only the player says this.
+    pub fn say(&self, next: Next) {
+        let count = self.count.load(Relaxed);
+        self.count.store(count + 1, Relaxed);
+        fence(Release);
+        self.tick.store(next.tick.0, Relaxed);
+        self.running.store(next.running.0, Relaxed);
+        self.count.store(count + 2, Release);
+    }
+
+    fn read(&self) -> Next {
+        loop {
+            let count = self.count.load(Acquire);
+            let next = Next {
+                tick: Ticks(self.tick.load(Relaxed)),
+                running: Ticks(self.running.load(Relaxed)),
+            };
+            fence(Acquire);
+            if count % 2 == 0 && self.count.load(Relaxed) == count {
+                return next;
+            }
+            std::hint::spin_loop();
+        }
+    }
 }
 
 /// Where the nodes of a plan are, for turning their knobs.
@@ -119,7 +166,7 @@ pub(crate) struct Line {
     /// What has fallen silent, by its number.
     pub over: Producer<u64>,
     pub back: Producer<Box<Swap>>,
-    pub at: Arc<AtomicI64>,
+    pub at: Arc<At>,
 }
 
 pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
@@ -129,7 +176,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let (land, landed) = RingBuffer::new(TELLS);
     let (tell, over) = RingBuffer::new(TELLS);
     let (hand, back) = RingBuffer::new(WAITING);
-    let at = Arc::new(AtomicI64::new(start.at.0));
+    let at = Arc::new(At::new(start.at));
     let line = Line {
         asks,
         failed: fail,
@@ -151,6 +198,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
         described,
         away: 0,
         count: 0,
+        late: ready.late,
         time: ready.time.clone(),
         at,
         start,
@@ -174,6 +222,12 @@ impl Remote {
     /// what's shut before the first block starts shut.
     /// Nothing else changes: whatever comes before it goes on playing.
     pub fn shut(&mut self, cable: CableId, shut: bool) -> Result<(), String> {
+        self.shuts(cable, shut, When::Now)
+    }
+
+    /// The same for a moment that can be seen coming: with [`When::At`] the fade is over by then, so what starts right on it is
+    /// whole or silent. A cable has room for one of those. A second one, or a [`shut`](Self::shut), takes its place.
+    pub fn shuts(&mut self, cable: CableId, shut: bool, when: When) -> Result<(), String> {
         let mut lines = self.described.lines.iter();
         if !lines.any(|line| line.id == Some(cable) && line.shuts && !line.old) {
             return Err(format!(
@@ -181,20 +235,80 @@ impl Remote {
                 cable.0
             ));
         }
-        self.ask(Ask::Shut(cable, shut))
+        let at = match when {
+            When::Now => None,
+            When::At(at) => Some(at),
+        };
+        self.ask(Ask::Shut(cable, shut, at))
     }
 
     /// Stops the song a few milliseconds from now, and it stands still there. Every note is let go, and the player goes on
     /// giving what still rings.
     pub fn stop(&mut self) -> Result<(), String> {
-        self.ask(Ask::Stop)
+        self.ask(Ask::Stop(None))
+    }
+
+    /// The same on this sample since the player began, counted as for [`When::At`]. What's due on it isn't played any more, and
+    /// everything before it is. If it's too late for that, it stops as soon as it can.
+    pub fn stop_at(&mut self, sample: i64) -> Result<(), String> {
+        self.ask(Ask::Stop(Some(sample)))
     }
 
     /// Another plan takes over while the song goes on. What's in both goes on as it was, and only what differs changes:
     /// settings slide, cables fade, and a note that sounds keeps sounding until its new end. In `afresh` are the tracks,
     /// by their place in the plan, that begin as if the song had started there. It gives the plan's number, for
     /// [`Remote::landed`]. A plan that's refused changes nothing.
+    ///
+    /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
+    /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
+        self.swap(plan, when, afresh, None, None)
+    }
+
+    /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
+    /// running ticks since it began: see [`time::Course::counted_from`]. If the song is there already, nothing jumps. If it's
+    /// elsewhere, the song goes there on the course's first sample: its notes are let go, what rings goes on, and what's held
+    /// there plays the rest.
+    ///
+    /// It's for the running tick `from` which the plan has something new. It never takes over before the course begins. If
+    /// that's later than `from`, notes that have begun in between begin at once, as with a late plan.
+    ///
+    /// If the plan is late, the player goes to where the song would be if it had come on time. No tick is played twice, and
+    /// notes that are left out begin at once, as with any late plan. Nothing that rings is cut. So a plan that was refused, or
+    /// tempos that came in one plan, never leave the player somewhere else for good.
+    pub fn change_course(
+        &mut self,
+        plan: Plan,
+        from: Ticks,
+        afresh: &[usize],
+        course: time::Course,
+    ) -> Result<u64, String> {
+        self.change_course_at(plan, (from, from), afresh, course)
+    }
+
+    /// The same for a plan with several moments in it, of which the last has to be right. `at` is the running tick of that one,
+    /// and there the plan takes over. What's from before it comes late.
+    pub fn change_course_at(
+        &mut self,
+        plan: Plan,
+        (from, at): (Ticks, Ticks),
+        afresh: &[usize],
+        course: time::Course,
+    ) -> Result<u64, String> {
+        let at = When::At(course.sample_of(at.max(from), &plan.time));
+        let number = self.swap(plan, at, afresh, Some(course), Some(from))?;
+        self.start.round = course.round();
+        Ok(number)
+    }
+
+    fn swap(
+        &mut self,
+        plan: Plan,
+        when: When,
+        afresh: &[usize],
+        course: Option<time::Course>,
+        since: Option<Ticks>,
+    ) -> Result<u64, String> {
         self.tidy();
         if self.away == WAITING {
             return Err("the player hasn't taken the plans before this one yet".into());
@@ -202,7 +316,7 @@ impl Remote {
         let (ready, described) = Ready::after(plan, self.rate, &mut self.described)?;
         let ahead = blocks_ahead(SampleRate(self.rate as f32));
         let room = |_: &usize| vec![Place::NOWHERE; ahead].into_boxed_slice();
-        let (number, time) = (self.count + 1, ready.time.clone());
+        let (number, time, late) = (self.count + 1, ready.time.clone(), ready.late);
         let levels = ready.levels.clone();
         let swap = Swap {
             number,
@@ -210,7 +324,12 @@ impl Remote {
                 When::Now => None,
                 When::At(at) => Some(at),
             },
-            tempo: !time.has_the_tempo_of(&self.time),
+            timing: Timing {
+                map: Some(time.clone()),
+                tempo: !time.has_the_tempo_of(&self.time),
+                course,
+                since,
+            },
             afresh: afresh.to_vec(),
             places: ready.latenesses.iter().map(room).collect(),
             spare: Spare::new(ready.most),
@@ -218,7 +337,7 @@ impl Remote {
             ready,
         };
         self.ask(Ask::Change(Box::new(swap)))?;
-        (self.count, self.time) = (number, time);
+        (self.count, self.time, self.late) = (number, time, late);
         self.away += 1;
         self.plans.push_back((number, knobs(&described)));
         self.levels.push_back((number, levels));
@@ -276,6 +395,28 @@ impl Remote {
         }
     }
 
+    /// Whether the player has kept up, so that it can be handed another plan now. If not, ask again a little later.
+    pub fn has_room(&mut self) -> bool {
+        self.tidy();
+        self.away < WAITING && self.asks.slots() > 0
+    }
+
+    /// Whether there are plans that haven't been handed back and freed yet.
+    pub fn has_some_away(&self) -> bool {
+        self.away > 0
+    }
+
+    /// How many samples later than written everything is heard with the last plan, as [`Player::late`](crate::Player::late).
+    pub fn late(&self) -> usize {
+        self.late
+    }
+
+    /// How many samples before its moment a plan is taken, so that whatever slides or fades is over by then. The plan before
+    /// it has to be over everywhere by that time.
+    pub fn early(&self) -> usize {
+        blocks_ahead(SampleRate(self.rate as f32)) * BLOCK
+    }
+
     /// The next plan that has taken over since this was last asked: its number, and on which sample since the player began.
     pub fn landed(&mut self) -> Option<(u64, i64)> {
         self.landed.pop().ok()
@@ -289,9 +430,15 @@ impl Remote {
     /// Where in the song the sound is that the player hands over next, not counting what nodes delay. It's the first
     /// tick that hasn't been heard, so another player that starts there leaves none out and repeats none.
     pub fn place(&self) -> Start {
-        let mut place = self.start;
-        place.at.0 = self.at.load(Ordering::Relaxed);
-        place
+        Start {
+            at: self.next().tick,
+            ..self.start
+        }
+    }
+
+    /// The same tick, with its running one: how many have been heard since the player began.
+    pub fn next(&self) -> Next {
+        self.at.read()
     }
 
     /// How far from 0 each track's sound has been at most, left and right, since this was last asked: 1 is as loud as a sound

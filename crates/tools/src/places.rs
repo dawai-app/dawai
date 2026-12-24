@@ -142,6 +142,12 @@ impl Bars {
         format!("{count} {unit}{many}")
     }
 
+    /// How often something comes round, after "every": `bar`, `4 bars` or `beat`.
+    pub fn round(&self, length: Ticks) -> String {
+        let long = self.length(length);
+        long.strip_prefix("1 ").map_or(long.clone(), str::to_string)
+    }
+
     /// `4 bars`, `2 beats`, or a plain number of beats.
     pub fn read_length(&self, text: &str) -> Result<Ticks, Refusal> {
         let words = plain(text);

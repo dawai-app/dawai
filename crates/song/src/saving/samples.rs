@@ -2,10 +2,12 @@
 //! only there once, and one that's missing or changed is noticed.
 use super::SAMPLES;
 use super::disk::{Disk, Folder};
+use crate::{Kind, Records};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a recording is called until it's all there. Only then is its fingerprint known.
@@ -73,6 +75,11 @@ impl Samples {
         }
     }
 
+    /// The song's own folder, which these are in.
+    pub fn song_folder(&self) -> &Path {
+        self.folder.parent().unwrap_or(&self.folder)
+    }
+
     /// Puts a recording in, and gives what the song calls it: a sample's `file`. Once this returns it's on disk, so do it
     /// before the edit that uses it.
     pub fn add(&self, contents: impl Read, ending: Ending) -> io::Result<String> {
@@ -121,6 +128,49 @@ impl Samples {
         Ok(found)
     }
 
+    /// Copies every recording that a sample of this song plays into another song's folder. They're on disk once this returns.
+    /// Gives the names of the samples whose recording isn't here to copy.
+    pub(super) fn copy_to(
+        &self,
+        disk: &mut Folder,
+        song: &Records,
+        goes_on: impl Fn() -> bool,
+    ) -> io::Result<Vec<String>> {
+        let files = song.of(Kind::Sample).filter_map(|(_, sample)| {
+            let file = sample.get("file")?.text()?;
+            let name = sample.get("name").and_then(|name| name.text());
+            Some((file.to_string(), name.unwrap_or(file).to_string()))
+        });
+        let files: BTreeMap<String, String> = files.collect();
+        let (mut has_any, mut missing) = (false, vec![]);
+        for (file, called) in files {
+            if !goes_on() {
+                return Err(io::Error::other("copying its recordings took too long"));
+            }
+            // Only an ordinary file with the right sound in it is ever read, whatever is in a folder that came from someone else.
+            let Found::At(from) = self.find(&file)? else {
+                missing.push(called);
+                continue;
+            };
+            let name = from.file_name().and_then(|name| name.to_str());
+            let name = name.expect("we made it of a fingerprint and an ending");
+            if !has_any {
+                disk.make_folder(SAMPLES)?;
+                disk.sync_names("")?;
+                has_any = true;
+            }
+            let to = disk.path().join(SAMPLES).join(name);
+            // On a Mac's own disk it takes no room, however long it is.
+            fs::copy(&from, &to)?;
+            // Only for reading: one that nobody may write in is copied like that.
+            File::open(&to)?.sync_all()?;
+        }
+        if has_any {
+            disk.sync_names(SAMPLES)?;
+        }
+        Ok(missing)
+    }
+
     /// A missing recording may have turned up. It goes back if this is the same one, and then nothing in the song has to
     /// change. Otherwise nothing is done, and it says `false`: using it instead is an edit, after asking.
     pub fn put_back(&self, file: &str, contents: impl Read) -> io::Result<bool> {
@@ -135,17 +185,30 @@ pub(super) fn add(
     contents: impl Read,
     ending: Ending,
 ) -> io::Result<(String, bool)> {
-    let done = bring_in(disk, contents, |its| Some(name(its, ending)));
-    done.map(|name| name.expect("it's always wanted"))
+    let done = bring_in(disk, contents, |its| Some(name(its, ending)))?;
+    let (file, is_new) = done.expect("it's always wanted");
+    if let Err(e) = disk.sync_names(SAMPLES) {
+        // Whoever asked doesn't get its name, so nothing will use it.
+        if is_new {
+            let _ = disk.remove(&format!("{SAMPLES}/{file}"));
+        }
+        return Err(e);
+    }
+    Ok((file, is_new))
 }
 
 pub(super) fn put_back(disk: &mut impl Disk, file: &str, contents: impl Read) -> io::Result<bool> {
     let wanted = |its: &str| (fingerprint_in(file) == Some(its)).then(|| file.to_string());
-    Ok(bring_in(disk, contents, wanted)?.is_some())
+    let is_back = bring_in(disk, contents, wanted)?.is_some();
+    if is_back {
+        disk.sync_names(SAMPLES)?;
+    }
+    Ok(is_back)
 }
 
-/// Copies a recording in, and gives its name and whether it wasn't there before. `call` says what to call the one with this fingerprint, or that it isn't
-/// wanted. If it was there already it keeps the name it had.
+/// Copies a recording in, and gives its name and whether it wasn't there before. `call` says what to call the one with this
+/// fingerprint, or that it isn't wanted. If it was there already it keeps the name it had. Its name isn't certain to be on
+/// disk until the folder has been synced after this.
 fn bring_in(
     disk: &mut impl Disk,
     contents: impl Read,
@@ -172,9 +235,7 @@ fn bring_in(
     if !matches!(done, Ok(Some(_))) {
         // It takes room, and the history may need that.
         let _ = disk.remove(&half);
-        return done;
     }
-    disk.sync_names(SAMPLES)?;
     done
 }
 

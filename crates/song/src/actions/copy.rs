@@ -25,7 +25,7 @@ pub struct CopyNode {
 }
 
 /// Everything that belongs to this, itself too, and what belongs to that.
-fn belonging(records: &Records, id: Id) -> BTreeSet<Id> {
+pub(super) fn belonging(records: &Records, id: Id) -> BTreeSet<Id> {
     let (mut all, mut next) = (BTreeSet::from([id]), vec![id]);
     while let Some(id) = next.pop() {
         for of in records.naming(id) {
@@ -96,7 +96,7 @@ impl SongDraft<'_> {
     /// kinds, so a new kind needs nothing here. `instead` gives other values for some fields, or none to leave one out.
     ///
     /// The ids are in the order of the kinds, so that what decides about something is made before it.
-    fn copies(
+    pub(super) fn copies(
         &mut self,
         all: &BTreeSet<Id>,
         instead: &[(Id, &'static str, Option<Value>)],

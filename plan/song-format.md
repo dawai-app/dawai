@@ -59,7 +59,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 - A new track is cabled to `main`. One that goes nowhere is allowed: it's silent, and can still be a trigger.
 - **A Notes box is a node that holds nodes.** What's inside runs once for each note. What's outside runs once. Everything inside knows its note without a cable. An inside node cabled to the box itself, into `out`, is where voices are added together and leave. A drum kit, a split and a layer are one or more Notes boxes. A box can have a list of rows (name, note, choke group), which is what gives a track a step grid. Values inside a list can be set, but not automated or moved: to move one drum's level, give it its own box.
 - **Macros** are nodes in the song itself, or in a track.
-- A fill is a pair of `hold` curves on a stutter node. It isn't a kind of its own.
+- A fill is two curves on a stutter: one for its `hold`, and one for its `slice`. It isn't a kind of its own. [One kind of change](#one-kind-of-change) says how one is made.
 
 ## What's valid
 
@@ -99,7 +99,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 - **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
 - **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
-- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for notes, curves and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for clips, notes, curves, fills and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
 - A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
 
 **Swapping a node** changes what it `is`, and nothing else: it keeps its id, its name, its place and its history. The old one fades out and the new one starts from silence.
@@ -126,9 +126,18 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Moving a node** puts it after another one on the same track or in the same box, or last there. The ends are joined where it was. What moves and triggers it stays. A control has no place in the order of the sound, so it isn't moved. A track or a row goes first, last, or after another.
 
+**Clips:** put, move, copy, make longer or shorter, split, clear some bars, and copy some bars to another place. **Whatever is in the way makes way:** a clip that's covered goes, one that's covered in part is trimmed, and one that's covered in its middle becomes two. Clips that move or are copied together are never in each other's way.
+
+- **Notes stay where they are in the song when a clip is trimmed,** at either end: `from` moves along, going round the loop. Nothing in the clip is removed, so it's all there again when the clip is made longer.
+- **When a clip becomes two,** both have the notes and curves, and play on as if nothing was cut. A note held across the cut goes on too. The first is the clip itself, with its players. The second has none, and whoever asked is told.
+- **On another track a clip takes the curves along that fit.** One for the track's own level, pan or mute goes to that track's own. Any other goes to the node of the same type and name there, if there's exactly one. The rest are left out, and whoever asked is told which. A moved clip keeps its players, a copy has none.
+- **Clearing or copying bars only looks at clips.** The song's automation stays where it is. A clip that goes past an edge is copied only for the part inside, and where there was nothing to copy, what's there stays.
+- **To the Clips grid** a clip goes into a row that's named, into the first where its track has none, or into a new one at the end. The clip that was in that row goes. If the signature it comes from isn't the song's first, it gets that as its own. A clip from the grid plays its loop once in the song, unless whoever asks says how long.
+- **A clip can be given in full,** with its notes and curves, so what was cut can be put back somewhere.
+
 **Notes:** replace a stretch of a clip's notes or all of them, add some, and move some. A note with the same start and pitch is the same note and keeps its id. What's in the way of one that's added or moved makes way, and notes that move together never take each other's place.
 
-**Moving a drum to another note** moves its hits in every clip on its track, also in the Clips grid. Whoever asks says which settings hold the drum's note, such as its row's and the range of its Notes box, because `song` doesn't know. It's refused if another row on the track is on that note.
+**Moving a drum to another note** moves its hits in every clip on its track, also in the Clips grid. Whoever asks says which settings hold the drum's note, such as its row's and the range of its Notes box, because `song` doesn't know. It's refused if another drum on the track is on that note, or on the same one now: a hit doesn't say which drum it's for, so each would take the other's along. Whoever asks can name both, and they move together. Another drum is another row of such a list, or another node of the same type, so it can also be in a box of its own. One that plays both notes anyway, such as a layer over the whole kit, doesn't count.
 
 **A tempo, signature or section** that's put or moved where another of its kind is takes its place. The tempo and signature at the start are never replaced or moved: that's refused, and whoever asked is told to set that one instead.
 
@@ -148,6 +157,13 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - **Both ends move along together** when one goes to another time. A new value is only for the one that's moved. If a jump comes to the very start, its earlier end goes.
 - If its later end is removed, the earlier one goes on as that did.
 - **A curve goes with its last point.** Whoever asked is told which settings got a curve or lost one, and what each follows now: the arrangement's curve, or the stored value.
+
+**Fills,** such as a stutter for half a bar, are made by holding a switch for a stretch: put, move, make longer or shorter, cut and let go. `song` knows no stutter, so whoever asks says the node's type, which setting is the switch, and which others are set while it's held, such as `slice`. All of it is replacing a stretch of the song's curves for those, never a clip's.
+
+- **Ones that touch are one catch:** the switch stays held where one ends and the next begins. A cut lets it go for the one tick before, so it's pressed again exactly there.
+- What else is there makes way. After a fill, and where one is taken away, each setting has the value it had before.
+- **If the track has none of that type, one is added last in its sound,** in the same change, and whoever asked is told. With several, they say which.
+- **When the switch isn't held anywhere any more, all of those curves go,** and the node stays. If the node's own switch is on, they stay, or it would be held all the time.
 
 **A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or never, for what can only be set.
 
@@ -178,7 +194,7 @@ A song is a folder, `Name.dawai`:
 | File | What's in it |
 |---|---|
 | `history.jsonl` | Every edit, one line each, added at the end. **This is written first.** Its first line gives the format's version and the edit it starts after |
-| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all |
+| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all. 0 if that isn't known. A second number says up to which change it isn't known what the agent has seen, 0 as a rule |
 | `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
@@ -189,6 +205,7 @@ A song is a folder, `Name.dawai`:
 - **One dawai has a song open at a time.** A second one is refused. On a disk that can't lock, it opens and says that it isn't protected.
 - **The other app's folders are refused** before anything is made or written, however they're spelled or linked to. It's one check, in `song`, for songs and for dawai's own files.
 - **A new song is made under another name,** and gets its own once it's all there. One that's already made, such as First song, starts with an empty history, so nobody can undo a part of it. Its counts go on from what making it used.
+- **A copy has the song as it is now, with everything that's still waiting to land, and its recordings.** Its history is empty, so nothing from before can be undone in it. The original still has it all. Its recordings are on disk before it gets its name. One that's missing in the original is missing in the copy too.
 - Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
 - **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
@@ -197,7 +214,10 @@ A song is a folder, `Name.dawai`:
 - **A group with a part dropped can't be undone,** and neither can any change in it. The message says it's too old. A gap in the group's own count shows that a part is missing.
 - **Who changed a field before the oldest edit kept isn't known.** It's shown as "earlier". To an agent that last looked before then, it counts as changed since.
 - **Numbers are set aside before they're used.** Cues and landings take numbers from the same count as changes, and private tries take ids, but neither is saved. So `numbers.json` says how far each count is taken, at least a thousand ahead, and is on disk before any of those are given out. It's swapped in whole. Opening starts after it. Ids are taken 100,000 ahead and the next lot is asked for when half are left, so a big paste doesn't wait. If they still run out it waits for the disk, a second at most. It goes on without if the disk is failing, as nothing is being saved then. Closing writes how far they really got, so they only jump after a crash. Tidying never touches it, and it's still right if the history can't be read. If it's missing, opening starts a million after the largest number found anywhere. Otherwise `#415` could mean two things to an agent that was here before a crash.
-- **A new agent is on disk before its first look is answered.** Otherwise a crash would make it new again, and everything it had missed would count as seen.
+- **A new agent is on disk before its first look is answered,** in dawai's own list. Otherwise a crash would make it new again, and everything it had missed would count as seen. The song gets it before the agent's first change. If a crash comes before that, what it has seen isn't known, and it has to look again.
+- **Someone new and a new name are written before their change is.** How far an agent has seen is written once a minute at most, and when the song is closed. So after a crash it may be told something twice.
+- **A person's id starts with `p` and an agent's with `a`.** Whoever is in the history and not in `people.json` is put back with their id for a name, and dawai's own list gives them theirs. If that hasn't got it either, the person is told. So a song from before there was a `people.json` opens like any other.
+- If `people.json` can't be read, the song opens and says so. The file as it was found stays beside the new one, as `people-unread-1.json`.
 - **What a crash left isn't trusted to be on disk.** It can be read, and even be called synced, and still be gone after a power cut. So if the history has edits that `song.jsonl` hasn't got yet, opening writes the history anew and swaps it in, before anything counts as saved.
 - **Each edit in the history gives the one before it,** so a missing piece is noticed. Opening also goes back through the history from the song as it was saved. What doesn't fit isn't this song's history. Tidying writes these anew.
 - If the history can't be read, the song still opens, and says so. The newest part that fits is kept, and what's older is too old to undo. Edits that `song.jsonl` hasn't got yet are done first. The file as it was found stays beside the new one, as `history-unread-1.jsonl`, and is never written over.

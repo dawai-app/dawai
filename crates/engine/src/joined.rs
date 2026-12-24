@@ -25,6 +25,8 @@ pub(crate) struct Line {
     /// It isn't in the plan any more.
     pub old: bool,
     pub fade: Option<Fades>,
+    /// It waited longer or shorter in a plan before, and may still be on its way.
+    pub shift: Option<Shifts>,
     /// Someone can shut it, because it goes from one track to another.
     pub shuts: bool,
     /// Nothing comes by it any more, because it would have closed a loop. What it gave last fades.
@@ -37,6 +39,18 @@ pub(crate) struct Fades {
     pub serial: u64,
     /// If not, it fades out.
     pub opens: bool,
+    /// It's silent until the plan's moment and then opens without a fade, because what comes by it begins there.
+    pub at_once: bool,
+}
+
+/// It goes to another wait.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Shifts {
+    pub serial: u64,
+    /// How long it waited in the plan before, which it may not have got to.
+    pub from: usize,
+    /// The longest it can still be waiting on its way.
+    pub reach: usize,
 }
 
 /// What a plan was made into: all that has to be known of it when the next one comes.
@@ -92,7 +106,7 @@ pub(crate) struct Joined {
 }
 
 impl Described {
-    /// Leaves out what has fallen silent: these fades out and these boxes, by their numbers. What led only there goes too.
+    /// Leaves out what has fallen silent, and what has got to where it was going, by their numbers. What led only there goes too.
     pub fn forget(&mut self, over: &[u64]) {
         let is_over = |serial: u64| over.contains(&serial);
         let each = &self.each;
@@ -102,6 +116,7 @@ impl Described {
         });
         for line in &mut self.lines {
             line.fade = line.fade.filter(|f| !f.opens || !is_over(f.serial));
+            line.shift = line.shift.filter(|shift| !is_over(shift.serial));
         }
         // From the last back to what led to it.
         loop {
@@ -315,6 +330,10 @@ impl Described {
                 old: true,
                 ..*line
             };
+            old.shift = line.shift.map(|shift| Shifts {
+                from: line.wait,
+                ..shift
+            });
             if to.is_some_and(leaves) {
                 lines.push(old);
                 continue;
@@ -328,14 +347,32 @@ impl Described {
             if !leaves(from) && !line.old {
                 let there = same.get_mut(&way);
                 let there = there.and_then(|all| {
-                    let same =
-                        |&i: &usize| lines[i].wait == line.wait && lines[i].shuts == line.shuts;
+                    let same = |&i: &usize| lines[i].shuts == line.shuts;
                     let at = all.iter().position(same)?;
                     Some(all.remove(at))
                 });
                 if let Some(there) = there {
                     taken[there] = true;
-                    lines[there].fade = line.fade;
+                    let now = &mut lines[there];
+                    now.fade = line.fade;
+                    if line.shift.is_some() || now.wait != line.wait {
+                        // Something late has come or gone, so it goes to the new timing from where it is.
+                        now.shift = Some(Shifts {
+                            serial: line.shift.map_or_else(
+                                || {
+                                    serial += 1;
+                                    serial
+                                },
+                                |shift| shift.serial,
+                            ),
+                            from: line.wait,
+                            reach: line
+                                .shift
+                                .map_or(0, |s| s.reach)
+                                .max(line.wait)
+                                .max(now.wait),
+                        });
+                    }
                     continue;
                 }
             }
@@ -351,21 +388,24 @@ impl Described {
                         serial
                     }),
                     opens: false,
+                    at_once: false,
                 });
             }
             lines.push(old);
         }
 
-        let sounds = sounding(joined, order, &lines);
+        let (sounds, begins) = sounding(joined, order, &lines);
         for (line, _) in lines.iter_mut().zip(&taken).filter(|(_, taken)| !**taken) {
             let new = |i: usize| joined.was[nodes.outermost(i)].is_none();
             let inside = (line.to).is_some_and(|to| nodes.stays((line.from, to), line.into));
             let moves = matches!(line.into, Goes::Setting(..));
-            if !inside && !moves && !line.to.is_some_and(new) && sounds[line.from] {
+            let (sounds, begins) = (sounds[line.from], begins[line.from]);
+            if !inside && !moves && !line.to.is_some_and(new) && (sounds || begins) {
                 serial += 1;
                 line.fade = Some(Fades {
                     serial,
                     opens: true,
+                    at_once: !sounds,
                 });
             }
         }
@@ -401,8 +441,9 @@ fn rings(joined: &Joined) -> Vec<bool> {
 }
 
 /// Whether each node of the plan may be giving sound already when the plan takes over: it goes on, or something that does
-/// comes through it. A new box is silent until its first note.
-fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> Vec<bool> {
+/// comes through it. A new box is silent until its first note. And whether something new that isn't a box comes through it, which
+/// may give sound as soon as it runs.
+fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> (Vec<bool>, Vec<bool>) {
     let nodes = &joined.nodes;
     let mut from = vec![vec![]; nodes.all.len()];
     for line in lines.iter().filter(|line| !line.old) {
@@ -411,9 +452,12 @@ fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> Vec<bool> {
         }
     }
     let mut sounds = vec![false; nodes.all.len()];
+    let mut begins = sounds.clone();
     for &i in order {
         let through = || !nodes.all[i].is.holds_nodes && from[i].iter().any(|&from| sounds[from]);
         sounds[i] = joined.was[i].is_some() || through();
+        let through = || from[i].is_empty() || from[i].iter().any(|&from| begins[from]);
+        begins[i] = joined.was[i].is_none() && !nodes.all[i].is.holds_nodes && through();
     }
-    sounds
+    (sounds, begins)
 }

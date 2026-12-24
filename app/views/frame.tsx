@@ -13,7 +13,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
     const text = position(song, now.beat());
     if (ref.current && ref.current.textContent !== text) ref.current.textContent = text;
   });
-  return <span ref={ref} className="position" aria-label="Position" role="timer" />;
+  return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
 export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, changing, connecting, onView, onChanging, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; changing: boolean; connecting: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void; onConnecting: (on: boolean) => void }) {
@@ -23,7 +23,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
     <header className="topbar">
-      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play}>{now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
       {!none && <Popover kind="quiet" button={<span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>} hint={`Tempo, signature and key: ${song.tempo} bpm ${song.metre} ${song.key}`} label="Tempo, signature and key">
         <dl className="facts-panel"><dt>Tempo</dt><dd>{song.tempo} bpm</dd><dt>Signature</dt><dd>{song.metre}</dd><dt>Key</dt><dd>{song.key}</dd></dl>
@@ -160,7 +160,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
             c.fillText(section.name, x + 28, 13);
           }
         }
-        c.fillStyle = colours.ink;
+        c.fillStyle = now.silent === undefined ? colours.ink : colours.dim;
         c.fillRect(0, 0, 2, h);
       }} />
       {unused && <p className="for">What’s about to change shows up here, in the bar where it lands.</p>}

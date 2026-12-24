@@ -33,6 +33,29 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.deepEqual(faults, []);
 });
 
+test("an agent plays with the sound off: the button says Hear it, nothing lights up or moves, and one press turns it on", async () => {
+  const { page, faults } = await open(), main = page.locator(".topbar .button.main"), place = page.getByRole("timer"), after = page.locator(".topbar .facts").first();
+  const looks = async () => ({ wide: (await main.boundingBox())!.width, next: (await after.boundingBox())!.x, colour: await place.evaluate((e) => getComputedStyle(e).color) });
+  const paused = await looks();
+  await pretend(page, (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); });
+  const hear = page.getByRole("button", { name: "Hear it. Moss is playing with the sound off.", exact: true });
+  await hear.waitFor();
+  assert.equal(await hear.innerText(), "Hear it");
+  await says(page, "Moss pressed Play. You won’t hear it until you press “Hear it”.");
+  const silent = await looks();
+  assert.deepEqual([silent.wide, silent.next], [paused.wide, paused.next]);
+  assert.notEqual(silent.colour, paused.colour, "the place is dim");
+  await page.keyboard.press("3");
+  await page.locator(".sound-row").first().waitFor();
+  assert.equal(await page.locator(".source.playing").count(), 0);
+  await page.keyboard.press("Space");
+  await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+  assert.deepEqual(await looks(), paused);
+  assert.deepEqual(await asked(page), [{ is: "play" }]);
+  await page.locator(".notice", { hasText: "Hear it" }).waitFor({ state: "detached" });
+  assert.deepEqual(faults, []);
+});
+
 test("play and pause, the place in the bar, and the ruler", async () => {
   const { page } = await open(), place = page.getByRole("timer");
   assert.equal(await place.innerText(), "11.1");

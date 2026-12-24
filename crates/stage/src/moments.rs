@@ -1,6 +1,6 @@
 //! Which moment something lands on, and working that out again.
 use crate::clock::Clock;
-use crate::{Place, Refused, Stage, Told, When};
+use crate::{OnTrack, Place, Refused, Stage, Told, When};
 use song::{Id, Kind, Value};
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, Ticks};
@@ -71,13 +71,18 @@ impl Stage {
                 0 if played > 0 => 0,
                 done => long - done,
             };
-            let mut launched = self.launched.values();
-            if let Some((_, began)) = launched.find(|(playing, _)| playing == clip) {
-                let played = now.running.0 - began.0;
-                return (played >= 0).then(|| (long, Ticks(now.running.0 + left(played))));
-            }
-            if self.launched.contains_key(&record.owner()?) {
-                return None; // the grid plays over the timeline
+            match self.on_tracks.of(record.owner()?) {
+                OnTrack::Clip {
+                    clip: launched,
+                    since,
+                    ..
+                } if launched == clip => {
+                    let played = now.running.0 - since.0;
+                    return (played >= 0).then(|| (long, Ticks(now.running.0 + left(played))));
+                }
+                // The timeline runs on silently underneath.
+                OnTrack::Clip { .. } | OnTrack::Nothing { .. } => return None,
+                OnTrack::Timeline => {}
             }
             let played = now.song.0 - time("at")?;
             let rest = time("for")? - played;

@@ -316,6 +316,25 @@ impl crate::Recorder for Counts {
     }
 }
 
+/// A second of sound, whatever the file.
+impl crate::Importer for Counts {
+    fn bring_in(
+        &self,
+        file: &str,
+        is_wanted: &dyn Fn() -> bool,
+    ) -> Result<crate::Imported, crate::NotImported> {
+        assert!(is_wanted());
+        let new = crate::Recorder::keep(self, burst(&[12_000])).unwrap();
+        Ok(crate::Imported {
+            new,
+            source: file.rsplit('/').next().unwrap().into(),
+            channels: 2,
+            note: None,
+            loops: None,
+        })
+    }
+}
+
 impl crate::Holds for Counted {
     fn stays(&self, _: bool) {}
 }
@@ -344,6 +363,10 @@ impl Steady {
 }
 
 impl crate::Sound for Steady {
+    fn starts(&self) -> Vec<(song::Id, Vec<(time::Ticks, i64)>)> {
+        vec![]
+    }
+
     fn rate(&self) -> u32 {
         RATE
     }
@@ -441,4 +464,49 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
         job();
     });
     assert_eq!(held.held(), 0);
+}
+
+fn brought_in() -> Value {
+    let file = |name: &str| json!({"add": "sample", "file": format!("/Loops/{name}")});
+    json!([file("kick.wav"), file("snare.wav"), {"set": {"song.aim": "-11 LUFS"}}])
+}
+
+/// Both files are read in one go, so there's one wait.
+#[test]
+fn others_go_on_while_files_are_read() {
+    let held = Held::new();
+    let (says, is_error, _) = held.meanwhile(brought_in(), None, |held| {
+        let steps = json!([{"set": {"song.tempo": 124}}]);
+        let (says, is_error) = held.edit(steps, &|| true);
+        assert!(!is_error, "{says}");
+    });
+    assert!(!is_error, "{says}");
+    for name in ["kick", "snare"] {
+        assert!(says.contains(&format!("\nAdded {name} (")), "{says}");
+    }
+}
+
+#[test]
+fn a_bar_that_goes_by_while_files_are_read_leaves_none_of_them() {
+    let held = Held::new();
+    held.stand.lock().unwrap().stage.play();
+    let (says, is_error, before) = held.meanwhile(brought_in(), Some("bar 3"), |held| {
+        held.stand.lock().unwrap().stage.play_to(5 * 4 * 24_000);
+    });
+    let expected = "Bar 3 went by while 2 sound files were being read. Ask for a later bar, or leave `when` out. Nothing was changed.";
+    assert_eq!((says.as_str(), is_error), (expected, true));
+    assert!(before == held.records());
+    assert_eq!(held.held(), 0);
+}
+
+#[test]
+fn an_edit_that_was_slow_never_lands_in_another_song() {
+    let held = Held::new();
+    let cut = json!([{"set": {"break.slices": "hits"}}]);
+    let (text, is_error, _) = held.meanwhile(cut, None, |held| {
+        held.stand.lock().unwrap().opens_another();
+    });
+    assert!(is_error && text.starts_with(OPENED), "{text}");
+    let stand = held.stand.lock().unwrap();
+    assert_eq!(stand.stage.song().since(0).count(), 0);
 }

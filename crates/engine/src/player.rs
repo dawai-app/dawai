@@ -2,20 +2,19 @@
 use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
-use crate::place::{Both, Course, Place, Start, Way};
+use crate::place::{Course, Place, Start, Way};
 use crate::ready::{Does, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
 use crate::score::Scores;
 use crate::settings::blocks_ahead;
+use crate::shift::Shift;
 use crate::spare::Spare;
 use crate::wiring::Comes;
 use kit::engine::mix;
 use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Which};
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::Ordering;
-use time::TimeMap;
 
 mod changes;
 mod render;
@@ -72,7 +71,7 @@ impl Player {
             number: 0,
             before: None,
             waiting: VecDeque::with_capacity(WAITING),
-            way: Way::new(course),
+            way: Way::new(course, ready.time.clone()),
             played: 0,
             places,
             sound: [Stereo::SILENCE; BLOCK],
@@ -107,9 +106,9 @@ impl Player {
             sound = later;
         }
         let waiting = BLOCK - self.handed + self.ready.late;
-        let time = times(&self.ready, &self.before);
-        let next = self.way.tick(self.played - waiting as i64, time);
-        self.line.at.store(next.0, Ordering::Relaxed);
+        self.line
+            .at
+            .say(self.way.next(self.played - waiting as i64));
     }
 
     /// Takes in everything that has been asked for.
@@ -117,19 +116,23 @@ impl Player {
         let first = self.played == 0;
         while let Ok(ask) = self.line.asks.pop() {
             match ask {
-                Ask::Shut(cable, shut) => {
+                Ask::Shut(cable, shut, at) => {
                     let waiting = self.waiting.iter_mut().map(|swap| &mut swap.ready);
                     for ready in waiting.chain([&mut self.ready]) {
                         if let Ok(i) = ready.gates.binary_search_by_key(&cable, |(id, _)| *id) {
-                            ready.gates[i].1.shut(shut);
+                            let gate = &mut ready.gates[i].1;
+                            match at {
+                                Some(at) => gate.shut_by(shut, at, self.played),
+                                None => gate.shut(shut),
+                            }
                         }
                     }
                 }
-                Ask::Stop => {
+                Ask::Stop(at) => {
                     // What settings already slide to is still played.
                     let ahead = self.places.first().map_or(1, |places| places.len());
-                    let last = (ahead - 1) * BLOCK;
-                    self.stops = self.stops.min(self.played + last as i64);
+                    let last = self.played + ((ahead - 1) * BLOCK) as i64;
+                    self.stops = self.stops.min(at.map_or(last, |at| at.max(last)));
                 }
                 Ask::Turn(knob) => self.turn(&knob),
                 // The other end never has more on their way than there's room for.
@@ -153,7 +156,6 @@ impl Player {
         }
         self.set_by_plan();
         let Ready {
-            time,
             rate,
             nodes,
             scores,
@@ -161,21 +163,22 @@ impl Player {
             outs,
             gates,
             fades,
+            shifts,
             chokes,
             heard,
             levels,
             ..
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
-        let time = Both {
-            was: before.map_or(&*time, |swap| &swap.ready.time),
-            now: &*time,
-        };
-        gates.iter_mut().for_each(|(_, gate)| gate.next());
-        fades.iter_mut().for_each(|fade| fade.gate.next());
+        let time = self.way.times();
+        let now = self.played;
+        gates.iter_mut().for_each(|(_, gate)| gate.next(now));
+        fades.iter_mut().for_each(|fade| fade.gate.next(now));
+        shifts.iter_mut().for_each(Shift::next);
         let gates = Gates {
             cables: gates,
             fades,
+            shifts,
         };
         let rate = SampleRate(*rate as f32);
         for chokes in chokes.iter_mut() {
@@ -278,21 +281,19 @@ impl Player {
         for fade in fades.iter_mut().filter(|fade| !fade.told) {
             fade.told = fade.gate.is_there() && self.line.over.push(fade.serial).is_ok();
         }
+        for shift in shifts.iter_mut().filter(|shift| !shift.told) {
+            shift.told = shift.is_there() && self.line.over.push(shift.serial).is_ok();
+        }
         self.played += BLOCK as i64;
         self.let_go();
     }
 }
 
-/// The tempo maps of the plan before, if it still counts somewhere, and of the one that plays.
-fn times<'a>(ready: &'a Ready, before: &'a Option<Before>) -> Both<&'a TimeMap> {
-    let was = before.as_ref().map(|before| &before.swap.ready.time);
-    Both {
-        was: was.unwrap_or(&ready.time),
-        now: &ready.time,
-    }
-}
-
 pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: Gates) {
+    let add = |comes: &Comes, sound: &mut Sound<1>| match comes.shift {
+        Some(shift) => gates.shifts[shift].add(&outs[comes.from], sound),
+        None => outs[comes.from].add_to(sound, comes.wait),
+    };
     for comes in from {
         let fade = comes.fade.map(|fade| &gates.fades[fade]);
         let gate = comes.gate.map(|gate| &gates.cables[gate].1);
@@ -303,12 +304,12 @@ pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: 
         }
         let tail = fade.and_then(|fade| fade.tail);
         if tail.is_none() && ways.clone().all(|gate| gate.is_open()) {
-            outs[comes.from].add_to(sound, comes.wait);
+            add(comes, sound);
             continue;
         }
         let mut fading = [tail.unwrap_or(Stereo::SILENCE); BLOCK];
         if tail.is_none() {
-            outs[comes.from].add_to(&mut fading, comes.wait);
+            add(comes, &mut fading);
         }
         ways.for_each(|gate| gate.fade(&mut fading));
         for (sample, fading) in sound.iter_mut().zip(fading) {

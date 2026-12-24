@@ -32,8 +32,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 /// What whoever plays without being heard is told.
-pub const MUTED: &str =
-    "It's playing with the sound off. It's heard once a person presses Play in dawai's window";
+pub const MUTED: &str = "It's playing with the sound off. It's heard once a person presses \"Hear it\" in dawai's window";
 
 #[derive(Debug, PartialEq)]
 enum Request {
@@ -113,6 +112,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             song.play()?;
             // Said here, so nobody thinks that dawai is broken.
             match song.moves_by_itself() {
+                true if song.sounding().is_heard => json!({ "heard": true }),
                 true => json!({ "heard": false, "say": MUTED }),
                 false => json!({}),
             }
@@ -156,6 +156,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 overloads,
                 longest_wait,
                 memory_reserved,
+                late,
                 sound,
                 kept,
             } = song.how_are_you();
@@ -182,6 +183,11 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
+                "late": {
+                    "plans": late.plans,
+                    "tempos": late.tempos,
+                    "most_ms": late.most.as_secs_f64() * 1_000.0,
+                },
                 "sound": or_not_known(sound.map(loudness)),
                 "kept": kept.map(whats_kept),
             })

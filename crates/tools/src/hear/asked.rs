@@ -157,7 +157,7 @@ pub fn track_for(
     bars: Option<&str>,
     cant: &dyn Fn(&str) -> String,
 ) -> Result<Id, Refusal> {
-    let thing = names.find(name)?;
+    let thing = names.find_one_of(name, &[Kind::Track])?;
     let id = thing.id;
     if id.kind() == Kind::Track && thing.part.is_none() {
         return Ok(id);
