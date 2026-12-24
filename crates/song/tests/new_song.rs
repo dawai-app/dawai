@@ -133,21 +133,28 @@ fn no_rule_asks_for_it() {
 #[should_panic(expected = "there's no node called nonsense")]
 fn it_has_to_be_a_node_there_is() {
     let nodes = Arc::into_inner(common::all_nodes()).unwrap();
-    nodes.with_final_mix("nonsense", "Nonsense");
+    nodes.with_final_mix("nonsense", "Nonsense", "push");
 }
 
 #[test]
 #[should_panic(expected = "sway can't go on the final mix")]
 fn sound_has_to_go_through_it() {
     let nodes = Arc::into_inner(common::all_nodes()).unwrap();
-    nodes.with_final_mix("sway", "Sway");
+    nodes.with_final_mix("sway", "Sway", "push");
+}
+
+#[test]
+#[should_panic(expected = "squash has no number called nonsense")]
+fn what_makes_it_louder_has_to_be_a_number_of_it() {
+    let nodes = Arc::into_inner(common::nodes_with_a_final_mix()).unwrap();
+    nodes.with_final_mix("squash", "Squash", "nonsense");
 }
 
 #[test]
 #[should_panic(expected = "say what every track has first")]
 fn tracks_need_nodes_of_their_own_for_it() {
     let nodes = Arc::into_inner(common::nodes()).unwrap();
-    nodes.with_final_mix("wobbler", "Wobble");
+    nodes.with_final_mix("wobbler", "Wobble", "push");
 }
 
 /// The cable that goes on from it. If `made` it's a new one, made by zoe in place of the first.

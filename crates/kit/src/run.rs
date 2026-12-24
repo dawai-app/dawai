@@ -188,6 +188,10 @@ pub struct Io<'a, const V: usize> {
     pub age: Clock<V>,
     /// Where the song is.
     pub song: Clock<V>,
+    /// How many beats a sample lasts at the song's tempo here, also while it stands still. 0 if nobody has said. It's for
+    /// [`Passed`](crate::Passed).
+    #[doc(hidden)]
+    pub pace: f64,
     /// Set by a node that has nothing left to play, such as a sampler at the end of its recording.
     pub finished: Which<V>,
     /// Set by a node that makes sound, in every block, for the voices whose sound will end by itself: a recording that
@@ -269,6 +273,7 @@ impl<const V: usize> Io<'_, V> {
             beats: 0.0,
             age: clock,
             song: clock,
+            pace: 0.0,
             finished: Which::NONE,
             will_finish: Which::NONE,
             shown: [Wide::ZERO; SHOWS],

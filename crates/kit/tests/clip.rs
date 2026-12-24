@@ -5,9 +5,16 @@ use std::f64::consts::{PI, TAU};
 /// How strong this pitch is in one second of sound. A full tone is 1.
 fn strength(sound: &[f32], hz: f64) -> f64 {
     let (mut a, mut b) = (0.0, 0.0);
-    for (i, x) in sound.iter().enumerate() {
-        let (sin, cos) = (i as f64 * hz / sound.len() as f64 * TAU).sin_cos();
-        (a, b) = (a + *x as f64 * sin, b + *x as f64 * cos);
+    // Turned on by the same angle at each sample, which is far quicker than a new sine and cosine for each. Now and then
+    // it starts from the right place again, so that rounding never adds up.
+    let turn = hz / sound.len() as f64 * TAU;
+    let (up, along) = turn.sin_cos();
+    for (n, part) in sound.chunks(1000).enumerate() {
+        let (mut sin, mut cos) = (n as f64 * 1000.0 * turn).sin_cos();
+        for x in part {
+            (a, b) = (a + *x as f64 * sin, b + *x as f64 * cos);
+            (sin, cos) = (sin * along + cos * up, cos * along - sin * up);
+        }
     }
     (a * a + b * b).sqrt() * 2.0 / sound.len() as f64
 }
