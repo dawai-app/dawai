@@ -16,6 +16,9 @@ pub enum Format {
     Int24,
     /// Every value exactly as it is, also over 0 dB: for a sound that goes back into a song.
     Float32,
+    /// Whole numbers, with a tiny noise that hides the rounding: for a file that other programs play. What's over 0 dB
+    /// is held there.
+    Int16,
 }
 
 impl Format {
@@ -23,6 +26,7 @@ impl Format {
         let (bits, sample_format) = match self {
             Format::Int24 => (24, SampleFormat::Int),
             Format::Float32 => (32, SampleFormat::Float),
+            Format::Int16 => (16, SampleFormat::Int),
         };
         WavSpec {
             channels: 2,
@@ -92,6 +96,8 @@ impl NewWav {
     /// The next piece, left and right. What isn't a number is silent. In whole numbers what's over 0 dB is held there. In
     /// 32-bit float nothing is held, but what's infinite is silent too, as it would be when it's read.
     pub fn add(&mut self, sound: &[[f32; 2]]) -> io::Result<()> {
+        // Where this piece begins in the whole file.
+        let first = self.frames;
         self.frames += sound.len() as u64;
         let most = self.format.most_frames();
         if self.frames > most {
@@ -103,7 +109,7 @@ impl NewWav {
         let Some(wav) = &mut self.wav else {
             return Ok(());
         };
-        for frame in sound {
+        for (at, frame) in (first..).zip(sound) {
             match self.format {
                 Format::Int24 => {
                     self.over += u64::from(frame.iter().any(|x| x.abs() > 1.0));
@@ -117,6 +123,15 @@ impl NewWav {
                     for x in frame {
                         let x = if x.is_finite() { *x } else { 0.0 };
                         wav.write_sample(x).map_err(plain)?;
+                    }
+                }
+                Format::Int16 => {
+                    self.over += u64::from(frame.iter().any(|x| x.abs() > 1.0));
+                    for (side, x) in frame.iter().enumerate() {
+                        let x = (f64::from(*x) * 32_768.0 + dither(at, side)).round();
+                        // Held after the noise is added, so a loud sound never wraps round. No number becomes 0.
+                        let x = x.clamp(-32_768.0, 32_767.0);
+                        wav.write_sample(x as i32).map_err(plain)?;
                     }
                 }
             }
@@ -144,6 +159,19 @@ impl Drop for NewWav {
         self.wav = None;
         let _ = fs::remove_file(&self.part);
     }
+}
+
+/// The noise for one value, in steps of 16 bits: from -1 to 1, and most often near 0. Only its place decides it, so the
+/// same sound always makes the same file.
+fn dither(frame: u64, side: usize) -> f64 {
+    // SplitMix64: neighbouring places give numbers that have nothing to do with each other.
+    let mut x = (2 * frame + side as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    // Two numbers from 0 to 1, one less the other.
+    let part = |half: u32| f64::from(half) / 2f64.powi(32);
+    part((x >> 32) as u32) - part(x as u32)
 }
 
 fn is_free(to: &Path) -> io::Result<()> {
@@ -193,7 +221,11 @@ mod tests {
     /// Hours of sound would take too long to write here, so it's told that it has nearly all of it.
     #[test]
     fn it_refuses_more_than_a_wav_can_say() {
-        for (format, bytes, hours) in [(Format::Int24, 6, 4), (Format::Float32, 8, 3)] {
+        for (format, bytes, hours) in [
+            (Format::Int24, 6, 4),
+            (Format::Float32, 8, 3),
+            (Format::Int16, 4, 6),
+        ] {
             let name = format!("sound-files-long-{format:?}-{}.wav", std::process::id());
             let to = std::env::temp_dir().join(name);
             let mut wav = NewWav::create_as(format, &to, 48_000).unwrap();
