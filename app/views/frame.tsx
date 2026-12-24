@@ -8,7 +8,7 @@ import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -109,27 +109,63 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
     const at = edits.current;
     void Promise.resolve(act.ramp?.(chosen!.id, typed(ramp.to), typed(ramp.over))).then((no) => { if (at === edits.current) refuse(no || undefined); });
   };
+  // Only the big knobs scroll. But where not even one of them would fit, the ramp and "Record moves" scroll with them.
+  const column = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
+  const measure = () => {
+    const bigs = column.current!, all = bigs.parentElement!, high = (e: Element | null) => (e ? e.getBoundingClientRect().height + 16 : 0);
+    const knob = bigs.querySelector(".knob")?.getBoundingClientRect().height ?? 0;
+    setTight(all.clientHeight - 30 - high(all.querySelector(".autoback")) - high(all.querySelector(".ramp-box")) - high(all.querySelector(".record")) < knob);
+  };
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(measure);
+    watch.observe(column.current!.parentElement!);
+    return () => watch.disconnect();
+  }, []);
+  // Neither is there until it works: most of what's in the box would look as if it did.
+  const rest = !off && (<>
+    {chosen && <div className="ramp-box" ref={box}>
+      <Heading>Ramp</Heading>
+      <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={chosen.name} onChoose={(name) => change({ macro: song.macros.find((m) => m.name === name)!.id })} />
+      <div aria-live="polite"><Field label="to" unit="%" value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
+      <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
+      <Button onPress={start}>Start</Button>
+    </div>}
+    <span className="record"><Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button></span>
+  </>);
   return (
     <>
+      <div className="bigs" ref={column}>
       {song.macros.map((m) => (
         <div key={m.id} ref={(e) => knobs(m.id, e)}>
           <Knob name={m.name} size="large" value={m.value} at={m.at} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
-            held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
+            back={wayBack(act, m.back)}
             onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
             menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } }]} />
         </div>
       ))}
       {!song.macros.length && <p className="none">No macros yet.</p>}
-      {/* Neither is there until it works: most of what's in the box would look as if it did. */}
-      {!off && chosen && <div className="ramp-box" ref={box}>
-        <Heading>Ramp</Heading>
-        <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={chosen.name} onChoose={(name) => change({ macro: song.macros.find((m) => m.name === name)!.id })} />
-        <div aria-live="polite"><Field label="to" unit="%" value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
-        <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
-        <Button onPress={start}>Start</Button>
-      </div>}
-      {!off && <Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button>}
+      {tight && rest}
+      </div>
+      {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
+      {!tight && rest}
     </>
+  );
+}
+
+/** "Turn automation back on", there only while something is off. When it goes and the keyboard was on it, the keyboard
+ *  goes to the first big knob. */
+function AllBack({ off, onPress }: { off: readonly string[]; onPress: () => void }) {
+  const at = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const here = at.current!, column = here.parentElement!;
+    return () => { if (here.contains(document.activeElement)) column.querySelector<HTMLElement>("[role=slider]")?.focus(); };
+  }, []);
+  const what = off.length < 3 ? off.join(" and ") : `${off[0]}, ${off[1]} and ${off.length - 2} more`;
+  return (
+    <div ref={at} className="autoback">
+      <Button title={what} label={`Turn automation back on: ${what}`} onPress={onPress}>Turn automation<br />back on</Button>
+    </div>
   );
 }
 

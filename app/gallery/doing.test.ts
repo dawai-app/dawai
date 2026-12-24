@@ -99,7 +99,7 @@ test("the ramp box: Start and Enter ask, and the longest refusal is read in full
   await held.getByText("Ana has hold of Energy.").waitFor();
   await settled(held);
   const seen = await held.locator(".ramp-box .problem").evaluate((e) => {
-    const r = e.getBoundingClientRect(), column = e.closest(".macros")!.getBoundingClientRect(), knobs = [...document.querySelectorAll(".macros [role=slider]")].map((k) => k.getBoundingClientRect());
+    const r = e.getBoundingClientRect(), column = e.closest(".macros")!.getBoundingClientRect(), end = e.closest(".macros")!.querySelector(".bigs")!.getBoundingClientRect().bottom, knobs = [...document.querySelectorAll(".macros [role=slider]")].map((k) => k.getBoundingClientRect()).filter((k) => k.top < end); // the rest are scrolled away
     return { whole: r.top >= column.top && r.bottom <= column.bottom, clear: knobs.every((k) => k.bottom <= r.top || k.top >= r.bottom) };
   });
   assert.deepEqual(seen, { whole: true, clear: true });
