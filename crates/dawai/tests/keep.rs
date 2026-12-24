@@ -333,14 +333,19 @@ fn performs(jam: &mut Jam, dice: &mut Dice, tracks: [Id; 2], grid: &[Id], edits:
     }
 }
 
+/// How many things happen in a jam, and how many steps apart. Each is played twice by the real engine, so the quick ones are short.
+type Length = ([i64; 2], [i64; 2]);
+const SHORT: Length = ([1, 3], [20, 500]);
+const LONG: Length = ([4, 14], [20, 1_900]);
+
 /// The same every time for a seed.
-fn a_jam(seed: u64) -> (Jam, [Id; 2], Dice) {
+fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
     let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
     let (song, tracks, grid) = random_song(&mut dice);
     let mut jam = Jam::new(song);
     jam.plays();
-    for _ in 0..dice.whole(4, 14) {
-        jam.goes(STEP * dice.whole(20, 1_900));
+    for _ in 0..dice.whole(many[0], many[1]) {
+        jam.goes(STEP * dice.whole(apart[0], apart[1]));
         performs(&mut jam, &mut dice, tracks, &grid, has_edits(seed));
     }
     jam.goes(STEP * dice.whole(960, 2_900));
@@ -352,10 +357,10 @@ fn has_edits(seed: u64) -> bool {
 }
 
 /// How many were kept, and how many ticks of them were compared.
-fn jams(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
+fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize) {
     let (mut kept, mut long, mut ticks) = (0, 0, 0);
     for seed in seeds {
-        let (mut jam, tracks, mut dice) = a_jam(seed);
+        let (mut jam, tracks, mut dice) = a_jam(seed, length);
         let bars = dice.whole(1, 8) as usize;
         // Bar 31 is past everything, and so is the end of the longest keep.
         let map = jam.open.stage().time_map();
@@ -374,7 +379,7 @@ fn jams(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
         long += usize::from(keep.bars > 1);
 
         // The press itself is never heard: another that did the same until now sounds the same from here on.
-        let (mut other, ..) = a_jam(seed);
+        let (mut other, ..) = a_jam(seed, length);
         assert!(
             other.heard == jam.heard,
             "{what}: a jam isn't the same twice"
@@ -391,24 +396,24 @@ fn jams(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
     (kept, ticks)
 }
 
-/// Two tests, so that they run side by side: each jam is played twice by the real engine.
 #[test]
 fn what_was_heard_is_what_is_kept() {
-    let (kept, ticks) = jams([1, 3, 5].into_iter());
-    assert!(kept > 0 && ticks > 2_500 * kept);
+    let (kept, ticks) = jams(1..=3, SHORT);
+    assert!(kept > 0 && ticks > 1_000 * kept);
 }
 
 #[test]
-fn what_was_heard_before_an_edit_is_what_is_kept() {
-    let (kept, ticks) = jams([2, 4, 6].into_iter());
-    assert!(kept > 0 && ticks > 1_000 * kept);
+#[ignore = "./check full runs it"]
+fn what_was_heard_is_what_is_kept_in_full() {
+    let (kept, ticks) = jams(1..=12, LONG);
+    assert!(kept > 0 && ticks > 2_500 * kept);
 }
 
 #[test]
 #[ignore = "checks/deep runs it"]
 fn what_was_heard_is_what_is_kept_in_many_jams() {
     let first = from_outside("KEEP_SEED", 1);
-    jams(first..first + from_outside("KEEP_JAMS", 300));
+    jams(first..first + from_outside("KEEP_JAMS", 300), LONG);
 }
 
 fn from_outside(name: &str, without: u64) -> u64 {
@@ -418,6 +423,11 @@ fn from_outside(name: &str, without: u64) -> u64 {
 
 /// One clip on the timeline that goes round, and a launch in bar 3 of one that's 3 beats long and begins one beat in.
 fn with_a_launch() -> (Jam, [Id; 2], Id) {
+    with_a_launch_after(|_| {})
+}
+
+/// The same, with something else done before it, right at the start.
+fn with_a_launch_after(first: impl FnOnce(&mut Jam)) -> (Jam, [Id; 2], Id) {
     let (mut song, tracks) = two_tracks();
     let [track, _] = tracks;
     let to = ClipAt::Song {
@@ -436,6 +446,7 @@ fn with_a_launch() -> (Jam, [Id; 2], Id) {
     let inside = notes(&[(0, 400, 60), (900, 1_500, 64), (2_600, 280, 67)]);
     let clip = put(&mut song, ClipAt::Grid { track, row }, (2_880, 960), inside);
     let mut jam = Jam::new(song);
+    first(&mut jam);
     jam.plays();
     jam.goes(2 * BAR - 200);
     jam.cue(Act::Launch { clip }, When::Bar);
@@ -476,6 +487,17 @@ fn a_clip_that_repeated_stays_one_that_goes_round() {
         own(5 * BAR, 11 * BAR, BAR),
     ];
     assert_eq!(clips_of(&jam.song(), tracks[0]), all);
+}
+
+/// A launched clip goes by the clock of what was played, and not by where the song is.
+#[test]
+fn a_launch_goes_by_its_own_clock_after_the_song_began_elsewhere() {
+    let elsewhere = |jam: &mut Jam| link::Dawai::jump(&mut jam.open, Ticks(5 * BAR), by()).unwrap();
+    let (mut jam, tracks, _) = with_a_launch_after(elsewhere);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!((keep.at, keep.until), (Ticks(8 * BAR), Ticks(10 * BAR)));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, false, "elsewhere") > BAR as usize);
 }
 
 /// It's kept as it was heard, and written out if it was changed in the middle.
