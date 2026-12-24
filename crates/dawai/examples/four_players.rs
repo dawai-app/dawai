@@ -64,7 +64,8 @@ fn main() -> Result<(), No> {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     match words[..] {
-        [] => jobs(),
+        [] => jobs(None),
+        ["job", number] => jobs(Some(number.parse()?)),
         ["helper"] => help(),
         ["jump"] => jump(),
         ["try", wish, file] => try_it(wish, file),
@@ -374,6 +375,65 @@ fn live(trial: &Trial, runner: &Runner, player: &Player) -> Result<Sound, No> {
     desk.end()
 }
 
+/// Live again, and no note is ever deleted: each loop comes as a clip of its own, half a second before its place. In `live` the
+/// notes of the loop before are taken out, and the engine fades the tail of a note that's deleted.
+fn live_added(trial: &Trial, runner: &Runner, player: &Player) -> Result<Sound, No> {
+    let mut song = trial.song.clone();
+    let long = trial.round(player);
+    let own = |x: &(String, Id)| {
+        let records = trial.song.records();
+        let track = owner(records, x.1).expect("a clip is on a track");
+        (
+            x.0.clone(),
+            track,
+            written(records, x.1),
+            round_of(records, x.1),
+        )
+    };
+    let own: Vec<_> = trial.clips.iter().map(own).collect();
+    let gone = trial.clips.iter().map(|x| Step::Remove(x.1)).collect();
+    song.edit(gone, by()).map_err(|no| no.to_string())?;
+    let mut desk = Desk::new(song);
+    for n in 1..=trial.how_many(player) {
+        let at = beats((n - 1) as f64 * long);
+        if n > 1 {
+            desk.play_to(at, AHEAD)?;
+        }
+        let went = ran(runner, trial.ask(player, n));
+        let given = by_track(player, &went.map_err(|no| format!("loop {n}: {no:?}"))?);
+        let mut steps = vec![];
+        for (name, track, notes, round) in &own {
+            let given = given.iter().find(|(track, _)| track == name);
+            let (notes, round) = given.map_or((notes, *round), |x| (&x.1, long));
+            let clip = NewClip {
+                name: name.clone(),
+                repeats: beats(round),
+                from: Ticks(at.0.rem_euclid(beats(round).0)),
+                notes: notes.iter().map(|x| new_note(*x)).collect(),
+                curves: vec![],
+                signature: None,
+                to: ClipAt::Song {
+                    track: *track,
+                    at,
+                    long: Some(beats(long)),
+                },
+            };
+            steps.extend(desk.open.make_steps(|song| {
+                let mut draft = song.draft();
+                draft.put_clip(clip).map_err(|no| no.to_string())?;
+                Ok::<_, String>(draft.steps().to_vec())
+            })?);
+        }
+        let ask = stage::Ask::agent(by()).at(When::Now);
+        let asked = desk.open.edit(steps, ask);
+        asked.map_err(|no| no.to_string())?;
+        if n == 1 {
+            desk.open.play()?;
+        }
+    }
+    desk.end()
+}
+
 /// The same loops written down beforehand: a clip for each loop, and nothing lands while it plays.
 fn as_written(trial: &Trial, player: &Player, loops: &[Gave]) -> Result<Sound, No> {
     let mut song = trial.song.clone();
@@ -447,43 +507,87 @@ fn launches(records: &Records, name: &str) -> Act {
     }
 }
 
-/// Bass, chord and pad are launched, and nothing else plays. The pad holds its notes over every bar line. The first is played
-/// straight on, and the others jump on the way.
+/// Some tracks are launched, and nothing else plays: straight on, and with a jump on the way to a place that's another distance
+/// into every loop.
+///
+/// A note's luck goes by where in the song it begins, so notes with saws or noise in them that begin after a jump aren't the same
+/// samples. The kick has no luck, so it is. For the others it says when the first difference is, which may only be where a new
+/// note begins, and how much louder or quieter each fiftieth of a second is at most.
 fn jump() -> Result<(), No> {
     let trial = trial(false)?;
     let records = trial.song.records();
-    let mut all = vec![];
-    // By a cue on a bar line, and by hand in the middle of a beat.
-    for how in ["no jump", "a cue's jump", "a jump by hand"] {
-        let mut desk = Desk::new(trial.song.clone());
-        let quiet = ["Kick", "Drums", "Echo"].map(|name| silences(records, name));
-        let plays = ["Bass", "Chord", "Pad"].map(|name| launches(records, name));
-        desk.cue(quiet.into(), When::Now)?;
-        desk.open.play()?;
-        desk.cue(plays.into(), When::AtBar(2))?;
-        desk.play_to(beats(18.3), 0.0)?;
-        // To places that are another distance into the loops of all three.
-        match how {
-            "a cue's jump" => {
-                let from = Some(beats(20.0 * 4.0 + 1.5));
-                desk.cue(vec![Act::Play { from }], When::Bar)?;
+    for plays in [&["Kick"][..], &["Pad"], &["Bass", "Chord", "Pad"]] {
+        println!("\n{} launched, and nothing else", plays.join(", "));
+        let mut all = vec![];
+        for how in ["no jump", "a cue's jump", "a jump by hand"] {
+            let mut desk = Desk::new(trial.song.clone());
+            let others = ["Kick", "Drums", "Bass", "Chord", "Echo", "Pad"].into_iter();
+            let others = others.map(|name| match plays.contains(&name) {
+                true => launches(records, name),
+                false => silences(records, name),
+            });
+            desk.cue(others.collect(), When::Now)?;
+            desk.open.play()?;
+            desk.play_to(beats(18.3), 0.0)?;
+            let from = beats(20.0 * 4.0 + 1.5);
+            match how {
+                "a cue's jump" => desk.cue(vec![Act::Play { from: Some(from) }], When::Beat)?,
+                "a jump by hand" => desk.open.jump(from)?,
+                _ => {}
             }
-            "a jump by hand" => desk.open.jump(beats(90.7))?,
-            _ => {}
+            let left = 14 * RATE as usize - desk.sound.len();
+            let sound = &mut desk.sound;
+            (desk.open).go_on(left, |piece| sound.extend_from_slice(piece))?;
+            println!(
+                "  With {how} the song ends up at beat {:.1}",
+                desk.open.stage().now().song.quarters()
+            );
+            all.push((how, desk.sound));
         }
-        let left = 12 * RATE as usize - desk.sound.len();
-        let sound = &mut desk.sound;
-        (desk.open).go_on(left, |piece| sound.extend_from_slice(piece))?;
-        println!(
-            "  With {how} the song is at {:?}",
-            desk.open.stage().now().song
-        );
-        all.push((how, desk.sound));
-    }
-    for (how, sound) in &all[1..] {
-        compare(&format!("With {how}, against none"), sound, &all[0].1);
+        for (how, sound) in &all[1..] {
+            compare(&format!("With {how}, against none"), sound, &all[0].1);
+            let loud = |x: &[[f32; 2]]| {
+                let sum: f32 = x.as_flattened().iter().map(|x| x * x).sum();
+                10.0 * (sum / x.len() as f32 + 1e-6).log10()
+            };
+            let pieces = |x: &Sound| x.chunks(RATE as usize / 50).map(loud).collect::<Vec<_>>();
+            let each = pieces(sound).into_iter().zip(pieces(&all[0].1));
+            let apart = each.map(|(a, b)| a - b);
+            let (least, most) = apart.fold((0f32, 0f32), |(l, m), x| (l.min(x), m.max(x)));
+            if plays == ["Kick"] {
+                shifts(sound, &all[0].1);
+            }
+            println!(
+                "    A fiftieth of a second is at most {most:.1} dB louder and {:.1} dB quieter",
+                -least
+            );
+        }
     }
     Ok(())
+}
+
+/// How many samples later or earlier each kick is, found by where the two fit best, and how well they fit then.
+fn shifts(a: &Sound, b: &Sound) {
+    let beat = f64::from(RATE) * 60.0 / 126.0;
+    let mut all = vec![];
+    for hit in 16..28 {
+        let from = (f64::from(hit) * beat) as usize - 2_000;
+        let off = |by: i64| {
+            let there = (from as i64 + by) as usize;
+            let pair = a[there..there + 12_000].iter().zip(&b[from..from + 12_000]);
+            pair.fold(0f32, |most, (a, b)| most.max((a[0] - b[0]).abs()))
+        };
+        let best = (-400..400).min_by(|x, y| off(*x).total_cmp(&off(*y)));
+        let by = best.expect("some fit best");
+        all.push(format!(
+            "{hit}: {by} ({:.0} dB)",
+            20.0 * (off(by) + 1e-9).log10()
+        ));
+    }
+    println!(
+        "    Samples later, for the kick on each beat: {}",
+        all.join(", ")
+    );
 }
 
 fn compare(what: &str, a: &Sound, b: &Sound) {
@@ -509,18 +613,19 @@ fn compare(what: &str, a: &Sound, b: &Sound) {
     let both = a.as_flattened().iter().zip(b.as_flattened());
     let most = both.fold(0.0f32, |most, (a, b)| most.max((a - b).abs()));
     let bar = 1.0 + at as f64 / f64::from(RATE) * 126.0 / 240.0;
+    let beat = (bar - 1.0) * 4.0;
     let db = |x: f32| 20.0 * x.log10();
     println!(
-        "  {what}: DIFFERENT from bar {bar:.3}, at most {:.1} dB (the loudest is {:.1} dB)",
+        "  {what}: DIFFERENT from bar {bar:.3} (beat {beat:.2} from the start), at most {:.1} dB (the loudest is {:.1} dB)",
         db(most),
         db(loudest)
     );
 }
 
-fn jobs() -> Result<(), No> {
+fn jobs(only: Option<usize>) -> Result<(), No> {
     let runner = runner(LONG)?;
     let (short, long) = (trial(true)?, trial(false)?);
-    for (title, trial, on, code, wish) in [
+    let all = [
         (
             "1a. Hats that vary every four bars, on the one-bar clip",
             &short,
@@ -550,7 +655,11 @@ fn jobs() -> Result<(), No> {
             "plan",
         ),
         ("4. A melody of its own", &long, None, MELODY, "melody"),
-    ] {
+    ];
+    for (number, (title, trial, on, code, wish)) in (1..).zip(all) {
+        if only.is_some_and(|only| only != number) {
+            continue;
+        }
         println!("\n{title}");
         let player = Player { on, code };
         let loops = trial.loops(&runner, &player);
@@ -562,13 +671,23 @@ fn jobs() -> Result<(), No> {
         let played = live(trial, &runner, &player)?;
         let same = as_written(trial, &player, &loops)?;
         compare("Live, against the same written down", &played, &same);
+        let added = live_added(trial, &runner, &player)?;
+        compare(
+            "Live, with nothing deleted, against the same written down",
+            &added,
+            &same,
+        );
         if wish == "plan" {
+            let cues = as_cues(trial)?;
             compare(
-                "Live, against the same plan as cues",
-                &played,
-                &as_cues(trial)?,
+                "Live, with nothing deleted, against the same plan as cues",
+                &added,
+                &cues,
             );
         }
+    }
+    if only.is_some_and(|only| only != 6) {
+        return Ok(());
     }
     println!("\nA player that gives back what it's given");
     let player = Player {
