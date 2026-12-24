@@ -304,7 +304,7 @@ fn one_loop(reading: &Reading, player: Id, one: &OneLoop, before: Option<&OneLoo
     };
     let gives = match before {
         _ if notes.is_empty() => {
-            let clip = clip_called(reading.song, player);
+            let clip = clip_called(reading.song, &reading.names, player);
             format!("no notes, so {clip} is silent in it")
         }
         Some(before) if before.gave.notes == one.gave.notes => {

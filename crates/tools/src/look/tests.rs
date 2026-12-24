@@ -9,6 +9,8 @@ use stage::{Ask, When};
 use std::collections::BTreeSet;
 
 mod everything;
+#[cfg(debug_assertions)]
+mod stays_fast;
 mod too_long;
 
 struct Desk {

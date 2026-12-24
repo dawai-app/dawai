@@ -10,13 +10,14 @@ use crate::about::{
 use crate::cue::how_to_restart;
 use crate::heard::while_looping;
 use crate::names::Names;
-use crate::performed::{self, away, together};
+use crate::performed::{self, Playing, away, together};
 use crate::places::Bars;
 use crate::players;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
 use stage::{Act, OnTrack, Waiting, bars_in_words};
 use std::cmp::Reverse;
+use std::collections::{BTreeSet, HashSet};
 use time::Ticks;
 
 const FORGOTTEN: &str = "dawai doesn't know what you've seen of this song, so it can't say what others changed \
@@ -69,13 +70,13 @@ impl News {
     }
 }
 
-pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
+/// `names` are those of the whole song.
+pub fn news(room: &Room, names: &Names, seen: &Seen, me: &Who) -> News {
     let changes = seen.news(room.stage.song(), me);
     let mut lines: Vec<String> = vec![];
     let (mut length, mut up_to) = (0, None);
-    let names = Names::new(room.stage.song().records());
     for change in &changes {
-        let line = one_change(room, &names, change);
+        let line = one_change(room, names, change);
         length += line.chars().count() + 1;
         if length > FOR_CHANGES && !lines.is_empty() {
             break;
@@ -162,18 +163,27 @@ pub fn outline(
     }
     let start = start.join("\n\n");
     let tracks = in_order(reading.song, Kind::Track);
-    let all = |clips| -> Vec<String> {
-        let lines = tracks.iter().map(|id| track(reading, *id, clips, bars));
-        lines.collect()
+    // Nothing is worked out after the first track that's too much for one reply. So a song with hundreds of them takes no longer
+    // than what's said of it.
+    let all = |clips| -> (Vec<String>, bool) {
+        let (mut lines, mut length) = (vec![], start.chars().count() + 1);
+        for id in &tracks {
+            let line = track(reading, *id, clips, bars);
+            length += line.chars().count() + 1;
+            lines.push(line);
+            if length > LONGEST {
+                return (lines, false);
+            }
+        }
+        (lines, true)
     };
     let whole = |tracks: &[String]| format!("{start}\n\n{}", tracks.join("\n"));
-    let long = |text: &str| text.chars().count() > LONGEST;
-    let with_clips = whole(&all(true));
-    if !long(&with_clips) {
-        return with_clips;
+    let (with_clips, fits) = all(true);
+    if fits {
+        return whole(&with_clips);
     }
     // Clips go first: then each track only says how many it has.
-    let short = all(false);
+    let (short, may_fit) = all(false);
     let without = format!(
         "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [{}]}} shows a track's.",
         whole(&short),
@@ -181,7 +191,7 @@ pub fn outline(
             .first()
             .map_or("\"main\"".into(), |id| quoted(&reading.names.name(*id))),
     );
-    if !long(&without) {
+    if may_fit && without.chars().count() <= LONGEST {
         return without;
     }
     let mut length = start.chars().count() + 1;
@@ -422,7 +432,7 @@ fn all_players(room: &Room, reading: &Reading) -> Vec<String> {
     let song = reading.song;
     let all: Vec<Id> = song.of(Kind::Player).map(|(id, _)| id).collect();
     let line = |id: &Id| {
-        let clip = players::clip_called(song, *id);
+        let clip = players::clip_called(song, &reading.names, *id);
         let is = players::in_short(room.stage, *id);
         format!("{}, a player on {clip}: {is}", shown_name(song, *id))
     };
@@ -592,7 +602,10 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
 pub fn with_what_it_plays(reading: &Reading, track: Id) -> String {
     let short = reading.short(track);
     let room = reading.room;
-    let plays = room.and_then(|room| performed::on_track(room.stage, track, room.name_of));
+    let plays = room.and_then(|room| {
+        let playing = reading.playing.get_or_init(|| Playing::of(room.stage));
+        performed::on_track(room.stage, playing, track, room.name_of)
+    });
     plays.map_or(format!("{short}: "), |plays| format!("{short}: {plays}. "))
 }
 
@@ -682,13 +695,21 @@ pub fn connections(reading: &Reading, track: Id) -> Vec<String> {
 
 /// `Bass/Filter.cutoff in the song and Bass/Hook`, for each setting on a track that a curve moves.
 fn settings_with_curves(reading: &Reading, track: Id) -> Vec<String> {
-    let mut all = vec![];
-    for (_, curve) in reading.song.of(Kind::Curve) {
+    // Only the curves of what's on it: going through all of the song's for each track takes long in a large song.
+    let (mut nodes, mut next) = (vec![track], 0);
+    while let Some(holder) = nodes.get(next).copied() {
+        next += 1;
+        nodes.extend(inside(reading.song, holder, Kind::Node));
+    }
+    let curves = nodes.into_iter();
+    let curves = curves.flat_map(|node| reading.song.naming_of(node, Kind::Curve));
+    let curves: BTreeSet<Id> = curves.collect();
+    let (mut all, mut seen) = (vec![], HashSet::new());
+    for curve in curves.into_iter().filter_map(|id| reading.song.get(id)) {
         let node = curve.get("node").and_then(Value::id);
         let setting = curve.get("setting").and_then(Value::text);
-        if let Some((node, setting)) = node.zip(setting)
-            && crate::about::track_of(reading.song, node) == Some(track)
-        {
+        // The same setting can have one in each clip.
+        if let Some((node, setting)) = node.zip(setting).filter(|one| seen.insert(*one)) {
             let name = reading.names.setting(node, setting);
             let places = few(&reading.automated_in(node, setting));
             let line = format!("{name} in {places}");
