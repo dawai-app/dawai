@@ -2,7 +2,7 @@ use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Id, Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -25,6 +25,8 @@ struct Stand {
     other: Option<crate::OtherSong>,
     /// Hands out the songs there are, for tests that go to another.
     songs: Option<Box<dyn Fn() -> Box<dyn crate::Songs> + Send>>,
+    /// What it says each time it's asked whether everything is saved. After the last of these, everything is.
+    saves: VecDeque<crate::Saved>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -117,7 +119,7 @@ impl Dawai for Stand {
     }
 
     fn saved(&mut self) -> crate::Saved {
-        crate::Saved::All
+        self.saves.pop_front().unwrap_or(crate::Saved::All)
     }
 
     fn opens(&mut self, _: crate::Other, _: &Who, _: &str) -> crate::Closing {
@@ -137,6 +139,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         run: 0,
         other: None,
         songs: None,
+        saves: VecDeque::new(),
     }));
     let song = stand.clone();
     let bell = Bell::default();

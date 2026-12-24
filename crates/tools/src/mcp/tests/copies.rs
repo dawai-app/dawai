@@ -1,6 +1,6 @@
 //! What happens to the song while a copy of it is being made, which can take a while.
 use super::*;
-use crate::{Listed, Other, Songs};
+use crate::{Listed, Other, Saved, Songs};
 use song::By;
 use std::path::Path;
 
@@ -74,5 +74,40 @@ fn a_copy_that_lacks_the_newest_change_isnt_opened() {
                 "{text}"
             );
         }
+    }
+}
+
+/// The song before is closed by this, so whatever isn't on the disk then would be gone.
+#[test]
+fn nothing_opens_before_the_last_song_is_saved() {
+    let slow = [Saved::All, Saved::NotYet, Saved::NotYet];
+    let fails = [
+        Saved::All,
+        Saved::NotYet,
+        Saved::Cant("The disk is full".into()),
+    ];
+    for (saves, opens) in [(slow, true), (fails, false)] {
+        let (desk, stand) = desk();
+        look(&desk, json!({"me": "Juniper"}));
+        let its = stand.clone();
+        {
+            let mut stand = stand.lock().unwrap();
+            stand.saves = saves.into();
+            stand.songs = Some(Box::new(move || {
+                let (stand, is_changed) = (its.clone(), false);
+                Box::new(Shelf { stand, is_changed })
+            }));
+        }
+        let copy = json!({"me": "Juniper", "do": "copy", "name": "Try"});
+        let (text, is_error) = call(&desk, "project", copy);
+        let mut stand = stand.lock().unwrap();
+        stand.songs = None;
+        // It asked until it heard that all of it is, or that it can't be.
+        assert_eq!(
+            (stand.saves.len(), stand.run),
+            (0, u64::from(opens)),
+            "{text}"
+        );
+        assert_eq!(is_error, !opens, "{text}");
     }
 }
