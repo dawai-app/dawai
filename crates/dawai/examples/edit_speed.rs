@@ -141,7 +141,7 @@ fn hears(song: &Song, bars: &str) -> Result<(f64, f64, String), String> {
     let began = Instant::now();
     let later = tools::hear(&mut call).map_err(|no| no.to_string())?;
     let held = began.elapsed().as_secs_f64() * 1_000.0;
-    let said = later().unwrap_or_else(|no| no.to_string());
+    let said = later(&|| Ok(())).unwrap_or_else(|no| no.to_string());
     let first = said.lines().next().unwrap_or_default().to_string();
     Ok((held, began.elapsed().as_secs_f64(), first))
 }

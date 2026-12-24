@@ -6,12 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       level:
-        description: full or deep, as in ./check
+        description: full or deep, as in ./check, or first-build for checks/first-build
         required: true
         type: choice
         options:
           - full
           - deep
+          - first-build
 permissions:
   contents: read
 # A new run for a branch stops the one of the same kind before it.
@@ -43,6 +44,7 @@ jobs:
       - run: rm -rf target/built target/failed
       - run: .aaw/setup.sh
       # The browser that the app's checks open.
-      - run: npx playwright install --with-deps chromium
+      - run: '[ "$LEVEL" = first-build ] || npx playwright install --with-deps chromium'
         working-directory: app
-      - run: ./check "$LEVEL"
+      - run: |
+          if [ "$LEVEL" = first-build ]; then checks/first-build; else ./check "$LEVEL"; fi

@@ -121,6 +121,7 @@ macro_rules! node {
         gives: $gives:ident $(($how:ident))?,
         $(runs: $runs:ident,)?
         $(delays: $delay:literal ms,)?
+        $(late_on_purpose: $late:literal,)?
         $(only_sends: $only_sends:literal,)?
         $(holds_nodes: $holds_nodes:literal,)?
         settings: { $($set:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal;)* } $(,)?
@@ -220,6 +221,7 @@ macro_rules! node {
                 gives: $crate::__gives!($gives $($how)?),
                 runs: $crate::__or!($crate::describe::Runs::Either $(, $crate::describe::Runs::$runs)?),
                 delays: $crate::__or!(0.0 $(, $delay)?),
+                late_on_purpose: $crate::__or!(false $(, $late)?),
                 only_sends: $crate::__or!(false $(, $only_sends)?),
                 holds_nodes: $crate::__or!(false $(, $holds_nodes)?),
                 settings: &[$($crate::__setting!($set $unit $(($($range)*))? $($fast)?, $start, $help)),*],

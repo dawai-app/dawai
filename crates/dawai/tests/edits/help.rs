@@ -1,0 +1,143 @@
+//! Every example in the pages of help, tried as an agent would.
+use super::*;
+use dawai::memory::Memory;
+use dawai::recordings::{Reader, find_in};
+use song::saving;
+use std::fs;
+use std::path::PathBuf;
+use tools::{Example, Page};
+
+/// A song in a folder of its own, for the pages that record: nothing is recorded in a song that isn't saved anywhere.
+/// The folder is removed at the end.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn desk(page: &str) -> (Folder, Desk) {
+        let name = format!("help-{}-{}", std::process::id(), page.replace(' ', "-"));
+        let folder = Folder(PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name));
+        let _ = fs::remove_dir_all(&folder.0);
+        fs::create_dir_all(&folder.0).unwrap();
+        let opened = saving::make(&folder.0.join("Song.dawai"), translator::nodes()).unwrap();
+        let memory = Memory::new(1 << 30);
+        let reader = Reader::start(memory, find_in(opened.samples.clone())).unwrap();
+        let song = OpenSong::opened(opened, Moves::Steps).read_by(reader);
+        let mut desk = Desk { song };
+        desk.call("Juniper", look, json!({})).unwrap();
+        (folder, desk)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// What every page's examples start from.
+fn song() -> Json {
+    json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "set": {"release": "200 ms"},
+         "inside": [{"is": "saw"}, {"is": "filter", "set": {"cutoff": "300 Hz"}}, {"is": "envelope"}]},
+        {"connect": "bass/envelope", "to": "bass/filter.cutoff", "by": "+24 st"},
+        {"add": "clip", "to": "bass", "name": "Answer", "at": "1|1", "loop": "2 bars", "for": "8 bars",
+         "notes": "1|1 C2 1.5 v100\n1|3 C2 .5 v80\n2|1 G1 2 v100\n2|3.5 Bb1 1 v88"},
+        {"add": "track", "name": "Drums"},
+        {"add": "node", "is": "notes", "name": "Kick", "to": "drums", "set": {"until": "The end"},
+         "inside": [{"is": "kick", "name": "Body"}]},
+        {"add": "clip", "to": "drums", "name": "Four", "at": "1|1", "loop": "1 bar", "for": "8 bars",
+         "notes": "1|1 C2 .25 v110\n1|2 C2 .25 v110\n1|3 C2 .25 v110\n1|4 C2 .25 v110"}
+    ])
+}
+
+impl Desk {
+    /// One example, and what dawai said.
+    fn tries(&mut self, example: &Example) -> Result<String, String> {
+        let (tool, mut fields) = match example {
+            Example::Edit(steps) => {
+                let steps = format!("{{\"steps\": [{}]}}", steps.join(","));
+                ("edit", read(&steps)?)
+            }
+            Example::Call { tool, fields } => (*tool, read(fields)?),
+        };
+        // The desk says who's asking.
+        fields.as_object_mut().unwrap().remove("me");
+        match tool {
+            "edit" => self.call("Juniper", edit, fields),
+            "look" => self.call("Juniper", look, fields),
+            "undo" => self.call("Juniper", undo, fields),
+            "find" => {
+                let records = self.records();
+                find(records, fields.as_object().unwrap()).map_err(|no| no.to_string())
+            }
+            "hear" => {
+                let mut call = Call {
+                    by: &Who::new("Juniper"),
+                    name: "Juniper",
+                    is_new: true,
+                    fields: fields.as_object().unwrap(),
+                    here: &[],
+                    dawai: &mut self.song,
+                };
+                let later = tools::hear(&mut call).map_err(|no| no.to_string())?;
+                later(&|| Ok(())).map_err(|no| no.to_string())
+            }
+            other => Err(format!("this check can't call {other}")),
+        }
+    }
+}
+
+fn read(text: &str) -> Result<Json, String> {
+    serde_json::from_str(text).map_err(|no| no.to_string())
+}
+
+/// Tries all of each page's examples in order, on a song of its own, for the pages that are chosen. Without `listens` the
+/// calls of `hear` are passed over, because they take too long for the quick check.
+#[track_caller]
+fn every_example_works(has_calls: bool, listens: bool) {
+    let is_call = |example: &Example| matches!(example, Example::Call { .. });
+    let chosen =
+        tools::pages().filter(|page: &Page| page.examples().iter().any(is_call) == has_calls);
+    let mut wrong = vec![];
+    let mut tried = 0;
+    for page in chosen {
+        let (_folder, mut desk) = match page.text.contains("\"render\"") {
+            true => {
+                let (folder, desk) = Folder::desk(&page.name);
+                (Some(folder), desk)
+            }
+            false => (None, Desk::new()),
+        };
+        desk.does(song());
+        for example in page.examples() {
+            if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
+                continue;
+            }
+            tried += 1;
+            let said = match desk.tries(&example) {
+                Ok(said) if said.starts_with("It was all like that already") => said,
+                Ok(_) => continue,
+                Err(no) => no,
+            };
+            wrong.push(format!("{}: {example:?}\n{said}", page.name));
+        }
+    }
+    assert!(tried > 0);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+#[test]
+fn every_step_in_the_help_works() {
+    every_example_works(false, true);
+}
+
+#[test]
+fn every_call_in_the_help_works() {
+    every_example_works(true, false);
+}
+
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn every_call_in_the_help_works_in_full() {
+    every_example_works(true, true);
+}
