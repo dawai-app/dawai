@@ -1,10 +1,10 @@
 //! Who's who when a song goes from one person to another. Each has a dawai with a folder of its own.
 use super::agent::Agent;
-use super::common::{Dawai, Place, refused, with};
+use super::common::{Dawai, Place, refused, window_secret, with};
 use super::window::Window;
 use serde_json::{Value, json};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const SONG: [&str; 2] = ["--song", "Song.dawai"];
 /// Agents are looked for in this one.
@@ -13,11 +13,8 @@ const ANNA: &str = "anna";
 
 /// A person's window: who dawai says they are, and all it was sent about the song.
 fn sits_down(place: &Place, data: &str, dawai: &Dawai) -> (Window, Value, Value) {
-    let said = fs::read_to_string(place.at(data).join("running.json")).expect("it's there");
-    let said: Value = serde_json::from_str(&said).expect("one line");
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let secret = said["window_secret"].as_str().expect("a secret");
-    let (hello, whole) = window.greet(secret, None);
+    let (hello, whole) = window.greet(&window_secret(&place.at(data)), None);
     (window, hello["you"].clone(), whole)
 }
 
@@ -130,6 +127,65 @@ fn p1_in_an_old_song_is_whoever_has_it_open() {
     assert!(now.starts_with(&was) && now.len() > was.len(), "{now}");
     let people = fs::read_to_string(place.at("Song.dawai/people.json")).expect("it's saved");
     assert!(people.contains(r#"{"id":"p1","#), "{people}");
+}
+
+/// What a real dawai of 24 December 2026 (a2ed9248) left behind, the last before people had their own ids: the person named the song
+/// "Rain", an agent added a track, and the person named the song "Snow" and undid that. `tests/old` has its files as they were.
+/// The one before it (172e4a70) kept no people with a song, so there the names come from dawai's own list.
+#[test]
+fn a_song_of_an_older_dawai_is_still_yours_and_the_agents() {
+    let old = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/old");
+    for keeps_people in [true, false] {
+        let place = Place::new();
+        for folder in [BEN, "Song.dawai"] {
+            fs::create_dir(place.at(folder)).expect("a folder");
+            for file in fs::read_dir(old.join(folder)).expect("it's there") {
+                let file = file.expect("a file");
+                let to = place.at(folder).join(file.file_name());
+                fs::copy(file.path(), to).expect("a copy");
+            }
+        }
+        if !keeps_people {
+            fs::remove_file(place.at("Song.dawai/people.json")).expect("it had one");
+        }
+        let was = fs::read_to_string(history(&place)).expect("it's there");
+        let edits = was.lines().skip(1).map(|line| {
+            let line: Value = serde_json::from_str(line).expect("it's JSON");
+            (line["edit"].clone(), line["who"].clone())
+        });
+        let edits: Vec<_> = edits.collect();
+        let [(rain, _), (track, _), _, (undo, _)] = &edits[..] else {
+            panic!("{was}")
+        };
+        assert!([0, 2, 3].iter().all(|n| edits[*n].1 == "p1"), "{was}");
+
+        let mut dawai = Dawai::keeps(&place, BEN, &SONG);
+        let how = dawai.does(r#"{"do":"how are you"}"#);
+        assert_eq!(how["notes"], json!([]), "everyone is known");
+        let (mut window, you, whole) = sits_down(&place, BEN, &dawai);
+        assert_eq!(whole["next"], json!({"undo": rain, "redo": undo}));
+        let mut people: Vec<_> = whole["people"].as_array().expect("a list").clone();
+        people.sort_by_key(|one| one["name"].to_string());
+        let agent = json!({"id": edits[1].1, "name": "Juniper", "person": false});
+        assert_eq!(
+            people,
+            [agent, json!({"id": you, "name": "You", "person": true})]
+        );
+
+        let juniper = Agent::again(&place, &dawai, "Juniper");
+        let said = juniper.does("look", json!({}));
+        assert!(said.starts_with("You are Juniper, as before."), "{said}");
+        let why = juniper.refused("undo", json!({"change": rain}));
+        assert!(why.contains("the person's"), "{why}");
+        let said = juniper.does("undo", json!({}));
+        assert!(said.contains(&format!("#{track}")), "{said}");
+        does(&mut window, json!({"is": "undo", "number": rain}));
+        let (_, _, whole) = sits_down(&place, BEN, &dawai);
+        assert!(!["Rain", "Snow"].iter().any(|one| name(&whole) == one));
+        dawai.stops("TERM");
+        let now = fs::read_to_string(history(&place)).expect("it's there");
+        assert!(now.starts_with(&was), "{now}");
+    }
 }
 
 /// With a new one, all that they did would be someone else's.
