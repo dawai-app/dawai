@@ -15,8 +15,11 @@ mod window;
 const RATE: u32 = 48_000;
 /// The test song has 91 beats a minute.
 const TICKS_A_SECOND: i64 = 1_456;
-/// The stage says where the next tick is, so it can be this many samples ahead.
+/// The stage says where the next tick is, so it can be this many samples further.
 const TICK: i64 = 33;
+/// How far the stage is ahead of what the device was given: its longest piece in these tests, 30 ms, a block, and what the
+/// limiter on the final mix delays.
+const AHEAD: i64 = 4_800 + 1_440 + 32 + 144;
 const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
@@ -235,7 +238,8 @@ fn the_songs_clock_is_what_the_device_was_given() {
         given += samples as i64;
         open.wake();
         let ahead = open.stage().now().sample - given;
-        assert!((0..TICK).contains(&ahead), "{ahead} ahead at {given}");
+        let more = ahead - AHEAD;
+        assert!((0..TICK).contains(&more), "{ahead} ahead at {given}");
     }
     // Where it was paused is where it goes on.
     open.pause().unwrap();
@@ -265,7 +269,8 @@ fn what_is_due_lands_even_if_it_is_looked_at_late() {
     // Whatever is asked of the owner's thread, this comes first.
     open.wake();
     assert!(open.has_everything_landed());
-    assert_eq!(open.stage().now().sample, 8 * i64::from(RATE));
+    let ahead = open.stage().now().sample - 8 * i64::from(RATE);
+    assert!((AHEAD..AHEAD + TICK).contains(&ahead), "{ahead}");
 }
 
 #[test]
@@ -284,8 +289,11 @@ fn at_another_rate_it_goes_on_from_the_same_place_at_the_same_speed() {
         open.wake();
         let went = open.sounding().at.0 - before.0;
         assert!((went - TICKS_A_SECOND).abs() <= 1, "{went} ticks at {rate}");
+        // It was ahead of what was heard, and that's added again with each player.
         let went = open.stage().now().sample - clock;
-        assert!((went - 48_000).abs() <= TICK, "{went} samples at {rate}");
+        assert!(went >= 48_000, "{went} samples at {rate}");
+        let ahead = open.stage().now().song.0 - open.sounding().at.0;
+        assert!((40..400).contains(&ahead), "{ahead} ticks ahead at {rate}");
         assert!(open.sounding().is_heard);
     }
 }
@@ -602,9 +610,17 @@ fn a_new_tempo_on_the_device_goes_on_from_the_same_place() {
     ask(&device, 48_000);
     open.wake();
     let went = open.sounding().at.0 - before.0;
-    assert!((went - 2 * TICKS_A_SECOND).abs() <= 2, "{went} ticks");
+    // The first of it is still at the tempo before: it lands where the stage is.
+    let slower = AHEAD * TICKS_A_SECOND / i64::from(RATE);
+    let should = 2 * TICKS_A_SECOND - slower;
+    assert!((went - should).abs() <= 8, "{went} ticks, not {should}");
+    // It's another tempo now, so as many samples are more ticks.
     let ahead = open.stage().now().song.0 - open.sounding().at.0;
-    assert!(ahead.abs() <= 2, "{ahead} ticks apart");
+    let should = AHEAD * 2 * TICKS_A_SECOND / i64::from(RATE);
+    assert!(
+        (ahead - should).abs() <= 8,
+        "{ahead} ticks ahead, not {should}"
+    );
     assert!(open.sounding().is_heard);
 }
 

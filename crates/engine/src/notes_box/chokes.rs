@@ -37,10 +37,10 @@ impl Chokes {
     }
 
     /// Someone turns a knob of the box.
-    pub fn hold(&mut self, setting: &str, x: f32) {
+    pub fn hold(&mut self, setting: &str, x: f32, played: i64) {
         let own = [&mut self.lowest, &mut self.highest].into_iter();
         let own = own.filter(|moving| moving.of.id == setting);
-        own.for_each(|moving| moving.hold(x));
+        own.for_each(|moving| moving.hold(x, played));
     }
 
     /// Which group a note of this key chokes, as a bit. A note that this box doesn't play chokes nothing.

@@ -2,10 +2,6 @@
 
 For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in with the step of #102 that makes it true, in the same pull request, and is then deleted here. This page is never shipped.
 
-## Once a new tempo no longer cuts echoes (the last part of #97, or #429)
-
-In "Changing the song", the line "Change the tempo while it's paused, or when little is ringing" goes.
-
 ## Later
 
 - **`cue`, once an agent can launch clips (#129):** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.

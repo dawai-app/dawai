@@ -135,7 +135,8 @@ impl Scores<'_> {
             let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
             let began = (played.written, played.from);
             let has = |score: &Score| score.ends(key, began, right_after).is_some();
-            if self.before.is_some_and(has) {
+            // One that the song leaves out was never played, also if the plan before had it.
+            if played.from < turns.heard && self.before.is_some_and(has) {
                 return;
             }
             let mut begins = played.in_block(s, time, rate);

@@ -254,15 +254,27 @@ impl NotesBox {
         }
     }
 
+    /// The song gets to what's ahead at another time than before.
+    pub fn look_again(&mut self) {
+        let settings = self.inside.iter_mut().flat_map(|node| &mut node.settings);
+        settings.for_each(|setting| setting.moving.look_again());
+    }
+
     /// The settings and lists of the nodes in it are as in `parts` from the next block on, for those that `turns` picks by
-    /// which of the places they run in.
-    pub fn turn(&mut self, parts: &mut Parts, turns: impl Fn(usize) -> bool) {
+    /// which of the places they run in. So many samples have been `played` before it. `skips` is as in [`Moving::turn`].
+    pub fn turn(
+        &mut self,
+        parts: &mut Parts,
+        turns: impl Fn(usize) -> bool,
+        played: i64,
+        skips: bool,
+    ) {
         for (node, next) in self.inside.iter_mut().zip(&mut parts.inside) {
             if !turns(node.place) {
                 continue;
             }
             for (setting, next) in node.settings.iter_mut().zip(&mut next.settings) {
-                setting.moving.turn(&mut next.moving);
+                setting.moving.turn(&mut next.moving, played, skips);
             }
             std::mem::swap(&mut node.list, &mut next.list);
         }
