@@ -4,7 +4,7 @@ use super::hits::{Places, Wanted};
 use super::step::Fields;
 use super::{Making, from_draft};
 use crate::Refusal;
-use crate::about::{counted, few, info, slices};
+use crate::about::{counted, entries, few, info, slices};
 use crate::cuts::{Measure, rounded};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
@@ -25,6 +25,17 @@ pub struct Cut {
     says: Vec<String>,
     /// Settings that played a slice that's gone.
     emptied: Vec<(Id, String)>,
+    /// Lists that had every slice on a note of its own, before a cut that made others.
+    had_all: Vec<HadAll>,
+}
+
+/// A list that had every slice of the sample, one note each, going up.
+struct HadAll {
+    node: Id,
+    list: String,
+    from: String,
+    /// The lines the cut left. If there are others by the end of the edit, a later step has set the list.
+    left: Vec<Id>,
 }
 
 /// What an agent asked for.
@@ -68,12 +79,19 @@ pub fn set(draft: &mut Making, sample: Id, to: &Json) -> Result<Cut, Refusal> {
     let (How::Equal(places) | How::Places(places) | How::Hits(Places { frames: places, .. })) =
         &how;
     let (mut says, emptied) = lost(&draft.reading(), sample, places);
+    let mut had_all = each_on_a_note(&draft.reading(), sample, &before);
     from_draft(draft, |draft| draft.cut(sample, places))?;
     draft.cut.insert(sample);
 
     let reading = draft.reading();
     let after = slices(reading.song, sample);
     says.splice(0..0, done(&reading, sample, &how, before.len()));
+    if before == after {
+        had_all.clear();
+    }
+    for one in &mut had_all {
+        one.left = entries(reading.song, one.node, &one.list);
+    }
     let mut both = before.iter().zip(&after);
     if let Some(n) = both.position(|(was, is)| was != is) {
         let name = reading.names.name(sample);
@@ -87,7 +105,62 @@ pub fn set(draft: &mut Making, sample: Id, to: &Json) -> Result<Cut, Refusal> {
         sample,
         says,
         emptied,
+        had_all,
     })
+}
+
+/// The lists that have these slices and nothing else, each on one note, going up from the first.
+fn each_on_a_note(reading: &Reading, sample: Id, slices: &[Id]) -> Vec<HadAll> {
+    let song = reading.song;
+    let mut lists: Vec<(Id, String)> = vec![];
+    for line in slices
+        .first()
+        .into_iter()
+        .flat_map(|slice| song.naming_of(*slice, Kind::Entry))
+    {
+        let of = song.get(line).and_then(|line| {
+            let list = line.get("list")?.text()?.to_string();
+            Some((line.owner()?, list))
+        });
+        if let Some(of) = of.filter(|of| !lists.contains(of)) {
+            lists.push(of);
+        }
+    }
+    let had = lists.into_iter().filter_map(|(node, list)| {
+        let about = info(song, node)?.list(&list)?;
+        let is = |line: Id, name: &str| {
+            let setting = about.values.iter().find(|value| value.id == name)?;
+            let is = song.value(line, &format!("set.{name}"));
+            is.or(setting.start.clone())
+        };
+        let lines = entries(song, node, &list);
+        let mut lines: Vec<(i64, i64, Option<Value>)> = lines
+            .into_iter()
+            .map(|line| {
+                let note = |name| is(line, name)?.number().map(|note| note.round() as i64);
+                let low = note("lowest").unwrap_or(-1);
+                (low, note("highest").unwrap_or(-1), is(line, "sample"))
+            })
+            .collect();
+        lines.sort_by_key(|line| line.0);
+        let first = lines.first()?.0;
+        let is_each = lines.len() == slices.len()
+            && lines
+                .iter()
+                .zip(slices)
+                .enumerate()
+                .all(|(n, (line, slice))| {
+                    let note = first + n as i64;
+                    line.0 == note && line.1 == note && line.2 == Some(Value::Id(*slice))
+                });
+        is_each.then(|| HadAll {
+            node,
+            list,
+            from: reading.names.notes.write(first),
+            left: vec![],
+        })
+    });
+    had.filter(|_| reading.song.get(sample).is_some()).collect()
 }
 
 fn read(reading: &Reading, sample: Id, to: &Json) -> Result<How, Refusal> {
@@ -348,6 +421,27 @@ pub fn not_used_too(reading: &Reading, cut: &[Id], thing: Thing, to: &Json) -> R
         }
         _ => vec![],
     };
+    // A line with `slices` uses all of a sample's.
+    let lines = matches!(thing.part, Some(Of::List(_)))
+        .then(|| to.as_array())
+        .flatten();
+    let lines = lines.into_iter().flatten().filter_map(Json::as_object);
+    for (_, text) in lines
+        .flat_map(Fields::iter)
+        .filter(|(name, _)| plain(name) == "slices")
+    {
+        let found = text.as_str().and_then(|name| reading.names.find(name).ok());
+        if let Some(sample) = found
+            .map(|found| found.id)
+            .filter(|sample| cut.contains(sample))
+        {
+            let name = reading.names.name(sample);
+            return Err(Refusal::new(
+                format!("This step cuts {name}, so it can't use its slices as well"),
+                "Cut it in a step before this one",
+            ));
+        }
+    }
     for text in named {
         // A slice goes by its number, or by its id.
         let (whole, number) = text.split_once('/').unwrap_or((text, ""));
@@ -388,16 +482,29 @@ impl Cut {
                 lines.push(format!("{name} has no recording now, so it makes no sound"));
             }
         }
+        let name = plain(&reading.names.name(self.sample));
+        for one in &self.had_all {
+            if song.get(one.node).is_some() && entries(song, one.node, &one.list) == one.left {
+                let node = reading.names.name(one.node);
+                lines.push(format!(
+                    "{node} had every slice on a note of its own, from {}. To have that again: {{\"set\": {{\"{}.{}\": \
+                     [{{\"slices\": \"{name}\", \"from\": \"{}\"}}]}}}}",
+                    one.from,
+                    plain(&node),
+                    one.list,
+                    one.from
+                ));
+            }
+        }
         let slices = slices(song, self.sample);
         let is_played = |slice: &Id| {
             let mut by = [Kind::Entry, Kind::Node].into_iter();
             by.any(|kind| song.naming_of(*slice, kind).next().is_some())
         };
         if !slices.is_empty() && !slices.iter().any(is_played) {
-            let name = plain(&reading.names.name(self.sample));
             lines.push(format!(
-                "Nothing plays them yet. In a sampler's samples, give each its own note: {{\"sample\": \"{name}/1\", \
-                 \"lowest\": \"C2\", \"highest\": \"C2\", \"follow\": \"off\"}}"
+                "Nothing plays them yet. In a sampler, this gives each its own note: \"samples\": [{{\"slices\": \
+                 \"{name}\", \"from\": \"C2\"}}]"
             ));
         }
         lines
