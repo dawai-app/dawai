@@ -10,7 +10,7 @@ import times from "./times.ts";
 
 /** Those that take longest, the longest first. When this isn't true any more, nothing is missed and it only takes longer: the
  *  note at the end says how long each took. */
-const FIRST = ["states", "window", "views", "pretend", "trouble", "speed", "notes", "still", "gallery", "saving", "connect", "loop"];
+const FIRST = ["states", "window", "views", "pretend", "trouble", "speed", "notes", "still", "clips", "gallery", "saving", "connect", "loop"];
 
 const here = fileURLToPath(new URL(".", import.meta.url)), end = ".test.ts";
 const all = readdirSync(here).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();
