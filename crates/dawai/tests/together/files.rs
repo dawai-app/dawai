@@ -1,6 +1,6 @@
 //! Sound files from the Mac, in a real dawai with a made-up home folder.
 use super::agent::{Agent, song};
-use super::common::{Dawai, Place};
+use super::common::{Dawai, Place, until};
 use super::has;
 use serde_json::{Value, json};
 use sound_files::float_wav;
@@ -59,6 +59,10 @@ fn a_file_is_cut_and_played_and_still_there_after_a_restart() {
     assert!(song(&dawai, &place) == whole);
     let fern = Agent::again(&place, &dawai, &fern.name);
     fern.does("look", json!({}));
+    // It's read again on the way.
+    until("the recording is there", || {
+        !heard(&fern).contains("isn't loaded")
+    });
     assert_eq!(heard(&fern), sounds);
     assert!(before == is_now());
 }

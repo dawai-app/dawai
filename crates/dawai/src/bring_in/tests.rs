@@ -517,7 +517,7 @@ fn a_file_that_hangs_holds_up_only_other_files() {
     let start = Instant::now();
     let go = hangs(desk.song().reads_files().unwrap());
     let says = desk.does(json!([{"set": {"hits.slices": "hits"}}]));
-    assert!(says.contains("hits.slices"), "{says}");
+    assert!(says.contains("hits has 2 slices"), "{says}");
     drop(go);
     // And files don't wait for the rest.
     let go = hangs(desk.song().works().unwrap());
