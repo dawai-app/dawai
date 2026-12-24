@@ -36,6 +36,7 @@
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }
   .topbar:has(.loops) .button:has(> .facts) { display: none; } /* the tempo gives way for as long as there's a band */
+  .topbar:has(.loops) .solo-note { min-width: 142px; }
 }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }

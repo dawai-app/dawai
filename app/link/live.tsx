@@ -36,13 +36,15 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const song = useMemo(() => songOf(known, coming, refused, who, loop), [music, coming, refused, who, known.happened, known.looped, loop]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
+  const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
+  newest.current = known;
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
-    ...(music && known.bars.length > 0 && { ahead: () => aheadOf(known.bars, music, dawai.beat(), dawai.running())! }),
+    ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, silent, level, known.bars, music?.time]);
+  }), [dawai, playback.playing, silent, level]);
 
   // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
   // go before anyone can press them, and before what's below says anything new.

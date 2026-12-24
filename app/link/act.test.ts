@@ -1,7 +1,8 @@
 // What a person does, as requests, and what's said when one didn't happen.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Said } from "../views/model.ts";
+import { barAfter } from "../views/loop.ts";
+import type { Now, Said } from "../views/model.ts";
 import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { NODES, Writing } from "./songs.ts";
@@ -199,6 +200,10 @@ test("while bars go round: what's waiting counts them as they're heard, and what
   const ahead = aheadOf(bars, music!, 9, 101)!;
   assert.deepEqual([ahead.into, ahead.bars.slice(0, 3).map((b) => [b.bar, !!b.goes])], [0.25, [[4, false], [3, true], [4, false]]]);
   assert.deepEqual([aheadOf(bars, music!, 14, 106)!.into, aheadOf(bars, music!, 14, 106)!.bars[0]!.bar, aheadOf([], music!, 14, 106)], [0.5, 3, undefined]);
+  // Its line on the track is in the bar it's heard in, also further on than dawai has told.
+  const round = { time: music!.time, loop: { now: { from: 8, to: 16, on: true } } }, plays: Now = { playing: true, beat: () => 9, clipAt: () => 0, ahead: () => ahead };
+  assert.deepEqual([0, 1, 2, 8, 9, 10, 11].map((many) => barAfter(round, plays, many)), [3, 4, 3, 3, 4, 3, 4]);
+  assert.deepEqual([1, 9].map((many) => barAfter({ time: music!.time }, { ...plays, ahead: undefined }, many)), [4, 12]);
   // Somebody else's says whose it is, but not once it's off.
   const now = { from: 8, to: 16, on: true, by: "p1", switched_by: "a2" }, takes = new Set(["loop"]);
   assert.deepEqual([loopOf({ loop: { now }, takes }, who)!.now!.by?.name, loopOf({ loop: { now: { ...now, on: false } }, takes }, who)!.now!.by, loopOf({ loop: { now: { ...now, switched_by: "p1" } }, takes }, who)!.now!.by, loopOf({ loop: { now }, takes: new Set() }, who)], ["Moss", undefined, undefined, undefined]);

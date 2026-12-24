@@ -86,7 +86,7 @@ export interface Now {
   playing: boolean;
   silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
   beat: () => number; // in the song
-  ahead?: () => { into: number; bars: readonly Ahead[] }; // the next bars as they'll be heard, and how far through the one before them it is. Without it they simply follow
+  ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
 }

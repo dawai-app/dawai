@@ -39,3 +39,12 @@ const straight = (song: Timed, beat: number, many: number): Ahead[] => { const b
 
 /** The next bars as they'll be heard, and how far through the one before them it is, from 0 to 1. */
 export const nextBars = (song: Timed, now: Now, many: number) => now.ahead?.() ?? { into: through(song, now.beat()), bars: straight(song, now.beat(), many) };
+
+/** The bar the song is in after so many more. dawai tells the next eight, and after those it's round and round, or straight on. */
+export function barAfter(song: Pick<Song, "time" | "loop">, now: Now, many: number): number {
+  if (many <= 0) return barAt(song, now.beat());
+  const { bars } = nextBars(song, now, many), last = bars.at(-1)?.bar ?? barAt(song, now.beat());
+  if (many <= bars.length) return bars[many - 1]!.bar;
+  const bar = last + many - bars.length, round = song.loop?.now, [a, b] = round ? barsOf(song, round) : [0, 0];
+  return round?.on && last >= a && last <= b ? a + ((bar - a) % (b - a + 1)) : bar;
+}
