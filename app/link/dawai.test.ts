@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Dawai, type Clock, type Outcome } from "./dawai.ts";
 import { example } from "./examples.ts";
-import { NODES, large } from "./songs.ts";
+import { NODES, NOTE_TOOLS, large } from "./songs.ts";
 import type { Ask, Asks, Changed, Fault, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
@@ -60,6 +60,11 @@ test("every example dawai can say is taken in", async () => {
   const was = known();
   pretend.say({ is: "something new" } as unknown as FromDawai);
   assert.equal(known(), was, "what it doesn't know, it leaves alone");
+});
+
+test("the note tools are dawai's own list, whatever is in it", async () => {
+  const more = { id: "new_one", name: "New one", about: "", pitch: false, settings: [] }, { dawai } = await start({ noteTools: [...NOTE_TOOLS, more] });
+  assert.deepEqual(dawai.known().noteTools, [...NOTE_TOOLS, more]);
 });
 
 test("shown at once, once, and the answer changes nothing that's drawn", async () => {

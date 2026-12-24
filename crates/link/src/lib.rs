@@ -91,6 +91,8 @@ pub trait Dawai {
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.
     fn levels(&mut self) -> Vec<(Id, [f32; 2])>;
+    /// See [`Stage::moving`].
+    fn moving(&mut self) -> Vec<(Id, String, f32)>;
     /// Whether the song is being saved. Windows are told when that changes.
     fn saving(&self) -> Saving;
     /// The last change that's really on the disk.

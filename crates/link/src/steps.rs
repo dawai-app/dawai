@@ -204,6 +204,10 @@ mod tests {
                 vec![Step::set(id("n21"), "set.cutoff", 900i64)],
             ),
             (
+                "window-edit-again",
+                vec![Step::set(id("x33"), "vel", 80i64)],
+            ),
+            (
                 "window-edit-clear",
                 vec![Step::clear(id("n21"), "set.cutoff")],
             ),

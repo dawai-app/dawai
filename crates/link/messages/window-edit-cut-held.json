@@ -1,0 +1,7 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"do": "cut_held", "node": "n1", "switch": "hold", "at": 10}
+  ]
+}

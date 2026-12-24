@@ -159,6 +159,10 @@ impl tools::Dawai for OpenSong {
         self.called(who);
     }
 
+    fn unheard(&self, who: &Who) -> Vec<u64> {
+        self.unheard(who)
+    }
+
     fn failed(&mut self) -> Vec<Failed> {
         let each = self.off().into_iter().map(|off| Failed {
             node: off.node,

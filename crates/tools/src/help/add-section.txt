@@ -1,0 +1,15 @@
+Name a part of the song
+also: section part intro verse chorus drop bridge outro arrange arrangement structure mark marker label
+
+A section is a name for the bars from where it starts to the next section. It changes nothing that's heard. The person sees it above the bars, and `look` lists them.
+
+{"add": "section", "name": "Drop", "at": "5|1"}
+
+Rename or move one with `set`, by the bar it starts at. No clip moves with it:
+
+{"set": {"section@5.name": "Build"}}
+{"set": {"section@5.at": "7|1"}}
+
+This takes the name away, and nothing else:
+
+{"remove": "section@7"}

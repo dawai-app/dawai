@@ -101,8 +101,6 @@ impl Found {
 const MOST_STEPS: usize = 50;
 /// The most lines of notes and points in one edit, and the most values. Everybody's changes wait while one is worked out.
 const MOST_NOTES: usize = 2_500;
-/// The most notes that the note tools of one edit are given, all `shape` steps together, for the same reason.
-const MOST_SHAPED: usize = 5_000;
 const MOST_VALUES: usize = 500;
 /// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
 const LONGEST_WRONG: usize = 500;
@@ -252,6 +250,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
+    let ask = ask.cutting(&whole.outcome.cut);
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
         new => call.dawai.edit_with(whole.steps.clone(), ask, new),
