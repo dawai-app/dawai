@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- A group of edits can be started again in one change, and a cut clip's second part no longer plays what is still waiting. ([#920](https://github.com/dawai-app/dawai/pull/920))
 - Moving settings update 30 times a second. An Escape just after a menu opens no longer closes the track behind it. ([#914](https://github.com/dawai-app/dawai/pull/914))
 - "Hear it" now lasts until you pause. The note editor has keys, a box and copying, and the drum step grid and note velocity are in. ([#901](https://github.com/dawai-app/dawai/pull/901))
 - You can add notes with the mouse. Agents can name, add, move and remove sections, and you can launch clips from the window. ([#896](https://github.com/dawai-app/dawai/pull/896))
