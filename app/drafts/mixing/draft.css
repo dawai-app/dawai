@@ -15,8 +15,7 @@
 .strip > div > .button.quiet { justify-content: start; padding: 0; min-width: 0; font-stretch: var(--width-narrow); }
 .nowhere { color: var(--ink); }
 
-.slots { display: grid; grid-template-columns: 196px 300px; gap: 48px; }
-.head.with-mixer { padding: 4px 0; }
+.slots { display: grid; grid-template-columns: 300px; }
 .sound-end { display: flex; align-items: center; min-height: 58px; }
 .sound-end > i { flex: 1; height: 3px; background: var(--track); }
 .sound-end .end { width: 128px; padding: 0 8px; display: grid; justify-items: start; }

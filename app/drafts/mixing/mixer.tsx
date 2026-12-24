@@ -1,6 +1,6 @@
-// The strips under Clips, Mute and Solo in Song, the end of a track in Sound, and the panel that says where a track goes.
+// The strips under Clips, the end of a track in Sound, and the panel that says where a track goes.
 import { useRef, useState } from "react";
-import { Actions, Amount, Button, Choices, Heading, Launch, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
+import { Actions, Amount, Button, Choices, Heading, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
 import { is, nothing, signed } from "./state.ts";
 
 interface Send { to: string; level: number; before?: boolean }
@@ -112,14 +112,6 @@ export function Mixer() {
         </div>
       </section>
       {some.length > 0 && <div className="slots">
-        <section>
-          <Heading>Song: a track’s header</Heading>
-          {some.map((p) => <div key={p.t.name} className={"song-track" + p.how} style={trackVars(p.i)}><div className="head with-mixer">
-            <button type="button" className="track-name">{p.t.name}</button>
-            <div className="launches">{[1, 2, 3].map((n) => <Launch key={n} track={p.i} label={`Launch ${p.t.name} ${n}`} onPress={nothing}>{n}</Launch>)}</div>
-            <div className="mix">{p.level("right")}{p.two}</div>
-          </div></div>)}
-        </section>
         <section>
           <Heading>Sound: the end of a track</Heading>
           {some.map((p) => <div key={p.t.name} className={"sound-end" + (p.t.muted || p.quiet ? " silent" : "") + p.how} style={trackVars(p.i)}><i /><div className="end"><div className={p.t.muted ? "both" : undefined}>{p.t.muted && <Mute track={p.t.name} on onPress={p.unmute} />}{p.level("right")}</div>{p.goes}</div></div>)}

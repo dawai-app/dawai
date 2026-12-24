@@ -354,17 +354,17 @@ test("a change made while it plays: said once after each Play, whose it is, and 
 test("a level and Mute in Song's header change that track, open or closed, and Clips and Sound show the same", async () => {
   const { page, faults } = await open();
   const levels = () => page.getByRole("slider", { name: /^(?!Master).+ level$/ }).evaluateAll((all) => all.map((e) => [e.getAttribute("aria-label"), e.getAttribute("aria-valuetext"), !!e.closest(".level.muted")].join()));
-  const mute = page.getByRole("button", { name: "Mute Kick", exact: true });
+  const mute = page.getByRole("button", { name: "Mute Drums", exact: true });
   await page.getByRole("slider", { name: "Bass level" }).waitFor();
   const before = await levels();
   await page.getByRole("slider", { name: "Bass level" }).press("ArrowLeft");
   await mute.click();
   await answered(page);
   const after = await levels();
-  assert.deepEqual(after.filter((l) => !before.includes(l)).map((l) => l.split(",")[0]), ["Kick level", "Bass level"]);
+  assert.deepEqual(after.filter((l) => !before.includes(l)).map((l) => l.split(",")[0]), ["Drums level", "Bass level"]);
   assert.equal(await mute.innerText(), "Muted");
   assert.deepEqual(await problems(page), []);
-  await page.locator("[data-track-name]", { hasText: /^Kick$/ }).click();
+  await page.locator("[data-track-name]", { hasText: /^Drums$/ }).click();
   await page.locator(".song-track.open").waitFor();
   await settled(page);
   assert.equal(await mute.innerText(), "Muted");
