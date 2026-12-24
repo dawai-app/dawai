@@ -10,6 +10,7 @@ use std::thread;
 
 mod copies;
 mod saving;
+mod slices;
 mod slow;
 
 /// A program with an empty song.

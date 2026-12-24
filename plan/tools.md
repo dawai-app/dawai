@@ -272,9 +272,10 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**So far it takes `bars`, `note`, or `what` with a row or clips of the grid.** One of the three has to be given. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline, nodes and `try` come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid or a sample.** One of the three has to be given. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline, nodes and `try` come later.
 
 - **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
+- **A sample by itself is measured slice by slice,** straight from its recording: where each starts, its peak and its brightness. Nothing is played. Without `bars` a name means a row or a clip first, then a sample, because tracks need bars.
 
 | | The first version | Added later |
 |---|---|---|
