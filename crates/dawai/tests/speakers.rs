@@ -486,30 +486,64 @@ fn goes_on(device: &Pretend, open: &mut OpenSong) -> Vec<[f32; 2]> {
     heard
 }
 
-/// Up to half a dB: the song's own notes come at other moments of the echo than they would have.
+/// For as long as only the echo rings.
 #[track_caller]
 fn is_no_louder(heard: &[[f32; 2]], before: f32) {
     let most = loudest(heard);
-    assert!(most <= before * 1.06, "{most}, and it was {before}");
+    assert!(most <= before * 1.01, "{most}, and it was {before}");
+}
+
+/// The echo and the song add up, so together they can be louder than before the pause. But at no moment is there more than what
+/// rings without a Play, and the song as it begins there with nothing ringing.
+#[track_caller]
+fn is_only_the_two(heard: &[[f32; 2]], rings: &[[f32; 2]], song: &[[f32; 2]]) {
+    let each = |sound: &[[f32; 2]]| sound.chunks(4_800).map(loudest).collect::<Vec<_>>();
+    let [heard, rings, song] = [heard, rings, song].map(each);
+    for i in 0..heard.len() {
+        // It begins a moment later than the new one, so what's next to it counts too.
+        let near = |all: &[f32]| {
+            let near = &all[i.saturating_sub(1)..(i + 2).min(all.len())];
+            near.iter().fold(0.0, |most: f32, x| most.max(*x))
+        };
+        let (is, most) = (heard[i], near(&rings) + near(&song));
+        assert!(is <= 1.01 * most, "{i}: {is}, and the two are {most}");
+    }
+}
+
+/// The song with its echo as it begins there, on a device that has run on silence.
+fn begun_at(at: Ticks) -> Vec<[f32; 2]> {
+    let (device, mut open) = open(LOUD);
+    echo::add(&mut open, 95.0);
+    open.jump(at).unwrap();
+    open.play_aloud().unwrap();
+    goes_on(&device, &mut open)
+}
+
+/// From here on Play goes on with the player that's there. Until it's known, there'd be another one, and the echo would be cut.
+fn until_it_plays(open: &mut OpenSong) {
+    until("it says that it plays", || {
+        open.wake();
+        matches!(open.how_are_you().device, Some(State::Playing(_)))
+    });
 }
 
 /// Headphones are plugged in, say, while an echo rings after a pause.
 #[test]
 fn an_echo_goes_on_on_another_device_and_so_does_the_player() {
-    let (device, mut open, before) = an_echo_after_a_pause();
-    let at = open.sounding().at;
-    switch(&device, &mut open, 2, RATE);
-    let rings = goes_on(&device, &mut open);
-    is_no_louder(&rings, before);
-    assert!(loudest(&rings[48_000..]) > 0.001, "the echo is gone");
-
-    until("it says that it plays", || {
-        open.wake();
-        matches!(open.how_are_you().device, Some(State::Playing(_)))
+    // One where somebody presses Play, and one where nobody does.
+    let [(device, mut open, before), (other, mut rings, _)] = [0, 1].map(|_| {
+        let (device, mut open, before) = an_echo_after_a_pause();
+        switch(&device, &mut open, 2, RATE);
+        let rings = goes_on(&device, &mut open);
+        is_no_louder(&rings, before);
+        assert!(loudest(&rings[48_000..]) > 0.001, "the echo is gone");
+        until_it_plays(&mut open);
+        // In the middle of one of its repeats.
+        let sounds = |_: &i32| loudest(&ask_often(&device, 480)) > 0.01;
+        assert!((0..100).find(sounds).is_some(), "it's too quiet to tell");
+        (device, open, before)
     });
-    // In the middle of one of its repeats.
-    let sounds = |_: &i32| loudest(&ask_often(&device, 480)) > 0.01;
-    assert!((0..100).find(sounds).is_some(), "it's too quiet to tell");
+    let at = open.sounding().at;
     open.play_aloud().unwrap();
     // Another player would have begun by now, and it would have cut the echo in 5 ms.
     let next = ask_often(&device, 960);
@@ -517,13 +551,15 @@ fn an_echo_goes_on_on_another_device_and_so_does_the_player() {
     assert_eq!(open.sounding().at, at);
     assert!(loudest(&next[480..]) > 0.001, "Play cut the echo");
     is_no_louder(&next, before);
-    is_no_louder(&goes_on(&device, &mut open), before);
+    ask_often(&other, 960);
+    let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
+    is_only_the_two(&heard, &alone, &begun_at(at));
     assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
 #[test]
 fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
-    let (device, mut open, before) = an_echo_after_a_pause();
+    let (device, mut open, _) = an_echo_after_a_pause();
     let at = open.sounding().at;
     switch(&device, &mut open, 2, 44_100);
     assert!(silent(&goes_on(&device, &mut open)));
@@ -548,28 +584,34 @@ fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
     assert_eq!(first, None, "it isn't what a new one plays");
     assert_eq!(open.sounding().at, new.sounding().at);
     assert!(!silent(&heard[..4_800]), "it begins at once");
-    is_no_louder(&heard, before);
 }
 
 #[test]
 fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
-    let (device, mut open, before) = an_echo_after_a_pause();
-    let at = open.sounding().at;
-    device.world().device = None;
-    until("it says so", || {
-        open.wake();
-        open.how_are_you().device == Some(State::NoDevice)
-    });
-    let why = open.play_aloud().unwrap_err();
-    assert!(why.contains("no sound device"), "{why}");
-    assert!(!open.sounding().is_playing);
-    assert_eq!(open.sounding().at, at);
+    // One where somebody presses Play once there's a device again, and one where nobody does.
+    let [(device, mut open), (other, mut rings)] = [0, 1].map(|_| {
+        let (device, mut open, before) = an_echo_after_a_pause();
+        let at = open.sounding().at;
+        device.world().device = None;
+        until("it says so", || {
+            open.wake();
+            open.how_are_you().device == Some(State::NoDevice)
+        });
+        let why = open.play_aloud().unwrap_err();
+        assert!(why.contains("no sound device"), "{why}");
+        assert!(!open.sounding().is_playing);
+        assert_eq!(open.sounding().at, at);
 
-    switch(&device, &mut open, 3, RATE);
-    is_no_louder(&goes_on(&device, &mut open), before);
-    assert_eq!(open.sounding().at, at, "nobody has pressed Play since");
+        switch(&device, &mut open, 3, RATE);
+        is_no_louder(&goes_on(&device, &mut open), before);
+        assert_eq!(open.sounding().at, at, "nobody has pressed Play since");
+        until_it_plays(&mut open);
+        (device, open)
+    });
+    let at = open.sounding().at;
     open.play_aloud().unwrap();
-    is_no_louder(&goes_on(&device, &mut open), before);
+    let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
+    is_only_the_two(&heard, &alone, &begun_at(at));
     assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
