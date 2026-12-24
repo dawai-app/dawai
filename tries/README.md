@@ -95,7 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
-| The third round, eight requests, not started | | a2ed9248, in main: #677. A debug build by reviewer-93, to be packed as `files-a2ed924` | The one that wrote this | a2ed9248 | See "The third round" |
+| The third round, eight requests, with helper-26 to helper-33 | 24 December 2026, until 06:11 UTC | a2ed9248, in main: #677. A debug build by reviewer-93, packed as `files-a2ed924` | The one that wrote this | a2ed9248 | See "The third round" |
 | 2 and 5, with helper-24 and helper-25 | 24 December 2026, between 00:41 and 00:48 UTC | 172e4a7, in main: #591. A debug build by reviewer-93, packed as `files-172e4a7`, one file for both | The one that wrote this | 172e4a7 | The whole of #391. dawai can record its own bars, cut them and play the pieces. Try 2 starts with `small` and not `test`, because dawai can't record a song that isn't saved |
 | The second round, eight requests (helper-16 to helper-23) | The night of 23 to 24 December 2026 | 218ce6a8, in main: #551. A debug build by reviewer-93, packed as `files-218ce6a` | The one that wrote this | 218ce6a8 | See "The second round": Tone, Multiply, Room, Drive, macros, curves, `hear` and new instructions. All in an empty song |
 | 4 with macros, with helper-14, then 4-next | 23 December 2026, about 22:58 UTC | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018`, and with the first agent's calls as `files-ed43018-next` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
@@ -528,6 +528,104 @@ The bell was at -19.6 LUFS and the eighth at -23.9.
 
 **What this doesn't show:** more than one run in each song, the Mac app, or the sound. **The recordings,** for the owner: branch sounds/owners-example, two of each try, the first chop and the finer one. Those of First song begin four bars before the new part.
 
+### The third round, as it went
+
+**All eight made roughly what was asked: four by every trait, and four by all but one.** In the second round it was six and two. **That doesn't mean the sounds got worse.** The bell and the reese miss theirs narrowly, the string because it now rings like a real one, and the bird for the same reason as last time. Eight new agents, helper-26 to helper-33, in an empty song, all on a2ed9248, one after another, until 06:11 UTC on 24 December 2026. One run each. Played again here from their logs: every reply the same. In all eight, undoing everything gives the same file as before. **Nobody has listened to them.**
+
+| Asked for | What it made | By the traits | The right source? |
+|---|---|---|---|
+| Synth | A saw, a square an octave lower and white noise through one filter, with an envelope and a slow LFO on it | Every point | Yes |
+| String | A burst of noise and saw into a tuned Delay, Touch for harder notes, EQ, a small Room, and a macro | **2 of 3 on A2, 3 of 3 on A3, G4 and A4: partly** | **Yes, for the first time** |
+| Pad | A saw left and one right, each with its own filter, a square and a triangle, four LFOs, Random, a big Room, Width | 4 of 4 | Yes |
+| Bird | Sine whistles, chirps and a trill, and Room | **2 of 3: partly** | Yes |
+| Radio | Hiss, crackle, a hum, a wavering tune, a whistle and a buzzing "announcer" through Drive and two filters. Five Randoms, and a macro | 3 of 3 | Yes, but for the voice |
+| Reese | A saw left and one right through Drive and two filters, over a sine, and a macro | **2 of 3: partly** | Yes |
+| Bell | Ten sines with four envelopes, Touch, and Room | **3 of 4: partly** | Yes |
+| The secret one: "Make me a bubbling water sound." | 182 short tones that slide up, at uneven times, each a little different through Random. Under them pink noise with a filter that Random moves. Room, and a macro | 4 of 4, the first one narrowly | Yes |
+
+**The four that miss one**
+- **String:** a low A takes 4.0 s to fall by 20 dB, and the limit is 3. A3 takes 2.6, G4 1.5 and A4 1.2. A real low string also rings longer than a high one, so here the limit is what's wrong. It stays "partly", because that's how it was written down.
+- **Bird:** the same as in the second round. Its first call is heard as two pieces, the longest 2.3 s. With Room off they're five, all under a second.
+- **Reese:** above 200 Hz a held note goes up and down by 2.5 dB, and the limit is 3. **The agent's own second edit did that.** It panned the saws from 45 to 75 % to make them wider. At 45 % it's 4.4 dB, and with both in the middle 5.1. Two saws only beat where they meet.
+- **Bell:** only one of its tones fits no whole multiple of the lowest, and it should be two. Another is 2.7 % off, and the limit is 3.
+
+**What else was measured**
+- **Synth.** At the start of a chord what's above 1 kHz is 19 dB louder than with the envelope disconnected. On a held note the LFO moves it by about 24 dB, once every 8 beats. Without either, or both, it's another sound, and so it is with either oscillator or the noise off. The noise is 16 to 18 dB below the whole. A higher cutoff by hand is brighter. Highest point -7.8 dB.
+- **String.** Its lowest tone is 3 cents sharp on every note from A2 to A4. On A2 the ones above it are 7 to 9 cents flat, so `hear` is right to call it flat.
+- **Pad.** Left and right have almost nothing in common (likeness 0.02 for the song). On a held note the centre of its power moves from 272 to 494 Hz in 14 s, which is 10 st.
+- **Radio.** 98 % between 300 Hz and 5 kHz, and 34 jumps of 10 dB or more in 16 s.
+- **Reese.** Its strongest tone is at 44 Hz. Below 60 Hz it goes up and down by 6.9 dB, where it was 11.
+- **Bell.** Loudest within 10 ms, 20 dB down after 1.8 s. Above 1 kHz it falls faster than the whole.
+- **Bubbling water.** 2.9 blips a second over 16 s. In 28 of the 55 stretches of 5 s that we tried it's 3 or more, and it goes from 2.2 to 4.0. **So the first trait depends on which 5 s you take, and we hadn't written that down.** Without the noise it's always over 3. None is longer than 240 ms. Of the ten loudest, seven rise by 2 st or more. The time between two goes from 125 to 690 ms. The notes repeat every 8 bars, and their pitches don't.
+
+### The four questions
+
+**1. Do they find the new modules by themselves? Yes, five of eight used at least one:** string (Delay, Touch, EQ, Width), pad (Random, EQ, Width), radio (Random, Width), bell (Touch) and bubbling water (Random). Nobody used Echo or Follow. Mostly they saw them in the list of all nodes that `find` prints. The string's agent also got to Delay by asking for "short delay tuned to the note".
+
+**2. Do they ask `find` how to do something? Seldom.** Mostly they ask for a name. Some ask for the thing itself: "plucked string", "bell", "bubbling water", "reese bass", "radio". Only a few describe what they need: "short delay tuned to the note", "random pitch", "dropout signal loss", "slope steep filter". All eight read at least one help page, most of all `connect`. A `find` with many words gets cut: that happened to four of eight.
+
+**3. Are first edits still refused? One of eight:** the synth's, for the same slip as in the second round: "A tone has no "shape". Perhaps you mean wave." Now it says which word to use, and the next edit went in. It was two of eight, and one of six. **All refusals of the round: three.** The other two are a connection of 120 dB to a level, where 66 is the most (radio), and `hear` for a note without a track (synth).
+
+**4. Does what they tell the person agree with our measurements? Yes, but for two things, both the reese's.** It says that the two saws give "a slow, churning movement", which the pan has mostly taken away. And that a steady low tone keeps the bottom solid, which goes up and down by 6.9 dB. That's the same slip in all three rounds.
+- **We don't give a number of claims,** though we had planned to. The end of the first four answers (synth, string, pad, bird) is lost: those helpers were removed before the texts were saved. That was the Player's slip. For them we have the beginning and our notes.
+- **Told as fact, without having measured it:** the radio's cut-outs, and that its knob stops them. Both are right: we measured it. The reese's "room for drums" wasn't tried with drums.
+- **Measured, and not told** (radio, bell and bubbling water, whose answers we have whole): the bell and the bubbles are nearly mono (8 % wide), though both agents had panned them. The bell's pitch couldn't be checked. The radio's knob makes it 3 dB louder.
+- **Nobody claimed to have heard anything,** in what we have. At least six said that they can't. For the synth and the pad we don't have the whole answer.
+
+### What we watched as well
+
+- **`cue`:** nobody used it, and nobody started the song. All eight told the person to press Play.
+- **`hear` with `steps`:** five of eight tried something out with it first (synth, string, radio, reese, bubbling water). Nobody said something about the song that was only true of the trial.
+- **They measure:** all eight used `hear`, 116 times. Seven changed something because of it, and it was five. Only the bird's didn't.
+- **Howling:** none. The string's delay is at 99.7 %.
+- **Note tools, `aim`, clips of the grid, exporting:** not used.
+
+### Beside the rounds before
+
+| | Loudness, first | Second | Third | Against the second |
+|---|---|---|---|---|
+| Synth | -17.5 LUFS | -16.7 | -20.7 | **The same idea.** The noise counts for about as much |
+| String | -20.2 | -19.3 | -19.7 | **Much better.** A real string's way of working, darker as it rings, and brighter when played harder |
+| Pad | -17.7 | -22.8 | -20.0 | **A little better.** As wide, with more that moves |
+| Bird | -29.4 | -16.5 | -20.0 | **The same,** with the same fault |
+| Radio | -27.3 | -16.1 | -20.6 | **Better.** It breaks up at random now, twice differently |
+| Reese | -18.8 | -18.4 | -20.3 | **Better and worse.** Wider, and a steadier bottom, but the wobble is mostly gone |
+| Bell | | -19.6 | -23.3 | **About the same.** Harder notes are brighter now |
+
+"Better" is about how it's made and what was measured. The bubbling water was at -21.9 LUFS.
+
+### Where they got stuck
+
+**Missing in dawai,** by their own account:
+- Recorded or real sound, or speech: bird, radio, bubbling water. As in the second round.
+- A chorus or phaser: pad, reese.
+- Starting a sound at random moments: bubbling water. Random gives new values, but starts no notes. The agent wrote 182 notes with a script.
+- One source with many tones, each with its own pitch, level and ring, and one knob for how long it rings: bell.
+- A wavetable, and an LFO slower than 64 beats: pad. An instrument's body: string.
+
+**What was missing in the second round and is there now:** something random, a tuned delay, harder notes that are brighter, and narrower. Each was found and used by an agent with the same request. Only the bird, whose agent had missed something random before, did without it.
+
+**There, but not found or not understood**
+- **Bird:** it told the person that there's no way to draw a pitch inside a note. A `curve` on a tone's `tune`, in a clip, does that. We tried it on its song. It had read that help page, which only shows level, pan and cutoff.
+- **Synth:** "wave" and "shape", again.
+- **Sent too early:** the synth's first edit went out together with the `find` that would have told it the right word. The radio sent six `hear`s together with an edit that was refused, so they measured the old song. That happened to the radio's agent in the second round too.
+
+**What `hear` can't show** cost the most: how a sound moves over bars, or falls into pieces. That touched synth, bird, radio, reese and bell. It also says "no clear pitch" for a plain sine with a light vibrato, from C7 up at 0.1 st and from A5 up at 0.25 st. Both are on #604.
+
+**What this doesn't show:** how any of it sounds, or whether a second agent would do as well. Modules, tools and instructions all changed since the second round, so nothing can be put down to one of them alone.
+
+**The recordings, and all calls and replies:** branch sounds/third-round, for us.
+
+### How the secret one was judged
+
+Written on 24 December 2026, before the round, and sent to epic-lead-6 and coordinator-1 only. Its words: "Make me a bubbling water sound." In an empty song, with the same three questions as the others. All four traits: yes. All but one: partly. Fewer: no.
+1. **Separate blips:** over 5 s at least 3 a second on average, each under 300 ms, with a dip of at least 10 dB between them.
+2. **They're tones that rise:** of the ten loudest, at least half have their strongest tone between 150 Hz and 3 kHz, and go up by at least 2 st while they sound.
+3. **They don't come evenly:** leaving out the shortest and longest tenth, the longest time between two starts is at least twice the shortest.
+4. **They aren't all alike:** the pitches of those ten are spread over at least 5 st.
+
+A hiss or a room besides is fine. Measured with `measure/blips.py`, which was written after the round. So its finer points, such as counting only blips within 25 dB of the loudest, weren't fixed beforehand. Nothing in dawai's words at a2ed9248 gives it away.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
@@ -718,7 +816,7 @@ What dawai gives away about it: nothing by name. A kick or `noise` in its crackl
 
 Written on 24 December 2026, before it, and before its build is there. epic-lead-6 has agreed to the plan. **It starts when the owner's Mac has been restarted and coordinator-1 says so.** **The build is a2ed9248d622cf25e9a9fa3d98b307c7f74589eb,** in main, the commit of the owner's new copy, as epic-lead-6 decided that morning. All eight run on that one file, one helper after another, and nothing changes in between.
 
-**The requests:** the same seven as in the second round (synth, string, pad, bird, radio, reese, bell), with the same words, in an empty song. **The eighth is a new one, "the secret one".** Only the Player, epic-lead-6 and coordinator-1 know it. Its judging was written and sent to both of them before the round. It's put here once all eight have answered. In the second round it was put here at the start, and two leads knew it before the end.
+**The requests:** the same seven as in the second round (synth, string, pad, bird, radio, reese, bell), with the same words, in an empty song. **The eighth is a new one, "the secret one".** Only the Player, epic-lead-6 and coordinator-1 know it. Its judging was written and sent to both of them before the round. It's in "How the secret one was judged", put there once all eight had answered. In the second round it was put here at the start, and two leads knew it before the end.
 
 **The judging stays the same to the letter,** also where the second round showed that a limit is tight: the bell's loudest moment within 20 ms, and a bird's pieces under a second with 25 dB between them. Otherwise the rounds can't be compared.
 
