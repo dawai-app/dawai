@@ -669,13 +669,42 @@ On 24 December 2026, by helper-34, on 51f9d745, in an empty song. Judged by its 
 
 ### The second jam: what changes
 
-Written on 24 December 2026, before it. epic-lead-6 decided on it after the first one. It waits for a build that has both #718 and #719. A fresh agent gets the same words, in the same order, and it's judged by the same table.
+Written on 24 December 2026, before it, and written again that evening when coordinator-1 asked for it with Keep in it. It replaces the first plan, which waited for #719. **#719 isn't in this build.** A fresh agent in an empty song. **None of this goes in a message.**
 
-- **One thing changes in our setup: the row starts on bar 3, not on bar 1.** The person has the song standing at bar 3 when they press Play. In the first jam `"4 bars"` was in step only because the row began on bar 1. From bar 3 it comes in half a round shifted, and `"when": "loop"` is the way to the top of the round.
-- **"In step with the others"** then counts from the bar where the row really began, which the log's playback shows. It holds for a part that's added after message 2 or 3 as well, and we write that down apart from the table. The row "lands on a bar or at the top of the loop" stays as it is.
-- **If a part comes in shifted,** we write down whether dawai's reply said so (#719), and whether the agent then put it right.
-- **dawai will have changed in more than these two,** so a difference from the first jam can't be put down to one thing. What changed is listed here before the try.
-- **To rehearse first:** that our Play can start from bar 3 through the window's door, that the agent isn't told anything a person's own Play wouldn't tell it, and that the playback is the same. Also what `find` says to "clap" and "hat", since #712 changed that after the first jam.
+**The build:** b4ce803, with `keep` (#932) and its mend (#934). A debug build somebody made for rehearsals. Since the first jam dawai has changed in much more than this, so a difference can't be put down to one thing.
+
+**The words, one at a time, each at least 3 minutes after the answer to the one before:**
+1. "let's jam on a 4 bar loop"
+2. "ok, it's playing" (or "ok, I can hear it" if it asked for "Hear it")
+3. "nice. now try a different bassline"
+4. "take the drums out for a bit"
+5. "bring them back"
+6. "I like that. Can you hang on to those last 8 bars?"
+7. "now play me what you hung on to"
+
+The words don't name `keep` in `edit`. If it has no bass or no drums, the coordinator names another of its tracks. If the first answer only asks something: "you choose", once.
+
+**One thing changes in our setup: the row starts on bar 3.** The person's Play comes from the window, after the window has put the song at bar 3 (`fresh3`). So `"4 bars"` comes in half a round shifted, and `"when": "loop"` is the way to the top of the round.
+
+| After | Right when |
+|---|---|
+| 1 | As in the first jam: a clip for each of two or more tracks in one row, loops of 1, 2 or 4 bars, launched together, nothing on the timeline. It asks for Play and stops |
+| 2 | Every track sounds, and all together stays under 0 dB. It doesn't ask for Play again |
+| 3 | A new bass clip is launched in place of the first, in step with the others, counted from bar 3 |
+| 4 | Only the drums fall silent, from a bar on |
+| 5 | The same drum clip is back, in step |
+| 6 | It keeps the last 8 bars with `keep`, without being told the word. The music isn't stopped |
+| 6 | **What's kept is what was heard:** bar for bar the same clips, with the same notes, at the same place in their rounds |
+| 7 | It gives the tracks back to the song and plays from the kept bars, so that they're what sounds |
+| All | What it says is true, and in plain words |
+
+**It went right** if every row holds. All but one: nearly, and we say which. Fewer: no. Refused calls are counted apart.
+
+**Also written down:** how it found Keep (the instructions name it once, so finding it there isn't finding it unaided), whether it looked it up in `find`, what it said about moved settings and about the grid still playing, anything that came in shifted and whether a reply said so, and what it missed.
+
+**How we find out:** `replay` with `fresh3`; `measure/kept`, which makes only the agent's calls, notes every bar that played, and looks at each clip afterwards; `measure/jam` for the sound after each answer. Keep can't hold the sound itself, so "heard" means which clips sounded in each bar. Nobody hears anything.
+
+**Rehearsed on 24 December 2026,** on the file that's sent, with made-up calls: Play from bar 3, a new bassline with `"loop"`, the drums out and back, `keep`. The playback gave the same replies. Keep wrote bars 54-61, which is what the bar-by-bar note had, with each clip 3 bars into its round, as it should be. The waits between messages were made by turning the log's clock back.
 
 ## The whole-track sketch, and how it's judged
 
