@@ -19,7 +19,8 @@ pub struct Why {
 }
 
 impl Why {
-    pub fn new(names: &Names, track: Id, stretch: (Ticks, Ticks)) -> Why {
+    /// `stretch` is the bars of the timeline that are played. `None` for clips of the grid.
+    pub fn new(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>) -> Why {
         let each = [0, 1].map(|notes| why(names, track, stretch, notes));
         let is_known = !each[1].starts_with(&unclear(names, track));
         let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
@@ -51,7 +52,7 @@ impl Why {
 }
 
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
-fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
+fn why(names: &Names, track: Id, stretch: Option<(Ticks, Ticks)>, notes: usize) -> String {
     let records = names.records;
     if is_muted(names, track) {
         return "silent. It's muted".into();
@@ -68,6 +69,10 @@ fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> St
     }
     // What has no notes of its own, such as a reverb, is silent because of what's sent to it.
     if has_box && notes == 0 {
+        // Of the grid, only tracks with a clip there have a box that could play.
+        let Some((from, to)) = stretch else {
+            return "silent. Its clips have no notes in these bars".into();
+        };
         let plays = |clip: &Id| {
             let time = |field| time_in(records, *clip, field);
             let (at, long) = (
@@ -94,7 +99,8 @@ fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> St
         sends || reading.goes_to(other).contains(&track)
     };
     let mut others = records.of(Kind::Track).map(|(id, _)| id);
-    if !has_box && others.any(|other| is_sent(other) && stops_before(records, other, (from, to))) {
+    let stopped = |other| stretch.is_some_and(|stretch| stops_before(records, other, stretch));
+    if !has_box && others.any(|other| is_sent(other) && stopped(other)) {
         return format!("{}. {MAY_RING}", unclear(names, track));
     }
     unclear(names, track)
@@ -217,7 +223,7 @@ mod tests {
     fn reason(small: &Small, track: Id, bars: (i64, i64), notes: usize) -> String {
         let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
         let names = Names::new(small.made.song().records());
-        why(&names, track, (bar(bars.0), bar(bars.1 + 1)), notes)
+        why(&names, track, Some((bar(bars.0), bar(bars.1 + 1))), notes)
     }
 
     #[test]

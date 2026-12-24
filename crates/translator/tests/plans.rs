@@ -136,22 +136,22 @@ fn a_track_can_play_a_clip_of_the_grid_or_nothing() {
         clip: grid,
         since: began,
     };
-    desk.playing.insert(bass, launched);
+    desk.performed.tracks.insert(bass, launched);
     let round = (
         vec![(began, None, beats(2.0), beats(1.0), 40)],
         Some((began, beats(2.0), 300.0)),
     );
     assert_eq!(of(&desk.plan()), round);
-    desk.playing.insert(bass, Plays::Nothing);
+    desk.performed.tracks.insert(bass, Plays::Nothing);
     assert_eq!(of(&desk.plan()), (vec![], None));
-    desk.playing.insert(bass, Plays::Timeline);
+    desk.performed.tracks.insert(bass, Plays::Timeline);
     assert_eq!(of(&desk.plan()), timeline);
 
     // One that's on another track, or gone altogether, is silent.
-    desk.playing.insert(lead, launched);
+    desk.performed.tracks.insert(lead, launched);
     assert_eq!(of(&desk.plan()), timeline);
-    desk.playing.remove(&lead);
-    desk.playing.insert(bass, launched);
+    desk.performed.tracks.remove(&lead);
+    desk.performed.tracks.insert(bass, launched);
     desk.edit(vec![Step::Remove(grid)]);
     assert_eq!(of(&desk.plan()), (vec![], None));
 }
@@ -442,7 +442,7 @@ fn a_try_shares_what_is_long_and_leaves_the_song_alone() {
     let mut records = desk.song.records().clone();
     records.apply(facts.clone()).unwrap();
     trying.changed(&records, &facts);
-    let tried = trying.plan(&records, &desk.playing, &desk.recordings);
+    let tried = trying.plan(&records, &desk.performed, &desk.recordings);
     let tried = tried.unwrap();
     let key = |plan: &Plan| plays(plan)[0].notes[0].key;
     assert_eq!((key(&before), key(&tried), key(&desk.plan())), (36, 48, 36));

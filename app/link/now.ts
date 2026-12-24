@@ -95,7 +95,7 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
 /** All of it. */
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>, loop?: Looping): Song {
   return {
-    ...(known.music ?? NO_MUSIC), people: [...who.values()], players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }),
+    ...(known.music ?? NO_MUSIC), people: known.people.filter((p) => p.id === known.you || p.is).map((p) => who.get(p.id)!), players: [], happened: happenedOf(known.happened, who, refused, known.looped, known.music), ...(loop && { loop }),
     coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`) } : c)),
   };
 }

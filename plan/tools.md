@@ -245,19 +245,19 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
-**So far it takes `play`, `stop` for the song or a track, `loop`, `launch`, `back` for tracks, and `cancel`.** Anything else is refused as not there yet.
+**So far it takes `play`, `stop` for the song, a track or a ramp, `loop`, `launch`, `back`, `automation_on`, `ramp` and `cancel`.** Anything else is refused as not there yet.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
 - **The reply to a `loop` says whether the song jumps,** by where it is when it lands. It also says if other bars go round until then, and whose waiting loop it took the place of. A jump to a place outside says that the bars stop looping with it. If someone else's loop takes the place of an agent's, that agent is told in its next reply. `look` has a line on the loop right after where the song is.
 - **While some bars go round,** what waits for a bar outside them says that the song doesn't get there, and what's for one that has gone by says "the next time round".
-- **A launch while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
+- **A launch or a ramp while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
 - **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
 - **What `play` starts is always silent,** also if the person had pressed Play before. The reply says so, and that only the person can turn the sound on, by pressing "Hear it". So does the first line of `look` while it runs. If the person is hearing the song already, `play` and a jump leave it heard. The reply to `stop` says that only they can start it with sound again.
 - **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
-**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
+**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. The agent's next reply says how far it had got, from any tool. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
 
 ## `hear`
 
@@ -268,12 +268,13 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
-| `against` | `song`, or a change's number, for the song just before it |
 | `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
 
-**It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. With `against`, each line is `before → after`, or `(same)`.
+**It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**The first version takes `bars` or `note`, and `what` with whole tracks.** One of the two has to be given. Clips, rows, nodes, `try` and `against` come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid.** One of the three has to be given. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline, nodes and `try` come later.
+
+- **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
 
 | | The first version | Added later |
 |---|---|---|

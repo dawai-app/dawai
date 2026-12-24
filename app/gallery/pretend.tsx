@@ -41,7 +41,7 @@ export function Pretending() {
   const [dawai] = useState(() => {
     const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
-    p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
+    p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;
     p.delay = 30;
     if (scene === "never" || STUCK[scene ?? ""]) p.down = true;

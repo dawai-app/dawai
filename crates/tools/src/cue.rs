@@ -1,6 +1,7 @@
-//! `cue`: plays the song, stops it, goes to another place in it, launches clips, and takes back what's still waiting. One call is one
-//! thing in the queue, with one number, so all of it happens at one moment, or none of it does. `launching` has what's only
-//! about tracks and the grid, and `looping` what's about the bars that go round.
+//! `cue`: plays the song, stops it, goes to another place in it, launches clips, moves settings slowly, gives back what was moved,
+//! and takes back what's still waiting. One call is one thing in the queue, with one number, so all of it happens at one moment,
+//! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
+//! `settings` what's about settings.
 use crate::about::{plain_spaces, title_of};
 use crate::names::Names;
 use crate::places::Bars;
@@ -11,11 +12,13 @@ use song::Id;
 use stage::{Act, Refused, Stage, Told};
 
 mod launching;
+pub(crate) use launching::nothing_in;
 mod looping;
+mod settings;
 #[cfg(test)]
 mod tests;
 
-const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"loop\": \"bars 17-20\"}, {\"stop\": \"bass\"}, {\"back\": \"bass\"} and {\"cancel\": 415}";
+const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"loop\": \"bars 17-20\"}, {\"launch\": \"bass/Answer\"}, {\"stop\": true}, {\"stop\": \"bass\"}, {\"back\": \"bass\"}, {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}, {\"automation_on\": \"bass/filter.cutoff\"} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
 const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
@@ -25,15 +28,7 @@ const STAYS_SILENT: &str =
 const WAITS_FOR_PLAY: &str = "Nothing is playing, so it waits for that. If the person should hear it, ask them to press Play. To start the song silently, send {\"play\": true}.";
 
 /// What plan/tools.md has for later.
-const NOT_YET: [&str; 7] = [
-    "automation_on",
-    "ramp",
-    "start",
-    "solo",
-    "unsolo",
-    "stop_agents",
-    "restart",
-];
+const NOT_YET: [&str; 5] = ["start", "solo", "unsolo", "stop_agents", "restart"];
 
 enum Action {
     Does(Does),
@@ -80,25 +75,29 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let ask = heard::ask(call, None)?;
     let was_playing = call.dawai.playback().is_playing;
     let (will_play, turns) = goes(&acts, was_playing);
-    let of_tracks = |act: &Act| !matches!(act, Act::Play { .. } | Act::Stop | Act::Loop(_));
-    let of_tracks = acts.iter().any(of_tracks);
+    let performs = |act: &Act| !matches!(act, Act::Play { .. } | Act::Stop | Act::Loop(_));
+    let performs = acts.iter().any(performs);
     let before = launching::Before::new(call, &acts, &rows);
+    let moved = settings::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
     let stage = call.dawai.stage();
     let same = the_loop.like_that(stage);
     // What it does about the loop is one of its acts.
-    let others = acts.len() - usize::from(same.is_some());
-    if !turns && (of_tracks || same.is_some()) && before.leaves(others) {
-        let tracks = before.like_that(stage.song().records(), "is", "plays");
-        let all: Vec<String> = [tracks].into_iter().chain(same).collect();
-        let all: Vec<&str> = all
-            .iter()
-            .map(String::as_str)
-            .filter(|one| !one.is_empty())
-            .collect();
-        return Ok(format!("{}, so nothing was done.", all.join(", and ")));
+    let others = acts.len() - usize::from(same.is_some()) - moved.unchanged();
+    if !turns && (performs || same.is_some()) && before.leaves(others) {
+        let records = stage.song().records();
+        let tracks = before.like_that(records, "is", "plays");
+        let mut all = moved.like_that();
+        all.extend([tracks].into_iter().chain(same));
+        all.retain(|one| !one.is_empty());
+        let left = moved.says_whats_left(records);
+        let left = left.map_or(String::new(), |left| format!(" {left}"));
+        return Ok(format!(
+            "{}, so nothing was done.{left}",
+            all.join(", and ")
+        ));
     }
-    if !of_tracks && !the_loop.does_something() && !turns {
+    if !performs && !the_loop.does_something() && !turns {
         return Ok(match was_playing {
             true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
             true => format!("It plays already, so nothing was done. {SILENT}"),
@@ -107,7 +106,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     }
     let waits_for_play = !was_playing && !will_play && {
         let mut acts = acts.iter();
-        acts.any(|act| matches!(act, Act::Launch { .. }))
+        acts.any(|act| matches!(act, Act::Launch { .. } | Act::Ramp { .. }))
     };
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
     let asked = asked.map_err(|why| {
@@ -135,7 +134,10 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
             format!("#{} is done. It {is} {from} {at}{round}.", asked.number)
         }
     };
-    for one in before.says(call, &acts, &asked) {
+    let mut settings = moved.says(call.dawai.stage().song().records());
+    settings.extend(settings::arrives(call, &acts, &asked));
+    let tracks = before.says(call, &acts, &asked);
+    for one in tracks.into_iter().chain(settings) {
         said += &format!(" {one}");
     }
     for one in the_loop.says(call, &acts, &asked) {
@@ -183,6 +185,9 @@ fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action
             "Use {\"do\": [{\"stop\": true}], \"when\": \"4 bars\"}",
         ));
     }
+    if one.contains_key("ramp") {
+        return settings::ramp(one, records, names, bars);
+    }
     let mut each = one.iter();
     let (Some((name, value)), None) = (each.next(), each.next()) else {
         return Err(Refusal::new("Each part of `do` is one action", TAKES));
@@ -201,22 +206,37 @@ fn read(one: &Value, stage: &Stage, names: &Names, bars: &Bars) -> Result<Action
             let title = "give every track back to the song".into();
             does(vec![Act::Back { track: None }], title)
         }
+        ("automation_on", Value::Bool(true)) => Ok(settings::all_automation_on()),
+        ("automation_on", Value::String(name)) => settings::automation_on(name, records, names),
         ("back", Value::String(name)) => {
+            if let Some(which) = settings::setting_called(name, names)? {
+                return settings::back(which, records, names);
+            }
             let track = launching::track_for("back", name, records, names)?;
             let title = format!("give {} back to the song", names.name(track));
             does(vec![Act::Back { track: Some(track) }], title)
         }
-        ("launch" | "back", _) => {
+        ("launch" | "back" | "automation_on", _) => {
             let (takes, such) = match name.as_str() {
                 "launch" => (
                     "`launch` takes the name of a clip or a row",
                     r#"{"launch": "bass/Answer"}"#,
                 ),
-                _ => ("`back` takes a track or true", r#"{"back": "bass"}"#),
+                "back" => (
+                    "`back` takes a track, a setting or true",
+                    r#"{"back": "bass"}"#,
+                ),
+                _ => (
+                    "`automation_on` takes a setting, a track or true",
+                    r#"{"automation_on": "bass/filter.cutoff"}"#,
+                ),
             };
             Err(Refusal::new(takes, format!("Use {such}")))
         }
         ("stop", Value::String(name)) => {
+            if let Some(which) = settings::setting_called(name, names)? {
+                return Ok(settings::stop(which, names));
+            }
             let track = launching::track_for("stop", name, records, names)?;
             does(
                 vec![Act::Silence { track }],
@@ -307,10 +327,9 @@ pub fn news(call: &mut Call) -> String {
         .map(|(number, _)| *number)
         .collect();
     says.extend(person_first(&numbers));
-    says.extend(
-        all.iter()
-            .filter_map(|(number, what)| looping::told(call, *number, what)),
-    );
+    says.extend(all.iter().filter_map(|(number, what)| {
+        looping::told(call, *number, what).or_else(|| settings::told(call, *number, what))
+    }));
     let says = says.into_iter().map(|one| one + "\n\n");
     says.collect()
 }

@@ -1,7 +1,7 @@
 //! Who is here, when changes land, private tries, performing, running players and hearing.
 //! It never sees the engine: it asks the translator.
 //!
-//! So far it's when changes land, and what each track plays. [`Stage`] has the song, which has every edit at once, and
+//! So far it's when changes land, what each track plays, and which settings something else sets than the song. [`Stage`] has the song, which has every edit at once, and
 //! the sounding copy, which gets each one at its musical moment. "When changes land" in plan/core.md has the rules.
 //!
 //! - `clock` is the running clock: how much has been played, and where in the song that is.
@@ -11,7 +11,7 @@
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
 //! - `shape` uses a note tool in an edit.
 //! - `unheard` says which waiting lines nothing will be heard of.
-//! - `performing` is what's performed beside the song.
+//! - `performing` is what's performed beside the song, and `taken` the part of it that's about settings.
 //! - `find` is the one search, for agents and the window.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
@@ -28,6 +28,7 @@ mod said;
 mod settle;
 mod shape;
 mod stage;
+mod taken;
 mod unheard;
 mod when;
 
@@ -39,9 +40,10 @@ pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };
 pub use performing::{OnTrack, TrackPlays};
-pub use said::{Act, Ask, Asked, Cancelled, Landed, News, Told, Turn, Waiting};
+pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Told, Turn, Waiting};
 pub use shape::{NotShaped, Shaped, shape};
 pub use stage::Stage;
-pub use translator::{About, AboutSetting, Added, MACRO, Sort};
+pub use taken::{Line, SettingTaken, Taker};
+pub use translator::{About, AboutSetting, Added, IsSet, MACRO, Sort};
 pub use unheard::Unheard;
 pub use when::{Refused, When};

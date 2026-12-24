@@ -55,6 +55,13 @@ pub trait Dawai {
     }
     fn new_id(&mut self, kind: Kind) -> Id;
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// A person's hand has moved a setting to this. It's heard at once, and is no edit yet. The group in `ask` is the drag. If
+    /// another one has the setting, this one takes it.
+    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused>;
+    /// The hand is off, and what it did becomes one edit. If another drag has taken the setting since, nothing happens.
+    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused>;
+    /// The hand is off, and it's to be as if this drag had never been.
+    fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     fn play(&mut self) -> Result<(), String>;

@@ -38,6 +38,13 @@ export type Step = { make: Thing<Kind, Ref> } | { set: Ref; field: string; now?:
  *  window makes it up, and dawai keeps those of different windows apart. */
 export interface Asks {
   edit: { steps: Step[]; group?: string };
+  /** A hand moves a setting that's a number. It's heard at once, and is no edit yet. Each drag has a `group` of its own. If
+   *  another drag takes the setting, what still comes of this one does nothing. */
+  turn: Turned & { now: number };
+  /** The hand is off, and this is one edit. `back`: it's to be as if the hand had never been there, and there's no edit. If the
+   *  connection breaks before this, dawai does it by itself with the last value. If the drag then goes on, one undo takes back
+   *  all of it, because it's the same `group`. */
+  let_go: Turned & ({ now: number } | { back: true });
   undo: { number: number }; // undoing an undo is a redo
   cancel: { number: number }; // of what's waiting
   play: object;
@@ -49,6 +56,7 @@ export interface Asks {
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
+export interface Turned { set: Id; field: string; group: string }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
 export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
@@ -95,7 +103,9 @@ export interface NodeInfo {
 }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
 
-export interface Someone { id: string; name: string; person: boolean }
+/** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
+ *  in what's happened, and isn't shown as here. */
+export interface Someone { id: string; name: string; person: boolean; is?: "here" }
 
 /** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
  *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
@@ -141,7 +151,7 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
 export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
@@ -149,7 +159,13 @@ export interface Changed { is: "change"; change: Edit; together?: string; answer
  *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }
 
-/** Each of these is sent whole when anything in it changes. */
+/** A setting that isn't as the song has it: a hand holds it at `now`. `on`: the hand is on it. `back`: what it goes by once
+ *  it's given back, a curve or the value in the song. */
+export interface Moved { set: Id; field: string; now: Value; by: string; does: "hand"; on: boolean; back: "curve" | "song" }
+
+/** Each of these is sent whole when anything in it changes. `moved` comes after the changes that go with it, so no value is
+ *  shown that nobody heard. If nothing in the song changed, it comes before the answer, like the others. */
+export interface MovedNow { is: "moved"; moved: Moved[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 export interface LoopNow { is: "loop"; loop: Looping }
@@ -175,7 +191,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

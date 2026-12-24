@@ -71,6 +71,9 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
+
+    /// An agent makes a call. It's in the song by now.
+    fn called(&mut self, _who: &Who) {}
     /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given
     /// out are used up.
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
@@ -112,7 +115,8 @@ pub trait Dawai {
         Err(cant("cancel"))
     }
     /// What became of this agent's cues and edits because of what someone else did, and that it hasn't been told of yet: a
-    /// person's Play, Pause or jump, or another loop, took them out, or the bar one was for doesn't come any more.
+    /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
+    /// someone took hold of a knob.
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }

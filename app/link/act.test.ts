@@ -17,8 +17,8 @@ async function start(takes?: string[]) {
   w.cable(sampler, filter); w.cable(filter, bass.mute); w.cable(lfo, filter, "cutoff", { amount: 7 });
   const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
   await settled();
-  const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false };
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => here.elsewhere, before: () => false });
+  const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false, down: undefined as Promise<"back" | undefined> | undefined };
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const track = () => dawai.known().music!.tracks[0]!;
   return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
@@ -38,6 +38,20 @@ test("levels, mute, knobs and macros become edits, in real units", async () => {
   assert.equal(track().muted, false);
   act.box(ids.track, ids.filter, "switch");
   assert.deepEqual([asked().at(-1), track().nodes[1]!.state], [edit(ids.filter, "on", false), "Off"]);
+});
+
+test("while a hand is on a knob its moves are no edits, and one that was refused is told once", async () => {
+  const { act, asked, ids, here, said, pretend, track } = await start(), of = (set: string, field: string) => ({ set, field, group: `turn 1 ${set} ${field.slice(4)}` });
+  let off!: () => void;
+  here.down = new Promise((r) => { off = () => r(undefined); });
+  act.macro(ids.macro, 0.2); act.macro(ids.macro, 0.35);
+  act.mute(ids.track); // it's on or off, so that's an edit as ever
+  pretend.refusal = { wrong: "No" };
+  off();
+  await settled();
+  const macro = of(ids.macro, "set.value");
+  assert.deepEqual(asked(), [{ is: "turn", ...macro, now: 20 }, { is: "turn", ...macro, now: 35 }, { is: "edit", steps: [{ set: ids.mute, field: "set.mute", now: true }] }, { is: "let_go", ...macro, now: 35 }]);
+  assert.deepEqual([said.map((m) => m.text), track().muted], [["“Energy” wasn’t changed. No."], true]);
 });
 
 test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {

@@ -887,3 +887,24 @@ fn a_track_says_what_it_plays_instead_of_the_timeline() {
         .plays_on(bass, stage::OnTrack::Nothing { by });
     assert!(looks(&song, &["bass"]).contains("stopped since bar 3, by Marlow"));
 }
+
+#[test]
+fn a_setting_that_was_moved_says_where_it_is_and_who_moved_it() {
+    let mut desk = desk();
+    desk.playing = true;
+    let filter = desk.song.filter;
+    let value = 400.0.into();
+    let left = stage::Taker::Left { value };
+    let stage = &mut desk.song.made.stage;
+    assert!(stage.takes(filter, "cutoff", left, &who("Marlow")));
+    let said = desk.look(&["bass/filter"]);
+    let says = "400 Hz now [a player of Marlow left it there at bar 1; the song has 1000 Hz";
+    assert!(said.contains(says), "{said}");
+    let said = desk.look(&[]);
+    let says = "Moved live, so not as the song has it now: Bass/Filter.cutoff.";
+    assert!(said.contains(says), "{said}");
+    // In a try it's the song by itself.
+    desk.while_playing = false;
+    let said = desk.look(&["bass/filter"]);
+    assert!(!said.contains("Marlow"), "{said}");
+}

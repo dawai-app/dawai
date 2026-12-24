@@ -6,7 +6,7 @@ use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
-use stage::{Act, Looping, Loops, NextBar, Refused, Waiting};
+use stage::{Act, IsSet, Looping, Loops, NextBar, Refused, SettingTaken, Taker, Waiting};
 use time::Ticks;
 
 /// Someone who works on the song. `id` is permanent, and is who a change is by.
@@ -15,6 +15,8 @@ pub struct Someone {
     pub id: String,
     pub name: String,
     pub is_person: bool,
+    /// An agent that has used dawai since dawai was started.
+    pub has_called: bool,
 }
 
 pub fn no(other_version: bool) -> Vec<u8> {
@@ -88,6 +90,7 @@ pub fn whole(number: u64, song: &Song, now: &Now) -> Vec<u8> {
         ("playback", &now.playback),
         ("saving", &now.saving),
         ("next", &now.next),
+        ("moved", &now.moved),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -133,10 +136,18 @@ pub struct Now {
     pub playback: Json,
     pub saving: Json,
     pub next: Json,
+    pub moved: Json,
 }
 
 impl Now {
-    /// A message for each thing that's different from before.
+    /// The settings that something else sets than the song. It isn't one of the others, because it comes after the changes that go
+    /// with it.
+    pub fn moved_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let is_new = self.moved != before.moved;
+        is_new.then(|| text(&json!({"is": "moved", "moved": self.moved})))
+    }
+
+    /// A message for each thing that's different from before, but for the settings that are moved.
     pub fn since(&self, before: &Now) -> Vec<Vec<u8>> {
         let all = [
             ("people", &self.people, &before.people),
@@ -154,9 +165,14 @@ impl Now {
 }
 
 pub fn people(all: &[Someone]) -> Json {
-    let each = all
-        .iter()
-        .map(|one| json!({"id": one.id, "name": one.name, "person": one.is_person}));
+    let each = all.iter().map(|one| {
+        let mut line = json!({"id": one.id, "name": one.name, "person": one.is_person});
+        // "working" and "quiet" can join later. Without it, the agent is from an earlier time.
+        if one.has_called {
+            line["is"] = "here".into();
+        }
+        line
+    });
     each.collect()
 }
 
@@ -240,6 +256,32 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
             line["worked_out"] = false.into();
         }
         line
+    });
+    each.collect()
+}
+
+/// The settings that hands hold.
+pub fn moved(all: &[SettingTaken]) -> Json {
+    let each = all.iter().filter_map(|one| {
+        let (Taker::Hand { .. }, IsSet::Still(value)) = (&one.line.by, &one.is) else {
+            return None;
+        };
+        let now = match value {
+            Value::Number(x) => json!(x),
+            Value::Whole(n) => json!(n),
+            Value::Switch(on) => json!(on),
+            Value::Text(text) => json!(&**text),
+            Value::Time(_) | Value::Id(_) => return None, // no setting that can be moved holds these
+        };
+        Some(json!({
+            "set": one.node.to_string(),
+            "field": format!("set.{}", one.setting),
+            "now": now,
+            "by": one.line.who.id(),
+            "does": "hand",
+            "on": one.is_moving,
+            "back": if one.has_curve { "curve" } else { "song" },
+        }))
     });
     each.collect()
 }
@@ -675,6 +717,7 @@ mod tests {
             id: id.into(),
             name: name.into(),
             is_person,
+            has_called: id == "a2",
         });
         let place = Playback {
             is_playing: true,
@@ -845,6 +888,45 @@ mod tests {
     }
 
     #[test]
+    fn a_moved_setting_is_the_example() {
+        let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
+        let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+        let (track, mut steps) = stage.make_steps(|song| song.new_track("Bass", 1, 1.0));
+        let [node, curve, point] = [Kind::Node, Kind::Curve, Kind::Point]
+            .map(|kind| stage.make_steps(|song| song.new_id(kind)));
+        let fields: [(&str, Value); 5] = [
+            ("in", track.into()),
+            ("is", "filter".into()),
+            ("name", "Filter".into()),
+            ("on", true.into()),
+            ("set.cutoff", 200.0.into()),
+        ];
+        steps.push(Step::make(node, fields));
+        steps.push(Step::make(
+            curve,
+            [("node", node.into()), ("setting", "cutoff".into())],
+        ));
+        let fields: [(&str, Value); 4] = [
+            ("in", curve.into()),
+            ("at", Ticks(0).into()),
+            ("value", 100.0.into()),
+            ("then", "line".into()),
+        ];
+        steps.push(Step::make(point, fields));
+        stage.edit(steps, person()).unwrap();
+        let turn = Step::set(node, "set.cutoff", 950.0);
+        stage.edit(vec![turn], person()).unwrap();
+        let now = Now {
+            moved: moved(&stage.settings()),
+            ..Now::default()
+        };
+        let mut written = json(now.moved_since(&Now::default()).unwrap());
+        assert_eq!(written["moved"][0]["set"], node.to_string());
+        written["moved"][0]["set"] = "n21".into();
+        assert_eq!(numbers(&written), numbers(&example("dawai-moved")));
+    }
+
+    #[test]
     fn the_list_of_what_waits_is_the_example() {
         let line = |number, title: &str, asked, lands: Option<(f64, f64)>| Waiting {
             worked_out: true,
@@ -937,6 +1019,7 @@ mod tests {
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
             next: example["next"].clone(),
+            moved: example["moved"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),

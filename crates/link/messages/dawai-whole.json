@@ -46,7 +46,7 @@
     {"id": "p25", "kind": "point", "in": "v24", "at": 0, "value": 400, "then": "line"},
     {"id": "p26", "kind": "point", "in": "v24", "at": 8, "value": 2000, "then": "hold"}
   ],
-  "people": [{"id": "p1", "name": "Anna", "person": true}, {"id": "a2", "name": "Moss", "person": false}],
+  "people": [{"id": "p1", "name": "Anna", "person": true}, {"id": "a2", "name": "Moss", "person": false, "is": "here"}],
   "waiting": [
     {
       "number": 412,
@@ -64,5 +64,6 @@
   "playback": {"playing": false, "turn": 3, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false},
   "saving": {"saving": "never"},
   "next": {"undo": 409},
+  "moved": [],
   "answers": []
 }

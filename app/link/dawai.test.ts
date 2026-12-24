@@ -100,6 +100,51 @@ test("a drag sends its newest value, once the last one is answered", async () =>
   assert.deepEqual(asks().map((a) => a.ask), [1, 2]);
 });
 
+/** A hand on a filter, until it lets go. */
+function hand() {
+  let off!: (how?: "back") => void;
+  const until = new Promise<"back" | undefined>((r) => { off = r; });
+  return { until, off };
+}
+const FILTER = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id;
+const cutoff = (now: number) => ({ set: FILTER, field: "set.cutoff", now });
+const shownAt = (dawai: Dawai) => dawai.song.is(FILTER, "node")?.set?.cutoff;
+
+test("a hand on a knob is heard while it moves, and is one edit once it lets go", async () => {
+  const { pretend, dawai, asks } = await start(), { until, off } = hand(), was = pretend.number;
+  const all = [500, 600, 700].map((x) => dawai.turn(cutoff(x), "turn 1", until));
+  assert.deepEqual([asks().map((a) => a.is), pretend.number, shownAt(dawai)], [["turn", "turn", "turn"], was, 700]);
+  off();
+  assert.deepEqual(await Promise.all(all.map(outcome)), ["done", "done", "done"]);
+  assert.deepEqual([asks().at(-1), pretend.number, shownAt(dawai)], [{ is: "let_go", ask: 4, set: FILTER, field: "set.cutoff", group: "turn 1", now: 700 }, was + 1, 700]);
+});
+
+test("a hand that gives up leaves the knob as it was, and no edit", async () => {
+  const { pretend, dawai } = await start(), { until, off } = hand(), was = [pretend.number, shownAt(dawai)];
+  const done = dawai.turn(cutoff(700), "turn 1", until);
+  off("back");
+  assert.deepEqual([await outcome(done), pretend.number, shownAt(dawai)], ["done", ...was]);
+});
+
+test("the connection breaks under a hand: what it did isn't lost, and it goes on", async () => {
+  const { pretend, time, dawai } = await start(), { until, off } = hand(), was = pretend.number;
+  void dawai.turn(cutoff(700), "turn 1", until);
+  pretend.cut();
+  await time.pass(300);
+  assert.deepEqual([pretend.number, shownAt(dawai)], [was + 1, 700], "dawai let go by itself");
+  const done = dawai.turn(cutoff(800), "turn 1", until);
+  off();
+  assert.deepEqual([await outcome(done), pretend.number, shownAt(dawai)], ["done", was + 2, 800]);
+});
+
+test("a hand that lets go while dawai is away: nobody says that nothing changed", async () => {
+  const { pretend, time, dawai } = await start(), { until, off } = hand(), done = dawai.turn(cutoff(700), "turn 1", until);
+  pretend.cut(true);
+  await time.pass(1000);
+  off();
+  assert.equal(await outcome(done), "unknown");
+});
+
 test("edits go in the order they were made, also after a drag that waits", async () => {
   const { pretend, dawai, turns } = await start({ holding: true });
   void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1"); void dawai.edit(set(70)); void dawai.edit(set(52), "drag 2");

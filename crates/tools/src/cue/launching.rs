@@ -85,7 +85,7 @@ pub fn launch(name: &str, records: &Records, names: &Names) -> Result<Action, Re
     }
 }
 
-fn nothing_in(row: Id, records: &Records, names: &Names) -> Refusal {
+pub(crate) fn nothing_in(row: Id, records: &Records, names: &Names) -> Refusal {
     let has_some = |row: &Id| {
         let mut clips = records.of(Kind::Clip);
         clips.any(|(clip, _)| row_of(records, clip) == Some(*row))
@@ -131,14 +131,13 @@ pub fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Re
         Kind::Track if is_whole => return Ok(id),
         Kind::Clip if is_whole => "a clip",
         Kind::Row if is_whole => "a row",
-        Kind::Node if word == "back" && !is_whole => {
-            return Err(Refusal::new(
-                format!("{name} is a setting, and only tracks can be given back so far"),
-                "To change it, use `edit`",
-            ));
-        }
         _ => {
-            let wrong = format!("`{word}` takes a track or true");
+            let takes = if word == "back" {
+                "a track, a setting"
+            } else {
+                "a track"
+            };
+            let wrong = format!("`{word}` takes {takes} or true");
             return Err(Refusal::new(wrong, format!("Use {}", such(None))));
         }
     };

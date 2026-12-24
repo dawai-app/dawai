@@ -4,6 +4,7 @@ use crate::landing::{Done, Lacks};
 use crate::looping::Went;
 use crate::moments::moves_moments;
 use crate::stage::Item;
+use crate::taken::Ramps;
 use crate::{Act, Landed, Place, Stage, Told, Turn, When};
 use song::{Fact, Id, Who};
 use std::collections::BTreeSet;
@@ -20,6 +21,9 @@ struct Did {
     goes_round: bool,
     /// The tracks that play something else.
     afresh: BTreeSet<Id>,
+    /// The settings that something else sets.
+    settings: BTreeSet<(Id, String)>,
+    ramps: Ramps,
 }
 
 impl Stage {
@@ -36,6 +40,7 @@ impl Stage {
     /// Lands everything that's due and can. The rest is told what it waits for.
     pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         self.bring_forward();
+        let ramps = self.ramps_that_are_due();
         let (mut cues, mut edits) = (vec![], BTreeSet::new());
         for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
             match item.cue {
@@ -91,7 +96,10 @@ impl Stage {
             self.work_out_again(&before, at.running);
         }
         // Last, so that everything that's still waiting gets its moment by the bars and tempos of now.
+        did.ramps = ramps;
         cues.retain(|number| self.does_all(*number, &mut did));
+        let began = self.begin(std::mem::take(&mut did.ramps));
+        did.settings.extend(began);
         let turn = did.turned.then(|| Turn {
             is_playing: self.is_playing(),
             at: self.now().song,
@@ -102,8 +110,9 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
+        let performed = !did.afresh.is_empty() || !did.settings.is_empty();
         // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
-        let moved = did.turned || did.goes_round || !did.afresh.is_empty();
+        let moved = did.turned || did.goes_round || performed;
         let nothing = landed.is_empty() && cues.is_empty() && !moved;
         let landed = (!nothing).then(|| Landed {
             at,
@@ -113,6 +122,7 @@ impl Stage {
             turn,
             goes_round: did.goes_round,
             afresh: did.afresh.into_iter().collect(),
+            settings: did.settings.into_iter().collect(),
         });
         (landed, done)
     }
@@ -150,6 +160,7 @@ impl Stage {
         let acts = item.cue.as_mut().map(|cue| std::mem::take(&mut cue.acts));
         let (mut later, mut lacks) = (vec![], Lacks::default());
         for act in acts.into_iter().flatten() {
+            did.ramps.asked(number, &item.who, &act);
             let maker = match act {
                 Act::Launch { clip } => self.maker(clip),
                 _ => None,
@@ -176,6 +187,8 @@ impl Stage {
         }
         if let Some(cue) = &mut item.cue {
             cue.acts = later;
+            // What it launches later leaves the ramps alone that begin now.
+            cue.spares.extend(did.ramps.of(number));
         }
         (item.held, item.lacks) = (true, lacks);
         self.queue.insert(number, item);
@@ -184,6 +197,9 @@ impl Stage {
 
     /// Does one thing of a cue. Says whether that changed anything.
     fn does(&mut self, act: &Act, item: &Item, did: &mut Did) -> bool {
+        let who = &item.who;
+        let none = BTreeSet::new();
+        let spares = item.cue.as_ref().map_or(&none, |cue| &cue.spares);
         let was_playing = self.is_playing();
         let turned = match act {
             Act::Play { from } => {
@@ -201,7 +217,7 @@ impl Stage {
             }
             Act::Loop(loops) => {
                 let before = self.clock.clone();
-                let went = self.clock.loops(*loops, &item.who, item.person);
+                let went = self.clock.loops(*loops, who, item.person);
                 if went != Went::No {
                     self.work_out_again(&before, self.now().running);
                 }
@@ -209,10 +225,33 @@ impl Stage {
                 went == Went::Elsewhere
             }
             Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. } => {
-                let tracks = self.puts_on(act, &item.who);
+                let tracks = self.puts_on(act, who);
                 did.afresh.extend(&tracks);
+                if let Act::Launch { clip } = act {
+                    let own = self.moved_by(*clip);
+                    did.settings.extend(self.gives_back(own, spares));
+                }
                 return !tracks.is_empty();
             }
+            Act::GiveBack { node, setting } => {
+                let one = vec![(*node, setting.clone())];
+                let given_back = self.gives_back(one, spares);
+                did.settings.extend(given_back.iter().cloned());
+                return !given_back.is_empty();
+            }
+            Act::AutomationOn { track } => {
+                let off = self.with_automation_off(*track);
+                let given_back = self.gives_back(off, spares);
+                did.settings.extend(given_back.iter().cloned());
+                return !given_back.is_empty();
+            }
+            Act::EndRamp { node, setting } => {
+                let ended = self.ends_ramp(*node, setting);
+                did.settings.extend(ended.then(|| (*node, setting.clone())));
+                return ended;
+            }
+            // It begins once everything else is done.
+            Act::Ramp { .. } => return true,
         };
         did.turned |= turned;
         turned

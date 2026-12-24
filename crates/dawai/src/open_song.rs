@@ -24,6 +24,7 @@ use tools::{BroughtIn, NoImporter};
 use translator::{Plays, Recordings, Translator, place_in_plan, song_id};
 
 mod another;
+mod hands;
 #[cfg(test)]
 mod tests;
 
@@ -126,6 +127,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// The knobs that hands are on in the windows.
+    hands: hands::Hands,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
     /// What each agent has seen of the song.
@@ -135,7 +138,7 @@ pub struct OpenSong {
     /// Those dawai itself had a name for when this was opened, for a song that's opened later.
     named: Vec<tools::Someone>,
     /// What became of each agent's cues and edits because of others, until it's told: a person's Play, Pause or jump, or another
-    /// loop, took them out, or the bar they were for doesn't come any more.
+    /// loop, took them out, the bar they were for doesn't come any more, or someone took hold of a knob they were for.
     news: HashMap<Who, Vec<(u64, Told)>>,
     /// The running tick of the next bar line. Once that's heard, the windows are told which bars come after it. Nothing until
     /// it's looked up again.
@@ -153,6 +156,8 @@ pub struct OpenSong {
     /// The agents that were there when this was opened in place of another song. The windows go on listing them, but the
     /// song doesn't know them until they do something in it.
     visitors: Vec<Someone>,
+    /// The agents that have called since dawai started, in this song or one before it.
+    called: HashSet<Who>,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
     /// How the last save went, once it's closed.
@@ -322,6 +327,7 @@ impl OpenSong {
             late: Late::default(),
             turn: 1,
             heard: None,
+            hands: hands::Hands::default(),
             keeping: None,
             seen: HashMap::new(),
             known: People::default(),
@@ -333,6 +339,7 @@ impl OpenSong {
             cant_play: None,
             people: vec![],
             visitors: vec![],
+            called: HashSet::new(),
             agents: Err("dawai is still starting. Try again in a moment.".into()),
             saver: None,
             closed: None,
@@ -396,6 +403,13 @@ impl OpenSong {
         self.tells_who_there_is();
     }
 
+    /// An agent has made a call, so it's here and not only from an earlier time.
+    pub fn called(&mut self, who: &Who) {
+        if self.called.insert(who.clone()) {
+            self.tells_who_there_is();
+        }
+    }
+
     /// Gives a name to those of whom the song only has the id, if dawai knows one. The person hears of the others.
     pub fn names(&mut self, known: &[tools::Someone]) {
         let unnamed: Vec<Who> = self.known.unnamed().map(|one| one.who.clone()).collect();
@@ -426,12 +440,17 @@ impl OpenSong {
                 _ => one.name.clone(),
             },
             is_person: one.who.is_person(),
+            has_called: self.called.contains(&one.who),
         });
         let mut people: Vec<Someone> = people.collect();
         for one in &self.visitors {
             // A window tells them apart by their names.
             if people.iter().all(|p| p.id != one.id && p.name != one.name) {
-                people.push(one.clone());
+                let has_called = self.called.contains(&Who::new(&one.id));
+                people.push(Someone {
+                    has_called,
+                    ..one.clone()
+                });
             }
         }
         self.people = people;
@@ -450,9 +469,17 @@ impl OpenSong {
     }
 
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        let is_person = ask.person;
         let asked = self.stage.edit(steps, ask)?;
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
+        if is_person {
+            self.keep_the_news();
+        }
+        if is_person && landed.is_none() {
+            // Nothing sounds different in the song yet, but a curve can have moved a knob that the person has now.
+            self.sounds_different(self.stage.now().running);
+        }
         self.hand_over();
         Ok(asked)
     }
@@ -664,7 +691,11 @@ impl OpenSong {
         for news in self.stage.take_news() {
             let is_told = matches!(
                 news.what,
-                Told::PersonFirst | Told::OtherLoop { .. } | Told::WentBy { .. }
+                Told::PersonFirst
+                    | Told::OtherLoop { .. }
+                    | Told::WentBy { .. }
+                    | Told::KnobTaken { .. }
+                    | Told::RampTaken { .. }
             );
             if is_told && news.to != Who::new(YOU) {
                 let all = self.news.entry(news.to).or_default();
@@ -825,7 +856,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
-        if landed.facts.iter().any(can_be_heard) {
+        if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
             self.sounds_different(landed.at.running);
         }
         // If it was paused, there's no player to follow it. Then whoever made it play starts one.
@@ -897,6 +928,7 @@ impl OpenSong {
     /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
     /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
+        self.all_let_go();
         // It stops in the middle of a file.
         (self.reader, self.arrived) = (None, vec![]);
         let Some(mut saver) = self.saver.take() else {
@@ -1501,13 +1533,13 @@ impl OpenSong {
 
     /// What plays from here on, for a player that began when the stage's running clock said `began`.
     fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
-        let playing = self.stage.playing(began);
-        (self.translator).plan(self.stage.sound(), &playing, &self.recordings)
+        let performed = self.stage.performed(began);
+        (self.translator).plan(self.stage.sound(), &performed, &self.recordings)
     }
 
     /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
     fn clips(&self) -> Vec<(Id, Ticks, Ticks)> {
-        let playing = self.stage.playing(Ticks(0));
+        let playing = self.stage.performed(Ticks(0)).tracks;
         let clips = self.stage.sound().of(Kind::Clip);
         let place = clips.filter_map(|(id, clip)| {
             let time = |field| clip.get(field).and_then(Value::time);
@@ -1737,6 +1769,18 @@ impl link::Dawai for OpenSong {
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.edit(steps, ask)
+    }
+
+    fn turns(&mut self, to: Step, ask: Ask) -> Result<(), Refused> {
+        self.hand_turns(to, ask)
+    }
+
+    fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.hand_lets_go(to, ask)
+    }
+
+    fn gives_up(&mut self, node: Id, field: &str, ask: Ask) {
+        self.hand_gives_up(node, field, &ask);
     }
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
