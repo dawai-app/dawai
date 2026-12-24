@@ -67,14 +67,15 @@ test("by keyboard: ⌥⇧→ moves the end, ⌘E splits at the place and selects
   const { page, faults, ids } = await open();
   await lane(page, "Bass").focus();
   await page.keyboard.press("ArrowRight");
-  for (let i = 0; i < 8 && !/9\.1, “Answer”/.test((await spoken(page).textContent())!); i++) await page.keyboard.press("Meta+ArrowRight");
+  for (const key of ["Meta+ArrowRight", "Meta+ArrowRight"]) await page.keyboard.press(key);
+  if (!/Answer/.test((await spoken(page).textContent())!)) await page.keyboard.press("Meta+ArrowLeft");
   await saying(page, "Bass, 9.1, “Answer” selected");
   await page.keyboard.press("Meta+e"); // at its start, which isn't inside it
   await says(page, "“Answer” can only be split somewhere inside it. Put the place or the playhead there.");
   assert.deepEqual(await asked(page), []);
   await pretend(page, (p) => { p.acts = { did: [] }; });
   await page.keyboard.press("Alt+Shift+ArrowRight");
-  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  await page.waitForFunction(() => (window as unknown as Its).pretend.number === 501); // answered, so the next `acts` is for the split
   await page.keyboard.press("ArrowRight");
   await saying(page, "Bass, 10.1, “Answer” selected");
   await page.evaluate((id) => {
@@ -94,8 +95,11 @@ test("renaming from the menu: the field stands on the clip, a drag in it moves n
   await field.waitFor();
   const box = (await field.boundingBox())!;
   assert.ok(Math.abs(box.x - x(9)) < 12, `the field is at ${box.x}, and the clip at ${x(9)}`);
-  assert.deepEqual(await problems(page), []);
-  await field.focus(); // `problems` took the keyboard
+  assert.deepEqual(await problems(page), []); // it takes the keyboard, which closes the field
+  await field.waitFor({ state: "detached" });
+  await page.mouse.click(x(12), await y("Bass"), { button: "right" });
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await field.waitFor();
   await page.mouse.move(box.x + 8, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + 150, box.y + box.height / 2, { steps: 4 }); await page.mouse.up();
   await page.mouse.dblclick(box.x + 8, box.y + box.height / 2);
   await settled(page);
