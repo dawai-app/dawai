@@ -991,6 +991,17 @@ fn a_refused_action_leaves_the_song_as_it_was_and_says_which_step() {
     }
 }
 
+/// What else it cost is in the lines.
+#[test]
+fn a_larger_action_is_told_as_what_the_person_did() {
+    let (_desk, mut window, [_, _, clip]) = with_a_clip();
+    let split = json!({"do": "split_clip", "id": clip, "at": 4});
+    let ask = window.asks(json!({"is": "edit", "steps": [split]}));
+    let answer = window.until(ask).pop().unwrap();
+    let title = &answer["change"]["title"];
+    assert_eq!(title, "split \"Line\" on Bass 2 at bar 2", "{answer}");
+}
+
 /// A plain edit has an outcome too, and is refused in the words it always was: with who is behind it.
 #[test]
 fn a_plain_edit_says_what_it_cost_and_is_refused_as_before() {

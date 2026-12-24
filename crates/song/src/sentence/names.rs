@@ -311,9 +311,22 @@ impl<'a> Sides<'a> {
     }
 
     /// A time on the timeline: `bar 5`, or `bar 5, beat 3.5`.
-    fn bar(&self, side: Side, at: Ticks) -> String {
+    pub fn bar(&self, side: Side, at: Ticks) -> String {
         let place = self.map(side).map(|map| map.bar_beat(at));
         place.map_or_else(String::new, |p| bar_beat(p.bar, p.beat))
+    }
+
+    /// `bars 5–8`, or `bar 5, beat 3 to bar 7`, where it ends, if it isn't whole bars.
+    pub fn stretch(&self, side: Side, from: Ticks, until: Ticks) -> String {
+        let whole = |at| {
+            let place = self.map(side)?.bar_beat(at);
+            (thousandths(place.beat) == 1.0).then_some(place.bar)
+        };
+        match (whole(from), whole(until)) {
+            (Some(first), Some(end)) if end == first + 1 => format!("bar {first}"),
+            (Some(first), Some(end)) => format!("bars {first}–{}", end - 1),
+            _ => format!("{} to {}", self.bar(side, from), self.bar(side, until)),
+        }
     }
 
     /// The signature a clip counts in: its own, or the song's where it starts.

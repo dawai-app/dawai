@@ -1,6 +1,6 @@
 //! What people and agents ask the stage, and what it says back.
 use crate::{Loops, Place, When};
-use song::{By, Fact, Id, Who};
+use song::{By, Deed, Fact, Id, Who};
 use std::sync::Arc;
 use time::Ticks;
 
@@ -14,6 +14,8 @@ pub struct Ask {
     pub when: Option<When>,
     /// The name of the group an edit is part of.
     pub group: Option<String>,
+    /// The one larger action that an edit is, if it's nothing else, for its title.
+    pub deed: Option<Deed>,
 }
 
 impl Ask {
@@ -23,6 +25,7 @@ impl Ask {
             person: true,
             when: None,
             group: None,
+            deed: None,
         }
     }
 

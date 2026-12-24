@@ -3,9 +3,10 @@
 //! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
 //! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
 use crate::value::Field;
-use crate::{Change, Fact, Id, KINDS, Kind, Records};
+use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records};
 use std::collections::HashSet;
 
+mod deeds;
 mod items;
 mod names;
 use items::{Did, Item, Items, Small};
@@ -30,12 +31,18 @@ pub struct Words {
 /// Puts facts in words, from them and the song just after them. The facts can be those of several
 /// changes, one after the other: only what's different in the end is told.
 pub fn what_changed(records: &Records, facts: &[Fact]) -> Words {
+    what_was_done(records, facts, None)
+}
+
+/// The same for an edit that was one larger action, if it's known which.
+pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
-    let title = match &items.all[..] {
+    let title = deed.and_then(|deed| items.title_of_deed(deed));
+    let title = title.unwrap_or_else(|| match &items.all[..] {
         [] => "changed nothing in the end".into(),
         [one] => items.title(one),
         several => items.title_of_several(several),
-    };
+    });
     Words {
         title: cut(&title),
         lines: items.lines(facts),
