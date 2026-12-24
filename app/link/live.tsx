@@ -1,5 +1,5 @@
 // The window on a real song: what dawai says, given to the views, and what a person does, given to dawai.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { placedAt, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
@@ -38,6 +38,15 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
   }), [dawai, playback.playing, silent, level]);
 
+  // Another song: a notice or a refusal about the last one has numbers and ids that can be something else in this one. So they
+  // go before anyone can press them, and before what's below says anything new.
+  useLayoutEffect(() => {
+    if (!known.songs) return;
+    setSaid([]);
+    setRefused(new Map());
+    const called = music?.name;
+    say({ id: "another song", text: `${known.openedBy ? `${known.openedBy} opened “${called}”` : `“${called}” is open now`}. The song before it is saved.` });
+  }, [known.songs]);
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useArrivals(known, say);
@@ -45,13 +54,13 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
 
   // Nothing else in the window says the song's name.
   const name = known.state === "opening" ? "" : music?.name;
-  useEffect(() => { if (known.songs) say({ id: "another song", text: `Another song is open now: “${name}”. The one before is saved.` }); }, [known.songs]);
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
   const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
   if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
-  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  // By `key`: it keeps what's selected and open by ids, so it begins afresh with another song.
+  return <Window key={known.songs} none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
@@ -94,7 +103,7 @@ function useArrivals({ state, people }: Known, say: (m: Said) => void) {
   useEffect(() => {
     if (state !== "on") return;
     if (known.current) for (const p of people) if (!p.person && !known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
-    known.current = new Set(people.map((p) => p.id));
+    known.current = new Set([...known.current ?? [], ...people.map((p) => p.id)]); // in another song they come again, and are no news
   }, [state, people]);
 }
 

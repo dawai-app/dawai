@@ -1362,6 +1362,10 @@ impl link::Dawai for OpenSong {
         self.run
     }
 
+    fn opened_by(&self) -> Option<&str> {
+        self.news.as_ref().map(|news| &*news.by)
+    }
+
     fn playback(&self) -> link::Playback {
         let now = self.sounding();
         link::Playback {

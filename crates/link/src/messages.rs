@@ -33,9 +33,10 @@ pub fn no(other_version: bool) -> Vec<u8> {
 }
 
 /// `until`: the last request that got here, for a window that was connected before.
-/// `run` is new for each song that's opened, and `started` for each time dawai starts.
+/// `run` is new for each song that's opened, and `started` for each time dawai starts. `opened_by`: who opened
+/// this song in place of another.
 pub fn hello(
-    (run, started): (&str, &str),
+    (run, started, opened_by): (&str, &str, Option<&str>),
     window: &str,
     you: &str,
     takes: &[&str],
@@ -50,6 +51,9 @@ pub fn hello(
         "you": you,
         "takes": takes,
     });
+    if let Some(name) = opened_by {
+        hello["opened_by"] = name.into();
+    }
     if let Some(until) = until {
         hello["back"] = json!({ "until": until });
     }

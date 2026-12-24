@@ -45,6 +45,9 @@ impl Dawai for Program {
     fn run(&self) -> u64 {
         self.run
     }
+    fn opened_by(&self) -> Option<&str> {
+        (self.run > 0).then_some("Moss")
+    }
     fn new_id(&mut self, kind: Kind) -> Id {
         self.stage.make_steps(|song| song.new_id(kind))
     }
