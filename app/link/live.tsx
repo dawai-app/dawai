@@ -6,7 +6,7 @@ import { inWords } from "../views/loop.ts";
 import { placedAt, type Act, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, curly, sentence } from "./act.ts";
+import { acting, curly, linedUp, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
@@ -74,6 +74,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useEffect(() => { if (over) unsay("not silenced"); }, [over]); // it is quiet, or it can be asked again
   useArrivals(known, say);
   useLooped(known, who, act, say, unsay);
+  useLinedUp(dawai, known, said.some((m) => m.id === "off bar"), unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
@@ -145,6 +146,11 @@ function useLooped({ looped, loop, music }: Known, who: ReadonlyMap<string, Pers
     say({ id: "looped", text: newest.on ? `${by} is looping ${bars}.` : `${by} stopped looping ${bars}.`, actions: [newest.on ? { name: "Stop looping", onPress: () => { unsay("looped"); act.switchLoop(false); } } : { name: "Loop again", onPress: () => { unsay("looped"); act.switchLoop(true); } }] });
   }, [newest]);
   useEffect(() => { if (seen.current && seen.current.on !== on) unsay("looped"); }, [on]); // it went off by itself, or on again
+}
+
+/** Takes away the notice about clips off the bar lines once they're on them again. */
+function useLinedUp(dawai: Dawai, { music }: Known, there: boolean, unsay: (id: string) => void) {
+  useEffect(() => { if (there && linedUp(dawai)) unsay("off bar"); }, [music, there]);
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */

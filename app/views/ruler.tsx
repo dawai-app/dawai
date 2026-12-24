@@ -1,10 +1,12 @@
-// Above the song: the Grid and "Whole song", then the sections (sections.tsx), the bar numbers, the playhead and the way back to it.
+// Above the song: the Grid and "Whole song", then the sections (sections.tsx), the bar numbers, the changes of
+// tempo and signature (marks.tsx), the playhead and the way back to it.
 import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
 import { Button, Drawing, colours, drawPlayhead, letters, useMenu, type BarStart, type MenuItem } from "../look/index.ts";
 import { SECTIONS, drawBand, useBand } from "./band.ts";
 import { barAt, beatFrom, startOf } from "./bars.ts";
 import { GridMenu, type Snap } from "./grid.tsx";
 import { bandAt, inWords, pressLoop } from "./loop.ts";
+import { Marks } from "./marks.tsx";
 import { notYet, type Act, type Band, type Now, type Song } from "./model.ts";
 import { Sections } from "./sections.tsx";
 import { useSeen, useWide, type Stretch, type Timeline } from "./timeline.ts";
@@ -37,6 +39,7 @@ export function Ruler(p: { song: Song; now: Now; act: Act; line: Timeline }) {
     <div className="ruler-place" {...keeps}>
       <Sections {...p} />
       <Strip {...p} strip={strip} covers={covers} />
+      {(p.song.tempos.length > 1 || p.song.signatures.length > 1) && <Marks {...p} />}
       {away !== 0 && <div ref={back} className={"way-back" + (away < 0 ? " left" : "")}>
         <Button small label={`Follow the playhead, bar ${bar}`} title="Follow the playhead (F)" onPress={() => { line.follow(); ruler().focus({ preventScroll: true }); }}>Bar {bar}</Button>
       </div>}
