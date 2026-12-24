@@ -4,8 +4,10 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look, undo};
+use tools::{Call, cue, edit, find, look, undo};
 
+#[path = "edits/help.rs"]
+mod help;
 #[path = "edits/slices.rs"]
 mod slices;
 
@@ -913,7 +915,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             connect("drums/kick", "bass/filter.trigger", none.clone()),
-            "Bass/Filter has no trigger. These do: compressor and gate",
+            "Bass/Filter has no trigger. These do: compressor, follow, gate and random",
         ),
         (
             connect("drums/kick", "bass/compressor.trigger", json!("-6 dB")),
@@ -975,10 +977,6 @@ fn what_is_refused_says_what_to_do() {
             json!({"copy": "bass"}),
             "dawai can't copy yet. Add another one like it",
         ),
-        (
-            json!({"shape": "bass/line"}),
-            "dawai can't shape yet. An edit can",
-        ),
     ] {
         let no = desk.refuses(json!([step]));
         assert!(
@@ -1026,7 +1024,7 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
 
 /// What `find` lists, by id.
 fn listed(desk: &Desk) -> Vec<String> {
-    let list = find(desk.records(), json!({"for": []}).as_object().unwrap()).unwrap();
+    let list = find(desk.records(), json!({"kind": "node"}).as_object().unwrap()).unwrap();
     let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
     let ids = lines.filter_map(|line| Some(line.split_once(':')?.0.into()));
     ids.collect()
@@ -1243,6 +1241,36 @@ fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
     desk.does(json!([{"curve": "bass.level", "are": "1|1 off\n3|1 0 dB"}]));
     let shown = desk.call("Juniper", look, json!({"at": ["bass.level"]}));
     assert!(shown.unwrap().contains("1|1 off"));
+}
+
+/// A musician tunes a kick to a note, and what a reply shows of it is taken back as the same.
+#[test]
+fn a_setting_in_hz_takes_a_note() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let says = desk.does(json!([{"set": {"drums/body.tune": "F1", "bass/filter.cutoff": "Gb3"}}]));
+    let lines = [
+        "Drums/Body.tune is 43.6535 Hz (F1). It was 50 Hz",
+        "Bass/Filter.cutoff is 184.997 Hz (F#3). It was 300 Hz",
+    ];
+    for line in lines {
+        assert!(says.contains(line), "{says}");
+    }
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"set": {"drums/body.tune": "43.6535 Hz (F1)"}}]));
+    assert!(says.contains("was 43.6535 Hz (F1) already"), "{says}");
+    assert!(before == *desk.records());
+    let no = desk.refuses(json!([{"set": {"drums/body.tune": "C-1"}}]));
+    assert!(no.contains("It can be from 20 Hz to 2 kHz"), "{no}");
+    // The points stay as `edit` takes them.
+    desk.does(json!([{"curve": "bass/filter.cutoff", "are": "1|1 a4\n3|1 1 kHz hold"}]));
+    let shown = desk.call("Juniper", look, json!({"at": ["bass/filter.cutoff"]}));
+    let shown = shown.unwrap().replace('\u{a0}', " ");
+    assert!(
+        shown.ends_with("\n1|1 440 Hz line\n3|1 1 kHz hold"),
+        "{shown}"
+    );
 }
 
 #[test]

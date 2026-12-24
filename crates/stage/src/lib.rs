@@ -8,6 +8,7 @@
 //! - `moments` works out when something lands, and works it out again when the song's course changes.
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
+//! - `shape` uses a note tool in an edit.
 //! - `unheard` says which waiting lines nothing will be heard of.
 //! - `performing` is what's performed beside the song.
 //! - `find` is the one search, for agents and the window.
@@ -22,14 +23,19 @@ mod moments;
 mod performing;
 mod said;
 mod settle;
+mod shape;
 mod stage;
 mod unheard;
 mod when;
 
 pub use clock::{Place, time_map, try_time_map};
-pub use find::{Found, Is, Item, Things};
+pub use find::{AboutTool, Found, Is, Item, Things};
+pub use note_tools::{
+    Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
+};
 pub use performing::{OnTrack, TrackPlays};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, News, Told, Turn, Waiting};
+pub use shape::{NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use translator::{About, AboutSetting, Added, MACRO, Sort};
 pub use unheard::Unheard;

@@ -10,7 +10,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **A refusal is an MCP error result with two parts:** what was wrong, and what to do instead, with the right names listed. For an edit it also gives the step, and "Nothing was changed."
 - **An unknown field is refused,** with the ones that exist. So is a value outside its range.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
-- **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,700 now.
+- **All the descriptions together stay under 3,500 tokens,** because every agent carries them all the time. Each tool's stays under 4,096 characters, because that's where Claude Code cuts it off, and so does the introduction. A check counts both, with four characters to a token. It was 3,000 until 24 December 2026. With `cue`, `project`, recording and the note tools it was full, and cutting further would have taken out what keeps a first edit from being refused. It isn't raised again for each new tool: the next one after launching clips and the grid makes room first.
 - **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
 - A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it renders a sample or finds the hits in one. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
@@ -45,7 +45,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 ### Values, places and notes
 
-- Values take the units in [node-files.md](node-files.md#the-description): `400 Hz`, `1.2 kHz`, `-6 dB`, `off`, `35 %`, `120 ms`, `2 beats`, `4:1`, `C2`. A plain number is in the setting's own unit.
+- Values take the units in [node-files.md](node-files.md#the-description): `400 Hz`, `1.2 kHz`, `-6 dB`, `off`, `35 %`, `120 ms`, `2 beats`, `4:1`, `C2`. A plain number is in the setting's own unit. A setting in Hz takes a note too, such as `A2`, and is kept in Hz. Replies show the note beside a value within 3 cents of one: `43.6535 Hz (F1)`. A curve's points don't.
 - A place is `bar|beat`, both from 1. On the timeline a bar is the song's. In a clip, bars count from the clip's start.
 - **A beat is the signature's bottom number in places, note lengths, `loop`, `for` and `over`.** In 7/8, a note of length 1 is an eighth. **In a setting it's always a quarter note:** an LFO's `2 beats` is the same in any signature.
 - A timeline clip keeps the signature the song has where it starts. A grid clip has its own, or the song's first if it has none.
@@ -92,10 +92,10 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool`, `sample` and `help` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
-- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
+- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
 
 ## `edit`
 
@@ -110,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, or a clip on the timeline without `over`, and `remove` for a track, a node, a macro or a clip. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -134,7 +134,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
 | `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
-| `shape` | `with`, `amount`, `bars` | A note tool |
+| `shape` | `with`, `amount`, `bars`, `set` | A note tool, on the notes of a clip or only those in `bars`. `with` is its id or name, `amount` its main setting if it has one, and `set` any of its settings by their ids. What isn't given is where it starts. `{"shape": "bass/riff", "with": "swing", "amount": "60 %", "set": {"grid": "1/16"}}`. If a note lands on another, one is taken out, and the reply says how many |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
 
 - **A new thing's name works in later steps.**

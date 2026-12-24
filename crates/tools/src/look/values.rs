@@ -1,6 +1,6 @@
 //! One setting as text: what it is now, what it is in the song if that's different, and what moves it.
 use super::Room;
-use crate::about::{few, info, shown_name, time_in};
+use crate::about::{few, info, note_at, shown_name, time_in};
 use crate::names::{Known, Names};
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
 use stage::Waiting;
@@ -49,8 +49,20 @@ impl<'a> Reading<'a> {
         self.room.is_some_and(|room| room.while_playing)
     }
 
-    /// Without its name: `400 Hz`, `off`, or `nothing` for a recording that isn't chosen.
+    /// Without its name: `400 Hz`, `off`, or `nothing` for a recording that isn't chosen. In Hz with the note, if it's on one:
+    /// `43.6535 Hz (F1)`.
     pub fn value(&self, setting: Option<&Setting>, value: Option<&Value>) -> String {
+        let text = self.point(setting, value);
+        let hz = setting.filter(|setting| setting.unit == "hz");
+        let hz = hz.and(value).and_then(Value::number);
+        match hz.and_then(|hz| note_at(hz, self.names.notes)) {
+            Some(note) => format!("{text} ({note})"),
+            None => text,
+        }
+    }
+
+    /// The same without the note, for a curve's points: those are only what `edit` needs.
+    pub fn point(&self, setting: Option<&Setting>, value: Option<&Value>) -> String {
         let write = |x: f64| setting.map_or(x.to_string(), |s| s.write(x, self.names.notes));
         let Some(value) = value else {
             return "nothing".into();

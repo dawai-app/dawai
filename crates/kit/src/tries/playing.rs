@@ -1,5 +1,5 @@
 //! Gives a node just what the engine would, block by block.
-use super::{Heard, RATE, Try, Wave};
+use super::{Heard, RATE, Tempo, Try, Wave};
 use crate::describe::{Gives, Setting, Unit};
 use crate::engine::{Cell, Given, Row, Runner, SHOWS, Slide, mix};
 use crate::{
@@ -36,8 +36,7 @@ fn test_recording(rate: f64) -> &'static Audio {
 /// A [`Try`] being played.
 pub(super) struct Playing<'t> {
     of: &'t Try,
-    /// Beats in a sample.
-    each: f64,
+    tempo: Tempo,
     /// The block in which the other seven notes start, if there are any. Below 0 when they start before the one that's
     /// heard, which always starts at 0.
     others: Option<i64>,
@@ -47,8 +46,9 @@ pub(super) struct Playing<'t> {
 struct Block<const V: usize> {
     /// Its first sample. Below 0 before the note that's heard.
     first: i64,
-    /// The song's beat there.
+    /// The song's beat there, and how many beats each sample of the block lasts: the average, as in the engine.
     song: f64,
+    each: f64,
     starts: Which<V>,
 }
 
@@ -69,13 +69,12 @@ struct Moved<const V: usize> {
 
 impl<'t> Playing<'t> {
     pub fn new(of: &'t Try) -> Self {
-        let each = of.bpm / 60.0 / of.rate;
+        let tempo = Tempo::new(of.from, of.bpm, of.rate, &of.glides);
+        let block = |beat: f64| (tempo.sample(of.from + beat) / BLOCK as f64).floor() as i64;
         Playing {
             of,
-            each,
-            others: of
-                .others
-                .map(|beat| (beat / each / BLOCK as f64).floor() as i64),
+            others: of.others.map(block),
+            tempo,
         }
     }
 
@@ -125,17 +124,17 @@ impl<'t> Playing<'t> {
             all_shown: vec![],
             finished: None,
             will_finish: true,
-            from: of.from,
-            each: self.each,
+            tempo: self.tempo.clone(),
             rate: of.rate,
         };
-        let end = (beats / self.each / BLOCK as f64).ceil() as i64;
+        let end = (self.tempo.sample(of.from + beats) / BLOCK as f64).ceil() as i64;
         for b in self.others.unwrap_or(0).min(0)..end {
             let first = b * BLOCK as i64;
             let starts = Which(self.starts().map(|start| start == b));
             let block = Block {
                 first,
-                song: of.from + first as f64 * self.each,
+                song: self.tempo.beat(first),
+                each: self.tempo.beats(first, first + BLOCK as i64) / BLOCK as f64,
                 starts,
             };
             let moved = self.settings(&block, &mut settings);
@@ -214,11 +213,6 @@ impl<'t> Playing<'t> {
         self.split(sample, mine, |_| setting.between(mine, far, 0.5))
     }
 
-    /// The sample that something at this beat lands on, allowing for a little rounding.
-    fn lands(&self, beat: f64) -> i64 {
-        ((beat - self.of.from) / self.each - 1e-6).ceil() as i64
-    }
-
     /// A setting that a sound moves, at every sample of a block, as if its steps came at once. It gives how far short of
     /// that each sample still is, while the setting slides to a step. What moves it changes how far that is too, so one
     /// number for the whole slide would make it jump.
@@ -236,7 +230,7 @@ impl<'t> Playing<'t> {
             let sample = block.first + i as i64;
             let mut now = self.of.set[place];
             for (_, beat, to) in self.of.steps.iter().filter(|step| step.0 == place) {
-                let on = self.lands(*beat);
+                let on = self.tempo.lands(*beat);
                 if on > sample {
                     break;
                 }
@@ -264,7 +258,7 @@ impl<'t> Playing<'t> {
         let before = now.clone();
         let mut step = vec![0; now.len()];
         for (place, beat, x) in &self.of.steps {
-            let on = self.lands(*beat) - block.first;
+            let on = self.tempo.lands(*beat) - block.first;
             if on < BLOCK as i64 {
                 now[*place] = *x;
                 step[*place] = on.max(0) as usize;
@@ -377,12 +371,13 @@ impl<'t> Playing<'t> {
         if let Some(wave) = &self.of.sound {
             io.sound = self.sound(block, wave);
         }
-        io.beats = (self.each * BLOCK as f64) as f32;
+        io.beats = (block.each * BLOCK as f64) as f32;
         io.song = Clock {
             beat: [block.song; V],
-            each: self.each,
+            each: block.each,
         };
         io.age = io.song;
+        io.pace = block.each;
         io.jumped = block.first == 0 && !self.of.in_box();
         // By note, as the engine does, and not by which of the eight voices plays it.
         let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
@@ -398,7 +393,7 @@ impl<'t> Playing<'t> {
         // The first sample of the block in which a note that isn't there from the start begins.
         let block_long = BLOCK as i64;
         let begins =
-            (self.of.begins).map(|beat| self.lands(beat).div_euclid(block_long) * block_long);
+            (self.of.begins).map(|beat| self.tempo.lands(beat).div_euclid(block_long) * block_long);
         if begins.is_some_and(|begins| block.first < begins) {
             return io;
         }
@@ -409,7 +404,7 @@ impl<'t> Playing<'t> {
             let starts = self.starts::<V>();
             let age: [f64; V] = from_fn(|v| {
                 let start = begins.unwrap_or(starts[v] * block_long);
-                (block.first - start) as f64 * self.each + gone[v]
+                self.tempo.beats(start, block.first) + gone[v]
             });
             if self.of.in_box() {
                 io.age.beat = age;

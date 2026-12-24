@@ -1,3 +1,4 @@
+use super::step::{WORDS, with_article};
 use super::*;
 use crate::look::look;
 use crate::names::Names;
@@ -6,6 +7,8 @@ use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
+
+mod shape;
 
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
 struct Pretend {
@@ -388,7 +391,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
+    let there_is = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "section", "name": "Drop"}), format!("dawai can't add a section yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
@@ -733,4 +736,51 @@ fn what_an_agent_says_it_did_goes_in_as_one_line_or_not_at_all() {
     let no = reply.unwrap_err();
     assert!(no.starts_with("`say` has 201 characters"), "{no}");
     assert_eq!(still, title);
+}
+
+/// So that whoever adds a step is told to write its page.
+#[test]
+fn every_step_there_is_has_a_page() {
+    let word = |step: &Json| WORDS.into_iter().find(|word| step.get(word).is_some());
+    let mut examples: Vec<Json> = vec![];
+    for page in crate::pages() {
+        for example in page.examples() {
+            if let crate::Example::Edit(steps) = example {
+                let steps = steps.iter().map(|step| serde_json::from_str(step).unwrap());
+                examples.extend::<Vec<Json>>(steps.collect());
+            }
+        }
+    }
+    let kinds = [
+        "track",
+        "clip",
+        "node",
+        "macro",
+        "sample",
+        "player",
+        "row",
+        "section",
+        "tempo",
+        "signature",
+    ];
+    let others = WORDS.into_iter().filter(|word| *word != "add");
+    let steps = others
+        .map(|word| (word, None))
+        .chain(kinds.map(|kind| ("add", Some(kind))));
+    for (does, kind) in steps {
+        let step = json!({does: kind.unwrap_or("bass")});
+        let said = desk().call(crate::edit, json!({"steps": [step]}));
+        let not_yet = match kind {
+            Some(kind) => format!("dawai can't add {} yet", with_article(kind)),
+            None => format!("dawai can't {does} yet"),
+        };
+        if said.is_err_and(|no| no.contains(&not_yet)) {
+            continue;
+        }
+        let has_it = examples.iter().any(|example| {
+            let same_kind = kind.is_none_or(|kind| example["add"] == kind);
+            word(example) == Some(does) && same_kind
+        });
+        assert!(has_it, "no page has an example with {step}");
+    }
 }

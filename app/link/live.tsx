@@ -29,8 +29,8 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const who = useMemo(() => peopleOf(known), [known.people, known.you]);
   const coming = useComing(dawai, known, who);
   const song = useMemo(() => songOf(known, coming, refused, who), [music, coming, refused, who, known.happened]);
-  const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
+  const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const now = useMemo<Now>(() => ({
     playing: playback.playing, silent, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet

@@ -1,0 +1,20 @@
+Set anything that has a value: settings, levels, names, the tempo, where a clip is
+also: change turn mute volume pan bpm key signature rename move longer shorter off bypass
+
+{"set": {"bass/filter.cutoff": "400 Hz", "bass.level": "-6 dB", "drums.mute": "on"}}
+
+A clip has a place, `at`, and a length, `for`. Changing them moves it or makes it longer:
+
+{"set": {"bass/Answer.at": "9|1", "bass/Answer.for": "16 bars"}}
+
+An effect that's off lets the sound through as it came. A source that's off is silent:
+
+{"set": {"bass/filter.on": "off"}}
+
+The song has a tempo, a key and a signature:
+
+{"set": {"song.tempo": 124, "song.key": "F minor"}}
+
+A new name:
+
+{"set": {"bass/filter.name": "Edge"}}

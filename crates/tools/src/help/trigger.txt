@@ -1,0 +1,7 @@
+Let one sound turn another down, such as a kick and a bass
+also: sidechain sidechaining pump pumping duck ducking under
+
+{"add": "node", "is": "compressor", "to": "bass"}
+{"connect": "drums/kick", "to": "bass/compressor.trigger"}
+
+With a Notes box as the trigger, only that one counts. With a track, all of it does, also while it's muted. How far the other goes down is up to the compressor's `threshold` and `ratio`.

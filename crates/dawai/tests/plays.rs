@@ -226,16 +226,23 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     assert_eq!(open.sounding().at, open.stage().now().song);
     assert_eq!(open.sounding().at, new.sounding().at);
 
-    open.cue("stop", vec![Act::Stop], agent()).unwrap();
+    // On the next beat, because by the next bar the song is over.
+    let stop = agent().at(When::Beat);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
     let at = open.stage().waiting()[0].lands.unwrap();
     played(&mut open, 5 * RATE as usize);
     assert!(!open.sounding().is_playing);
     assert_eq!(open.sounding().at, at.song);
     assert!(loudest(&played(&mut open, 1_000)) < 0.001);
-    // And it goes on from there.
+    // And it goes on from there. The bass is turned down by now, so it's not loud.
     open.cue("play", vec![Act::Play { from: None }], agent())
         .unwrap();
-    assert!(loudest(&played(&mut open, RATE as usize)) > 0.01);
+    let mut new = a_new_one_with(&song);
+    new.jump(at.song).unwrap();
+    new.play().unwrap();
+    let heard = played(&mut open, RATE as usize);
+    assert!(heard == played(&mut new, RATE as usize));
+    assert!(loudest(&heard) > 0.001, "{}", loudest(&heard));
 }
 
 /// Someone pauses and plays again, and nothing stops it later because of what was asked before.
@@ -253,7 +260,7 @@ fn a_persons_hand_takes_out_what_an_agent_would_do() {
     assert!(open.sounding().is_playing);
     let who = Who::new("a1");
     assert_eq!(tools::Dawai::taken_out(&mut open, &who), [stop]);
-    assert_eq!(tools::Dawai::taken_out(&mut open, &who), []);
+    assert_eq!(tools::Dawai::taken_out(&mut open, &who), Vec::<u64>::new());
 }
 
 /// The bar line is right where the stop would land.

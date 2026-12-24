@@ -397,10 +397,10 @@ impl Windows {
         let now = dawai.playback();
         // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
         let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
-        if now.is_playing && !sounds && is_between && self.told == Some(now) {
+        if now.is_playing && !sounds && is_between && self.told.as_ref() == Some(&now) {
             return;
         }
-        self.told = Some(now);
+        self.told = Some(now.clone());
         if sounds {
             self.heard = Some(Instant::now());
         }

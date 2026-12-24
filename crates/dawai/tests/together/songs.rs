@@ -5,6 +5,7 @@ use super::has;
 use serde_json::{Value, json};
 use std::fs;
 use std::os::unix::fs::symlink;
+use tools::Example;
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
@@ -74,6 +75,29 @@ fn a_copy_is_open_and_the_original_stays_as_it_is() {
     fern.does("project", opens("First song"));
     let first = song(&dawai, &place);
     assert!(has(&first, "Lead") && !has(&first, "Only here"));
+}
+
+#[test]
+fn every_project_call_in_the_help_works() {
+    let place = Place::new();
+    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let fern = Agent::joins(&place, &dawai);
+    let mut tried = 0;
+    for page in tools::pages() {
+        for example in page.examples() {
+            if let Example::Call {
+                tool: "project",
+                fields,
+            } = example
+            {
+                let mut fields: Value = serde_json::from_str(&fields).unwrap();
+                fields.as_object_mut().unwrap().remove("me");
+                fern.does("project", fields);
+                tried += 1;
+            }
+        }
+    }
+    assert!(tried > 1);
 }
 
 #[test]
