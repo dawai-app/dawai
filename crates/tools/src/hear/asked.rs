@@ -473,8 +473,10 @@ mod tests {
     #[test]
     fn a_row_needs_clips_and_a_track_plays_one_at_a_time() {
         let mut small = small();
-        let other = small.made.grid_clip(small.bass, "Other", small.row);
         let row = [("name", "Row 2".into()), ("order", 2.0.into())];
+        let second = small.made.make(Kind::Row, row);
+        let other = small.made.grid_clip(small.bass, "Other", second);
+        let row = [("name", "Row 3".into()), ("order", 3.0.into())];
         small.made.make(Kind::Row, row);
         let names = Names::new(small.made.song().records());
         let says = |what: &[&str]| {
@@ -483,12 +485,12 @@ mod tests {
             read.expect_err("it's refused").to_string()
         };
         assert_eq!(
-            says(&["Row 2"]),
-            "Row 2 has no clips. These have some: Row 1."
+            says(&["Row 3"]),
+            "Row 3 has no clips. These have some: Row 1 and Row 2."
         );
         let (idea, other) = (names.name(small.idea), names.name(other));
         assert_eq!(
-            says(&["Row 1"]),
+            says(&["Row 1", "Row 2"]),
             format!("Bass plays one clip at a time. Leave out {other} or {idea}.")
         );
     }

@@ -252,6 +252,7 @@ fn clip(open: &mut OpenSong, track: Id, row: Option<Id>, lasts: i64, long: i64) 
     let (clip, note) = open.make_steps(|song| (song.new_id(Kind::Clip), song.new_id(Kind::Note)));
     let mut fields = vec![
         ("in", Value::from(track)),
+        ("name", clip.to_string().as_str().into()),
         ("loop", Ticks(lasts).into()),
         ("from", Ticks(0).into()),
     ];
