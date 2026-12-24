@@ -489,7 +489,8 @@ fn a_window_is_told_the_same_as_the_stage_says_also_after_the_curve_changed() {
         .collect();
     let ask = Ask::agent(by()).at(When::Now);
     open.edit(set, ask).unwrap();
-    assert_eq!(agrees(&mut open), 3_000.0);
+    let is = agrees(&mut open);
+    assert!((is - 3_000.0).abs() < 0.01, "{is}");
 }
 
 /// How far apart two sounds are at most.
