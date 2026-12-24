@@ -131,87 +131,90 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
   const hand = p.song.hands?.get(a.id), held = hand?.on ? hand : undefined;
   const cover = !onClip && !hand && a.song ? covered(track, a) : [];
   const pointer = usePoints({ part: p, a, box: ref, line, onEdit, ...(onClip && { clip: { ...shape!, id: clip!, of: inClip!.clip } }) });
+  // The menu stands beside the lane, not in it: a press on one of its items is no press on the lane.
   return (
-    <div ref={ref} className="lane auto" role="application" tabIndex={0} aria-label={`${a.name} line`} {...pointer.on}>
-      <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? `. ${PLAYS}.` : ""}`}
-        when={() => [points, behind, a.steps, paint.colour, openTrack, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, held?.value, cover.join(), line.bars(), ...line.view]}
-        draw={(c, w, h) => {
-          const view = line.view, wide = view[1] - view[0];
-          const x = (b: number) => (openTrack ? line.x(b) : ((b - view[0]) * w) / wide), y = (v: number) => yOf(v, h);
-          const shown = drafted(points, pointer.draft()), picked = pointer.picked(), added = pointer.draft()?.added?.id;
-          const of = (list: readonly Point[], ofClip: boolean) => (ofClip ? repeated(list, shape!, view, a.steps) : corners(list, view, a.steps));
-          const draw = (all: Corner[], faint: boolean) => {
-            // What hasn't landed yet is dashed.
-            for (let i = 1, from = 0; i < all.length; i++) {
-              if (i + 1 < all.length && !all[i + 1]!.waiting === !all[i]!.waiting) continue;
-              c.setLineDash(all[i]!.waiting ? [5, 4] : []);
-              drawLine(c, all.slice(from, i + 1).map((k) => ({ x: x(k.at), y: y(k.value) })), { paint, faint, ...(!faint && { floor: h }) });
-              from = i;
+    <>
+      <div ref={ref} className="lane auto" role="application" tabIndex={0} aria-label={`${a.name} line`} {...pointer.on}>
+        <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? `. ${PLAYS}.` : ""}`}
+          when={() => [points, behind, a.steps, paint.colour, openTrack, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, held?.value, cover.join(), line.bars(), ...line.view]}
+          draw={(c, w, h) => {
+            const view = line.view, wide = view[1] - view[0];
+            const x = (b: number) => (openTrack ? line.x(b) : ((b - view[0]) * w) / wide), y = (v: number) => yOf(v, h);
+            const shown = drafted(points, pointer.draft()), picked = pointer.picked(), added = pointer.draft()?.added?.id;
+            const of = (list: readonly Point[], ofClip: boolean) => (ofClip ? repeated(list, shape!, view, a.steps) : corners(list, view, a.steps));
+            const draw = (all: Corner[], faint: boolean) => {
+              // What hasn't landed yet is dashed.
+              for (let i = 1, from = 0; i < all.length; i++) {
+                if (i + 1 < all.length && !all[i + 1]!.waiting === !all[i]!.waiting) continue;
+                c.setLineDash(all[i]!.waiting ? [5, 4] : []);
+                drawLine(c, all.slice(from, i + 1).map((k) => ({ x: x(k.at), y: y(k.value) })), { paint, faint, ...(!faint && { floor: h }) });
+                from = i;
+              }
+              c.setLineDash([]);
+            };
+            drawGrid(c, { x: 0, y: 0, w, h }, view, line.bars());
+            if (behind) draw(of(behind, !onClip), true);
+            if (onClip) { // outside the clip its line says nothing
+              const l = Math.max(0, Math.min(w, x(shape!.from))), r = Math.max(0, Math.min(w, x(shape!.until)));
+              c.fillStyle = colours.ground;
+              c.globalAlpha = 0.7;
+              c.fillRect(0, 0, l, h);
+              c.fillRect(r, 0, w - r, h);
+              c.globalAlpha = 1;
             }
-            c.setLineDash([]);
-          };
-          drawGrid(c, { x: 0, y: 0, w, h }, view, line.bars());
-          if (behind) draw(of(behind, !onClip), true);
-          if (onClip) { // outside the clip its line says nothing
-            const l = Math.max(0, Math.min(w, x(shape!.from))), r = Math.max(0, Math.min(w, x(shape!.until)));
-            c.fillStyle = colours.ground;
-            c.globalAlpha = 0.7;
-            c.fillRect(0, 0, l, h);
-            c.fillRect(r, 0, w - r, h);
-            c.globalAlpha = 1;
-          }
-          c.font = `${letters.normal} 12px ${letters.font}`;
-          /** A level line where the hand has it. */
-          const level = () => { if (held) drawLine(c, [{ x: 0, y: y(held.value) }, { x: w, y: y(held.value) }], { paint }); };
-          if (!shown.length) {
+            c.font = `${letters.normal} 12px ${letters.font}`;
+            /** A level line where the hand has it. */
+            const level = () => { if (held) drawLine(c, [{ x: 0, y: y(held.value) }, { x: w, y: y(held.value) }], { paint }); };
+            if (!shown.length) {
+              level();
+              c.fillStyle = colours.dim;
+              c.fillText(a.song || a.clips?.size ? "No line here." : "Nothing is automated yet.", 8, h / 2 + 4);
+              return;
+            }
+            const all = of(shown, onClip), covers = cover.map(([f, u]) => [Math.max(0, x(f)), Math.min(w, x(u))] as const).filter(([l, r]) => r > l);
+            /** Draws only in the covered stretches, or with `outside`, everywhere else. */
+            const within = (outside: boolean, what: () => void) => {
+              c.save();
+              c.beginPath();
+              if (outside) c.rect(0, 0, w, h);
+              for (const [l, r] of covers) c.rect(l, 0, r - l, h);
+              c.clip("evenodd");
+              what();
+              c.restore();
+            };
+            if (covers.length) {
+              within(true, () => draw(all, !!held));
+              within(false, () => draw(all, true));
+            } else draw(all, !!held);
             level();
-            c.fillStyle = colours.dim;
-            c.fillText(a.song || a.clips?.size ? "No line here." : "Nothing is automated yet.", 8, h / 2 + 4);
-            return;
-          }
-          const all = of(shown, onClip), covers = cover.map(([f, u]) => [Math.max(0, x(f)), Math.min(w, x(u))] as const).filter(([l, r]) => r > l);
-          /** Draws only in the covered stretches, or with `outside`, everywhere else. */
-          const within = (outside: boolean, what: () => void) => {
-            c.save();
-            c.beginPath();
-            if (outside) c.rect(0, 0, w, h);
-            for (const [l, r] of covers) c.rect(l, 0, r - l, h);
-            c.clip("evenodd");
-            what();
-            c.restore();
-          };
-          if (covers.length) {
-            within(true, () => draw(all, !!held));
-            within(false, () => draw(all, true));
-          } else draw(all, !!held);
-          level();
-          let last: { x: number; y: number } | undefined, told: { x: number; y: number; value: number } | undefined;
-          for (const k of places(shown, view, onClip ? shape : undefined)) {
-            const dot = { x: x(k.at), y: y(k.value) }, on = picked.has(k.id) || k.id === added;
-            // A selected point always has its dot.
-            if (!on && last && Math.hypot(dot.x - last.x, dot.y - last.y) < APART) continue;
-            drawPoint(c, dot.x, dot.y, on);
-            last = dot;
-            if (on && !told && (picked.size === 1 || k.id === added)) told = { ...dot, value: k.value };
-          }
-          if (covers.length) words(PLAYS, covers[0]![0] + 2, 2);
-          const text = told && p.act.heightAt(a.id, told.value).text;
-          if (told && text) words(text, told.x + 12, Math.max(2, Math.min(h - 20, told.y - 9))); // what it says, beside it
-          function words(text: string, x: number, top: number) {
-            const long = c.measureText(text).width + 12, left = Math.max(0, Math.min(w - long, x));
-            c.fillStyle = colours.well;
-            c.fillRect(left, top, long, 18);
-            c.fillStyle = colours.ink;
-            c.fillText(text, left + 6, top + 13);
-          }
-        }}
-        moves={() => [at(), track.silent, ...line.moves()]}
-        over={(c, w, h) => {
-          const view = line.view, now = at();
-          if (now >= view[0] && now <= view[1]) drawPlayhead(c, openTrack ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
-        }} />
-      {held && <span className="lane-held">Held by {held.who.shape === 0 ? "you" : held.who.name}: {held.text}</span>}
+            let last: { x: number; y: number } | undefined, told: { x: number; y: number; value: number } | undefined;
+            for (const k of places(shown, view, onClip ? shape : undefined)) {
+              const dot = { x: x(k.at), y: y(k.value) }, on = picked.has(k.id) || k.id === added;
+              // A selected point always has its dot.
+              if (!on && last && Math.hypot(dot.x - last.x, dot.y - last.y) < APART) continue;
+              drawPoint(c, dot.x, dot.y, on);
+              last = dot;
+              if (on && !told && (picked.size === 1 || k.id === added)) told = { ...dot, value: k.value };
+            }
+            if (covers.length) words(PLAYS, covers[0]![0] + 2, 2);
+            const text = told && p.act.heightAt(a.id, told.value).text;
+            if (told && text) words(text, told.x + 12, Math.max(2, Math.min(h - 20, told.y - 9))); // what it says, beside it
+            function words(text: string, x: number, top: number) {
+              const long = c.measureText(text).width + 12, left = Math.max(0, Math.min(w - long, x));
+              c.fillStyle = colours.well;
+              c.fillRect(left, top, long, 18);
+              c.fillStyle = colours.ink;
+              c.fillText(text, left + 6, top + 13);
+            }
+          }}
+          moves={() => [at(), track.silent, ...line.moves()]}
+          over={(c, w, h) => {
+            const view = line.view, now = at();
+            if (now >= view[0] && now <= view[1]) drawPlayhead(c, openTrack ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
+          }} />
+        {held && <span className="lane-held">Held by {held.who.shape === 0 ? "you" : held.who.name}: {held.text}</span>}
+      </div>
       {pointer.menu}
-    </div>
+    </>
   );
 }
