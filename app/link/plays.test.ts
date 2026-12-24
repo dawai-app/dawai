@@ -52,15 +52,13 @@ test("each track shows what waits for it and then what it plays", async () => {
   act.backToSong();
   pretend.land();
   assert.deepEqual(is()[1], ["Bass", undefined, undefined]);
-  // While nothing plays a stop waits for Play, and a launch starts the music.
+  // While nothing plays it's at once, and a launch starts the music.
   pretend.playback = { ...pretend.playback, playing: false }; pretend.say({ is: "playback", playback: pretend.playback });
   act.launch(bass().id, "stop");
-  assert.deepEqual(is()[1], ["Bass", undefined, "stop Stops on Play (You)"]);
-  act.play();
-  assert.deepEqual(is()[1], ["Bass", "stopped", undefined]);
-  act.backToSong(); pretend.land();
-  // And a clip that's no longer on the track leaves it silent.
-  pretend.playback = { ...pretend.playback, playing: false }; pretend.say({ is: "playback", playback: pretend.playback });
+  assert.deepEqual([is()[1], dawai.known().playback.playing], [["Bass", "stopped", undefined], false]);
+  act.backToSong();
+  assert.deepEqual(is()[1], ["Bass", undefined, undefined]);
+  // A clip that's no longer on the track leaves it silent.
   act.launch(bass().id, 0);
   assert.deepEqual([is()[1], dawai.known().playback.playing], [["Bass", 0, undefined], true]);
   pretend.say({ is: "plays", plays: pretend.plays.map((p) => ({ ...p, ...("clip" in p && { gone: true as const }) })) });
