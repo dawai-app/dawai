@@ -3,9 +3,10 @@
 //! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
 //! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
 use crate::value::Field;
-use crate::{Change, Fact, Id, KINDS, Kind, Records};
+use crate::{Change, Deed, Fact, Id, KINDS, Kind, Records};
 use std::collections::HashSet;
 
+mod deeds;
 mod items;
 mod names;
 use items::{Did, Item, Items, Small};
@@ -30,12 +31,18 @@ pub struct Words {
 /// Puts facts in words, from them and the song just after them. The facts can be those of several
 /// changes, one after the other: only what's different in the end is told.
 pub fn what_changed(records: &Records, facts: &[Fact]) -> Words {
+    what_was_done(records, facts, None)
+}
+
+/// The same for an edit that was one larger action, if it's known which.
+pub(crate) fn what_was_done(records: &Records, facts: &[Fact], deed: Option<&Deed>) -> Words {
     let items = Items::new(records, facts, false);
-    let title = match &items.all[..] {
+    let title = deed.and_then(|deed| items.title_of_deed(deed));
+    let title = title.unwrap_or_else(|| match &items.all[..] {
         [] => "changed nothing in the end".into(),
         [one] => items.title(one),
         several => items.title_of_several(several),
-    };
+    });
     Words {
         title: cut(&title),
         lines: items.lines(facts),
@@ -284,6 +291,35 @@ impl Items<'_> {
         })
     }
 
+    /// `the tempo of 90 bpm`, `the signature 7/8` or `the section Intro`. Anything else is called what it always is.
+    fn mark(&self, side: Side, id: Id) -> String {
+        match id.kind() {
+            Kind::Tempo => format!("the tempo of {}", self.own(side, id, "bpm")),
+            Kind::Signature => format!("the signature {}", self.own(side, id, "top")),
+            _ => self.sides.subject(side, id),
+        }
+    }
+
+    /// `the section Hook took the place of the section Start at bar 1`: if another tempo, signature or section was moved to
+    /// where this one was.
+    fn place_taken(&self, gone: Id) -> Option<String> {
+        let kind = gone.kind();
+        if !matches!(kind, Kind::Tempo | Kind::Signature | Kind::Section) {
+            return None;
+        }
+        // Nothing for one that's new: it wasn't there before.
+        let place = self.sides.time(Before, gone, "at")?;
+        let taker = self.all.iter().find_map(|item| match *item {
+            Item::Moved(id) if id.kind() == kind => {
+                (self.sides.time(After, id, "at") == Some(place)).then_some(id)
+            }
+            _ => None,
+        })?;
+        let [taker_name, gone] = [self.mark(After, taker), self.mark(Before, gone)];
+        let at = self.own(After, taker, "at");
+        Some(format!("{taker_name} took the place of {gone} at {at}"))
+    }
+
     fn moved(&self, id: Id) -> String {
         let sides = &self.sides;
         let place = |side| match id.kind() {
@@ -296,9 +332,7 @@ impl Items<'_> {
         if old == new {
             let what = match id.kind() {
                 Kind::Node => return format!("moved {} in the patch", sides.subject(After, id)),
-                Kind::Tempo => format!("the tempo of {}", self.own(After, id, "bpm")),
-                Kind::Signature => format!("the signature {}", self.own(After, id, "top")),
-                _ => sides.subject(After, id),
+                _ => self.mark(After, id),
             };
             return format!("moved {what} from {was} to {is}");
         }
@@ -373,6 +407,9 @@ impl Items<'_> {
         let sides = &self.sides;
         match *item {
             Item::Made(id) | Item::Gone(id) => {
+                if let Some(taken) = self.place_taken(id) {
+                    return taken;
+                }
                 let (title, by) = (self.title(item), self.by_amount(id));
                 format!("{title}{by}{}", self.came_along(id))
             }
