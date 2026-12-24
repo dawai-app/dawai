@@ -43,6 +43,9 @@ type Counts = BTreeMap<&'static str, u64>;
 /// `checks/deep/song-open-random-sessions` runs many more.
 const FULL: u64 = 10;
 
+/// Within so many steps of 2,000 samples there has to be one in which nothing lands. That's 8 seconds.
+const STEPS: usize = 200;
+
 fn session(seed: u64, counts: &mut Counts) {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
     let song = crate::test_song(seed as u32).unwrap();
@@ -127,11 +130,14 @@ fn session(seed: u64, counts: &mut Counts) {
         open.go_on(2_000, |_| {}).unwrap();
         everything_waits_its_turn(&open);
     }
-    let last = open.go_on(2_000, |_| {}).unwrap();
-    assert!(
-        last.iter().any(matters) || !open.is_unheard(),
-        "seed {seed}"
-    );
+    // What lands in the last step can still be on its way to the player. So it's looked at after one in which nothing landed.
+    let nothing_lands = (0..STEPS).any(|_| {
+        let landed = open.go_on(2_000, |_| {}).unwrap();
+        everything_waits_its_turn(&open);
+        landed.is_empty()
+    });
+    assert!(nothing_lands, "seed {seed}: something lands all the time");
+    assert!(!open.is_unheard(), "seed {seed}");
 }
 
 /// Plans never queue up, and none was refused.
