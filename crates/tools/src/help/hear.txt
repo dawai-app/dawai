@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part grid row launch jam
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves wobble lfo pulse tremolo beating try steps alone solo part grid row launch jam slice sample late missing timing delay
 
 `what` picks tracks. Without it you get all of them, and the whole mix. What's playing goes on undisturbed.
 
@@ -12,14 +12,19 @@ It's played as if it were launched at the start of the song, so the timeline's a
 hear {"me": "your name", "bars": "1-2"}
 hear {"me": "your name", "what": ["bass"], "bars": "1-2"}
 
+A sample is measured slice by slice, without `bars`. The page `record` shows how.
+
 One note needs no clip. Give its pitch, its length in beats and its velocity. It's measured until it has rung out:
 
 hear {"me": "your name", "what": ["bass"], "note": "C2 2 v100"}
 
-Over several bars you get one number for all of them. To see how something moves along the song, such as a filter that opens, measure its first and its last bar:
+One track by itself also gets `moves`: how far each of the six ranges of `balance` goes down and comes back while a note is held, such as with an LFO, or two tones that beat against each other. Measure it before and after a change: smaller numbers mean that it moves less. Movement slower than the notes doesn't show, and short notes give no `moves`. One long note does:
 
-hear {"me": "your name", "what": ["bass"], "bars": "1"}
-hear {"me": "your name", "what": ["bass"], "bars": "8"}
+hear {"me": "your name", "what": ["bass"], "note": "C2 16"}
+
+Over bars, the track's line also says if it gets clearly brighter or duller from the first to the last, such as when a filter opens. If it doesn't say so, that isn't proof: with a tune that climbs, it can't tell. Then measure the first and the last bar by themselves, with `"bars": "1"` and `"bars": "8"`.
+
+With `bars` it also says which notes start 10 ms or more after the place they're written at, and which make no sound. That can come from silence at the start of a recording. A note that starts softly is never called late. Notes less than 30 ms apart count as one, so one note missing from a chord isn't noticed, and an echo can be taken for a note.
 
 To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is:
 

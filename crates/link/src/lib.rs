@@ -3,11 +3,13 @@
 //! - `door` lets in who has the secret. Each connection has a thread that reads and one that writes.
 //! - [`Windows`] is what's known of each window. It lives on the thread that has the song. Every request goes there, and
 //!   after everything that's done there it looks at what's new and puts that in each window's [`Line`].
-//! - `messages` writes what dawai says. `steps` reads the edits a window asks for. `line` is what waits to be sent.
+//! - `messages` writes what dawai says. `edits` puts together what a window asks for: `steps` reads the plain steps, and `actions` the larger ones. `line` is what waits to be sent.
 //!
 //! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
 
+mod actions;
 mod door;
+mod edits;
 mod line;
 mod messages;
 mod steps;
@@ -18,7 +20,7 @@ pub use line::Line;
 pub use messages::{Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
-use song::{Id, Kind, Step};
+use song::{Id, Song, Step};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use time::Ticks;
 
@@ -53,7 +55,9 @@ pub trait Dawai {
     fn opened_by(&self) -> Option<&str> {
         None
     }
-    fn new_id(&mut self, kind: Kind) -> Id;
+    /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given out are
+    /// used up.
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
     /// A person's hand has moved a setting to this. It's heard at once, and is no edit yet. The group in `ask` is the drag. If
     /// another one has the setting, this one takes it.
@@ -65,7 +69,11 @@ pub trait Dawai {
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     fn play(&mut self) -> Result<(), String>;
+    /// What still rings goes on.
     fn pause(&mut self) -> Result<(), String>;
+    /// Pauses if it plays, and cuts what rings, in a few milliseconds. Like a pause, nothing is heard until the person presses
+    /// Play again.
+    fn silence(&mut self) -> Result<(), String>;
     fn jump(&mut self, to: Ticks) -> Result<(), String>;
     /// At a moment, as the stage does.
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;

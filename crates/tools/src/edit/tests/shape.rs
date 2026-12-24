@@ -223,6 +223,46 @@ fn someone_elses_pitch_is_seen_first_and_a_velocity_isnt_in_the_way() {
 }
 
 #[test]
+fn a_velocity_is_in_the_way_of_a_note_that_would_be_taken_out() {
+    let mut desk = desk();
+    let clip = desk.song.answer;
+    desk.does(json!([{"notes": "bass/answer", "are": "1|1 C2 .5\n1|1.1 C2 .25"}]));
+    let records = desk.song.made.song().records();
+    let shorter = records
+        .naming_of(clip, Kind::Note)
+        .find(|note| records.value(*note, "at").and_then(|at| at.time()) != Some(Ticks(0)))
+        .unwrap();
+    desk.song.made.set(shorter, "vel", 50i64, "Fern");
+    let no = desk.refuses(json!([{"shape": "bass/answer", "with": "snap", "amount": "1/4"}]));
+    assert!(
+        no.contains("Someone else changed this") && no.contains("Fern: "),
+        "{no}"
+    );
+}
+
+#[test]
+fn note_tools_are_given_5000_notes_at_most_in_one_edit() {
+    let mut desk = desk();
+    // 999 notes in the first bars and one in bar 70, so that it can be shaped by itself.
+    let lines: String = (0..999)
+        .map(|n| format!("{}|{} C2 .25\n", n / 16 + 1, 1.0 + (n % 16) as f64 / 4.0))
+        .collect();
+    let are = format!("{lines}70|1 C2 .25");
+    desk.does(json!([{"notes": "bass/answer", "are": are}]));
+    let all = json!({"shape": "bass/answer", "with": "transpose", "amount": 1});
+    let steps = vec![all; 5];
+    let mut more = steps.clone();
+    more.push(json!({"shape": "bass/answer", "with": "transpose", "amount": 1, "bars": "70"}));
+    let no = desk.refuses(json!(more));
+    assert!(
+        no.contains("That's 5001 notes for note tools in one edit. Shape 5000 at most: fewer bars, or the rest in another edit"),
+        "{no}"
+    );
+    let says = desk.does(json!(steps));
+    assert!(says.contains("changed 1000 notes"), "{says}");
+}
+
+#[test]
 fn what_find_shows_of_every_tool_is_an_edit_that_works() {
     for tool in Found::every_tool() {
         let fields = json!({"for": [tool.name]});

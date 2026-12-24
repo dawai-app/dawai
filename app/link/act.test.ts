@@ -18,7 +18,7 @@ async function start(takes?: string[]) {
   const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false, down: undefined as Promise<"back" | undefined> | undefined };
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => here.down, elsewhere: () => here.elsewhere, before: () => false });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const track = () => dawai.known().music!.tracks[0]!;
   return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
@@ -59,7 +59,7 @@ test("a knob inside a Notes box turns that one, and goes by its proper name", as
   w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");
   const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
   await settled();
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
   const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
   track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
   act.setting(track.id, 0, 0, 0.5, true);
@@ -196,7 +196,14 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const waiting: Waiting = { number: 7, who: "a2", title: "added 3 notes", tracks: ["t100"], cue: false, asked: "4 bars", lands: { at: 0, running: 116 }, held: false, needs: [], loading: [] };
   // It's at beat 9, in bar 3, and has played 101 in all: 15 beats on is beat 24, the start of bar 7.
   const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);
-  assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when]), [["7", "t100", 4, undefined], ["8", "t100", 0, "once its sound has loaded"], ["9", undefined, 0, "after what it needs"]]);
+  // 8 only waits for its recording, so it's at the next bar line until that's loaded.
+  assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when, c.loading, c.waits]), [
+    ["8", "t100", 1, undefined, true, "a.wav to load"],
+    ["7", "t100", 4, undefined, undefined, undefined],
+    ["9", undefined, 0, "after what it needs", undefined, "“added 3 notes”, by Moss"],
+  ]);
+  const more = comingOf([waiting, { ...waiting, number: 8, title: "b" }, { ...waiting, number: 9, title: "c", needs: [7, 8], loading: ["9f.wav", "a.wav", "b.wav"] }, { ...waiting, number: 10, lands: undefined, held: true }], who, music!, 9, 101, [], (file) => (file === "9f.wav" ? "rain.wav" : file));
+  assert.deepEqual([more.map((c) => c.id), more.at(-1)!.waits], [["10", "7", "8", "9"], "“added 3 notes”, by Moss and “b”, by Moss, and rain.wav and 2 more to load"], "any moment is the soonest");
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
   assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
@@ -265,7 +272,7 @@ test("what's asked in one song never reaches the next, also not from a key that'
   all(act); // dawai has said so, and the last song is still shown
   while (!dawai.known().songs) await settled();
   all(act);
-  const next = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 2, letGo: () => undefined, elsewhere: () => false, before: () => held });
+  const next = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: () => {}, gesture: () => 2, letGo: () => undefined, elsewhere: () => false, before: () => held });
   held = true;
   all(next);
   await settled();
@@ -273,6 +280,28 @@ test("what's asked in one song never reaches the next, also not from a key that'
   held = false;
   next.mute(track);
   assert.equal(edits(), 1);
+});
+
+test("changing a level that a curve decides says so, with Undo, once it's let go", async () => {
+  const { act, said, here, pretend, ids, track } = await start();
+  act.level(ids.track, 0.5); act.pan(ids.track, 0.4);
+  await settled();
+  assert.deepEqual([said.length, track().panText], [0, "20 % left"], "nothing has a curve yet");
+  const all = [...pretend.song.values()];
+  pretend.restart([...all, { id: "v1", kind: "curve", node: ids.level, setting: "level" } as (typeof all)[number]]);
+  while (!track().curved) await settled();
+  let off!: () => void;
+  here.down = new Promise((r) => { off = () => r(undefined); });
+  here.gesture = 2;
+  act.level(ids.track, 0.6); act.level(ids.track, 0.5);
+  act.pan(ids.track, 0.5); // pan has no curve
+  await settled();
+  assert.equal(said.length, 0, "the hand is still on it");
+  off();
+  for (let i = 0; i < 5; i++) await settled();
+  // One notice, under one name: the last one said stays, with where the hand let go.
+  assert.deepEqual([[...new Set(said.map((m) => m.id))].length, said.at(-1)!.text], [1, "Bass level is set to -27 dB. The automation for that is off now."]);
+  assert.deepEqual(said.at(-1)!.actions?.map((a) => a.name), ["Undo"]);
 });
 
 test("looping is asked for in dawai's own words, and a refusal says why", async () => {
@@ -284,4 +313,37 @@ test("looping is asked for in dawai's own words, and a refusal says why", async 
   await settled();
   assert.deepEqual(said.map((m) => m.text), ["Those bars don’t loop. Those bars are past the longest a song can be. Choose earlier ones."]);
   assert.deepEqual([act.cannot!.has("loop"), (await start(["edit"])).act.cannot!.has("loop")], [false, true]);
+});
+
+test("a Cancel that's refused names what needs it, and one that's too late says where it landed", async () => {
+  const { asked, pretend, said, dawai, here } = await start(), rows = new Map<string, [string?, string[]?]>();
+  const acts = acting(dawai, { say: (m) => said.push(m), unsay: () => {}, refuse: (row, why, needs) => rows.set(row, [why, needs]), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const waiting = (number: number, title: string): Waiting => ({ number, who: "a2", title, tracks: [], cue: false, asked: "bar", held: false, needs: [], loading: [], lands: { at: 8, running: 0 } });
+  const list = async (...all: Waiting[]) => { pretend.say({ is: "waiting", waiting: (pretend.waiting = all) }); await settled(); };
+  pretend.say({ is: "people", people: [...pretend.people, { id: "a2", name: "Moss", person: false }] });
+  await list(waiting(1, "added Rain"), waiting(2, "Echo on Rain"), waiting(3, "Rain to -6 dB"));
+  const refuse = (causes: number[], all = causes.length) => { pretend.refusal = { wrong: "no", why: "added_to_since", causes: causes.map((number) => ({ number })), causes_in_all: all }; };
+  refuse([2]);
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. “Echo on Rain”, by Moss, needs it.", ["2"]]);
+  refuse([2, 2], 16); // one change with many things in the way is still one
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. “Echo on Rain”, by Moss, needs it.", ["2"]]);
+  refuse([2, 3, 3], 3);
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. 2 later changes need it.", ["2", "3"]]);
+  // It lands before dawai reads the Cancel.
+  pretend.refusal = { wrong: "#1 isn't waiting any more" };
+  pretend.holding = true;
+  acts.cancel("1");
+  await list(waiting(2, "Echo on Rain"));
+  pretend.answer();
+  await settled();
+  assert.deepEqual([said.at(-1)!.text, said.at(-1)!.actions!.map((a) => a.name)], ["Too late to cancel “added Rain”. It landed at bar 3.", ["Undo"]]);
+  pretend.holding = false;
+  said.at(-1)!.actions![0]!.onPress();
+  assert.deepEqual(asked().at(-1), { is: "undo", number: 1 });
 });

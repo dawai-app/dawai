@@ -6,13 +6,14 @@
 //!
 //! Only one kind of request is answered later than those after it: to have everything saved. The disk can be slow, and nothing
 //! waits for it here. See [`Windows::tell_who_waits`].
+use crate::edits::{self, Not};
 use crate::line::Text;
 use crate::messages::{self, Answer, Now};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Id, Step, Who};
-use stage::{Act, Ask, Loops};
+use song::{By, Step, Who};
+use stage::{Act, Ask, Loops, Refused};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -30,8 +31,8 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 9] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "jump", "loop", "save",
+const TAKES: [&str; 10] = [
+    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -644,18 +645,43 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
-                let (steps, new) = match steps::read(steps, |kind| dawai.new_id(kind)) {
-                    Ok(read) => read,
-                    Err(wrong) => return Answer::wrong(number, &wrong),
+                let (mut steps, mut edit) = (Some(steps), None);
+                dawai.draft(&mut |song| {
+                    if let Some(steps) = steps.take() {
+                        edit = Some(edits::put_together(song, steps));
+                    }
+                });
+                let mut edit = match edit.expect("a draft is made at once") {
+                    Ok(edit) => edit,
+                    Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
+                    Err(Not::Refused { refusal, step, new }) => {
+                        let refused = Refused::Song(refusal);
+                        return Answer::refused(number, &refused, &new).at_step(Some(step));
+                    }
                 };
                 let mut asks = Ask::person(by);
                 if let Some(group) = ask.get("group").and_then(Json::as_str) {
                     // Two windows can call theirs the same.
                     asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
                 }
-                match dawai.edit(steps, asks) {
-                    Ok(asked) => Answer::done(number, asked.map(|a| a.number), &new),
-                    Err(refused) => Answer::refused(number, &refused, &new),
+                match dawai.edit(edit.steps.clone(), asks) {
+                    Ok(Some(asked)) => {
+                        let told = edit.told.unwrap_or_default();
+                        Answer::done(number, Some(asked.number), &edit.new).that_did(&told)
+                    }
+                    // A name can be for something that was there already, such as the tempo in that place.
+                    Ok(None) => {
+                        let records = dawai.stage().song().records();
+                        edit.new.retain(|_, id| records.get(*id).is_some());
+                        Answer::done(number, None, &edit.new)
+                    }
+                    Err(refused) => {
+                        let step = match &refused {
+                            Refused::Song(refusal) => edit.step_behind(refusal),
+                            _ => None,
+                        };
+                        Answer::refused(number, &refused, &edit.new).at_step(step)
+                    }
                 }
             }
             ("turn" | "let_go", _) => self.turned(window, number, what, &ask, by, dawai),
@@ -672,6 +698,7 @@ impl Windows {
             }
             ("play", _) => plain(dawai.play()),
             ("pause", _) => plain(dawai.pause()),
+            ("silence", _) => plain(dawai.silence()),
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
                 Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
                 None => Answer::cannot(number, "it doesn't say where to"),
@@ -747,10 +774,9 @@ impl Windows {
         let Some(now) = ask.get("now").filter(|now| now.is_number()) else {
             return Answer::cannot(number, "a hand can only move a setting to a number");
         };
-        // It makes nothing, so no id is asked for.
         let step = json!({"set": set, "field": field, "now": now});
-        let step = match steps::read(vec![step], |kind| Id::new(kind, 0)) {
-            Ok((mut steps, _)) => steps.remove(0),
+        let step = match steps::read_step(step, &nothing_new) {
+            Ok(step) => step,
             Err(wrong) => return Answer::wrong(number, &wrong),
         };
         if what == "turn" {

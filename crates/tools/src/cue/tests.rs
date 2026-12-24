@@ -16,6 +16,8 @@ struct Pretend {
     only_this_time: bool,
     no_sound: Option<String>,
     has_window: bool,
+    /// Something may still ring.
+    rings: bool,
 }
 
 impl Dawai for Pretend {
@@ -63,6 +65,14 @@ impl Dawai for Pretend {
 
     fn is_person_here(&self) -> bool {
         self.has_window
+    }
+
+    fn lets_go(&mut self) -> bool {
+        assert!(
+            !self.stage().is_playing(),
+            "a stop that's asked for while it plays cuts nothing"
+        );
+        std::mem::take(&mut self.rings)
     }
 
     fn no_sound(&self) -> Option<String> {
@@ -148,6 +158,7 @@ fn paused() -> Pretend {
         only_this_time: false,
         no_sound: None,
         has_window: true,
+        rings: false,
     }
 }
 
@@ -162,6 +173,7 @@ fn playing() -> Pretend {
         only_this_time: false,
         no_sound: None,
         has_window: true,
+        rings: true,
     }
 }
 
@@ -250,6 +262,29 @@ fn what_makes_no_difference_is_said_and_not_refused() {
     assert_eq!(said, "It plays already, so nothing was done.");
     let said = paused().cues(json!({"do": [{"stop": true}]}));
     assert_eq!(said, "Nothing is playing, so there was nothing to stop.");
+}
+
+#[test]
+fn a_stop_once_the_song_stands_still_cuts_what_rings() {
+    let stop = || json!({"do": [{"stop": true}], "when": "now"});
+    let mut song = playing();
+    song.cues(stop());
+    assert!(song.rings, "the first one lets it ring");
+    let said = song.cues(stop());
+    let says = "Nothing was playing. Whatever still rang is cut now.";
+    assert_eq!(said, says);
+    let nothing = "Nothing is playing, so there was nothing to stop.";
+    assert_eq!(song.cues(stop()), nothing);
+    // Together with something else, too.
+    song.rings = true;
+    let said = song.cues(json!({"do": [{"stop": true}, {"stop": "bass"}]}));
+    assert!(said.contains(" Whatever still rang is cut now."), "{said}");
+    // One that waits is for the song that plays, wherever that is by then.
+    let mut song = playing();
+    for _ in 0..2 {
+        song.cues(json!({"do": [{"stop": true}], "when": "bar"}));
+    }
+    assert_eq!((song.waits(), song.rings), (2, true));
 }
 
 #[test]

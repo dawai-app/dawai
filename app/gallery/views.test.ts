@@ -164,7 +164,9 @@ test("tempo, signature and key are one button, also when only the tempo shows", 
   assert.equal((await button.innerText()).trim(), "122 bpm");
   await button.focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Tempo, signature and key" }).getByText("F minor").waitFor();
+  const panel = page.getByRole("dialog", { name: "Tempo, signature and key" });
+  await panel.getByRole("textbox", { name: "Tempo" }).waitFor();
+  assert.deepEqual([await panel.getByRole("combobox", { name: "Key" }).inputValue(), await panel.getByRole("combobox", { name: "Mode" }).inputValue()], ["F", "minor"]);
   assert.deepEqual(await problems(page), []);
 });
 
@@ -239,10 +241,10 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   });
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "11.1");
   const box = (await ruler.boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
+  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 34); // on the bar numbers: the sections' row above them doesn't jump
   await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("37.")); // of 72: the song's 64, and 8 empty ones
   assert.equal(await at.textContent(), "37.1");
-  await page.mouse.click(box.x + box.width - 5, box.y + 10);
+  await page.mouse.click(box.x + box.width - 5, box.y + 34);
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "72.1"); // an empty one. Then 8 more come
   await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuemax") === "80");
   await ruler.focus();
@@ -293,7 +295,7 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Whole song" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
   const ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!, name = page.getByRole("button", { name: "Bass", exact: true }), side = (await name.boundingBox())!;
   /** The bar that's drawn a good way along the ruler. */
-  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 10); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
+  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 34); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
   assert.equal(await whole.count(), 0);
   const was = await bar();
   await page.keyboard.down("Meta");
@@ -440,6 +442,21 @@ test("a launched clip that can't be heard isn't lit, and says why", async () => 
   await page.getByRole("button", { name: "Four chords, Chords, playing, not soloed" }).waitFor();
 });
 
+test("paused, nothing is lit, a launched clip says so, and Play lights it all again", async () => {
+  const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing, .source.playing");
+  const count = async (view: string) => { await page.keyboard.press(view); await settled(page); return lit.count(); };
+  const playing = [await count("1"), await count("3"), await count("2")];
+  assert.ok(playing.every((n) => n > 0), `playing: ${playing}`);
+  await page.keyboard.press("Space");
+  assert.deepEqual([await count("1"), await count("3"), await count("2")], [0, 0, 0]);
+  await page.getByRole("button", { name: /, playing, paused$/ }).first().waitFor();
+  await page.keyboard.press("1");
+  await page.getByRole("button", { name: /^Launch .*, playing, paused$/ }).first().waitFor();
+  await page.keyboard.press("Space");
+  assert.deepEqual([await count("1"), await count("3"), await count("2")], playing);
+  assert.deepEqual(faults, []);
+});
+
 test("when the sound stops: nothing looks like it plays, nothing changes, and it can be started again", async () => {
   const { page, faults } = await open("view=Clips&state=stopped");
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.2"); // where it was
@@ -461,23 +478,102 @@ test("when the sound stops: nothing looks like it plays, nothing changes, and it
 const place = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
 type Agent = { agent: (f: (song: Song) => Partial<Song>) => void };
 
-test("Keep: one press, a notice that can change it, and the keyboard comes back", async () => {
-  const { page, faults } = await open("view=Clips&state=live");
-  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
+const inField = (page: Page) => page.evaluate(() => { const at = document.activeElement as HTMLInputElement; return [at.labels?.[0]?.textContent, at.value]; });
+const onKeep = (page: Page) => page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
+
+test("Keep: one press keeps, and the box changes it, by keyboard alone", async () => {
+  const { page, faults } = await open("view=Clips&state=live"), keep = page.getByRole("button", { name: "Keep what I’m hearing" }), box = page.getByRole("dialog", { name: "Change what was kept" });
+  await keep.press("Enter");
+  await page.getByText("Kept the last 8 bars as bars 15–22.").waitFor();
   assert.equal(await place(page), "Keep what I’m hearing", "a notice never takes the keyboard");
-  await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");
-  const box = page.getByRole("dialog", { name: "Change how much was kept" });
-  await box.waitFor();
-  assert.equal(await page.getByText(/^Put the last/).count(), 0, "the notice has gone");
-  assert.equal(await place(page), "4 bars");
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
-  assert.equal(await page.locator(":popover-open").count(), 0);
+  await page.getByRole("button", { name: "Change what was kept" }).press("Enter");
+  await box.getByText("Bars 15–22. Replaces 3 clips").waitFor();
+  assert.equal(await page.locator(".notice").count(), 0, "the notice has gone");
+  assert.deepEqual(await inField(page), ["How many", "8"]);
+  const wide = async () => (await box.boundingBox())!.width, was = await wide();
+  await page.keyboard.type("16"); // over the 8, which is selected
+  await box.getByText("Bars 7–22.").waitFor();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace"); // nothing typed: what it said last stays
+  await settled(page);
+  assert.equal(await box.locator(".says").textContent(), "Bars 22–22. Replaces 3 clips on Bass, Hats and Perc.");
+  assert.equal(await wide(), was);
+  await page.keyboard.type("4");
+  await box.getByRole("radio", { name: "From a bar" }).press("Enter");
+  await box.getByText("Bars 65–68. Nothing is there now.").waitFor(); // the first bar after the song's end
+  await box.getByLabel("From bar").press("Enter");
+  await page.getByText(/^Kept the last 4 bars/).waitFor();
+  assert.equal(await box.count(), 0);
+  await onKeep(page);
+
+  // From its line too, and Esc and Cancel leave the keyboard on Keep.
+  const change = page.getByRole("button", { name: "Change: kept the last 4 bars" });
+  for (const leave of [() => page.keyboard.press("Escape"), () => box.getByRole("button", { name: "Cancel" }).press("Enter")]) {
+    await change.press("Enter");
+    await box.waitFor();
+    assert.deepEqual(await inField(page), ["How many", "4"], "it starts at what was kept");
+    await leave();
+    await onKeep(page);
+    assert.equal(await page.locator(":popover-open").count(), 0);
+  }
+  await page.getByRole("button", { name: "Undo: kept the last 4 bars" }).press("Enter");
+  assert.equal(await change.count(), 0, "undone, it can't be changed");
+  assert.deepEqual(faults, []);
+});
+
+test("Keep: after a jump it asks where first, and a refusal leaves the box open", async () => {
+  const { page, faults } = await open("view=Clips&state=keep-jumped"), box = page.getByRole("dialog", { name: "Where should these 8 bars go?" });
+  await box.getByText("The song jumped while you played").waitFor();
+  assert.equal(await page.locator(".notice").count(), 0, "nothing is kept yet");
+  assert.equal(await box.getByRole("radio").count(), 0);
+  await page.keyboard.type("4"); // a shorter length has a place, and the choice is back
+  const four = page.getByRole("dialog", { name: "Where should these 4 bars go?" });
+  await four.getByRole("radio", { name: "Where I heard them" }).waitFor();
+  await four.getByText("Bars 19–22.").waitFor();
+  assert.equal(await four.getByLabel("From bar").count(), 0);
+
+  const { page: moss } = await open("view=Clips&state=keep-moss"), open8 = moss.getByRole("dialog", { name: "Change what was kept" }), refused = open8.getByRole("alert");
+  await refused.getByText("Not changed. Moss has edited those bars since.").waitFor();
+  await open8.getByRole("radio", { name: "From a bar" }).press("Enter");
+  assert.equal(await refused.count(), 0);
+  await open8.getByText("Bars 15–22 stay as Moss left them.").waitFor();
+  await moss.evaluate(() => (window as unknown as { cutSound: (to: string) => void }).cutSound("stopped"));
+  await open8.waitFor({ state: "detached" });
+  assert.equal(await moss.getByRole("button", { name: /^Change: / }).count(), 0, "not while the sound is wrong");
+  assert.deepEqual(faults, []);
+});
+
+test("the ramp box: Start and Enter ask, and the longest refusal is read in full in a small window", async () => {
+  const { page, faults } = await open("view=Song&state=ramp-there"), box = page.locator(".ramp-box"), to = box.getByLabel("to", { exact: true });
+  await box.getByText("Energy is already at 90 %.").waitFor();
+  await to.fill("140");
+  assert.equal(await box.locator(".problem").count(), 0, "typing takes the refusal away");
+  await to.press("Enter");
+  await box.getByText("Use 0 to 100.").waitFor();
+  await box.getByRole("combobox").selectOption("Dirt");
+  assert.equal(await box.locator(".problem").count(), 0, "and so does choosing another macro");
+  await to.fill("50");
+  await box.getByLabel("over", { exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Cancel: Dirt to 50 %" }).waitFor();
+  assert.equal(await to.inputValue(), "50", "what's typed stays");
+
+  const { page: held } = await open("view=Song&state=ramp-held");
+  await held.getByText("Ana has hold of Energy.").waitFor();
+  await held.setViewportSize({ width: 1080, height: 600 });
+  await held.locator(".ramp-box input").first().fill("80");
+  await held.locator(".ramp-box input").first().press("Enter");
+  await held.getByText("Ana has hold of Energy.").waitFor();
+  await settled(held);
+  const seen = await held.locator(".ramp-box .problem").evaluate((e) => {
+    const r = e.getBoundingClientRect(), column = e.closest(".macros")!.getBoundingClientRect(), knobs = [...document.querySelectorAll(".macros [role=slider]")].map((k) => k.getBoundingClientRect());
+    return { whole: r.top >= column.top && r.bottom <= column.bottom, clear: knobs.every((k) => k.bottom <= r.top || k.top >= r.bottom) };
+  });
+  assert.deepEqual(seen, { whole: true, clear: true });
   assert.deepEqual(faults, []);
 });
 
 test("a notice goes after ten seconds, but not while it has the keyboard, and never when something failed", async () => {
-  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Kept the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
   await keep.press("Enter");
   await notice.waitFor();
@@ -492,7 +588,7 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
 
   // Its clock has to be there before the page is, or a timer it starts at once isn't moved on.
   const { page: failed } = await gallery.own("view=Clips&said=failed", (page) => page.clock.install());
-  const failure = failed.getByText("couldn’t be exported"), kept = failed.getByText(/^Put the last/);
+  const failure = failed.getByText("couldn’t be exported"), kept = failed.getByText(/^Kept the last/);
   await failure.waitFor();
   await failed.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
   await kept.waitFor();
@@ -591,7 +687,7 @@ test("Escape takes away a notice that goes by itself, but only when nothing else
 });
 
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
-  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^(Kept|Put) the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
   await keep.press("Enter");
   await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
@@ -610,13 +706,13 @@ test("a notice that takes another's place gives the keyboard back, and still goe
 test("the sound stops while Change is open, and comes back: the window is still there", async () => {
   const { page, faults } = await open("view=Clips"), cut = (to?: string) => page.evaluate((to) => (window as unknown as { cutSound: (to?: string) => void }).cutSound(to), to);
   await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
-  await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");
-  await page.getByRole("dialog", { name: "Change how much was kept" }).waitFor();
+  await page.getByRole("button", { name: "Change what was kept" }).press("Enter");
+  await page.getByRole("dialog", { name: "Change what was kept" }).waitFor();
   await cut("stopped");
   await settled(page);
   await cut();
   await page.getByRole("button", { name: "Keep what I’m hearing" }).waitFor();
-  assert.equal(await page.getByRole("dialog", { name: "Change how much was kept" }).count(), 0);
+  assert.equal(await page.getByRole("dialog", { name: "Change what was kept" }).count(), 0);
   assert.deepEqual(faults, []);
 });
 
@@ -864,4 +960,78 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
   await page.getByRole("button", { name: "Undo", exact: true }).last().click();
   assert.deepEqual(await names(), before);
+});
+
+test("a track's strip: pan turns, a moved level says by what, Master has a level, and “Listens to” shows the trigger", async () => {
+  const { page, faults } = await open("view=Clips&state=live");
+  const pan = page.getByRole("slider", { name: "Bass pan" }), master = page.getByRole("slider", { name: "Master level" }), says = async (at: Locator) => (await at.getAttribute("aria-valuetext"))!;
+  assert.equal(await says(page.getByRole("slider", { name: "Bass level" })), "−4.8 dB, moved by Energy");
+  assert.equal(await says(pan), "Centre, moved by Space");
+  assert.equal(await says(master), "0.0 dB, moved by Energy");
+  assert.match(await page.locator(".strip").nth(1).innerText(), /Automated/);
+  assert.match(await page.locator(".strip").nth(2).innerText(), /Moved: 3 things/);
+  await master.press("ArrowDown");
+  await pan.press("ArrowLeft");
+  await settled(page);
+  assert.notEqual(await says(master), "0.0 dB, moved by Energy");
+  assert.match(await says(pan), /% left/);
+  await page.getByRole("button", { name: "Bass: Listens to Kick. Show where" }).click();
+  await page.locator('[data-part="trigger"] button:focus').waitFor();
+  assert.equal(await page.getByRole("tab", { name: "Sound", selected: true }).count(), 1);
+  assert.deepEqual(faults, []);
+});
+
+test("Song’s launch buttons: with twelve clips the playing one has a button, and “…” reaches them all by keyboard", async () => {
+  const { page, faults } = await open("view=Song&state=clips12"), bass = page.getByRole("group", { name: "Bass clips" });
+  const buttons = () => bass.getByRole("button").allInnerTexts();
+  assert.deepEqual(await buttons(), ["1", "9", "…"]);
+  assert.deepEqual(await page.getByRole("group", { name: "Lead clips" }).getByRole("button").allInnerTexts(), ["1", "5"], "also past empty slots");
+  await bass.getByRole("button", { name: "Launch Answer" }).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  const items = page.getByRole("menu", { name: "Bass clips" }).locator("button");
+  assert.equal(await items.count(), 13);
+  assert.match(await page.getByRole("menuitemcheckbox", { checked: true }).innerText(), /9\s+Late night/);
+  assert.match(await items.last().innerText(), /Stop Bass/);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.deepEqual(await buttons(), ["5", "9", "…"], "the one that waits has a button too");
+  assert.deepEqual(faults, []);
+});
+
+test("“Back to the song” names the tracks that go back, and a moved knob doesn’t bring it up", async () => {
+  const back = async (state: string) => (await open(`view=Song&state=${state}`)).page.getByRole("button", { name: "Back to the song", exact: true });
+  assert.equal(await (await back("waiting")).getAttribute("title"), "Perc");
+  assert.equal(await (await back("away")).getAttribute("title"), "Kick, Hats, Perc and 4 more");
+  assert.equal(await (await back("knobs")).count(), 0, "knobs held and ramping, and no track launched");
+});
+
+test("the next 8 bars: yours get their places first, the arrows go left to right, and paused says why", async () => {
+  const road = async (ask: string) => {
+    const { page } = await open(`view=Song&state=${ask}`), group = page.getByRole("group", { name: "The next 8 bars" });
+    return { page, labels: () => group.getByRole("button").allInnerTexts() };
+  };
+  const twenty = await (await road("twenty")).labels();
+  assert.deepEqual(twenty, ["Stop Lead", "Launch row 2"]);
+  const crowd = await road("crowd"), shown = await crowd.labels();
+  assert.equal(shown.length, 2);
+  assert.match(shown[1]!, /Launch “Rolling”/, "after the agent’s, which starts a bar earlier");
+  const paused = (await road("waiting&paused")).page;
+  await paused.getByText("Paused. These land once you press Play.").waitFor();
+  const row = (name: string) => paused.getByRole("list", { name: "About to land" }).getByRole("listitem").filter({ hasText: name });
+  assert.match(await row("Launch row 2").innerText(), /on Play/);
+  assert.match(await row("Start Hat variations").innerText(), /in 4 bars/);
+  assert.match(await row("Perc: add a rain loop").innerText(), /when loaded[\s\S]*Waits for rain\.wav to load/);
+  await row("Space to 90 %").getByRole("button", { name: "Stop: Space to 90 %" }).waitFor();
+});
+
+test("a refused Cancel: “Show it” takes the keyboard to the change that’s in the way", async () => {
+  const { page } = await open("view=Song&state=refused");
+  const focus = async () => { await settled(page); return (await focused(page)).id; };
+  await page.getByRole("button", { name: "Show it: Echo on Drive, by Pico" }).press("Enter");
+  assert.equal(await focus(), "change-n0");
+  await page.getByText("and 4 more").waitFor();
+  await page.getByRole("button", { name: "Show it: More room, by Pico" }).press("Enter");
+  assert.equal(await focus(), "change-n3");
 });

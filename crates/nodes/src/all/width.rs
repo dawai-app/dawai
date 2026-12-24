@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "width", name: "Width",
-    about: "Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own.",
+    about: "Makes a stereo sound wider or narrower, down to mono. A sound that's the same on both sides stays in the middle. To make that wide, take two sources and send one left and the other right, each through a Level of its own. The further apart, the less the two wobble against each other.",
     takes: [sound],
     gives: Sound,
     settings: {

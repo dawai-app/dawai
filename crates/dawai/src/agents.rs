@@ -1,5 +1,6 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
+use crate::open_song::tries::why;
 use crate::recordings::State;
 use crate::shelf::Ready;
 use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
@@ -7,11 +8,12 @@ use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
+use std::sync::mpsc::Receiver;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
-    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
-    Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Key, Listens, NotHere,
+    Other, OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound,
+    ToHear, Tried, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -115,6 +117,13 @@ impl tools::Dawai for OpenSong {
         }
     }
 
+    fn cant_save(&self) -> Option<String> {
+        match self.saving() {
+            link::Saving::Failing(why) => Some(why),
+            link::Saving::Yes | link::Saving::Never => None,
+        }
+    }
+
     /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
         // Without those whose name nobody knows: an agent that comes back gets its own again.
@@ -145,6 +154,22 @@ impl tools::Dawai for OpenSong {
         self.unheard(who)
     }
 
+    fn failed(&mut self) -> Vec<Failed> {
+        let each = self.off().into_iter().map(|off| Failed {
+            node: off.node,
+            why: why(off.why),
+        });
+        each.collect()
+    }
+
+    fn tried(&mut self, who: &Who) -> Vec<Tried> {
+        self.tried(who)
+    }
+
+    fn waits_for_try(&mut self, number: u64) -> Option<Receiver<Tried>> {
+        Some(self.waits_for_try(number))
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
     }
@@ -155,6 +180,10 @@ impl tools::Dawai for OpenSong {
 
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted_after_a_stop()
+    }
+
+    fn lets_go(&mut self) -> bool {
+        !self.stage().is_playing() && self.lets_go()
     }
 
     fn no_sound(&self) -> Option<String> {

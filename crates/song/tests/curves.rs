@@ -288,6 +288,12 @@ fn only_a_first_recording_goes_on_after_its_end() {
         let before = if goes_again { 30.0 } else { 50.0 };
         assert_eq!(last(&song), (50, before, false));
     }
+    // The history doesn't go back to the take's first edit.
+    let mut song = after_one.clone();
+    let mut change = stretch(of(node, "depth"), 40, 50, vec![timed(40, 70.0, false)]);
+    let group = Some(9_999);
+    change.ends = Ends::GoesOn { group };
+    assert!(!song.draft().replace_stretch(change).unwrap().goes_on);
     // Inside what was recorded, the rest stays.
     let mut song = after_one.clone();
     assert!(turn(&mut song, "anna", 40, 70.0));

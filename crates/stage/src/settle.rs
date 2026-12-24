@@ -5,7 +5,7 @@ use crate::looping::Went;
 use crate::moments::moves_moments;
 use crate::stage::Item;
 use crate::taken::Ramps;
-use crate::{Act, Landed, Place, Stage, Told, Turn, When};
+use crate::{Act, Landed, Place, Restart, Stage, Told, Turn, When};
 use song::{Fact, Id, Who};
 use std::collections::BTreeSet;
 
@@ -26,6 +26,8 @@ struct Did {
     /// The settings that something else sets.
     settings: BTreeSet<(Id, String)>,
     ramps: Ramps,
+    /// What wants to begin anew.
+    restarts: Vec<Restart>,
 }
 
 impl Stage {
@@ -112,6 +114,9 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
+        let each = done.iter();
+        let each = each.map(|done| (done.numbers().collect(), done.facts.as_slice()));
+        self.note_what_landed(each.collect(), &cues);
         let performed = !did.afresh.is_empty() || !did.settings.is_empty();
         // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
         let moved = did.turned || did.goes_round || performed;
@@ -126,6 +131,7 @@ impl Stage {
             goes_round: did.goes_round,
             afresh: did.afresh.into_iter().collect(),
             settings: did.settings.into_iter().collect(),
+            restarts: did.restarts,
         });
         (landed, done)
     }
@@ -164,6 +170,14 @@ impl Stage {
         let (mut later, mut lacks) = (vec![], Lacks::default());
         for act in acts.into_iter().flatten() {
             did.ramps.asked(number, &item, &act);
+            if let Act::Restart { node } = act {
+                did.restarts.push(Restart {
+                    number,
+                    who: item.who.clone(),
+                    node,
+                });
+                continue;
+            }
             let maker = match act {
                 Act::Launch { clip } => self.maker(clip),
                 _ => None,
@@ -207,15 +221,15 @@ impl Stage {
         let turned = match act {
             Act::Play { from } => {
                 if let Some(to) = from {
-                    self.jump(*to);
+                    self.goes_to(*to);
                 }
                 if !was_playing {
-                    self.play();
+                    self.starts();
                 }
                 from.is_some() || !was_playing
             }
             Act::Stop => {
-                self.pause();
+                self.stops();
                 if was_playing {
                     did.stopped_by = Some(who.clone());
                 }
@@ -256,8 +270,8 @@ impl Stage {
                 did.settings.extend(ended.then(|| (*node, setting.clone())));
                 return ended;
             }
-            // It begins once everything else is done.
-            Act::Ramp { .. } => return true,
+            // A ramp begins once everything else is done, and a restart is for whoever plays the song.
+            Act::Ramp { .. } | Act::Restart { .. } => return true,
         };
         did.turned |= turned;
         turned

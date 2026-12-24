@@ -266,6 +266,51 @@ fn another_device_begins_quietly_too() {
     assert!(device.ask(128, 2)[255].abs() < 0.001);
 }
 
+/// Many Plays can come together, such as after a moment in which the Mac was busy (#796).
+#[test]
+fn looks_that_come_together_are_no_second_without_sound() {
+    let device = Pretend::with(1, 48_000);
+    let mut song = keep(&device);
+    song.look();
+    device.ask(128, 2);
+    song.look();
+    for _ in 0..100 {
+        song.keeper.look_early();
+    }
+    assert_eq!((device.tried(), device.is_playing()), (1, true));
+    // Ten that count are one, and then it's opened again.
+    for _ in 0..10 {
+        song.look();
+    }
+    assert_eq!((device.tried(), device.is_playing()), (2, true));
+}
+
+/// The same by the real clock.
+#[test]
+fn many_plays_at_once_leave_the_device_open() {
+    // On a busy computer a try can take long enough for a real second without sound. Then it says nothing.
+    for _ in 0..20 {
+        let device = Pretend::with(1, 48_000);
+        let speakers = Speakers::open(device.clone(), Out::MUTED).unwrap();
+        while speakers.state() != Some(State::Playing(A)) {
+            device.ask(128, 2);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let began = Instant::now();
+        device.ask(128, 2);
+        for _ in 0..100 {
+            speakers.go_on();
+        }
+        std::thread::sleep(Duration::from_millis(50));
+        let tried = device.tried();
+        if began.elapsed() < Duration::from_millis(500) {
+            assert_eq!(tried, 1, "it was opened again");
+            return;
+        }
+    }
+    panic!("this computer is too busy to tell");
+}
+
 /// So that a device that has stopped asking can't keep a program from ending.
 #[test]
 fn stopping_doesnt_wait_for_ever_to_fade_out() {
