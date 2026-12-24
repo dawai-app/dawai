@@ -351,7 +351,7 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
 }
 
 /// Whether the song can be somewhere else after this, or go round elsewhere.
-fn turns(acts: &[Act]) -> bool {
+pub fn turns(acts: &[Act]) -> bool {
     acts.iter()
         .any(|act| matches!(act, Act::Play { from: Some(_) } | Act::Stop | Act::Loop(_)))
 }

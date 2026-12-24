@@ -154,13 +154,19 @@ pub fn covered(stage: &Stage, number: u64) -> Vec<String> {
     lines.collect()
 }
 
+/// A value that nobody chose, with only as many digits as say something: 606.146 Hz is 606 Hz.
+pub fn on_the_way(value: f64) -> f64 {
+    format!("{value:.2e}").parse().unwrap_or(value)
+}
+
 /// Where a setting that was moved is now, as the song would have it.
 pub fn value_now(stage: &Stage, line: &SettingTaken) -> Option<Value> {
     match &line.is {
         IsSet::Still(value) => Some(value.clone()),
+        IsSet::Line { from, to } if !line.is_moving && from.0 < to.0 => Some(to.1.into()),
         IsSet::Line { .. } => {
             let is = stage.is_at(line.node, &line.setting)?;
-            Some(Value::Number(is.into()))
+            Some(on_the_way(is.into()).into())
         }
     }
 }

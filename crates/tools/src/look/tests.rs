@@ -900,7 +900,7 @@ fn a_setting_that_was_moved_says_where_it_is_and_who_moved_it() {
     let said = desk.look(&["bass/filter"]);
     let says = "400 Hz now [a player of Marlow left it there at bar 1; the song has 1000 Hz";
     assert!(said.contains(says), "{said}");
-    let said = desk.look(&["song"]);
+    let said = desk.look(&[]);
     let says = "Moved live, so not as the song has it now: Bass/Filter.cutoff.";
     assert!(said.contains(says), "{said}");
     // In a try it's the song by itself.

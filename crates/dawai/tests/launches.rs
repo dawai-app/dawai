@@ -396,6 +396,10 @@ fn a_ramp_sounds_like_the_same_line_written_down() {
     let [mut open, mut twin] = [&song, &line].map(open);
     open.play().unwrap();
     twin.play().unwrap();
+    // On the bar's line itself it would begin at once.
+    for each in [&mut open, &mut twin] {
+        played(each, 1_000);
+    }
     let ramp = Act::Ramp {
         node: level,
         setting: "level".into(),
@@ -425,6 +429,8 @@ fn a_ramp_is_heard_to_its_end_while_some_bars_go_round() {
         each.play().unwrap();
         each.cue("loop", vec![Act::Loop(Loops::These { from, to })], agent())
             .unwrap();
+        // On the bar's line itself it would begin at once.
+        played(each, 1_000);
     }
     let ramp = Act::Ramp {
         node: level,
@@ -434,10 +440,10 @@ fn a_ramp_is_heard_to_its_end_while_some_bars_go_round() {
     };
     open.cue("ramp", vec![ramp], agent()).unwrap();
     let long = sample(&song, bar(&song, 2));
-    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 6 * long));
+    let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 6 * long - 1_000));
     // The most they differ within a bar, counted from the first.
     let most = |which: usize| {
-        let of = which * long..(which + 1) * long;
+        let of = which * long - 1_000..(which + 1) * long - 1_000;
         let both = heard[of.clone()].iter().zip(&should[of]);
         both.map(|(a, b)| (a[0] - b[0]).abs()).fold(0.0, f32::max)
     };
