@@ -137,7 +137,7 @@ fn each_on_a_note(reading: &Reading, sample: Id, slices: &[Id]) -> Vec<HadAll> {
         let mut lines: Vec<(i64, i64, Option<Value>)> = lines
             .into_iter()
             .map(|line| {
-                let note = |name| is(line, name)?.number().map(|note| note.round() as i64);
+                let note = |name| is(line, name)?.whole();
                 let low = note("lowest").unwrap_or(-1);
                 (low, note("highest").unwrap_or(-1), is(line, "sample"))
             })
