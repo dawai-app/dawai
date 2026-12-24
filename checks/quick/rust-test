@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, "checks")
 from programs import Program, built, most, run_all
 
-# Each runs its own tests side by side as well. On the Mac's ten processors five at once took about a third less time than
+# Each runs its own tests side by side as well. On the Mac's ten processors five at once took about a fifth less time than
 # three. GitHub's computers have two.
 AT_ONCE = max(3, min(5, (os.cpu_count() or 1) // 2))
 
