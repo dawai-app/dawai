@@ -885,15 +885,15 @@ impl OpenSong {
         // It takes over where the last thing in it landed, so that this is right.
         let (from, last) = (ticks(first), ticks(last));
         let at = course.sample_of(last, map);
-        // A plan is only taken once the one before is over. So what lands just before something else goes with that, a few
-        // milliseconds late, or the other would be late. That's an edit for now right before a bar, for one. A jump
-        // or a launch isn't held back: it has to be right itself.
+        // A plan is only taken once the one before is over. So what lands just before something else, or on the same tick,
+        // goes with that, a few milliseconds late, or the other would be late. That's an edit for now right before a bar, for
+        // one. A jump or a launch isn't held back: it has to be right itself.
         let next = self.stage.next_moment();
         let next = next.map(|next| course.sample_of(ticks(next), map));
         let gap = heard.over_after(heard.remote.late());
         if !heard.went
             && heard.afresh.is_empty()
-            && next.is_some_and(|next| next > at && next - course.sample_of(from, map) < gap)
+            && next.is_some_and(|next| next >= at && next - course.sample_of(from, map) < gap)
         {
             return news;
         }

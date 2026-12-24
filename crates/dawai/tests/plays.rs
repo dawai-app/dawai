@@ -196,19 +196,10 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
         played(&mut new, 20_000)
     };
 
-    // A jump is on a tick, which can be between two samples. Here it's one that's nearly on a sample, so that both sound alike.
-    let mut pulled = 10_000;
-    let begins = loop {
-        let tick = open.stage().now().running;
-        let at = open.stage().time_map().seconds(tick).0 * f64::from(RATE);
-        if (at - at.round()).abs() < 0.02 {
-            break at.round() as usize;
-        }
-        played(&mut open, 32);
-        pulled += 32;
-    };
+    // Right after the edit the jump would have to wait for that, and its notes would begin a little late.
+    played(&mut open, 2_000);
     open.jump(BEAT).unwrap();
-    played(&mut open, begins - pulled);
+    played(&mut open, AHEAD);
     // What sounded before rings on over it, so it's only the same once that has faded.
     let [heard, should] = [played(&mut open, 20_000), from(BEAT)];
     let much = |by: usize| {
