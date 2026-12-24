@@ -260,9 +260,22 @@ fn a_cable_that_moves_twice_at_once_is_not_heard_where_it_was_shut() {
 /// A box whose cable goes straight to another track, and a note that's held for two seconds. With `more`, nodes nobody hears
 /// make it another patch, so the note rings on in the old one.
 fn straight_from_a_box(more: usize) -> (Plan, CableId) {
+    let (mut plan, [silent, cable]) = from_a_box(more, true);
+    plan.cables.retain(|of_plan| of_plan.id != silent);
+    (plan, cable)
+}
+
+/// The same with a silent track's cable before it. If it isn't `elsewhere`, the box is on the track its cable goes to, so nobody
+/// can shut that.
+fn from_a_box(more: usize, elsewhere: bool) -> (Plan, [CableId; 2]) {
     let mut w = Write::default();
-    let mix = w.node("in", &[]);
+    let nothing = w.node("in", &[]);
     w.track();
+    let mix = w.node("in", &[]);
+    let silent = w.chain(&[nothing, mix]);
+    if elsewhere {
+        w.track();
+    }
     let holds = w.notes_box(&[("release", Set::Still(1.0))]);
     let count = w.inside(holds, "test_count_up", &[("on", Set::Still(1.0))]);
     w.chain(&[count, holds]);
@@ -271,7 +284,7 @@ fn straight_from_a_box(more: usize) -> (Plan, CableId) {
         w.inside(holds, "saw", &[]);
     }
     w.plays(notes::once([notes::note(0, 1_920, 60, 100)]));
-    (w.plan(tempo(120.0), mix), cable)
+    (w.plan(tempo(120.0), mix), [silent, cable])
 }
 
 #[test]
@@ -304,4 +317,44 @@ fn what_rings_on_in_a_box_that_was_replaced_is_shut_and_opened_too() {
     change(&mut remote, 2, 1_000, &[cable]);
     plays(5_000);
     assert!(plays(1_000).iter().all(|x| *x == 0.0), "it still rings");
+}
+
+#[test]
+fn what_rings_on_from_a_track_the_box_left_fades_when_its_cable_goes_too() {
+    // First on the mix's track, where its cable can't be shut. Then another box takes its place from another track. When that
+    // cable goes, one with a lower id comes and is shut. It's nothing to what rings on, which was heard and fades.
+    let plan = |more: usize, elsewhere: bool, keeps: [bool; 2]| {
+        let (mut plan, ids) = from_a_box(more, elsewhere);
+        let gone = |cable: &Cable| (0..2).any(|i| !keeps[i] && cable.id == ids[i]);
+        plan.cables.retain(|cable| !gone(cable));
+        (plan, ids[0])
+    };
+    let (first, silent) = plan(0, false, [false, true]);
+    let start = Start::at(Ticks(0));
+    let (mut player, mut remote) = Player::new(Ready::new(first, RATE).unwrap(), start).unwrap();
+    let course = Course::begin(Ticks(0), None, (0, Ticks(0)), &tempo(120.0), RATE as f64);
+    let mut plays = |samples: usize| {
+        let mut sound = vec![[0.0; 2]; samples];
+        player.fill(&mut sound);
+        sound.into_iter().map(|x| x[1]).collect::<Vec<f32>>()
+    };
+    let change = |remote: &mut Remote, plan: Plan, tick: i64, shut: &[CableId]| {
+        let at = (Ticks(tick), Ticks(tick));
+        let asked = remote.change_course_at(plan, at, (&[], &[]), shut, course);
+        asked.unwrap();
+    };
+    plays(6_016);
+    change(&mut remote, plan(1, true, [false, true]).0, TICK, &[]);
+    assert_eq!(plays(10_016).last(), Some(&1.0), "it rings on");
+    change(&mut remote, plan(1, true, [true, false]).0, 800, &[silent]);
+    // Tick 800 is sample 20,000, and 16,032 have been played.
+    let until = plays(3_600);
+    assert!(until.iter().all(|x| *x == 1.0), "it rings until then");
+    // All of the fade is in here, and without one it would be a jump by 1.
+    let fades = plays(1_000);
+    let jumps = fades.windows(2).map(|w| (w[1] - w[0]).abs());
+    let most = jumps.fold(0.0, f32::max);
+    assert!(most < 0.05, "it jumped by {most}");
+    assert!(plays(1_000).iter().all(|x| *x == 0.0), "it still rings");
+    assert_eq!(remote.failed(), None);
 }

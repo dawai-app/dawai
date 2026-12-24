@@ -452,7 +452,8 @@ impl Wiring {
                 .filter(|_| !fades && line.into == Goes::Sound)
             {
                 line.gate = *now;
-            } else if let Some(id) = line.id.filter(|_| line.shuts) {
+            } else if let Some(id) = line.id.filter(|_| line.shuts || line.gate.is_some()) {
+                // One that couldn't be shut has a gate too, once a cable that can be took its place.
                 self.gates.push((id, gate(late)));
                 self.had.push(line.gate.replace(self.gates.len() - 1));
             }
