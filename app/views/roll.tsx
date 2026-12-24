@@ -1,8 +1,9 @@
 // A clip's notes in the note editor: a piano roll, or steps on drums. The tab in tabs/notes.tsx shows it.
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Drawing, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, drawSelected, heard, letters, trackPaint, useFrame, type Note, type Run } from "../look/index.ts";
 import { boxOf, stepOf } from "./grid.tsx";
-import { chosenIn, reached, repeatsIn, shown, type Loop } from "./notes.ts";
+import { chosenIn, ownBars, pitchName, reached, repeatsIn, shown, type Loop } from "./notes.ts";
+import { position } from "./bars.ts";
 import { usePencil } from "./pencil.tsx";
 import { boxes, firstTop, many, mostRows, repeats, rowHigh, rowsOf } from "./rows.ts";
 import { drawNumbers } from "./ruler.tsx";
@@ -52,6 +53,14 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
   const pencil = usePencil({ part, box, area, rows: () => ({ high, row, top: top.current }) });
   /** What's chosen and being dragged here. A drum track's can't be yet. */
   const chosen = () => chosenIn(kept, track.rows ? undefined : id);
+  // What's selected, or where the place is, for a screen reader.
+  const said = useSyncExternalStore(kept.watch, () => {
+    const { ids, place } = chosen();
+    if (!clip) return "";
+    if (ids.size > 1) return `${ids.size} notes selected`;
+    const one = ids.size ? clip.notes.find((n) => ids.has(n.id!)) : undefined, at = place ?? one;
+    return at ? `${pitchName(at.pitch)}, ${position(openTrack ? song : ownBars(song, clip), (openTrack ? from - into : 0) + at.at)}, ${one ? "selected" : "the place"}` : "";
+  });
   // Without the notes that are being dragged: those are drawn on top, so the rest aren't drawn again on every move.
   const lifted = () => chosen().drafts.map((d) => d.lifted);
   const unlifted = (notes: typeof NONE) => { const gone = lifted().filter((l) => l.size); return gone.length ? notes.filter((n) => !gone.some((l) => l.has(n.id!))) : notes; };
@@ -65,6 +74,7 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
   const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
   const strip = { "--strip": `${names ? NAMES : KEYS}px` } as CSSProperties;
   const lane = (
+    <>
     <div className={"lane notes" + (names ? " drums" : "")} style={{ ...strip, height: given?.high }}>
       <div ref={box} className={"rows" + (clip ? "" : " empty")} role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onKeyDown={pencil.key} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
         <div className="stays">
@@ -121,11 +131,13 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
         <div style={{ height: Math.max(0, all - tall), visibility: "hidden" }} />
       </div>
     </div>
+    <span className="spoken" role="status">{said}</span>
+    </>
   );
   /** The notes being dragged, the edge of each selected one and the keyboard's place, at every repeat that's in sight. */
   function drawChosen(c: CanvasRenderingContext2D, w: number, h: number) {
-    const { ids, place, drafts } = chosen();
-    if (!clip || !inClip || (!ids.size && !place && !drafts.length)) return;
+    const { ids, place, drafts, box: area } = chosen();
+    if (!clip || !inClip || (!ids.size && !place && !drafts.length && !area)) return;
     const { line } = inClip, loop: Loop = { from, into, every }, [left, right] = line.view, repeats = repeatsIn(loop, [Math.max(from, left), Math.min(until, right)]);
     const drafted = drafts.flatMap((d) => d.notes), tall = Math.max(2, row * FULL), y = (pitch: number) => (high - pitch) * row - top.current + (row - tall) / 2;
     const inSight = (pitch: number) => y(pitch) + tall > 0 && y(pitch) < h;
@@ -143,6 +155,16 @@ export function Roll({ sized: given, ...part }: TabPart & { sized?: { high: numb
     if (ids.size) {
       const mine = all.filter((n) => ids.has(n.id!) && inSight(n.pitch));
       for (const origin of repeats) for (const n of mine) { const p = part(n.at, n.long, origin); if (p) drawSelected(c, box(p, n.pitch)); }
+    }
+    if (area) {
+      const l = inClip.line.x(area.from), t = (high - area.high) * row - top.current;
+      c.save();
+      c.fillStyle = c.strokeStyle = colours.ink;
+      c.globalAlpha = 0.14;
+      c.fillRect(l, t, inClip.line.x(area.to) - l, (area.high - area.low + 1) * row);
+      c.globalAlpha = 1;
+      c.strokeRect(l + 0.5, t + 0.5, inClip.line.x(area.to) - l - 1, (area.high - area.low + 1) * row - 1);
+      c.restore();
     }
     if (place && inSight(place.pitch)) {
       const there = all.find((n) => n.pitch === place.pitch && Math.abs(n.at - place.at) < 1e-4), step = stepOf(grid, line.beat);
