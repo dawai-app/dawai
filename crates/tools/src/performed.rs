@@ -165,7 +165,7 @@ pub fn value_now(stage: &Stage, line: &SettingTaken) -> Option<Value> {
     }
 }
 
-/// Who moved it: `Robin moved it by hand at bar 13`, or `Juniper's ramp takes it to 90 % since bar 23`.
+/// Who moved it: `Robin moved it by hand at bar 13`, or `Juniper's ramp is taking it to 90 %, since bar 23`.
 pub fn moved_by(
     line: &SettingTaken,
     setting: &Setting,
@@ -179,7 +179,7 @@ pub fn moved_by(
         Taker::Hand { on: None, .. } => format!("{who} moved it by hand at bar {bar}"),
         Taker::Ramp { to, .. } if line.is_moving => {
             let to = setting.write(to.1, names.notes);
-            format!("a ramp by {who} takes it to {to}, since bar {bar}")
+            format!("a ramp by {who} is taking it to {to}, since bar {bar}")
         }
         Taker::Ramp { .. } => format!("a ramp by {who} from bar {bar} left it there"),
         Taker::Left { .. } => format!("a player of {who} left it there at bar {bar}"),
@@ -188,7 +188,12 @@ pub fn moved_by(
 
 /// The settings that a change is about and that nobody hears it on, because they're where something moved them. A line for each
 /// of the first few. One that's about to be given back is heard soon enough.
-pub fn moved(stage: &Stage, number: u64, name_of: &dyn Fn(&Who) -> String) -> Vec<String> {
+pub fn moved(
+    stage: &Stage,
+    number: u64,
+    me: &Who,
+    name_of: &dyn Fn(&Who) -> String,
+) -> Vec<String> {
     let taken = stage.settings();
     let Some(change) = stage.song().change(number).filter(|_| !taken.is_empty()) else {
         return vec![];
@@ -240,7 +245,12 @@ pub fn moved(stage: &Stage, number: u64, name_of: &dyn Fn(&Who) -> String) -> Ve
         }
         let word = if line.has_curve { "automation_on" } else { "back" };
         let called = json!(plain(&name));
-        format!("{name} was moved by {who}, so this isn't heard until it's given back: cue {{\"{word}\": {called}}}")
+        // What someone else moved isn't for an agent to take from them.
+        let then = match line.line.who == *me {
+            true => ": ",
+            false => ". If they agree: ",
+        };
+        format!("{name} was moved by {who}, so this isn't heard until it's given back{then}cue {{\"{word}\": {called}}}")
     });
     lines.collect()
 }

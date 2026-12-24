@@ -373,7 +373,7 @@ fn a_ramp_sounds_like_the_same_line_written_down() {
     let song = a_song(8);
     let bass = track(&song, "Bass");
     let level = song.records().own_node(bass, Part::Level).unwrap();
-    let was = song.records().value(level, "set.level").unwrap().clone();
+    let was = song.records().value(level, "set.level").unwrap();
     let quiet = -30.0;
     let mut line = song.clone();
     let curve = line.new_id(Kind::Curve);

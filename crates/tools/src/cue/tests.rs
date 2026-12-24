@@ -278,7 +278,7 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         ),
         (
             json!({"do": [{"ramp": "bass/filter.kind", "to": "High", "over": "16 bars"}]}),
-            "Bass/Filter.kind can't move slowly: there's nothing between its values. ",
+            "Bass/Filter.kind can't be moved slowly. ",
         ),
         (
             json!({"do": [{"ramp": "energy", "to": "loud", "over": "16 bars"}]}),
@@ -544,10 +544,13 @@ fn an_edit_of_a_moved_setting_says_it_is_not_heard() {
     let mut song = playing();
     song.moves(left(400.0), "Fern");
     let number = song.turns("me");
-    let lines = crate::performed::moved(song.stage(), number, &|who| who.to_string());
-    let says = "Bass/Filter.cutoff was moved by Fern, so this isn't heard until it's given back: cue {\"back\": \"bass/filter.cutoff\"}";
+    let lines = crate::performed::moved(song.stage(), number, &who("me"), &|who| who.to_string());
+    let says = "Bass/Filter.cutoff was moved by Fern, so this isn't heard until it's given back. If they agree: cue {\"back\": \"bass/filter.cutoff\"}";
     assert_eq!(lines, [says]);
+    song.moves(left(400.0), "me");
+    let lines = crate::performed::moved(song.stage(), number, &who("me"), &|who| who.to_string());
+    assert!(lines[0].contains("given back: cue {"), "{lines:?}");
     song.cues(json!({"do": [{"back": "bass/filter.cutoff"}]}));
-    let lines = crate::performed::moved(song.stage(), number, &|who| who.to_string());
+    let lines = crate::performed::moved(song.stage(), number, &who("me"), &|who| who.to_string());
     assert!(lines.is_empty(), "{lines:?}");
 }

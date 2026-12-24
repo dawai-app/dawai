@@ -380,7 +380,7 @@ fn a_ramp_begins_where_the_setting_is_and_arrives_on_a_bar_line() {
     assert_eq!(is(&stage, filter), 4_000.0);
     assert!(!stage.settings()[0].is_moving);
     // Nothing of it is in the song, and it stays until it's given back.
-    let stored = |stage: &Stage| stage.song().records().value(filter, "set.cutoff").cloned();
+    let stored = |stage: &Stage| stage.song().records().value(filter, "set.cutoff");
     assert_eq!(stored(&stage), Some(1_000.0.into()));
     cue(&mut stage, vec![gives_back(filter)]);
     stage.play_to(5 * SAMPLES);
