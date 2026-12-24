@@ -156,8 +156,9 @@ struct Pressed {
     what: What,
     /// The cues it has taken out before it did anything else. They're in its entry, also if something lands in between.
     took_out: Vec<u64>,
-    /// The course before it, and its number once it's in the row.
+    /// The course and the running tick before it, and its number once it's in the row.
     before: Moves,
+    running: Ticks,
     number: Option<u64>,
 }
 

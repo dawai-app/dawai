@@ -61,19 +61,22 @@ impl Stage {
             what,
             took_out: vec![],
             before: self.log.known.course,
+            running: self.now().running,
             number: None,
         });
         true
     }
 
-    /// If nothing is different by it, it's in no entry and took no number.
+    /// If nothing is different by it, it's in no entry.
     pub fn press_is_over(&mut self) {
         self.notes_the_press(true);
         let Some(pressed) = self.log.pressed.take() else {
             return;
         };
-        // It couldn't be done, and the song is back where it was.
-        let is_back = (self.log.known.course).is_like(&pressed.before, self.now().running);
+        // It couldn't be done, and the song is back where it was. If the running clock went back too, the entry stays: what
+        // landed after that place stays landed.
+        let now = self.now().running;
+        let is_back = now >= pressed.running && self.log.known.course.is_like(&pressed.before, now);
         let only_the_course = |noted: &Noted| {
             let mut did = noted.did.iter();
             noted.took_out.is_empty() && did.all(|did| matches!(did, Did::Course { .. }))
