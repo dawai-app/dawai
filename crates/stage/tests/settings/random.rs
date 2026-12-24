@@ -1,4 +1,4 @@
-//! Random sessions with ramps, while bars go round, the song jumps, and its tempo and signature change. A few lines here say
+//! Random sessions with ramps and what a person sets, while bars go round, the song jumps, and its tempo and signature change. A few lines here say
 //! where the setting should be, by the running clock alone, and the stage has to agree. What the song plays has no say in it.
 use super::*;
 use song::random::Dice;
@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 struct Way {
     from: (Ticks, f64),
     to: (Ticks, f64),
+    /// A person set it to this, and it stays.
+    is_held: bool,
 }
 
 impl Way {
@@ -37,8 +39,8 @@ struct Session {
     filter: Id,
     clip: Id,
     dice: Dice,
-    /// What each cue of ours does.
-    cues: BTreeMap<u64, Vec<Act>>,
+    /// What each cue of ours does, and whether a person took the setting since it was asked for. Then it gives nothing back.
+    cues: BTreeMap<u64, (Vec<Act>, bool)>,
     way: Option<Way>,
     /// The clip with the curve was launched.
     is_launched: bool,
@@ -108,7 +110,9 @@ impl Session {
         let now = landed.at.running;
         let mut ramp = None;
         for number in &landed.cues {
-            for act in self.cues.remove(number).unwrap_or_default() {
+            let (acts, spares) = self.cues.remove(number).unwrap_or_default();
+            for act in acts {
+                let way = self.way;
                 match act {
                     Act::GiveBack { .. } => self.way = None,
                     // Only the clip has a curve.
@@ -127,11 +131,15 @@ impl Session {
                             self.way = Some(Way {
                                 from: here,
                                 to: here,
+                                is_held: false,
                             });
                         }
                     }
                     Act::Ramp { to, over, .. } => ramp = Some((to, over)),
                     _ => {}
+                }
+                if spares {
+                    self.way = way;
                 }
             }
         }
@@ -151,6 +159,7 @@ impl Session {
             self.way = Some(Way {
                 from: (now, before),
                 to: (Ticks(now.0 + long), to),
+                is_held: false,
             });
             let one = (self.filter, "cutoff".to_string());
             assert!(landed.settings.contains(&one), "{landed:?}");
@@ -170,7 +179,10 @@ impl Session {
         let line = line.map(|one| (one.is, one.is_moving));
         match (self.way, line) {
             (None, None) => {}
-            (Some(way), Some((IsSet::Line { from, to }, is_moving))) => {
+            (Some(way), Some((IsSet::Still(value), false))) if way.is_held => {
+                assert_eq!(value.number(), Some(way.to.1), "after {after}");
+            }
+            (Some(way), Some((IsSet::Line { from, to }, is_moving))) if !way.is_held => {
                 assert_eq!((from.0, to.0), (way.from.0, way.to.0), "after {after}");
                 assert!((from.1 / way.from.1 - 1.0).abs() < 0.02, "after {after}");
                 assert!((to.1 / way.to.1 - 1.0).abs() < 0.02, "after {after}");
@@ -224,12 +236,32 @@ impl Session {
         let Ok(asked) = self.stage.cue("it", acts.clone(), ask) else {
             return; // such as a loop that isn't made of whole bars
         };
-        self.cues.insert(asked.number, acts);
+        self.cues.insert(asked.number, (acts, false));
         if let Some(landed) = &asked.landed {
             assert_eq!(landed.at.running, now);
             self.landed(landed, before);
         }
         self.agrees("asking");
+    }
+
+    /// A person has set it, so nothing that waits does anything to it any more.
+    fn is_taken(&mut self, value: f64) {
+        for (acts, spares) in self.cues.values_mut() {
+            *spares = true;
+            acts.retain(|act| {
+                !matches!(
+                    act,
+                    Act::Ramp { .. } | Act::EndRamp { .. } | Act::GiveBack { .. }
+                )
+            });
+        }
+        let here = (self.stage.now().running, value);
+        self.way = Some(Way {
+            from: here,
+            to: here,
+            is_held: true,
+        });
+        *self.counts.entry("set by a person").or_default() += 1;
     }
 
     fn ramp(&mut self) -> Act {
@@ -282,6 +314,7 @@ impl Session {
                 from: Some(Ticks(self.dice.whole(0, 40) * 480)),
             },
             13..=15 => {
+                let mut sets = None;
                 let step = match self.dice.whole(1, 4) {
                     1 => {
                         let bpm = self.dice.whole(60, 180) as f64;
@@ -291,17 +324,27 @@ impl Session {
                         let top = self.dice.whole(2, 7);
                         Step::set(first(&self.stage, Kind::Signature), "top", top)
                     }
-                    _ => Step::set(node, "set.cutoff", self.dice.whole(100, 9_000) as f64),
+                    _ => {
+                        let value = self.dice.whole(100, 9_000) as f64;
+                        sets = Some(value);
+                        Step::set(node, "set.cutoff", value)
+                    }
                 };
-                let ask = match self.dice.one_in(2) {
+                let is_person = self.dice.one_in(2);
+                let ask = match is_person {
                     true => Ask::person(by("p1")),
                     false => Ask::agent(by("a1")),
                 };
                 let before = self.should(self.stage.now().running);
-                if let Ok(Some(asked)) = self.stage.edit(vec![step], ask)
+                let asked = self.stage.edit(vec![step], ask);
+                if let Ok(Some(asked)) = &asked
                     && let Some(landed) = &asked.landed
                 {
                     self.landed(landed, before);
+                }
+                // The clip has a curve for it, so there's always something to take it from.
+                if let Some(value) = sets.filter(|_| is_person && asked.is_ok()) {
+                    self.is_taken(value);
                 }
                 self.agrees("an edit");
                 // An agent's edit and this land together on the bar.
@@ -389,6 +432,7 @@ fn ramps_go_by_the_running_clock_in_random_sessions() {
         "ramps",
         "a line while bars go round",
         "landing as bars come round",
+        "set by a person",
     ] {
         let often = counts.get(what).copied().unwrap_or_default();
         assert!(all < 20 || often as u64 >= all, "{what}: {often}");
