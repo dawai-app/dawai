@@ -1,4 +1,4 @@
-//! Cutting a sample into slices. The samples are put in the song by hand: agents can't add one yet.
+//! Cutting a sample into slices. The samples are put in the song by hand.
 use super::*;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -658,6 +658,26 @@ fn cut_again_what_played_goes_on_and_the_reply_has_the_line() {
         says.contains("Break/1 to Break/16 are on C2 to D#3, one note each"),
         "{says}"
     );
+}
+
+#[test]
+fn the_line_is_left_out_if_it_would_be_refused_or_undo_something() {
+    for (also, to) in [
+        (json!({}), json!([])),
+        (json!({"trim": "-6 dB"}), json!("16 equal")),
+        (json!({"follow": "on"}), json!("16 equal")),
+    ] {
+        let mut desk = desk(Some(8.0));
+        let mut line = json!({"slices": "break", "from": "C2"});
+        line.as_object_mut()
+            .unwrap()
+            .extend(also.as_object().unwrap().clone());
+        desk.does(
+            json!([{"set": {"break.slices": "8 equal"}}, {"set": {"kit/sampler.samples": [line]}}]),
+        );
+        let says = desk.does(cut(to));
+        assert!(!says.contains("To have that again"), "{says}");
+    }
 }
 
 #[test]

@@ -90,6 +90,9 @@ struct Changed {
     set: Option<(By, i64)>,
     /// Other cables move it.
     movers: bool,
+    /// It was on its way to a step that it won't get to now. It goes from where it is to what another plan sets it to, and it's
+    /// this many samples until that has to be there.
+    turns_back: Option<usize>,
     /// The steps ahead have to be found again, because the song gets to them at another time.
     ahead: bool,
 }
@@ -211,10 +214,15 @@ impl Moving {
             self.since = 0;
             return;
         }
-        // It's on its way to a step already. If that comes first it goes on there, and then to this one. If not, it turns back.
+        // It's on its way to a step already. If that comes first it goes on there, and then to this one. If not, it turns back,
+        // also if both are in the same block: then the two are one longer step, and it hasn't gone as far on that.
         let step = self.steps.iter().position(Option::is_some);
         let moment = (at - coming.played) as usize / BLOCK;
-        self.changed.movers |= step.is_none_or(|step| step > moment);
+        if step.is_none_or(|step| step >= moment) {
+            // Other cables need all the time a slide takes.
+            self.changed.turns_back = (!self.changed.movers).then_some(moment * BLOCK);
+            self.changed.movers = true;
+        }
     }
 
     /// Whether anything about what sets it is another once `next` takes over.
@@ -385,6 +393,10 @@ impl Moving {
         if self.curve().is_some() {
             // It has to be on time at the curve's next point, whatever it slid to before.
             long = self.long;
+        }
+        if let Some(room) = changed.turns_back.filter(|_| changed.set.is_none()) {
+            // What's left of the way to the old step is gone just as the new one is there. So it never goes past that.
+            long = room;
         }
         if changed.movers {
             self.was.1 = by;

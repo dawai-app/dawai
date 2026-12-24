@@ -43,6 +43,7 @@ fn bar(number: i64) -> What {
         to: Ticks(number * BAR),
         tracks: vec![],
         only_these: false,
+        launched: vec![],
     }
 }
 
@@ -53,6 +54,7 @@ fn short() -> What {
         to: Ticks(BAR / 4),
         tracks: vec![],
         only_these: false,
+        launched: vec![],
     }
 }
 

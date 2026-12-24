@@ -327,9 +327,11 @@ fn setting(
     };
     let movers = reading.movers(node, setting);
     let is_moved = !movers.is_empty() || reading.curves(node, name).next().is_some();
-    let is = match is_moved {
-        true => format!("{} before anything moves it", reading.before(node, setting)),
-        false => reading.now(node, setting),
+    let moved = reading.moved(node, setting);
+    let is = match &moved {
+        Some((is, how)) => format!("{is} now: {how}"),
+        None if is_moved => format!("{} before anything moves it", reading.before(node, setting)),
+        None => reading.now(node, setting),
     };
     let movers = movers.iter().map(|mover| format!(". {mover}"));
     let movers: String = movers.collect();
@@ -362,9 +364,12 @@ fn setting(
     // The song itself has at most one.
     if let Some(curve) = own.first() {
         block = self::curve(reading, *curve, bars)?;
-        head.push_str(
-            ". It's automated in the song, and these points are heard instead of the value above:",
-        );
+        head.push_str(match moved {
+            Some(_) => ". These are the points of its automation in the song, which isn't heard now:",
+            None => {
+                ". It's automated in the song, and these points are heard instead of the value above:"
+            }
+        });
     }
     // Only this setting is shown, so the node itself doesn't count as seen.
     let cables = reading.moving(node, name).map(|(cable, _)| cable);

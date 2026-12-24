@@ -223,7 +223,7 @@ fn the_window_hears_of_an_agent_that_joins() {
     // The window asks for nothing, so what it hears next is because of the agent.
     look(&place, &dawai, "");
     let id = &list(&place)["agents"][0]["id"];
-    let juniper = json!({"id": id, "name": "Juniper", "person": false});
+    let juniper = json!({"id": id, "name": "Juniper", "person": false, "is": "here"});
     assert_eq!(window.hears("people")["people"], json!([you, juniper]));
 
     // No agent can pass for the person, by either name.
@@ -232,6 +232,25 @@ fn the_window_hears_of_an_agent_that_joins() {
         assert!(text.contains("Pass another name to `look`"), "{text}");
     }
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn an_agent_from_an_earlier_time_is_here_only_once_it_calls() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    Agent::joins(&place, &dawai);
+    dawai.stops("TERM");
+
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret(&place), None);
+    let id = &list(&place)["agents"][0]["id"];
+    let juniper = json!({"id": id, "name": "Juniper", "person": false});
+    assert_eq!(whole["people"][1], juniper);
+
+    look(&place, &dawai, "Juniper");
+    let here = json!({"id": id, "name": "Juniper", "person": false, "is": "here"});
+    assert_eq!(window.hears("people")["people"][1], here);
 }
 
 /// The window's button for it is only there because agents can change the song.

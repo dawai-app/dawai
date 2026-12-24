@@ -1,0 +1,397 @@
+//! The settings that a hand, a ramp or a player has taken from the song, and what each is set to since. "Performing" in
+//! plan/core.md has the rules.
+//!
+//! Each has one line here, of whoever took it last. While it's here its curves are off, and giving it back is taking the line
+//! out: there's nothing else to keep. What follows from other things is worked out each time it's asked, because it can change
+//! by itself: whether a ramp has arrived, whether a turn was undone, and what the setting would go back to.
+use crate::{Act, Stage, Told};
+use song::{Hold, Id, Kind, Records, Setting, Value, Who};
+use std::collections::{BTreeMap, BTreeSet};
+use time::Ticks;
+use translator::IsSet;
+
+mod hand;
+mod ramp;
+pub(crate) use hand::set_by;
+pub(crate) use ramp::{Ramps, can_ramp, units};
+
+/// Who has a setting, and what they set it to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Taker {
+    Hand {
+        /// While the hand is on the knob: where it is now.
+        on: Option<Value>,
+        /// What had the setting before any hand did. It has it again once none of the turns counts.
+        before: Option<Box<Line>>,
+        /// What its turns since it took the knob became in the song, with where each left it. One counts only while it isn't
+        /// undone. One without a number changed nothing in the song, so it always counts.
+        edits: Vec<(Option<u64>, Value)>,
+    },
+    /// By the running clock, evenly on the setting's own scale. After its end it stays there. If it was stopped, both ends are
+    /// where it was.
+    Ramp {
+        cue: u64,
+        from: (Ticks, f64),
+        to: (Ticks, f64),
+    },
+    /// Where a player left it.
+    Left { value: Value },
+}
+
+/// One setting that was taken.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub by: Taker,
+    pub who: Who,
+    /// Where the song was when it was taken.
+    pub told_at: Ticks,
+    /// What its numbers were in. Another node can take this one's place, and 50 Hz never becomes 50 semitones.
+    unit: &'static str,
+    /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
+    /// is the same.
+    until_landed: bool,
+}
+
+/// One line of the list of what isn't set by the song now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingTaken {
+    pub node: Id,
+    pub setting: String,
+    pub line: Line,
+    /// By the stage's running clock.
+    pub is: IsSet,
+    /// A hand is on it, or a ramp hasn't arrived yet.
+    pub is_moving: bool,
+    /// It has a curve in the arrangement or in any clip, so its automation is off. Without one, it would go back to what's
+    /// stored.
+    pub has_curve: bool,
+}
+
+/// By node, and which of its settings.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Taken(BTreeMap<(Id, String), Line>);
+
+/// What the song says of a setting that's there.
+fn setting<'a>(records: &'a Records, node: Id, id: &str) -> Option<&'a Setting> {
+    let is = records.get(node)?.get("is")?.text()?;
+    records.nodes().get(is)?.setting(id)
+}
+
+/// The number the song has stored for a setting, in the unit it's in. Nothing if it doesn't hold a number.
+fn stored(records: &Records, node: Id, id: &str) -> Option<(f32, &'static str)> {
+    let setting = setting(records, node, id)?;
+    if !matches!(setting.holds, Hold::Number { .. } | Hold::Whole { .. }) {
+        return None;
+    }
+    let number = match records.value(node, &format!("set.{id}"))? {
+        Value::Number(x) => x as f32,
+        Value::Whole(n) => n as f32,
+        _ => return None,
+    };
+    Some((number, setting.unit))
+}
+
+/// Whether anything in the song moves it, playing now or not. A curve without points is none.
+fn has_curve(records: &Records, node: Id, setting: &str) -> bool {
+    let mut curves = records.naming_of(node, Kind::Curve);
+    curves.any(|curve| {
+        let of = records.get(curve).and_then(|curve| curve.get("setting"));
+        of.and_then(Value::text) == Some(setting)
+            && records.naming_of(curve, Kind::Point).next().is_some()
+    })
+}
+
+impl Stage {
+    /// Every setting that isn't set by the song now. One whose node is gone, or was swapped for one that has no such setting,
+    /// isn't here. It's back as soon as that's undone.
+    pub fn settings(&self) -> Vec<SettingTaken> {
+        let now = self.now().running;
+        let each = self.taken.0.iter().filter_map(|((node, setting), line)| {
+            let line = self.in_force(line);
+            Some(SettingTaken {
+                node: *node,
+                setting: setting.clone(),
+                is: self.is_set((*node, setting), line)?,
+                is_moving: match &line.by {
+                    Taker::Hand { on, .. } => on.is_some(),
+                    Taker::Ramp { to, .. } => now < to.0,
+                    Taker::Left { .. } => false,
+                },
+                has_curve: has_curve(self.sound(), *node, setting),
+                line: line.clone(),
+            })
+        });
+        each.collect()
+    }
+
+    /// The same for the translator, by node, as a player counts that began when the running clock said `began`.
+    pub(crate) fn settings_for(&self, began: Ticks) -> BTreeMap<Id, BTreeMap<String, IsSet>> {
+        let mut all = BTreeMap::<Id, BTreeMap<String, IsSet>>::new();
+        for ((node, setting), line) in &self.taken.0 {
+            let is = match self.is_set((*node, setting), self.in_force(line)) {
+                Some(IsSet::Line { from, to }) => IsSet::Line {
+                    from: (Ticks(from.0.0 - began.0), from.1),
+                    to: (Ticks(to.0.0 - began.0), to.1),
+                },
+                Some(still) => still,
+                None => continue,
+            };
+            all.entry(*node).or_default().insert(setting.clone(), is);
+        }
+        all
+    }
+
+    /// The line itself, or what a ramp or a player had left there if all of the hand's turns since are undone.
+    fn in_force<'a>(&self, line: &'a Line) -> &'a Line {
+        match &line.by {
+            Taker::Hand {
+                on: None,
+                before: Some(before),
+                edits,
+            } if !edits.iter().any(|(edit, _)| self.counts(*edit)) => before,
+            _ => line,
+        }
+    }
+
+    /// What a line sets its setting to. Nothing if the node that sounds has no such setting, has it in another unit or without that
+    /// choice, or if all of a hand's turns are undone. A number past the end of a range is the translator's to keep in it.
+    fn is_set(&self, (node, id): (Id, &str), line: &Line) -> Option<IsSet> {
+        let setting = setting(self.sound(), node, id)?;
+        if setting.unit != line.unit || self.has_ended(line) {
+            return None;
+        }
+        let value = match &line.by {
+            Taker::Hand { on: Some(on), .. } => on,
+            Taker::Hand {
+                on: None, edits, ..
+            } => {
+                let mut edits = edits.iter().rev();
+                &edits.find(|(edit, _)| self.counts(*edit))?.1
+            }
+            Taker::Ramp { from, to, .. } => {
+                return Some(IsSet::Line {
+                    from: *from,
+                    to: *to,
+                });
+            }
+            Taker::Left { value } => value,
+        };
+        let is_there = match (setting.holds, value) {
+            (Hold::Choice(all), Value::Text(one)) => all.contains(&&**one),
+            _ => true,
+        };
+        is_there.then(|| IsSet::Still(value.clone()))
+    }
+
+    /// Whether it was only here until its edit landed, and that has.
+    fn has_ended(&self, line: &Line) -> bool {
+        let Taker::Hand {
+            on: None, edits, ..
+        } = &line.by
+        else {
+            return false;
+        };
+        let mut edits = edits.iter().filter_map(|(edit, _)| *edit);
+        line.until_landed && !edits.any(|edit| self.queue.contains_key(&edit))
+    }
+
+    /// The same for a turn, which may have changed nothing in the song.
+    fn counts(&self, edit: Option<u64>) -> bool {
+        edit.is_none_or(|edit| self.stands(edit))
+    }
+
+    /// Whether an edit still counts. It does until its undo has landed. One that was taken back before it landed doesn't.
+    fn stands(&self, edit: u64) -> bool {
+        let Some(undo) = self.song.undone_by(edit) else {
+            return true;
+        };
+        self.queue.contains_key(&undo) && !self.queue.contains_key(&edit)
+    }
+
+    /// What a setting's numbers are in, on the node that sounds. A swapped node keeps its id, so a number from before is only
+    /// worth something in the same unit.
+    fn unit(&self, node: Id, id: &str) -> Option<&'static str> {
+        setting(self.sound(), node, id).map(|setting| setting.unit)
+    }
+
+    /// Where a setting is just before whatever comes next, by the same sum as the sound: before cables move it, in its own unit,
+    /// a switch as 0 or 1 and a choice as which one. So what takes it over from there begins without a jump.
+    pub fn is_at(&self, node: Id, setting: &str) -> Option<f32> {
+        let now = self.now();
+        let performed = self.performed(Ticks(0));
+        // Where bars have just come round, or the song has jumped, what was heard is the end of another tick than the one
+        // before this in the song.
+        let last = self.clock.place(Ticks(now.running.0 - 1));
+        let at = (Ticks(last.song.0 + 1), now.running);
+        translator::value_before(self.sound(), &performed, (node, setting), at)
+    }
+
+    /// Every number that a ramp, a player or a curve has at another value than the song has stored, and where it is on this
+    /// tick, by the same sum as [`Stage::is_at`]. So a hand can begin there. Those a hand has aren't here:
+    /// [`Stage::settings`] says where they are.
+    pub fn moving(&self) -> Vec<(Id, String, f32)> {
+        let sound = self.sound();
+        let mut all = BTreeMap::<(Id, &str), bool>::new();
+        for (_, curve) in sound.of(Kind::Curve) {
+            let node = curve.get("node").and_then(Value::id);
+            let setting = curve.get("setting").and_then(Value::text);
+            all.extend(node.zip(setting).map(|one| (one, false)));
+        }
+        for ((node, setting), line) in &self.taken.0 {
+            let (one, line) = ((*node, setting.as_str()), self.in_force(line));
+            if self.is_set(one, line).is_none() {
+                continue; // so its curve has it, if there's one
+            }
+            if matches!(line.by, Taker::Hand { .. }) {
+                all.remove(&one);
+            } else {
+                all.insert(one, true);
+            }
+        }
+        // Paused right on a step, what counts is what's heard when it goes on. So it's asked for before the next tick.
+        let now = self.now();
+        let next = (Ticks(now.song.0 + 1), Ticks(now.running.0 + 1));
+        let performed = self.performed(Ticks(0));
+        let settings = all.keys().copied();
+        let values = translator::values_before(sound, &performed, settings, next);
+        let away = all.iter().zip(values).filter_map(|((one, taken), is)| {
+            let ((node, id), is) = (*one, is?);
+            // The song keeps the ends of a range in six digits.
+            let differs = |stored: f32| (is - stored).abs() > stored.abs() * 1e-6;
+            let (new, unit) = stored(self.song.records(), node, id)?;
+            let (heard, heard_in) = stored(sound, node, id)?;
+            // Where no curve is, what's stored is heard, and a newer value of that may still be waiting.
+            let is_away = unit == heard_in && differs(new) && (*taken || differs(heard));
+            is_away.then(|| (node, id.to_string(), is))
+        });
+        away.collect()
+    }
+
+    /// From now on this has the setting, in the place of whatever had it. It changes nothing in the song. Says whether there is
+    /// such a setting, and one that can be moved.
+    pub fn takes(&mut self, node: Id, id: &str, by: Taker, who: &Who) -> bool {
+        let setting = setting(self.sound(), node, id).filter(|s| s.can_be_automated());
+        let Some(unit) = setting.map(|setting| setting.unit) else {
+            return false;
+        };
+        if matches!(by, Taker::Hand { .. }) {
+            self.a_hand_took(node, id, who);
+        }
+        let line = Line {
+            by,
+            who: who.clone(),
+            told_at: self.now().song,
+            unit,
+            until_landed: false,
+        };
+        self.taken.0.insert((node, id.to_string()), line);
+        true
+    }
+
+    /// Nothing that waits does anything to this setting any more, or it would be pulled away from whoever took it later. Call it
+    /// before the hand has the setting, so that whoever had a ramp on it is told how far that got.
+    pub(crate) fn a_hand_took(&mut self, node: Id, id: &str, who: &Who) {
+        let is_it = |act: &Act| match act {
+            Act::GiveBack { node: of, setting }
+            | Act::EndRamp { node: of, setting }
+            | Act::Ramp {
+                node: of, setting, ..
+            } => *of == node && setting == id,
+            _ => false,
+        };
+        let mut told = vec![];
+        self.queue.retain(|number, item| {
+            let Some(cue) = &mut item.cue else {
+                return true;
+            };
+            cue.spares.insert((node, id.to_string()));
+            let before = cue.acts.len();
+            cue.acts.retain(|act| !is_it(act));
+            if cue.acts.len() < before && item.who != *who {
+                told.push((item.who.clone(), *number));
+            }
+            !cue.acts.is_empty()
+        });
+        let line = self.taken.0.get(&(node, id.to_string()));
+        if let Some(Line {
+            by: Taker::Ramp { cue, to, .. },
+            who: ramps,
+            unit,
+            ..
+        }) = line
+            && self.now().running < to.0
+            && ramps != who
+            && let Some(here) = self.is_at(node, id)
+        {
+            let (setting, by) = (id.to_string(), who.clone());
+            // While its node is swapped for one that has this in another unit, the ramp moves nothing. It won't be back.
+            let ended = match self.unit(node, id) == Some(*unit) {
+                true => Told::RampTaken {
+                    node,
+                    setting,
+                    by,
+                    here: here.into(),
+                    there: to.1,
+                },
+                false => Told::KnobTaken { node, setting, by },
+            };
+            let (ramps, cue) = (ramps.clone(), *cue);
+            self.tell(&ramps, cue, ended);
+        }
+        for (asked, number) in told {
+            let (setting, by) = (id.to_string(), who.clone());
+            self.tell(&asked, number, Told::KnobTaken { node, setting, by });
+        }
+    }
+
+    /// Whose hand is on this knob right now.
+    pub fn hand_on(&self, node: Id, setting: &str) -> Option<&Who> {
+        let line = self.taken.0.get(&(node, setting.to_string()))?;
+        matches!(line.by, Taker::Hand { on: Some(_), .. }).then_some(&line.who)
+    }
+
+    /// The knobs that someone else than this one is holding.
+    pub(crate) fn hands_of_others(&self, who: &Who) -> BTreeSet<(Id, String)> {
+        let all = self.taken.0.iter();
+        let held = all.filter(|(_, line)| {
+            matches!(line.by, Taker::Hand { on: Some(_), .. }) && line.who != *who
+        });
+        held.map(|(setting, _)| setting.clone()).collect()
+    }
+
+    /// Every setting that has a curve and was taken from it, on this track or in the whole song.
+    pub fn with_automation_off(&self, track: Option<Id>) -> Vec<(Id, String)> {
+        let sound = self.sound();
+        let here = |node: Id| track.is_none() || sound.track_of(node) == track;
+        let all = self.taken.0.keys();
+        let off = all.filter(|(node, setting)| here(*node) && has_curve(sound, *node, setting));
+        off.cloned().collect()
+    }
+
+    /// The settings a clip has a curve for.
+    pub fn moved_by(&self, clip: Id) -> Vec<(Id, String)> {
+        let sound = self.sound();
+        let curves = sound.naming_of(clip, Kind::Curve).filter(|curve| {
+            let mut points = sound.naming_of(*curve, Kind::Point);
+            points.next().is_some()
+        });
+        let of = curves.filter_map(|curve| {
+            let curve = sound.get(curve)?;
+            let node = curve.get("node")?.id()?;
+            Some((node, curve.get("setting")?.text()?.to_string()))
+        });
+        of.collect()
+    }
+
+    /// Takes these out of the list, also one that sets nothing just now, or it would come back with a Redo. Leaves out those
+    /// it's told to: a cue's `spares` has every knob that someone else held when it was asked for, or took since. Gives the ones that were in it.
+    pub(crate) fn gives_back(
+        &mut self,
+        settings: Vec<(Id, String)>,
+        spares: &BTreeSet<(Id, String)>,
+    ) -> Vec<(Id, String)> {
+        let mut settings = settings;
+        settings.retain(|one| !spares.contains(one) && self.taken.0.remove(one).is_some());
+        settings
+    }
+}

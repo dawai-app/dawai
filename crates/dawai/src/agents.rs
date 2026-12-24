@@ -9,9 +9,9 @@ use std::io;
 use std::net::TcpListener;
 use time::Ticks;
 use tools::{
-    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NoImporter, NotHere,
-    Other, OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound,
-    ToHear, Within,
+    Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
+    OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
+    Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -146,12 +146,24 @@ impl tools::Dawai for OpenSong {
         self.joins(who, name);
     }
 
+    fn called(&mut self, who: &Who) {
+        self.called(who);
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
     }
 
     fn is_wanted(&self) -> bool {
         self.is_wanted()
+    }
+
+    fn is_wanted_after_a_stop(&self) -> bool {
+        self.is_wanted_after_a_stop()
+    }
+
+    fn no_sound(&self) -> Option<String> {
+        self.no_sound()
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
@@ -162,8 +174,8 @@ impl tools::Dawai for OpenSong {
         self.cancel(number, by)
     }
 
-    fn taken_out(&mut self, who: &Who) -> Vec<u64> {
-        self.taken_out.remove(who).unwrap_or_default()
+    fn told(&mut self, who: &Who) -> Vec<(u64, stage::Told)> {
+        self.told(who)
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
@@ -187,8 +199,13 @@ impl tools::Dawai for OpenSong {
         Ok(Box::new(self.fresh()?))
     }
 
-    fn importer(&mut self) -> Result<Box<dyn tools::Importer>, NoImporter> {
-        Ok(Box::new(self.importer()?))
+    fn importer(&mut self) -> Option<Box<dyn tools::Importer>> {
+        Some(Box::new(self.importer()?))
+    }
+
+    fn reads_files(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        self.reads_files()?.ask(job);
+        Ok(())
     }
 
     fn is_loaded(&self, sample: Id) -> bool {
@@ -217,11 +234,13 @@ impl tools::Dawai for OpenSong {
                 to,
                 tracks,
                 only_these,
+                launched,
             } => What::Bars {
                 from,
                 to,
                 tracks,
                 only_these,
+                launched,
             },
             ToHear::Arriving { from, to, tracks } => What::Arriving { from, to, tracks },
             ToHear::Note {

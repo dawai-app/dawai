@@ -7,6 +7,7 @@ A fairly standard DAW that agents can play as well as a person can.
 **Playing live**
 - Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
 - A person's own knob moves are heard at once. Clips and jumps they launch wait for the next bar.
+- An agent can stop the music and start it again, and you hear it, once you've pressed Play and until you pause. The first sound after dawai opens, and the first after your pause, is always yours. The owner, on 24 December 2026: "Yes, once I've pressed Play".
 - Clip launching, and ramps over a number of bars.
 - **Players:** small generators that keep the music changing while agents think.
 - Keep what I'm hearing: the last bars, as performed, become part of the song.

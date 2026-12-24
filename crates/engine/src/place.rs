@@ -107,7 +107,8 @@ pub(crate) struct Turns {
     /// Everything before this tick was played by the plan before. It's before `tick` if a new tempo that came late has put
     /// the song forward.
     pub heard: Ticks,
-    /// The song's tick there by the course before. It's another one if the song goes somewhere else.
+    /// The song's tick there by the course before. It's another one if the song goes somewhere else. Right where the song goes
+    /// back it's the end of what was played until then, and not the start of what comes next.
     pub until: Spot,
     /// The song has gone to a place that it doesn't get to by itself. What sounds is let go, and rings out whatever plan
     /// comes: from there on nobody can tell which note it was.
@@ -354,6 +355,19 @@ impl Course {
         self.of.tick_in(&self.of.pass(played), played, time)
     }
 
+    /// Where what's played before this sample ends, if `tick` is the next one there.
+    fn end_before(&self, played: i64, tick: Spot) -> Spot {
+        let pass = self.of.pass(played.max(self.of.began()));
+        let (lowest, highest) = pass.ticks;
+        if pass.number == 0 || tick.song != lowest {
+            return tick;
+        }
+        Spot {
+            song: highest,
+            running: lowest.0 + pass.running - highest.0,
+        }
+    }
+
     fn stretch(&self, pass: &Pass, from: i64, until: i64, played: i64, time: &TimeMap) -> Stretch {
         let (lowest, highest) = pass.ticks;
         // The ends of a pass are ticks, not samples. A pass may be a sample short, and its last tick still counts.
@@ -566,7 +580,7 @@ impl Way {
                 since: turn.since,
                 running_since: turn.running_since,
                 heard: turn.heard,
-                until: turn.tick,
+                until: self.now.end_before(turn.at, turn.tick),
                 elsewhere: turn.elsewhere,
             }),
             count: 0,

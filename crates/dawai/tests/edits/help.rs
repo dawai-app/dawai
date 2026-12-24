@@ -129,6 +129,11 @@ fn every_example_works(has_calls: bool, listens: bool) {
             ) {
                 continue;
             }
+            // It needs a file in a home folder of its own: together/files.rs tries these.
+            if matches!(&example, Example::Edit(steps) if steps.iter().any(|step| step.contains("\"file\":")))
+            {
+                continue;
+            }
             tried += 1;
             let said = match desk.tries(&example) {
                 Ok(said) if said.starts_with("It was all like that already") => said,

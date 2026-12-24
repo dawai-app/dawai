@@ -1,0 +1,17 @@
+Let one sound move a setting of another as fast as a tone, which makes new tones
+also: am frequency modulation modulate modulator ring audio rate harsh rough phase
+
+It works on every setting where `find` says "A sound can move it". Here one tone moves the phase of another, for each note:
+
+{"add": "node", "is": "tone", "name": "High", "to": "bass/voice", "set": {"level": "-15 dB"}}
+{"add": "node", "is": "tone", "name": "Mover", "to": "bass/voice"}
+{"connect": "bass/mover", "to": "bass/high.phase", "by": "+50 %"}
+{"disconnect": "bass/mover", "from": "bass/filter"}
+
+Without the last step, the mover is also heard by itself.
+
+A small `by` does little, and a large one makes a new tone, often a harsh one. How far it goes also depends on the mover's `level`, so an envelope on that changes the sound within each note.
+
+On a `phase`, a `cutoff`, a `level` or a multiply's `amount`, the note stays in tune if the two play the same pitch or are whole octaves apart. Most other distances blur it. On a `tune`, a large `by` also makes the note too high, so keep that for sounds without a clear pitch.
+
+A `level` gets louder that way, and a `cutoff` can get duller: then try a `by` below 0.
