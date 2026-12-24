@@ -1,0 +1,115 @@
+// Clips in Song: dragging, copying and deleting them, their menu, and the keys.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import { settled, theGallery } from "./open.ts";
+import { frames, pretend, says, type Its } from "./pretending.ts";
+
+const gallery = theGallery();
+const lane = (page: Page, name: string) => page.getByRole("group", { name: `${name}, clips` });
+/** The steps of every edit that was asked for. */
+const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps] : [])));
+const spoken = (page: Page) => page.locator(".song .spoken");
+const saying = (page: Page, text: string) => page.waitForFunction((text) => document.querySelector(".song .spoken")!.textContent === text, text);
+
+/** The small song: 40 bars are in sight, with “Answer” on Bass in bars 9 to 24, and nothing before it. */
+async function open(more = "") {
+  const { page, faults } = await gallery.open(`view=Song&pretend${more}`), ids = await page.evaluate(() => {
+    const { tracks } = (window as unknown as Its).dawai.known().music!, of = (name: string) => tracks.find((t) => t.name === name)!;
+    return { answer: of("Bass").placed[0]!.clip.id!, bass: of("Bass").id, chords: of("Chords").id, drums: of("Drums").id };
+  });
+  const box = (await lane(page, "Bass").boundingBox())!, x = (bar: number) => box.x + ((bar - 1) / 40) * box.width;
+  const y = async (name: string) => { const b = (await lane(page, name).boundingBox())!; return b.y + b.height / 2; };
+  const drag = async (from: [string, number], to: [string, number]) => { await page.mouse.move(x(from[1]), await y(from[0])); await page.mouse.down(); await page.mouse.move(x(to[1]), await y(to[0]), { steps: 6 }); };
+  return { page, faults, ids, x, y, drag };
+}
+
+test("a clip dragged to another track asks for nothing until it's let go, and then once. Escape asks for nothing", async () => {
+  const { page, faults, ids, drag } = await open();
+  await drag(["Bass", 10], ["Drums", 14]);
+  await page.keyboard.press("Escape"); await page.mouse.up();
+  await drag(["Bass", 10], ["Chords", 14]);
+  await settled(page);
+  assert.deepEqual(await asked(page), []);
+  assert.deepEqual(await problems(page), []);
+  await page.evaluate(({ answer, chords }) => { (window as unknown as Its).pretend.acts = { did: [{ set: answer as never, field: "in", now: chords }, { set: answer as never, field: "at", now: 48 }] }; }, ids);
+  await page.mouse.up();
+  await saying(page, "Chords, 13.1, “Answer” selected");
+  assert.deepEqual(await asked(page), [[{ do: "move_clips", moves: [{ id: ids.answer, to: { in: ids.chords, at: 48 } }] }]]);
+  assert.deepEqual(faults, []);
+});
+
+test("Moss removes the clip that's dragged: the drag ends and says who. The page doesn't turn while dragging, and follows again after one that changed nothing", async () => {
+  const { page, faults, ids, x, y, drag } = await open(), follows = page.getByRole("button", { name: "Follow", exact: true });
+  await drag(["Bass", 10], ["Bass", 14]);
+  await page.evaluate((id) => (window as unknown as Its).pretend.by("a2", { remove: id as never }), ids.answer);
+  await says(page, "Moss removed “Answer”, so it wasn’t moved.");
+  await page.mouse.move(x(16), await y("Bass"));
+  await page.mouse.up();
+  await frames(page);
+  assert.deepEqual(await asked(page), []);
+  await page.getByRole("button", { name: "Undo theirs" }).click();
+  await page.waitForFunction((id) => (window as unknown as Its).dawai.known().music!.tracks.some((t) => t.placed.some((p) => p.clip.id === id)), ids.answer);
+  assert.equal(await page.locator(".notice", { hasText: "Answer" }).count(), 0);
+  assert.equal(await follows.count(), 0, "it still follows");
+  assert.deepEqual(faults, []);
+});
+
+test("bars: dragged over empty lanes and tracks, copied right after with ⌘D, and deleted with a notice about what stays", async () => {
+  const { page, faults, ids, drag } = await open();
+  await drag(["Bass", 3.5], ["Chords", 6.5]);
+  await page.mouse.up();
+  await saying(page, "bars 3 to 6 selected on 2 tracks");
+  assert.deepEqual(await problems(page), []);
+  await lane(page, "Bass").focus(); // as after the drag. `problems` took it away
+  const acts = () => pretend(page, (p) => { p.acts = { did: [] }; });
+  await acts();
+  await page.keyboard.press("Meta+d");
+  await saying(page, "bars 7 to 10 selected on 2 tracks");
+  await acts();
+  await page.keyboard.press("Backspace");
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
+  const tracks = [ids.bass, ids.chords];
+  assert.deepEqual(await asked(page), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24 }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
+  assert.deepEqual(faults, []);
+});
+
+test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it was, and Enter for a new clip", async () => {
+  const { page, faults, ids } = await open();
+  await lane(page, "Bass").focus();
+  for (const key of ["ArrowRight", "Meta+ArrowRight", "Meta+ArrowRight"]) await page.keyboard.press(key);
+  if (!/Answer/.test((await spoken(page).textContent())!)) await page.keyboard.press("Meta+ArrowLeft");
+  await saying(page, "Bass, 9.1, “Answer” selected");
+  await page.keyboard.press("Meta+Enter");
+  assert.deepEqual(await page.getByRole("menuitem").evaluateAll((all) => all.map((e) => e.querySelectorAll("span")[1]!.textContent)), ["Open", "Duplicate", "Copy", "Delete"]);
+  assert.deepEqual(await problems(page), []);
+  await page.getByRole("menuitem", { name: "Copy" }).click();
+  await lane(page, "Bass").focus();
+  await page.keyboard.press("Backspace");
+  await saying(page, "Bass, 9.1, empty");
+  await pretend(page, (p) => { p.acts = { did: [] }; });
+  await page.keyboard.press("Meta+v");
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
+  const [gone, back] = await asked(page) as [unknown, { do: string; name: string; to: object; notes: object[] }[]];
+  assert.deepEqual([gone, back[0]!.do, back[0]!.name, back[0]!.to, back[0]!.notes.length], [[{ remove: ids.answer }], "put_clip", "Answer", { in: ids.bass, at: 32, for: 64 }, 12]);
+  await pretend(page, (p) => { p.acts = { did: [] }; });
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
+  assert.equal(((await asked(page)).at(-1) as { name: string }[])[0]!.name, "Clip");
+  assert.deepEqual(faults, []);
+});
+
+test("in a very large song: everything selected and dragged together", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=big"), first = page.locator("[data-lane]").first(), box = (await first.boundingBox())!;
+  await first.focus();
+  await page.keyboard.press("Meta+a");
+  await settled(page);
+  assert.match((await spoken(page).textContent())!, /^\d{4} clips selected$/);
+  assert.deepEqual(await problems(page), []);
+  await page.mouse.move(box.x + 300, box.y + 20); await page.mouse.down(); await page.mouse.move(box.x + 420, box.y + 60, { steps: 4 });
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape"); await page.mouse.up();
+  assert.deepEqual(faults, []);
+});

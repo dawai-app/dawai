@@ -92,8 +92,11 @@ const launched: Record<string, Partial<Track>> = {
 };
 const change = (list: Track[], by: Record<string, Partial<Track>>) => list.map((t) => ({ ...t, ...by[t.id] }));
 
-/** Each clip on the timeline is a record of its own, so it has an id there. */
-const told = (song: Song): Song => ({ ...song, tracks: song.tracks.map((t) => ({ ...t, placed: t.placed.map((p, i) => ({ ...p, clip: { ...p.clip, id: `${t.id} ${i}` } })) })) });
+/** Ids for the clips, so they can be selected. The first time a clip of the grid is on the timeline it's the same one. */
+const told = (song: Song): Song => ({ ...song, tracks: song.tracks.map((t) => {
+  const seen = new Set<string>(), clips = t.clips.map((c, i) => c && { ...c, id: `${t.id} ${i}` });
+  return { ...t, clips, placed: t.placed.map((p, i) => { const slot = t.clips.indexOf(p.clip), id = `${t.id} ${slot}`, again = slot < 0 || seen.has(id); seen.add(id); return { ...p, clip: again ? { ...p.clip, id: `${id} ${i}` } : clips[slot]! }; }) };
+}) });
 
 function make(): Song {
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
