@@ -408,6 +408,7 @@ impl Windows {
                 stage.band_of(loops)
             }),
             plays: messages::plays(&stage.tracks()),
+            solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&stage.settings()),
             ..self.now.clone()

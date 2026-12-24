@@ -103,6 +103,7 @@ pub fn whole(number: u64, song: &Song, now: &Now) -> Vec<u8> {
         ("waiting", &now.waiting),
         ("plays", &now.plays),
         ("loop", &now.loops),
+        ("solo", &now.solo),
         ("bars", &now.bars),
         ("playback", &now.playback),
         ("saving", &now.saving),
@@ -152,6 +153,7 @@ pub struct Now {
     pub waiting: Json,
     pub plays: Json,
     pub loops: Json,
+    pub solo: Json,
     pub bars: Json,
     pub playback: Json,
     pub saving: Json,
@@ -174,6 +176,7 @@ impl Now {
             ("waiting", &self.waiting, &before.waiting),
             ("plays", &self.plays, &before.plays),
             ("loop", &self.loops, &before.loops),
+            ("solo", &self.solo, &before.solo),
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
@@ -234,6 +237,15 @@ pub fn loops(
         }
     }
     said
+}
+
+/// The tracks that are soloed, each with who did it, and those that nothing is heard of because of it. Both are empty if
+/// nothing is soloed.
+pub fn solo(soloed: &[(Id, Who)], unheard: &[Id]) -> Json {
+    let tracks = soloed.iter();
+    let tracks = tracks.map(|(track, by)| json!({"track": track.to_string(), "by": by.id()}));
+    let unheard = unheard.iter().map(|track| track.to_string());
+    json!({"tracks": tracks.collect::<Vec<_>>(), "unheard": unheard.collect::<Vec<_>>()})
 }
 
 /// The next bars as they'll be heard.
@@ -1029,6 +1041,13 @@ mod tests {
                 }),
             ),
             (
+                "dawai-solo",
+                now(Now {
+                    solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
+                    ..Now::default()
+                }),
+            ),
+            (
                 "dawai-bars",
                 now(Now {
                     bars: bars(&[next_bar(20, 132.5, false), next_bar(17, 136.5, true)]),
@@ -1372,6 +1391,7 @@ mod tests {
             waiting: example["waiting"].clone(),
             plays: example["plays"].clone(),
             loops: example["loop"].clone(),
+            solo: example["solo"].clone(),
             bars: example["bars"].clone(),
             playback: example["playback"].clone(),
             saving: example["saving"].clone(),
