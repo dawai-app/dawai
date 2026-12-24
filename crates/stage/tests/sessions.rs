@@ -439,7 +439,12 @@ impl Session {
     }
 
     fn was(&self) -> Was {
-        (self.course(), self.stage.waiting(), self.missed.clone())
+        // What the stage has said went by and nobody has read yet counts already: it can be from this very moment.
+        let news = self.stage.clone().take_news();
+        let went_by = |n: &News| matches!(n.what, Told::WentBy { .. });
+        let unread = news.iter().filter(|n| went_by(n)).map(|n| n.number);
+        let missed = self.missed.iter().copied().chain(unread).collect();
+        (self.course(), self.stage.waiting(), missed)
     }
 
     /// After a jump, a new stretch to go round, or a new tempo or signature, everything that was waiting has the right

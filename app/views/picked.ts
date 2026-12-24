@@ -48,7 +48,7 @@ export interface ClipActs {
   copyToClips: (ids: readonly string[]) => Promise<void> | void; // copies of clips on the timeline, in the grid
   // An empty one-bar clip in the grid. Without `slot`: in the first free one. It answers with where it went
   addClip: (track: string, slot?: number) => Promise<{ id: string; slot: number } | void> | void;
-  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed") => void; // someone removed what was being dragged
+  lostClip: (id: string, name: string, doing: "moved" | "copied" | "trimmed" | "changed") => void; // someone removed what was being dragged
 }
 
 export class Picked {

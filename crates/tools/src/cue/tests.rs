@@ -725,5 +725,25 @@ fn an_agent_is_told_that_a_person_went_first_on_a_track() {
             "#{number} did nothing on Bass: Fern {did} for the same moment, and a person goes first."
         );
         assert_eq!(said, should);
+        // Its clip wasn't ready at its own moment, and what's beside it happened.
+        let Told::PersonsTrack {
+            track, by, does, ..
+        } = what
+        else {
+            panic!("{what:?}");
+        };
+        let (waited, rest) = (true, true);
+        let late = Told::PersonsTrack {
+            track,
+            by,
+            does,
+            waited,
+            rest,
+        };
+        let said = settings::told(&call, number, &late).unwrap();
+        let ends = format!(
+            "{did} while #{number} was still waiting, and a person goes first. The rest of #{number} happened."
+        );
+        assert!(said.ends_with(&ends), "{said}");
     }
 }
