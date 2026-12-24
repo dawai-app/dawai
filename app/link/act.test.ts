@@ -327,6 +327,10 @@ test("a Cancel that's refused names what needs it, and one that's too late says 
   acts.cancel("1");
   await settled();
   assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. “Echo on Rain”, by Moss, needs it.", ["2"]]);
+  refuse([2, 2], 16); // one change with many things in the way is still one
+  acts.cancel("1");
+  await settled();
+  assert.deepEqual(rows.get("cancel 1"), ["Not cancelled. “Echo on Rain”, by Moss, needs it.", ["2"]]);
   refuse([2, 3, 3], 3);
   acts.cancel("1");
   await settled();

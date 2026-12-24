@@ -154,9 +154,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     }
     const causes = new Set(o.why.causes?.map((c) => c.number)), needing = waiting.filter((w) => causes.has(w.number) && String(w.number) !== id);
     if (!needing.length) return refuse(key, reason(o.why));
-    const many = Math.max(needing.length, (o.why.causes_in_all ?? 0) > (o.why.causes?.length ?? 0) ? o.why.causes_in_all! : 0);
     const who = peopleOf({ people, you }, new Shapes()); // only for the names
-    refuse(key, `Not cancelled. ${many === 1 ? `${byName(needing[0]!, who.get(needing[0]!.who))}, needs it.` : `${many} later changes need it.`}`, needing.map((w) => String(w.number)));
+    // Not `causes_in_all`: that counts each thing in the way, and one change can put many there, such as 16 notes.
+    refuse(key, `Not cancelled. ${needing.length === 1 ? `${byName(needing[0]!, who.get(needing[0]!.who))}, needs it.` : `${needing.length} later changes need it.`}`, needing.map((w) => String(w.number)));
   };
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
