@@ -170,3 +170,5 @@ impl fmt::Display for UnusableRate {
 }
 
 impl std::error::Error for UnusableRate {}
+
+pub use hits::waves;

@@ -4,7 +4,7 @@
 //! at the samples around each finds where it begins, or that nothing does. What's only the next wave
 //! of a low, buzzing sound is left out again: see `waves`.
 
-mod waves;
+pub mod waves;
 
 use crate::{SILENT, UnusableRate, spectrum::Spectrum, usable};
 use std::{f64::consts::TAU, ops::Range};

@@ -7,24 +7,23 @@ use super::{AFTER, BEFORE, Begin, FLOOR, FROM_HZ, LEAST_RISE, db, frame_of, mean
 use std::{f64::consts::TAU, ops::Range};
 
 /// A hit is this many dB louder than all of the 35 ms before it. A wave isn't.
-static LOUDER: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| given("LOUDER", 5.0));
+
 /// The first piece of those 35 ms, and the last, counted back from the hit.
 const RECENT: Range<usize> = 6..71;
 /// How steeply something rose shortly before, against this rise, for both to be waves.
-static AS_STEEP: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| given("AS_STEEP", 0.5));
+
 /// From this rise in the rough look up it's a hit, whatever came before: a bass note right after
 /// another one can be no louder.
-static MANY_BANDS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| given("MANY_BANDS", 0.9));
+
 /// How alike two waves are that follow each other in the same note: 1 is the same.
-static ALIKE: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| given("ALIKE", 0.9));
+
 /// The length of one wave, in ms: 30 to 110 Hz.
 const WAVE_MS: Range<usize> = 9..34;
 /// The lows that are compared, up to here in Hz, at about so many samples a second.
 const LOWS_HZ: f64 = 400.0;
 const LOWS_RATE: f64 = 6_000.0;
 /// How many dB a sound still grows that swells in, from its first 55 ms to 60 to 120 ms later.
-static STILL_GROWS: std::sync::LazyLock<f64> =
-    std::sync::LazyLock::new(|| given("STILL_GROWS", 3.0));
+
 /// 120 ms, in pieces.
 const LATER: usize = 240;
 
@@ -37,7 +36,7 @@ pub(super) fn is_a_wave(
     jump: f64,
     loudest: f32,
 ) -> bool {
-    jump < *MANY_BANDS
+    jump < g(2)
         && is_like_those_before(rate, sound, begin.frame, loudest)
         && goes_on(rate, sound, begin.frame)
 }
@@ -74,7 +73,7 @@ fn is_like_those_before(rate: u32, sound: &[[f32; 2]], frame: usize, loudest: f3
             steep = steep.max(top(earlier.map(rise)) / rises);
         }
     }
-    louder < *LOUDER && steep >= *AS_STEEP
+    louder < g(0) && steep >= g(1)
 }
 
 fn top(all: impl Iterator<Item = f64>) -> f64 {
@@ -86,7 +85,7 @@ fn top(all: impl Iterator<Item = f64>) -> f64 {
 fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
     let step = ((rate as f64 / LOWS_RATE).round() as usize).max(1);
     let ms = |ms: usize| (ms as f64 * rate as f64 / step as f64 / 1_000.0).round() as usize;
-    let here = ms(75);
+    let here = ms(75 + g(6) as usize);
     let Some(first) = (frame / step).checked_sub(here) else {
         return true;
     };
@@ -108,13 +107,13 @@ fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
         both / (now * then + 1e-30).sqrt()
     };
     let waves = ms(WAVE_MS.start)..=ms(WAVE_MS.end - 1);
-    let before = waves.map(|wave| (alike(here - ms(38)..here - ms(3), wave), wave));
+    let before = waves.map(|wave| (alike(here - ms(38 + g(6) as usize)..here - ms(3 + g(6) as usize), wave), wave));
     let best = before.max_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((_, wave)) = best.filter(|(alike, _)| *alike >= *ALIKE) else {
+    let Some((_, wave)) = best.filter(|(alike, _)| *alike >= g(3)) else {
         return true;
     };
     let after = |from: usize| alike(here + ms(from)..here + ms(from + 22), wave);
-    after(0) >= *ALIKE && after(10) >= *ALIKE
+    after(0) >= g(5) && after(10) >= g(5)
 }
 
 /// The lows of both sides, one value for every `step` frames.
@@ -154,9 +153,9 @@ pub(super) fn still_grows(
         all.map(|some| mean(some.iter().copied()))
             .fold(1e-20, f64::max)
     };
-    db(loudest(120..LATER) / loudest(0..110)) > *STILL_GROWS
+    db(loudest(120..LATER) / loudest(0..110)) > g(4)
 }
 
-fn given(name: &str, usual: f64) -> f64 {
-    std::env::var(name).map_or(usual, |value| value.parse().unwrap())
-}
+
+thread_local! { pub static G: std::cell::RefCell<[f64; 8]> = const { std::cell::RefCell::new([5.0, 0.5, 0.9, 0.9, 3.0, 0.9, 0.0, 0.0]) }; }
+fn g(i: usize) -> f64 { G.with(|all| all.borrow()[i]) }
