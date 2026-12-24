@@ -64,6 +64,33 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     assert_eq!(window.hear(), None);
 }
 
+/// The strip above the song counts down to these. At each bar line there's another one to come, also where the song goes back.
+#[test]
+fn while_it_plays_a_window_is_told_the_next_bars_at_every_bar() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    window.greet(&secret, None);
+    let ask = window.asks(json!({"is": "loop", "from": 0, "to": 8}));
+    window.until(ask);
+    let ask = window.asks(json!({"is": "play"}));
+    window.plays(ask);
+    let mut firsts = vec![];
+    for _ in 0..8 {
+        // A little over half a bar, at 91 beats a minute.
+        dawai.does(r#"{"do":"go on","samples":70000}"#);
+        let ask = window.asks(json!({"is": "loop", "from": 0, "to": 8}));
+        for said in window.until(ask).iter().filter(|m| m["is"] == "bars") {
+            let first = said["bars"][0]["bar"].as_i64().unwrap();
+            if firsts.last() != Some(&first) {
+                firsts.push(first);
+            }
+        }
+    }
+    assert_eq!(firsts, [2, 1, 2, 1, 2]);
+}
+
 /// The playhead moves by these. They have a connection of their own, so that a whole song never holds them up.
 #[test]
 fn while_it_plays_a_window_is_told_where() {
