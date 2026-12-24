@@ -1,4 +1,4 @@
-// The strips under Clips, the end of a track in Sound, and the panel that says where a track goes.
+// The strips under Clips and the panel that says where a track goes.
 import { useRef, useState } from "react";
 import { Actions, Amount, Button, Choices, Heading, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
 import { is, nothing, signed } from "./state.ts";
@@ -91,11 +91,9 @@ export function Mixer() {
       pan: <span className={"pan" + (panBy ? " pan-left-at" : "")}><Amount name={`${t.name} pan`} value={t.pan} text={side(t.pan) + (panBy ? `, moved by ${panBy}` : "")} showText={false} onTurn={(pan) => change({ pan })} /></span>,
       two: <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => change({ muted: !t.muted })} /><Solo track={t.name} on={!!t.soloed} onPress={() => change({ soloed: !t.soloed })} /></span>,
       back: () => change({ held: false, by: "automation" }),
-      unmute: () => change({ muted: false }),
       how: (is("early") ? " no-meter" : "") + (t.by ? " left-at" : ""),
     };
   });
-  const some = parts.slice(0, 4);
   return (
     <>
       <section>
@@ -111,12 +109,6 @@ export function Mixer() {
           {!parts.length && <p className="none">No tracks yet. Their levels show up here.</p>}
         </div>
       </section>
-      {some.length > 0 && <div className="slots">
-        <section>
-          <Heading>Sound: the end of a track</Heading>
-          {some.map((p) => <div key={p.t.name} className={"sound-end" + (p.t.muted || p.quiet ? " silent" : "") + p.how} style={trackVars(p.i)}><i /><div className="end"><div className={p.t.muted ? "both" : undefined}>{p.t.muted && <Mute track={p.t.name} on onPress={p.unmute} />}{p.level("right")}</div>{p.goes}</div></div>)}
-        </section>
-      </div>}
       {solo.length > 0 && <section>
         <Heading>The top bar, in every view</Heading>
         <div className="solo-note"><b>Only {solo.map((t) => t.name).join(" and ")} {solo.length > 1 ? "are" : "is"} heard</b><Who who={{ name: "Moss", shape: 1 }} /><Button onPress={() => set((all) => all.map((t) => ({ ...t, soloed: false })))}>Clear solo</Button></div>
