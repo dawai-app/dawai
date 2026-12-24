@@ -69,7 +69,21 @@ export interface Macro extends Setting { id: string; moves: { track: string; nod
 export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
+/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. */
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string; keep?: number }
+/** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
+ *  Keep that's being changed, by its line in What's happened. */
+export interface Keep { bars: number; from?: number; of?: string }
+/** What a Keep would do. `says`: where the bars would go and what's replaced. Without it, what was said last stays. `jumped`:
+ *  the song jumped while they were played, so they have no place of their own. */
+export interface WouldKeep { says?: string; jumped?: boolean }
+/** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
+ *  refusal goes under. Without it, it's about neither. */
+export type NotKept = void | { place: number } | { refused: string; field?: "bars" | "from" };
+/** Why a ramp didn't start, and which field that's about. */
+export type NotRamped = void | { refused: string; field: "to" | "over" };
+/** The number in a field. Nothing typed isn't 0. */
+export const typed = (words: string) => (words.trim() ? Number(words.trim().replace(",", ".")) : NaN);
 /** Bars that go round, in beats: from the start of the first to the end of the last. */
 export interface Band { from: number; to: number }
 /** There's one loop for everyone, and it isn't in the song. `now`: it stays while it's off. `by`: whoever turned it on, if it's
@@ -98,8 +112,9 @@ export interface Song {
   people: Person[];
 }
 
-/** A notice at the bottom of the window. `kept`: it's about "Keep what I'm hearing", so it can be changed too. */
-export interface Said extends Message { kept?: boolean }
+/** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
+ *  happened. */
+export interface Said extends Message { kept?: string }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -162,7 +177,9 @@ export interface Act extends ClipActs {
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
-  keep: (bars?: number) => void; // without a number, the core says how many
+  keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
+  wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
+  ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
   addTrack: () => void;
   startSound: () => void; // after it stopped
   connect?: () => Promise<{ address: string; key: string; isNew?: boolean } | { wrong: string } | undefined>; // where agents connect, and the part of that to hide, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet

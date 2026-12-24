@@ -1,0 +1,62 @@
+// The box under "Keep what I'm hearing": how many bars, and where they go. It decides nothing: the song says what that
+// would do, and why it didn't.
+import { useEffect, useRef, useState } from "react";
+import { Button, Choices, Field, Heading, PanelUnder } from "../look/index.ts";
+import { typed, type Act, type NotKept, type Song, type WouldKeep } from "./model.ts";
+
+/** Why it was opened. `of`: to change that Keep, by its line in What's happened. `place`: the song jumped, so a press needs
+ *  to be told where. `n`: a new one each time, so it starts over. */
+export interface KeepAsked { n: number; bars: number; of?: string; place?: boolean }
+
+const HEARD = "Where I heard them", FROM = "From a bar";
+
+export function KeepBox({ asked, under, song, act, onClose }: { asked: KeepAsked; under: HTMLElement; song: Song; act: Act; onClose: () => void }) {
+  const [v, set] = useState({ bars: String(asked.bars), where: HEARD as typeof HEARD | typeof FROM, from: String(song.bars + 1) });
+  // The last answer stays until the next one is here, so the box doesn't jump about while a number is typed.
+  const [would, answer] = useState<WouldKeep>({ jumped: asked.place });
+  const [no, refuse] = useState<Extract<NotKept, { refused: string }>>();
+  const box = useRef<HTMLDivElement>(null), questions = useRef(0), edits = useRef(0), pressed = useRef(false), there = useRef(true), many = useRef(asked.bars);
+  const bars = typed(v.bars), from = would.jumped || v.where === FROM ? typed(v.from) : undefined, what = { bars, from, of: asked.of };
+  if (Number.isInteger(bars) && bars >= 1) many.current = bars;
+  useEffect(() => {
+    there.current = true;
+    box.current!.querySelector("input")!.select();
+    return () => { there.current = false; };
+  }, []);
+  // Asked again when the song changes, because what's replaced may have.
+  useEffect(() => {
+    const mine = ++questions.current;
+    void Promise.resolve(act.wouldKeep?.(what)).then((w) => {
+      if (w?.says !== undefined && mine === questions.current) answer(w);
+    });
+  }, [bars, from, song]);
+  const change = (by: Partial<typeof v>) => { edits.current++; refuse(undefined); set({ ...v, ...by }); };
+  const keep = () => {
+    if (pressed.current) return; // held down, or pressed twice before the answer
+    pressed.current = true;
+    const at = edits.current;
+    void Promise.resolve(act.keep(what)).then((no) => {
+      pressed.current = false;
+      if (!there.current) return;
+      if (!no) onClose();
+      else if ("place" in no) answer((w) => ({ ...w, jumped: true }));
+      else if (at === edits.current) refuse(no);
+    });
+  };
+  const title = asked.place ? `Where should ${many.current === 1 ? "this bar" : `these ${many.current} bars`} go?` : "Change what was kept";
+  const under_ = (field: "bars" | "from") => (no?.field === field ? no.refused : undefined);
+  return (
+    <PanelUnder under={under} label={title} onClose={onClose}>
+      {/* Enter in a field is Keep, and nothing more: the keyboard is back on the button by then, which it would press again. */}
+      <div className="keep-box" ref={box} onKeyDown={(e) => { if (e.key === "Enter" && (e.target as Element).matches("input")) e.preventDefault(); }}>
+        <Heading>{title}</Heading>
+        <div aria-live="polite"><Field label="How many" unit="bars" value={v.bars} problem={under_("bars")} onChange={(bars) => change({ bars })} onEnter={keep} /></div>
+        {!would.jumped && <Choices label="Where they go" options={[HEARD, FROM] as const} value={v.where} onChoose={(where) => change({ where })} />}
+        {(would.jumped || v.where === FROM) && <div aria-live="polite"><Field label="From bar" value={v.from} problem={under_("from")} onChange={(from) => change({ from })} onEnter={keep} /></div>}
+        <p className="says" aria-live="polite">{would.says}{would.jumped && " The song jumped while you played, so they have no place of their own."}</p>
+        {no && !no.field && <p className="problem" role="alert">{no.refused}</p>}
+        <span className="buttons"><Button kind="main" onPress={keep}>Keep</Button><Button kind="quiet" onPress={onClose}>Cancel</Button></span>
+      </div>
+    </PanelUnder>
+  );
+}
