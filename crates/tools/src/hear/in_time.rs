@@ -20,7 +20,7 @@ const TRIES: Duration = Duration::from_millis(1_500);
 const SPARE: f64 = 0.8;
 
 #[derive(Debug, PartialEq)]
-pub enum Stopped {
+pub(crate) enum Stopped {
     /// Others were first, and what's left of the time isn't enough.
     Busy,
     /// Only about this many seconds of it can be done in one call.
@@ -267,15 +267,15 @@ impl Fade {
 }
 
 /// How quickly it goes. This song on this Mac says best how long it takes: thirty tracks take far longer than three.
-struct Pace {
+pub(crate) struct Pace {
     /// In seconds of sound.
-    done: f64,
-    all: f64,
-    took: Duration,
+    pub done: f64,
+    pub all: f64,
+    pub took: Duration,
 }
 
 impl Pace {
-    fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
+    pub fn is_in_time(&self, waited: Duration, most: Duration) -> Result<(), Stopped> {
         if self.took < TRIES || self.done >= self.all {
             return Ok(());
         }
