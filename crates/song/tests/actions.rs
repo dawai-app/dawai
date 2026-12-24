@@ -803,12 +803,19 @@ fn an_outcome_misses_nothing_the_edit_did_further_on() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn an_outcome_misses_nothing_the_edit_did_further_on_in_full() {
-    outcomes(1_000);
+    outcomes(200);
 }
 
-fn outcomes(songs: u64) {
+/// checks/deep/song-random-sessions asks for more. `OUTCOME_SEED=12 OUTCOME_SONGS=1` tries one that failed again.
+fn outcomes(usual: u64) {
+    let from_outside = |name, usual| {
+        let given = std::env::var(name).ok();
+        given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
+    };
+    let first = from_outside("OUTCOME_SEED", 0);
+    let songs = from_outside("OUTCOME_SONGS", usual);
     let mut found = [0; 3];
-    for seed in 0..songs {
+    for seed in first..first + songs {
         let mut dice = Dice::new(seed);
         let mut song = Song::new(nodes());
         for n in 0..60 {
@@ -849,7 +856,7 @@ fn outcomes(songs: u64) {
     let [nowhere, trigger, nothing] = found;
     let is_long = songs >= 1_000;
     assert!(
-        nowhere > 0 && nothing > 0 && (trigger > 0 || !is_long),
+        songs == 1 || nowhere > 0 && nothing > 0 && (trigger > 0 || !is_long),
         "{found:?}"
     );
 }
