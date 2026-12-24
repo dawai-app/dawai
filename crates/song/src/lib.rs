@@ -47,6 +47,8 @@ pub use nodes::{List, NodeInfo, Nodes, Part, Scale, Setting, TrackNodes, Written
 pub use odd::{Odd, What};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
+#[cfg(debug_assertions)]
+pub use records::reads;
 pub use records::{Fact, Record, Records, Step, numbered};
 pub use refusal::{Cause, Refusal, Why};
 pub use sentence::{
