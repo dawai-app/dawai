@@ -4,17 +4,13 @@ mod common;
 use common::{Dawai, Place, both};
 use nodes as _; // so that this test program has them too
 use serde_json::{Value, json};
-use std::fs;
 
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 use window::Window;
 
-/// What a window looks up before it connects.
 fn secret(place: &Place) -> String {
-    let said = fs::read_to_string(place.at("data/running.json")).expect("it's there");
-    let said: Value = serde_json::from_str(&said).expect("one line");
-    said["window_secret"].as_str().expect("a secret").into()
+    common::window_secret(&place.at("data"))
 }
 
 #[test]

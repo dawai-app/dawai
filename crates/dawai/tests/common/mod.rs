@@ -9,6 +9,13 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+/// What a window looks up before it connects, in the folder dawai keeps its own things in.
+pub fn window_secret(data: &Path) -> String {
+    let said = fs::read_to_string(data.join("running.json")).expect("it's there");
+    let said: serde_json::Value = serde_json::from_str(&said).expect("one line");
+    said["window_secret"].as_str().expect("a secret").into()
+}
+
 pub const DAWAI: &str = env!("CARGO_BIN_EXE_dawai");
 /// Only a fault takes this long.
 const LONG: Duration = Duration::from_secs(60);

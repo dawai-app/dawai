@@ -350,11 +350,9 @@ fn the_program_starts_with_it() {
     let song = ["--songs", "songs", "--first-song"];
     let words = common::with(&place.at("data"), (0, 0), &song);
     let mut dawai = Dawai::try_start(&place, &words).unwrap_or_else(|why| panic!("{why}"));
-    let said = std::fs::read_to_string(place.at("data/running.json")).expect("it's there");
-    let said: Json = serde_json::from_str(&said).expect("one line");
     let mut window = Window::at(dawai.window, None).expect("it's let in");
-    let secret = said["window_secret"].as_str().expect("a secret");
-    let (_, whole) = window.greet(secret, None);
+    let secret = common::window_secret(&place.at("data"));
+    let (_, whole) = window.greet(&secret, None);
     assert_eq!(whole["saving"]["saving"], "yes");
     assert!(whole.to_string().contains(FIRST));
     dawai.stops("TERM");
