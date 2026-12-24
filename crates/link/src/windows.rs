@@ -11,7 +11,7 @@ use crate::messages::{self, Answer, Now};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Step, Who};
+use song::{By, Id, Step, Who};
 use stage::Ask;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -667,8 +667,9 @@ impl Windows {
         let Some(now) = ask.get("now").filter(|now| now.is_number()) else {
             return Answer::cannot(number, "a hand can only move a setting to a number");
         };
+        // It makes nothing, so no id is asked for.
         let step = json!({"set": set, "field": field, "now": now});
-        let step = match steps::read(vec![step], |kind| dawai.new_id(kind)) {
+        let step = match steps::read(vec![step], |kind| Id::new(kind, 0)) {
             Ok((mut steps, _)) => steps.remove(0),
             Err(wrong) => return Answer::wrong(number, &wrong),
         };
