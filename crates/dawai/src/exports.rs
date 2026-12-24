@@ -178,7 +178,8 @@ impl Exporter for FromSong {
 /// What the job needs beside what it shares with whoever asks.
 struct Job {
     render: Render,
-    folder: PathBuf,
+    /// The songs folder.
+    songs: PathBuf,
     name: String,
     /// The number of the name it's promised, from 1.
     number: u32,
@@ -263,7 +264,7 @@ impl Exports {
                     how: HowItIs::Waiting,
                     job: Some(Job {
                         render,
-                        folder,
+                        songs,
                         name,
                         number,
                         format,
@@ -338,13 +339,18 @@ impl Exports {
         }
         let Job {
             render,
-            folder,
+            songs,
             name,
             number,
             format,
             bars,
             says,
         } = job;
+        // Looked at again: it may have waited for minutes, and a link may be where `Exports` was.
+        let folder = match folder(&songs) {
+            Ok(folder) => folder,
+            Err(why) => return HowItIs::Failed(why),
+        };
         let names = |from: u32| {
             let (folder, name) = (&folder, &name);
             (from..).map(move |number| folder.join(file_name(name, number)))
