@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "put_mark", "as": "?tempo", "kind": "tempo", "at": 64, "bpm": 96, "then": "hold"}]
+}

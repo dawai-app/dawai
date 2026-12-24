@@ -8,6 +8,8 @@ use std::{
 
 #[path = "hits/low.rs"]
 mod low;
+#[path = "hits/touch.rs"]
+mod touch;
 
 /// Random enough, and the same every time.
 struct Dice(u32);

@@ -9,6 +9,8 @@ use time::Ticks;
 
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
+#[path = "common/echo.rs"]
+mod echo;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 
@@ -284,7 +286,8 @@ fn after_an_agents_stop_its_play_is_heard_unless_the_person_paused() {
     cue(&mut open, Act::Stop, When::Now);
     ask(&device, RATE as usize * 10); // what still rings
     cue(&mut open, to_the_start(), When::Now);
-    assert!(!silent(&ask(&device, 5_000)));
+    // The same player goes on, so it's heard as soon as a jump: after a few of these long pieces.
+    assert!(!silent(&ask(&device, 20_000)));
 
     // The person's Pause takes out what waits, and counts also if it comes just after an agent's stop.
     cue(&mut open, to_the_start(), When::Bar);
@@ -348,6 +351,53 @@ fn without_a_window_what_an_agent_starts_is_silent_once_it_has_stopped() {
     }
 }
 
+/// The echo of what the person heard still rings. Nothing of what the agent starts comes with it, and the echo fades at once.
+#[test]
+fn an_agents_play_is_silent_while_what_a_person_heard_still_rings() {
+    let song = rendered();
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask_often(&device, 20_000); // in the middle of a note
+    open.wake();
+    open.pause().unwrap();
+    assert!(!silent(&ask_often(&device, 480)), "it rings");
+    open.play().unwrap();
+    // It fades over 5 ms.
+    let heard = ask_often(&device, 48_000);
+    assert!(silent(&heard[240..]));
+    open.wake();
+    assert!(open.sounding().is_playing && !open.sounding().is_heard);
+    // The person's own Play after that begins whole, and not with what nobody heard.
+    open.pause().unwrap();
+    open.jump(Ticks(0)).unwrap();
+    open.play_aloud().unwrap();
+    assert!(ask_often(&device, 4_800)[..] == song[..4_800]);
+}
+
+/// The person's own Play lets the echo ring on, on the device too.
+#[test]
+fn a_persons_play_after_their_pause_is_the_same_player() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask_often(&device, 20_000); // in the middle of a note
+    open.wake();
+    open.pause().unwrap();
+    let before = open.sounding().at;
+    ask_often(&device, 480);
+    open.play_aloud().unwrap();
+    // Another player would have begun by now, and it would have cut this in 5 ms.
+    let rings = ask_often(&device, 960);
+    open.wake();
+    assert_eq!(open.sounding().at, before);
+    assert!(!silent(&rings[480..]));
+    for _ in 0..20 {
+        ask_often(&device, 480);
+        open.wake();
+    }
+    assert!(open.sounding().is_heard && open.sounding().at > before);
+    assert_eq!(open.how_are_you().late.plans, 0);
+}
+
 #[test]
 fn started_muted_even_a_persons_play_is_silent_and_it_says_so() {
     let (device, mut open) = open(Out::MUTED);
@@ -401,6 +451,126 @@ fn what_is_due_lands_even_if_it_is_looked_at_late() {
     assert!(open.has_everything_landed());
     let ahead = open.stage().now().sample - 8 * i64::from(RATE);
     assert!((AHEAD..AHEAD + TICK).contains(&ahead), "{ahead}");
+}
+
+fn loudest(sound: &[[f32; 2]]) -> f32 {
+    let all = sound.as_flattened().iter();
+    all.fold(0.0, |most, x| x.abs().max(most))
+}
+
+/// A long echo rings, because the person has paused. And how loud it was at the most until then.
+fn an_echo_after_a_pause() -> (Pretend, OpenSong, f32) {
+    let (device, mut open) = open(LOUD);
+    echo::add(&mut open, 95.0);
+    open.play_aloud().unwrap();
+    let mut before = vec![];
+    for _ in 0..25 {
+        before.extend(ask(&device, 4_800));
+        open.wake();
+    }
+    open.pause().unwrap();
+    ask(&device, 4_800);
+    open.wake();
+    let rings = loudest(&ask(&device, 24_000));
+    assert!(rings > 0.001, "nothing rings: {rings}");
+    (device, open, loudest(&before))
+}
+
+/// What's heard in the next second and a half, while the song plays or stands still.
+fn goes_on(device: &Pretend, open: &mut OpenSong) -> Vec<[f32; 2]> {
+    let mut heard = vec![];
+    for _ in 0..150 {
+        heard.extend(ask_often(device, 480));
+        open.wake();
+    }
+    heard
+}
+
+/// Up to half a dB: the song's own notes come at other moments of the echo than they would have.
+#[track_caller]
+fn is_no_louder(heard: &[[f32; 2]], before: f32) {
+    let most = loudest(heard);
+    assert!(most <= before * 1.06, "{most}, and it was {before}");
+}
+
+/// Headphones are plugged in, say, while an echo rings after a pause.
+#[test]
+fn an_echo_goes_on_on_another_device_and_so_does_the_player() {
+    let (device, mut open, before) = an_echo_after_a_pause();
+    let at = open.sounding().at;
+    switch(&device, &mut open, 2, RATE);
+    let rings = goes_on(&device, &mut open);
+    is_no_louder(&rings, before);
+    assert!(loudest(&rings[48_000..]) > 0.001, "the echo is gone");
+
+    until("it says that it plays", || {
+        open.wake();
+        matches!(open.how_are_you().device, Some(State::Playing(_)))
+    });
+    // In the middle of one of its repeats.
+    let sounds = |_: &i32| loudest(&ask_often(&device, 480)) > 0.01;
+    assert!((0..100).find(sounds).is_some(), "it's too quiet to tell");
+    open.play_aloud().unwrap();
+    // Another player would have begun by now, and it would have cut the echo in 5 ms.
+    let next = ask_often(&device, 960);
+    open.wake();
+    assert_eq!(open.sounding().at, at);
+    assert!(loudest(&next[480..]) > 0.001, "Play cut the echo");
+    is_no_louder(&next, before);
+    is_no_louder(&goes_on(&device, &mut open), before);
+    assert!(open.sounding().is_heard && open.sounding().at > at);
+}
+
+#[test]
+fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
+    let (device, mut open, before) = an_echo_after_a_pause();
+    let at = open.sounding().at;
+    switch(&device, &mut open, 2, 44_100);
+    assert!(silent(&goes_on(&device, &mut open)));
+    assert_eq!(open.sounding().at, at);
+    open.play_aloud().unwrap();
+    let heard = goes_on(&device, &mut open);
+
+    // The same song, which never played before, started there on such a device.
+    let other = Pretend::with(2, 44_100);
+    other.world().settles = true;
+    let mut new = OpenSong::new(test_song(1).unwrap(), speakers(&other, LOUD));
+    echo::add(&mut new, 95.0);
+    assert!(silent(&ask(&other, 24_000)));
+    new.jump(at).unwrap();
+    new.play_aloud().unwrap();
+    let should = goes_on(&other, &mut new);
+    // The one before waited here in silence, so the device still fades in what comes: 5 ms, which are softer and never louder.
+    let fades = 44_100 / 200 + 1;
+    let softer = |(is, new): (&[f32; 2], &[f32; 2])| is[0].abs() <= new[0].abs();
+    assert!(heard[..fades].iter().zip(&should).all(softer));
+    let first = (fades..heard.len()).find(|&i| heard[i] != should[i]);
+    assert_eq!(first, None, "it isn't what a new one plays");
+    assert_eq!(open.sounding().at, new.sounding().at);
+    assert!(!silent(&heard[..4_800]), "it begins at once");
+    is_no_louder(&heard, before);
+}
+
+#[test]
+fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
+    let (device, mut open, before) = an_echo_after_a_pause();
+    let at = open.sounding().at;
+    device.world().device = None;
+    until("it says so", || {
+        open.wake();
+        open.how_are_you().device == Some(State::NoDevice)
+    });
+    let why = open.play_aloud().unwrap_err();
+    assert!(why.contains("no sound device"), "{why}");
+    assert!(!open.sounding().is_playing);
+    assert_eq!(open.sounding().at, at);
+
+    switch(&device, &mut open, 3, RATE);
+    is_no_louder(&goes_on(&device, &mut open), before);
+    assert_eq!(open.sounding().at, at, "nobody has pressed Play since");
+    open.play_aloud().unwrap();
+    is_no_louder(&goes_on(&device, &mut open), before);
+    assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
 #[test]
@@ -929,10 +1099,11 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
         ask(&device, 10 * RATE as usize); // what still rings
         loudest
     };
-    let first = plays(&mut open, 9_600);
+    // From the second on the song begins some 140 ms after Play, because the device asks for so much at once.
+    let first = plays(&mut open, 14_400);
     let second = plays(&mut open, 96_000);
-    let third = plays(&mut open, 9_600);
-    let fourth = plays(&mut open, 9_600);
+    let third = plays(&mut open, 14_400);
+    let fourth = plays(&mut open, 14_400);
     assert!(
         first + 3.0 < second && second < third + 0.01,
         "{first}, {second}, {third}"

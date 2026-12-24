@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Play after a pause cuts nothing that still rings. Shift Space silences what rings, and a notice offers it when something is still loud after a stop. ([#800](https://github.com/dawai-app/dawai/pull/800))
+- In Song you can select, move, copy and delete clips. Each note of a bass line is now a hit, and notes are named by the song's key. Nothing is lit while paused. ([#787](https://github.com/dawai-app/dawai/pull/787))
+- New sounds: Phaser and Chorus, and the saw can now be several copies at once. The window has a mixer strip and a panel for tempo, signature and key. ([#775](https://github.com/dawai-app/dawai/pull/775))
+- `hear` says how a track moves while a note is held, and whether it gets brighter or duller along the bars. A knob you let go of after a swap no longer makes the new sound suddenly loud. ([#757](https://github.com/dawai-app/dawai/pull/757))
+- Agents can bring any sound file on the Mac into the song. Once you've pressed Play, an agent can stop and start the music and you hear it, until you pause. A knob you take up starts where the sound is, not at the song's value. ([#742](https://github.com/dawai-app/dawai/pull/742))
 - `hear` counts how many separate pieces a track falls into and finds the pitch of a high tone with a light vibrato. `find` answers every word, and the instructions for agents are shorter. The plan now says agents may bring in any sound file on the Mac, but that is not switched on yet. ([#713](https://github.com/dawai-app/dawai/pull/713))
 - Drag along the bar numbers in the window to loop those bars. A light band marks the loop, and the top bar button or L turns it off and on. ([#710](https://github.com/dawai-app/dawai/pull/710))
 - Some bars of the song can loop while people and agents work on them, and agents can ask for it. A knob you drag is heard at once and becomes one change when you let go. Agents can move a setting slowly while the music plays, and the top bar shows only agents that have used dawai since it started. ([#703](https://github.com/dawai-app/dawai/pull/703))

@@ -526,6 +526,25 @@ fn names_are_free_among_all_that_share_them() {
     assert_eq!(records.free_name(Id::SONG, "Riff"), "Riff");
 }
 
+/// A name that ends in a number is counted on from there.
+#[test]
+fn the_next_name_after_one_with_a_number() {
+    let mut desk = Desk::new(nodes());
+    for name in ["Bass", "Bass 2", "Bass 3", "TR-808", "Year 1999", "7"] {
+        desk.track(name);
+    }
+    for (name, next) in [
+        ("Bass", "Bass 4"),
+        ("bass 2", "bass 4"),
+        ("Bass 7", "Bass 7"),
+        ("TR-808", "TR-808 2"),
+        ("Year 1999", "Year 1999 2"),
+        ("7", "7 2"),
+    ] {
+        assert_eq!(desk.song.records().free_name(Id::SONG, name), next);
+    }
+}
+
 /// Whatever is added after whatever: what was there still goes through the same, but for the effect that was put in.
 #[test]
 fn nothing_that_was_there_is_heard_differently() {

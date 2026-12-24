@@ -1,0 +1,16 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {
+      "do": "put_clip",
+      "as": "?clip",
+      "name": "Reply",
+      "loop": 8,
+      "from": 0,
+      "notes": [{"at": 0, "pitch": 46, "len": 1, "vel": 100}],
+      "curves": [{"node": "n1", "setting": "depth", "points": [{"at": 0, "value": 40, "then": "line"}, {"at": 4, "value": 90, "then": "hold"}]}],
+      "to": {"in": "t1", "at": 96, "for": 16}
+    }
+  ]
+}
