@@ -462,7 +462,9 @@ fn main_is_the_whole_song_where_only_a_track_makes_sense() {
     assert!(says.unwrap().contains("-3 dB"));
 
     let hears = json!({"what": ["main"], "bars": "17"});
-    let says = desk.call(|call| hear(call)?(), hears).unwrap_err();
+    let says = desk
+        .call(|call| hear(call)?(&|| Ok(())), hears)
+        .unwrap_err();
     assert_eq!(
         says,
         "Master is the whole mix. Leave \"what\" out to hear it."
