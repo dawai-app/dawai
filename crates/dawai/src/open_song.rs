@@ -788,7 +788,7 @@ impl OpenSong {
         if let Some(heard) = self.heard.as_mut().filter(|_| !landed.afresh.is_empty()) {
             // Edits from just before it that aren't handed over yet come along. They can be a little late, but this can't be
             // early: what played before would be cut.
-            heard.missing = Some(landed.at.running);
+            heard.missing = Some((landed.at.running, landed.at.running));
             heard.afresh.extend(&landed.afresh);
         }
         if let Some(turn) = landed.turn {
