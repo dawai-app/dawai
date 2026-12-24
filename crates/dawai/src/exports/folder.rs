@@ -205,12 +205,18 @@ mod tests {
             Err(_) => fs::rename(from, to),
         };
         assert_eq!(
-            exports.part().give(exports.names(), refuses).unwrap(),
-            first
+            exports
+                .part()
+                .give(exports.names(), || true, refuses)
+                .unwrap(),
+            Some(first)
         );
         assert_eq!(
-            exports.part().give(exports.names(), refuses).unwrap(),
-            second
+            exports
+                .part()
+                .give(exports.names(), || true, refuses)
+                .unwrap(),
+            Some(second)
         );
         assert_eq!(
             exports.all(),
