@@ -2,7 +2,7 @@
 //! the stage's to know. Here is which drag it is, and the quick way to the player.
 use super::OpenSong;
 use kit::describe::find;
-use song::{Id, Step, Value};
+use song::{Id, Records, Step, Value};
 use stage::{Ask, Asked, Refused};
 use std::collections::{BTreeMap, HashSet};
 use translator::{node_id, number};
@@ -10,10 +10,25 @@ use translator::{node_id, number};
 /// The drags that are under way. Each has its own group.
 #[derive(Default)]
 pub(super) struct Hands {
-    /// The one that has each setting, and where it is now.
-    on: BTreeMap<(Id, String), (Step, Ask)>,
+    /// The one that has each setting.
+    on: BTreeMap<(Id, String), Hand>,
     /// Those that another one, or an edit by a person, took their setting from. They do nothing when they let go.
     lost: HashSet<String>,
+}
+
+#[derive(Clone)]
+struct Hand {
+    /// Where it has the setting now.
+    to: Step,
+    ask: Ask,
+    /// What that number is in. A swapped node keeps its id, and 30 % of one would be 30 dB of the next.
+    unit: Option<&'static str>,
+}
+
+/// What a setting's numbers are in, on the node that's in the song now. The windows show that one, also before it's heard.
+fn unit(records: &Records, node: Id, setting: &str) -> Option<&'static str> {
+    let is = records.get(node)?.get("is")?.text()?;
+    Some(records.nodes().get(is)?.setting(setting)?.unit)
 }
 
 impl Hands {
@@ -30,7 +45,7 @@ impl Hands {
     pub(super) fn lose(&mut self, all: &[(Id, String)]) {
         for key in all {
             let hand = self.on.remove(key);
-            self.lost.extend(hand.and_then(|(_, ask)| ask.group));
+            self.lost.extend(hand.and_then(|hand| hand.ask.group));
         }
     }
 }
@@ -62,8 +77,10 @@ impl OpenSong {
         let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
         self.keep_the_news();
         let group = ask.group.clone();
-        let before = (self.hands.on).insert((node, setting.clone()), (to, ask));
-        let before = before.and_then(|(_, ask)| ask.group);
+        let unit = unit(self.stage.song().records(), node, &setting);
+        let hand = Hand { to, ask, unit };
+        let before = (self.hands.on).insert((node, setting.clone()), hand);
+        let before = before.and_then(|hand| hand.ask.group);
         if let Some(before) = before.filter(|before| Some(before) != group.as_ref()) {
             self.hands.lost.insert(before);
         }
@@ -76,14 +93,22 @@ impl OpenSong {
         Ok(())
     }
 
-    /// See [`link::Dawai::lets_go`].
+    /// See [`link::Dawai::lets_go`]. If the node was swapped under the hand for one that has the setting in another unit, what the
+    /// hand did before that is left out, and the new node keeps its own value.
     pub(super) fn hand_lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
         let Step::Set { id, field, .. } = &to else {
             return self.edit(vec![to], ask);
         };
         let setting = field.strip_prefix("set.").unwrap_or(field).to_string();
         let node = *id;
+        let now_in = unit(self.stage.song().records(), node, &setting);
+        let hand = self.hands.on.get(&(node, setting.clone()));
+        let is_swapped = now_in.is_some() && hand.is_some_and(|hand| hand.unit != now_in);
         if !self.takes_off(node, &setting, &ask) {
+            return Ok(None);
+        }
+        if is_swapped {
+            self.gives_up_on(node, &setting);
             return Ok(None);
         }
         let went = self.edit(vec![to], ask);
@@ -104,7 +129,7 @@ impl OpenSong {
 
     /// Every hand lets go where it is, for when the song is about to close. One that's still down begins again.
     pub(crate) fn all_let_go(&mut self) {
-        for (_, (to, ask)) in std::mem::take(&mut self.hands.on) {
+        for Hand { to, ask, .. } in self.hands.on.values().cloned().collect::<Vec<_>>() {
             // If it's refused there's nothing to keep.
             let _ = self.hand_lets_go(to, ask);
         }
@@ -117,8 +142,8 @@ impl OpenSong {
             .group
             .as_ref()
             .is_some_and(|g| self.hands.lost.remove(g));
-        if let Some((_, by)) = self.hands.on.get(&key) {
-            if by.group != ask.group {
+        if let Some(hand) = self.hands.on.get(&key) {
+            if hand.ask.group != ask.group {
                 return false;
             }
             self.hands.on.remove(&key);
