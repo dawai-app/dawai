@@ -67,3 +67,6 @@ export function atPlace(s: Scale, at: number): Value {
   const round = s.moves === "evenly" ? digits(Math.round(x / step) * step) : digits(x, wide > 7.2 ? 3 : 4);
   return Math.max(low, Math.min(high, round));
 }
+
+/** A key as the screen writes it, "D♭ major" for "Db major", or "No key". The song keeps b and #. */
+export const keyName = (key?: string) => (key ? key.replace(/^([A-G])([b#])/, (_, letter: string, sign: string) => letter + (sign === "b" ? "♭" : "♯")) : "No key");
