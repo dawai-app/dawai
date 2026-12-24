@@ -2155,3 +2155,76 @@ fn what_a_cue_does_besides_a_launch_that_waits_is_told_when_it_happens() {
         );
     }
 }
+
+impl Tried {
+    /// What's sounding in each clip of the track that's on the timeline, in order: where its notes are, and their pitch.
+    fn heard_in_each_part(&self) -> Vec<Vec<(Value, Value)>> {
+        let sound = self.stage.sound();
+        let clips = sound.of(Kind::Clip).filter_map(|(id, clip)| {
+            let Some(Value::Time(at)) = clip.get("at") else {
+                return None;
+            };
+            Some((*at, id))
+        });
+        let mut clips: Vec<_> = clips.collect();
+        clips.sort();
+        let notes = |clip: Id| {
+            let notes = sound.of(Kind::Note);
+            let notes = notes.filter(|(_, note)| note.owner() == Some(clip));
+            let mut notes: Vec<_> = notes
+                .map(|(_, note)| ["at", "pitch"].map(|field| note.get(field).unwrap().clone()))
+                .map(|[at, pitch]| (at, pitch))
+                .collect();
+            notes.sort_by_key(|(at, _)| match at {
+                Value::Time(at) => *at,
+                _ => Ticks(0),
+            });
+            notes
+        };
+        clips.into_iter().map(|(_, clip)| notes(clip)).collect()
+    }
+}
+
+/// The second part is a clip of its own, with copies of the notes. They mustn't have what the first part's still wait for, or
+/// the bass changes in the middle of a bar and nobody is told.
+#[test]
+fn both_parts_of_a_cut_clip_sound_the_same_while_a_change_to_it_waits() {
+    type Cut = fn(&mut song::SongDraft, Id, Id) -> Result<(), song::Refusal>;
+    let split: Cut = |draft, clip, _| draft.split_clip(clip, Ticks(4 * BAR)).map(drop);
+    let clear: Cut = |draft, _, track| draft.clear(&[track], Ticks(3 * BAR), Ticks(4 * BAR));
+    let changes: [fn(&Tried, Id) -> Step; 3] = [
+        |t, _| Step::set(t.notes[0], "pitch", 72i64),
+        |t, _| Step::Remove(t.notes[0]),
+        |_, new| Step::set(new, "pitch", 48i64),
+    ];
+    for cut in [split, clear] {
+        for (which, change) in changes.iter().enumerate() {
+            let mut t = tried();
+            t.stage.play_to(2 * SAMPLES + 1_000);
+            let clip = t.stage.sound().get(t.notes[0]).unwrap().owner().unwrap();
+            let steps = match which {
+                2 => {
+                    let new = t.stage.make_steps(|song| song.new_id(Kind::Note));
+                    vec![Step::make(new, note(clip, 1_920)), change(&t, new)]
+                }
+                _ => vec![change(&t, clip)],
+            };
+            let waits = t.stage.edit(steps, agent(When::FourBars)).unwrap().unwrap();
+            assert!(waits.landed.is_none());
+            let track = t.track;
+            let steps = t.stage.make_steps(|song| {
+                let mut draft = song.draft();
+                cut(&mut draft, clip, track).unwrap();
+                draft.done().0
+            });
+            let landed = t.stage.edit(steps, person()).unwrap().unwrap();
+            assert!(landed.landed.is_some(), "a person's change never waits");
+            let parts = t.heard_in_each_part();
+            assert_eq!(parts.len(), 2);
+            assert_eq!(parts[0], parts[1], "change {which}");
+            t.stage.play_to(4 * SAMPLES + 1);
+            let parts = t.heard_in_each_part();
+            assert_eq!(parts[0], parts[1], "change {which}, at its moment");
+        }
+    }
+}
