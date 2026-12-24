@@ -636,11 +636,23 @@ mod tests {
         for (name, written) in [
             (
                 "dawai-hello",
-                json(hello("7c1f9e", "w1", "p1", &takes, None)),
+                json(hello(
+                    ("7c1f9e.1", "7c1f9e", Some("Moss")),
+                    "w1",
+                    "p1",
+                    &takes,
+                    None,
+                )),
             ),
             (
                 "dawai-hello-back",
-                json(hello("7c1f9e", "w1", "p1", &takes, Some(7))),
+                json(hello(
+                    ("7c1f9e.1", "7c1f9e", None),
+                    "w1",
+                    "p1",
+                    &takes,
+                    Some(7),
+                )),
             ),
             (
                 "dawai-fault",

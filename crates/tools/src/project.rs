@@ -417,7 +417,10 @@ fn swap(turns: &Turns, mut other: Other) -> Result<(Vec<String>, Closing), Refus
         match went {
             Went::Swapped(others, closing) => return Ok((others, closing)),
             Went::NotYet(again) => other = again,
-            Went::No(no, _) => return Err(no),
+            Went::No(no, other) => {
+                drop(other);
+                return Err(no);
+            }
         }
         has_time(turns)?;
         sleep(LOOKS);
