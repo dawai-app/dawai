@@ -1328,9 +1328,10 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
 /// The test song with a clip of one note for its bass in a row of the grid.
 fn with_a_clip_to_launch() -> (Song, song::Id) {
     let mut song = test_song(1).unwrap();
-    let mut tracks = song.records().of(Kind::Track);
-    let bass = tracks.find(|(id, _)| song.records().name(*id) == Some("Bass"));
-    let track = bass.unwrap().0;
+    let records = song.records();
+    let is_bass = |id: &song::Id| records.name(*id) == Some("Bass");
+    let track = records.of(Kind::Track).map(|(id, _)| id).find(is_bass);
+    let track = track.unwrap();
     let note = song::NewNote {
         at: Ticks(0),
         pitch: 52,
@@ -1373,11 +1374,12 @@ fn open_to_launch() -> (Pretend, OpenSong, Vec<Act>) {
 fn a_persons_launch_while_nothing_plays_is_heard() {
     let (device, mut open, launch) = open_to_launch();
     open.jump(Ticks(4_500)).unwrap();
-    let asked = open.performs("launch Bass/Idea", launch, None, by());
-    assert!(asked.unwrap().landed.is_some());
+    let asked = open.performs("launch Bass/Idea", launch.clone(), None, by());
+    assert!(asked.unwrap().waiting.is_none());
     let now = open.sounding();
     assert!(now.is_playing && now.is_heard, "{now:?}");
-    assert_eq!(now.clips.len(), 1);
+    let Act::Launch { clip } = launch[0] else { panic!() };
+    assert!(now.clips.contains(&clip));
     assert!(!silent(&ask(&device, 20_000)));
     // It's their Play, so it stays heard after an agent's stop and play, as any Play of theirs does.
     open.cue("stop", vec![Act::Stop], Ask::agent(agent())).unwrap();

@@ -598,7 +598,7 @@ fn play_and_pause_leave_a_saved_song_saved() {
     let place = Place::new();
     let asked = Asked::This(place.at("Song.dawai"));
     let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
-    let mut song = OpenSong::opened(opened, Moves::Steps);
+    let mut song = OpenSong::opened(opened, Moves::Steps, dawai::You::nobody());
     rename(&mut song, "Mine");
     until("it's saved", || {
         song.save_soon();

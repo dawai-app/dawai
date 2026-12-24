@@ -683,23 +683,29 @@ impl OpenSong {
         }
         self.can_play().map_err(cant)?;
         let line = self.bar_to_start_from();
-        self.pressed(by.clone(), Press::Play, |open| {
-            let stands = open.stage.now().song;
+        let stands = self.stage.now().song;
+        // It waits for the song to play, and lands with its first sample. It has its own entry in the log, so it comes before
+        // the press: the jump to the line and the start are then one entry.
+        let asked = self.cue(title, acts, ask.at(When::Now))?;
+        let number = asked.number;
+        let started = self.pressed(by.clone(), Press::Play, |open| {
             if line != stands {
-                open.jump(line).map_err(cant)?;
+                open.jump(line)?;
             }
-            // It waits for the song to play, and lands with its first sample.
-            let asked = open.cue(title, acts, ask.at(When::Now))?;
-            if let Err(why) = open.play_aloud() {
-                // Or it would be launched by whoever starts the song next.
-                let _ = open.cancel(asked.number, by);
-                if line != stands {
-                    let _ = open.jump(stands);
-                }
-                return Err(cant(why));
+            let played = open.play_aloud();
+            if played.is_err() && line != stands {
+                let _ = open.jump(stands);
             }
-            Ok(asked)
-        })
+            played
+        });
+        if let Err(why) = started {
+            // Or it would be launched by whoever starts the song next.
+            let _ = self.cancel(number, by);
+            return Err(cant(why));
+        }
+        // It has landed since, with the first sample.
+        let waiting = None;
+        Ok(Asked { waiting, ..asked })
     }
 
     /// Where the music starts when a person launches a clip while nothing plays.

@@ -237,7 +237,7 @@ fn an_undo_stays_in_the_list_if_some_of_what_it_takes_back_was_heard() {
         asked.unwrap().unwrap().number
     });
     assert_eq!(listed(&desk), [heard, waits]);
-    desk.does(|dawai| drop(dawai.stage.play_to(100_000)));
+    desk.does(|dawai| drop(dawai.stage.play_to(200_000)));
     assert_eq!(listed(&desk), [waits]);
     let undo = agent_undoes(&desk, waits, 4);
     assert_eq!(listed(&desk), [undo]);
@@ -1205,6 +1205,7 @@ fn last<'a>(all: &'a [Value], is: &str) -> &'a Value {
 fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
     let (desk, mut window, [track, clip, row]) = with_a_clip_in_the_grid();
     // On the next bar line, so until then it waits, and says for which track.
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
     let ask = window.asks(json!({"is": "launch", "clip": clip}));
     let all = window.until(ask);
     let waits = &last(&all, "waiting")["waiting"][0];
@@ -1214,7 +1215,7 @@ fn a_window_launches_a_clip_stops_its_track_and_gives_it_back() {
     assert_eq!(waits["does"], json!([{ "launch": clip }]));
     assert_eq!(last(&all, "answer")["ask"], ask);
     // A bar later it plays, since the running tick it landed on.
-    desk.does(|dawai| drop(dawai.stage.play_to(100_000)));
+    desk.does(|dawai| drop(dawai.stage.play_to(200_000)));
     let ask = window.asks(json!({"is": "stop", "track": track, "when": "now"}));
     let all = window.until(ask);
     let launched = all.iter().find(|one| one["is"] == "plays").unwrap();
