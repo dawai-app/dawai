@@ -9,7 +9,7 @@ import { NODES, boxed, large, recordings, small, unjoined } from "../link/songs.
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
-const { song, bass, filter } = small(), AGENTS = ["Moss", "Pico", "Fern", "Otter", "Juniper"];
+const { song, bass, filter } = small(), AGENTS = [ask.get("called") ?? "Moss", "Pico", "Fern", "Otter", "Juniper"];
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
@@ -29,6 +29,7 @@ const LOST: Clock = { now: () => performance.now(), later: (run, after) => { con
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
+  silent: (p) => { p.playback = { ...p.playback, playing: true, turn: 2, silent: true, by: "a2" }; p.say({ is: "playback", playback: p.playback }); }, // an agent pressed Play
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },

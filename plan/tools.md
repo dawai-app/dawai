@@ -243,6 +243,14 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
+**The first version takes `play`, `stop: true` and `cancel`.** Anything else is refused as not there yet.
+
+- **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
+- **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
+- **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
+- **`play` is heard if the person has pressed Play or "Hear it", and hasn't paused since.** Otherwise it runs with the sound off, and the reply says so, and that only the person can turn it on. So does the reply to `stop`, and the first line of `look` while it runs.
+- **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
+
 **If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
 
 ## `hear`

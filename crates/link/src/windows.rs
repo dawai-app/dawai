@@ -26,7 +26,7 @@ const TAKES: [&str; 7] = ["edit", "undo", "cancel", "play", "pause", "jump", "sa
 const ADDRESS: &str = "address";
 
 /// Where the song is heard, and what's true of that.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Playback {
     pub is_playing: bool,
     /// Goes up with every play, pause and jump, whoever does it.
@@ -37,6 +37,10 @@ pub struct Playback {
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
     pub is_heard: bool,
+    /// It plays, and the person hasn't asked to hear it. The two after this only say something while it plays.
+    pub silent: bool,
+    /// Who started it last, or turned its sound on.
+    pub by: Option<Who>,
 }
 
 /// What becomes of the song.
@@ -266,7 +270,7 @@ impl Windows {
         let same = Playback {
             at: playback.at,
             running: playback.running,
-            ..self.playback
+            ..self.playback.clone()
         } == playback;
         if !same {
             now.playback = messages::playback(&playback);
@@ -349,10 +353,10 @@ impl Windows {
         let now = dawai.playback();
         // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
         let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
-        if now.is_playing && !sounds && is_between && self.told == Some(now) {
+        if now.is_playing && !sounds && is_between && self.told.as_ref() == Some(&now) {
             return;
         }
-        self.told = Some(now);
+        self.told = Some(now.clone());
         if sounds {
             self.heard = Some(Instant::now());
         }
