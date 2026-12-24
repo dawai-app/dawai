@@ -115,6 +115,13 @@ impl tools::Dawai for OpenSong {
         }
     }
 
+    fn cant_save(&self) -> Option<String> {
+        match self.saving() {
+            link::Saving::Failing(why) => Some(why),
+            link::Saving::Yes | link::Saving::Never => None,
+        }
+    }
+
     /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
         // Without those whose name nobody knows: an agent that comes back gets its own again.

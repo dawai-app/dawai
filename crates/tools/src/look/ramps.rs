@@ -1,0 +1,75 @@
+//! An agent's own ramps, for a `look` that waits: it's over too when one of them ends.
+use crate::Call;
+use crate::about::{listed, shown_name};
+use crate::names::Names;
+use song::{Id, Who};
+use stage::{Act, Stage, Taker};
+use std::collections::BTreeSet;
+
+/// One ramp: the cue it's from, and what it moves.
+type Ramp = (u64, Id, String);
+pub(crate) type Ramps = BTreeSet<Ramp>;
+
+/// Those that run, and those that are still to begin.
+pub(crate) fn under_way(stage: &Stage, me: &Who) -> Ramps {
+    let running = stage.settings().into_iter().filter_map(|line| {
+        let is_mine = line.is_moving && line.line.who == *me;
+        match line.line.by {
+            Taker::Ramp { cue, .. } if is_mine => Some((cue, line.node, line.setting)),
+            _ => None,
+        }
+    });
+    let waiting = stage.waiting().into_iter().filter(|one| one.who == *me);
+    let to_begin = waiting.flat_map(|one| {
+        let number = one.number;
+        one.acts.into_iter().filter_map(move |act| match act {
+            Act::Ramp { node, setting, .. } => Some((number, node, setting)),
+            _ => None,
+        })
+    });
+    running.chain(to_begin).collect()
+}
+
+/// What became of the first of these to end: `your ramp on Bass/Filter.cutoff arrived`. Nothing while all of them go on. And
+/// those that are under way now. One that the agent put in the place of another, before that arrived, goes on for this.
+pub(crate) fn ended(call: &Call, before: &Ramps) -> (Option<String>, Ramps) {
+    let stage = call.dawai.stage();
+    let now = under_way(stage, call.by);
+    let settings = stage.settings();
+    // One that was ended on its way has no length any more, and one that never began or was taken isn't there.
+    let arrived = |(cue, node, setting): &Ramp| {
+        settings.iter().any(|line| {
+            let has_length = match &line.line.by {
+                Taker::Ramp { cue: of, from, to } => of == cue && from.0 < to.0,
+                _ => false,
+            };
+            has_length && (line.node, &line.setting) == (*node, setting)
+        })
+    };
+    // Another on the same setting can have taken its place, or still be waiting for when this one has arrived.
+    let has_another = |ramp: &Ramp| now.iter().any(|one| (one.1, &one.2) == (ramp.1, &ramp.2));
+    let over = before.difference(&now);
+    let over = over.filter(|ramp| arrived(ramp) || !has_another(ramp));
+    let (there, on_the_way): (Vec<&Ramp>, Vec<&Ramp>) = over.partition(|ramp| arrived(ramp));
+    let (which, how) = match on_the_way.is_empty() {
+        true => (there, "arrived"),
+        false => (on_the_way, "ended on the way"),
+    };
+    let records = stage.song().records();
+    let names = Names::new(records);
+    let name = |(_, node, setting): &&Ramp| match records.get(*node) {
+        Some(_) => names.setting(*node, setting),
+        // It's gone from the song, and its place with it.
+        None => shown_name(records, *node),
+    };
+    // Two of them can have been for the same setting.
+    let which: BTreeSet<String> = which.iter().map(name).collect();
+    let which = Vec::from_iter(which);
+    let said = match &which[..] {
+        [] => None,
+        [one] => Some(format!("your ramp on {one} {how}")),
+        [one, other] => Some(format!("your ramps on {one} and {other} {how}")),
+        all => Some(format!("your ramps on {} {how}", listed(all))),
+    };
+    (said, now)
+}

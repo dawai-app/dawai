@@ -71,6 +71,8 @@ export abstract class Zooming extends Stretch {
   #zoomed = false;
   /** While playing, the view turns a page when the playhead leaves it. */
   following: boolean;
+  /** Something is being dragged along it: until it's let go, no page turns under the pointer. */
+  held = false;
 
   constructor(between: (view: View) => readonly BarStart[], playhead: number, following: boolean) {
     super(between);
@@ -89,7 +91,7 @@ export abstract class Zooming extends Stretch {
   /** Once a frame: where the playhead is. */
   step(playhead: number, playing: boolean) {
     this.#playhead = playhead;
-    if (playing && this.following && !this.shows(playhead)) this.turn();
+    if (playing && this.following && !this.held && !this.shows(playhead)) this.turn();
   }
 
   zoom(by: number, round = this.shows(this.#playhead) ? this.#playhead : (this.view[0] + this.view[1]) / 2) {

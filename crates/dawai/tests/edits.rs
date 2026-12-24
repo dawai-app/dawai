@@ -819,6 +819,11 @@ fn what_is_refused_says_what_to_do() {
             "A filter has no \"freq\". It has kind, cutoff and resonance",
         ),
         (
+            node(json!({"is": "notes", "inside": [{"is": "saw", "after": "filter"}]})),
+            "A node in \"inside\" has no \"after\". They work in the order you list them. To put one after a single source, \
+             leave it out here and add it in a later step, with the box as \"to\" and that source as \"after\"",
+        ),
+        (
             node(json!({"set": {"cutoff": "30 khz"}})),
             "\"30 khz\" can't be Bass/Filter 2.cutoff. It can be from 20 Hz to 20",
         ),
@@ -1499,7 +1504,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, echo, eq, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: chorus, compressor, delay, drive, echo, eq, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),

@@ -19,6 +19,7 @@ const FILES: [(&str, &str); 27] = [
     ("hear", include_str!("help/hear.txt")),
     ("keep", include_str!("help/keep.txt")),
     ("look", include_str!("help/look.txt")),
+    ("loudness", include_str!("help/loudness.txt")),
     ("project", include_str!("help/project.txt")),
     ("ramp", include_str!("help/ramp.txt")),
     ("record", include_str!("help/record.txt")),

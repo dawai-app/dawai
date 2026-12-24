@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "copy_bars", "tracks": ["t1"], "from": 0, "until": 16, "to": 128}]
+}

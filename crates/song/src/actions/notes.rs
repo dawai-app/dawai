@@ -222,10 +222,9 @@ impl SongDraft<'_> {
 }
 
 /// Another drum on this track that these hits would come to, or that would lose its own with them, whether it's the first, and
-/// whether it has only one note. It's
-/// anything of the same kind as what moves: a line of such a list, or a node of that type, with its note in the same settings. If
-/// those are a lowest and a highest note, it has all between them. One that has both notes anyway, such as a layer over the whole
-/// kit, goes on as it did.
+/// whether it has only one note. It's anything of the same kind as what moves: a line of such a list, or a node of that type,
+/// with its note in the same settings. If those are a lowest and a highest note, it has all between them. One that has both
+/// notes anyway, such as a layer over the whole kit, goes on as it did.
 fn other_drum(
     records: &Records,
     track: Id,
