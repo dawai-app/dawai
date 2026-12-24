@@ -71,6 +71,9 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
+
+    /// An agent makes a call. It's in the song by now.
+    fn called(&mut self, _who: &Who) {}
     /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given
     /// out are used up.
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song));

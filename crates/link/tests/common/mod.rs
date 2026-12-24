@@ -37,6 +37,7 @@ pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
         id: id.into(),
         name: name.into(),
         is_person,
+        has_called: false,
     }
 }
 

@@ -137,6 +137,10 @@ impl tools::Dawai for OpenSong {
         self.joins(who, name);
     }
 
+    fn called(&mut self, who: &Who) {
+        self.called(who);
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
     }

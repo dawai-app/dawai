@@ -103,7 +103,7 @@ test("dawai stopped: it says what's gone, and only once", async () => {
 test("an agent opens another song: the window begins afresh, and nothing of the last one is left", async () => {
   const { page } = await open();
   // An agent comes, which is an ordinary notice about the last song. And another view is chosen.
-  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false }]; p.say({ is: "people", people: p.people }); });
+  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false, is: "here" as const }]; p.say({ is: "people", people: p.people }); });
   await says(page, "Juno is here.");
   const view = (name: string) => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name });
   await view("Clips").click();

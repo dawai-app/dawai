@@ -40,7 +40,7 @@ export class Pretend {
   refusal: Pick<Refused, "wrong" | "fix" | "why"> | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
-  people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false }];
+  people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
   waiting: Whole["waiting"] = [];
   saving: Whole["saving"] = { saving: "never" };
   next: Whole["next"] = {};

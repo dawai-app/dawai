@@ -105,8 +105,9 @@ function useArrivals({ state, people }: Known, say: (m: Said) => void) {
   const known = useRef<ReadonlySet<string>>(undefined);
   useEffect(() => {
     if (state !== "on") return;
-    if (known.current) for (const p of people) if (!p.person && !known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
-    known.current = new Set([...known.current ?? [], ...people.map((p) => p.id)]); // in another song they come again, and are no news
+    const here = people.filter((p) => p.is); // in another song they're here still, and are no news
+    if (known.current) for (const p of here) if (!known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
+    known.current = new Set(here.map((p) => p.id));
   }, [state, people]);
 }
 
