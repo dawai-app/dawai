@@ -12,7 +12,7 @@ use crate::messages::{self, Answer, Now};
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
-use song::{By, Id, Step, Who};
+use song::{By, Step, Who};
 use stage::{Act, Ask, Loops, Refused};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
