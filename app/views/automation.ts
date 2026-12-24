@@ -1,6 +1,6 @@
 // The sums for a line of automation, without React or a canvas. Heights are those of a knob, 0 to 1, which is the setting's
 // own scale: dawai goes straight along the same one, so two points are joined with a straight line.
-import type { Point } from "./model.ts";
+import type { Automates, Clip, Point, Track } from "./model.ts";
 import { near } from "./snap.ts";
 
 /** Where the line turns. `waiting`: what leads to it hasn't landed yet. */
@@ -151,3 +151,17 @@ export function stroked(stroke: ReadonlyMap<number, number>, from: number | unde
 /** Whether a point put at `at` lands on another, at another height: the two then make a jump. `not`: the one that's put. */
 export const onto = (points: readonly Point[], at: number, value: number | undefined, not: string) =>
   points.some((p) => p.id !== not && Math.abs(p.at - at) < TICK / 2 && (value === undefined || Math.abs(p.value - value) > 1e-6));
+
+/** The stretches of the song where a clip's own line for this setting plays in place of the song's: all of it, if that clip is
+ *  launched, and otherwise wherever one is placed. */
+export function covered(t: Pick<Track, "launched" | "clips" | "placed">, a: Pick<Automates, "clips">): [from: number, until: number][] {
+  const own = (clip: Clip | undefined) => !!clip?.id && !!a.clips?.has(clip.id);
+  if (t.launched !== undefined) return t.launched !== "stopped" && own(t.clips[t.launched]) ? [[-Infinity, Infinity]] : [];
+  const out: [number, number][] = [];
+  for (const p of t.placed) {
+    if (p.waiting || !own(p.clip)) continue;
+    const last = out.at(-1);
+    if (last && p.from <= last[1]) last[1] = Math.max(last[1], p.from + p.beats); else out.push([p.from, p.from + p.beats]);
+  }
+  return out;
+}
