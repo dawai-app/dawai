@@ -169,6 +169,55 @@ fn an_agents_play_is_never_heard_by_itself() {
     assert!(silent(&ask(&device, 20_000)), "nor after a jump");
 }
 
+/// The bars that were played with the sound on since this change, as an agent's `look` has them.
+fn played_since(open: &OpenSong, number: u64) -> Vec<i64> {
+    let now = tools::Dawai::heard_up_to(open);
+    open.stage().played_since(number, now).unwrap().bars
+}
+
+#[test]
+fn only_bars_that_came_out_of_the_speakers_count_as_played_for_an_agent() {
+    let muted = Out {
+        muted: true,
+        ..LOUD
+    };
+    for (out, is_muted) in [(LOUD, false), (muted, true)] {
+        let (device, mut open) = open(out);
+        // The test song has four beats in a bar.
+        let bar = (f64::from(RATE) * 4.0 * 60.0 / 91.0) as usize;
+        let plays = |open: &mut OpenSong, bars: f64| {
+            for _ in 0..(bars * 10.0).round() as usize {
+                ask(&device, bar / 10);
+                open.wake();
+            }
+        };
+        let name = Step::set(song::Id::SONG, "name", "Later");
+        let asked = open.edit(vec![name], Ask::person(agent())).unwrap();
+        let number = asked.unwrap().number;
+        // An agent plays it, and nobody hears that. The person presses "Hear it" in the middle of bar 2.
+        open.play().unwrap();
+        plays(&mut open, 1.5);
+        assert_eq!(played_since(&open, number), []);
+        link::Dawai::play(&mut open, by()).unwrap();
+        plays(&mut open, 1.0);
+        assert_eq!(played_since(&open, number), []);
+        plays(&mut open, 1.0);
+        let heard = |bars: &[i64]| if is_muted { vec![] } else { bars.to_vec() };
+        assert_eq!(played_since(&open, number), heard(&[3]));
+        // A pause in the middle of bar 4 doesn't break it.
+        link::Dawai::pause(&mut open, by()).unwrap();
+        ask(&device, RATE as usize);
+        link::Dawai::play(&mut open, by()).unwrap();
+        plays(&mut open, 1.0);
+        assert_eq!(played_since(&open, number), heard(&[3, 4]));
+        // After a pause what an agent starts is silent again, with another player.
+        link::Dawai::pause(&mut open, by()).unwrap();
+        open.play().unwrap();
+        plays(&mut open, 2.0);
+        assert_eq!(played_since(&open, number), heard(&[3, 4]));
+    }
+}
+
 /// Their Play or "Hear it" lasts until they pause. A walk through every order of three of these.
 #[test]
 fn whether_its_heard_is_only_up_to_the_person() {

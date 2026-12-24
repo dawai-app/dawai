@@ -306,12 +306,13 @@ impl Stage {
         log.since_tidied = 0;
         let others = log.all.iter().filter(|noted| noted.what != What::Edit);
         let mut over = others.count().saturating_sub(MOST);
-        let (mut dropped, mut from) = (log.dropped, log.from);
+        let (mut dropped, mut gone, mut from) = (log.dropped, log.gone, log.from);
         log.all.retain(|noted| {
             let is_edit = noted.what == What::Edit;
             let goes = is_old(noted) && (is_edit || over > 0);
             if goes {
                 from = from.max(noted.at.running);
+                gone = gone.max(noted.number);
             }
             if goes && !is_edit {
                 over -= 1;
@@ -319,7 +320,7 @@ impl Stage {
             }
             !goes
         });
-        (log.dropped, log.from) = (dropped, from);
+        (log.dropped, log.gone, log.from) = (dropped, gone, from);
     }
 
     /// Notes about once a second which running tick it is, to know how far back ten minutes are.

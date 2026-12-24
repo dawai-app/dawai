@@ -193,7 +193,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **What's only worked out ahead is never in it.** What has landed stays landed, so nothing is taken out again.
 - **A ramp that arrives has no entry:** its line says when and where.
 
-**Two records are beside it,** on the same clock and without numbers, for ten minutes of playing, so a pause doesn't use them up: what hands did, and players' notes, 64 MB of those at most. They say how far back they reach. "Keep" never reaches further back.
+**Three records are beside it,** on the same clock and without numbers, for ten minutes of playing, so a pause doesn't use them up: what hands did, players' notes, 64 MB of those at most, and when the sound went on and off. That last one says what comes out of the speakers, and not what's wanted. It's written where a player begins and where "Hear it" lets a playing one be heard, on the tick that's heard then. They say how far back they reach. "Keep" never reaches further back.
 
 ## The engine
 

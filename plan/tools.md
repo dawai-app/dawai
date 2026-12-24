@@ -70,7 +70,7 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 **Without `at` it gives an outline,** in this order:
 
-1. Tempo, key, signature, whether it's playing and where, which nodes failed while it played and are switched off, and who is here. `look` at such a node, or at its track, says why.
+1. Tempo, key, signature, whether it's playing and where, which nodes failed while it played and are switched off, and who is here. Right after whether it's playing comes **which whole bars were played with the sound on since the agent's last change:** "Since your last change, #41, these bars were played with the sound on: 17-24." That's its edit or undo that landed last and isn't undone. It says "played" and never "heard", because dawai can't know whether anyone was there, or whether the Mac's own volume was down. `look` at such a node, or at its track, says why.
 2. **What others changed since this agent last looked,** one line each: its number, who, the title they gave, and what it did in dawai's own words, such as `Bass/Loop: 4 notes → 16`.
 3. What's playing from the grid, ramps, what's held and by whom, solo, players running, what's waiting to land, and the agent's own tries.
 4. Macros, sections, rows and samples.

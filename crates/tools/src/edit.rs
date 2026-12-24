@@ -595,6 +595,8 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
         would_be_heard: call.would_be_heard(),
         at: playback.at,
+        heard_up_to: call.dawai.heard_up_to(),
+        unheard: &[],
         while_playing: heard::WHILE_PLAYING,
         // A reply to an edit is only about the edit.
         failed: &[],

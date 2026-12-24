@@ -213,7 +213,7 @@ struct Pressed {
 #[derive(Clone, Debug)]
 pub(crate) struct Log {
     /// By number.
-    all: VecDeque<Noted>,
+    pub(crate) all: VecDeque<Noted>,
     known: Known,
     pressed: Option<Pressed>,
     /// The edits and the cues that have landed in the step that isn't over yet.
@@ -229,8 +229,10 @@ pub(crate) struct Log {
     marks: VecDeque<(i64, Ticks)>,
     /// No moment before this one can be found any more, besides those that are too old.
     from: Ticks,
-    /// The newest entry that's gone.
+    /// The newest entry that's gone, besides edits.
     dropped: u64,
+    /// The newest that's gone, of edits too.
+    pub(crate) gone: u64,
     since_tidied: usize,
 }
 
@@ -261,6 +263,7 @@ impl Log {
             marks: VecDeque::new(),
             from: Ticks(0),
             dropped: 0,
+            gone: 0,
             since_tidied: 0,
         }
     }
