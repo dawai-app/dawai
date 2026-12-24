@@ -158,7 +158,7 @@ function withField(x: Any, field: string, now: Value | { id: MadeUp } | undefine
 }
 
 /** The steps of a request that shows before its answer. None if there's an action in it. */
-const plain = (steps: readonly Step[]) => { const some = steps.filter((s) => !("do" in s)); return some.length === steps.length ? some : []; };
+const plain = (steps: readonly Step[]) => { const some = steps.filter((s): s is Exclude<Step, Action> => !("do" in s)); return some.length === steps.length ? some : []; };
 
 /** What can be anything in an action, also something that looks like a made-up name. `as` is for new names. */
 const WORDS = ["do", "as", "kind", "name", "setting", "then", "value"];
