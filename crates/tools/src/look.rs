@@ -2,6 +2,7 @@
 //!
 //! - `outline` is the whole song in one reply, and what others changed.
 //! - `full` and `others` are one thing with everything it has.
+//! - `ramps` is for one that waits until a ramp ends.
 //! - `page` cuts a reply that's too long, and says what's missing.
 use crate::about::plain_spaces;
 use crate::heard::WHILE_PLAYING;
@@ -15,6 +16,7 @@ pub(crate) mod full;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
+pub(crate) mod ramps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod values;
@@ -77,12 +79,12 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     reply
 }
 
-/// The same question [`news`] answers, or the refusal that `look` would give. Nothing counts as seen.
-pub(crate) fn before_waiting(call: &mut Call) -> Result<News, Refusal> {
+/// The same question [`news`] answers, and the agent's own ramps, or the refusal that `look` would give. Nothing counts as seen.
+pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, ramps::Ramps), Refusal> {
     let found = news(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());
     read_with(call, &mut seen, false)?;
-    Ok(found)
+    Ok((found, ramps::under_way(call.dawai.stage(), call.by)))
 }
 
 pub(crate) fn news(call: &mut Call) -> News {
