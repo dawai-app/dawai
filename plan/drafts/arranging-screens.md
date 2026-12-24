@@ -58,7 +58,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **A click in the row** chooses the place there, a whole bar, and never jumps. On a section's name it chooses that section. Only the bar numbers below jump.
 - **Double-click, or Enter at the place:** on a section's name, or in the bar where one starts, it renames that one. On any other bar it adds one there, also inside another section, which then ends there. Cmd+R renames too. Delete removes only the name.
 - **Typing the name** is as everywhere else: Enter or a click elsewhere keeps it, and Escape doesn't. A new section starts with an empty name and isn't in the song until its name is kept. With no name, nothing is added, and a rename keeps the old name.
-- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo]. Until the core can do that from the window (#685), it goes back to where it was, and a notice says: "“Drop” already starts at bar 17, so “Verse” stays where it was." No Undo, because nothing changed.
+- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo].
 - With no sections the row says "Double-click to name a part of the song".
 
 ## Tempo, signature and key
