@@ -113,6 +113,29 @@ fn a_crash_leaves_a_whole_recording_or_none() {
     });
 }
 
+/// The last thing done is to have its name on disk. If that fails nobody is told the name, so it goes again.
+#[test]
+fn a_recording_whose_name_isnt_sure_leaves_nothing() {
+    let (_, mut steps) = new_song();
+    let before = steps.disk().steps();
+    steps.add_sample(b"a take", Ending::Wav).unwrap();
+    let last = steps.disk().steps() - before - 1;
+    let (_, mut steps) = new_song();
+    let last = steps.disk().steps() + last;
+    steps.disk().fails = last..last + 1;
+    steps.add_sample(b"a take", Ending::Wav).unwrap_err();
+    assert_eq!(samples(steps.disk()), [""; 0]);
+    // One that was there before stays.
+    steps.add_sample(b"a take", Ending::Wav).unwrap();
+    let before = steps.disk().steps();
+    steps.add_sample(b"a take", Ending::Wav).unwrap();
+    let after = steps.disk().steps();
+    let last = after + (after - before) - 1;
+    steps.disk().fails = last..last + 1;
+    steps.add_sample(b"a take", Ending::Wav).unwrap_err();
+    assert_eq!(samples(steps.disk()).len(), 1);
+}
+
 #[test]
 fn a_recording_that_doesnt_fit_leaves_nothing() {
     let (_, mut steps) = new_song();

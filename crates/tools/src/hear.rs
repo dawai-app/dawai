@@ -15,7 +15,7 @@ use asked::Asked;
 pub(crate) use asked::{track_for, written};
 use in_time::{Among, Cut, Heard};
 pub(crate) use in_time::{Pace, Stopped};
-pub(crate) use silence::Why;
+pub(crate) use silence::{Why, held_up};
 use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::Stage;
 use std::collections::HashSet;

@@ -344,7 +344,8 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         &["add", "to", "name", "at", "loop", "for", "notes"],
     )?;
     let names = &reading.names;
-    let track = names.find(needed(fields, "to", CLIP)?)?.id;
+    let to = needed(fields, "to", CLIP)?;
+    let track = names.find_one_of(to, &[Kind::Track])?.id;
     if track.kind() != Kind::Track {
         let wrong = format!(
             "{} isn't a track, so it can't have clips",

@@ -163,7 +163,7 @@ fn boxes(reading: &Reading, track: Id) -> Vec<Id> {
 /// The track or box that `to` means.
 fn holder(reading: &Reading, to: &str) -> Result<Id, Refusal> {
     let names = &reading.names;
-    let Thing { id, part } = names.find(to)?;
+    let Thing { id, part } = names.find_one_of(to, &[Kind::Track])?;
     let is_box = info(reading.song, id).is_some_and(|info| info.holds_nodes);
     if part.is_none() && (is_box || id.kind() == Kind::Track) {
         return Ok(id);

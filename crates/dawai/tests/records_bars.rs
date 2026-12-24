@@ -4,18 +4,19 @@ mod common;
 use common::{Place, until};
 use dawai::memory::Memory;
 use dawai::recordings::{Reader, find_in};
-use dawai::{Moves, OpenSong, What};
+use dawai::{FIRST, Moves, OpenSong, What, first_song};
 use serde_json::{Value as Json, json};
 use song::saving::{self, Opened};
-use song::{Id, Kind, Records, Value, Who};
+use song::{By, Id, Kind, Records, Song, Value, Who};
 use sound_files::SoundFile;
+use stage::Ask;
 use std::fs;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 use time::Ticks;
-use tools::{Call, Dawai, Listens, ToHear, edit, look, undo};
+use tools::{Call, Dawai, Listens, ToHear, edit, hear, look, undo};
 
 const BAR: i64 = 4 * 960;
 
@@ -41,10 +42,10 @@ impl Desk {
         Desk::with_room(1 << 30)
     }
 
-    fn with_room(limit: u64) -> Desk {
+    fn holding(song: Song, limit: u64) -> Desk {
         let place = Place::new();
         let folder = place.at("Song.dawai");
-        let opened = saving::make(&folder, translator::nodes()).unwrap();
+        let opened = saving::make_from(&folder, song).unwrap();
         let (song, memory) = reads(opened, limit);
         let mut desk = Desk {
             song,
@@ -53,6 +54,11 @@ impl Desk {
             _place: Some(place),
         };
         desk.call(look, json!({})).unwrap();
+        desk
+    }
+
+    fn with_room(limit: u64) -> Desk {
+        let mut desk = Desk::holding(Song::new(translator::nodes()), limit);
         let saw = |name: &str, to: &str| json!({"add": "node", "is": "notes", "name": name, "to": to, "inside": [{"is": "saw"}]});
         let clip = |to: &str, notes: &str| json!({"add": "clip", "to": to, "name": "Line", "at": "1|1", "for": "4 bars", "notes": notes});
         desk.does(json!([
@@ -403,6 +409,89 @@ fn it_says_what_is_missing_and_what_is_faint() {
     }
 }
 
+/// It plays, and its group lets nothing through.
+#[test]
+fn a_track_that_is_held_up_on_its_way_is_named() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Band"},
+        {"disconnect": "bass", "from": "space"},
+        {"disconnect": "bass", "from": "main"},
+        {"connect": "bass", "to": "band", "by": "0 dB"},
+        {"set": {"band.mute": "on"}}
+    ]));
+    let why = "It goes to Band, and that's muted";
+    let says = desk.does(json!([chop()]));
+    let line = format!("\nNothing is heard from Bass in it. {why}\n");
+    assert!(says.contains(&line), "{says}");
+    let alone = json!({"add": "sample", "name": "Alone", "render": ["bass"], "bars": "1-2"});
+    assert_eq!(
+        desk.refuses(json!([alone])),
+        format!("Nothing is heard from Bass in bars 1-2. {why}. Nothing was changed.")
+    );
+    // Before the group's mute some of it gets through.
+    desk.does(json!([{"connect": "band", "to": "space", "by": "0 dB", "tap": "before"}]));
+    let mut again = chop();
+    again["name"] = "Again".into();
+    let says = desk.does(json!([again]));
+    assert!(!says.contains("Nothing is heard"), "{says}");
+}
+
+/// The owner's song has a section and a row called Main, and only a track can be meant here (#612).
+#[test]
+fn main_is_the_whole_song_where_only_a_track_makes_sense() {
+    let mut first = Song::new(translator::nodes());
+    first_song(&mut first, FIRST).unwrap();
+    let mut desk = Desk::holding(first, 1 << 30);
+    desk.does(json!([{"add": "clip", "to": "bass", "name": "Main", "at": "65|1", "for": "1 bar", "notes": "1|1 C2 1"}]));
+    let says = desk.does(json!([{"add": "sample", "name": "All", "render": "main", "bars": "17"}]));
+    assert!(
+        says.starts_with("Recorded All: bar 17 of the song, 4 beats long\n"),
+        "{says}"
+    );
+    let bass = desk.id(Kind::Track, "Bass");
+    desk.does(json!([{"disconnect": "bass", "from": "main"}]));
+    assert!(desk.records().goes_nowhere(bass));
+    desk.does(json!([
+        {"connect": "bass", "to": "main"},
+        {"add": "node", "is": "limiter", "name": "Second", "to": "main"},
+        {"set": {"main.level": "-3 dB"}}
+    ]));
+    assert!(!desk.records().goes_nowhere(bass));
+    let says = desk.call(look, json!({"at": ["main.level", "main/second"]}));
+    assert!(says.unwrap().contains("-3 dB"));
+
+    let hears = json!({"what": ["main"], "bars": "17"});
+    let says = desk.call(|call| hear(call)?(), hears).unwrap_err();
+    assert_eq!(
+        says,
+        "Master is the whole mix. Leave \"what\" out to hear it."
+    );
+    // Here the section or the row can be meant.
+    let unclear = "could be 3 things";
+    for steps in [
+        json!([{"remove": "main"}]),
+        json!([{"set": {"main.name": "Loud"}}]),
+    ] {
+        let says = desk.refuses(steps);
+        assert!(says.contains(unclear), "{says}");
+    }
+    let says = desk.call(look, json!({"at": ["main"]})).unwrap_err();
+    assert!(says.contains(unclear), "{says}");
+
+    // An agent can't call a track that, but a person can.
+    let (track, steps) = desk.song.make_steps(|song| song.new_track("Main", 1, 99.0));
+    let person = By::new(&Who::new("p1"), 0, 1);
+    desk.song.edit(steps, Ask::person(person)).unwrap();
+    let says =
+        desk.refuses(json!([{"add": "sample", "name": "B", "render": "main", "bars": "17"}]));
+    let both = format!("the track Main ({track}); for the final mix, write Master. ");
+    assert!(
+        says.contains("could be two things") && says.contains(&both),
+        "{says}"
+    );
+}
+
 #[test]
 fn each_refusal_says_what_to_do_instead() {
     let mut desk = Desk::new();
@@ -462,7 +551,6 @@ fn each_refusal_says_what_to_do_instead() {
     );
 }
 
-/// A song that nobody saves has nowhere to put one.
 /// The song's thread asks for the render and goes on at once, however long it takes.
 #[test]
 fn recording_does_not_hold_up_the_song() {
@@ -485,6 +573,7 @@ fn recording_does_not_hold_up_the_song() {
     told.recv_timeout(Duration::from_secs(20)).unwrap();
 }
 
+/// A song that nobody saves has nowhere to put one.
 #[test]
 fn without_a_folder_it_is_refused() {
     let song = song::Song::new(translator::nodes());
