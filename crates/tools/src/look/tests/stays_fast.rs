@@ -1,0 +1,48 @@
+//! `look` runs on the song's own thread, so in a large song a slow one makes what comes next late (#681). This counts how many
+//! of the song's records it reads, and no time, so it says the same on a busy computer.
+use super::*;
+use song::Part;
+
+/// Once the outline is full, one more track may take so many reads and no more.
+const MOST: u64 = 20;
+
+/// Each track has a box, an effect, clips, and a curve in one of them.
+fn song_with(tracks: usize) -> Made {
+    let mut made = large(tracks, 2, 1);
+    let all: Vec<Id> = made.song().records().of(Kind::Track).map(|t| t.0).collect();
+    for track in all.into_iter().filter(|id| *id != Id::MAIN) {
+        let clip = timeline(made.song().records(), track)[0];
+        let filter = made.node(track, "filter", "Filter");
+        let level = made.own(track, Part::Level);
+        made.joined(filter, level, "sound");
+        let fields = [
+            ("in", clip.into()),
+            ("node", filter.into()),
+            ("setting", "cutoff".into()),
+        ];
+        made.make(Kind::Curve, fields);
+    }
+    made
+}
+
+/// What one look at the whole song reads.
+fn reads(tracks: usize) -> u64 {
+    let made = song_with(tracks);
+    let mut seen = Seen::from_now(made.song());
+    let before = song::reads();
+    let outline = read_song(&made, &mut seen, true, &[], None).unwrap();
+    let reads = song::reads() - before;
+    assert!(outline.contains("tracks left out: "), "{outline}");
+    reads
+}
+
+#[test]
+fn a_look_at_a_large_song_does_not_go_through_all_of_it_for_each_track() {
+    let (some, more) = (reads(100), reads(200));
+    let each = more.saturating_sub(some) / 100;
+    println!("100 tracks: {some} reads, 200: {more}, so {each} for each one more");
+    assert!(
+        each <= MOST,
+        "{each} reads for each more track: {some}, then {more}"
+    );
+}
