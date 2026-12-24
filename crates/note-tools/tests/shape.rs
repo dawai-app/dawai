@@ -129,7 +129,7 @@ fn every_file_is_a_tool_with_a_name_help_and_settings_that_fit() {
             .all(|id| tools().iter().any(|tool| tool.id == *id))
     );
 
-    let t = tried(&[(0, 240, 60, 100), (960, 240, 64, 90)]);
+    let t = tried(&[(250, 240, 60, 100), (1_210, 240, 64, 90)]);
     for tool in tools() {
         assert!(
             !tool.name.is_empty() && tool.help.ends_with('.'),
@@ -473,7 +473,12 @@ fn random_clips_stay_valid_and_undo_is_exact() {
         let mut dice = Dice::new(seed);
         let mut places = BTreeMap::new();
         for _ in 0..dice.whole(1, 40) {
-            let place = (dice.whole(0, 9) * 480, dice.whole(30, 100));
+            let off = if dice.one_in(3) {
+                dice.whole(1, 479)
+            } else {
+                0
+            };
+            let place = (dice.whole(0, 9) * 480 + off, dice.whole(30, 100));
             places.insert(place, (dice.whole(1, 960), dice.whole(1, 127)));
         }
         let notes = places
@@ -489,9 +494,22 @@ fn random_clips_stay_valid_and_undo_is_exact() {
             _ => Which::Chosen(t.notes.iter().copied().filter(|_| dice.one_in(2)).collect()),
         };
         let by = semitones(dice.whole(-48, 48));
+        let picked = dice.pick(tools()).unwrap();
+        let random: Vec<(&str, Value)> = picked
+            .settings
+            .iter()
+            .map(|setting| {
+                let value = match setting.holds {
+                    Hold::Whole { low, high } => Value::Whole(dice.whole(low, high)),
+                    Hold::Choice(all) => (*dice.pick(all).unwrap()).into(),
+                    ref other => panic!("no random {other:?}"),
+                };
+                (setting.id, value)
+            })
+            .collect();
         let (tool, settings) = match dice.whole(1, 3) {
             1 => (&squeeze, &[][..]),
-            2 => (dice.pick(tools()).unwrap(), &[][..]),
+            2 => (picked, &random[..]),
             _ => (tool("transpose"), &by[..]),
         };
         let before = t.song.records().clone();
@@ -527,4 +545,142 @@ fn random_clips_stay_valid_and_undo_is_exact() {
         }
     }
     assert!(went > 100 && refused > 10, "{went} went, {refused} refused");
+}
+
+/// Does one tool to all the notes, or to some, and gives the notes as they are then.
+fn run(t: &mut Tried, which: &Which, id: &str, settings: &[(&str, Value)]) -> Vec<Plain> {
+    let shaped = shape(t.song.records(), t.clip, which, tool(id), settings).unwrap();
+    t.does(shaped)
+}
+
+fn starts(notes: &[Plain]) -> Vec<i64> {
+    notes.iter().map(|note| note.0).collect()
+}
+
+/// As `tried`, in 7/8 all the way.
+fn tried_in_seven(notes: &[Plain]) -> Tried {
+    let mut t = tried(notes);
+    let (signature, _) = t.song.records().of(Kind::Signature).next().unwrap();
+    let steps = vec![
+        Step::set(signature, "top", 7i64),
+        Step::set(signature, "bottom", 8i64),
+    ];
+    t.song.edit(steps, me()).unwrap();
+    let longer = Step::set(t.clip, "loop", time(2 * 3_360));
+    t.song.edit(vec![longer], me()).unwrap();
+    t
+}
+
+fn swing(percent: i64, notes: &str) -> [(&'static str, Value); 2] {
+    [("percent", percent.into()), ("notes", notes.into())]
+}
+
+#[test]
+fn swing_sets_a_place_and_leaves_triplets_and_rolls() {
+    let mut t = tried(&[(0, 100, 60, 100), (240, 100, 60, 100), (480, 100, 60, 100)]);
+    let once = run(&mut t, &Which::All, "swing", &swing(60, "1/16"));
+    assert_eq!(starts(&once), [0, 288, 480]);
+    assert_eq!(run(&mut t, &Which::All, "swing", &swing(60, "1/16")), once);
+    let straight = run(&mut t, &Which::All, "swing", &swing(50, "1/16"));
+    assert_eq!(starts(&straight), [0, 240, 480]);
+
+    // 1/8 triplets, with both kinds of pair.
+    let triplets = [(0, 100, 60, 100), (320, 100, 60, 100), (640, 100, 60, 100)];
+    let mut t = tried(&triplets);
+    for pairs in ["1/8", "1/16"] {
+        let after = run(&mut t, &Which::All, "swing", &swing(70, pairs));
+        assert_eq!(after, triplets, "{pairs}");
+    }
+
+    // A straight 1/32 roll over a whole bar loses no note.
+    let roll: Vec<Plain> = (0..32).map(|n| (n * 120, 100, 60, 100)).collect();
+    for pairs in ["1/8", "1/16"] {
+        for percent in [60, 70] {
+            let mut t = tried(&roll);
+            let after = run(&mut t, &Which::All, "swing", &swing(percent, pairs));
+            assert_eq!(after.len(), 32, "{percent} {pairs}");
+        }
+    }
+
+    // In 7/8 the last 1/8 has no pair. The one after the bar line starts a new one.
+    let mut t = tried_in_seven(&[(2_880 + 450, 100, 60, 100), (3_360 + 450, 100, 60, 100)]);
+    let after = run(&mut t, &Which::All, "swing", &swing(60, "1/8"));
+    assert_eq!(starts(&after), [3_330, 3_936]);
+}
+
+#[test]
+fn humanise_is_by_chance_but_the_same_for_the_same_seed() {
+    let notes: Vec<Plain> = (0..8).map(|n| (240 + n * 420, 100, 60 + n, 80)).collect();
+    let loose = |notes: &[Plain], seed: i64| {
+        let settings = [
+            ("timing", 100i64.into()),
+            ("velocity", 100i64.into()),
+            ("seed", seed.into()),
+        ];
+        run(&mut tried(notes), &Which::All, "humanise", &settings)
+    };
+    let once = loose(&notes, 7);
+    assert_eq!(loose(&notes, 7), once);
+    assert_ne!(loose(&notes, 8), once);
+    assert_ne!(starts(&once), starts(&notes));
+    for (after, before) in once.iter().zip(&notes) {
+        assert!((after.0 - before.0).abs() <= 60 && (after.3 - before.3).abs() <= 40);
+    }
+    // One note less, and the others are as they were.
+    assert_eq!(loose(&notes[1..], 7), once[1..]);
+
+    let mut t = tried(&notes);
+    let only = [("velocity", 100i64.into())];
+    let after = run(&mut t, &Which::All, "humanise", &only);
+    assert_eq!(starts(&after), starts(&notes));
+    assert_ne!(after, notes);
+}
+
+#[test]
+fn reverse_twice_gives_back_what_was_there() {
+    let notes = [
+        (0, 480, 60, 100),
+        (960, 240, 62, 90),
+        (1_920, 960, 64, 80),
+        (3_000, 100, 65, 70),
+    ];
+    let mut t = tried(&notes);
+    let after = run(&mut t, &Which::All, "reverse", &[]);
+    assert_eq!(starts(&after), [3_360, 2_640, 960, 740]);
+    assert_eq!(run(&mut t, &Which::All, "reverse", &[]), notes);
+
+    let chosen = Which::Chosen(vec![t.notes[1], t.notes[2]]);
+    let after = run(&mut t, &chosen, "reverse", &[]);
+    assert_eq!(starts(&after), [0, 2_640, 960, 3_000]);
+    assert_eq!(run(&mut t, &chosen, "reverse", &[]), notes);
+
+    let mut t = tried(&[(960, 240, 60, 100), (1_920, BAR, 62, 100)]);
+    let stretch = Which::Stretch(Ticks(960), Ticks(BAR));
+    let after = run(&mut t, &stretch, "reverse", &[]);
+    assert_eq!(starts(&after), [BAR - 240, 960]);
+}
+
+#[test]
+fn snap_finds_the_nearest_line_of_the_bar() {
+    let grid = |grid: &str| [("grid", grid.into())];
+    let mut t = tried_in_seven(&[(3_300, 100, 60, 100)]);
+    let after = run(&mut t, &Which::All, "snap", &grid("1/2"));
+    assert_eq!(starts(&after), [3_360]);
+
+    let mut t = tried(&[(BAR - 10, 100, 60, 100), (350, 100, 62, 100)]);
+    let after = run(&mut t, &Which::All, "snap", &grid("1/8 T"));
+    assert_eq!(starts(&after), [BAR - 320, 320]);
+}
+
+#[test]
+fn a_note_past_the_loops_end_stays() {
+    let notes = [(250, 100, 60, 100), (BAR + 250, 100, 62, 100)];
+    for id in ["swing", "humanise", "reverse", "snap"] {
+        let tool = tool(id);
+        let amount = tool.amount.zip(tool.example.clone());
+        let mut t = tried(&notes);
+        let after = run(&mut t, &Which::All, id, amount.as_slice());
+        assert_eq!(after[1].0, BAR + 250, "{id}");
+        assert_ne!(after[0].0, 250, "{id}");
+    }
 }

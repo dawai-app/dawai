@@ -21,13 +21,25 @@ fn opens(name: &str) -> Value {
     json!({"do": "open", "name": name})
 }
 
+/// The whole song, for before this agent calls `project`. A window reads it, and dawai can still count that one for a moment
+/// after it's gone: then the person is there, and the call is rightly refused. So this waits until dawai says that nobody is.
+/// Only for an agent that's here by itself.
+fn reads(dawai: &Dawai, place: &Place, agent: &Agent) -> Value {
+    let song = song(dawai, place);
+    super::until("dawai has noticed that the window is gone", || {
+        let said = agent.refused("project", opens("Nowhere"));
+        said.contains("There's no song called \"Nowhere\"")
+    });
+    song
+}
+
 #[test]
 fn an_agent_goes_to_another_song_and_back() {
     let place = Place::new();
     let mut dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
     fern.does("edit", adds("Lead"));
-    let first = song(&dawai, &place);
+    let first = reads(&dawai, &place, &fern);
     assert_eq!(
         fern.does("project", json!({"do": "list"})),
         "Songs:\nFirst song (open)"
@@ -44,17 +56,17 @@ fn an_agent_goes_to_another_song_and_back() {
     );
     let list = fern.does("project", json!({"do": "list"}));
     assert_eq!(list, "Songs:\nFirst song\nRain (open)");
-    let rain = song(&dawai, &place);
+    let rain = reads(&dawai, &place, &fern);
     assert!(!has(&rain, "Lead") && has(&rain, "Rain"), "{rain}");
     fern.does("look", json!({}));
     fern.does("edit", adds("Drops"));
 
     // Exactly as it was, and its edits can still be undone.
     fern.does("project", opens("first song"));
-    assert_eq!(song(&dawai, &place), first);
+    assert_eq!(reads(&dawai, &place, &fern), first);
     fern.does("look", json!({}));
     fern.does("undo", json!({}));
-    assert!(!has(&song(&dawai, &place), "Lead"));
+    assert!(!has(&reads(&dawai, &place, &fern), "Lead"));
     fern.does("project", opens("Rain"));
     assert!(has(&song(&dawai, &place), "Drops"));
 
@@ -72,7 +84,7 @@ fn a_copy_is_open_and_the_original_stays_as_it_is() {
     fern.does("edit", adds("Lead"));
     let said = fern.does("project", json!({"do": "copy", "name": "Try"}));
     assert!(said.contains("is a copy of \"First song\""), "{said}");
-    assert!(has(&song(&dawai, &place), "Lead"));
+    assert!(has(&reads(&dawai, &place, &fern), "Lead"));
     fern.does("look", json!({}));
     fern.refused("undo", json!({}));
     fern.does("edit", adds("Only here"));
@@ -199,7 +211,7 @@ fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
     let place = Place::new();
     let dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
-    let before = song(&dawai, &place);
+    let before = reads(&dawai, &place, &fern);
     for name in [
         "",
         " ",
@@ -255,7 +267,7 @@ fn a_song_that_cant_be_saved_stays_open() {
         said.contains("can't be saved now, so it stays open"),
         "{said}"
     );
-    assert!(has(&song(&dawai, &place), "Lead"));
+    assert!(has(&reads(&dawai, &place, &fern), "Lead"));
     // Once that's put right it goes on, with nothing lost.
     fs::rename(&aside, &history).unwrap();
     fern.does("edit", adds("Bells"));
