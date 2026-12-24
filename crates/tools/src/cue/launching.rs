@@ -295,7 +295,7 @@ impl Before {
                 Same::Stopped => format!("{name} {is} stopped already"),
                 Same::OnSong => format!("{name} {plays} the song already"),
                 Same::Soloed(None) => format!("{name} {is} soloed already"),
-                Same::Soloed(Some(by)) => format!("{name} {is} soloed already, by {by},"),
+                Same::Soloed(Some(by)) => format!("{name} {is} soloed already, by {by}"),
                 Same::NotSoloed => format!("{name} {is}n't soloed"),
             }
         });

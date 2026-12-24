@@ -543,13 +543,13 @@ fn bars_heard_while_something_is_launched_or_soloed_say_that_neither_is_in_them(
     let stage = &mut dawai.song.made.stage;
     let solo = stage::Act::Solo { track: bass };
     stage.cue("solo", vec![solo], ask()).unwrap();
-    let said = hears(&mut dawai, json!({"me": "Juniper"})).unwrap();
+    let said = hears(&mut dawai, json!({"me": "Juniper", "bars": "1-2"})).unwrap();
     let line = "This is the song's timeline. It's measured as if nothing were soloed.";
     assert!(said.contains(line), "{said}");
     let launch = stage::Act::Launch { clip: idea };
     let stage = &mut dawai.song.made.stage;
     stage.cue("launch", vec![launch], ask()).unwrap();
-    let said = hears(&mut dawai, json!({"me": "Juniper"})).unwrap();
+    let said = hears(&mut dawai, json!({"me": "Juniper", "bars": "1-2"})).unwrap();
     let line = "What's launched or stopped now isn't in it, and it's measured as if nothing were soloed. To hear that:";
     assert!(said.contains(line), "{said}");
 }

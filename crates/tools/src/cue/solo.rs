@@ -7,28 +7,28 @@ use crate::places::plain;
 use crate::undo::whose;
 use crate::{Call, Refusal};
 use song::{Id, Kind, Records, Who};
-use stage::Act;
+use stage::{Act, Asked};
 use std::collections::BTreeMap;
 
-pub fn solo(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
+pub(super) fn solo(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
     let track = track_for("solo", name, records, names)?;
     let title = format!("solo {}", names.name(track));
     does(vec![Act::Solo { track }], title)
 }
 
-pub fn unsolo(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
+pub(super) fn unsolo(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
     let track = track_for("unsolo", name, records, names)?;
     let title = format!("unsolo {}", names.name(track));
     does(vec![Act::Unsolo { track: Some(track) }], title)
 }
 
-pub fn unsolo_all() -> Result<Action, Refusal> {
+pub(super) fn unsolo_all() -> Result<Action, Refusal> {
     let title = "unsolo every track".into();
     does(vec![Act::Unsolo { track: None }], title)
 }
 
 /// For something that isn't a name.
-pub fn takes(word: &str) -> Refusal {
+pub(super) fn takes(word: &str) -> Refusal {
     match word {
         "solo" => Refusal::new("`solo` takes a track", r#"Use {"solo": "bass"}"#),
         _ => Refusal::new(
@@ -101,24 +101,31 @@ impl Before {
         Before(call.dawai.stage().soloed())
     }
 
-    /// Who's soloed once it has landed, and whose solos it ends. Nothing if it has no `solo` or `unsolo`. What others have
-    /// waiting isn't counted.
-    pub fn says(&self, call: &Call, acts: &[Act], waits: bool) -> Vec<String> {
+    /// Who's soloed once it has landed, and whose solos it ends. Nothing if it has no `solo` or `unsolo`. What waits to
+    /// land before it, or with it, counts.
+    pub fn says(&self, call: &Call, acts: &[Act], asked: &Asked) -> Vec<String> {
+        let waits = asked.waiting.is_some();
         let mut after: BTreeMap<Id, Who> = self.0.iter().cloned().collect();
+        if let Some(lands) = asked.waiting.as_ref().and_then(|own| own.lands) {
+            let mut first = call.dawai.stage().waiting();
+            first.retain(|one| {
+                let is_first = |at: stage::Place| at.running <= lands.running;
+                one.number != asked.number && one.lands.is_some_and(is_first)
+            });
+            first.sort_by_key(|one| (one.lands.map(|at| at.running), one.number));
+            for one in first {
+                for act in &one.acts {
+                    apply(&mut after, act, &one.who);
+                }
+            }
+        }
         let mut ended: Vec<(Id, Who)> = vec![];
         let mut any = false;
         for act in acts {
-            match act {
-                Act::Solo { track } => {
-                    after.entry(*track).or_insert_with(|| call.by.clone());
-                }
-                Act::Unsolo { track: Some(track) } => {
-                    ended.extend(after.remove(track).map(|who| (*track, who)));
-                }
-                Act::Unsolo { track: None } => ended.extend(std::mem::take(&mut after)),
-                _ => continue,
+            if matches!(act, Act::Solo { .. } | Act::Unsolo { .. }) {
+                any = true;
+                ended.extend(apply(&mut after, act, call.by));
             }
-            any = true;
         }
         if !any {
             return vec![];
@@ -150,5 +157,21 @@ impl Before {
         says.push(format!("{when}: {list}. {}", only(after.len())));
         says.extend(muted(&names, &after));
         says
+    }
+}
+
+/// What an act does to who's soloed. Returns the solos it ends.
+fn apply(soloed: &mut BTreeMap<Id, Who>, act: &Act, by: &Who) -> Vec<(Id, Who)> {
+    match act {
+        Act::Solo { track } => {
+            soloed.entry(*track).or_insert_with(|| by.clone());
+            vec![]
+        }
+        Act::Unsolo { track: Some(track) } => {
+            let ended = soloed.remove(track);
+            ended.map(|who| (*track, who)).into_iter().collect()
+        }
+        Act::Unsolo { track: None } => std::mem::take(soloed).into_iter().collect(),
+        _ => vec![],
     }
 }

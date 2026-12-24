@@ -106,3 +106,14 @@ fn what_cant_be_soloed_says_why() {
     }
     assert_eq!(song.soloed(), []);
 }
+
+#[test]
+fn what_waits_to_land_first_counts_in_who_will_be_soloed() {
+    let mut song = playing();
+    let (bass, pads) = (song.song.bass, "pads");
+    song.ferns_solo(bass);
+    song.cues(json!({"do": [{"unsolo": true}]}));
+    let said = song.cues(json!({"do": [{"solo": pads}]}));
+    let ends = format!("solo Pads. Soloed once it lands: Pads by Juniper (you). {PADS}");
+    assert!(said.ends_with(&ends), "{said}");
+}

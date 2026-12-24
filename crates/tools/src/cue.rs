@@ -200,7 +200,7 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     for one in the_loop.says(call, &acts, &asked) {
         said += &format!(" {one}");
     }
-    for one in soloed.says(call, &acts, asked.waiting.is_some()) {
+    for one in soloed.says(call, &acts, &asked) {
         said += &format!(" {one}");
     }
     if tries_with_play {
