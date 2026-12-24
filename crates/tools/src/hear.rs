@@ -576,7 +576,7 @@ fn one_note(
     first += &waiting(stage);
     first += &song.tried;
     let master = names.name(Id::MAIN);
-    let why = Why::new(&names, track, (Ticks(0), note.length));
+    let why = Why::new(&names, track, Some((Ticks(0), note.length)));
     let why_silent = why.says(&[note.pitch]);
     let is_automated = recordings::is_automated(&names, track);
     let goes_nowhere = records.goes_nowhere(track);
