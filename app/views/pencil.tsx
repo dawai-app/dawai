@@ -14,6 +14,7 @@ import { Zooming } from "./timeline.ts";
 const STILL = 6; // pixels. Moved less than this to the side, a note keeps its timing
 const LOUD = 96 / 127; // a new note's, as dawai has it for one without a velocity
 const NONE: ReadonlySet<string> = new Set();
+const byId = (notes: readonly Note[]) => new Map(notes.map((n) => [n.id!, n]));
 
 /** The rows as they are on screen: the highest pitch, how high one is, and how far they're scrolled. */
 export interface Rows { high: number; row: number; top: number }
@@ -129,7 +130,7 @@ export function usePencil(given: Given) {
     if (!was) choose(c.id, ids);
     const edge = shiftKey ? undefined : edgeAt(hit.x, hit.wide), { origin } = hit;
     /** The dragged ones as they are now. The held one is first. */
-    const taken = (c: Now) => { const there = still(c); return [id, ...ids.filter((x) => x !== id)].flatMap((x) => there.find((n) => n.id === x) ?? []); };
+    const order = [id, ...ids.filter((x) => x !== id)], taken = (c: Now) => { const there = byId(still(c)); return order.flatMap((x) => there.get(x) ?? []); };
     start(e, c, { held: id, ids, doing: edge ? "changed" : "moved" }, (m, c) => {
       const from = taken(c), [held] = from, by = under(m).beat - beat;
       if (held?.id !== id) return undefined;
@@ -140,9 +141,9 @@ export function usePencil(given: Given) {
       const c = now(), { draft } = d;
       if (how === "click" && was && c) return choose(c.id, shiftKey ? [...c.sel.ids].filter((x) => x !== id) : [id]);
       if (how !== "done" || !draft || !c) return drop(draft);
-      const there = shown(c.clip.notes, c.sel.drafts.filter((x) => x !== draft));
-      const to = draft.notes.filter((n) => there.some((x) => x.id === n.id)); // those that are gone are left out
-      if (same(to, to.map((n) => there.find((x) => x.id === n.id)!))) return drop(draft);
+      const there = byId(shown(c.clip.notes, c.sel.drafts.filter((x) => x !== draft)));
+      const to = draft.notes.filter((n) => there.has(n.id!)); // those that are gone are left out
+      if (same(to, to.map((n) => there.get(n.id!)!))) return drop(draft);
       if (edge) put({ long: to.find((n) => n.id === id)?.long ?? all().long });
       void land(draft, () => act().changeNotes(c.id, to.map((n) => ({ id: n.id!, at: n.at, pitch: n.pitch, long: n.long }))));
     });
