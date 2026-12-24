@@ -68,8 +68,8 @@ impl Jam {
         self.places.insert(now.running, now.song);
     }
 
-    /// The song stops a little before where it has got to, as when someone pauses.
-    fn pauses(&mut self) {
+    /// The song goes back a little, to where it was heard to: someone pauses, or another player goes on from there.
+    fn goes_back(&mut self) {
         let now = self.stage.now();
         let heard = self.was.last().map_or(0, |one| one.from.0);
         // Often right over what has just landed.
@@ -84,10 +84,14 @@ impl Jam {
             tick: Ticks(now.song.0 - back),
             running: Ticks(now.running.0 - back),
         };
-        self.stage.is_pressed(by("p1"), Press::Pause);
-        self.stage.pause();
-        self.stage.was_heard_to(next);
-        self.stage.press_is_over();
+        if self.dice.one_in(3) {
+            self.stage.was_heard_to(next);
+        } else {
+            self.stage.is_pressed(by("p1"), Press::Pause);
+            self.stage.pause();
+            self.stage.was_heard_to(next);
+            self.stage.press_is_over();
+        }
         self.looks();
     }
 
@@ -199,7 +203,7 @@ fn jams(seeds: impl Iterator<Item = u64>) {
             let samples = jam.dice.whole(100, SAMPLES);
             jam.plays_on(samples);
             if jam.dice.one_in(4) {
-                jam.pauses();
+                jam.goes_back();
             }
         }
         jam.compares();
@@ -336,4 +340,21 @@ fn a_launch_says_when_it_was_asked_for_and_when_it_landed() {
         (&noted.what, &noted.took_out[..]),
         (&What::TookBack, &[waits][..])
     );
+}
+
+#[test]
+fn what_landed_stays_landed_when_another_player_goes_on_from_before_it() {
+    let (mut stage, [bass, _]) = with_clips();
+    presses(&mut stage, Press::Play, Stage::play);
+    stage.play_to(100);
+    let acts = vec![Act::Launch { clip: bass }];
+    stage.cue("it", acts, Ask::agent(by("a1"))).unwrap();
+    stage.play_to(SAMPLES + 1);
+    // It was heard to just before the launch, and nobody paused.
+    let (tick, running) = (Ticks(BAR - 7), Ticks(BAR - 7));
+    stage.was_heard_to(Next { tick, running });
+    stage.play_to(2 * SAMPLES);
+    let back = |at| stage.then().back_to(&stage, Ticks(at)).unwrap();
+    assert_eq!(back(BAR - 3).tracks.len(), 1);
+    assert!(back(BAR - 8).tracks.is_empty());
 }
