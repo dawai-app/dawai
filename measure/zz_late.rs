@@ -12,13 +12,15 @@ mod big;
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
 
-const SCENES: [&str; 5] = [
+const SCENES: [&str; 6] = [
     "nothing",
     "a knob dragged",
     "agents' edits for the next bar",
     "the largest edit",
+    LOOKS,
     HELD_UP,
 ];
+const LOOKS: &str = "an agent looks again and again";
 /// To see that lateness is noticed at all.
 const HELD_UP: &str = "on purpose: the song's thread held up for 100 ms";
 
@@ -97,16 +99,21 @@ fn runs(what: &str, song: &Song) {
                 .unwrap()
                 .unwrap();
             let began = Instant::now();
-            let (mut held, mut n) = (0.0f64, 0usize);
+            let (mut held, mut n, mut looked, mut newest) = (0.0f64, 0usize, 0.0f64, 0);
             while began.elapsed() < Duration::from_secs(5) {
                 let every = match scene {
                     "nothing" => 500,
                     "a knob dragged" => 33,
-                    HELD_UP => 120,
-                    "the largest edit" => 750,
+                    HELD_UP | LOOKS => 120,
+                    "the largest edit" => 400,
                     _ => 100,
                 };
                 let started = Instant::now();
+                if scene == LOOKS {
+                    let look =
+                        |open: &mut OpenSong| big::asks(open, tools::look, serde_json::json!({}));
+                    looked = looked.max(owner.ask(look).unwrap().unwrap());
+                }
                 if scene == HELD_UP {
                     owner
                         .ask(|_| std::thread::sleep(Duration::from_millis(100)))
@@ -114,21 +121,22 @@ fn runs(what: &str, song: &Song) {
                 }
                 if scene == "the largest edit" && n % 2 == 0 {
                     let steps = serde_json::json!({ "steps": whole.clone(), "when": "now" });
-                    let went = owner.ask(move |open| big::asks(open, tools::edit, steps).map(drop));
-                    if let Err(no) = went.unwrap() {
-                        println!("refused: {no}");
-                    }
+                    let went = owner.ask(move |open| {
+                        big::asks(open, tools::edit, steps)?;
+                        Ok::<_, String>(open.stage().song().since(0).next_back().unwrap().number)
+                    });
+                    newest = went.unwrap().unwrap();
                 } else if scene == "the largest edit" {
                     // So that the next one is the same.
-                    let went = owner.ask(|open| {
-                        let newest = open.stage().song().since(0).next_back().unwrap().number;
+                    let went = owner.ask(move |open| {
                         let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1));
                         open.undo(newest, ask)
                             .map(drop)
                             .map_err(|no| no.to_string())
                     });
                     went.unwrap().unwrap();
-                } else if scene != "nothing" {
+                }
+                if scene != "nothing" {
                     let is_person = scene == "a knob dragged";
                     let by = By::new(&Who::new(if is_person { "p1" } else { "a1" }), 0, 1);
                     let (ask, id) = match is_person {
@@ -158,7 +166,7 @@ fn runs(what: &str, song: &Song) {
             );
             let health = owner.ask(|open| open.how_are_you()).unwrap();
             println!(
-                "{what}, {scene}: {n} times. Longest answer {held:.1} ms, the song's thread busy at most {:.1} ms at a stretch. {:?}. \
+                "{what}, {scene}: {n} times. Longest look {looked:.1} ms, longest answer {held:.1} ms, the song's thread busy at most {:.1} ms at a stretch. {:?}. \
                  Refused {:?}. The sound came {:.1} ms after its time at most.",
                 ms(&busy),
                 health.late,
