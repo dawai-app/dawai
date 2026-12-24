@@ -9,6 +9,7 @@ import { Window } from "../views/window.tsx";
 import { acting, curly, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { aheadOf, begun, comingOf, loopOf, peopleOf, Shapes, songOf } from "./now.ts";
+import { useRinging } from "./ringing.ts";
 import { savedAs, useSaving } from "./saving.ts";
 import type { Stuck } from "./socket.ts";
 import { place } from "./units.ts";
@@ -23,7 +24,11 @@ const ABOUT_A_SONG = /“.+”/;
 export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
-  const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
+  // The newest is last, but what rings goes above "stopped the music".
+  const say = useCallback((m: Said) => setSaid((all) => {
+    const rest = all.filter((o) => o.id !== m.id), at = m.id === "ringing" ? rest.findIndex((o) => o.id === "stopped") : -1;
+    return at < 0 ? [...rest, m] : rest.toSpliced(at, 0, m);
+  }), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   const gesture = useGesture(dawai);
   const act = useMemo(() => acting(dawai, {
     say, unsay, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
@@ -59,6 +64,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   useHeardLater(known, who, say, unsay);
   useSilent(known, silent, say, unsay);
   useStopped(known, who, act, say, unsay);
+  useRinging(dawai, known, act, say, unsay);
   useArrivals(known, say);
   useLooped(known, who, act, say, unsay);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);

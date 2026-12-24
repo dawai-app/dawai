@@ -113,6 +113,11 @@ impl Speakers {
         self.hands.rest();
     }
 
+    /// See [`Hands::let_go`].
+    pub fn let_go(&mut self) -> bool {
+        self.hands.let_go()
+    }
+
     /// The song goes on with the player that's there already. If the device was closed for a while, it's opened again.
     pub fn go_on(&self) {
         self.hands.go_on();

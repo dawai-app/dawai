@@ -123,6 +123,11 @@ impl Stage {
                     "Name one that nobody is moving",
                 )
             }
+            Act::Restart { node } => (
+                is_there(node, Kind::Node) || is_there(node, Kind::Track),
+                "That isn't in the song",
+                "Name a node or a track that is",
+            ),
             Act::Silence { track }
             | Act::Back { track: Some(track) }
             | Act::AutomationOn { track: Some(track) } => (
@@ -148,6 +153,10 @@ impl Stage {
                 Act::GiveBack { node, .. } | Act::Ramp { node, .. } | Act::EndRamp { node, .. } => {
                     tracks.extend(self.song.records().track_of(*node))
                 }
+                Act::Restart { node } => tracks.extend(match node.kind() {
+                    Kind::Track => Some(*node),
+                    _ => self.song.records().track_of(*node),
+                }),
                 Act::AutomationOn { track } => {
                     let settings = self.with_automation_off(*track).into_iter();
                     tracks.extend(settings.filter_map(|(node, _)| self.sound().track_of(node)));
