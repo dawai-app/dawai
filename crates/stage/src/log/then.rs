@@ -54,25 +54,56 @@ impl Then {
                 },
             }
         }
-        for together in noted.landed.iter().rev() {
-            let mut facts = vec![];
-            match &together.facts {
-                Facts::Own(own) => facts.extend(own.iter().rev().cloned()),
-                Facts::Gone => return None,
-                Facts::AsMade => {
-                    for number in together.edits.iter().rev() {
-                        facts.extend(stage.song.change(*number)?.facts.iter().rev().cloned());
-                    }
-                }
-            }
-            let facts = facts.into_iter().map(Fact::reversed).collect();
+        let facts = noted.facts(stage)?.into_iter().rev();
+        let facts: Vec<Fact> = facts.map(Fact::reversed).collect();
+        if !facts.is_empty() {
             self.sound.apply(facts).ok()?;
         }
         Some(())
     }
+
+    /// The entries that are undone here, the oldest first.
+    pub(crate) fn later<'a>(&self, stage: &'a Stage) -> impl Iterator<Item = &'a Noted> {
+        stage.log.since(self.before.saturating_sub(1))
+    }
+}
+
+impl Noted {
+    /// Everything that landed in it, in order. `None` if that isn't kept any more.
+    pub(crate) fn facts(&self, stage: &Stage) -> Option<Vec<Fact>> {
+        self.facts_that(stage, |_| true)
+    }
+
+    /// Only some of them, so that nobody copies a thousand notes to find one tempo.
+    pub(crate) fn facts_that(&self, stage: &Stage, are: fn(&Fact) -> bool) -> Option<Vec<Fact>> {
+        let mut all = vec![];
+        for together in &self.landed {
+            match &together.facts {
+                Facts::Own(own) => all.extend(own.iter().filter(|fact| are(fact)).cloned()),
+                Facts::Gone => return None,
+                Facts::AsMade => {
+                    for number in &together.edits {
+                        let facts = stage.song.change(*number)?.facts.iter();
+                        all.extend(facts.filter(|fact| are(fact)).cloned());
+                    }
+                }
+            }
+        }
+        Some(all)
+    }
 }
 
 impl Stage {
+    /// Every entry but the edits that wait, the newest first.
+    pub(crate) fn log_from_the_newest(&self) -> impl Iterator<Item = &Noted> {
+        self.log.all.iter().rev()
+    }
+
+    /// How the song goes now, without the copy of it that's in [`Stage::then`].
+    pub(crate) fn course_known(&self) -> Moves {
+        self.log.known.course
+    }
+
     /// What sounds now, to walk back from with [`Then::back_to`].
     pub fn then(&self) -> Then {
         Then {

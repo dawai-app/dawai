@@ -115,7 +115,7 @@ pub trait Dawai {
     fn is_wanted(&self) -> bool {
         false
     }
-    /// The same for what an agent starts after one has stopped the song. If they only pressed "Hear it", it's silent then.
+    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted()
     }
@@ -145,6 +145,11 @@ pub trait Dawai {
     /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
     /// someone took hold of a knob.
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
+        vec![]
+    }
+    /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
+    /// played again, or once a later one gets through and brings them along.
+    fn unheard(&self, _who: &Who) -> Vec<u64> {
         vec![]
     }
     /// Whether a recording's sound is there, so that it can be heard.
@@ -182,8 +187,13 @@ pub trait Dawai {
         0
     }
     /// What makes a file of this song, with a copy of it as it is now, every edit in it. `bars`: from where to before where,
-    /// or all of it. An error says why this song can't be exported.
-    fn exporter(&mut self, _bars: Option<(Ticks, Ticks)>) -> Result<Box<dyn Exporter>, String> {
+    /// or all of it. `stems`: what each track sends to Master, and not the final mix. An error says why this song can't be
+    /// exported.
+    fn exporter(
+        &mut self,
+        _bars: Option<(Ticks, Ticks)>,
+        _stems: bool,
+    ) -> Result<Box<dyn Exporter>, String> {
         Err("This song isn't kept in a folder, so there's nowhere to export it to".into())
     }
     /// The files being made, of this song or one before, and the last ones that ended.
@@ -244,6 +254,8 @@ pub struct Tried {
     pub at: Ticks,
     /// Each node that did, and why it failed again if it has. None, if nothing was off any more.
     pub went: Vec<(Id, Option<WhyFailed>)>,
+    /// Those of them that failed again and that a later restart has started since.
+    pub once_more: Vec<Id>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -358,10 +370,16 @@ pub trait Exporter: Send {
     fn begin(self: Box<Self>, asked: NewExport) -> Result<Box<dyn Exporting>, String>;
 }
 
-/// A file that's asked for.
+/// The most files in one set of stems. A Mac program may have about 256 files open, and the song has to be saved too.
+pub const MOST_STEMS: usize = 64;
+
+/// A file that's asked for, or a folder of stems.
 pub struct NewExport {
-    /// Without `.wav`, and checked. If it's taken, the file gets a number.
+    /// Without `.wav`, and checked. If it's taken, the file or the folder gets a number.
     pub name: String,
+    /// For stems: the tracks that can get a file, and what it's called in the folder, without `.wav`. At most
+    /// [`MOST_STEMS`], and no two alike, whatever their capitals. One that's silent all through gets none after all.
+    pub stems: Option<Vec<(Id, String)>>,
     pub depth: Depth,
     /// Samples a second: 48,000 or 44,100.
     pub rate: u32,
@@ -384,7 +402,7 @@ pub enum Depth {
 
 /// An export that's waiting, going or has ended.
 pub trait Exporting: Send {
-    /// Such as `Night Drive.wav`.
+    /// Such as `Night Drive.wav`, or `Night Drive stems` for a folder.
     fn name(&self) -> String;
     /// Who asked for it.
     fn by(&self) -> Who;
@@ -394,14 +412,16 @@ pub trait Exporting: Send {
     fn cancel(&self);
 }
 
-/// A file that's been made.
+/// A file that's been made, or a folder of stems.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Exported {
     pub file: std::path::PathBuf,
+    /// The tracks that got a file in that folder, and `over` for each.
+    pub stems: Vec<(Id, u64)>,
     pub seconds: f64,
-    /// How many samples were over 0 dB and are held there. Always 0 in 32-bit float.
+    /// How many samples were over 0 dB and are held there, in all files together. Always 0 in 32-bit float.
     pub over: u64,
-    /// Which of the bars are silent, from 0.
+    /// Which of the bars are silent, from 0. For stems it isn't said.
     pub silent: Vec<usize>,
     pub still_sounding: bool,
     /// The nodes that broke on the way.

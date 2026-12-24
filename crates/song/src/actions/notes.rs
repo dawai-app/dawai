@@ -1,6 +1,6 @@
 //! What a person or an agent does with the notes of a clip. A note with the same start and pitch is the same note: it keeps its
 //! id, so someone else's change to another note is never in the way.
-use super::{SongDraft, refuse};
+use super::{Deed, SongDraft, refuse};
 use crate::{Id, Kind, Record, Records, Refusal, Step, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
@@ -106,7 +106,7 @@ impl SongDraft<'_> {
     }
 
     pub fn move_row(&mut self, change: MoveRow) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let MoveRow { settings, to } = change;
             let records = draft.records();
             let on = |(id, field): &(Id, String)| records.value(*id, field)?.whole();
@@ -148,8 +148,13 @@ impl SongDraft<'_> {
                 };
                 return refuse(wrong, fix, Why::InTheWay, other);
             }
+            let deed = Deed::MovedDrums {
+                settings: settings.clone(),
+                from,
+                to,
+            };
             if to == from {
-                return Ok(());
+                return Ok(((), deed));
             }
             let clips = records.naming_of(track, Kind::Clip);
             let clips =
@@ -161,7 +166,8 @@ impl SongDraft<'_> {
             for (id, field) in settings {
                 draft.step(Step::set(id, field, to))?;
             }
-            draft.move_notes(&hits)
+            draft.move_notes(&hits)?;
+            Ok(((), deed))
         })
     }
 

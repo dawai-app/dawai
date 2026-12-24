@@ -135,3 +135,21 @@ test("with no sections and with many it can be read and reached", async () => {
     await gallery.done(page);
   }
 });
+
+test("a notice with Undo goes when its change is undone by the keys", async () => {
+  const { page, faults, y, at, drag } = await open();
+  await pretend(page, (p) => {
+    const all = [...p.song.values()], intro = all.find((x) => x.kind === "section" && x.at === 0)!, drop = all.find((x) => x.kind === "section" && x.at === 32)!;
+    p.acts = { did: [{ gone: drop }, { set: intro.id, field: "at", was: 0, now: 32 }] };
+  });
+  await page.mouse.move(at(1), y);
+  await drag(1.2, 9.2);
+  const notice = page.locator(".notice", { hasText: "took the place of" });
+  await notice.waitFor();
+  await answered(page);
+  await page.keyboard.press("Control+z");
+  await notice.waitFor({ state: "detached" });
+  assert.deepEqual(await sections(page), SONG);
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});

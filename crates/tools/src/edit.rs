@@ -39,6 +39,7 @@ mod ends;
 mod files;
 mod from_file;
 mod hits;
+mod keep;
 mod lists;
 mod notes;
 mod now;
@@ -101,8 +102,6 @@ impl Found {
 const MOST_STEPS: usize = 50;
 /// The most lines of notes and points in one edit, and the most values. Everybody's changes wait while one is worked out.
 const MOST_NOTES: usize = 2_500;
-/// The most notes that the note tools of one edit are given, all `shape` steps together, for the same reason.
-const MOST_SHAPED: usize = 5_000;
 const MOST_VALUES: usize = 500;
 /// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
 const LONGEST_WRONG: usize = 500;
@@ -233,8 +232,16 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = steps_of(call)?;
-    let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &found, false))? {
+    let mut ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
+    let keep = keep::read(call, &steps)?;
+    let put = match &keep {
+        Some(keep) => {
+            ask = ask.at(When::Now);
+            in_song(call, |song| put_a_keep(song, keep))?
+        }
+        None => in_song(call, |song| put_together(song, &steps, &found, false))?,
+    };
+    let whole = match put {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let all = steps.len();
@@ -252,6 +259,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         return Err(late);
     }
     let new: Vec<_> = found.iter().flat_map(Found::new).collect();
+    let ask = ask.cutting(&whole.outcome.cut);
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
         new => call.dawai.edit_with(whole.steps.clone(), ask, new),
@@ -267,12 +275,17 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         None => "It was all like that already, so nothing was changed.".into(),
     };
     let lines = with_reading(call, |reading| {
-        let mut told = HashSet::new();
+        let mut told = act::Told::default();
         let mut lines: Vec<String> = whole
             .acts
             .iter()
             .flat_map(|act| act.lines(reading, &whole.outcome, &mut told))
             .collect();
+        let is_waiting = asked.as_ref().is_some_and(|asked| asked.waiting.is_some());
+        if keep.is_some() && is_waiting {
+            lines.insert(0, keep::NOT_YET.into());
+        }
+        lines.extend(told.more());
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
         if let Some(asked) = &asked {
@@ -325,6 +338,24 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
             ..no
         },
     }
+}
+
+/// A keep is an edit of its own.
+fn put_a_keep(song: &mut Song, asked: &keep::Asked) -> Result<Put, Refusal> {
+    let before = Reading::of(song.records());
+    let acts = keep::says(&before, asked).into_iter().map(Act::Said);
+    let acts = acts.collect();
+    let mut draft = song.draft();
+    asked.keep.put(&mut draft).map_err(|no| from_song(&no))?;
+    let (steps, outcome) = draft.done();
+    Ok(Put::Whole(Whole {
+        acts,
+        of: vec![0; steps.len()],
+        steps,
+        outcome,
+        numbers: vec![],
+        cut: HashSet::new(),
+    }))
 }
 
 /// Every step after the other, up to one that needs something first. The song is as it was afterwards.

@@ -88,14 +88,19 @@ impl History {
     /// they were when it was made. A change that has been undone doesn't count, and nor does its undo.
     /// Nothing if they're from before the history, or if undoing these changes is what would put them
     /// as they'd be.
+    ///
+    /// With `taken_back` these changes aren't being undone: they're gone, as if they had been undone before. Then whatever
+    /// put there what they had changed is still the one to name.
     pub fn put_there(
         &self,
         id: Id,
         fields: &[Field],
         undoing: &[u64],
+        taken_back: bool,
     ) -> Option<(Option<Field>, u64)> {
         let trace = self.traces.get(&id)?;
         let oldest = undoing.iter().min().copied().unwrap_or(0);
+        let oldest = if taken_back { 0 } else { oldest };
         let set = fields
             .iter()
             .map(|field| (Some(*field), trace.field(*field)));
@@ -138,14 +143,14 @@ impl History {
         newest.filter(|(_, change)| !by_itself || *change > oldest)
     }
 
+    /// The change that last gave this field its value. If a group that was started again brought the record back, that's it: it
+    /// can have another value then. An undo that brings it back leaves it as it was, so that doesn't count.
     pub fn last_changed(&self, id: Id, field: Field) -> u64 {
         let Some(trace) = self.traces.get(&id) else {
             return 0;
         };
-        match trace.field(field) {
-            Some(place) => place.change,
-            None => self.first_made(trace.there).change,
-        }
+        let set = trace.field(field).map_or(0, |place| place.change);
+        set.max(self.first_made(trace.there).change)
     }
 
     /// What really made a record, if this only brought it back.
@@ -158,6 +163,11 @@ impl History {
 
     fn link(&self, place: Place) -> Option<Link> {
         Some(self.logged(place.change)?.links[place.fact])
+    }
+
+    /// The last change there is.
+    pub fn newest(&self) -> Option<u64> {
+        self.changes.last().map(|logged| logged.change.number)
     }
 
     pub fn undone_by(&self, number: u64) -> Option<u64> {

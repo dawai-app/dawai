@@ -6,6 +6,7 @@
 mod clips;
 mod copy;
 mod curves;
+mod deed;
 mod held;
 mod joining;
 mod marks;
@@ -18,13 +19,17 @@ pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
 };
+pub use deed::Deed;
+pub(crate) use held::is_held;
 pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
 pub use outcome::Outcome;
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped};
 
-use crate::{Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Why, lookup};
+use crate::{
+    Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value, Who, Why, lookup,
+};
 
 /// An edit that's being put together. The song is as it would be after the steps so far, and is put back when this ends, so
 /// nothing has changed until the steps are given to [`Song::edit`]. Ids that were given out are used up.
@@ -32,6 +37,8 @@ use crate::{Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value
 /// Whether the song is valid is only looked at then, once for all of it. On the way it may not be.
 pub struct SongDraft<'a> {
     song: &'a mut Song,
+    /// What was taken back before it began. That isn't part of the edit, and is put back too.
+    back: Vec<Fact>,
     steps: Vec<Step>,
     facts: Vec<Fact>,
     /// Each box that was put round a node, and that node.
@@ -39,7 +46,11 @@ pub struct SongDraft<'a> {
     cleared: Vec<Cleared>,
     /// Each thing that was copied, and its copy.
     copied: Vec<(Id, Id)>,
+    /// Each clip that was cut in two, and the new clip that's its second part.
+    cut: Vec<(Id, Id)>,
     left_out: Vec<Id>,
+    /// The first larger action, if it came before anything else, and how many steps there were after it.
+    deed: Option<(Deed, usize)>,
 }
 
 /// A new track. It's silent until something on it makes a sound.
@@ -94,14 +105,28 @@ fn order_of(records: &Records, id: Id) -> f64 {
 
 impl Song {
     pub fn draft(&mut self) -> SongDraft<'_> {
+        self.draft_after(vec![])
+    }
+
+    /// The same for [`edit_again`](Song::edit_again): it begins from the song without anything this person's group has done, and
+    /// what the edit does is told against that. Refused if that can't be taken back.
+    pub fn draft_again(&mut self, who: &Who, group: &str) -> Result<SongDraft<'_>, Refusal> {
+        let (back, _) = self.take_back(who, group)?;
+        Ok(self.draft_after(back))
+    }
+
+    fn draft_after(&mut self, back: Vec<Fact>) -> SongDraft<'_> {
         SongDraft {
             song: self,
+            back,
             steps: vec![],
             facts: vec![],
             boxes: vec![],
             cleared: vec![],
             copied: vec![],
+            cut: vec![],
             left_out: vec![],
+            deed: None,
         }
     }
 }
@@ -111,6 +136,8 @@ impl Drop for SongDraft<'_> {
         self.song
             .records_mut()
             .put_back(std::mem::take(&mut self.facts));
+        let back = std::mem::take(&mut self.back);
+        self.song.records_mut().put_back(back);
     }
 }
 
@@ -157,6 +184,7 @@ impl SongDraft<'_> {
         let (steps, facts) = (self.steps.len(), self.facts.len());
         let (boxes, cleared) = (self.boxes.len(), self.cleared.len());
         let (copied, left_out) = (self.copied.len(), self.left_out.len());
+        let cut = self.cut.len();
         act(self).inspect_err(|_| {
             let undone = self.facts.split_off(facts);
             self.song.records_mut().put_back(undone);
@@ -164,6 +192,7 @@ impl SongDraft<'_> {
             self.boxes.truncate(boxes);
             self.cleared.truncate(cleared);
             self.copied.truncate(copied);
+            self.cut.truncate(cut);
             self.left_out.truncate(left_out);
         })
     }
@@ -186,6 +215,8 @@ impl SongDraft<'_> {
         cleared.retain(|c| !c.is_in(self.records()));
         let mut copied = std::mem::take(&mut self.copied);
         copied.retain(|(_, copy)| self.records().get(*copy).is_some());
+        let mut cut = std::mem::take(&mut self.cut);
+        cut.retain(|(_, part)| self.records().get(*part).is_some());
         let mut left_out = std::mem::take(&mut self.left_out);
         left_out.sort();
         left_out.dedup();
@@ -195,6 +226,8 @@ impl SongDraft<'_> {
         cleared.retain(|c| c.is_in(self.records()));
         outcome.lost(&outcome::Has::new(self.records(), &touched), &after);
         (outcome.cleared, outcome.copied, outcome.left_out) = (cleared, copied, left_out);
+        outcome.cut = cut;
+        outcome.deed = self.only_deed();
         (std::mem::take(&mut self.steps), outcome)
     }
 
