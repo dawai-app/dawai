@@ -275,6 +275,28 @@ test("what's asked in one song never reaches the next, also not from a key that'
   assert.equal(edits(), 1);
 });
 
+test("changing a level that a curve decides says so, with Undo, once it's let go", async () => {
+  const { act, said, here, pretend, ids, track } = await start();
+  act.level(ids.track, 0.5); act.pan(ids.track, 0.4);
+  await settled();
+  assert.deepEqual([said.length, track().panText], [0, "20 % left"], "nothing has a curve yet");
+  const all = [...pretend.song.values()];
+  pretend.restart([...all, { id: "v1", kind: "curve", node: ids.level, setting: "level" } as (typeof all)[number]]);
+  while (!track().curved) await settled();
+  let off!: () => void;
+  here.down = new Promise((r) => { off = () => r(undefined); });
+  here.gesture = 2;
+  act.level(ids.track, 0.6); act.level(ids.track, 0.5);
+  act.pan(ids.track, 0.5); // pan has no curve
+  await settled();
+  assert.equal(said.length, 0, "the hand is still on it");
+  off();
+  for (let i = 0; i < 5; i++) await settled();
+  // One notice, under one name: the last one said stays, with where the hand let go.
+  assert.deepEqual([[...new Set(said.map((m) => m.id))].length, said.at(-1)!.text], [1, "Bass level is set to -27 dB. Where it’s automated, you hear the automation."]);
+  assert.deepEqual(said.at(-1)!.actions?.map((a) => a.name), ["Undo"]);
+});
+
 test("looping is asked for in dawai's own words, and a refusal says why", async () => {
   const { act, asked, pretend, said } = await start();
   act.loop(8, 16); act.switchLoop(false); act.switchLoop(true); act.removeLoop();

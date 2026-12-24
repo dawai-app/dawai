@@ -21,6 +21,10 @@ export interface Control extends Node { moves: { node: number; setting: number }
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
 
+export type Curved = "level" | "pan" | "mute";
+/** Master's own level, which isn't a track. */
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
+
 export interface Track {
   id: string;
   name: string;
@@ -34,6 +38,12 @@ export interface Track {
   level: number;
   levelText: string;
   levelAt?: Setting["at"];
+  levelBy?: string; // what else moves the level: "Energy", "3 things" or "automation"
+  pan?: number; // 0 is all the way left. Without it, in the centre
+  panText?: string;
+  panAt?: Setting["at"];
+  panBy?: string;
+  curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;
   soloed?: boolean;
   hushed?: boolean; // silent because another track is soloed
@@ -71,6 +81,7 @@ export interface Song {
   key: string;
   sections: { name: string; bar: number; bars: number }[];
   tracks: Track[];
+  master?: Master;
   macros: Macro[];
   loop?: Looping;
   coming: Change[];
@@ -118,7 +129,8 @@ export interface Act {
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
   backToSong: () => void;
-  level: (track: string, value: number) => void;
+  level: (track: string, value: number) => void; // "main" is Master
+  pan: (track: string, value: number) => void;
   mute: (track: string) => void;
   solo: (track: string) => void;
   clearSolo: () => void;
