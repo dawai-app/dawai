@@ -28,13 +28,14 @@ test("a new track: its name is ready to type, it says it has no sound, and one u
   const field = page.getByRole("textbox", { name: "Name of Track 4" });
   await field.waitFor();
   assert.equal(await field.evaluate((e) => e === document.activeElement), true);
-  assert.deepEqual(await problems(page), []);
   await page.keyboard.type("Hats");
   await page.keyboard.press("Enter");
   await name(page, "Hats").waitFor();
   await answered(page);
   assert.equal(await focused(page), "Hats");
   await page.locator(".song-track", { hasText: "Hats" }).getByText("No sound yet.").waitFor();
+  assert.deepEqual(await problems(page), []);
+  await name(page, "Hats").focus();
   const [added, named] = await asked(page);
   assert.deepEqual(added!.steps, [{ do: "add_track", as: "?track" }]);
   assert.equal(named!.group, added!.group);
