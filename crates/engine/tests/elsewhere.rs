@@ -299,3 +299,35 @@ fn a_stop_takes_back_a_start_that_was_asked_for_before_it() {
         );
     }
 }
+
+/// Somebody changes the tempo in a pause, presses Play and at once Pause. When the song begins after that, it has stood still where
+/// it stopped all along, and not gone on to where the level is up.
+#[test]
+fn a_new_tempo_that_never_began_leaves_the_song_where_it_stopped() {
+    let levels = [(0, -20.0), (440, 0.0), (2_000, -20.0)];
+    let plan = |bpm| {
+        let mut w = Write::default();
+        let level = w.node("test_level", &[("x", curve(&levels, Then::Hold))]);
+        w.plan(tempo(bpm), level)
+    };
+    let begins = |played, at| -> Ask {
+        let (plan, map) = (plan(60.0), tempo(60.0));
+        let course = Course::begin(Ticks(0), None, (at, Ticks(400)), &map, RATE as f64);
+        let ask = move |remote: &mut Remote| {
+            remote.begin_again(plan.clone(), course).unwrap();
+        };
+        (played, Box::new(ask))
+    };
+    // On tick 400. If it hadn't stood still, it would be on tick 560 at 14,000.
+    let asks: [Ask; 4] = [
+        (8_000, Box::new(|remote| remote.stop_at(10_000).unwrap())),
+        begins(10_500, 14_000),
+        (13_000, Box::new(|remote| remote.stop().unwrap())),
+        begins(18_000, 20_000),
+    ];
+    let heard = play_on(plan(120.0), START, &asks, 45_000);
+    // At 60 beats a minute a tick is 50 samples, so the level goes up at 42,000.
+    let moved = heard.iter().position(|x| (x[0] - heard[0][0]).abs() > 1e-6);
+    let moved = moved.expect("the level goes up");
+    assert!((41_000..=42_000).contains(&moved), "{moved}");
+}
