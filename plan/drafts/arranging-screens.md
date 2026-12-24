@@ -37,7 +37,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
 - **The way back (#277):** whenever the playhead is out of view, playing or paused, a small button sits at the ruler's edge on the side it went: "‹ Bar 17" or "Bar 17 ›", with a line in the playhead's colour at the edge. It does what F does. Pointing at it says "Follow the playhead (F)". The ruler ignores the second click of a double click, so the music never jumps.
 - **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch. When every bar has one, the bar you're partway through has its number at the left edge, until the next one would touch it or the way back is there.
-- **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
+- **The ruler:** click a bar number to jump to the start of that bar. The sections' row above them doesn't jump. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
 - **Clicking a lane never jumps.**
 
 ## Clips on the timeline
@@ -55,7 +55,10 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 ## Sections
 
 - A name at a bar, lasting until the next. Drag its start to move it. The music doesn't move.
-- Double-click an empty part of the row, or Enter there, adds one with its name ready to type. Cmd+R renames. Delete removes only the name.
+- **A click in the row** chooses the place there, a whole bar, and never jumps. On a section's name it chooses that section. Only the bar numbers below jump.
+- **Double-click, or Enter at the place:** on a section's name, or in the bar where one starts, it renames that one. On any other bar it adds one there, also inside another section, which then ends there. Cmd+R renames too. Delete removes only the name.
+- **Typing the name** is as everywhere else: Enter or a click elsewhere keeps it, and Escape doesn't. A new section starts with an empty name and isn't in the song until its name is kept. With no name, nothing is added, and a rename keeps the old name.
+- **Dropped where another one starts,** it takes that one's place: "“Verse” took the place of “Drop” at bar 17." [Undo]. Until the core can do that from the window (#685), it goes back to where it was, and a notice says: "“Drop” already starts at bar 17, so “Verse” stays where it was." No Undo, because nothing changed.
 - With no sections the row says "Double-click to name a part of the song".
 
 ## Tempo, signature and key
@@ -64,6 +67,8 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 
 - **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and says what comes next, "At bar 21: 140 bpm", with "Jump to it / Glide to it".
 - **Signature:** top 1 to 32, bottom 1, 2, 4, 8, 16 or 32. "Notes stay where they are. Only the bar lines move."
+- **Typing a tempo, or the signature's top number,** takes effect on Enter or on leaving the field, also by closing the panel with a click elsewhere. Otherwise typing 200 would first play at 20. Escape puts the old number back and leaves the panel open. A second Escape closes it. Menus and "Jump to it / Glide to it" act at once.
+- **A number that can't be used** changes nothing. After Enter the field says "From 20 to 400", or "From 1 to 32", and waits. On leaving it, the old number comes back. It doesn't say so while you're still typing.
 - Both have "Change from bar 21" (the next bar line) and "Remove this change", except for the one at the start. The panel then shows the new change. While you play on, it stays on the place you opened it for.
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
@@ -245,4 +250,4 @@ In `app/drafts/arranging/`, with the real controls:
 1. **The timeline: drawn, and partly built.** Zoom, scroll, following, the empty bars and the Grid menu are the real ones, from `app/views` (#151). In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
 2. **The note editor: drawn.** Same page, with `?open=bass` or `?open=kick` in Song, and `?view=Clips&open=bass` below Clips. Add `&agent=waiting` or `&agent=landed`. Adding, moving, stretching, selecting, painting, velocity, the tools and the keys work. Copy, paste and a new clip from an empty place don't yet.
 3. **Automation, recording and fills: drawn.** Same page, with `?open=bass&auto=` and `usual`, `clip`, `held`, `recording`, `recorded`, `ramp`, `player`, `waiting` or `empty`. Below Clips, add `&view=Clips&tab=Automation` or `&tab=Fills`. Points, jumps, freehand, typing a value, fills and the keys work. Real recording doesn't: it's a picture. A slice that isn't one of the four rows isn't drawn.
-4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.
+4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. The mock-up changes the tempo at each key you type; the real one waits for Enter. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.
