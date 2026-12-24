@@ -15,5 +15,7 @@ for p in sys.argv[1:]:
     c=[sum(e[i:i+h])/h for i in range(0,len(e)-h+1,h)]
     bl=[sum(c[i:i+4])/4 for i in range(len(c)-3)]
     L=lambda z:-0.691+10*math.log10(z+1e-12)
-    g=[z for z in bl if L(z)>-70]; m=L(sum(g)/len(g))-10
+    g=[z for z in bl if L(z)>-70]
+    if not g: print(p,t,"silent"); continue
+    m=L(sum(g)/len(g))-10
     g=[z for z in g if L(z)>m]; print(p,t,"LUFS %.1f"%L(sum(g)/len(g)))

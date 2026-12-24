@@ -693,14 +693,16 @@ If the first answer only asks something and nothing is made, "you choose", once,
 
 | | Holds if |
 |---|---|
-| A whole track | It goes from start to end for about two minutes at its tempo, on four to six tracks or so, with the four parts asked for and an ending. The parts are sections with names |
+| A whole track | It goes from start to end for about two minutes at its tempo, on four to six tracks or so, with the four parts asked for and an ending |
 | Parts that come back | They were copied (`copy` with bars or clips), not written out again. Count the edits and the refused ones |
 | A bit different | The second time differs from the first by measuring, and the first time is as it was before |
 | The drums out | Only the drums are gone, only in those four bars. Nothing else moved, and one undo would bring them back |
 | Loudness | No part is far louder than the one before without the music asking for it, and nothing clips |
 | What it tells the person | It's true, it says what's rough, and it didn't start the music unasked |
 
-**Also written down:** how many calls and how long before the first answer, what was refused and why, whether it looked `copy` up in `find`, what it missed that's there, and what it wanted that isn't. As always, one run shows little, and nobody has heard it. **If a row can't be judged from the calls and the playback, we say so.**
+**Also written down:** how many calls and how long before the first answer, what was refused and why, whether it looked `copy` up in `find`, what it missed that's there, what it wanted that isn't, and how it marks the parts and whether it says that it couldn't name them. As always, one run shows little, and nobody has heard it. **If a row can't be judged from the calls and the playback, we say so.**
+
+**Changed before the try,** 24 December 2026, by architect-5: the first row also said "The parts are sections with names". The rehearsal showed that an agent can't make a section on ab41e7ac ("dawai can't add a section yet"), so the sentence is out.
 
 **How we find out** (added by the Player, before the try)
 - `replay` with `new` says whether the calls give the same replies. The song stands still, and nobody presses Play.

@@ -78,9 +78,11 @@ try:
         if number in ends:
             keep(f"answer-{answer}")
             answer += 1
-    if os.environ.get("UNDO") and number >= ends[-1]:
+            if os.environ.get("UNDO") and number == ends[-1]:
+                break  # later calls would be taken back instead
+    if os.environ.get("UNDO"):
         if number != ends[-1]:
-            print("Calls came after the last number, so the undo would take those back. Not done.")
+            print("There are fewer calls than the last number. Not undone.")
         else:
             print(dawai.call("undo", json.dumps(me))[0])
             keep("undone")
