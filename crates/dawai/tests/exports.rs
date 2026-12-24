@@ -430,7 +430,8 @@ fn in_24_bits_it_says_how_many_moments_were_over() {
         .collect();
     let by = By::new(&Who::new("p1"), 0, 1);
     desk.open.edit(steps, Ask::person(by)).unwrap();
-    // The levels alone aren't enough, so the saws are turned all the way up too: they're at -14 dB.
+    // Master has a limiter, so nothing goes over through it. This adds a way round it, and turns up the saws, which are
+    // at -14 dB.
     let records = desk.open.stage().song().records();
     let is_saw = |id: &Id| records.value(*id, "is") == Some("saw".into());
     let saws = records.of(Kind::Node).map(|(id, _)| id).filter(is_saw);
@@ -438,6 +439,18 @@ fn in_24_bits_it_says_how_many_moments_were_over() {
     assert_eq!(steps.len(), 2);
     let by = By::new(&Who::new("p1"), 0, 1);
     desk.open.edit(steps, Ask::person(by)).unwrap();
+    let records = desk.open.stage().song().records();
+    let own = |part| records.own_node(Id::MAIN, part).expect("Master has it");
+    let (level, out) = (own(Part::Level), own(Part::Out));
+    let cable = desk.open.make_steps(|song| song.new_id(Kind::Cable));
+    let ends: [(&str, Value); 3] = [
+        ("from", level.into()),
+        ("to", out.into()),
+        ("into", "sound".into()),
+    ];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    let round = vec![Step::make(cable, ends)];
+    desk.open.edit(round, Ask::person(by)).unwrap();
 
     let heard = to_hear(&desk.open, bars(1, 1));
     let over = heard.iter().filter(|x| x.iter().any(|x| x.abs() > 1.0));
