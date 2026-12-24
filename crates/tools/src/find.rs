@@ -604,7 +604,7 @@ It plays notes, so it goes in a Notes box (notes).
         let (_, names) = some
             .split_once("\n\nAll there is, by name. `find` without `for` says what each does.\n")
             .unwrap();
-        assert!(names.starts_with("Sources: grains, "), "{names}");
+        assert!(names.starts_with("Sources: fm, "), "{names}");
         assert!(names.ends_with(&format!("\n{GIVE_A_NAME}")), "{names}");
         assert!(
             ["Effects: ", "Controls: ", "Note tools: ", "Help: "]
