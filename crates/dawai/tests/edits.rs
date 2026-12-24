@@ -569,7 +569,7 @@ fn a_synth_with_one_knob_for_its_bite() {
             {"add": "macro", "name": "Bite"},
             {"connect": "bite", "to": "lead/filter.cutoff", "by": "+24 st"},
             {"set": {"bite": bite}},
-            {"add": "clip", "to": "lead", "name": "Tune", "at": "1|1", "loop": "1 bar", "for": "16 bars",
+            {"add": "clip", "to": "lead", "name": "Tune", "at": "1|1", "loop": "1 bar", "for": "4 bars",
              "notes": "1|1 C4 1 v100\n1|2.5 Eb4 .5 v90\n1|3 G4 2 v96"}
         ])
     };

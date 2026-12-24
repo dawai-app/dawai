@@ -151,13 +151,25 @@ fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
 /// Round and round with every note, and on past the end of the song, which is eight beats long.
 #[test]
 fn a_clip_and_a_row_start_on_the_exact_sample() {
-    for eighths in [8, 7] {
+    start_exactly(&[8], &[2]);
+}
+
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn a_clip_and_a_row_start_on_the_exact_sample_in_full() {
+    start_exactly(&[8, 7], &[1, 2]);
+}
+
+/// In songs with so many eighths in a bar, with so many clips started at once.
+fn start_exactly(eighths: &[i64], at_once: &[usize]) {
+    for &eighths in eighths {
         let song = a_song(eighths);
         let (grid, clips) = with_a_row(&song);
         let at = bar(&song, 2);
         let bass = written(&song, 0, at, Ticks(0));
         let both = written(&bass, 1, at, Ticks(0));
-        for (clips, written) in [(&clips[..1], &bass), (&clips[..], &both)] {
+        for &many in at_once {
+            let (clips, written) = (&clips[..many], [&bass, &both][many - 1]);
             let [mut open, mut twin] = [&grid, written].map(open);
             for each in [&mut open, &mut twin] {
                 each.play().unwrap();
