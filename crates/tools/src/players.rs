@@ -119,6 +119,10 @@ pub fn how_it_is(stage: &Stage, player: Id, name_of: &dyn Fn(&Who) -> String) ->
                 "running, but loop {} isn't ready yet, so what's written plays",
                 one.n
             ),
+            LoopPlays::WrittenBehind => format!(
+                "running, but loop {} had to wait for other players, so what's written plays until it's ready",
+                one.n
+            ),
             LoopPlays::Written => format!(
                 "running, but loop {} wasn't ready in time, so what's written plays",
                 one.n
