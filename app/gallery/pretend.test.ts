@@ -466,9 +466,9 @@ test("a note is named by the song's key, and by the new one as soon as the key c
     p.by("Moss", { set: all.find((x) => x.in === bass && x.is === "notes")!.id, field: "set.lowest", now: 44 } as never);
   });
   const reads = (text: string) => lowest.and(page.locator(`[aria-valuetext="${text}"]`)).waitFor();
-  await reads("A♭1"); // in F minor
+  await reads("A♭2"); // in F minor
   await pretend(page, (p) => p.by("Moss", { set: "song", field: "key", was: "F minor", now: "E minor" } as never));
-  await reads("G♯1");
+  await reads("G♯2");
   assert.deepEqual(faults, []);
 });
 
