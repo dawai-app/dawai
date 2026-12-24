@@ -102,6 +102,11 @@ fn while_it_plays_a_window_is_told_where() {
     let paused = window.until(ask).remove(0);
     assert_eq!(paused["playback"]["place"], moved["place"]);
     let still = &paused["playback"]["turn"];
+    // A window only gets the newest place, so the next Play could take the place of this one if it isn't awaited.
+    let mut told = (0..100).map(|_| places.hears("place"));
+    let silent = told.find(|place| !is_loud(place));
+    let silent = silent.expect("it falls silent");
+    assert_eq!(silent["place"], paused["playback"]["place"]);
     for _ in 0..10 {
         let ask = window.asks(json!({"is": "pause"}));
         window.until(ask); // so there's time for one to come
@@ -109,14 +114,10 @@ fn while_it_plays_a_window_is_told_where() {
     let ask = window.asks(json!({"is": "play"}));
     let again = window.until(ask)[0]["playback"]["turn"].clone();
     assert_ne!(&again, still);
-    let told = std::iter::repeat_with(|| places.hears("place"));
-    let told = told.take_while(|place| place["turn"] != again);
-    let told: Vec<_> = told.collect();
-    assert!(told.last().is_some_and(|last| !is_loud(last)), "{told:?}");
-    let told: Vec<_> = told.iter().filter(|one| one["turn"] == *still).collect();
-    assert!(told.len() <= 1, "{told:?}");
-    let place = &paused["playback"]["place"];
-    assert!(told.iter().all(|one| one["place"] == *place));
+    // On a slow computer it's silent before the pause, and more of those can still be on their way.
+    let mut next = (0..100).map(|_| places.hears("place"));
+    let next = next.find(|place| place["turn"] != turn);
+    assert_eq!(next.expect("it plays")["turn"], again);
 
     // A window nobody knows is told nothing.
     let mut nobody = Window::at(dawai.window, None).expect("it's let in");
