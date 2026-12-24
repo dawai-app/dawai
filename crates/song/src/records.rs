@@ -835,7 +835,7 @@ impl Draft<'_> {
     }
 
     /// All steps of an edit, and what goes along at its end.
-    fn steps(&mut self, steps: Vec<Step>) -> Result<(), Refusal> {
+    pub fn steps(&mut self, steps: Vec<Step>) -> Result<(), Refusal> {
         let mut made = HashSet::new();
         for step in steps {
             if let Step::Make { id, .. } = &step

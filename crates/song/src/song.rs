@@ -518,7 +518,7 @@ impl Song {
     }
 
     /// The rules only know what's in the way. The history knows who put it there, and when.
-    fn with_who(&self, mut refusal: Refusal, undoing: &[u64]) -> Refusal {
+    pub(crate) fn with_who(&self, mut refusal: Refusal, undoing: &[u64]) -> Refusal {
         let hangs_on = std::mem::take(&mut refusal.hangs_on);
         if let Some(oldest) = undoing.iter().min() {
             refusal = self.changed_since(refusal, &hangs_on, *oldest, undoing);

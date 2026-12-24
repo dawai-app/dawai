@@ -31,6 +31,7 @@ pub mod saving;
 mod sentence;
 mod slices;
 mod song;
+mod together;
 mod value;
 mod words;
 
@@ -54,4 +55,5 @@ pub use sentence::{
 };
 pub use slices::Recording;
 pub use song::{By, Change, Group, Song, Undid, Who};
+pub use together::{LeftOut, NoFit, Together};
 pub use value::{Field, Value};

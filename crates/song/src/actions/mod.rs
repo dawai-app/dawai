@@ -32,6 +32,8 @@ use crate::{Fact, Id, Kind, Part, Recording, Records, Refusal, Song, Step, Value
 /// Whether the song is valid is only looked at then, once for all of it. On the way it may not be.
 pub struct SongDraft<'a> {
     song: &'a mut Song,
+    /// What was done to it before this began, for [`Song::draft_on`].
+    under: Vec<Fact>,
     steps: Vec<Step>,
     facts: Vec<Fact>,
     /// Each box that was put round a node, and that node.
@@ -96,6 +98,7 @@ impl Song {
     pub fn draft(&mut self) -> SongDraft<'_> {
         SongDraft {
             song: self,
+            under: vec![],
             steps: vec![],
             facts: vec![],
             boxes: vec![],
@@ -104,13 +107,23 @@ impl Song {
             left_out: vec![],
         }
     }
+
+    /// An edit for the song as these steps would leave it. They're not among its own.
+    pub fn draft_on(&mut self, steps: &[Step]) -> Result<SongDraft<'_>, Refusal> {
+        let under = self
+            .records_mut()
+            .in_a_draft(|draft| draft.steps(steps.to_vec()))?;
+        let mut draft = self.draft();
+        draft.under = under;
+        Ok(draft)
+    }
 }
 
 impl Drop for SongDraft<'_> {
     fn drop(&mut self) {
-        self.song
-            .records_mut()
-            .put_back(std::mem::take(&mut self.facts));
+        let records = self.song.records_mut();
+        records.put_back(std::mem::take(&mut self.facts));
+        records.put_back(std::mem::take(&mut self.under));
     }
 }
 
