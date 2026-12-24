@@ -93,3 +93,5 @@ ok 18 a_crash_anywhere_leaves_the_song_whole 49602 crashes, 987700 left out, fin
 # frozen 20:18:51
 # on 20:26:02
 # frozen 20:28:15
+# ended by a new sandbox at 22:25, frozen since 20:28:15
+# all 80 through on 24 Dec: 34 here at cfbbcbd, 46 on GitHub at 0185b511; result on #60. Stopped here for good.
