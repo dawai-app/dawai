@@ -434,7 +434,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"kind": "sound"}),
-            "`kind` can't be \"sound\". Pass one of \"node\", \"sample\".",
+            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"sample\".",
             true,
         ),
         (

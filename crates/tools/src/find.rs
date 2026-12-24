@@ -742,7 +742,10 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
             in_song(song, json!({"kind": "sample"})),
             format!("{GIVE_A_NAME}\n{samples}")
         );
-        assert_eq!(in_song(song, json!({"kind": "node"})), empty);
+        let nodes = in_song(song, json!({"kind": "node"}));
+        let tools = in_song(song, json!({"kind": "note tool"}));
+        let tools = tools.strip_prefix(GIVE_A_NAME).unwrap();
+        assert_eq!(format!("{nodes}{tools}"), empty);
         let breaks = in_song(song, json!({"for": ["breaks"]}));
         let says = format!(
             "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n{GIVE_A_NAME}"
