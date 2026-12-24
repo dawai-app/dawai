@@ -289,6 +289,7 @@ fn some_bars(
         only_two: only_these && tracks.len() == 2,
     };
     let among = Among {
+        all: tracks.clone(),
         tracks: clashing.tracks.clone(),
         map,
         from,
@@ -907,6 +908,7 @@ fn reply(
     let names: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
     let clashes = clashing.says(&names, heard);
     let on_kick = kick.counts(&heard.starts);
+    let off_time = off_time(&known, heard, &clashing.bars);
     let tracks = known.into_iter().zip(each).zip(&heard.pitches);
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
@@ -933,7 +935,33 @@ fn reply(
         after = format!("\n\n{line}{after}");
     }
     after += automated;
+    let after = say::timing(&off_time) + &after;
     say::reply(first, master, together, &tracks, &clashes, &after)
+}
+
+/// The tracks that have notes that start late or make no sound, with the bars and beats of those. A track that's silent
+/// all through isn't one: its own line says why.
+fn off_time(known: &[Track], heard: &Heard, bars: &Bars) -> Vec<say::OffTime> {
+    let off = heard.timing.iter().filter_map(|(place, timing)| {
+        let is_heard = heard.numbers.get(place + 1).is_some_and(|it| !it.silent);
+        if !is_heard || timing.late.is_empty() && timing.silent.is_empty() {
+            return None;
+        }
+        let track = known.get(*place)?;
+        let begins = in_time::begins(&heard.starts, track.id);
+        let at = |note: usize| begins.get(note).map(|&at| bars.place(at));
+        let late = timing.late.iter();
+        Some(say::OffTime {
+            name: track.name.clone(),
+            notes: timing.notes,
+            late: late
+                .filter_map(|&(note, by)| Some((at(note)?, by)))
+                .collect(),
+            silent: timing.silent.iter().filter_map(|&note| at(note)).collect(),
+            unclear: timing.unclear,
+        })
+    });
+    off.collect()
 }
 
 /// A better reason for silence than any that's in the song.

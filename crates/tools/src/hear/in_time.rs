@@ -3,8 +3,8 @@ use super::Sound;
 use super::push::Push;
 use crate::names::Names;
 use measure::{
-    ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, PieceMeter, SwingMeter, Swings,
-    UnusableRate,
+    ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, PieceMeter, SwingMeter, Swings, Timing,
+    TimingMeter, UnusableRate,
 };
 use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
@@ -60,12 +60,17 @@ pub struct Heard {
     pub broken: Vec<Broken>,
     /// Where tracks clash. Nothing if it wasn't looked for.
     pub clashes: Option<Clashes>,
+    /// Which notes start late or make no sound, for each track that's compared for clashes: its place among the tracks,
+    /// from 0 for the first one after the final mix. The notes are counted as [`begins`] gives them.
+    pub timing: Vec<(usize, Timing)>,
     /// What was found for an `aim`, and the nodes that broke while it was tried. It's found after all the rest.
     pub push: Option<(Push, Vec<Broken>)>,
 }
 
-/// Which tracks are compared for clashes, and what says where the beats are.
+/// Which tracks are compared for clashes and looked at for timing, and what says where the beats are.
 pub struct Among {
+    /// Every track that's listened to, in order.
+    pub all: Vec<Id>,
     /// Which of the tracks, from 0 for the first one after the final mix.
     pub tracks: Vec<usize>,
     pub map: TimeMap,
@@ -103,6 +108,39 @@ impl Among {
         let beats: Vec<u64> = beats.take_while(|&at| at < samples as u64).collect();
         ClashMeter::new(rate, self.tracks.len(), &beats, samples as u64).ok()
     }
+
+    /// For each of the tracks, one that's told the sample of every note, counted as the render counts: by the tempo map,
+    /// never by one tempo.
+    fn timing(
+        &self,
+        rate: u32,
+        samples: usize,
+        starts: &[(Id, Vec<(Ticks, i64)>)],
+    ) -> Vec<(usize, TimingMeter)> {
+        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let first = sample(self.from);
+        let meters = self.tracks.iter().filter_map(|&place| {
+            let notes = begins(starts, *self.all.get(place)?);
+            let notes = notes
+                .into_iter()
+                .map(|at| (sample(at) - first).max(0) as u64);
+            let notes: Vec<u64> = notes.collect();
+            let from_silence = self.from == Ticks(0);
+            let meter = TimingMeter::new(rate, &notes, samples as u64, from_silence).ok()?;
+            Some((place, meter))
+        });
+        meters.collect()
+    }
+}
+
+/// Where each note of this track begins, in order.
+pub fn begins(starts: &[(Id, Vec<(Ticks, i64)>)], track: Id) -> Vec<Ticks> {
+    let notes = starts.iter().filter(|(its, _)| *its == track);
+    let mut begins: Vec<Ticks> = notes
+        .flat_map(|(_, notes)| notes.iter().map(|&(at, _)| at))
+        .collect();
+    begins.sort_by_key(|at| at.0);
+    begins
 }
 
 /// A node that broke while it was played, and was switched off from then on.
@@ -182,6 +220,7 @@ pub fn all(
         let meter = among.meter(rate, fade.samples)?;
         Some((&among.tracks, meter))
     });
+    let mut timing = among.map_or(vec![], |among| among.timing(rate, fade.samples, &starts));
     let mut comes_and_goes = ComesAndGoes::default();
     let note = held.map(|held| {
         let samples = (held * f64::from(rate)).round() as u64;
@@ -216,6 +255,10 @@ pub fn all(
                 }
             };
             meter.add(heard);
+            // It gets the sound as it is: a faded cut would look like a beginning.
+            if let Some((_, meter)) = timing.iter_mut().find(|(track, _)| *track + 1 == place) {
+                meter.add(piece);
+            }
             if let Some((tracks, meter)) = &mut clashes {
                 // The first place is the final mix.
                 if let Some(track) = tracks.iter().position(|&track| track + 1 == place) {
@@ -265,6 +308,10 @@ pub fn all(
         pieces: gaps.filter(|_| one_track).map(PieceMeter::finish),
         swings: swings.map(SwingMeter::finish),
         clashes: clashes.map(|(_, meter)| meter.finish()),
+        timing: timing
+            .into_iter()
+            .map(|(place, meter)| (place, meter.finish()))
+            .collect(),
         last: Shape {
             loudest: seconds(comes_and_goes.loudest()),
             over: (over > 0).then(|| seconds(over)),
@@ -480,6 +527,7 @@ mod tests {
                 pieces: vec![vec![]; sounds],
             };
             let among = is_bars.then(|| Among {
+                all: vec![],
                 tracks: vec![],
                 map: map.clone(),
                 from: Ticks(0),
