@@ -1,0 +1,27 @@
+Drums
+function loop({n, random, notes}) {
+  // Loop is one bar, so four loops make a block. Burn draws so each block differs.
+  const block = Math.floor((n - 1) / 4)
+  let seed = block * 7919 + 17
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+  for (let i = 0; i < 5; i++) rnd()
+
+  const out = notes.filter(x => x.pitch !== 42 && x.pitch !== 46)
+
+  // open hats: mostly on the offbeats
+  const opens = [0.5, 1.5, 2.5, 3.5].filter(() => rnd() < 0.4)
+  if (opens.length === 0) opens.push([0.5, 1.5, 2.5, 3.5][Math.floor(rnd() * 4)])
+  for (const at of opens) out.push({at, pitch: 46, length: 0.4, velocity: 80 + Math.floor(rnd() * 20)})
+
+  // closed hats: a sixteenth grid, never on an open hat
+  for (let i = 0; i < 16; i++) {
+    const at = i / 4
+    if (opens.includes(at)) continue
+    const chance = i % 4 === 2 ? 0.9 : i % 2 === 0 ? 0.7 : 0.4
+    if (rnd() < chance) {
+      const base = i % 4 === 2 ? 90 : i % 2 === 0 ? 70 : 50
+      out.push({at, pitch: 42, length: 0.2, velocity: base + Math.floor(rnd() * 16)})
+    }
+  }
+  return out
+}
