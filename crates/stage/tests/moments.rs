@@ -2025,3 +2025,27 @@ fn a_launch_waits_for_play_and_one_whose_clip_is_gone_is_told() {
         .cue("launch", vec![Act::Launch { clip }], agent(When::Bar));
     assert!(refused.is_err());
 }
+
+/// The clip waits for its recording, and what plays the song still has to know that the song has gone elsewhere, or goes round.
+#[test]
+fn what_a_cue_does_besides_a_launch_that_waits_is_told_when_it_happens() {
+    let (from, to) = (Ticks(0), Ticks(4 * BAR));
+    let round = Act::Loop(Loops::These { from, to });
+    let away = Act::Play {
+        from: Some(Ticks(8 * BAR)),
+    };
+    for (act, turns) in [(round, false), (away, true)] {
+        let mut t = tried();
+        t.stage.play_to(1_000);
+        let (clip, _) = makes_a_clip(&mut t, Some("rain.wav"));
+        let acts = [act.clone(), Act::Launch { clip }];
+        let cue = cued(&mut t, &acts, agent(When::Bar));
+        let landed = t.stage.play_to(SAMPLES + 1);
+        assert!(t.waiting(&cue).held);
+        assert_eq!(landed.len(), 1, "{act:?}");
+        assert_eq!(
+            (landed[0].goes_round, landed[0].turn.is_some()),
+            (!turns, turns)
+        );
+    }
+}

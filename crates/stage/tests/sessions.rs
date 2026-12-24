@@ -603,8 +603,7 @@ impl Session {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
         for cue in &now.cues {
-            assert!(self.did.insert(*cue), "it lands once");
-            self.cues.remove(cue);
+            self.lands_once(*cue);
             self.cued.remove(cue);
             count("a cue landed");
         }
@@ -661,6 +660,13 @@ impl Session {
             }
         }
         self.told_what_was_heard_early(now, &news, counts);
+    }
+
+    /// And not after it was taken back, or another took its place. Nobody asked for one that the stage makes itself.
+    fn lands_once(&mut self, cue: u64) {
+        assert!(self.did.insert(cue), "it lands once");
+        let waited = self.cues.remove(&cue);
+        assert!(waited || !self.acts.contains_key(&cue), "it still waited");
     }
 
     /// What each track plays by the cues that landed. The last of them wins.
@@ -1404,8 +1410,7 @@ impl Session {
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let cues = now.cues.iter();
             cues.for_each(|n| {
-                assert!(self.did.insert(*n), "it lands once");
-                self.cues.remove(n);
+                self.lands_once(*n);
             });
             self.cued.retain(|cue, _| !now.cues.contains(cue));
             self.performed(now);

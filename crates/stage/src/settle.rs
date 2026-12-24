@@ -102,7 +102,9 @@ impl Stage {
             let same = self.clock.clone();
             self.work_out_again(&same, at.running);
         }
-        let nothing = landed.is_empty() && cues.is_empty() && did.afresh.is_empty();
+        // A cue whose launch still waits for its recording isn't in the list, but it can have moved the song already.
+        let moved = did.turned || did.goes_round || !did.afresh.is_empty();
+        let nothing = landed.is_empty() && cues.is_empty() && !moved;
         let landed = (!nothing).then(|| Landed {
             at,
             edits: landed,
