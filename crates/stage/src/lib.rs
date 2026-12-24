@@ -36,7 +36,9 @@ mod taken;
 mod unheard;
 mod when;
 
-pub use ::players::Gave;
+pub use ::players::{
+    Ask as ToRun, Gave, Note as PlayersNote, Stopped, To, in_words as changed_in_words,
+};
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use log::{Did, Entry, Moves, Noted, Press, Then, Together, What};

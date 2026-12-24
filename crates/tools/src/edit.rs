@@ -40,6 +40,7 @@ mod hits;
 mod lists;
 mod notes;
 mod now;
+pub(crate) mod players;
 mod record;
 mod remove;
 mod send;
@@ -57,6 +58,7 @@ pub(crate) enum Found {
     Hits(hits::Found),
     Recorded(record::Recorded),
     Files(files::Files),
+    Tried(players::Tried),
 }
 
 /// What a step needs before it can be done.
@@ -81,14 +83,21 @@ impl Found {
     fn recorded(&self) -> Option<&record::Recorded> {
         match self {
             Found::Recorded(one) => Some(one),
-            Found::Hits(_) | Found::Files(_) => None,
+            Found::Hits(_) | Found::Files(_) | Found::Tried(_) => None,
+        }
+    }
+
+    fn tried(&self) -> Option<&players::Tried> {
+        match self {
+            Found::Tried(one) => Some(one),
+            _ => None,
         }
     }
 
     /// The recordings that come in with it.
     fn new(&self) -> Vec<&BroughtIn> {
         match self {
-            Found::Hits(_) => vec![],
+            Found::Hits(_) | Found::Tried(_) => vec![],
             Found::Recorded(one) => vec![&one.new],
             Found::Files(files) => files.all().map(|one| &one.new).collect(),
         }
@@ -179,7 +188,8 @@ pub(crate) struct Tried {
 /// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
 pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     let steps = steps_of(call)?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &[], true))? {
+    let by = call.name.to_string();
+    let whole = match in_song(call, |song| put_together(song, &steps, &[], (&by, true)))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -232,7 +242,10 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = steps_of(call)?;
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &found, false))? {
+    let by = call.name.to_string();
+    let whole = match in_song(call, |song| {
+        put_together(song, &steps, &found, (&by, false))
+    })? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let all = steps.len();
@@ -245,6 +258,10 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         }
     };
     unseen::check(call, &whole.steps, &whole.numbers)?;
+    if let Some(player) = players::to_try(call, &whole, &found) {
+        let waits = players::try_it(call, found, player, steps.len());
+        return Ok(Turn::Waits(waits?));
+    }
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
     if let Some(late) = gone_by(call, &ask).and_then(|bar| too_late(&found, bar)) {
         return Err(late);
@@ -271,6 +288,7 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             .iter()
             .flat_map(|act| act.lines(reading, &mut told))
             .collect();
+        lines.extend(players::lines(reading, &whole, &found));
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
         if let Some(asked) = &asked {
@@ -308,6 +326,7 @@ fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
         Found::Hits(one) => format!("the hits of {} were being found", one.name),
         Found::Recorded(one) => format!("{} was being recorded", one.name),
         Found::Files(files) => files.meanwhile(),
+        Found::Tried(one) => format!("the code of {} was being tried", one.name),
     };
     let wrong = format!("Bar {bar} went by while {what}");
     let fix = "Ask for a later bar, or leave `when` out";
@@ -330,7 +349,7 @@ fn put_together(
     song: &mut Song,
     steps: &[Json],
     found: &[Found],
-    is_tried: bool,
+    (by, is_tried): (&str, bool),
 ) -> Result<Put, Refusal> {
     let mut making = Making {
         is_tried,
@@ -348,7 +367,7 @@ fn put_together(
         }
         // From the step after a cut on, a number means one of the new slices.
         let cut = making.cut.clone();
-        let done = step::step(&mut making, step);
+        let done = step::step(&mut making, step, by);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
         let used = making.known.take_numbers().into_iter();
         numbers.extend(used.filter(|one| !cut.contains(&one.sample)));

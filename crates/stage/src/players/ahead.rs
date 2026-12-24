@@ -3,9 +3,9 @@
 use super::{Asked, EARLY, Round, Runs};
 use crate::{Act, OnTrack, Place, Stage};
 use players::{Ask, Note, To};
-use song::{Id, Kind, Value};
+use song::{Id, Kind, Records, Value};
 use std::collections::BTreeSet;
-use time::Ticks;
+use time::{Line, Ticks};
 
 /// How far it looks, in seconds. It looks again after `AGAIN`, so what counts is always seen more than `EARLY` ahead.
 const LOOKS: f64 = 0.7;
@@ -33,6 +33,13 @@ fn given(notes: &[translator::Note]) -> Vec<Note> {
         velocity: note.velocity.into(),
     };
     notes.iter().map(note).collect()
+}
+
+/// How long the loop of its clip is.
+fn long_of(song: &Records, player: Id) -> Ticks {
+    let clip = song.value(player, "on").and_then(Value::id);
+    let long = clip.and_then(|clip| song.value(clip, "loop")?.time());
+    long.unwrap_or(Ticks(time::TICKS_PER_QUARTER))
 }
 
 impl Stage {
@@ -141,37 +148,63 @@ impl Stage {
 
     /// What it's given for a loop that's first heard here. Without a round its clip isn't playing, and it's as if it began here.
     fn ask_of(&self, player: Id, n: u64, round: Option<Round>, at: Place) -> Ask {
-        let sound = self.sound();
-        let clip = self.clip_of(player);
-        let long = clip.and_then(|clip| sound.value(clip, "loop")?.time());
-        let long = long.unwrap_or(Ticks(time::TICKS_PER_QUARTER));
         // How far into it that is.
         let gone = round.map_or(0, |round| at.running.0 - round.apart - round.from.0);
-        let begins = Ticks((at.song.0 - gone).max(0));
-        let whole = |field| sound.value(player, field).and_then(Value::whole);
-        let key = sound.value(Id::SONG, "key").and_then(Value::text);
+        let begins = (at.running.0 - gone, Ticks((at.song.0 - gone).max(0)));
+        self.ask_in(self.sound(), player, n, begins)
+    }
+
+    /// The same by any copy of the song. `begins` is where the loop does, by the running clock and in the song.
+    fn ask_in(&self, song: &Records, player: Id, n: u64, begins: (i64, Ticks)) -> Ask {
+        let text = |id, field| song.value(id, field).and_then(Value::text);
+        let on = song.value(player, "on").and_then(Value::id);
+        let written = on.and_then(|clip| translator::notes(song, clip));
+        let seed = song.value(player, "seed").and_then(Value::whole);
+        let long = long_of(song, player);
         Ask {
-            to: To::Clip(
-                clip.and_then(|clip| translator::notes(sound, clip))
-                    .map_or(vec![], |notes| given(&notes)),
-            ),
-            code: self.code_of(player),
-            seed: whole("seed").unwrap_or(0) as u64,
+            to: To::Clip(written.map_or(vec![], |notes| given(&notes))),
+            code: text(player, "code").unwrap_or_default().into(),
+            seed: seed.unwrap_or(0) as u64,
             n,
-            bar: self.time_map().bar_beat(begins).bar,
+            bar: self.time_map().bar_beat(begins.1).bar,
             beats: long.quarters(),
-            key: key.unwrap_or_default().into(),
-            tracks: self.notes_of_tracks((at.running.0 - gone, begins), long),
+            key: text(Id::SONG, "key").unwrap_or_default().into(),
+            tracks: self.notes_of_tracks(song, begins, long),
         }
+    }
+
+    /// The next two loops of a player as this copy of the song has it, to see how they go before anybody hears it. If it doesn't
+    /// run, they're its first two, where they'd begin if it was started now.
+    pub fn loops_to_try(&self, song: &Records, player: Id) -> Vec<Ask> {
+        let long = long_of(song, player);
+        let clip = song.value(player, "on").and_then(Value::id);
+        let now = self.now();
+        let begins = match clip.and_then(|clip| self.round_at(clip, now.running)) {
+            Some(round) => {
+                let next = Ticks(round.apart + round.from.0 + round.long.0);
+                (next.0, self.clock.place(next).song)
+            }
+            None => {
+                let at = clip.and_then(|clip| song.value(clip, "at")?.time());
+                let at = at.unwrap_or_else(|| self.time_map().next(Line::Bar, now.song));
+                (now.running.0 - now.song.0 + at.0, at)
+            }
+        };
+        let n = self.players.runs.get(&player).map_or(0, |runs| runs.n);
+        let each = [0, 1].map(|more| {
+            let begins = (begins.0 + more * long.0, Ticks(begins.1.0 + more * long.0));
+            self.ask_in(song, player, n + 1 + more as u64, begins)
+        });
+        each.into()
     }
 
     /// What's written on each track from one place on, by the running clock and in the song, in the song's order.
     fn notes_of_tracks(
         &self,
+        sound: &Records,
         (running, song): (i64, Ticks),
         long: Ticks,
     ) -> Vec<(String, Vec<Note>)> {
-        let sound = self.sound();
         let mut tracks: Vec<(f64, Id, String)> = sound
             .of(Kind::Track)
             .filter(|(id, _)| *id != Id::MAIN)

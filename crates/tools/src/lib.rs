@@ -136,6 +136,11 @@ pub trait Dawai {
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
     /// once. An error says why it can't be done.
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
+    /// Runs these loops of a player where nobody hears them, after those that are about to play, and hands over how each went. It
+    /// returns at once. An error says why it can't be done.
+    fn tries_players(&mut self, _: Vec<stage::ToRun>, _: TriedLoops) -> Result<(), String> {
+        Err("This dawai can't run players".into())
+    }
     /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
     /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
@@ -206,6 +211,9 @@ fn cant(what: &str) -> stage::Refused {
         fix: "Ask the person to open the song in dawai's window".into(),
     }
 }
+
+/// Takes how each loop went, in the order they were asked for.
+pub type TriedLoops = Box<dyn FnOnce(Vec<Result<stage::Gave, stage::Stopped>>) + Send>;
 
 /// A recording that's loaded.
 #[derive(Clone, Debug)]

@@ -3,6 +3,7 @@ use super::curve;
 use super::files;
 use super::from_song;
 use super::notes::Diff;
+use super::players;
 use super::record;
 use super::shape::Shape;
 use super::slices::Cut;
@@ -231,6 +232,9 @@ fn set_line(reading: &Reading, change: &Change) -> String {
             true => format!("{is} was called that already"),
             false => format!("{} is called {is} now ({})", change.was, thing.id),
         };
+    }
+    if thing.part == Some(Of::Field("code")) && !change.same {
+        return players::new_code(reading, thing.id);
     }
     let name = values::name(reading, thing);
     let mut line = match change.same {
