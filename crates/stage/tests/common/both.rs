@@ -188,10 +188,6 @@ impl Both {
         self.both(|stage| stage.jump(to));
     }
 
-    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
-        self.both(|stage| stage.go_round(round));
-    }
-
     pub fn plays_on(&mut self, track: Id, plays: OnTrack) {
         self.both(|stage| stage.plays_on(track, plays.clone()));
     }

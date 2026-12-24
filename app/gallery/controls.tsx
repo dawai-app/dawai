@@ -284,6 +284,7 @@ export function Controls() {
         <Item says="On the strip of the next 8 bars"><div style={{ display: "grid", gap: 8, justifyItems: "start", maxWidth: 220 }}>
           <WaitingLabel who={moss} track={3} text="Bass: swap to “Rolling”" /><WaitingLabel who={you} track={4} text="Four chords" /><WaitingLabel text="+3 more" /><WaitingLabel who={pico} track={1} text="Hats: open the filter a little, then close it" /></div></Item>
         <Item says="A ramp there is as long as it takes"><div style={{ width: 260 }}><WaitingLabel lasts who={you} text="Energy to 90 %" /></div></Item>
+        <Item says="A loop in the top bar: off, on, waiting to start"><span className="buttons"><Button hollow on={false} onPress={nothing}>Loop 17–20</Button><Button hollow on onPress={nothing}>Looping 17–20</Button><Button hollow waiting on={false} onPress={nothing}>Loop 33–40</Button></span></Item>
         <Item says="Stopping a track: ready, on its way, done"><span className="buttons"><Stop track="Bass" onPress={nothing} /><Stop track="Lead" waiting={{ who: moss, text: "Stops next bar" }} onPress={nothing} /><Stop track="Voice" stopped onPress={nothing} /></span></Item>
       </div>
       <Item says="Drawn notes: the one sounding is brightest, a solid edge is selected, corners are the keyboard’s place"><Drawn /></Item>

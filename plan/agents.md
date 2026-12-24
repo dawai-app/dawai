@@ -36,6 +36,7 @@ Agent → edit   as a private try called "answer"
 - **Private tries.** An agent can build and check something nobody else hears, then apply it in one move.
 - **Nothing is locked.** An edit is refused only if someone changed the same thing since the agent last looked.
 - **Errors teach.** They say what was wrong and how to fix it. Nothing is ever ignored silently.
+- **Agents can bring any sound file on the Mac into the song.** Sound files only. dawai copies the file into the song and never changes, moves or deletes the original.
 - **Agents undo their own work.** A person can undo anyone's.
 - **Notes are short text,** one line each: `2|3.5 Ab1 .5 v96` is bar 2, beat 3.5, A♭1, half a beat, velocity 96.
 - **`hear` measures, and never judges.** Claude can't take in audio, so it gives numbers and what changed, never "good" or "bad".
