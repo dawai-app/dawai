@@ -28,6 +28,12 @@ const LOOKS: Duration = Duration::from_millis(20);
 /// How long before the reply has to be there it stops copying, or waiting for the disk.
 const ENDS: Duration = Duration::from_secs(5);
 
+/// Without the end, two agents could go on opening their own song in turns.
+const LOOK_FIRST: &str = "Call `look` first, to see the song that's open now. If what you were doing belongs in the other song, tell the person, and don't open that one by yourself";
+
+/// The person, as [`others`] calls them.
+const PERSON: &str = "the person";
+
 /// The songs there are. It touches the disk, so never on the song's thread.
 pub trait Songs: Send {
     /// By name. Every song that has been open since dawai started is in it too, wherever it is.
@@ -83,7 +89,7 @@ impl OtherSong {
     fn is_open(&self) -> String {
         let OtherSong { by, before, now } = self;
         format!(
-            "{by} has opened another song, {now:?}. Your edits are all in {before:?}, but a cue of yours that was still waiting there is gone"
+            "{by} has opened another song, {now:?}, for everyone. Your edits are all in {before:?}, and any cue you had waiting there won't happen"
         )
     }
 
@@ -95,7 +101,7 @@ impl OtherSong {
     /// In place of what was asked for, which was about the one before.
     pub(crate) fn instead(&self) -> Refusal {
         let wrong = format!("{}. So this wasn't done", self.is_open());
-        Refusal::new(wrong, "Call `look` first, to see the song that's open now")
+        Refusal::new(wrong, LOOK_FIRST)
     }
 }
 
@@ -103,7 +109,7 @@ impl OtherSong {
 pub(crate) fn another() -> Refusal {
     Refusal::new(
         "Another song was opened meanwhile, so this wasn't done",
-        "Call `look` first, to see the song that's open now",
+        LOOK_FIRST,
     )
 }
 
@@ -190,7 +196,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
         _ => Refusal::new(
             format!("{name:?} is made, but it isn't open. {}", no.wrong),
             format!(
-                "{}. To open it, use {{\"do\": \"open\", \"name\": {name:?}}}",
+                "{}. To open {name:?} all the same, use {{\"do\": \"open\", \"name\": {name:?}}}",
                 no.fix
             ),
         ),
@@ -207,7 +213,7 @@ pub(crate) fn project(turns: &Turns) -> Result<String, Refusal> {
     let mut said = format!(
         "{what} It isn't playing. `look` shows it.\nBefore it, {before:?} was open. Everything in it is saved."
     );
-    if !others.is_empty() {
+    if others.iter().any(|one| one != PERSON) {
         said += "\nAgents that were here are told in their next reply.";
     }
     for note in notes {
@@ -296,7 +302,7 @@ fn capital(text: &str) -> String {
 fn others(call: &Call) -> Vec<String> {
     let mut others = vec![];
     if call.dawai.is_person_here() {
-        others.push("the person".to_string());
+        others.push(PERSON.to_string());
     }
     let here = call.here.iter().filter(|name| *name != call.name);
     others.extend(here.cloned());
@@ -326,11 +332,14 @@ fn may_swap(call: &Call) -> Result<Vec<String>, Refusal> {
     if others.is_empty() || anyway == Some(true) {
         return Ok(others);
     }
-    let are = if others.len() == 1 { "is" } else { "are" };
+    let (are, them) = match others.len() {
+        1 => ("is", "them too"),
+        _ => ("are", "all of them"),
+    };
     let who = capital(&listed(&others));
     Err(Refusal::new(
-        format!("{who} {are} here, and the other song would open for everyone"),
-        "Ask first. If they agree, add \"anyway\": true",
+        format!("{who} {are} here, and the other song would open for {them}"),
+        "If the person asked you for this, add \"anyway\": true. Otherwise ask them first",
     ))
 }
 
@@ -390,7 +399,7 @@ fn swap(turns: &Turns, mut other: Other) -> Result<(Vec<String>, Closing), Refus
             if other.made_after.is_some_and(|after| after != newest) {
                 let no = Refusal::new(
                     "The original was changed meanwhile, and the copy doesn't have that",
-                    "The original stays open",
+                    "The original stays open. For a copy that has that too, make another one under a new name",
                 );
                 return Went::No(no, other);
             }

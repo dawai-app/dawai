@@ -99,6 +99,20 @@ test("dawai stopped: it says what's gone, and only once", async () => {
   await says(page, "dawai stopped and started again. Everything you and agents did before that wasn’t saved, and is gone.");
 });
 
+test("an agent opens another song: the window begins afresh, and nothing of the last one is left", async () => {
+  const { page } = await open();
+  // An agent comes, which is an ordinary notice about the last song. And another view is chosen.
+  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false }]; p.say({ is: "people", people: p.people }); });
+  await says(page, "Juno is here.");
+  const view = (name: string) => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name });
+  await view("Clips").click();
+  await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.saving = { saving: "yes" }; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
+  await says(page, "Moss opened “Rain”. The song before it is saved.");
+  assert.equal(await page.locator(".notice").count(), 1, "only the new one");
+  assert.equal(await page.title(), "Rain");
+  assert.equal(await view("Song").getAttribute("aria-selected"), "true");
+});
+
 test("dawai is away for long: it says only what it knows, and takes it back when dawai is there again", async () => {
   const { page } = await open("away"), says = page.getByText("This window keeps trying. If you still hear music, leave dawai open. If it has stopped, everything you and agents did is gone, because this song wasn’t saved.");
   await says.waitFor();

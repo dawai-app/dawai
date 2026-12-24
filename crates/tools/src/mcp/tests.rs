@@ -861,7 +861,7 @@ impl Stand {
     }
 }
 
-const OPENED: &str = "Fern has opened another song, \"Snow\". Your edits are all in \"Rain\", but a cue of yours that was still waiting there is gone. ";
+const OPENED: &str = "Fern has opened another song, \"Snow\", for everyone. Your edits are all in \"Rain\", and any cue you had waiting there won't happen. ";
 
 /// Once, and before it can change anything there.
 #[test]

@@ -204,6 +204,7 @@ impl Windows {
         to: &Line,
         hello: &Map<String, Json>,
         takes: &[&str],
+        opened_by: Option<&str>,
     ) -> (usize, u64) {
         let back = hello.get("back").filter(|back| back["run"] == *self.run());
         let known = back.and_then(|back| {
@@ -234,7 +235,13 @@ impl Windows {
         let it = &mut self.windows[window];
         (it.line, it.to) = (line, Some(to.clone()));
         let until = known.map(|_| it.until);
-        let hello = messages::hello((&run, &self.started), &it.name, self.you.id(), takes, until);
+        let hello = messages::hello(
+            (&run, &self.started, opened_by),
+            &it.name,
+            self.you.id(),
+            takes,
+            until,
+        );
         to.begin(Text::new(hello.into()));
         (window, answered)
     }
@@ -244,7 +251,7 @@ impl Windows {
         if dawai.agents_can_edit() {
             takes.push(ADDRESS);
         }
-        let (window, answered) = self.hello(line, &to, hello, &takes);
+        let (window, answered) = self.hello(line, &to, hello, &takes, dawai.opened_by());
         to.begin(Text::new(self.nodes.clone()));
         self.say_whole(window, answered + 1, dawai);
     }
@@ -520,7 +527,7 @@ impl Windows {
     pub fn heard_after_fault(&mut self, heard: Heard, wrong: &str, fix: &str) {
         match heard {
             Heard::Came { line, to, hello } => {
-                self.hello(line, &to, &hello, &TAKES);
+                self.hello(line, &to, &hello, &TAKES, None);
                 to.begin(Text::new(messages::fault(wrong, fix).into()));
             }
             Heard::Asked { line, ask } => {

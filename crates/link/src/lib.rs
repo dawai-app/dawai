@@ -49,6 +49,10 @@ pub trait Dawai {
     fn run(&self) -> u64 {
         0
     }
+    /// The name of whoever opened this one in place of the one before.
+    fn opened_by(&self) -> Option<&str> {
+        None
+    }
     fn new_id(&mut self, kind: Kind) -> Id;
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;

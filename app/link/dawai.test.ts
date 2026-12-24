@@ -449,11 +449,11 @@ test("it stops on purpose: stopped. It stays away: only probably", async () => {
 });
 
 test("another song is opened: it's shown, what was asked for in the last one is gone, and dawai hasn't restarted", async () => {
-  const { pretend, time, dawai, shown, state } = await start({ holding: true, started: "run 1" }), old = dawai.edit(set(50));
+  const { pretend, time, dawai, shown, state } = await start({ holding: true, started: "run 1", openedBy: "Moss" }), old = dawai.edit(set(50));
   pretend.restart(SONG);
   await time.pass(300);
-  const { songs, restarted } = dawai.known();
-  assert.deepEqual([await outcome(old), state(), shown(), songs, restarted], ["gone", "on", [44], 1, 0]);
+  const { songs, openedBy, restarted } = dawai.known();
+  assert.deepEqual([await outcome(old), state(), shown(), songs, openedBy, restarted], ["gone", "on", [44], 1, "Moss", 0]);
 });
 
 test("dawai can't be reached, however that shows, and the tries get fewer", async () => {

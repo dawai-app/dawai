@@ -44,6 +44,7 @@ export interface Known {
   fault?: Pick<Fault, "wrong" | "fix">;
   before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
   songs: number; // how many times another song was opened while this window was here
+  openedBy?: string; // who opened the one that's here now, if anyone but dawai did
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
@@ -400,7 +401,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#ready = true;
     this.#at(m.playback.place);
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs: this.#known.songs + Number(this.#moved) });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs: this.#known.songs + Number(this.#moved), openedBy: this.#hello?.opened_by });
     this.#moved = false;
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });

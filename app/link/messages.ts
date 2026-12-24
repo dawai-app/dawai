@@ -52,10 +52,10 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
  *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
- *  changes when dawai starts, and is only there for what the window says. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; started: string; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }

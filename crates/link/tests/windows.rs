@@ -631,6 +631,8 @@ fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
     let (again, whole) = desk.window().greet(SECRET, Some(back));
     assert_eq!(again["started"], hello["started"]);
     assert_ne!(again["run"], hello["run"]);
+    let by = |hello: &Value| hello.get("opened_by").cloned();
+    assert_eq!((by(&hello), by(&again)), (None, Some(json!("Moss"))));
     assert_eq!((again.get("back"), &whole["number"]), (None, &json!(0)));
     assert_eq!(whole["answers"], json!([]));
     let tempos = whole["song"].as_array().unwrap().iter();
