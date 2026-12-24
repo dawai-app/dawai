@@ -74,7 +74,7 @@ fn copy(track: Id) -> CopyTrack {
 #[test]
 fn a_copy_is_the_same_track_again() {
     let mut told = 0;
-    for seed in 0..40 {
+    for seed in 0..50 {
         let (mut song, mut dice) = (Song::new(all_nodes()), Dice::new(seed));
         for _ in 0..60 {
             let steps = allowed(&mut song, &mut dice);

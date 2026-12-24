@@ -5,11 +5,12 @@ use std::{f64::consts::TAU, sync::Arc};
 
 /// Looks at one window of stereo sound at a time.
 pub(crate) struct Spectrum {
-    fft: Arc<dyn Fft<f64>>,
+    /// In 32-bit numbers, which takes about half as long as 64, and is exact to far below what's heard.
+    fft: Arc<dyn Fft<f32>>,
     /// The fade in and out over each window, so that its ends don't count as sound of their own.
-    fade: Vec<f64>,
-    values: Vec<Complex<f64>>,
-    scratch: Vec<Complex<f64>>,
+    fade: Vec<f32>,
+    values: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
     energy: Vec<f64>,
 }
 
@@ -20,7 +21,7 @@ impl Spectrum {
         assert!(window <= length);
         let fft = FftPlanner::new().plan_fft_forward(length);
         let fade = (0..window)
-            .map(|i| 0.5 - 0.5 * (TAU * i as f64 / window as f64).cos())
+            .map(|i| (0.5 - 0.5 * (TAU * i as f64 / window as f64).cos()) as f32)
             .collect();
         Spectrum {
             values: vec![Complex::default(); length],
@@ -35,24 +36,37 @@ impl Spectrum {
     /// the sample rate over `length`. The scale means nothing: only compare them.
     pub(crate) fn of(&mut self, window: &[[f32; 2]]) -> &[f64] {
         assert_eq!(window.len(), self.fade.len());
-        self.energy.fill(0.0);
-        // One side at a time: both at once would be quicker, but then swapping them would change
-        // the last digits.
-        for side in 0..2 {
-            for ((value, sample), fade) in self.values.iter_mut().zip(window).zip(&self.fade) {
-                *value = Complex::new(sample[side] as f64 * fade, 0.0);
-            }
-            self.values[window.len()..].fill(Complex::default());
-            self.fft
-                .process_with_scratch(&mut self.values, &mut self.scratch);
-            // Half of them, since the rest mirror these.
-            for (energy, value) in self.energy.iter_mut().zip(&self.values) {
-                *energy += value.norm_sqr();
-            }
+        if window.iter().flatten().all(|&v| v == 0.0) {
+            self.energy.fill(0.0);
+            return &self.energy;
         }
-        // All but the first and last stand for their mirror image too.
-        let last = self.energy.len() - 1;
-        self.energy[1..last].iter_mut().for_each(|e| *e *= 2.0);
+        // Both sides in one go: what they share and how they differ, as the two halves of one number.
+        // Swapping the sides only turns the difference's sign round. So its first value that isn't 0
+        // settles the sign, and swapping them changes nothing, not even the last digits.
+        let first = window.iter().map(|[l, r]| l - r).find(|d| *d != 0.0);
+        let sign = if first.is_some_and(|d| d < 0.0) {
+            -1.0
+        } else {
+            1.0
+        };
+        for ((value, [l, r]), fade) in self.values.iter_mut().zip(window).zip(&self.fade) {
+            *value = Complex::new((l + r) * fade, (l - r) * sign * fade);
+        }
+        self.values[window.len()..].fill(Complex::default());
+        self.fft
+            .process_with_scratch(&mut self.values, &mut self.scratch);
+        let length = self.values.len();
+        // In 64 bits, because the squares of the largest values don't fit in 32.
+        let power = |v: Complex<f32>| (v.re as f64).powi(2) + (v.im as f64).powi(2);
+        for (i, energy) in self.energy.iter_mut().enumerate() {
+            // An item and its mirror image together have the energy of both sides, each side counted
+            // four times.
+            let both = power(self.values[i]) + power(self.values[(length - i) % length]);
+            // All but the first and last stand for their mirror image too, so those two count half
+            // as much.
+            let ends = i == 0 || i == length / 2;
+            *energy = both * if ends { 0.25 } else { 0.5 };
+        }
         &self.energy
     }
 }

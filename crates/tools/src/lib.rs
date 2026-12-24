@@ -93,9 +93,10 @@ pub trait Dawai {
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
     /// once. An error says why it can't be done.
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
-    /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
+    /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
+    /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String>;
     /// What puts a recording in the song's folder. It's used where renders are listened to. An error says why it can't be
     /// done.
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {

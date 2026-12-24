@@ -180,13 +180,17 @@ pub(crate) fn look_for(
         seconds,
     } = wanted;
     let no = move |no| in_step(step, steps, no);
-    let minutes = seconds / 60.0;
-    if minutes > MINUTES {
+    let too_long = |seconds: f64| {
+        let minutes = seconds / 60.0;
         let wrong = format!(
             "{name} is {} minutes long, and dawai can find hits in {MINUTES} minutes at most",
             minutes.ceil()
         );
-        return Err(no(Refusal::new(wrong, format!("Use {}", slices::WAYS))));
+        let refusal = || Refusal::new(wrong, format!("Use {}", slices::WAYS));
+        (minutes > MINUTES).then(refusal)
+    };
+    if let Some(long) = too_long(seconds) {
+        return Err(no(long));
     }
     if let Some(bar) = gone_by(call, ask) {
         let wrong = format!("Bar {bar} has already gone by");
@@ -201,6 +205,11 @@ pub(crate) fn look_for(
         None => call.dawai.recording(&file),
     };
     let recording = recording.map_err(|why| no(not_here(&name, why)))?;
+    // A song from elsewhere can say its recording is shorter than it is.
+    let really = recording.sound.len() as f64 / f64::from(recording.rate.max(1));
+    if let Some(long) = too_long(really) {
+        return Err(no(long));
+    }
     let busy = Refusal::new(
         format!("dawai was busy, and the hits of {name} weren't found within 50 seconds"),
         "Try again, or use \"8 equal\"",

@@ -124,11 +124,20 @@ impl Unit {
 
 impl Unit {
     /// The other way round from [`written`](Self::written): "1.2 kHz", "1200hz" or "1200". A plain number is in the
-    /// unit itself. Nothing if it can't be read, or if it's a recording or some text.
+    /// unit itself. Hz can be a note too: "F1", or "43.6535 Hz (F1)", as agents are shown it. Nothing if it can't be read,
+    /// or if it's a recording or some text.
     pub fn read(self, text: &str) -> Option<f64> {
-        let text = tidy(text);
+        let tidied = tidy(text);
+        let mut text = tidied.as_str();
         match self {
-            Unit::Pitch => return read_pitch(&text).or_else(|| read_number(&text)),
+            Unit::Pitch => return read_pitch(text).or_else(|| read_number(text)),
+            Unit::Hz => {
+                if let Some(pitch) = read_pitch(text) {
+                    let hz = digits(440.0 * ((pitch - 69.0) / 12.0).exp2());
+                    return Some(hz).filter(|hz| hz.is_finite());
+                }
+                text = without_note(text);
+            }
             Unit::Sample | Unit::Text => return None,
             _ => {}
         }
@@ -161,6 +170,15 @@ impl Unit {
 fn tidy(text: &str) -> String {
     let text = text.replace('\u{a0}', " ").replace('\u{2212}', "-");
     text.trim().to_lowercase()
+}
+
+/// "43.6535 hz" of "43.6535 hz (f1)".
+fn without_note(text: &str) -> &str {
+    let parts = text.strip_suffix(')').and_then(|text| text.split_once('('));
+    match parts {
+        Some((value, note)) if read_pitch(note).is_some() => value.trim_end(),
+        _ => text,
+    }
 }
 
 /// "2.5", "+3" or "1/3".
