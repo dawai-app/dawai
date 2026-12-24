@@ -485,7 +485,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         (json!({"for": []}), "Give a name to read it in full.", false),
         (
             json!({"for": ["zzz"]}),
-            "Nothing found for \"zzz\". This is all there is. If you do without it, tell the person that dawai doesn't have it. Give a name to read it in full.",
+            "Nothing found for \"zzz\". Try plainer words, or look through the list below. If you do without it, tell the person you didn't find it. Give a name to read it in full.",
             false,
         ),
         (
