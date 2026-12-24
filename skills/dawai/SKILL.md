@@ -6,10 +6,10 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 
 A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
-- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `undo` and `hear`.
+- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `cue`, `undo`, `hear` and `project`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
 - **At the end, name what you missed in dawai for this,** such as a kind of effect or movement, also when you made it another way or left it out. They can't tell that from the result.
-- **What you can't do yet:** start or stop the music, or bring in a sound from outside dawai, such as a file on the Mac or a microphone. The person presses Play. If what's asked needs something you can't do, say so and offer what you can do instead.
+- **What you can't do yet:** launch clips, or bring in a sound from outside dawai, such as a file on the Mac or a microphone. If what's asked needs something you can't do, say so and offer what you can do instead.
 
 ## You can't hear it, but you can measure it
 
@@ -48,6 +48,7 @@ If you can't tell which it is, do the smaller one and say what you could do next
 - Ask first before removing or replacing something the person made, unless that's what they asked for.
 - After a sketch or a big change, stop and let them listen.
 - When something is unclear, choose, do it and say what you chose. Ask only if the two answers would lead to very different music.
+- **A new part goes over the bars it's meant to go with.** If they don't say which, put it in empty bars, say where it is and offer to move it.
 
 ## Changing the song
 
@@ -68,6 +69,7 @@ For example, two bars of a clip written again:
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
+- **`cue` plays the song, stops it, or goes to another place in it.** Music that you start is always silent, also if they pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they listen, stop or jump only if they asked for that: after your stop, only they can start it with sound.
 
 ## A new sound
 

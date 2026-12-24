@@ -99,7 +99,7 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
                   });
                   drawNotes(c, on, notes(w), view, [low, high], { ...paint.editor, note: paint.colour }, tallest);
                 }
-                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h);
+                if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h, track.silent);
               }} /> : <p className="none inside">No clip here.</p>}
           </div>
         </div>

@@ -17,6 +17,9 @@ export class Pretend {
   /** It can't be reached. */
   down = false;
   secret = "secret";
+  /** The dawai it is, if `run` alone doesn't say: it stays when another song is opened. */
+  started: string | undefined;
+  openedBy: string | undefined;
   /** In the address for agents. */
   key = "k3y-nobody-sees";
   /** The old one was damaged. */
@@ -100,7 +103,7 @@ export class Pretend {
   #greet({ back, secret }: WindowHello) {
     if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
-    this.say({ is: "hello", version: this.version, run: this.run, window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes] });
+    this.say({ is: "hello", version: this.version, run: this.run, started: this.started ?? this.run, ...(this.openedBy && { opened_by: this.openedBy }), window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes] });
     if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
@@ -130,8 +133,8 @@ export class Pretend {
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
     if (m.is === "play" || m.is === "pause" || m.is === "jump") {
-      const { place, unheard } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard };
+      const { place, unheard, silent, by } = this.playback;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by }) };
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });

@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipBars, clipId, type Keeping } from "./kept.ts";
-import { notYet, sounding, type Clip, type Tall, type Track } from "./model.ts";
+import { notYet, runs, sounding, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
 import { PAUSE, zoomKey } from "./scroll.ts";
@@ -23,12 +23,12 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   }, []);
   // What's playing can change by itself, but not under a hand.
   const busy = useBusy(lane), last = useRef<{ track: string; id: string }>(undefined), was = track && busy() && last.current?.track === track.id ? last.current.id : undefined;
-  const shown = track && (clip ?? (was === undefined ? undefined : allOf(track).find((c) => clipId(track, c) === was)) ?? sounding(track, now.beat()) ?? track.clips.find((c) => c));
+  const shown = track && (clip ?? (was === undefined ? undefined : allOf(track).find((c) => clipId(track, c) === was)) ?? runs(track, now.beat()) ?? track.clips.find((c) => c));
   last.current = track && shown && { track: track.id, id: clipId(track, shown) };
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
   const zoomed = useSeen(whole, () => whole.zoomed), keeps = useKeeps(zoomed, () => lane.current!.querySelector<HTMLElement>(".notes .rows") ?? lane.current!);
   useLayoutEffect(() => { whole.clip = clipBars(song, shown); });
-  const step = () => { keeping.step(song, now.beat()); if (track && shown) whole.step(now.clipAt(track, shown) * shown.beats, now.playing && sounding(track, now.beat()) === shown); };
+  const step = () => { keeping.step(song, now.beat()); if (track && shown) whole.step(now.clipAt(track, shown) * shown.beats, now.playing && runs(track, now.beat()) === shown); };
   useLayoutEffect(step, []); // the playhead may have gone on while this was away
   useFrame(step);
   useWide(lane, near);

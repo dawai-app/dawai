@@ -75,7 +75,8 @@ pub fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
     })
 }
 
-fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
+/// `#417 lands at bar 13, in 1.42 s.`, whether it's heard then or not.
+pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
     let number = asked.number;
     let Some(waiting) = &asked.waiting else {
         return format!("#{number} is in the song now.");

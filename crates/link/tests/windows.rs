@@ -1,8 +1,8 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
-use song::{Id, Kind, Step};
-use stage::{Ask, When};
+use song::{Id, Kind, Song, Step};
+use stage::{Ask, Stage, When};
 
 mod common;
 
@@ -714,4 +714,32 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     one.until(ask);
     two.hears("next");
     two.hears("change");
+}
+
+/// Whatever a window asked for was about the last one, also if it only gets here now.
+#[test]
+fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
+    let desk = Desk::new();
+    let mut one = desk.window();
+    let (hello, _) = one.greet(SECRET, None);
+    let ask = one.asks(adds(16));
+    one.until(ask);
+    // It asks for something just as another song is opened.
+    desk.does(|program| {
+        program.stage = Stage::new(Song::new(common::song_tests::nodes()), 48_000.0);
+        program.run = 1;
+    });
+    one.asks(adds(32));
+    while one.hear().is_some() {}
+
+    let back = json!({"run": hello["run"], "window": hello["window"], "answered": 1});
+    let (again, whole) = desk.window().greet(SECRET, Some(back));
+    assert_eq!(again["started"], hello["started"]);
+    assert_ne!(again["run"], hello["run"]);
+    let by = |hello: &Value| hello.get("opened_by").cloned();
+    assert_eq!((by(&hello), by(&again)), (None, Some(json!("Moss"))));
+    assert_eq!((again.get("back"), &whole["number"]), (None, &json!(0)));
+    assert_eq!(whole["answers"], json!([]));
+    let tempos = whole["song"].as_array().unwrap().iter();
+    assert_eq!(tempos.filter(|one| one.get("bpm").is_some()).count(), 1);
 }

@@ -592,3 +592,49 @@ fn a_pipe_in_the_way_of_saving_is_taken_away() {
     let opened = open(&folder, all_nodes()).unwrap();
     super::is_same(&song, &opened.song);
 }
+
+/// Whatever the folder it came from has in it, only recordings are copied, and it's whole before it has its name.
+#[test]
+fn a_copy_has_the_song_and_its_recordings_and_no_history() {
+    let place = Place::new();
+    let mut opened = make(&place.song(), all_nodes()).unwrap();
+    let mut add = |name: &str, text: &str| {
+        let file = opened.samples.add(text.as_bytes(), Ending::Wav).unwrap();
+        let id = opened.song.new_id(Kind::Sample);
+        let fields = [
+            ("name", name.into()),
+            ("file", file.as_str().into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 480i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        let made = opened.song.edit(vec![Step::make(id, fields)], by("person"));
+        made.unwrap();
+        file
+    };
+    let (kick, gone) = (add("Kick", "a kick"), add("Gone", "a snare"));
+    let samples = place.song().join("samples");
+    fs::remove_file(samples.join(&gone)).unwrap();
+    make_pipe(&samples.join(&gone));
+    // Nobody may write in it, and the copy is on the disk all the same.
+    fs::set_permissions(samples.join(&kick), fs::Permissions::from_mode(0o400)).unwrap();
+
+    let to = place.0.join("Evening.dawai");
+    let song = opened.song.clone();
+    let copied = song::saving::copy(&to, song, &opened.samples, || true).unwrap();
+    assert_eq!(copied.notes.len(), 1, "{:?}", copied.notes);
+    assert!(copied.notes[0].contains("Gone"), "{:?}", copied.notes);
+    assert_eq!(fs::read(to.join("samples").join(&kick)).unwrap(), b"a kick");
+    assert_eq!(names(&to.join("samples")), [kick]);
+    assert_eq!(copied.song.since(0).count(), 0);
+    assert_eq!(opened.song.since(0).count(), 2);
+    assert_eq!(copied.song.records().len(), opened.song.records().len());
+    drop(copied);
+
+    // One that's called off leaves nothing, and what's there is never written over.
+    let song = || opened.song.clone();
+    let late = place.0.join("Late.dawai");
+    assert!(song::saving::copy(&late, song(), &opened.samples, || false).is_err());
+    assert!(song::saving::copy(&to, song(), &opened.samples, || true).is_err());
+    assert_eq!(place.names(), ["Evening.dawai", "Morning.dawai"]);
+}

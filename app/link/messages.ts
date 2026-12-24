@@ -53,10 +53,11 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 // dawai to the window.
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
- *  `run` is new each time dawai starts. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
+ *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
@@ -114,8 +115,9 @@ export interface Waiting {
 export interface Place { at: number; running: number }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
- *  `heard`: it comes out of the speakers. It's false while only an agent pressed Play. */
-export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean }
+ *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
+ *  "Hear it", since it last stopped. And `by`: who started it last, or turned its sound on, if that's known. */
+export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean; silent?: boolean; by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 

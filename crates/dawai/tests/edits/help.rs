@@ -66,6 +66,7 @@ impl Desk {
             "edit" => self.call("Juniper", edit, fields),
             "look" => self.call("Juniper", look, fields),
             "undo" => self.call("Juniper", undo, fields),
+            "cue" => self.call("Juniper", cue, fields),
             "find" => {
                 let records = self.records();
                 find(records, fields.as_object().unwrap()).map_err(|no| no.to_string())
@@ -111,6 +112,16 @@ fn every_example_works(has_calls: bool, listens: bool) {
         desk.does(song());
         for example in page.examples() {
             if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
+                continue;
+            }
+            // It needs a dawai with a folder of songs: together/songs.rs tries these.
+            if matches!(
+                example,
+                Example::Call {
+                    tool: "project",
+                    ..
+                }
+            ) {
                 continue;
             }
             tried += 1;

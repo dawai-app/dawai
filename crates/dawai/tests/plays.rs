@@ -2,7 +2,7 @@
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::Ask;
+use stage::{Act, Ask, When};
 use time::Ticks;
 
 const BEAT: Ticks = Ticks(960);
@@ -188,6 +188,91 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
         assert!(open.jump(nowhere).is_err());
         assert_eq!(open.sounding().at, open.stage().now().song);
     }
+}
+
+/// What an agent asked for on a bar: the sound is the old song up to that exact sample, and from there it's the song from the
+/// other place, with the edit that landed on the same bar.
+#[test]
+fn a_cue_jumps_and_stops_on_the_exact_sample() {
+    let [mut open, mut same] = [1, 1].map(open);
+    let bar = open
+        .stage()
+        .time_map()
+        .ticks_at_bar_beat(time::BarBeat { bar: 2, beat: 1.0 });
+    let bar = bar.unwrap();
+    let to_bar = open
+        .stage()
+        .time_map()
+        .seconds(bar)
+        .nearest_sample(RATE.into()) as usize;
+    for each in [&mut open, &mut same] {
+        each.play().unwrap();
+        played(each, 1_000);
+    }
+    let level = own(&open, "Bass", Part::Level);
+    let quieter = vec![Step::set(level, "set.level", -30.0)];
+    let to = Ticks(5 * 960);
+    let jump = vec![Act::Play { from: Some(to) }];
+    open.cue("play from there", jump, agent()).unwrap();
+    open.edit(quieter, agent()).unwrap();
+    let song = open.stage().song().clone();
+    let heard = played(&mut open, to_bar - 1_000 + 20_000);
+    let (before, after) = heard.split_at(to_bar - 1_000);
+    assert!(before == played(&mut same, to_bar - 1_000));
+    let mut new = a_new_one_with(&song);
+    new.jump(to).unwrap();
+    new.play().unwrap();
+    assert!(after == played(&mut new, 20_000));
+    assert_eq!(open.sounding().at, open.stage().now().song);
+    assert_eq!(open.sounding().at, new.sounding().at);
+
+    // On the next beat, because by the next bar the song is over.
+    let stop = agent().at(When::Beat);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
+    let at = open.stage().waiting()[0].lands.unwrap();
+    played(&mut open, 5 * RATE as usize);
+    assert!(!open.sounding().is_playing);
+    assert_eq!(open.sounding().at, at.song);
+    assert!(loudest(&played(&mut open, 1_000)) < 0.001);
+    // And it goes on from there. The bass is turned down by now, so it's not loud.
+    open.cue("play", vec![Act::Play { from: None }], agent())
+        .unwrap();
+    let mut new = a_new_one_with(&song);
+    new.jump(at.song).unwrap();
+    new.play().unwrap();
+    let heard = played(&mut open, RATE as usize);
+    assert!(heard == played(&mut new, RATE as usize));
+    assert!(loudest(&heard) > 0.001, "{}", loudest(&heard));
+}
+
+/// Someone pauses and plays again, and nothing stops it later because of what was asked before.
+#[test]
+fn a_persons_hand_takes_out_what_an_agent_would_do() {
+    let mut open = open(1);
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 1_000);
+    let stop = open.cue("stop", vec![Act::Stop], agent().at(When::Bar));
+    let stop = stop.unwrap().number;
+    link::Dawai::pause(&mut open).unwrap();
+    assert!(open.stage().waiting().is_empty());
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 3 * RATE as usize);
+    assert!(open.sounding().is_playing);
+    let who = Who::new("a1");
+    assert_eq!(tools::Dawai::taken_out(&mut open, &who), [stop]);
+    assert_eq!(tools::Dawai::taken_out(&mut open, &who), Vec::<u64>::new());
+}
+
+/// The bar line is right where the stop would land.
+#[test]
+fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
+    let mut open = open(1);
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 1_000);
+    open.cue("stop", vec![Act::Stop], agent()).unwrap();
+    link::Dawai::jump(&mut open, Ticks(2 * 3840)).unwrap();
+    played(&mut open, 3 * RATE as usize);
+    assert!(open.sounding().is_playing && open.sounding().at > Ticks(2 * 3840));
 }
 
 #[test]

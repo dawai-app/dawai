@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 #[path = "common/agent.rs"]
 mod agent;
+#[path = "together/songs.rs"]
+mod songs;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 use agent::{Agent, number, person, song};
