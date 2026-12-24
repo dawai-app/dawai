@@ -16,8 +16,9 @@ pub(crate) mod full;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
+mod played;
 mod players;
-mod ramps;
+pub(crate) mod ramps;
 #[cfg(test)]
 mod tests;
 pub(crate) mod values;
@@ -36,6 +37,10 @@ pub struct Room<'a> {
     /// Nothing plays, and if an agent starts it the person hears it.
     pub would_be_heard: bool,
     pub at: Ticks,
+    /// The running tick that's heard now.
+    pub heard_up_to: Ticks,
+    /// The agent's own edits that landed and that the player couldn't take.
+    pub unheard: &'a [u64],
     /// Why the song can't be saved right now, if it can't.
     pub cant_save: Option<String>,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
@@ -171,6 +176,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         with_news,
     };
     let playback = call.dawai.playback();
+    let unheard = call.dawai.unheard(call.by);
     let room = Room {
         cant_save: call.dawai.cant_save(),
         stage: call.dawai.stage(),
@@ -178,6 +184,8 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
         would_be_heard: call.would_be_heard(),
         at: playback.at,
+        heard_up_to: call.dawai.heard_up_to(),
+        unheard: &unheard,
         while_playing: WHILE_PLAYING,
         failed: &failed,
         here: call.here,

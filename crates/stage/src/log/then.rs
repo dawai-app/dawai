@@ -1,5 +1,5 @@
 //! A moment that was, found again by walking back from now.
-use super::{Did, Facts, Moves, Noted, Ran};
+use super::{Did, Facts, Moves, Noted, Pass, Ran};
 use crate::{OnTrack, Stage};
 use song::{Fact, Id, Records, Who};
 use std::collections::{BTreeMap, HashSet};
@@ -173,6 +173,37 @@ impl Stage {
     /// How the song goes now, without the copy of it that's in [`Stage::then`].
     pub(crate) fn course_known(&self) -> Moves {
         self.log.known.course
+    }
+
+    /// Walks back over how the song went, from this running tick to that one: the stretches after each entry, the oldest of them
+    /// first, and then the entry. The last ones come without an entry. What the clock went back over wasn't heard, so nothing goes
+    /// past where something later begins. It ends sooner if `each` says no.
+    pub(crate) fn passes_back(
+        &self,
+        moment: Ticks,
+        reach: i64,
+        mut each: impl FnMut(Vec<Pass>, Option<&Noted>) -> bool,
+    ) {
+        let mut course = self.course_known();
+        let mut to = moment.0.min(self.now().running.0);
+        for noted in self.log_from_the_newest() {
+            let from = noted.at.running.0.max(reach);
+            let passes = course.passes(from, to);
+            to = to.min(from);
+            if to <= reach {
+                each(passes, None);
+                return;
+            }
+            if !each(passes, Some(noted)) {
+                return;
+            }
+            for did in &noted.did {
+                if let Did::Course { was, .. } = did {
+                    course = *was;
+                }
+            }
+        }
+        each(course.passes(reach, to), None);
     }
 
     /// What sounds now, to walk back from with [`Then::back_to`].

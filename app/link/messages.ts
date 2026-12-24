@@ -14,7 +14,7 @@
 //   A window that comes back can get that answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
-import type { Edit, Id, Kind, Kinds, Settings, Thing, Value } from "./records.ts";
+import type { Edit, Id, Kind, Kinds, Past, Settings, Thing, Value } from "./records.ts";
 
 /** Goes up when a message changes so that the other side would get it wrong. Most additions don't need that: a field that a
  *  side doesn't know is left alone, and so is an `is` that the window doesn't know. A request that dawai doesn't know is
@@ -243,8 +243,10 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
-/** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
+/** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
+ *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
+ *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */

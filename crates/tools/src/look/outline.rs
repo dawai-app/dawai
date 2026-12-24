@@ -1,6 +1,7 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
 use super::Room;
 use super::page::{LONGEST, quoted};
+use super::played;
 use super::values::Reading;
 use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
@@ -242,6 +243,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         format!("{}: {}", shown_name(song, Id::SONG), about.join(", ")),
         format!("{playing}. {end}."),
     ];
+    lines.extend(played::since_your_last(room, me));
     let unsaved = room.cant_save.as_ref();
     lines.extend(unsaved.map(|why| format!("Not being saved. {why}")));
     lines.extend(failed(room, reading));

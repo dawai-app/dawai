@@ -1,5 +1,4 @@
 //! Which whole bars were heard, on the running clock, from the log.
-use crate::log::Did;
 use crate::{Stage, time_map};
 use song::{Fact, Kind};
 use std::collections::BTreeMap;
@@ -29,48 +28,34 @@ fn is_of_time(fact: &Fact) -> bool {
     matches!(fact.id().kind(), Kind::Tempo | Kind::Signature)
 }
 
-/// Walks back from now. What the clock went back over wasn't heard, so a stretch never goes past where a later one begins.
+/// Walks back from now.
 fn pieces(stage: &Stage, moment: Ticks, reach: i64) -> Vec<Piece> {
     // Only what bars go by: a copy of a whole song takes long.
-    let (mut course, mut sound) = (stage.course_known(), stage.sound().only_the_bars());
-    let mut to = moment.0.min(stage.now().running.0);
+    let mut sound = stage.sound().only_the_bars();
     let mut map = Arc::new(time_map(&sound));
     let mut pieces = vec![];
-    let mut add = |course: &crate::Moves, map: &Arc<TimeMap>, from: i64, to: i64| {
-        let passes = course.passes(from, to).into_iter().rev();
-        pieces.extend(passes.map(|pass| Piece {
+    stage.passes_back(moment, reach, |passes, noted| {
+        pieces.extend(passes.into_iter().rev().map(|pass| Piece {
             from: pass.from,
             to: pass.to,
             apart: pass.apart,
             map: map.clone(),
         }));
-    };
-    for noted in stage.log_from_the_newest() {
-        let from = noted.at.running.0.max(reach);
-        add(&course, &map, from, to);
-        to = to.min(from);
-        if to <= reach {
-            break;
-        }
-        for did in &noted.did {
-            if let Did::Course { was, .. } = did {
-                course = *was;
-            }
-        }
+        let Some(noted) = noted else {
+            return true;
+        };
         let Some(facts) = noted.facts_that(stage, is_of_time) else {
-            to = reach;
-            break;
+            return false;
         };
         let facts: Vec<Fact> = facts.into_iter().rev().map(Fact::reversed).collect();
         if !facts.is_empty() {
             if sound.apply(facts).is_err() {
-                to = reach;
-                break;
+                return false;
             }
             map = Arc::new(time_map(&sound));
         }
-    }
-    add(&course, &map, reach, to);
+        true
+    });
     pieces.reverse();
     pieces
 }

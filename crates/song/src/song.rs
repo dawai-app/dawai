@@ -1,7 +1,9 @@
 use crate::aside::{Aside, Numbers};
 use crate::history::History;
 use crate::records::Draft;
-use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed, what_was_done};
+use crate::sentence::{
+    cut, full_name, what_an_undo_changed, what_changed, what_changed_then, what_was_done,
+};
 use crate::value::Field;
 use crate::{
     Cause, Deed, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules,
@@ -827,6 +829,21 @@ impl Song {
         self.as_one(&so_far.copied().collect::<Vec<_>>())
     }
 
+    /// The same for a list of what was done before: the words there were right after this change, whatever has been done since.
+    /// Names are as they are now. Nothing once the thing itself is gone.
+    pub fn group_in_words_then(&self, change: &Change) -> Option<String> {
+        change.group.as_ref()?;
+        let all = self.history.with_its_group(change.number).iter();
+        let counted = |n: &u64| {
+            let undo = self.undone_by(*n);
+            *n <= change.number && undo.is_none_or(|undo| undo > change.number)
+        };
+        let so_far = all.filter(|n| counted(n));
+        let one = self.one_move(&so_far.copied().collect::<Vec<_>>())?;
+        self.records.get(one.id())?;
+        Some(what_changed_then(&self.records, &[one]))
+    }
+
     /// What an undo really did: not that it undid an undo, but that something is back. `None` for any other change.
     pub fn undid(&self, change: &Change) -> Option<Undid> {
         if change.undoes.is_empty() {
@@ -860,6 +877,12 @@ impl Song {
     /// the first to how it was after the last, and the song has to be as it was then. Nothing if they weren't, if it ended
     /// where it began, or if someone gave one a title of their own.
     fn as_one(&self, changes: &[u64]) -> Option<String> {
+        let one = self.one_move(changes)?;
+        Some(what_changed(&self.records, &[one]).title)
+    }
+
+    /// What such changes come to. Nothing if they weren't one move.
+    fn one_move(&self, changes: &[u64]) -> Option<Fact> {
         let all: Option<Vec<&Change>> = changes.iter().map(|n| self.change(*n)).collect();
         let all = all.filter(|all| all.len() > 1 && all.iter().all(|c| c.by.title.is_none()))?;
         let mut facts = all.iter().flat_map(|change| &change.facts);
@@ -897,7 +920,7 @@ impl Song {
             setting.start.clone()
         };
         let [from, to] = [was, last].map(|value| value.clone().or_else(start));
-        (from != to).then(|| what_changed(&self.records, &[one]).title)
+        (from != to).then_some(one)
     }
 
     /// Undoing an undo says what's back, instead of "undid the undoing of the undoing". There are no numbers in it: those are in

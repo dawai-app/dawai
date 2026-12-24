@@ -159,6 +159,10 @@ impl tools::Dawai for OpenSong {
         self.called(who);
     }
 
+    fn heard_up_to(&self) -> Ticks {
+        self.heard_up_to()
+    }
+
     fn unheard(&self, who: &Who) -> Vec<u64> {
         self.unheard(who)
     }
