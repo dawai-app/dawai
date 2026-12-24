@@ -39,7 +39,7 @@ mod says {
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
             for i in 0..BLOCK {
                 let loud = io.note.velocity + 0.5;
-                let level = (io.note.pitch.at(i) * loud + set.more.at(i) * 0.4) * 1e-6;
+                let level = (io.note.pitch.at(i) * loud + set.more.at(i) * 0.004) * 1e-6;
                 io.sound[i] = match set.right.at(i) {
                     true => Stereo {
                         left: Wide::ZERO,
@@ -257,6 +257,14 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
             let near = (tick - from - 2..=tick - from + 2).filter_map(|at| kept.get(&at));
             let near: Vec<f32> = near.map(|one| one[side]).collect();
             if near.is_empty() {
+                continue;
+            }
+            // A jump that the engine sees coming is over by its moment, so a setting slides there for 5 ms before it. When it was
+            // heard, nobody may have known of it yet. No slide is as much as from one note to the next.
+            let (low, high) = near.iter().fold((f32::MAX, f32::MIN), |(low, high), one| {
+                (low.min(*one), high.max(*one))
+            });
+            if (1e-8..4.5e-7).contains(&(high - low)) {
                 continue;
             }
             count += 1;
@@ -595,7 +603,16 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
             let pressed = jam.heard.range(keep.moment.0..until);
             after += pressed.count();
             let both = jam.heard.range(..until).zip(other.heard.range(..until));
-            let differs = both.into_iter().find(|(a, b)| a != b);
+            // Whatever changes a track's curves lets the engine slide anew, for 5 ms, to where the line is by then. So for 20 ms a
+            // curve's part can be off a little, and never by as much as a note is. Then it's the very same again.
+            let is_same = |at: i64, a: &[f32; 2], b: &[f32; 2]| {
+                let may_slide = has_curves(seed) && at < keep.moment.0 + 40;
+                let off = if may_slide { 4.5e-7 } else { 0.0 };
+                a.iter().zip(b).all(|(a, b)| (a - b).abs() <= off)
+            };
+            let differs = both
+                .into_iter()
+                .find(|((at, a), (other, b))| at != other || !is_same(**at, a, b));
             assert_eq!(differs, None, "{what}: the press is heard");
         }
 
