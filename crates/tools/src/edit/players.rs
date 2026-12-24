@@ -19,7 +19,7 @@ const SUCH: &str = r#"Use {"add": "player", "name": "gaps", "to": "drums/Four", 
 
 /// Code that has to be run before the edit can be done.
 pub(crate) struct ToTry {
-    player: Id,
+    nth: usize,
     step: usize,
     name: String,
     loops: Vec<ToRun>,
@@ -28,7 +28,8 @@ pub(crate) struct ToTry {
 /// How it went.
 pub(crate) struct Tried {
     pub name: String,
-    player: Id,
+    /// Which it is of the players that get new code. A new one's id is another each time the edit is put together.
+    nth: usize,
     step: usize,
     code: String,
     loops: Vec<OneLoop>,
@@ -36,8 +37,8 @@ pub(crate) struct Tried {
 
 impl Tried {
     /// Whether it was this player with this code. Two can get the same code in one step, and it can fail on only one's clip.
-    fn is_of(&self, player: Id, step: usize, song: &Records) -> bool {
-        self.player == player && self.step == step && self.code == code_of(song, player)
+    fn is_of(&self, nth: usize, (player, step): (Id, usize), song: &Records) -> bool {
+        self.nth == nth && self.step == step && self.code == code_of(song, player)
     }
 }
 
@@ -136,15 +137,16 @@ pub(super) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<
     }
     let steps = whole.steps.clone();
     let song = in_song(call, |song| song.as_if(steps)).ok()??;
-    let is_tried = |(player, step): &(Id, usize)| {
+    let is_tried = |(nth, player): &(usize, (Id, usize))| {
         let mut tried = found.iter().filter_map(Found::tried);
-        tried.any(|one| one.is_of(*player, *step, &song))
+        tried.any(|one| one.is_of(*nth, *player, &song))
     };
     // One that's taken out again by a later step is nowhere.
-    let mut left = { players.into_iter() }.filter(|(id, _)| song.get(*id).is_some());
-    let (player, step) = left.find(|one| !is_tried(one))?;
+    let mut left =
+        { players.into_iter().enumerate() }.filter(|(_, (id, _))| song.get(*id).is_some());
+    let (nth, (player, step)) = left.find(|one| !is_tried(one))?;
     Some(ToTry {
-        player,
+        nth,
         step,
         name: shown_name(&song, player),
         loops: call.dawai.stage().loops_to_try(&song, player),
@@ -156,7 +158,7 @@ pub(crate) fn try_it(
     call: &mut Call,
     found: Vec<Found>,
     ToTry {
-        player,
+        nth,
         step,
         name,
         loops,
@@ -194,7 +196,7 @@ pub(crate) fn try_it(
         let loops = each.collect::<Result<_, _>>()?;
         Ok(Found::Tried(Tried {
             name,
-            player,
+            nth,
             step,
             code,
             loops,
@@ -267,9 +269,9 @@ pub(super) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<St
     let players = with_new_code(whole);
     let mut lines = vec![];
     for tried in found.iter().filter_map(Found::tried) {
-        let mut all = players.iter();
-        let player = all.find(|(id, step)| tried.is_of(*id, *step, reading.song));
-        let Some((player, _)) = player else {
+        let mut all = players.iter().enumerate();
+        let player = all.find(|(nth, one)| tried.is_of(*nth, **one, reading.song));
+        let Some((_, (player, _))) = player else {
             continue;
         };
         lines.push(match players.len() {
