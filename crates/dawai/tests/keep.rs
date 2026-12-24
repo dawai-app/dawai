@@ -1034,7 +1034,8 @@ fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
         // Past the end of the line, so it cuts nothing.
         let first = jam.would(2, Some(20 * BAR)).unwrap();
         let first = jam.keeps(&first);
-        let before = (jam.song(), jam.open.stage().sound().clone());
+        let lines = |jam: &Jam| format!("{:?}", jam.open.stage().waiting());
+        let before = (jam.song(), jam.open.stage().sound().clone(), lines(&jam));
         let instead = KeepPress::Instead {
             of: first,
             bars: WhichBars::Last(2),
@@ -1049,6 +1050,9 @@ fn a_keep_isnt_swapped_for_one_that_would_have_to_wait() {
         assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
         assert!(before.0.records() == jam.song().records());
         assert!(before.1 == *jam.open.stage().sound());
+        assert_eq!(before.2, lines(&jam));
+        let newest = |song: &Song| song.since(0).next_back().unwrap().number;
+        assert_eq!(newest(&before.0), newest(&jam.song()));
         assert!(jam.open.stage().can_change(first).is_some());
     }
 }
