@@ -386,6 +386,10 @@ dependencies = [
 [[package]]
 name = "note-tools"
 version = "0.0.0"
+dependencies = [
+ "song",
+ "time",
+]
 
 [[package]]
 name = "num-complex"
@@ -725,6 +729,7 @@ dependencies = [
 name = "stage"
 version = "0.0.0"
 dependencies = [
+ "note-tools",
  "song",
  "time",
  "translator",

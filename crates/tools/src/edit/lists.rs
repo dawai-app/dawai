@@ -2,7 +2,7 @@
 use super::step::Fields;
 use super::{Making, from_draft};
 use crate::Refusal;
-use crate::about::{entries, few, info};
+use crate::about::{entries, few, in_order, info};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
@@ -153,9 +153,13 @@ pub fn recording(reading: &Reading, text: &str) -> Result<Id, Refusal> {
         let all: Vec<String> = samples.iter().map(|id| names.name(*id)).collect();
         let fix = match all.len() {
             0 => {
-                let wrong = "The song has no samples, and dawai can't add one yet";
-                let fix = "Use a source that needs none, such as a saw";
-                return Err(Refusal::new(wrong, fix));
+                let mut tracks = in_order(song, Kind::Track).into_iter();
+                let track = tracks.find(|id| *id != Id::MAIN);
+                let track = track.map_or("drums".into(), |id| plain(&names.name(id)));
+                let fix = format!(
+                    "Record one from the song: {{\"add\": \"sample\", \"name\": \"Chop\", \"render\": [\"{track}\"], \"bars\": \"1-2\"}}"
+                );
+                return Err(Refusal::new("The song has no samples", fix));
             }
             1 => format!("The only sample is {}", all[0]),
             _ => format!("The samples are {}", few(&all)),

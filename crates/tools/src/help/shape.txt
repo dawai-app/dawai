@@ -1,0 +1,12 @@
+Change the notes of a clip with a note tool
+also: transpose octave higher lower up down part melody notes tool
+
+It saves writing all the notes again. `find` with `"kind": "note tool"` lists them. This moves two bars up by an octave:
+
+{"shape": "bass/Answer", "with": "transpose", "amount": "+12 st", "bars": "1-2"}
+
+`amount` is a tool's main setting. Some have none, and without `bars` it's the whole clip:
+
+{"shape": "bass/Answer", "with": "octave down"}
+
+Any other settings go in `set`, by the names `find` gives. On a drum track each pitch is another drum, so moving them changes which drum plays.

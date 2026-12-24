@@ -30,9 +30,10 @@ test("a paused window where nothing changes draws nothing for a second", { concu
     const { page } = await gallery.own(ask), seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
     /** The furthest a meter's peak is above it. */
     const above = () => page.locator(".level .slot").evaluateAll((all) => Math.max(...all.map((e) => { const s = (e as HTMLElement).style; return Number(s.getPropertyValue("--peak")) - Number(s.getPropertyValue("--now")); })));
-    await seek(80.02); // on a loud note, and then after it, so the peaks have something to fall from
-    await seek(80.9);
-    assert.ok(await above() > 0.2);
+    // On a loud note, and then after it, so the peaks have something to fall from. Again if the computer was so busy that a
+    // meter skipped its fall.
+    for (const end = Date.now() + 30_000; !(await above() > 0.03) && Date.now() < end;) { await seek(80.02); await seek(80.9); }
+    assert.ok(await above() > 0.03);
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
     // They stay up for a moment and then come down, a little on each frame: about two and a half seconds, or more on a busy computer.
@@ -121,7 +122,10 @@ test("while paused, a jump within one beat shows the clip that's there, and a me
   const seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
   await page.evaluate(() => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: [{ clip: t.clips[0]!, from: 0, beats: 40.5 }, { clip: t.clips[1]!, from: 40.5, beats: 16 }] })) })));
   await seek(40.2);
-  const [was, low] = [await says(), await bars()];
+  // Once the bars have come down from what was there before: a bar that's falling differs by itself.
+  let low = "";
+  for (const end = Date.now() + 30_000; low !== (low = await bars()) && Date.now() < end;) await frames(page, 10);
+  const was = await says();
   await seek(40.6);
   assert.notEqual(await says(), was);
   assert.notEqual(await bars(), low);

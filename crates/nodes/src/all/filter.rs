@@ -4,11 +4,11 @@ choices!(Kind: Low, Band, High);
 
 node! {
     id: "filter", name: "Filter",
-    about: "Takes away the highs or the lows, and can ring at the edge.",
+    about: "Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.",
     takes: [sound],
     gives: Sound,
     settings: {
-        kind:      Choice(Kind) = Kind::Low, "What it lets through.";
+        kind:      Choice(Kind) = Kind::Low, "What it lets through. Low is a lowpass, High a highpass, Band a bandpass.";
         cutoff:    Hz(20.0..20000.0) fast = 1000.0, "Where it starts to act.";
         resonance: Percent(0.0..100.0) fast = 10.0, "How much it rings at the cutoff. At 10 % there's no peak yet.";
     }

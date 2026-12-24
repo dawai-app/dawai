@@ -2,7 +2,9 @@
 use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
-use super::{Making, connect, curve, from_draft, lists, remove, slices, swap, values};
+use super::{
+    Making, Wanted, connect, curve, from_draft, lists, record, remove, shape, slices, swap, values,
+};
 use crate::Refusal;
 use crate::about::{few, info, time_in, timeline};
 use crate::look::values::Reading;
@@ -13,9 +15,9 @@ use song::{Id, Kind, Record};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a track, a node, a macro or a clip";
+pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove a track, a node, a macro or a clip, and add a sample";
 /// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
-const WORDS: [&str; 13] = [
+pub(crate) const WORDS: [&str; 13] = [
     "add",
     "notes",
     "shape",
@@ -36,6 +38,30 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 
 pub type Fields = Map<String, Json>;
 
+/// What this step needs first, if it isn't there yet: the hits of a sample, or a recording.
+pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
+    let Some(fields) = step.as_object() else {
+        return Ok(None);
+    };
+    let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
+    if word == Some("add") && fields["add"] == "sample" {
+        return record::wants(draft, fields);
+    }
+    let set = fields.get("set").and_then(Json::as_object);
+    let set = set.filter(|_| word == Some("set"));
+    if !set.is_some_and(|set| set.values().any(slices::is_hits)) {
+        return Ok(None);
+    }
+    draft.is_still_there()?;
+    let reading = draft.reading();
+    let (_, lists) = values_of(&reading, fields)?;
+    let cut = lists
+        .into_iter()
+        .filter(|(thing, _, to)| thing.id.kind() == Kind::Sample && slices::is_hits(to));
+    let cut = cut.map(|(thing, ..)| slices::wanted(&reading, thing.id, draft.step));
+    Ok(draft.wants(cut.collect())?.map(Wanted::Hits))
+}
+
 /// Does it to the song that's being put together, and gives what the reply says of it.
 pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
     let none = Map::new();
@@ -48,6 +74,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             let act = notes(&draft.reading(), fields)?;
             from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
         }
+        Some("shape") => shape::shape(draft, fields).map(|act| vec![act]),
         Some("add") => match needed(fields, "add", CLIP)? {
             "clip" => {
                 let act = add_clip(&draft.reading(), fields)?;
@@ -56,6 +83,7 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
+            "sample" => record::add(draft, fields).map(|act| vec![act]),
             other => Err(not_yet(&format!("add {}", with_article(other)))),
         },
         Some("curve") => {

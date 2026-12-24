@@ -1,8 +1,9 @@
-//! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes, and the
-//! song's samples. It names none of them, so a new node turns up by itself.
+//! The one search, for agents and the window: everything there is to find, in any words. So far that's the nodes, the
+//! note tools, the song's samples and, for agents, pages of help. It names none of them, so a new one turns up by itself.
 //!
-//! **For another source to join,** such as note tools: a line in [`Is`] and its words there, and its items in [`Things::of`].
+//! **For another source to join:** a line in [`Is`] and its words there, and its items in [`Things::of`].
 //! The matching never asks what an item is. `tools` then has a heading for it, and tools.json its word for `kind`.
+use note_tools::{Setting, Tool, tools};
 use song::{Id, Kind, Records};
 use translator::{About, AboutSetting, Added, Sort, about_nodes};
 
@@ -26,11 +27,25 @@ pub struct Item {
     has: Vec<(String, Vec<String>)>,
 }
 
+/// A note tool, in words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AboutTool {
+    pub id: &'static str,
+    /// As it's asked for: `octave up`.
+    pub name: String,
+    pub about: &'static str,
+    /// The id of its main setting, if it has one, and a value of that for an example.
+    pub amount: Option<(&'static str, String)>,
+    pub settings: Vec<AboutSetting>,
+}
+
 /// What an item is, for asking for only those.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Is {
     Node(Sort),
+    NoteTool,
     Sample,
+    Help,
 }
 
 /// As it's written, and with only its words.
@@ -53,6 +68,9 @@ pub struct Found<'a> {
     pub is_exact: bool,
     /// All that fit, the best first.
     pub items: Vec<&'a Item>,
+    /// Only after an exact name: the nodes and pages that have every word of it in a name, in what they are or in what
+    /// they do, the best first.
+    pub also: Vec<&'a Item>,
 }
 
 /// Words that say nothing of what's looked for.
@@ -79,9 +97,10 @@ const SMALL: [&str; 16] = [
 const FITS_FROM: usize = 3;
 
 impl Things {
-    /// The nodes by id, then the song's samples in the order they came.
+    /// The nodes by id, the note tools by id, then the song's samples in the order they came.
     pub fn of(song: &Records) -> Things {
         let nodes = about_nodes().into_iter().map(|node| Item::node(&node));
+        let tools = tools().iter().map(|tool| Item::tool(&about(tool)));
         let samples = song.of(Kind::Sample).map(|(id, _)| {
             let name = song.name(id).unwrap_or_default();
             let item = Item::new(Is::Sample, &id.to_string(), name, "", []);
@@ -91,7 +110,7 @@ impl Things {
             }
         });
         Things {
-            all: nodes.chain(samples).collect(),
+            all: nodes.chain(tools).chain(samples).collect(),
         }
     }
 
@@ -106,31 +125,48 @@ impl Things {
         if items.is_empty() && !exact.words.is_empty() {
             items = named(&|own| own.words == exact.words);
         }
-        if !items.is_empty() {
-            return Found {
-                is_exact: true,
-                items,
-            };
-        }
         let mut words = words(asked);
         words.sort();
         words.dedup();
-        let all = self.all.iter().filter(|item| !item.is_hidden);
-        let fits = all.map(|item| (item.fits(&words), item));
-        let mut fits: Vec<_> = fits.filter(|(places, _)| !places.is_empty()).collect();
-        fits.sort_by(|(a, one), (b, other)| {
-            let most = b.len().cmp(&a.len());
-            // Records first, because a10 comes after a9.
-            most.then_with(|| a.cmp(b))
-                .then_with(|| one.exact[1].written.cmp(&other.exact[1].written))
-                .then_with(|| one.record.cmp(&other.record))
-                .then_with(|| one.id.cmp(&other.id))
-        });
+        let shown = self.all.iter().filter(|item| !item.is_hidden);
+        if !items.is_empty() {
+            // With no words left, such as for `in`, every word would fit everything.
+            let also = shown.filter(|item| {
+                let says_it =
+                    |word: &String| item.place(word).is_some_and(|at| at < item.places.len());
+                !words.is_empty()
+                    && matches!(item.is, Is::Node(_) | Is::Help)
+                    && !items.iter().any(|found| std::ptr::eq(*found, *item))
+                    && words.iter().all(says_it)
+            });
+            let also = best_first(also.map(|item| (item.fits(&words), item)).collect());
+            return Found {
+                is_exact: true,
+                items,
+                also,
+            };
+        }
+        let fits = shown.map(|item| (item.fits(&words), item));
+        let fits = fits.filter(|(places, _)| !places.is_empty()).collect();
         Found {
             is_exact: false,
-            items: fits.into_iter().map(|(_, item)| item).collect(),
+            items: best_first(fits),
+            also: vec![],
         }
     }
+}
+
+/// Each with the places its words were found in: more of them first, then better places, then by name.
+fn best_first(mut fits: Vec<(Vec<usize>, &Item)>) -> Vec<&Item> {
+    fits.sort_by(|(a, one), (b, other)| {
+        let most = b.len().cmp(&a.len());
+        // Records first, because a10 comes after a9.
+        most.then_with(|| a.cmp(b))
+            .then_with(|| one.exact[1].written.cmp(&other.exact[1].written))
+            .then_with(|| one.record.cmp(&other.record))
+            .then_with(|| one.id.cmp(&other.id))
+    });
+    fits.into_iter().map(|(_, item)| item).collect()
 }
 
 impl Item {
@@ -162,6 +198,13 @@ impl Item {
         }
     }
 
+    /// A page of help. `also` has more words to find it by.
+    pub fn help(name: &str, about: &str, also: &str) -> Item {
+        let mut item = Item::new(Is::Help, name, name, about, []);
+        item.places[1].extend(words(also));
+        item
+    }
+
     fn node(node: &About) -> Item {
         let settings = node.settings.iter();
         let says = |one: &AboutSetting| format!("{} {}", one.help, one.choices.join(" "));
@@ -179,6 +222,12 @@ impl Item {
             is_hidden: !matches!(node.added, Added::ByAnyone | Added::ToTheSong),
             ..Item::new(Is::Node(node.sort), node.id, node.name, node.about, has)
         }
+    }
+
+    fn tool(tool: &AboutTool) -> Item {
+        let settings = tool.settings.iter();
+        let has = settings.map(|setting| (setting.id, setting.help.to_string()));
+        Item::new(Is::NoteTool, tool.id, &tool.name, tool.about, has)
     }
 
     /// The first place a word fits in. What it has comes after all of those.
@@ -215,7 +264,9 @@ impl Is {
     pub fn kind(self) -> &'static str {
         match self {
             Is::Node(_) => "node",
+            Is::NoteTool => "note tool",
             Is::Sample => "sample",
+            Is::Help => "help",
         }
     }
 
@@ -225,7 +276,9 @@ impl Is {
             Is::Node(Sort::Source) => "node source",
             Is::Node(Sort::Effect) => "node effect",
             Is::Node(Sort::Control) => "node control",
+            Is::NoteTool => "note tool",
             Is::Sample => "sample",
+            Is::Help => "help",
         }
     }
 }
@@ -234,6 +287,36 @@ impl Found<'_> {
     /// Every node there is, by id, with all it says about itself.
     pub fn every_node() -> Vec<About> {
         about_nodes()
+    }
+
+    /// Every note tool there is, by id, with all it says about itself.
+    pub fn every_tool() -> Vec<AboutTool> {
+        tools().iter().map(about).collect()
+    }
+}
+
+fn about(tool: &'static Tool) -> AboutTool {
+    let example = || {
+        let (id, value) = (tool.amount?, tool.example.as_ref()?);
+        Some((id, tool.setting(id)?.written(value)))
+    };
+    AboutTool {
+        id: tool.id,
+        name: tool.called(),
+        about: tool.help,
+        amount: example(),
+        settings: tool.settings.iter().map(about_setting).collect(),
+    }
+}
+
+fn about_setting(setting: &Setting) -> AboutSetting {
+    AboutSetting {
+        id: setting.id,
+        range: setting.range(),
+        start: format!("Starts at {}", setting.written(&setting.start)),
+        help: setting.help,
+        choices: &[],
+        fast: false,
     }
 }
 
