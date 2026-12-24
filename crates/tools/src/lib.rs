@@ -115,7 +115,7 @@ pub trait Dawai {
     fn is_wanted(&self) -> bool {
         false
     }
-    /// The same for what an agent starts after one has stopped the song. If they only pressed "Hear it", it's silent then.
+    /// The same for what an agent starts after one has stopped the song. With no window open it's silent then.
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted()
     }

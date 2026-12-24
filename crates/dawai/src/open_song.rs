@@ -93,13 +93,12 @@ impl Moves {
     }
 }
 
-/// How long the person wants to hear the song. Only a press of theirs takes it further down this list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Whether the person wants to hear the song. Only a press of theirs changes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wanted {
     No,
-    /// They pressed "Hear it" for what an agent had started.
-    UntilItStops,
-    /// They pressed Play. An agent can stop the song and start it again, and it's heard.
+    /// They pressed Play, or "Hear it" for what an agent had started. An agent can stop the song and start it again, and it's
+    /// heard.
     UntilTheyPause,
 }
 
@@ -1327,8 +1326,8 @@ impl OpenSong {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If this starts it, what an agent
-    /// starts later is heard too, until the person pauses. If it plays silently already, its sound comes on until it stops.
+    /// The same, and it's heard. Only for a person who pressed Play or "Hear it" in the window. If it plays silently
+    /// already, its sound comes on. Either way, what an agent starts later is heard too, until the person pauses.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
     }
@@ -1366,11 +1365,7 @@ impl OpenSong {
         self.can_play()?;
         let was_wanted = self.wanted;
         if aloud {
-            let now = match self.stage.is_playing() {
-                true => Wanted::UntilItStops,
-                false => Wanted::UntilTheyPause,
-            };
-            self.wanted = self.wanted.max(now);
+            self.wanted = Wanted::UntilTheyPause;
         }
         if let Some(PlayedBy::Device(heard)) = self.heard.as_ref().map(|heard| &heard.by)
             && self.stage.is_playing()

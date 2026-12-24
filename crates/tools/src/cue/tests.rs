@@ -12,7 +12,7 @@ mod looping;
 struct Pretend {
     song: Small,
     is_wanted: bool,
-    /// They only pressed "Hear it".
+    /// No window is open, so what's wanted ends when the music stops.
     only_this_time: bool,
     no_sound: Option<String>,
     has_window: bool,
