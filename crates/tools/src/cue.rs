@@ -151,6 +151,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     };
     let mut settings = moved.says(call.dawai.stage().song().records());
     settings.extend(settings::arrives(call, &acts, &asked));
+    settings.extend(settings::had_no_ramp(call, &moved, &acts, &asked));
     let tracks = before.says(call, &acts, &asked);
     for one in tracks.into_iter().chain(settings) {
         said += &format!(" {one}");
