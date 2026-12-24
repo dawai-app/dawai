@@ -196,7 +196,7 @@ fn agents_stay_listed_when_another_song_opens() {
     assert!(!saved().contains(&moss.name), "{}", saved());
     moss.does("look", json!({}));
     moss.does("edit", adds("Lead"));
-    assert!(saved().contains(&moss.name), "{}", saved());
+    super::until("it's saved with the song", || saved().contains(&moss.name));
     // Once each, and those who worked on the song come first.
     let mut now = listed(&dawai, &place);
     now.sort();
