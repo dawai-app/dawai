@@ -30,6 +30,7 @@ fn bars(from: i64, to: i64) -> What {
         to: Ticks(to * BAR),
         tracks: vec![],
         only_these: false,
+        launched: vec![],
     }
 }
 

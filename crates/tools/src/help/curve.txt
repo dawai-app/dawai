@@ -13,6 +13,6 @@ Each `curve` replaces all the points that were there. While a setting has a curv
 
 {"curve": "bass/filter.cutoff", "in": "bass/Answer", "are": "1|1 300 Hz\n2|1 900 Hz"}
 
-An empty `are` takes a curve away:
+For a change that's only for now, while someone listens, see `ramp`. An empty `are` takes a curve away:
 
 {"curve": "bass.level", "are": ""}

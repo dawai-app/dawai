@@ -5,7 +5,7 @@ use nodes as _;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use std::fmt::Write;
 use time::Ticks;
-use translator::{Playing, Recordings, Translator};
+use translator::{Performed, Recordings, Translator};
 
 pub const RATE: u32 = 48_000;
 /// At 120 beats a minute.
@@ -25,7 +25,7 @@ pub fn by() -> By {
 pub struct Desk {
     pub song: Song,
     pub translator: Translator,
-    pub playing: Playing,
+    pub performed: Performed,
     pub recordings: Recordings,
 }
 
@@ -34,7 +34,7 @@ impl Default for Desk {
         Desk {
             song: Song::new(translator::nodes()),
             translator: Translator::default(),
-            playing: Playing::new(),
+            performed: Performed::default(),
             recordings: Recordings::default(),
         }
     }
@@ -248,7 +248,7 @@ impl Desk {
     #[track_caller]
     pub fn plan(&mut self) -> Plan {
         let records = self.song.records();
-        let plan = |t: &mut Translator| t.plan(records, &self.playing, &self.recordings).unwrap();
+        let plan = |t: &mut Translator| t.plan(records, &self.performed, &self.recordings).unwrap();
         let kept = plan(&mut self.translator);
         let new = plan(&mut Translator::default());
         assert_eq!(told(&kept), told(&new));

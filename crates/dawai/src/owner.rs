@@ -206,6 +206,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
 /// disk doesn't keep the music going. Windows hear how it went before they hear that dawai stops, because after that they
 /// only have what they were told to go by.
 fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
+    song.all_let_go();
     song.save_soon();
     song.close_speakers();
     let went = song.close();

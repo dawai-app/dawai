@@ -42,6 +42,7 @@ impl OpenSong {
             to,
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         });
         Ok(Box::new(FromSong {
             render: self.to_hear(what),
@@ -71,6 +72,8 @@ impl OpenSong {
 
     /// Whether everything is on the disk. It doesn't wait.
     pub(crate) fn saved(&mut self) -> Saved {
+        // What a hand is doing just now is part of it too.
+        self.all_let_go();
         self.save_soon();
         match self.saving() {
             Saving::Never => Saved::Cant("it isn't kept in a folder".into()),
@@ -103,6 +106,7 @@ impl OpenSong {
         self.cant_play = old.cant_play;
         self.late = old.late;
         self.is_seen = old.is_seen;
+        self.called = std::mem::take(&mut old.called);
         self.agents = std::mem::replace(&mut old.agents, Err(String::new()));
 
         let mut shelf = old.shelf.take();
