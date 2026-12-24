@@ -23,7 +23,7 @@
 | **1 and 3.** One player for each job, played live through the real runner, stage, plans and engine | Each does what was wished, bar by bar. The sound is the same, sample for sample, as when the same loops are written down beforehand |
 | **The 32-bar plan both ways** | The same sound from cues and from a player. Cues only launch and stop: ramps aren't there yet (#130, #134) |
 | **A player that gives back what it's given** | The same sound as with no player |
-| **2.** Twelve fresh agents, three for each job | [How it's counted](experiments/four-players/wishes.md) |
+| **2.** Four fresh agents, one for each job. Eight more only if those leave a doubt | [How it's counted](experiments/four-players/wishes.md) |
 | **4.** Ten players for a minute, each loop asked for half a second ahead. On a calm Mac, on a busy one, and on a busy one with a stuck player every four bars. Longer only if the slowest comes near half a second. The Tester, last | No loop is late with the ten alone. With the stuck one, how many are |
 
 **What this doesn't show:** starting and stopping players, who wins over whom, and settings that a player moves. dawai doesn't have those yet, so #140 and #142 show them. Here a loop's notes come in as an edit that lands where the loop begins.

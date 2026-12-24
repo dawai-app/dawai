@@ -1,6 +1,6 @@
 # What the fresh agents are asked
 
-Each wish goes to three fresh agents, so twelve in all. Each gets `page.txt`, the song, one wish and how to try. Nobody helps them. They're Sonnet, the smallest model we'd expect in dawai: if it works for them, it works for the rest.
+Each wish goes to one fresh agent first, so four in all, one after the other. Two more for each wish, eight in all, run only if those four leave a doubt. Each gets `page.txt`, the song, one wish and how to try. Nobody helps them. They're Sonnet, the smallest model we'd expect in dawai: if it works for them, it works for the rest.
 
 **The song, as they're told it:** 126 BPM, 4/4, in A minor. Every track plays from bar 1 to bar 32.
 - Kick: one bar, four on the floor (36)
@@ -27,5 +27,8 @@ Each wish goes to three fresh agents, so twelve in all. Each gets `page.txt`, th
 - **An agent that asks for something a player isn't given** is noted, whatever else it did.
 
 **What would change the plan**
-- Two or more of the twelve stumble over the same thing: the page or what a player is given has to change. The new page is then tried once more on that wish, with three new agents.
-- Fewer than ten of the twelve have a working player by their second go: tell the chief architect before #140 starts.
+- **A doubt is** any of the four that has no player doing what was wished by its second go, or that asks for something a player isn't given. Then the other eight run.
+- Two or more agents stumble over the same thing: the page or what a player is given has to change. The new page is then tried once more on that wish, with a new agent.
+- If the eight ran, and fewer than ten of the twelve have a working player by their second go: tell the chief architect before #140 starts.
+
+**Four agents show that it can work, not how often.** The write-up says how many there were.
