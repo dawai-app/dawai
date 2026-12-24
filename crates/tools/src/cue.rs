@@ -13,7 +13,7 @@ mod tests;
 const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"stop\": true} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
-const SILENT: &str = "It plays with the sound off, and only the person can turn that on: for now by pressing Pause and then Play in dawai's window. Ask them to, and don't try again before they have.";
+const SILENT: &str = "It plays with the sound off, and only the person can turn that on: by pressing \"Hear it\" in dawai's window. Ask them to, and don't try again before they have.";
 const STAYS_SILENT: &str =
     "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
@@ -64,7 +64,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let (will_play, turns) = goes(&acts, was_playing);
     if !turns {
         return Ok(match was_playing {
-            true if call.dawai.is_heard() => "It plays already, so nothing was done.".into(),
+            true if call.dawai.is_wanted() => "It plays already, so nothing was done.".into(),
             true => format!("It plays already, so nothing was done. {SILENT}"),
             false => "Nothing is playing, so there was nothing to stop.".into(),
         });
@@ -88,10 +88,9 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     if !was_playing && call.fields.contains_key("when") {
         said += " Nothing was playing, so it didn't wait.";
     }
-    if will_play && !call.dawai.is_heard() {
-        said += &format!(" {SILENT}");
-    } else if !will_play {
-        said += &format!(" {STAYS_SILENT}");
+    if !call.dawai.is_wanted() {
+        let silent = if will_play { SILENT } else { STAYS_SILENT };
+        said += &format!(" {silent}");
     }
     Ok(said)
 }

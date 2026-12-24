@@ -167,13 +167,20 @@ pub fn waiting(all: &[Waiting]) -> Json {
 }
 
 pub fn playback(now: &Playback) -> Json {
-    json!({
+    let mut said = json!({
         "playing": now.is_playing,
         "turn": now.turn,
         "place": place(now.at, now.running),
         "unheard": now.unheard,
         "heard": now.is_heard,
-    })
+    });
+    if now.is_playing {
+        said["silent"] = now.silent.into();
+        if let Some(by) = &now.by {
+            said["by"] = by.id().into();
+        }
+    }
+    said
 }
 
 pub fn saving(now: &Saving) -> Json {
@@ -582,12 +589,14 @@ mod tests {
             at: Ticks::from_quarters(82.3125),
             running: Ticks::from_quarters(122.8125),
             unheard: true,
-            is_heard: true,
+            is_heard: false,
+            silent: true,
+            by: Some(Who::new("a2")),
         };
         let later = Playback {
             at: Ticks::from_quarters(83.104),
             running: Ticks::from_quarters(123.604),
-            ..place
+            ..place.clone()
         };
         // The example's places aren't on a whole tick.
         assert_eq!(

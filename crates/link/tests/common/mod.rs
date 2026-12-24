@@ -79,7 +79,7 @@ impl Dawai for Program {
             is_playing: self.stage.is_playing(),
             at: now.song,
             running: now.running,
-            ..self.playback
+            ..self.playback.clone()
         }
     }
     fn levels(&mut self) -> Vec<(Id, [f32; 2])> {

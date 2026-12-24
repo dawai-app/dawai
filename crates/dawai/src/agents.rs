@@ -137,8 +137,8 @@ impl tools::Dawai for OpenSong {
         self.undo(number, ask)
     }
 
-    fn is_heard(&self) -> bool {
-        self.sounding().is_heard
+    fn is_wanted(&self) -> bool {
+        self.is_wanted()
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {

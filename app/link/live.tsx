@@ -30,14 +30,16 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const coming = useComing(dawai, known, who);
   const song = useMemo(() => songOf(known, coming, refused, who), [music, coming, refused, who, known.happened]);
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
+  const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const now = useMemo<Now>(() => ({
-    playing: playback.playing, beat: dawai.beat,
+    playing: playback.playing, silent, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, level]);
+  }), [dawai, playback.playing, silent, level]);
 
   useHeardLater(known, who, say, unsay);
+  useSilent(known, silent, say, unsay);
   useArrivals(known, say);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
@@ -105,6 +107,15 @@ function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<str
     set(music ? comingOf(waiting, who, music, beat, dawai.running()) : []);
   });
   return coming;
+}
+
+/** Says so once each time an agent's Play begins with the sound off. `who`: the agent, while it's so. */
+function useSilent({ state }: Known, who: string | undefined, say: (m: Said) => void, unsay: (id: string) => void) {
+  const name = useRef(who);
+  name.current = who;
+  const on = who !== undefined, there = state === "on";
+  useEffect(() => { if (on) say({ id: "silent", text: `${name.current} pressed Play. You won’t hear it until you press “Hear it”.` }); else unsay("silent"); }, [on]);
+  useEffect(() => { if (!there) unsay("silent"); }, [there]); // there's no button to press then
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
