@@ -105,6 +105,11 @@ fn a_clip_counts_in_the_signature_where_it_starts() {
     for (clip, signature) in [(early, "7/8"), (late, "4/4"), (grid, "7/8"), (own, "3/4")] {
         assert_eq!(Bars::of_clip(records, clip).signature(), signature);
     }
+    // On the timeline a bar is the song's.
+    assert_eq!(
+        Bars::of_song(records).place(Ticks::from_quarters(18.0)),
+        "6|1"
+    );
     // Note tools count the same bars.
     for clip in [early, late, grid, own] {
         let next = Bars::of_clip(made.song().records(), clip).start_of(2);
@@ -128,11 +133,6 @@ fn a_clip_counts_in_the_signature_where_it_starts() {
         });
         assert_eq!(at, Some(next));
     }
-    // On the timeline a bar is the song's.
-    assert_eq!(
-        Bars::of_song(records).place(Ticks::from_quarters(18.0)),
-        "6|1"
-    );
 }
 
 fn made_row_track(made: &mut Made) -> Id {
