@@ -92,10 +92,10 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 | Accepts | |
 |---|---|
 | `for` | A list of searches, in any words. Without it, everything is listed |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `sample` and `help` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
-- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
+- **Every tool and every kind of step has a help page with an example that works.** A check runs each example. Whoever adds a tool or a step writes its page in the same pull request. When something isn't found, the reply lists what there is.
 
 ## `edit`
 
