@@ -1,11 +1,11 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
+import type { Ask, Fault, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, NodeInfo, PlaceNow, Playback, Refused, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "jump", "save", "address"];
-const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address"];
+const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
@@ -37,7 +37,9 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "why"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "why" | "causes" | "causes_in_all"> | undefined;
+  /** After a fault: what it says once it's silenced. */
+  quiet: Fault | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
@@ -136,6 +138,7 @@ export class Pretend {
     }
     if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
@@ -148,7 +151,8 @@ export class Pretend {
       if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: `Change ${m.number} is already undone`, why: "already_undone" }));
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
-    if (m.is === "play" || m.is === "pause" || m.is === "jump") {
+    if (this.quiet && (m.is === "pause" || m.is === "silence")) return this.say(done({ is: "answer", ask: m.ask }), this.quiet);
+    if (m.is === "play" || m.is === "pause" || m.is === "silence" || m.is === "jump") {
       const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
       this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
@@ -172,9 +176,22 @@ export class Pretend {
   /** Someone else does something. */
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}) }); }
 
+  /** What a request with an action in it comes to, which the test says: nothing here works that out. */
+  acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
+  #act(ask: number, group?: string) {
+    if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
+    const { did, ids, outcome } = this.acts;
+    this.acts = undefined;
+    for (const fact of did) this.#apply(fact);
+    const change = this.#log("p1", did, `changed ${did.length} things`, [], group ? { first: this.number + 1, name: group, place: 1 } : undefined), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    this.#sent.push({ is: "answer", number: change.edit, ...answer });
+    this.say({ is: "change", change, answer });
+  }
+
   #edit(who: string, steps: readonly Step[], ids: Record<MadeUp, Id>, group?: string): Edit {
     const real = <T>(x: T): T => (typeof x === "string" && x in ids ? (ids[x as unknown as MadeUp] as T) : x), did: Fact[] = [];
     for (const s of steps) {
+      if ("do" in s) throw new Error("only the person's window asks for actions");
       if ("make" in s) {
         const id = `${LETTERS[s.make.kind] ?? "n"}${this.#ids++}` as Id;
         ids[s.make.id as MadeUp] = id;

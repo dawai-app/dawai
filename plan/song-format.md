@@ -97,7 +97,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **An edit that uses them is put together in a draft:** plain steps and actions, done in turn, each on the song as the ones before left it. What comes out is one list of plain steps, so it's one change and one undo, and landing and saving know nothing of actions. Whether the song is valid is looked at once, at the end, so on the way a draft may be what no song can be. It's put back when it's done or given up, and nothing has changed until the steps are carried out. Ids it gave out are used up.
 
-- **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
+- **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track. A name that ends in a space and a whole number under 1,000 is counted on from there, so after `Bass 2` comes `Bass 3`, and after `TR-808` comes `TR-808 2`. Agents and the window get the same name.
 - **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
 - **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for clips, notes, curves, fills and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
 - A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
@@ -229,7 +229,11 @@ A song is a folder, `Name.dawai`:
 - A sample's file goes only when neither the song nor its history uses it.
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
-**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
+**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list.
+
+**A person is the same one in every song too.** Their id is made once, at random as an agent's is, and kept with dawai's own files in `person.json`. If that file can't be read, dawai says so and doesn't start: with a new id, everything they had done would be someone else's. Someone who worked on the song in another dawai is shown by their name, and nobody else's undo takes back what they did. Before this, every person was `p1`. In an old song that counts as whoever has it open, in the log and for undo, and nothing in its files is changed for that.
+
+The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 
 **A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
 

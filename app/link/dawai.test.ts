@@ -180,6 +180,28 @@ test("what's done to a new thing waits for its id, and then goes by it", async (
   assert.deepEqual([(asks()[2] as unknown as { steps: { set: string }[] }).steps[0]!.set, clips()], ["x9001", [["New", 1], ["Long notes", 1]]]);
 });
 
+test("an action's answer brings its ids and what it did, once, and nothing is shown before it", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true }), clips = () => dawai.known().music!.tracks[0]!.placed.map((p) => p.clip.name);
+  const copied = dawai.edit([{ do: "copy_clips", as: ["?1"], copies: [{ id: "c32", to: { in: "t10", at: 128 } }] }]), named = dawai.edit([{ set: "?1", field: "name", now: "Again" }]);
+  assert.deepEqual([asks().length, clips()], [1, ["Long notes"]]);
+  const outcome = { copied: [{ id: "c32", copy: "c9000" }] } as const;
+  pretend.acts = { did: [{ made: { id: "c9000", kind: "clip", in: "t10", name: "Long notes", loop: 8, from: 0, at: 128, for: 32 } }], ids: { "?1": "c9000" }, outcome: { copied: [...outcome.copied] } };
+  pretend.answer(1);
+  assert.deepEqual(await copied, { is: "done", number: 501, ids: { "?1": "c9000" }, outcome });
+  assert.deepEqual([(asks()[1] as unknown as { steps: unknown[] }).steps, clips()], [[{ set: "c9000", field: "name", now: "Again" }], ["Long notes", "Again"]]);
+  pretend.answer();
+  assert.deepEqual([(await named).is, clips()], ["done", ["Long notes", "Again"]]);
+});
+
+test("a name for what was there already comes back though nothing changed", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true });
+  void dawai.edit([{ do: "put_mark", as: "?1", kind: "tempo", at: 8, bpm: 90, then: "hold" }]);
+  void dawai.edit([{ set: "?1", field: "bpm", now: 91 }]);
+  pretend.say({ is: "answer", ask: 1, ids: { "?1": "b1" } });
+  assert.deepEqual((asks()[1] as unknown as { steps: unknown[] }).steps, [{ set: "b1", field: "bpm", now: 91 }]);
+  assert.equal(dawai.song.is("b1", "tempo")!.bpm, 91);
+});
+
 test("when a new thing is refused, what was done to it goes along, and the rest goes on", async () => {
   const { pretend, dawai, asks, pitch } = await start({ holding: true }), made = dawai.edit([CLIP]), more = [dawai.edit([note("?2", "?1")]), dawai.edit([{ set: "?2", field: "pitch", now: 61 }])], other = dawai.edit(set(60));
   pretend.refusal = { wrong: "There's something there" };
@@ -601,6 +623,27 @@ test("a fault in dawai: what was asked is over, the song goes, and it waits for 
   await time.pass(3000);
   assert.deepEqual([dawai.known().state, dawai.known().fault, dawai.known().restarted, dawai.known().music!.tracks.length > 0], ["on", undefined, 0, true]);
   assert.equal(await outcome(dawai.edit(set(52))), "done");
+});
+
+test("in a fault quiet can still be asked for, and it's known once it is", async () => {
+  const { pretend, dawai, turns, time } = await start(), quiet = example<Fault>("dawai-fault-quiet");
+  pretend.say(example<Fault>("dawai-fault"));
+  pretend.quiet = quiet;
+  pretend.holding = true;
+  const asked = dawai.ask("silence", {});
+  assert.deepEqual([turns(), dawai.known().fault!.quiet], [["silence"], undefined], "not before dawai says so");
+  pretend.holding = false;
+  pretend.answer();
+  assert.equal(await outcome(asked), "done");
+  assert.deepEqual([dawai.known().state, dawai.known().fault], ["fault", { wrong: quiet.wrong, fix: quiet.fix, quiet: true }]);
+  assert.equal(await outcome(dawai.ask("pause", {})), "done");
+  // The connection breaks before the answer, and then there's none.
+  pretend.holding = true;
+  const lost = dawai.ask("silence", {});
+  pretend.cut(true);
+  assert.deepEqual([await outcome(lost), await outcome(dawai.ask("silence", {}))], ["unknown", "not made"]);
+  await time.pass(1000);
+  assert.equal(dawai.known().state, "fault");
 });
 
 test("a window that connects after a fault hears of it, and has no song", async () => {

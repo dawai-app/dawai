@@ -1,0 +1,51 @@
+Pad
+function loop({n, random, tracks, pitch}) {
+  // A natural minor, from E4 to C6
+  const steps = [0, 2, 3, 5, 7, 8, 10]
+  const low = pitch("E4"), high = pitch("C6"), a = pitch("A4") % 12
+  const scale = []
+  for (let p = low; p <= high; p++) if (steps.includes((p - a + 12) % 12)) scale.push(p)
+  const degree = p => steps.indexOf((p - a + 12) % 12)
+  const nearest = (list, to) => list.reduce((best, p) => Math.abs(p - to) < Math.abs(best - to) ? p : best)
+
+  // n scrambled into four base-7 digits, one per bar: no two of 2401 phrases share all four
+  let code = (n * 1103) % 2401
+  const chords = tracks.Chord || tracks.chord || []
+  const out = []
+  let last = pitch("A4") + [0, 3, 7][Math.floor(random() * 3)]
+
+  const add = (at, p, velocity) => {
+    out.push({at, pitch: p, velocity})
+    last = p
+  }
+  const step = () => {
+    const i = scale.indexOf(last)
+    let move = [-2, -1, -1, 1, 1, 2][Math.floor(random() * 6)]
+    if (i + move < 0 || i + move >= scale.length) move = -move
+    return scale[i + move]
+  }
+
+  for (let bar = 0; bar < 4; bar++) {
+    const start = bar * 4
+    // downbeat: a note of the chord sounding here, close to where the line is
+    const sounding = chords.filter(c => c.at < start + 1 && c.at + c.length > start)
+    const classes = sounding.map(c => c.pitch % 12)
+    const tones = scale.filter(p => classes.includes(p % 12) && p !== last)
+    add(start, tones.length ? nearest(tones, last + (random() < 0.5 ? -3 : 3)) : step(), 82 + Math.floor(random() * 14))
+
+    // the note that makes this phrase unlike the others
+    const d = (code % 7 + bar * 2) % 7
+    code = Math.floor(code / 7)
+    add(start + 1.5, nearest(scale.filter(p => degree(p) === d), last), 68 + Math.floor(random() * 16))
+
+    // the rest of the bar: sometimes held, sometimes moving; the phrase ends calmly
+    const shapes = bar === 3 ? [[], [], [3]] : [[], [3], [2.5], [2.5, 3.5], [3, 3.5]]
+    for (const beat of shapes[Math.floor(random() * shapes.length)])
+      add(start + beat, step(), 60 + Math.floor(random() * 22))
+  }
+
+  return out.map((x, i) => {
+    const next = i + 1 < out.length ? out[i + 1].at : 16
+    return {...x, length: (next - x.at) * 0.95}
+  })
+}
