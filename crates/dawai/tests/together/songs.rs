@@ -10,7 +10,11 @@ use tools::Example;
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
 fn adds(track: &str) -> Value {
-    json!({"steps": [{"add": "track", "name": track}]})
+    // A track that nothing would come out of is refused.
+    json!({"steps": [
+        {"add": "track", "name": track},
+        {"add": "node", "is": "notes", "to": track, "inside": [{"is": "saw"}]},
+    ]})
 }
 
 fn opens(name: &str) -> Value {
