@@ -18,6 +18,7 @@ fn nodes() -> Arc<Nodes> {
             low: 0.0,
             high: 20_000.0,
         },
+        scale: Scale::Evenly,
         start: Some(1.0.into()),
         unit: "hz",
         fast: false,

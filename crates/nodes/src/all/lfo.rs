@@ -4,12 +4,12 @@ choices!(Shape: Sine, Triangle, Saw, Square);
 
 node! {
     id: "lfo", name: "LFO",
-    about: "Moves a setting up and down in a repeating shape.",
+    about: "Moves a setting up and down in a repeating shape, such as a wobble. In a Notes box it starts again with each note. On a track it goes on, the same for every note.",
     takes: [],
     gives: Control,
     settings: {
-        shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
-        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts.";
+        shape: Choice(Shape) = Shape::Sine, "The wave: the shape of each cycle.";
+        cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts. For a slower movement, draw a curve along the song. A Free LFO can go slower too, but begins again when the song starts or loops.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
         depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }

@@ -76,8 +76,12 @@ impl Dawai for Stand {
     }
 
     /// Half a second of a steady sound in every place.
-    fn render(&mut self, _: crate::ToHear, listens: crate::Listens) -> Result<(), String> {
-        let song = self.stage.song().records().clone();
+    fn render(
+        &mut self,
+        song: song::Records,
+        _: crate::ToHear,
+        listens: crate::Listens,
+    ) -> Result<(), String> {
         let steady = move || listens(Ok(&mut slow::Steady::new(song)));
         self.works(Box::new(steady))
     }
@@ -441,22 +445,18 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
 fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
     let (desk, _) = desk();
     for (fields, begins, refused) in [
-        (
-            json!({"for": []}),
-            "Give a name to see its settings.",
-            false,
-        ),
+        (json!({"for": []}), "Give a name to read it in full.", false),
         (
             json!({"for": ["zzz"]}),
-            "Nothing found for \"zzz\". This is all there is. Give a name to see its settings.",
+            "Nothing found for \"zzz\". This is all there is. Give a name to read it in full.",
             false,
         ),
         (
             json!({"for": [], "me": "Fern"}),
-            "Give a name to see its settings.",
+            "Give a name to read it in full.",
             false,
         ),
-        (json!({}), "Give a name to see its settings.", false),
+        (json!({}), "Give a name to read it in full.", false),
         (
             json!({"for": null, "kind": "sample"}),
             "The song has no samples.",
@@ -464,7 +464,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"kind": "sound"}),
-            "`kind` can't be \"sound\". Pass one of \"node\", \"sample\".",
+            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"help\", \"sample\".",
             true,
         ),
         (
@@ -540,7 +540,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     };
     let steps = json!([{"add": "section", "name": "Drop"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a section yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, add or remove \
+    let says = "dawai can't add a section yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
                 a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);

@@ -20,6 +20,7 @@ mod edit;
 mod find;
 mod hear;
 mod heard;
+mod help;
 mod key;
 mod look;
 mod mcp;
@@ -41,7 +42,8 @@ pub use bell::Bell;
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
-pub use hear::{Listens, Sound, ToHear, hear};
+pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
+pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
 pub use random::random;
@@ -93,9 +95,10 @@ pub trait Dawai {
     /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
     /// once. An error says why it can't be done.
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
-    /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
+    /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
+    /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String>;
     /// What puts a recording in the song's folder. It's used where renders are listened to. An error says why it can't be
     /// done.
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
@@ -197,7 +200,10 @@ enum Tool {
 }
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.
-pub type Later = Box<dyn FnOnce() -> Result<String, Refusal> + Send>;
+pub type Later = Box<dyn FnOnce(GoesOn) -> Result<String, Refusal> + Send>;
+
+/// Says why there's nobody to do it for any more, once there isn't. Whoever waits asks it now and then.
+pub type GoesOn<'a> = &'a dyn Fn() -> Result<(), Refusal>;
 
 /// The most characters in a reply.
 const MOST: usize = 8_000;

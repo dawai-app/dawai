@@ -5,6 +5,7 @@ mod filter;
 mod line;
 mod recording;
 mod saw;
+mod shares;
 mod waves;
 
 pub use between::Peaks;

@@ -1,14 +1,14 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::recordings::State;
-use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
+use crate::{OpenSong, Owner, RATE, Render, Rendering, What, YOU};
 use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{
-    Agents, BroughtIn, Door, Key, Listens, NotHere, Playback, Recorder, Recording, Seen, Someone,
-    Sound, ToHear, Within,
+    Agents, BroughtIn, Door, Find, Key, Listens, NotHere, Playback, Push, Recorder, Recording,
+    Seen, Someone, Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -178,7 +178,7 @@ impl tools::Dawai for OpenSong {
         Ok(())
     }
 
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         let what = match what {
             ToHear::Bars {
                 from,
@@ -204,9 +204,11 @@ impl tools::Dawai for OpenSong {
                 long,
             },
         };
-        let render = self.to_hear(what);
+        let render = self.to_hear_in(song, what);
+        // For an aim the same is played again with another push.
+        let again = render.clone();
         self.renders()?.ask(move || match render.begin() {
-            Ok(mut rendering) => listens(Ok(&mut rendering)),
+            Ok(rendering) => listens(Ok(&mut Heard { rendering, again })),
             Err(why) => listens(Err(why)),
         });
         Ok(())
@@ -223,6 +225,46 @@ impl tools::Dawai for OpenSong {
             self.known.has_seen(who, listed + 1, forgotten);
         }
         self.seen.insert(who.clone(), seen);
+    }
+}
+
+/// A render that's listened to, with what it takes to try another push.
+struct Heard {
+    rendering: Rendering,
+    again: Render,
+}
+
+impl Sound for Heard {
+    fn rate(&self) -> u32 {
+        self.rendering.rate()
+    }
+
+    fn samples(&self) -> usize {
+        self.rendering.samples()
+    }
+
+    fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        self.rendering.piece()
+    }
+
+    fn still_sounding(&self) -> bool {
+        Sound::still_sounding(&self.rendering)
+    }
+
+    fn broken(&mut self) -> Vec<Id> {
+        self.rendering.broken()
+    }
+
+    fn song(&self) -> &Records {
+        Sound::song(&self.rendering)
+    }
+
+    fn pitches(&self) -> Vec<Vec<i64>> {
+        self.rendering.pitches()
+    }
+
+    fn find_push(&mut self, find: &Find) -> Result<Push, String> {
+        self.again.find_push(find)
     }
 }
 

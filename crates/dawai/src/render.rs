@@ -15,6 +15,7 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
+mod push;
 
 /// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
 /// echoes and held notes from before are in them.
@@ -25,6 +26,7 @@ const SONG_RINGS: usize = 30 * RATE as usize;
 const NOTE_RINGS: usize = 10 * RATE as usize;
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
+#[derive(Clone)]
 pub struct Render {
     pub(crate) song: Records,
     pub(crate) recordings: Recordings,

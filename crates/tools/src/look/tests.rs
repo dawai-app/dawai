@@ -201,6 +201,26 @@ fn all_of_a_node_and_a_setting() {
     assert_eq!(setting, says);
     let level = desk.look(&["bass.level"]);
     assert_eq!(level, "Bass.level is 0 dB. It goes from -60 dB to 6 dB");
+    // A value in Hz that's within 3 cents of a note has it beside it, as the song's key spells it.
+    for (key, hz, says) in [
+        ("F minor", 43.6535, "43.6535 Hz (F1)"),
+        ("Ab major", 103.826, "103.826 Hz (Ab2)"),
+        ("E major", 103.83, "103.83 Hz (G#2)"),
+        ("A minor", 440.7, "440.7 Hz (A4)"),
+        ("D minor", 441.0, "441 Hz"),
+    ] {
+        desk.song.made.set(Id::SONG, "key", key, "me");
+        let filter = desk.song.filter;
+        desk.song.made.set(filter, "set.cutoff", hz, "me");
+        for (at, before) in [
+            ("bass/filter", ", cutoff"),
+            ("bass/filter.cutoff", "cutoff is"),
+        ] {
+            let text = desk.look(&[at]);
+            let is = format!("{before} {says} ");
+            assert!(text.contains(&is), "{is}: {text}");
+        }
+    }
     let energy = no_ids(&desk.look(&["energy"]));
     assert_eq!(energy, "Energy 0 %, moves Bass/Filter.cutoff +12 st");
 }
@@ -299,7 +319,7 @@ fn what_others_changed_is_told_once() {
     let outline = desk.look(&[]);
     let says = format!(
         "Changed by others since you last looked:\n\
-         #{first} Robin: a darker bass. Bass Cutoff: 1000 Hz → 400 Hz\n\
+         #{first} Robin: a darker bass. Bass/Filter.cutoff: 1000 Hz → 400 Hz\n\
          #{second} Kim: renamed \"Answer\" on Bass to \"Hook\"\n\n"
     );
     assert!(outline.contains(&says), "{outline}");
@@ -330,7 +350,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     };
     let text = after_a_wait(&mut desk);
     let begins = "Changed by others since you last looked:\n#";
-    let ends = " Robin: changed Bass Cutoff from 1000 Hz to 400 Hz\n\nThe song has no samples.";
+    let ends = " Robin: Bass/Filter.cutoff: 1000 Hz → 400 Hz\n\nThe song has no samples.";
     assert!(text.starts_with(begins) && text.ends_with(ends), "{text}");
     assert_eq!(after_a_wait(&mut desk), "The song has no samples.");
     assert!(!desk.look(&[]).contains("Changed by others"));
