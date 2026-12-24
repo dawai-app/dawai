@@ -110,14 +110,14 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip without `over`, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `shape`, `connect`, `disconnect`, `add` for a track without `sound`, a node, a macro, a sample with `render`, a row, or a clip, `clear`, `copy` for a clip, some bars or a track, and `remove` for a track, a node, a macro, a clip or a row. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
 | Step | Also takes | |
 |---|---|---|
 | `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
-| `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way. `row` is a row by its name, or `true` for the track's first empty one, or a new one if it has none. The reply says which. A name that isn't there is refused, so that a slip doesn't make a row. Without `signature` its bars are counted in the song's first one |
+| `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for`, and `over` | `over: true` replaces what's in the way. `row` is a row by its name, or `true` for the track's first empty one, or a new one if it has none. The reply says which. A name that isn't there is refused, so that a slip doesn't make a row. Without `signature` its bars are counted in the song's first one |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `file` is the whole path of any sound file on the Mac, from `/` or `~/`. dawai only reads it, and plays its own copy. For `render`, see [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |
@@ -127,9 +127,10 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away. **The first version has no `bars`** and says so (#307) |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
-| `clear` | `bars`, always | A list of tracks. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
+| `clear` | `bars`, always | A list of tracks, or `true` for every track. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
 | `disconnect` | `from` | The same names as `connect` took |
-| `copy`, `move` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for` |
+| `copy` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for`. One from the grid plays its loop once. It keeps its name without `name`. `move` for a clip comes later |
+| `copy` | `bars`, `at`, `over` | A list of tracks, or `true` for every track. The clips in those bars, again from `at`. Of one that crosses an edge, only the part inside. The song's automation isn't copied, and the reply says so if there is any |
 | `copy` | `name` | A track, with everything in it, what moves its settings, its triggers and its own sends. What other tracks send to it or take from it stays with the first one. Players aren't copied, and the reply says so. Without `name` it gets the next free number, such as `Bass 2` |
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
 | `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
@@ -138,6 +139,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
 
 - **A new thing's name works in later steps.**
+- **A clip that's added or copied onto the timeline:** without `over: true` it's refused if a clip is in the way, and with it that clip makes way.
 - The reply has one line for each step: what it was and what it is now, new ids, and anything that isn't obvious.
 - **It's refused if someone else changed the same thing and this agent hasn't [seen](#look) it.** The same thing is one field of one record, never a whole clip, so a person and an agent can change different notes in one clip. The reply says who and what, and **gives the thing in full as it is now,** so the agent can fit its edit to it. Sending the same edit again replaces theirs. The reply counts as having seen it.
 - **The same for a slice's number,** such as `break/3`: it's refused if that means another slice since someone else cut the sample again and this agent hasn't seen it. A slice's own id always means that slice.

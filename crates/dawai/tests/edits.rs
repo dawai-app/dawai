@@ -981,8 +981,8 @@ fn what_is_refused_says_what_to_do() {
             "dawai can't move yet. Remove it, and add it again",
         ),
         (
-            json!({"copy": "bass"}),
-            "dawai can't copy yet. Add another one like it",
+            json!({"copy": "bass/filter"}),
+            "dawai can't copy a node yet. Add another one like it",
         ),
     ] {
         let no = desk.refuses(json!([step]));

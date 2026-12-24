@@ -106,8 +106,15 @@ test("renaming from the menu: the field stands on the clip, a drag in it moves n
   assert.deepEqual(await asked(page), []);
   await field.fill("Hook");
   await pretend(page, (p) => { p.acts = { did: [] }; });
+  // As on a busy computer: the field goes long after the next frame. React draws from a message, so that's held back.
+  await page.evaluate(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) { setTimeout(() => post.call(this, message), 300); };
+    Object.assign(window, { prompt_again: () => { MessagePort.prototype.postMessage = post; } });
+  });
   await field.press("Enter");
   await field.waitFor({ state: "detached" });
+  await page.evaluate(() => (window as unknown as { prompt_again: () => void }).prompt_again());
   assert.deepEqual(await asked(page), [[{ set: ids.answer, field: "name", now: "Hook" }]]);
   await page.waitForFunction(() => document.activeElement?.getAttribute("data-lane"));
   await page.keyboard.press("Meta+r");

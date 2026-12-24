@@ -19,6 +19,11 @@ const LONGEST_MS: f32 = 30.0;
 const SWAY: f32 = 0.9;
 /// How far the distance moves in one sample at most, so nothing clicks.
 const MOVES: f32 = 0.5;
+/// The soonest the copy is turned all the way up again when `feedback` is turned down. What still rings is up to ten
+/// times as loud as what came in, and only being turned down hides it.
+const RISE_MS: f32 = 200.0;
+/// From what the copy is multiplied by at 90 % to what it is at 0 %: `1 / √(1 - 0.9²)`.
+const RISE: f32 = 2.294;
 
 pub struct State<const V: usize> {
     rate: SampleRate,
@@ -28,6 +33,10 @@ pub struct State<const V: usize> {
     distance: [Wide<V>; 2],
     /// Where each side was heading at the end of the last block.
     end: [Wide<V>; 2],
+    /// What `feedback` had the copy multiplied by at the last sample. Below 0 for a voice that hasn't begun.
+    gain: Wide<V>,
+    /// The most `gain` is multiplied by from one sample to the next.
+    climb: f32,
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -40,6 +49,8 @@ impl<const V: usize> Node<V> for State<V> {
             turning: Turning::new(),
             distance: [Wide::ZERO; 2],
             end: [Wide::ZERO; 2],
+            gain: Wide::all(-1.0),
+            climb: RISE.powf(1.0 / rate.samples(RISE_MS) as f32),
         }
     }
 
@@ -78,7 +89,11 @@ impl<const V: usize> Node<V> for State<V> {
             let mix = set.mix.at(i) / 100.0;
             let dry = 1.0 - mix;
             let norm = 1.0 / (dry * dry + mix * mix).map(f32::sqrt);
-            let wet = mix * (1.0 - feedback * feedback).map(f32::sqrt);
+            // Down at once, and up again gently, or what still rings from before would come out far louder.
+            let gain = (1.0 - feedback * feedback).map(f32::sqrt);
+            let near = gain.min(self.gain * self.climb);
+            self.gain = self.gain.below(0.0).pick(gain, near);
+            let wet = mix * self.gain;
             io.sound[i] = (came * dry + late * wet) * norm;
         }
     }
@@ -89,6 +104,7 @@ impl<const V: usize> Node<V> for State<V> {
         for distance in &mut self.distance {
             distance.clear(which);
         }
+        self.gain = which.pick(-1.0, self.gain);
     }
 }
 
@@ -186,6 +202,31 @@ fn it_never_runs_away() {
         for side in [&heard.sound, &heard.right] {
             assert!(loudest(side) < 16.0);
             assert!(loudest(&side[7 * RATE as usize..]) < 0.001);
+        }
+    }
+}
+
+#[test]
+fn less_feedback_does_not_let_the_ringing_out() {
+    // Tones that ring at these times when the copy stands still, so that what goes round is at its loudest.
+    for (ms, hz) in [(30.0, 200.0), (2.0, 500.0)] {
+        for depth in [0.0, 50.0] {
+            let tone = move |t: f64| 0.25 * (t * hz * f64::from(TAU)).sin() as f32;
+            let track = Try::node("chorus").set("time", ms).set("depth", depth);
+            let track = track.set("mix", 100.0).set("feedback", 90.0).wave(tone);
+            for feedback in [0.0, -90.0] {
+                // At 2 s, where the sway is at its middle.
+                let heard = track.then(4.0, "feedback", feedback).play(5.0);
+                for side in [&heard.sound, &heard.right] {
+                    let before = loudest(&side[72_000..96_000]);
+                    // The 100 ms in which what rang comes out. Later the sway alone makes it louder and quieter.
+                    let after = loudest(&side[96_000..100_800]);
+                    assert!(
+                        after < before * 1.2,
+                        "{ms} ms, depth {depth}, to {feedback} %: from {before} to {after}"
+                    );
+                }
+            }
         }
     }
 }

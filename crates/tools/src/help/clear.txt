@@ -1,0 +1,10 @@
+Take the clips out of some bars
+also: empty delete remove cut silence gap drop out bars
+
+{"clear": ["drums"], "bars": "7-8"}
+
+A clip that goes on before or after those bars is cut there, and nothing else is moved. `true` instead of the list is every track:
+
+{"clear": true, "bars": "4"}
+
+The song's automation stays. To take a whole clip away, use `remove`.
