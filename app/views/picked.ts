@@ -144,3 +144,20 @@ export function pasting({ clips }: Copied, tracks: readonly string[], place: Pla
   const first = Math.max(0, Math.min(tracks.length - 1 - most, tracks.indexOf(place?.track ?? selected ?? "")));
   return clips.flatMap((clip) => { const track = own ? clip.track : tracks[first + clip.down]; return track === undefined ? [] : [{ clip, track, at: near((place?.at ?? at) + clip.after) }]; });
 }
+
+/** The end of each goes to `to(it)`. Where that's past the start of the next one of them on its track, that one starts later.
+ *  They come out the last first, the order to trim them in: in the song's order, the first would cut or remove the second before
+ *  its own trim came. */
+export function stretched(all: readonly There[], to: (c: There) => number): Draft["to"][number][] {
+  const done: Draft["to"][number][] = [];
+  for (const c of all.toSorted((a, b) => b.is.from - a.is.from)) {
+    let until = to(c);
+    const i = done.findLastIndex((l) => l.track === c.track), next = done[i];
+    if (next && until > next.at) {
+      done[i] = trimmed(next, "start", until);
+      until = done[i].at;
+    }
+    done.push(trimmed(c, "end", until));
+  }
+  return done;
+}

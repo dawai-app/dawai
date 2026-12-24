@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { clipsOf, landing, pasting, roomAt, trimmed } from "../views/picked.ts";
+import { clipsOf, landing, pasting, roomAt, stretched, trimmed } from "../views/picked.ts";
 import { nextLine, snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
 import { acting } from "./act.ts";
@@ -147,6 +147,18 @@ test("a trimmed edge: the notes stay where they are in the song, whichever way r
   assert.deepEqual(edges(trimmed(later, "start", 4)), [4, 16, 6]);
   assert.deepEqual(edges(trimmed(was, "start", -5)), [0, 20, 2]); // out past the loop's beginning, and not before the song's
   assert.deepEqual([edges(trimmed(was, "end", 0)), edges(trimmed(was, "start", 99))], [[4, 0.125, 6], [19.875, 0.125, 5.875]]);
+});
+
+test("two that touch both get longer: the second starts where the first now ends, and is trimmed first", async () => {
+  const { tracks, clip } = await start(), [first] = clipsOf(tracks()).filter((c) => c.id === clip); // beats 4 to 20
+  const then = (id: string, from: number, beats: number, track = first!.track) => ({ id, track, is: { ...first!.is, from, beats } });
+  const out = (all: (typeof first)[], step: number) => stretched(all as never, (c) => c.is.from + c.is.beats + step).map((l) => [l.id, l.at, l.at + l.is.beats]);
+  assert.deepEqual(out([first, then("second", 20, 4)], 4), [["second", 24, 28], [clip, 4, 24]]);
+  // Both ends snap to the same line, and one shorter than the step is still there.
+  assert.deepEqual(stretched([first, then("second", 20, 1)] as never, () => 24).map((l) => [l.id, l.at, l.at + l.is.beats]), [["second", 23.875, 24], [clip, 4, 23.875]]);
+  // Apart, or on another track, or going back, nothing else moves.
+  assert.deepEqual(out([first, then("second", 32, 4), then("other", 20, 4, "elsewhere")], 4), [["second", 32, 40], ["other", 20, 28], [clip, 4, 24]]);
+  assert.deepEqual(out([first, then("second", 20, 4)], -1), [["second", 20, 23], [clip, 4, 19]]);
 });
 
 test("a split says which players stay with the first part, and one outside every clip asks for nothing", async () => {
