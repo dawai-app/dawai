@@ -1,6 +1,7 @@
 // What a person does, as requests, and what's said when one didn't happen.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { landsWithout, startOf } from "../views/bars.ts";
 import { barAfter } from "../views/loop.ts";
 import type { Now, Said } from "../views/model.ts";
 import { acting, telling } from "./act.ts";
@@ -366,4 +367,30 @@ test("a Cancel that's refused names what needs it, and one that's too late says 
   pretend.holding = false;
   said.at(-1)!.actions![0]!.onPress();
   assert.deepEqual(asked().at(-1), { is: "undo", number: 1 });
+});
+
+test("a mark of the ruler: what it lands on takes its place and the notice says so, and the start is never replaced", async () => {
+  const { act, asked, said, pretend, dawai } = await start(), is = (of: "signature" | "tempo", at: number) => dawai.known().music![`${of}s`].find((x) => x.at === at)!.id;
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 16, top: 7, bottom: 8 } }, { make: { id: "?t", kind: "tempo", at: 16, bpm: 140, then: "hold" } }, { make: { id: "?u", kind: "tempo", at: 32, bpm: 90, then: "hold" } });
+  await settled();
+  const seven = is("signature", 16), fast = is("tempo", 16), slow = is("tempo", 32);
+  // It moves the lines after it, so it lands on those there'd be without it.
+  assert.deepEqual([startOf(dawai.known().music!, 7), startOf(landsWithout(dawai.known().music!, seven), 7)], [23, 24]);
+  await act.moveMarks([seven, fast], 0);
+  await act.moveMarks([fast], 0);
+  assert.deepEqual([asked(), said.map((m) => m.text)], [[], ["The signature at the start can’t be replaced. Change it in the panel instead.", "The tempo at the start can’t be replaced. Change it in the panel instead."]]);
+  // dawai does the move: here the test says what comes of it.
+  const move = async (ids: string[], at: number, gone: string[]) => {
+    pretend.acts = { did: [...gone.map((id) => ({ gone: pretend.song.get(id as never)! })), ...ids.map((id) => ({ set: id as never, field: "at", was: 0, now: at }))] };
+    await act.moveMarks(ids, at);
+    await settled();
+    return said.at(-1)!.text;
+  };
+  assert.equal(await move([slow], 16, [fast]), "90 bpm took the place of 140 bpm at bar 5.");
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "move_marks", moves: [{ id: slow, at: 16 }] }] });
+  // Both at once, onto both. Bar 3 of 4/4 is beat 8.
+  pretend.by("a2", { make: { id: "?s", kind: "signature", at: 8, top: 3, bottom: 4 } }, { make: { id: "?t", kind: "tempo", at: 8, bpm: 70, then: "hold" } });
+  await settled();
+  assert.equal(await move([seven, slow], 8, [is("signature", 8), is("tempo", 8)]), "7/8 and 90 bpm took the place of 3/4 and 70 bpm at bar 3.");
+  assert.equal(said.at(-1)!.actions?.[0]?.name, "Undo");
 });
