@@ -663,6 +663,8 @@ fn lists_are_set_whole() {
         steps.push(Step::make(slice, fields));
     }
     desk.song.edit(steps, by()).unwrap();
+    // A slice's number means nothing to an agent that hasn't seen the slices.
+    desk.call("Juniper", look, json!({})).unwrap();
     let line = |slice: &str, note: &str| json!({"sample": slice, "lowest": note, "highest": note, "follow": "off"});
     let samples = json!([line("break/1", "C2"), line("break/3", "D2")]);
     let rows = json!([{"name": "low", "note": "C2"}, {"name": "high", "note": "D2"}]);

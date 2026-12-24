@@ -27,7 +27,7 @@ mod unheard;
 mod when;
 
 pub use clock::{Place, time_map, try_time_map};
-pub use find::{AboutTool, Found, Is, Item, Things};
+pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use note_tools::{
     Refusal as ToolRefusal, Setting as ToolSetting, Tool as NoteTool, Which, tools as note_tools,
 };

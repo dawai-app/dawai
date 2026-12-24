@@ -88,7 +88,7 @@ fn every_part_of_a_thing() {
         assert_eq!(names.find(name), Ok(Thing { id, part }), "{name}");
     }
     let no = refused(&song.made, "bass/filter.cutof");
-    let says = "Bass/Filter has no \"cutof\". It has kind, cutoff, name, on, x, y.";
+    let says = "Bass/Filter has no \"cutof\". Perhaps you mean cutoff or resonance. It has kind, cutoff, name, on, x, y.";
     assert_eq!(no, says);
     // What something belongs to can't be named.
     assert!(refused(&song.made, "bass/filter.in").contains("has no \"in\""));
@@ -324,13 +324,16 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
         ),
         made.make(Kind::Row, [("name", "MAIN".into()), ("order", 2.0.into())]),
     );
-    for name in ["main", "Main", "main.level"] {
+    for name in ["main", "Main", "main.name"] {
         let no = refused(made, name);
         let says = format!(
             "could be 3 things. Use the id of one: the section Main ({section}), the row MAIN ({row}); for the final mix, write Master."
         );
         assert!(no.ends_with(&says), "{no}");
     }
+    // The others have no level.
+    let level = |name| Names::new(made.song().records()).find(name).unwrap();
+    assert_eq!(level("main.level"), level("master.level"));
     assert_eq!(found(made, "master"), Id::MAIN);
     assert_eq!(Names::new(made.song().records()).name(Id::MAIN), "Master");
 

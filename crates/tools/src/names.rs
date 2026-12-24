@@ -2,11 +2,12 @@
 //! to the thing, and back to a name that finds it again.
 use crate::Refusal;
 use crate::about::{
-    counted, few, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
+    counted, few, in_order, info, listed, no_such_setting, shown_name, slices, time_in, timeline,
+    track_of,
 };
 use crate::places::{Bars, plain};
 use song::{Id, Kind, NoteNames, Part, Record, Records};
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use time::Ticks;
@@ -85,6 +86,31 @@ type ByName = HashMap<(Option<Id>, String), Vec<Id>>;
 pub struct Known {
     bars: Rc<OnceCell<Bars>>,
     all: Rc<OnceCell<ByName>>,
+    /// Kept when the rest has to be worked out again.
+    numbers: Rc<RefCell<Vec<Numbered>>>,
+}
+
+/// A slice that an agent named by its number, such as `break/3`, and which one that was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Numbered {
+    pub sample: Id,
+    pub number: usize,
+    pub slice: Id,
+}
+
+impl Known {
+    /// For a song whose names or bars are different now.
+    pub fn renewed(&self) -> Known {
+        Known {
+            numbers: self.numbers.clone(),
+            ..Known::default()
+        }
+    }
+
+    /// Every slice that was named by its number since this was last asked.
+    pub fn take_numbers(&self) -> Vec<Numbered> {
+        self.numbers.take()
+    }
 }
 
 /// Every name in a song, to look things up in.
@@ -152,12 +178,64 @@ impl<'a> Names<'a> {
         // The part comes after the last dot that a letter follows. Any other is in a place, such as `bass@17|3.5`.
         let mut dots = text.match_indices('.').map(|(n, _)| n).rev();
         let part = dots.find(|n| text[n + 1..].starts_with(char::is_alphabetic));
-        match part {
+        let found = match part {
             None => Ok(Thing {
                 id: self.whole(text)?,
                 part: None,
             }),
-            Some(dot) => self.part(self.whole(&text[..dot])?, text[dot + 1..].trim()),
+            Some(dot) => {
+                let (whole, part) = (&text[..dot], text[dot + 1..].trim());
+                let id = match whole.contains(['/', '@']) {
+                    true => self.whole(whole)?,
+                    // A section called Main has no level, so `main.level` can't mean that.
+                    false => self.alone(whole, |id| self.has_part(id, part))?,
+                };
+                self.part(id, part)
+            }
+        }?;
+        // By its own id it always means that one.
+        if text.contains('/') && self.records.is_slice(found.id) {
+            self.was_numbered(found.id);
+        }
+        Ok(found)
+    }
+
+    fn was_numbered(&self, slice: Id) {
+        let Some(sample) = self.records.get(slice).and_then(Record::owner) else {
+            return;
+        };
+        let at = slices(self.records, sample)
+            .iter()
+            .position(|id| *id == slice);
+        if let Some(at) = at {
+            let number = at + 1;
+            let numbered = Numbered {
+                sample,
+                number,
+                slice,
+            };
+            self.known.numbers.borrow_mut().push(numbered);
+        }
+    }
+
+    /// The same where only things of these kinds make sense. Others with the same name don't make it unclear.
+    pub fn find_one_of(&self, text: &str, kinds: &[Kind]) -> Result<Thing, Refusal> {
+        let text = text.trim();
+        let is_one = |id: Id| kinds.contains(&id.kind());
+        let id = plain(text).parse::<Id>().ok();
+        let id = id.filter(|id| self.records.get(*id).is_some());
+        let one = match id {
+            Some(Id::MAIN) => Some(self.the_final_mix(text, is_one)?),
+            None if !text.contains(['/', '@', '.']) => {
+                let mut all = self.called(None, text).iter().filter(|id| is_one(**id));
+                all.next().filter(|_| all.next().is_none()).copied()
+            }
+            _ => None,
+        };
+        match one {
+            Some(id) => Ok(Thing { id, part: None }),
+            // It says what's wrong.
+            None => self.find(text),
         }
     }
 
@@ -168,27 +246,23 @@ impl<'a> Names<'a> {
         }
         match text.split_once('/') {
             Some((holder, name)) => self.inside(self.holder(holder)?, name.trim()),
-            None => self.alone(text),
+            None => self.alone(text, |_| true),
         }
-    }
-
-    /// An id, or something that goes by its name alone.
-    fn alone(&self, name: &str) -> Result<Id, Refusal> {
-        self.alone_or_before(name, false)
     }
 
     /// What comes before a `/` or an `@`. Only a track does anything there, so only another track makes `main` unclear.
     fn holder(&self, name: &str) -> Result<Id, Refusal> {
-        self.alone_or_before(name, true)
+        self.alone(name, |id| id.kind() == Kind::Track)
     }
 
-    fn alone_or_before(&self, name: &str, is_before: bool) -> Result<Id, Refusal> {
+    /// An id, or something that goes by its name alone. Only what `counts` can make `main` unclear.
+    fn alone(&self, name: &str, counts: impl Fn(Id) -> bool) -> Result<Id, Refusal> {
         let name = name.trim();
         let id = plain(name).parse::<Id>().ok();
         // dawai's own words and ids come before any name that a person gave.
         if let Some(id) = id.filter(|id| self.records.get(*id).is_some()) {
             return match id {
-                Id::MAIN => self.the_final_mix(name, is_before),
+                Id::MAIN => self.the_final_mix(name, counts),
                 _ => Ok(id),
             };
         }
@@ -213,8 +287,9 @@ impl<'a> Names<'a> {
     }
 
     /// `main` is the one id that's a word too, and people call things that. Then it's refused, like any name that fits
-    /// two things. But the final mix has to have one way to be named: if its own name doesn't do, this does.
-    fn the_final_mix(&self, name: &str, is_before: bool) -> Result<Id, Refusal> {
+    /// two things. Only what `counts` is one of those. But the final mix has to have one way to be named: if its own name
+    /// doesn't do, this does.
+    fn the_final_mix(&self, name: &str, counts: impl Fn(Id) -> bool) -> Result<Id, Refusal> {
         let Some(own) = self.name_of(Id::MAIN) else {
             return Ok(Id::MAIN);
         };
@@ -223,8 +298,10 @@ impl<'a> Names<'a> {
             let kind = id.kind();
             // What's on a track is never called by its name alone.
             let alone = kind != Kind::Song && track_of(self.records, *id).is_none();
-            let counts = kind == Kind::Track || !is_before && alone;
-            counts && *id != Id::MAIN && self.records.name(*id).is_some_and(|n| plain(n) == main)
+            (kind == Kind::Track || alone)
+                && *id != Id::MAIN
+                && self.records.name(*id).is_some_and(|n| plain(n) == main)
+                && counts(*id)
         };
         let others: Vec<Id> = self
             .records
@@ -476,14 +553,24 @@ impl<'a> Names<'a> {
         all.find(is_free).expect("the numbers never run out")
     }
 
+    fn has_part(&self, id: Id, name: &str) -> bool {
+        self.part_called(id, name).is_some()
+    }
+
+    fn part_called(&self, id: Id, name: &str) -> Option<Thing> {
+        let wanted = plain(name).replace([' ', '-'], "_");
+        let parts = self.parts(id).into_iter();
+        let mut parts = parts.filter(|(name, _)| *name == wanted);
+        parts.next().map(|(_, thing)| thing)
+    }
+
     /// The part of something that comes after the dot.
     fn part(&self, id: Id, name: &str) -> Result<Thing, Refusal> {
-        let wanted = plain(name).replace([' ', '-'], "_");
-        let parts = self.parts(id);
-        let found = parts.iter().find(|(name, _)| *name == wanted);
-        found.map(|(_, thing)| *thing).ok_or_else(|| {
+        self.part_called(id, name).ok_or_else(|| {
             let wrong = format!("{} has no \"{name}\"", self.name(id));
-            Refusal::new(wrong, format!("It has {}", self.all_of(id).join(", ")))
+            let has = format!("It has {}", self.all_of(id).join(", "));
+            let kind = info(self.records, id).map_or("", |info| info.id);
+            Refusal::new(wrong, no_such_setting(kind, name, has))
         })
     }
 

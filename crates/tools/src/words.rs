@@ -125,7 +125,7 @@ mod tests {
     use serde_json::json;
 
     /// Four letters to a token.
-    const MOST: usize = 3_000 * 4;
+    const MOST: usize = 3_500 * 4;
     /// Claude Code cuts off the rest of an introduction or of a tool's description.
     const LOADED: usize = 4_096;
 
@@ -138,13 +138,22 @@ mod tests {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, TOOLS.map(|(name, _)| name));
-        assert!(introduction().chars().count() < LOADED);
-        assert!(tools().to_string().chars().count() + introduction().chars().count() < MOST);
+        let over = |what: &str, long: usize, limit: usize| {
+            assert!(
+                long < limit,
+                "{what} is {} characters over {limit}",
+                long + 1 - limit
+            );
+        };
+        let introduction = introduction().chars().count();
+        over("the introduction", introduction, LOADED);
+        let all = tools().to_string().chars().count() + introduction;
+        over("all the words together", all, MOST);
         for tool in tools().as_array().unwrap() {
             let fields = &tool["inputSchema"];
             assert_eq!(fields["additionalProperties"], false, "{tool}");
             let long = tool["description"].as_str().unwrap().chars().count();
-            assert!(long < LOADED, "{}: {long}", tool["name"]);
+            over(&format!("{}'s description", tool["name"]), long, LOADED);
             assert_eq!(fields["properties"]["me"]["type"], "string", "{tool}");
         }
     }

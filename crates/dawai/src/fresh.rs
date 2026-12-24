@@ -96,19 +96,19 @@ impl Fresh {
         })
     }
 
-    /// If nobody holds it any more and the song never had it, it goes. It waits for the disk.
+    /// If nobody holds it any more, what it took is given back: its room in memory unless its sound is used, and its file
+    /// unless the song ever had it. It waits for the disk.
     fn lets_go(&self, file: &str) {
         let _folder = self.folder();
-        let held = {
+        let (held, is_named) = {
             let mut all = self.lock();
-            let is_named = all.named.contains(file);
             let held = match all.held.get(file) {
                 Some(held) if held.by == 0 => all.held.remove(file),
                 _ => None,
             };
-            held.filter(|held| !held.stays && !is_named)
+            (held, all.named.contains(file))
         };
-        let Some(held) = held else {
+        let Some(held) = held.filter(|held| !held.stays) else {
             return;
         };
         if held.took_room
@@ -116,7 +116,7 @@ impl Fresh {
         {
             memory.give_back(file);
         }
-        if held.is_new {
+        if held.is_new && !is_named {
             // A file that can't be removed takes room, and nothing else is wrong with it.
             let _ = self.samples.take_out(file);
         }
@@ -269,9 +269,15 @@ mod tests {
         let named = fresh.keep(one(0.25)).unwrap();
         let file = named.file.clone();
         fresh.are_named([&*file].into_iter());
+        assert_eq!(memory.used(), 16_000);
         drop(named);
         all_done(&renders);
         assert!(is_there(&file));
+        assert_eq!(
+            memory.used(),
+            8_000,
+            "nothing plays it, so its room is free again"
+        );
 
         // One puts the same file in, on a thread of its own, while another lets it go.
         for _ in 0..10 {
