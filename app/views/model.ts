@@ -141,7 +141,18 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
-export interface Act extends ClipActs {
+/** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
+export interface NewTrack { id: string; group: string }
+export interface TrackActs {
+  addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
+  renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
+  duplicateTrack: (id: string) => Promise<void> | void;
+  moveTrack: (id: string, place: "first" | { after: string }) => Promise<void> | void;
+  removeTrack: (id: string) => Promise<void> | void;
+  lostTrack: (id: string, name: string) => void; // the one that was open is gone
+}
+
+export interface Act extends ClipActs, TrackActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
@@ -180,7 +191,6 @@ export interface Act extends ClipActs {
   keep: (what?: Keep) => NotKept | Promise<NotKept>; // without `what`, the last bars, as many as the core says
   wouldKeep?: (what: Keep) => WouldKeep | Promise<WouldKeep>; // asked before pressing Keep
   ramp?: (macro: string, to: number, bars: number) => NotRamped | Promise<NotRamped>;
-  addTrack: () => void;
   startSound: () => void; // after it stopped
   connect?: () => Promise<{ address: string; key: string; isNew?: boolean } | { wrong: string } | undefined>; // where agents connect, and the part of that to hide, or why they can't. Nothing if dawai doesn't answer. Without `connect` there's no way to connect one yet
 }

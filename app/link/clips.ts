@@ -1,7 +1,7 @@
 // What a person does to clips in Song, as requests to dawai, and what the notices say of it. dawai works out what makes way.
 import { inWords } from "../views/loop.ts";
 import type { Bars, ClipActs, Copied, CopiedClip } from "../views/picked.ts";
-import { curly, reason, type telling, type Window } from "./act.ts";
+import { curly, noticing, reason, type telling, type Window } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { MadeUp, PutPoint, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
@@ -31,11 +31,7 @@ export function clipActs({ dawai, change, ask, tell, named, window: { say, unsay
     else tell(o, { name: names[0] ?? "Clip", done, doing });
     return undefined;
   };
-  /** A notice about a change, with the way back. */
-  const notice = (id: string, text: string, number?: number, back = "Undo") => say({ id, text, actions: number === undefined || !dawai.known().takes.has("undo") ? [] : [{ name: back, onPress: () => {
-    unsay?.(id);
-    void ask("undo", { number }).then((o) => tell(o, { name: "That change", done: "undone", doing: "undoing" }));
-  } }] });
+  const notice = noticing(dawai, ask, tell, { say, unsay });
 
   const settingOf = (node: string, setting: string) => {
     const n = song.is(node as Ref, "node"), name = dawai.known().nodes.find((x) => x.id === n?.is)?.settings.find((s) => s.id === setting)?.name ?? setting;
