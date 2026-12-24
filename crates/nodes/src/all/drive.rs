@@ -4,7 +4,7 @@ choices!(Shape: Soft, Hard, Fold, Crush);
 
 node! {
     id: "drive", name: "Drive",
-    about: "Distortion: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together.",
+    about: "Distortion or saturation: makes a sound warmer, dirty or broken. In a Notes box each note is bent by itself, and after one all of them together.",
     takes: [sound],
     gives: Sound,
     settings: {
