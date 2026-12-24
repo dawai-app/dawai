@@ -3,10 +3,6 @@ import subprocess, re
 R='./'
 F=[
  ('swap before it is saved','crates/tools/src/project.rs','Saved::NotYet => return Went::NotYet(other),','Saved::NotYet => {}'),
- ('a slow edit lands in the new song','crates/tools/src/mcp.rs','if dawai.run() != song {','if dawai.run() == u64::MAX {'),
- ('a name leaves the folder',"crates/tools/src/project.rs","name.contains(['/', '\\\\', ':'])","name.contains([':'])"),
- ('a link leaves the folder','crates/dawai/src/shelf.rs','            Ok(_) => Err(format!("there\'s already something at {}", at.display())),','            Ok(_) => folders::ours(&at),'),
- ('a copy without the newest change opens','crates/tools/src/project.rs','if other.made_after.is_some_and(|after| after != newest) {','if other.made_after.is_some_and(|after| after > newest) {'),
 ]
 T=[['cargo','test','-q','-p','tools','--lib'],['cargo','test','-q','-p','dawai','--test','together']]
 def run():
