@@ -90,8 +90,8 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       return as.flatMap((name) => o.ids?.[name] ?? []);
     },
     removeClips: async (ids) => { await does(ids.map((id) => ({ remove: id as Id })), ids.map(nameOf), "removed", "removing"); },
-    newClip: async (track, { at, long, loop }) => {
-      const o = await does([{ do: "put_clip", as: "?clip", name: "Clip", loop, from: 0, notes: [], to: { in: track as Ref, at, for: long } }], ["Clip"], "added", "adding");
+    newClip: async (track, { at, long, loop }, notes = []) => {
+      const o = await does([{ do: "put_clip", as: "?clip", name: "Clip", loop, from: 0, notes: notes.map((n) => ({ at: n.at, pitch: n.pitch, len: n.long, vel: Math.max(1, Math.round(n.loud * 127)) })), to: { in: track as Ref, at, for: long } }], ["Clip"], "added", "adding");
       return o?.ids?.["?clip"];
     },
     copyBars: async (bars, to) => !!(await does([{ do: "copy_bars", tracks: bars.tracks as Ref[], from: bars.from, until: bars.to, to }], [words(bars)], "duplicated", "duplicating")),

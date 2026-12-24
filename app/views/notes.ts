@@ -20,7 +20,9 @@ export interface Draft { clip: string; lifted: ReadonlySet<string>; notes: reado
 /** The keyboard's place. */
 export interface Spot { at: number; pitch: number }
 /** What a tab keeps about a clip's notes, as one thing under one name. `long`: of the note that was last added or lengthened. */
-export interface Chosen { clip?: string; ids: ReadonlySet<string>; place?: Spot; long?: number; drafts: readonly Draft[] }
+export interface Chosen { clip?: string; ids: ReadonlySet<string>; place?: Spot; long?: number; drafts: readonly Draft[]; box?: Box }
+/** A box being dragged round notes: two beats along the line, and the lowest and highest pitch in it. */
+export interface Box { from: number; to: number; low: number; high: number }
 
 export const NAME = "notes";
 export const NOTHING: Chosen = { ids: new Set(), drafts: [] };
@@ -30,7 +32,7 @@ export const kept = (from: Kept) => from.get(NAME, NOTHING);
 /** What's chosen and drafted in this clip. */
 export function chosenIn(from: Kept, clip: string | undefined) {
   const all = kept(from), mine = all.clip === clip;
-  return { ids: mine ? all.ids : NONE, place: mine ? all.place : undefined, long: all.long, drafts: all.drafts.length ? all.drafts.filter((d) => d.clip === clip) : all.drafts };
+  return { ids: mine ? all.ids : NONE, place: mine ? all.place : undefined, box: mine ? all.box : undefined, long: all.long, drafts: all.drafts.length ? all.drafts.filter((d) => d.clip === clip) : all.drafts };
 }
 
 /** The notes as they're on screen: those in a draft are where it has them. */
@@ -97,6 +99,21 @@ export const same = (a: readonly Note[], b: readonly Note[]) => a.length === b.l
 export function spanOf(all: readonly Note[]): [number, number] | undefined {
   return all.length ? [least(all, (n) => n.at), -least(all, (n) => -n.at - n.long)] : undefined;
 }
+
+/** The ids of the notes that have any of themselves in the box, in the repeat that begins at `origin`. */
+export const inBox = (notes: readonly Note[], box: Box, origin: number, from: number, until: number) => notes.filter((n) => {
+  const l = Math.max(from, origin + n.at), r = Math.min(until, origin + n.at + n.long);
+  return n.id !== undefined && n.pitch >= box.low && n.pitch <= box.high && r > l && l < box.to && r > box.from;
+}).map((n) => n.id!);
+
+/** Copies of them, starting at `at`. Those that would start past the loop's end are left out. */
+export function copiedTo(all: readonly Note[], at: number, every: number): Note[] {
+  const start = least(all, (n) => n.at);
+  return all.map(({ id: _, ...n }) => ({ ...n, at: near(n.at - start + at) })).filter((n) => n.at < every - SHORTEST / 2);
+}
+
+const LETTERS = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+export const pitchName = (pitch: number) => `${LETTERS[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 
 /** The bars the Grid goes by below Clips and Sound: the clip's own, from its start. */
 export function ownBars(song: Pick<Song, "time">, clip: Clip): Pick<Song, "time"> {
