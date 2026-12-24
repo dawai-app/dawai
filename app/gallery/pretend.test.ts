@@ -196,6 +196,11 @@ test("a refused cancel says so under its row", async () => {
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
+    // A dawai that can't launch: one that takes none of those requests.
+    await knob(page).waitFor();
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back"].includes(t)); p.cut(); });
+    await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
+    await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
       if (name === "Swing" && view === "Song") continue; // no track is open
       const button = page.getByRole("button", { name, exact: true });
