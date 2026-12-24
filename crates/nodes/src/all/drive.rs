@@ -9,7 +9,7 @@ node! {
     gives: Sound,
     settings: {
         shape:  Choice(Shape) = Shape::Soft, "How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush, a bitcrusher, makes it coarser, not louder, and adds false pitches.";
-        amount: Db(0.0..36.0) fast  = 12.0,    "How hard the sound is pushed into it. With Crush, how coarse it gets.";
+        amount: Db(0.0..36.0) fast  = 12.0,    "How hard the sound is pushed into it. That also makes it louder: turning this up from 12 dB to 36 dB adds about 6 to 9 dB, so take level down as you do. With Crush, it's how coarse the sound gets, and hardly louder.";
         tone:   Hz(200.0..20000.0)  = 20000.0, "Takes the highs off afterwards. At the top it does nothing.";
         mix:    Percent(0.0..100.0) = 100.0,   "How much of the bent sound is heard, against the sound as it came.";
         level:  Level(-60.0..6.0)   = -9.0,    "How loud it is afterwards.";
