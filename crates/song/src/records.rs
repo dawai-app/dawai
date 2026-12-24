@@ -20,6 +20,7 @@ pub fn reads() -> u64 {
     READS.get()
 }
 
+#[inline]
 fn count_read() {
     #[cfg(debug_assertions)]
     READS.set(READS.get() + 1);

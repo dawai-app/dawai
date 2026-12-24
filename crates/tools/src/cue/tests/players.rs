@@ -48,7 +48,8 @@ impl Pretend {
     }
 
     fn how_is(&self, player: Id) -> String {
-        how_it_is(self.stage(), player, &|who| who.to_string())
+        let names = Names::new(self.stage().song().records());
+        how_it_is(self.stage(), &names, player, &|who| who.to_string())
     }
 }
 

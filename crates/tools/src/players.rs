@@ -13,10 +13,11 @@ pub fn clip_of(records: &Records, player: Id) -> Option<Id> {
     records.value(player, "on").and_then(|on| on.id())
 }
 
-/// `Drums/Four`, or something to say in its place if that's gone.
-pub fn clip_called(records: &Records, player: Id) -> String {
-    let clip = clip_of(records, player).filter(|clip| records.get(*clip).is_some());
-    clip.map_or("its clip".into(), |clip| Names::new(records).name(clip))
+/// `Drums/Four`, or something to say in its place if that's gone. `records` say which clip it's on, and `names` what that's called.
+/// Working out all names takes long in a large song, so whoever asks for many players does it once.
+pub fn clip_called(records: &Records, names: &Names, player: Id) -> String {
+    let clip = clip_of(records, player).filter(|clip| names.records.get(*clip).is_some());
+    clip.map_or("its clip".into(), |clip| names.name(clip))
 }
 
 /// The call in `cue` that starts it.
@@ -79,8 +80,13 @@ pub fn plays_at(stage: &Stage, clip: Id, at: Ticks, acts: &[Act]) -> bool {
     launched || plays == OnTrack::Timeline && is_here() == Some(true)
 }
 
-/// How it is with a player: `running, in loop 12, at bar 17`.
-pub fn how_it_is(stage: &Stage, player: Id, name_of: &dyn Fn(&Who) -> String) -> String {
+/// How it is with a player: `running, in loop 12, at bar 17`. `names` are those of the whole song.
+pub fn how_it_is(
+    stage: &Stage,
+    names: &Names,
+    player: Id,
+    name_of: &dyn Fn(&Who) -> String,
+) -> String {
     let bars = Bars::of_song(stage.sound());
     let start = Act::StartPlayer { player };
     let is = stage.player(player);
@@ -106,11 +112,11 @@ pub fn how_it_is(stage: &Stage, player: Id, name_of: &dyn Fn(&Who) -> String) ->
             too_short: true, ..
         } => format!(
             "running, but the loop of {} is shorter than a sixteenth of a beat, so what's written plays",
-            clip_called(stage.sound(), player)
+            clip_called(stage.sound(), names, player)
         ),
         PlayerIs::Running { in_loop: None, .. } => format!(
             "running, but {} isn't playing now",
-            clip_called(stage.sound(), player)
+            clip_called(stage.sound(), names, player)
         ),
         PlayerIs::Running {
             in_loop: Some(one), ..
@@ -223,7 +229,10 @@ pub fn told(stage: &Stage, what: &Told, name_of: &dyn Fn(&Who) -> String) -> Opt
             let name = shown_name(records, *player);
             let then = match goes_on {
                 Some(other) => format!("{} goes on.", shown_name(records, *other)),
-                None => format!("{} plays what's written.", clip_called(records, *player)),
+                None => {
+                    let clip = clip_called(records, &Names::new(records), *player);
+                    format!("{clip} plays what's written.")
+                }
             };
             Some(format!("{name} didn't start: {}. {then}", reason(why)))
         }

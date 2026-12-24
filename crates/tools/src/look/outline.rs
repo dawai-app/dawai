@@ -432,7 +432,7 @@ fn all_players(room: &Room, reading: &Reading) -> Vec<String> {
     let song = reading.song;
     let all: Vec<Id> = song.of(Kind::Player).map(|(id, _)| id).collect();
     let line = |id: &Id| {
-        let clip = players::clip_called(song, *id);
+        let clip = players::clip_called(song, &reading.names, *id);
         let is = players::in_short(room.stage, *id);
         format!("{}, a player on {clip}: {is}", shown_name(song, *id))
     };

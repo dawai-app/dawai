@@ -66,7 +66,7 @@ pub fn a_player(reading: &Reading, id: Id) -> Block {
     let mut head = format!(
         "{}, a player on {}, by {}",
         reading.short(id),
-        players::clip_called(song, id),
+        players::clip_called(song, &reading.names, id),
         text(&by).unwrap_or("someone".into())
     );
     let mut lines = vec![];
@@ -76,7 +76,8 @@ pub fn a_player(reading: &Reading, id: Id) -> Block {
         lines.push(Line { text, shows, rest });
     };
     if let Some(room) = reading.room.filter(|room| room.while_playing) {
-        head += &format!(": {}", players::how_it_is(room.stage, id, room.name_of));
+        let is = players::how_it_is(room.stage, &reading.names, id, room.name_of);
+        head += &format!(": {is}");
         if let PlayerIs::Running {
             in_loop: Some(one), ..
         } = room.stage.player(id)
