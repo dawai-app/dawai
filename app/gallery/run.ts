@@ -12,9 +12,10 @@ import times from "./times.ts";
  *  note at the end says how long each took. */
 const FIRST = ["states", "more-states", "views", "doing", "speed", "notes", "window", "pretend", "trouble", "still", "clips", "gallery", "connect", "saving", "loop"];
 
-/** So many files at once, each with a browser of its own that has up to five pages open. With nine, the check took nearly
- *  all of the 14 GB the Mac gives Docker, and tests failed for it (#867). More is faster only while there's memory. */
-const AT_ONCE = 5;
+/** So many files at once, each with a browser of its own that has up to five pages open. Measured on 24 December 2026, with
+ *  9 GB of Docker's 14 free before: nine files left 1.3 GB and took 46 s, five 3.7 GB and 52 s, four 4.3 GB and 60 s, three
+ *  4.9 GB and 78 s. A check should leave 4 GB (#867). */
+const AT_ONCE = 4;
 
 const here = fileURLToPath(new URL(".", import.meta.url)), end = ".test.ts";
 const all = readdirSync(here).filter((file) => file.endsWith(end)).map((file) => file.slice(0, -end.length)).sort();
