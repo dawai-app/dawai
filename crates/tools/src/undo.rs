@@ -35,6 +35,7 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
             return Err(why);
         }
         Err(Refused::Stage { wrong, fix }) => return Err(Refusal { wrong, fix }),
+        Err(no @ Refused::PersonsLoop { .. }) => return Err(edit::only_a_loop(&no)),
     };
     let first = heard::first_line(call.dawai, &asked);
     let mut lines = vec![];
@@ -60,7 +61,7 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
         let ends = ends.into_iter().flatten();
         lines.extend(did.into_iter().chain(ends).map(|line| plain_spaces(&line)));
     }
-    let silent = heard::silent(call.dawai, asked.number).into_iter();
+    let silent = heard::silent(call, asked.number).into_iter();
     lines.extend(silent.map(|line| plain_spaces(&line)));
     Ok(edit::short(first, &lines))
 }

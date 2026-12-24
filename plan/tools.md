@@ -231,6 +231,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | Action | |
 |---|---|
 | `play: true`, `play: "17\|1"`, `stop: true` | |
+| `loop: "bars 17-20"`, `loop: "off"`, `loop: "on"`, `loop: "remove"` | Whole bars of the song go round, for everyone: see [looping some bars](core.md#looping-some-bars). `17-20`, `bar 17` and `17` are read too |
 | `launch: "bass/Answer"`, `launch: "Row 1"` | A row leaves tracks alone where it has no clip. The automation the clip has is turned on, also for a setting that had been moved. The reply says which |
 | `stop: "bass"` | Silent until it's launched or given back |
 | `stop: "energy"` | Ends a ramp where it is now |
@@ -244,17 +245,19 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
-**So far it takes `play`, `stop` for the song or a track, `launch`, `back` for tracks, and `cancel`.** Anything else is refused as not there yet.
+**So far it takes `play`, `stop` for the song, a track or a ramp, `loop`, `launch`, `back`, `automation_on`, `ramp` and `cancel`.** Anything else is refused as not there yet.
 
 - **One call has one number,** and all of it happens at one moment, in the order it's written, after the edits that land there.
-- **A launch while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
+- **The reply to a `loop` says whether the song jumps,** by where it is when it lands. It also says if other bars go round until then, and whose waiting loop it took the place of. A jump to a place outside says that the bars stop looping with it. If someone else's loop takes the place of an agent's, that agent is told in its next reply. `look` has a line on the loop right after where the song is.
+- **While some bars go round,** what waits for a bar outside them says that the song doesn't get there, and what's for one that has gone by says "the next time round".
+- **A launch or a ramp while nothing plays waits for Play,** and the reply says so. `play` in the same call starts both.
 - **A clip whose recording is still loading** waits for it, and gets a new moment by its own `when`. In a row, only that track waits.
 - **`cancel` happens at once,** so it's refused together with `when` or another action. Someone else's is refused too, and the reply says whose it is.
 - **While nothing plays, `play` and `stop` don't wait.** `play: true` while it plays already, and `stop` while nothing plays, do nothing, and the reply says so. Neither is a refusal.
 - **What `play` starts is always silent,** also if the person had pressed Play before. The reply says so, and that only the person can turn the sound on, by pressing "Hear it". So does the first line of `look` while it runs. If the person is hearing the song already, `play` and a jump leave it heard. The reply to `stop` says that only they can start it with sound again.
 - **If a person presses Play or Pause, or goes to another place,** every `play` and `stop` that agents have waiting is taken out. Each agent is told in its next reply.
 
-**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
+**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. The agent's next reply says how far it had got, from any tool. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so are `back` and `automation_on` for that setting. `automation_on: true` leaves it out and says so.
 
 ## `hear`
 
@@ -336,7 +339,7 @@ JavaScript with one function, `loop`. dawai runs it before each loop. What it re
 To play a track with nothing written, give it an empty clip.
 
 - **It's given** `n`, `random()`, `notes`, `beats`, `key`, `tracks` and `pitch("Ab1")`.
-- **`n` counts loops since it was started,** from 1. A jump doesn't set it back. `random()` is 0 to 1, and the same each time for the same loop. `Math.random()` is the same thing. Two players never get the same ones.
+- **`n` counts loops since it was started,** from 1. A jump doesn't set it back, and going back to the first bar of a [loop in the song](core.md#looping-some-bars) is a new one. `random()` is 0 to 1, and the same each time for the same loop. `Math.random()` is the same thing. Two players never get the same ones.
 - **Nothing is remembered from one loop to the next,** so a variable starts afresh each time. Use `n` and `random()`.
 - **Beats here are always quarter notes,** whatever the signature: in `at`, `length` and `beats`, which is how long the loop is.
 - **A note is** `{at, pitch, length, velocity}`. `at` counts from 0 at the start of the loop, 60 is C4, and velocity is 1 to 127.

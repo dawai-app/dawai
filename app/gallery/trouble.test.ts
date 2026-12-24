@@ -45,7 +45,7 @@ test("a double-click and the drag after it are two changes to take back", async 
   await turn(page, 30);
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('[role="slider"][aria-label="Energy"]')!.getAttribute("aria-valuetext") !== "0 %");
-  await page.waitForFunction(() => new Set((window as unknown as Its).pretend.heard.map((m) => (m.is === "edit" ? m.group : undefined)).filter(Boolean)).size === 2);
+  await page.waitForFunction(() => new Set((window as unknown as Its).pretend.changes.map((m) => "group" in m && m.group)).size === 2);
   await page.keyboard.press("Control+z");
   await reads("0 %");
   await page.keyboard.press("Control+z");
@@ -120,7 +120,7 @@ test("a drag that's held while another song opens changes nothing in it, and not
   await page.locator(".track-name[aria-pressed]").first().click();
   assert.equal(await chosen.count(), 1);
   await turn(page, 20);
-  const edits = () => pretend(page, (p) => p.heard.filter((m) => m.is === "edit").length), at = (await knob(page).boundingBox())!;
+  const edits = () => pretend(page, (p) => p.heard.filter((m) => ["edit", "turn", "let_go"].includes(m.is)).length), at = (await knob(page).boundingBox())!;
   assert.ok(await edits() > 0);
   await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
   await says(page, "Moss opened “Rain”.");

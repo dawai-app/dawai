@@ -157,8 +157,8 @@ impl tools::Dawai for OpenSong {
         self.cancel(number, by)
     }
 
-    fn taken_out(&mut self, who: &Who) -> Vec<u64> {
-        self.taken_out.remove(who).unwrap_or_default()
+    fn told(&mut self, who: &Who) -> Vec<(u64, stage::Told)> {
+        self.told(who)
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {

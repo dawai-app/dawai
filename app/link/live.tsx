@@ -76,20 +76,21 @@ function NotYet({ there, quit }: { there: boolean; quit?: string }) {
 
 /** Another number after each press or key is let go, when what's down now will be, and whether it went down in the song before. */
 function useGesture(dawai: Dawai) {
-  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<void>; go: () => void; songs: number } | undefined }));
+  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<"back" | undefined>; go: (how?: "back") => void; back?: "back"; songs: number } | undefined }));
   useEffect(() => {
     const down = (e: Event) => {
       if (e.type === "pointerdown") hand.pointer = true;
+      if (hand.pointer && hand.down && (e as KeyboardEvent).key === "Escape") hand.down.back = "back"; // see `useDial`: it's as it was, and stays so until the button is let go
       if (hand.down) return;
       hand.n++; // a double-click comes after its button is let go, and isn't part of the next press
-      let go!: () => void;
-      hand.down = { until: new Promise((r) => { go = r; }), go, songs: dawai.known().songs };
+      let go!: (how?: "back") => void;
+      hand.down = { until: new Promise<"back" | undefined>((r) => { go = r; }), go, songs: dawai.known().songs };
     };
     const up = (e: Event) => {
       if (e.type === "keyup" && hand.pointer) return; // such as Shift during a drag
       hand.pointer = false;
       hand.n++;
-      hand.down?.go();
+      hand.down?.go(hand.down.back);
       hand.down = undefined;
     };
     const downs = ["pointerdown", "keydown"], ups = ["pointerup", "pointercancel", "keyup", "blur"];

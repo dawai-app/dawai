@@ -2,7 +2,7 @@
 use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
-use stage::{Act, Ask, Asked, News, OnTrack, Stage, Told, Waiting, When};
+use stage::{Act, Ask, Asked, Loops, News, OnTrack, Stage, Told, Waiting, When};
 use time::{Next, Ticks};
 
 mod common;
@@ -492,7 +492,9 @@ fn after_a_jump_the_bars_to_go_stay_the_same() {
 #[test]
 fn going_round_never_lands_twice_or_skips() {
     let mut t = tried();
-    t.stage.go_round(Some((Ticks(BAR), Ticks(3 * BAR))));
+    t.stage.play_to(SAMPLES);
+    let (from, to) = (Ticks(BAR), Ticks(3 * BAR));
+    cued(&mut t, &[Act::Loop(Loops::These { from, to })], person());
     t.stage.play_to(2 * SAMPLES + 100);
     let four = t.turn(-1.0, agent(When::FourBars));
     // Bars 2 and 3 go round. Neither is a line of every four, so going back is one.
@@ -506,7 +508,7 @@ fn going_round_never_lands_twice_or_skips() {
     );
     assert_eq!(t.stage.play_to(9 * SAMPLES + 100).len(), 1);
     // Once it stops going round it does: it's in bar 2 now, with seven to go.
-    t.stage.go_round(None);
+    cued(&mut t, &[Act::Loop(Loops::Off)], person());
     let told = t.stage.take_news();
     assert!(matches!(
         told.last().unwrap().what,
@@ -1931,7 +1933,7 @@ fn a_clip_plays_since_the_same_running_tick_wherever_the_song_goes() {
     let beat = t.beat;
     cued(&mut t, &[Act::Launch { clip: beat }], agent(When::Bar));
     t.stage.play_to(SAMPLES + 24_000);
-    let since = |t: &Tried, player: i64| match t.stage.playing(Ticks(player))[&t.track] {
+    let since = |t: &Tried, player: i64| match t.stage.performed(Ticks(player)).tracks[&t.track] {
         translator::Plays::Clip { since, .. } => since.0,
         other => panic!("{other:?}"),
     };
@@ -2022,4 +2024,28 @@ fn a_launch_waits_for_play_and_one_whose_clip_is_gone_is_told() {
         .stage
         .cue("launch", vec![Act::Launch { clip }], agent(When::Bar));
     assert!(refused.is_err());
+}
+
+/// The clip waits for its recording, and what plays the song still has to know that the song has gone elsewhere, or goes round.
+#[test]
+fn what_a_cue_does_besides_a_launch_that_waits_is_told_when_it_happens() {
+    let (from, to) = (Ticks(0), Ticks(4 * BAR));
+    let round = Act::Loop(Loops::These { from, to });
+    let away = Act::Play {
+        from: Some(Ticks(8 * BAR)),
+    };
+    for (act, turns) in [(round, false), (away, true)] {
+        let mut t = tried();
+        t.stage.play_to(1_000);
+        let (clip, _) = makes_a_clip(&mut t, Some("rain.wav"));
+        let acts = [act.clone(), Act::Launch { clip }];
+        let cue = cued(&mut t, &acts, agent(When::Bar));
+        let landed = t.stage.play_to(SAMPLES + 1);
+        assert!(t.waiting(&cue).held);
+        assert_eq!(landed.len(), 1, "{act:?}");
+        assert_eq!(
+            (landed[0].goes_round, landed[0].turn.is_some()),
+            (!turns, turns)
+        );
+    }
 }

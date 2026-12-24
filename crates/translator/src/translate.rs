@@ -1,7 +1,8 @@
 //! The song as a plan.
-use crate::clips::{Playing, Span, notes, spans};
+use crate::clips::{Span, notes, spans};
 use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
+use crate::performed::Performed;
 use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
@@ -62,13 +63,13 @@ impl Translator {
         }
     }
 
-    /// The whole song as it is now, with what each track plays. A recording that isn't loaded is left empty in it.
+    /// The whole song as it is now, with what's performed beside it. A recording that isn't loaded is left empty in it.
     ///
     /// It can't fail for the records of a song that was made with [`nodes`](crate::nodes()).
     pub fn plan(
         &mut self,
         records: &Records,
-        playing: &Playing,
+        performed: &Performed,
         recordings: &Recordings,
     ) -> Result<Plan, String> {
         self.made.begin();
@@ -82,12 +83,13 @@ impl Translator {
         };
         // What's in the song itself, such as its macros, and then each track.
         for holder in [Id::SONG].into_iter().chain(tracks) {
-            let plays = playing.get(&holder).copied().unwrap_or_default();
+            let plays = performed.tracks.get(&holder).copied().unwrap_or_default();
             let spans = spans(records, holder, plays);
             let mut work = Work {
                 kept: self,
                 records,
                 recordings,
+                performed,
                 spans: &spans,
             };
             let mut track = Track {
@@ -119,11 +121,39 @@ pub fn place_in_plan(records: &Records, track: Id) -> Option<usize> {
     tracks.position(|(id, _)| id == track).map(|at| at + 1)
 }
 
+/// What a setting is set to just before a moment, in its own unit and by the same sum as the sound: `at` in the song, where
+/// the running clock says `running`. Cables come on top of that. Nothing if there's no such setting, or it's a recording.
+pub fn value_before(
+    records: &Records,
+    performed: &Performed,
+    (node, setting): (Id, &str),
+    (at, running): (Ticks, Ticks),
+) -> Option<f32> {
+    let is = definition(records, node).ok()?;
+    let setting = is.setting(setting).filter(|s| s.unit != Unit::Sample)?;
+    let track = records.track_of(node).unwrap_or(Id::SONG);
+    let plays = performed.tracks.get(&track).copied().unwrap_or_default();
+    let mut work = Work {
+        kept: &mut Translator::default(),
+        records,
+        recordings: &Recordings::default(),
+        performed,
+        spans: &spans(records, track, plays),
+    };
+    let curves = work.curves(node, is).ok()?;
+    let set = work.set_one(node, records.get(node)?, setting, &curves);
+    match set.ok()? {
+        Some(set) => engine::value_before(setting, &set, at, running),
+        None => Some(setting.start),
+    }
+}
+
 /// One track being translated.
 struct Work<'a> {
     kept: &'a mut Translator,
     records: &'a Records,
     recordings: &'a Recordings,
+    performed: &'a Performed,
     /// The clips it plays.
     spans: &'a [Span],
 }
@@ -174,19 +204,32 @@ impl Work<'_> {
         let curves = self.curves(id, is)?;
         let mut all = vec![];
         for setting in is.settings {
-            let stored = record.get(&format!("set.{}", setting.id));
-            let along = curves.iter().filter(|curve| curve.of.id == setting.id);
-            let set = if setting.unit == Unit::Sample {
-                stored.map(|value| Set::Sample(self.sample(value)))
-            } else {
-                let value = stored.map(|value| number(setting, value).ok_or_else(|| wrong(id)));
-                let value = value.transpose()?;
-                let curve = set_along(along, value.unwrap_or(setting.start));
-                curve.map(Set::Curve).or(value.map(Set::Still))
-            };
+            let set = self.set_one(id, record, setting, &curves)?;
             all.extend(set.map(|set| (setting.id, set)));
         }
         Ok(all)
+    }
+
+    /// Whatever was taken from the song goes over the clips' curves, the arrangement's and what's stored.
+    fn set_one(
+        &mut self,
+        id: Id,
+        record: &Record,
+        setting: &'static Setting,
+        curves: &[Along],
+    ) -> Result<Option<Set>, String> {
+        let stored = record.get(&format!("set.{}", setting.id));
+        if setting.unit == Unit::Sample {
+            return Ok(stored.map(|value| Set::Sample(self.sample(value))));
+        }
+        if let Some(set) = self.performed.set(id, setting) {
+            return Ok(Some(set));
+        }
+        let value = stored.map(|value| number(setting, value).ok_or_else(|| wrong(id)));
+        let value = value.transpose()?;
+        let along = curves.iter().filter(|curve| curve.of.id == setting.id);
+        let curve = set_along(along, value.unwrap_or(setting.start));
+        Ok(curve.map(Set::Curve).or(value.map(Set::Still)))
     }
 
     /// The curves that move this node's settings now: the arrangement's, and those of the clips its track plays.

@@ -2,14 +2,15 @@
 import type { Act, Said } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import type { Id } from "./records.ts";
 import { nameOf } from "./shown.ts";
 import { atPlace } from "./units.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
- *  go, or nothing if nothing is. `elsewhere`: the person has gone
+ *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `before`: what's down now went down in the song before this one. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<void> | undefined; elsewhere: () => boolean; before: () => boolean }
+export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
@@ -64,11 +65,16 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
   const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
   /** What a box is called on screen. */
   const named = (id: string) => { const n = song.is(id as Ref, "node"), t = dawai.known().music?.tracks.flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n && nameOf(n, dawai.known().nodes.find((x) => x.id === n.is))); };
+  let turning: string | undefined; // the last drag
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string) => {
     const node = song.is(id as Ref, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
     if (!node || !s || s.unit === "sample" || s.unit === "text") return;
-    edit(changed(called ?? `${named(id)} ${s.name}`), [{ set: node.id, field: `set.${s.id}`, now: atPlace(s, at) }], `turn ${gesture()} ${node.id} ${s.id}`);
+    const what = changed(called ?? `${named(id)} ${s.name}`), step = { set: node.id as Id, field: `set.${s.id}`, now: atPlace(s, at) }, group = `turn ${gesture()} ${node.id} ${s.id}`, until = letGo(), { now } = step;
+    if (typeof now !== "number" || !until || !takes.has("turn") || !here()) return edit(what, [step], group);
+    // Every move gives the same end, which is told once.
+    if (group !== turning) void dawai.turn({ ...step, now }, group, until).then((o) => tell(o, what)); else void dawai.turn({ ...step, now }, group, until);
+    turning = group;
   };
   /** The field stays open until dawai has said yes. */
   const rename = async (id: string, name: string) => {

@@ -3,7 +3,7 @@ use common::Pretend;
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
 use song::{By, Kind, Song, Step, Who};
-use stage::{Act, Ask, When};
+use stage::{Act, Ask, Loops, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
 
@@ -530,6 +530,37 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     assert!(!silent(&ask(&device, 5_000)));
 }
 
+/// The windows count down to the next bars, so there's news at each bar line that's heard, and nothing else is new. Two bars go
+/// round here.
+#[test]
+fn every_bar_line_is_news_for_the_windows() {
+    let (device, mut open) = open(LOUD);
+    let bar = 4 * 960;
+    let (from, to) = (Ticks(0), Ticks(2 * bar));
+    let loops = vec![Act::Loop(Loops::These { from, to })];
+    open.cue("loop", loops, Ask::person(agent())).unwrap();
+    open.play().unwrap();
+    for _ in 0..5 {
+        ask(&device, 4_800);
+        open.wake();
+    }
+    let mut news = vec![];
+    // Four and a half bars.
+    for _ in 0..9 * bar * i64::from(RATE) / 2 / TICKS_A_SECOND / 4_800 {
+        ask(&device, 4_800);
+        if open.wake() {
+            news.push(open.sounding().at.0);
+        }
+    }
+    // In the first piece after each line.
+    let since: Vec<i64> = news.iter().map(|at| at % bar).collect();
+    let first = 4_800 * TICKS_A_SECOND / i64::from(RATE) + 1;
+    assert!(
+        news.len() == 4 && since.iter().all(|at| *at <= first),
+        "{news:?}"
+    );
+}
+
 #[test]
 fn edits_are_heard_on_the_device_while_it_plays() {
     let (device, mut open) = open_asked(LOUD, ask_often);
@@ -742,14 +773,15 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
         .unwrap();
     assert!(said.contains(r#""heard":false"#), "{said}");
     assert!(silent(&ask(&device, 5_000)));
-    let muted = &window.hears("playback")["playback"];
+    let next = std::iter::from_fn(|| window.hear()).find(|one| one["is"] != "bars");
+    let muted = &next.expect("it plays")["playback"];
     assert_eq!(
         (&muted["playing"], &muted["silent"], muted.get("by")),
         (&true.into(), &true.into(), None)
     );
 
     let asked = window.asks(serde_json::json!({"is": "play"}));
-    let heard = &window.until(asked)[0]["playback"];
+    let heard = &window.plays(asked)["playback"];
     assert_eq!(
         (&heard["heard"], &heard["silent"], &heard["by"]),
         (&true.into(), &false.into(), &"p1".into())

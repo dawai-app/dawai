@@ -1,0 +1,7 @@
+{
+  "is": "loop",
+  "loop": {
+    "now": {"from": 64, "to": 80, "on": true, "by": "p1", "switched_by": "a2"},
+    "waiting": {"number": 415, "from": 16, "to": 32, "who": "a2", "lands": {"at": 64, "running": 136.5}}
+  }
+}
