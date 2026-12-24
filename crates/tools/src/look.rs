@@ -33,6 +33,8 @@ pub struct Room<'a> {
     /// Nothing plays, and if an agent starts it the person hears it.
     pub would_be_heard: bool,
     pub at: Ticks,
+    /// Why the song can't be saved right now, if it can't.
+    pub cant_save: Option<String>,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
     /// song is all there is.
     pub while_playing: bool,
@@ -110,6 +112,7 @@ fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Ref
     };
     let playback = call.dawai.playback();
     let room = Room {
+        cant_save: call.dawai.cant_save(),
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),

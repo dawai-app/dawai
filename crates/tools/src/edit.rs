@@ -548,6 +548,7 @@ fn without_middle(text: &str, most: usize) -> String {
 fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
+        cant_save: None,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),

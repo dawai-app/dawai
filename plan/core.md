@@ -24,6 +24,8 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
 
+**What "the core" means when a builder is chosen:** `src` in `time`, `kit`, `song`, `engine`, `translator`, `stage`, `players`, `sound-files`, `mac` and `dawai`, and the doors: `door.rs` in `tools` and `link`, and `key.rs`. It's always written on opus, however small the change.
+
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
 - **`tools` and `link` both stand on `stage`,** so agents and the window have the same actions.
 - **A new feature should land at an edge:** a node file, a note tool, a record kind, a measurement, a panel. If it has to change `song`, `engine` or `stage`, ask the chief architect first.

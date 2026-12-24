@@ -232,7 +232,7 @@ impl Desk {
                     who,
                     is_accepted: false,
                 });
-                let done = self.runs(tool, fields, is_there);
+                let done = self.tells(tool, fields, is_there);
                 if let Some(editing) = &mut editing {
                     editing.is_accepted = done.is_ok();
                 }
@@ -240,7 +240,7 @@ impl Desk {
             }
             // Asked once it has its answer: playing takes a while, and an edit can be refused in that time.
             "hear" => {
-                let says = self.runs(tool, fields, is_there)?;
+                let says = self.tells(tool, fields, is_there)?;
                 let who = me.and_then(|me| self.who(&me));
                 let first = who.and_then(|who| self.agents.unheard(&who, Instant::now()));
                 Ok(match first {
@@ -248,7 +248,7 @@ impl Desk {
                     None => says,
                 })
             }
-            _ => self.runs(tool, fields, is_there),
+            _ => self.tells(tool, fields, is_there),
         }
     }
 
@@ -259,11 +259,27 @@ impl Desk {
         Some(asker.who)
     }
 
+    /// Runs it. What the reply says about saving counts as told only if the reply isn't a refusal.
+    fn tells(
+        &self,
+        tool: &'static str,
+        fields: Map<String, Value>,
+        is_there: IsThere,
+    ) -> Result<String, Refusal> {
+        let mut saving = None;
+        let done = self.runs(tool, fields, is_there, &mut saving);
+        if let Some((who, failing)) = saving.filter(|_| done.is_ok()) {
+            self.agents.told_about_saving(&who, failing);
+        }
+        done
+    }
+
     fn runs(
         &self,
         tool: &'static str,
         mut fields: Map<String, Value>,
         is_there: IsThere,
+        saving: &mut Option<(Who, bool)>,
     ) -> Result<String, Refusal> {
         let until = Instant::now() + slow::MOST;
         words::check(tool, &mut fields)?;
@@ -313,20 +329,26 @@ impl Desk {
         // From here on it's about this song, and an agent that worked on the one before is told so first. After that, looking
         // may go on. Nothing else may, or it would change the wrong song. `project` isn't about any one song.
         let who = asker.who.clone();
-        let (song, other) = self.on_the_song(move |dawai| {
+        let (song, other, cant_save) = self.on_the_song(move |dawai| {
             let other = match tool {
                 "project" => None,
                 _ => dawai.other_song(&who),
             };
-            (dawai.run(), other)
+            (dawai.run(), other, dawai.cant_save())
         })?;
         let begins = match other {
             Some(other) if tool == "look" => begins + &other.said_first(),
             Some(other) => return Err(other.instead()),
             None => begins,
         };
+        let says = self.agents.about_saving(&asker.who, cant_save.as_deref());
+        let says = says.map_or_else(String::new, |says| {
+            *saving = Some((asker.who.clone(), cant_save.is_some()));
+            format!("{says}\n\n")
+        });
+        let begins = begins + &says;
         if let Tool::Between(run) = run {
-            return run(&Turns {
+            let done = run(&Turns {
                 desk: self,
                 asker: &asker,
                 song,
@@ -334,6 +356,7 @@ impl Desk {
                 until,
                 is_there,
             });
+            return done.map(|done| begins + &done);
         }
         // The whole song is news to one that's new.
         let waited = match wait.filter(|_| !is_new) {
@@ -509,7 +532,7 @@ fn begins(asker: &Asker, came: &Came) -> String {
                 many => format!("{many} minutes"),
             };
             format!(
-                "You are {name}. That name was last used {ago} ago. If you haven't used dawai in this conversation, and the person didn't give you this name, it may be another agent's: call `look` without `me` to get a name of your own.\n\n"
+                "You are {name}, as before. That name was last used {ago} ago. If this is your first look in this conversation, and the person didn't give you the name, call `look` without `me` to get one of your own.\n\n"
             )
         }
         Came::Back(_) => format!("You are {name}, as before.\n\n"),
