@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Agents have four more note tools: swing, humanise, reverse and snap. Scrolling turns round at the last pitch without a pause, and a sample that is still loading no longer slows down each time it is used. ([#657](https://github.com/dawai-app/dawai/pull/657))
+- What lands on a bar is heard right on it, and a new tempo no longer cuts echoes that are still ringing. Agents can launch clips and rows of the grid and stop a track, and what they launch stays silent until the person presses Play or Hear it. Not yet tried on a real Mac. ([#647](https://github.com/dawai-app/dawai/pull/647))
 - Agents can list, open, make and copy songs. A song keeps who worked on it, Cmd S no longer holds up the song when the disk is slow, and a song that can't be opened says why in plain words. Agents can put rows and clips in the grid. ([#644](https://github.com/dawai-app/dawai/pull/644))
 - Echo, a delay that keeps time with the song, is in. Nobody has listened to it yet. Importing a sound file as a sample is built but switched off until the owner says which folders it may read. ([#640](https://github.com/dawai-app/dawai/pull/640))
 - Agents can now play, stop, jump to a place in the song and cancel what's waiting. Anything an agent starts stays silent until the person presses Hear it. ([#634](https://github.com/dawai-app/dawai/pull/634))
