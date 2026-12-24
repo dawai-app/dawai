@@ -349,7 +349,7 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
     let waits = asked.unwrap().unwrap().number;
     let theirs = open.cue("loop", bars(5, 6), ask("a1").at(When::AtBar(1)));
     let theirs = theirs.unwrap().number;
-    let person = Ask::person(By::new(&Who::new(YOU), 0, 1));
+    let person = Ask::person(By::new(&Who::new(Who::ANY_PERSON), 0, 1));
     open.cue("loop", bars(7, 8), person.at(When::Now)).unwrap();
     let mut told = |who: &str| open.told(&Who::new(who));
     let first = told("a1");
@@ -363,7 +363,7 @@ fn what_became_of_an_agents_loop_and_bar_is_kept_for_it_and_told_once() {
         "{second:?}"
     );
     assert_eq!(
-        (told("a1"), told("a2"), told(YOU)),
+        (told("a1"), told("a2"), told(Who::ANY_PERSON)),
         (vec![], vec![], vec![])
     );
 }
