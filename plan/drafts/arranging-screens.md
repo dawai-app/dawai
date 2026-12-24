@@ -44,10 +44,12 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 - Click selects. Double-click or Enter opens the track at that clip. Double-click on an empty lane makes a one-bar clip.
 - **Move:** drag, also to another track, or Option+arrows. If the clip's automation doesn't fit the new track, it's left out, and the notice says so: "Moved to Lead. Its Filter: Cutoff automation didn't fit and was left out." [Undo]
-- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. Pulled past its loop, the clip repeats, with a notch at each repeat. When repeats are under 20 px apart, the notches go.
-- **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut.
+- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. A clip under 21 px wide has no edges to drag, so it can still be moved; zoom in to drag them. Pulled past its loop, the clip repeats, with a notch at each repeat. When repeats are under 20 px apart, the notches go.
+- **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut. The second part is then selected. If the clip has a player: "Split “Rolling”. Its player, Hat variations, stays with the first part." [Undo], or "Its 2 players stay with the first part." With none, nothing is said. If the place or playhead isn't inside the selected clip: "“Rolling” can only be split somewhere inside it. Put the place or the playhead there."
 - **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, the clip is drawn over them in its resting colour, because it isn't sounding there yet.
 - **Selecting bars:** drag along an empty lane, or click a section's name for its bars on every track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
+- **Pasting into a song with too few tracks:** "Pasted 4 of 6 clips. There’s no track below “Pads” for the rest." [Undo] (#779).
+- **Removed while you drag an edge:** "Moss removed “Rolling”, so it wasn't trimmed." [Undo theirs].
 - **Bars keep the song's automation and fills.** Only if there are some, Delete says: "Deleted the clips in bars 17–24 on 2 tracks. The song's automation and fills there stay." [Undo]. It names only what's there. Cut says the same, starting "Cut the clips". Copying, and moving one clip, say nothing about it.
 - **Clip menu:** Open, Rename, Duplicate, Split, Copy, Copy to Clips, Add player, Delete.
 - **Narrow clips,** under 28 px, show no name. It shows when you point at them.
