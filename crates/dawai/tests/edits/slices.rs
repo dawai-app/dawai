@@ -1,5 +1,8 @@
 //! Cutting a sample into slices. The samples are put in the song by hand: agents can't add one yet.
 use super::*;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+use tools::Dawai;
 
 const BREAK: [(&str, i64); 3] = [("rate", 48_000), ("frames", 96_001), ("channels", 1)];
 
@@ -273,30 +276,44 @@ fn places_in_old_beats_are_refused_once() {
 #[test]
 fn what_cannot_be_cut_says_what_to_do() {
     let many: Vec<f64> = (0..80).map(|n| f64::from(n) / 10.0).collect();
-    let ways =
-        "Use 2 to 64 equal parts such as \"8 equal\", or a list of places such as [0, 0.75, 1.5].";
+    let ways = "Use \"hits\", 2 to 64 equal parts such as \"8 equal\", or a list of places such as [0, 0.75, 1.5].";
     let long = "Break is 8 beats long, so no slice can start at";
     let fix = "Use places from 0 to just under 8 beats.";
     let place = "Use beats from its start, as plain numbers, such as [0, 0.75, 1.5].";
     let mut in_beats = desk(Some(8.0));
     for (to, says) in [
         (
-            json!("hits"),
-            "dawai can't find the hits in a sample yet. Use equal parts such as \"8 equal\", or a list of places such as \
-             [0, 0.75, 1.5]."
-                .to_string(),
+            json!("100 equal"),
+            format!("\"100 equal\" can't be Break.slices. {ways}"),
         ),
-        (json!("100 equal"), format!("\"100 equal\" can't be Break.slices. {ways}")),
-        (json!("1 equal"), format!("\"1 equal\" can't be Break.slices. {ways}")),
-        (json!("-8 equal"), format!("\"-8 equal\" can't be Break.slices. {ways}")),
+        (
+            json!("1 equal"),
+            format!("\"1 equal\" can't be Break.slices. {ways}"),
+        ),
+        (
+            json!("-8 equal"),
+            format!("\"-8 equal\" can't be Break.slices. {ways}"),
+        ),
         (json!(8), format!("\"8\" can't be Break.slices. {ways}")),
-        (json!(null), format!("\"null\" can't be Break.slices. {ways}")),
+        (
+            json!(null),
+            format!("\"null\" can't be Break.slices. {ways}"),
+        ),
         (json!([0, 9.5, 11]), format!("{long} 9.5. {fix}")),
         (json!([8]), format!("{long} 8. {fix}")),
         (json!([1e300]), format!("{long} 1")),
-        (json!([0, "1|3"]), format!("\"1|3\" isn't a place in Break. {place}")),
-        (json!([-0.5]), format!("\"-0.5\" isn't a place in Break. {place}")),
-        (json!([[0]]), format!("\"[0]\" isn't a place in Break. {place}")),
+        (
+            json!([0, "1|3"]),
+            format!("\"1|3\" isn't a place in Break. {place}"),
+        ),
+        (
+            json!([-0.5]),
+            format!("\"-0.5\" isn't a place in Break. {place}"),
+        ),
+        (
+            json!([[0]]),
+            format!("\"[0]\" isn't a place in Break. {place}"),
+        ),
         (
             json!(many),
             "That's 80 places, and a sample can have 64 slices at most. Use fewer.".into(),
@@ -317,4 +334,170 @@ fn what_cannot_be_cut_says_what_to_do() {
         no.starts_with("Break is 2 seconds long, so no slice can start at 2.5. "),
         "{no}"
     );
+}
+
+/// Bursts at these samples, each this loud, over a hum that's this loud.
+fn drums(long: usize, at: &[(usize, f32)], hum: f32) -> Vec<[f32; 2]> {
+    let mut sound: Vec<[f32; 2]> = (0..long)
+        .map(|i| [hum * (i as f32 * 0.02).sin(); 2])
+        .collect();
+    for (start, level) in at {
+        for (i, sample) in sound[*start..].iter_mut().take(2_400).enumerate() {
+            let x = level * (-(i as f32) / 400.0).exp() * (i as f32 * 0.9).cos();
+            *sample = sample.map(|had| had + x);
+        }
+    }
+    sound
+}
+
+const LONG: usize = 96_001;
+const FOUR: [(usize, f32); 4] = [(0, 0.8), (24_000, 0.2), (36_000, 0.4), (72_000, 0.1)];
+
+/// The break is loaded, with these drums in it.
+fn with_drums(beats: Option<f64>, at: &[(usize, f32)], hum: f32) -> Desk {
+    let mut desk = desk(beats);
+    let sound = drums(LONG, at, hum);
+    desk.song.loaded(vec![("break.wav", 48_000, sound)]);
+    desk
+}
+
+#[test]
+fn hits_are_cut_just_before_each_and_what_is_shown_goes_back() {
+    let mut desk = with_drums(None, &FOUR, 0.0);
+    let says = desk.does(cut(json!("Hits")));
+    let has = "Break has 4 slices, one at each hit: Break/1 to Break/4. They start at 0, 0.4";
+    assert!(says.starts_with(has), "{says}");
+    assert!(says.ends_with(UNUSED), "{says}");
+    let frames = desk.frames();
+    for (frame, (hit, _)) in frames.iter().zip(FOUR) {
+        let early = hit as i64 - frame;
+        assert!((0..=150).contains(&early), "{frame} for {hit}");
+    }
+    let cuts = desk.slices();
+    let shown = desk.shown();
+    desk.does(cut(json!(shown)));
+    assert_eq!(desk.slices(), cuts);
+}
+
+#[test]
+fn cutting_equal_parts_at_the_hits_says_what_it_cost_and_one_undo_brings_it_back() {
+    let mut desk = with_drums(Some(8.0), &FOUR, 0.0);
+    desk.does(cut(json!("8 equal")));
+    let samples = [line("break/1", "C2"), line("break/2", "D2")];
+    desk.does(json!([{"set": {"kit/sampler.samples": samples}}]));
+    let before = desk.records().clone();
+    let says = desk.does(cut(json!("hits")));
+    let lost =
+        "\nKit/Sampler lost 1 entry of its samples, because its slice is gone: the one on D2\n";
+    assert!(says.contains(lost), "{says}");
+    desk.undoes(None);
+    assert!(before == *desk.records());
+}
+
+#[test]
+fn what_is_heard_before_the_first_hit_has_a_slice() {
+    let mut desk = with_drums(Some(8.0), &FOUR[1..], 0.01);
+    let says = desk.does(cut(json!("hits")));
+    let has = "Break has 4 slices: what's before the first hit, and one at each of 3 hits: Break/1 to Break/4. \
+               They start at 0, ";
+    assert!(says.starts_with(has), "{says}");
+    let mut desk = with_drums(Some(8.0), &FOUR[1..2], 0.003);
+    let says = desk.does(cut(json!("hits")));
+    let has = "Break has 2 slices: what's before the hit, and one at the hit: Break/1 to Break/2. They start at 0 and ";
+    assert!(says.starts_with(has), "{says}");
+}
+
+#[test]
+fn of_too_many_hits_the_strongest_are_used() {
+    // Every fifth is quiet, and there are 80. They have room, because a quiet one close behind a loud one is missed.
+    const EACH: usize = 4_800;
+    let many: Vec<(usize, f32)> = (0..80)
+        .map(|n| (n * EACH, if n % 5 == 4 { 0.1 } else { 0.7 }))
+        .collect();
+    let mut desk = desk(None);
+    let sample = desk.id(Kind::Sample, "Break");
+    let long = Step::set(sample, "frames", (80 * EACH) as i64);
+    desk.song.edit(vec![long], by("Juniper")).unwrap();
+    let mut sound = vec![[0.0; 2]; 80 * EACH];
+    for (start, level) in &many {
+        for i in 0..1_200 {
+            // Short ones, so that each is clear of the one before.
+            let x = level * (-(i as f32) / 80.0).exp() * (i as f32 * 0.9).cos();
+            sound[start + i] = [x; 2];
+        }
+    }
+    desk.song.loaded(vec![("break.wav", 48_000, sound)]);
+    let says = desk.does(cut(json!("hits")));
+    assert!(
+        says.contains("\nThere are 80 hits. The 64 strongest are used\n"),
+        "{says}"
+    );
+    let frames = desk.frames();
+    assert_eq!(frames.len(), 64);
+    let is_loud = |frame: &i64| (*frame + 150) / EACH as i64 % 5 != 4;
+    assert!(frames.iter().all(is_loud), "{frames:?}");
+}
+
+/// In the order 3, 1 and 4: each is as loud as its own drum, and nothing of another is in it.
+#[test]
+fn each_slice_plays_its_own_drum() {
+    // Not one that begins with the recording: a note fades in over 1 ms, which would take the edge off that.
+    let [(_, loud), rest @ ..] = FOUR;
+    let four = [&[(480, loud)], &rest[..]].concat();
+    let mut desk = with_drums(None, &four, 0.0);
+    desk.does(json!([
+        {"set": {"break.slices": "hits"}},
+        {"set": {"kit/sampler.samples": [line("break/3", "C2"), line("break/1", "D2"), line("break/4", "E2")]}},
+        {"add": "clip", "to": "kit", "at": "1|1", "loop": "1 bar",
+         "notes": "1|1 C2 .5 v127\n1|2 D2 .5 v127\n1|3 E2 .5 v127"}
+    ]));
+    let mut heard = vec![];
+    let render = desk.song.to_hear(dawai::What::Song);
+    render.run(|piece| heard.extend_from_slice(piece)).unwrap();
+    let peak = |beat: usize| {
+        let of = &heard[beat * 24_000..(beat + 1) * 24_000];
+        of.iter().map(|sample| sample[0].abs()).fold(0.0, f32::max)
+    };
+    let [third, first, fourth] = [0, 1, 2].map(peak);
+    assert!((first / third - 2.0).abs() < 0.1, "{first} and {third}");
+    assert!((first / fourth - 8.0).abs() < 0.4, "{first} and {fourth}");
+}
+
+#[test]
+fn hits_that_cannot_be_found_say_why() {
+    let mut desk = desk(None);
+    let no = desk.refuses(cut(json!("hits")));
+    let missing = "The file of Break is missing, so its hits can't be found. Use \"8 equal\", or ask the person where it is.";
+    assert!(no.starts_with(missing), "{no}");
+
+    desk.song
+        .loaded(vec![("break.wav", 48_000, vec![[0.0; 2]; LONG])]);
+    let no = desk.refuses(cut(json!("hits")));
+    let none = "There are no clear hits in Break. Cut it in equal parts: \"8 equal\".";
+    assert!(no.starts_with(none), "{no}");
+
+    let sample = desk.id(Kind::Sample, "Break");
+    let long = Step::set(sample, "frames", 605i64 * 48_000);
+    desk.song.edit(vec![long], by("Juniper")).unwrap();
+    let no = desk.refuses(cut(json!("hits")));
+    let long = "Break is 11 minutes long, and dawai can find hits in 10 minutes at most. Use equal parts such as \"8 equal\", \
+                or a list of places such as [0, 0.75, 1.5].";
+    assert!(no.starts_with(long), "{no}");
+}
+
+/// The song's thread asks for slow work and goes on at once, whatever that work takes.
+#[test]
+fn slow_work_does_not_hold_up_the_song() {
+    let mut desk = with_drums(None, &FOUR, 0.0);
+    let ((go, waits), (tell, told)) = (channel(), channel());
+    let job = move || {
+        let _ = waits.recv_timeout(Duration::from_secs(3)); // held up, but not for ever if this fails
+        tell.send(()).unwrap();
+    };
+    Dawai::works(&mut desk.song, Box::new(job)).unwrap();
+    desk.does(cut(json!("8 equal")));
+    assert_eq!(desk.slices().len(), 8);
+    assert!(told.try_recv().is_err(), "it was waited for");
+    go.send(()).unwrap();
+    told.recv_timeout(Duration::from_secs(20)).unwrap();
 }

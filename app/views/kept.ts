@@ -1,10 +1,9 @@
 // What the window keeps for a tab while it's away: its zoom, scroll and selection, and where its beats are.
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { evenBars } from "../look/grid.ts";
 import { barsIn, page } from "./bars.ts";
 import type { Clip, Song, Track } from "./model.ts";
 import type { TabPart } from "./slot.ts";
-import { Stretch } from "./timeline.ts";
+import { ClipLine, Stretch, type ClipBars } from "./timeline.ts";
 
 /** One tab's things for one track, by name. */
 export class Kept {
@@ -46,10 +45,16 @@ export function useOpened<At>({ opened }: TabPart, show: (at: At) => void) {
 /** Tells a track's clips apart. */
 export const clipId = (track: Track, clip: Clip) => { if (clip.id) return clip.id; const slot = track.clips.indexOf(clip); return slot < 0 ? clip.name : String(slot); };
 
+/** One without bars of its own has the song's first. */
+export function clipBars(song: Pick<Song, "time">, clip?: Clip): ClipBars {
+  const { length, beat } = clip?.bar ?? song.time.bars(0, 1)[0]!;
+  return { long: clip?.beats ?? 4, bar: length, beat };
+}
+
 /** All of it, for one window. */
 export class Keeping {
   readonly #kept = new Map<string, Kept>();
-  readonly #clips = new Map<string, Stretch>();
+  readonly #clips = new Map<string, ClipLine>();
   #near: { time: Song["time"]; page: number; line: Stretch } | undefined;
   #last: Stretch | undefined;
 
@@ -61,12 +66,12 @@ export class Keeping {
     return kept;
   }
 
-  /** A clip from end to end, below Clips and Sound. Another one when its length or its bars change. One without bars of its own
-   *  has the song's first. The tab that shows it says how wide it is. */
+  /** A clip, below Clips and Sound: always the same one, so its zoom and place are kept, also when it gets longer or shorter.
+   *  Whoever shows it says when it changes, and how wide it is. */
   clip(song: Pick<Song, "time">, track?: Track, clip?: Clip) {
-    const { length, beat } = clip?.bar ?? song.time.bars(0, 1)[0]!, key = JSON.stringify([track?.id, track && clip && clipId(track, clip), clip?.beats, length, beat]);
+    const key = JSON.stringify([track?.id, track && clip && clipId(track, clip)]);
     let line = this.#clips.get(key);
-    if (!line) this.#clips.set(key, (line = this.#new((r) => evenBars(r, length, beat), [0, clip?.beats ?? 4])));
+    if (!line) this.#clips.set(key, (line = new ClipLine(clipBars(song, clip), this.#last?.wide)));
     return (this.#last = line);
   }
 

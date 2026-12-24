@@ -2,8 +2,16 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-24
+
+- Settings can now be given as a few points instead of many values, and there are two new controls, Follow and Random. Counting back in beats works, and the long tests are quicker. ([#586](https://github.com/dawai-app/dawai/pull/586))
+- An agent can record bars of the song, chop them, and cut a sample at its hits. Agents are now told they can do this. ([#591](https://github.com/dawai-app/dawai/pull/591))
+- Each track's level moves with the sound while the song plays, and the note editor zooms like Song does. An open track keeps its height, and notes light up only when they're heard. ([#573](https://github.com/dawai-app/dawai/pull/573))
+
 ## 2026-12-23
 
+- `find` takes any words, so "vibrato" finds the LFO and "pan" finds the level. `hear` says more about one note, its pitch and how it falls. A muted dawai can write what it plays to a file, and a pipe or endless file in a song's folder no longer holds the song up. ([#561](https://github.com/dawai-app/dawai/pull/561))
+- A song's recordings are read when it opens, so samplers and grains make sound. Notes are spelled the way the key does, and a render waits for slow echoes. A few app fixes too: Space twice quickly plays and then pauses, and a button in the top bar gets the keyboard back after a break. ([#551](https://github.com/dawai-app/dawai/pull/551))
 - Agents can now draw how a setting changes over time, and swap a sound for another one. Swapping, copying and moving come to the song, and there are two new parts, Room and Drive, plus chopping a recording into slices. ([#532](https://github.com/dawai-app/dawai/pull/532))
 - Agents can now use macros, wait for a change by someone else, and call things by freer names. Edits are quicker, and the checks are shorter. ([#516](https://github.com/dawai-app/dawai/pull/516))
 - Agents can hear the song as numbers, and there are two new parts, Tone and Multiply. The waiting list now shows only changes that will sound different. ([#510](https://github.com/dawai-app/dawai/pull/510))

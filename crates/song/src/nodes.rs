@@ -5,14 +5,27 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
+/// What the input that only sets a node off is called.
+const TRIGGER: &str = "trigger";
+
 /// Which nodes exist. The song is handed this, and knows nothing else about them.
 #[derive(Debug, Default)]
 pub struct Nodes {
     all: Vec<NodeInfo>,
     place: HashMap<&'static str, usize>,
     track: Option<TrackNodes>,
-    /// What a new song's final mix has after its level: what a node record has in `is`, and its name.
-    final_mix: Option<(&'static str, &'static str)>,
+    /// What a new song's final mix has after its level.
+    final_mix: Option<FinalMix>,
+}
+
+/// What a new song's final mix has after its level, such as a limiter.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FinalMix {
+    /// What a node record has in `is`.
+    pub is: &'static str,
+    pub name: &'static str,
+    /// The setting of it that makes the final mix louder.
+    pub louder: &'static str,
 }
 
 /// What the song needs to know about one node.
@@ -228,25 +241,40 @@ impl Nodes {
     /// Says what a new song's final mix starts with between its level and its way out, such as a
     /// limiter, and what that's called there. Only a new song is given it: the rules never ask for it,
     /// so it can be taken out, and a song that never had it is valid. Without this, there's nothing
-    /// there. Call it after [`Nodes::with_track`]. Panics if tracks have no nodes of their own, or if
-    /// this can't go between them.
-    pub fn with_final_mix(self, is: &'static str, name: &'static str) -> Nodes {
+    /// there. `louder` is the setting of it that makes the final mix louder, which the song does nothing
+    /// with: [`Records::final_mix_louder`](crate::Records::final_mix_louder) only says it.
+    ///
+    /// Call it after [`Nodes::with_track`]. Panics if tracks have no nodes of their own, if this can't go
+    /// between them, or if it has no setting called `louder` that's a number.
+    pub fn with_final_mix(
+        self,
+        is: &'static str,
+        name: &'static str,
+        louder: &'static str,
+    ) -> Nodes {
         assert!(self.track.is_some(), "say what every track has first");
         let info = self.get(is);
         let info = info.unwrap_or_else(|| panic!("there's no node called {is}"));
         let passes_sound = info.gives_sound && !info.holds_nodes && !info.inputs.is_empty();
         let own = self.part(is).is_some_and(Part::only_a_tracks_own);
         assert!(passes_sound && !own, "{is} can't go on the final mix");
+        let holds = info.setting(louder).map(|setting| setting.holds);
+        let number = matches!(holds, Some(Hold::Number { .. }));
+        assert!(number, "{is} has no number called {louder}");
         Nodes {
-            final_mix: Some((is, name)),
+            final_mix: Some(FinalMix { is, name, louder }),
             ..self
         }
     }
 
     /// What a new song's final mix has after its level, and its name.
     pub(crate) fn on_a_new_final_mix(&self) -> Option<(&NodeInfo, &'static str)> {
-        let (is, name) = self.final_mix?;
+        let FinalMix { is, name, .. } = self.final_mix?;
         Some((self.get(is)?, name))
+    }
+
+    pub(crate) fn final_mix(&self) -> Option<FinalMix> {
+        self.final_mix
     }
 
     pub fn get(&self, id: &str) -> Option<&NodeInfo> {
@@ -304,15 +332,15 @@ impl Nodes {
 }
 
 impl NodeInfo {
-    /// Whether sound goes through it. That's its first input. What holds nodes has an input too, but sound only gets there
-    /// from inside it.
+    /// Whether sound goes through it. That's its first input, unless that only sets it off. What holds nodes has an input
+    /// too, but sound only gets there from inside it.
     pub fn takes_sound(&self) -> bool {
-        !self.holds_nodes && !self.inputs.is_empty()
+        !self.holds_nodes && self.inputs.first().is_some_and(|input| *input != TRIGGER)
     }
 
-    /// The input for what only sets it off, after the one for sound.
+    /// The input for what only sets it off. It can be all a node takes.
     pub(crate) fn trigger(&self) -> Option<&'static str> {
-        self.inputs.get(1).copied()
+        self.inputs.iter().copied().find(|input| *input == TRIGGER)
     }
 
     pub fn setting(&self, id: &str) -> Option<&Setting> {

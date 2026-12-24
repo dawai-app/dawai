@@ -278,6 +278,13 @@ fn address(place: &Place, dawai: &Dawai) -> ([String; 2], bool) {
 
 #[test]
 fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
+    // Between stopping and starting again, any program on this computer could be given the port that's just been let go.
+    let had_it = (0..3).any(|_| the_address_stays_after_a_restart());
+    assert!(had_it, "it couldn't start again on the port it had");
+}
+
+/// False if another program took the port in between.
+fn the_address_stays_after_a_restart() -> bool {
     let place = Place::new();
     let mut dawai = Dawai::start(&place, "data", (0, 0));
     let ([before, secret], is_new) = address(&place, &dawai);
@@ -298,10 +305,17 @@ fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
     assert_eq!(names, [place.at("data").join(KEY)]);
     // On the same port, as the owner's always is.
     let again = Dawai::start(&place, "data", (port, 0));
+    if again.agents == 0 {
+        let taken = format!("port {port} is taken by another program");
+        assert!(again.said.contains(&taken), "{}", again.said);
+        return false;
+    }
+    assert_eq!(again.agents, port);
     let ([now, _], is_new) = address(&place, &again);
     assert!(now == before && !is_new, "it has changed");
     let text = look(port, &secret, json!({"me": "juniper"}));
     assert!(text.starts_with("You are Juniper, as before."), "{text}");
+    true
 }
 
 #[test]
