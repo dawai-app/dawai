@@ -2,6 +2,7 @@
 //!
 //! - `asked` reads what an agent wants to hear.
 //! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
+//! - `along` cuts some bars into their sections, and says how loud each is.
 //! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
@@ -30,6 +31,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
+mod along;
 mod asked;
 mod boxes;
 mod in_time;
@@ -288,7 +290,18 @@ fn some_bars(
         bars: names.bars().clone(),
         only_two: only_these && tracks.len() == 2,
     };
+    // Only for bars of the timeline: clips of the grid go round, and have no sections.
+    let stretches = match grid {
+        Some(_) => along::Stretches::default(),
+        None => {
+            let listened: Vec<(Id, &str)> =
+                known.iter().map(|one| (one.id, &one.name[..])).collect();
+            let span = (from, to);
+            along::stretches(records, names.bars(), &listened, only_these, span, bars)
+        }
+    };
     let among = Among {
+        ends: stretches.ends(),
         all: tracks.clone(),
         tracks: clashing.tracks.clone(),
         map,
@@ -343,6 +356,7 @@ fn some_bars(
             known,
             &heard,
             &clashing,
+            &stretches,
             &kick,
             &not_loaded,
             aimed.as_ref(),
@@ -897,6 +911,7 @@ fn reply(
     known: Vec<Track>,
     heard: &Heard,
     clashing: &Clashing,
+    stretches: &along::Stretches,
     kick: &kick::Kick,
     not_loaded: &[String],
     aimed: Option<&Aimed>,
@@ -936,7 +951,8 @@ fn reply(
     }
     after += automated;
     let after = say::timing(&off_time) + &after;
-    say::reply(first, master, together, &tracks, &clashes, &after)
+    let along = along::says(stretches, &heard.along);
+    say::reply(first, master, together, &tracks, &clashes, &along, &after)
 }
 
 /// The tracks that have notes that start late or make no sound, with the bars and beats of those. A track that's silent
