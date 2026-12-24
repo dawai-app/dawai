@@ -5,7 +5,7 @@ import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setti
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { asNumber, noteNames, place, written } from "./units.ts";
 
@@ -42,6 +42,10 @@ export class Shown {
     this.#curves = new Curves(held, this.#nodes, (n) => nameOf(n, this.#nodes.get(n.is)));
     held.changes(); // it all has to be made anyway
   }
+
+  /** Whose setting a lane is, by its id. */
+  lane(id: string) { return this.#curves.at(id); }
+  hand(moved: Moved) { return this.#curves.hand(moved); }
 
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
   music(waiting: ReadonlySet<Ref> = NONE): Music {

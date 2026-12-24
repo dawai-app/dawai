@@ -2,7 +2,7 @@
 // very same objects as before while nothing in them changed.
 import { SHARED, type Automates, type Node, type Point, type Track } from "../views/model.ts";
 import type { Held, Of } from "./held.ts";
-import type { NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import { asNumber, place, written } from "./units.ts";
 
 /** A setting's name in a list: "Filter: Cutoff", or only "Level" for a track's own. `box`: what its box is called. */
@@ -31,6 +31,8 @@ export class Curves {
   readonly #nameOf: (n: Of<"node">) => string;
   /** Each curve's points, and what they were read with. */
   readonly #lines = new Map<Ref, { info: SettingInfo; points: readonly Point[] }>();
+  /** By `Automates.id`: whose setting that is, and what it's called. One that has gone stays, and names a node that isn't there. */
+  readonly #at = new Map<string, { node: Ref; setting: SettingInfo; name: string }>();
   #names: readonly string[] = [];
   #waiting: ReadonlySet<Ref> = new Set();
 
@@ -47,6 +49,16 @@ export class Curves {
     for (const id of stale) this.#lines.delete(id);
     this.#names = names;
     this.#waiting = waiting;
+  }
+
+  at(id: string) { return this.#at.get(id); }
+
+  /** A hand on a setting: its lane, and where the hand has it. */
+  hand({ set, field, now }: Moved) {
+    const id = `${set} ${field.slice("set.".length)}`, at = field.startsWith("set.") ? this.#at.get(id) : undefined;
+    if (!at) return undefined;
+    const x = asNumber(at.setting, now) ?? 0;
+    return { id, value: place(at.setting, x), text: written(at.setting, x, this.#names) };
   }
 
   /** Those of one track: its own, then each box's in the order Sound has them, then its sends. */
@@ -121,7 +133,9 @@ export class Curves {
         if (c.in) (clips ??= new Map()).set(c.in, points);
         else song = points;
       }
-      return [{ id: `${n.id} ${s.id}`, name: name(s.name), group, ...(s.moves === "never" && { steps: true as const }), ...(song && { song }), ...(clips && { clips }) }];
+      const id = `${n.id} ${s.id}`, called = name(s.name);
+      this.#at.set(id, { node: n.id, setting: s, name: called });
+      return [{ id, name: called, group, ...(s.moves === "never" && { steps: true as const }), ...(song && { song }), ...(clips && { clips }) }];
     });
   }
 

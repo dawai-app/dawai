@@ -29,7 +29,7 @@ pub fn restart(
     records: &Records,
     names: &Names,
 ) -> Result<Action, Refusal> {
-    let thing = names.find(name)?;
+    let thing = names.find_one_of(name, &[Kind::Track, Kind::Node])?;
     let (id, called) = (thing.id, names.name(thing.id));
     let is_track = id.kind() == Kind::Track;
     if thing.part.is_some() || !is_track && id.kind() != Kind::Node {
