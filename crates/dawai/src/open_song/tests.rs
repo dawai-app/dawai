@@ -46,10 +46,8 @@ fn session(seed: u64, counts: &mut Counts) {
     let ask = |dice: &mut Dice| {
         let who = dice.pick(["person", "agent 1", "agent 2"]).unwrap();
         let ask = Ask {
-            by: By::new(&Who::new(who), 0, 1),
             person: who == "person",
-            when: None,
-            group: None,
+            ..Ask::person(By::new(&Who::new(who), 0, 1))
         };
         match dice.whole(1, 3) {
             1 => ask.at(When::Beat),

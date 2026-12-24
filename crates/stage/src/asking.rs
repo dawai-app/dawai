@@ -273,6 +273,7 @@ impl Stage {
             due,
             ..Item::new(ask.by.who.clone())
         };
+        self.landing.cuts(self.song.records(), &ask.cuts);
         self.landing.add(change);
         self.put_in_queue(number, item)
     }

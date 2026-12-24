@@ -664,6 +664,9 @@ impl Windows {
                     // Two windows can call theirs the same.
                     asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
                 }
+                if let Some(told) = &edit.told {
+                    asks = asks.cutting(&told.outcome.cut);
+                }
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {
                         let told = edit.told.unwrap_or_default();

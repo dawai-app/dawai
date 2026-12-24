@@ -1153,6 +1153,7 @@ mod tests {
                 },
             ],
             copied: vec![(id("t10"), id("t70"))],
+            cut: vec![],
             left_out: vec![id("w15")],
             automated: vec![
                 Automated {

@@ -288,7 +288,7 @@ impl SongDraft<'_> {
                     clip,
                 );
             }
-            let second = draft.piece(clip, at.0, span.until, at.0)?;
+            let second = draft.second_part(clip, at.0, span.until)?;
             draft.trim(clip, span.at, at.0)?;
             Ok(second)
         })
@@ -476,6 +476,13 @@ impl SongDraft<'_> {
         self.copy_clip(clip, track, place)
     }
 
+    /// What's left of a clip from there on, where it was, as a clip of its own. The clip itself is still to be trimmed.
+    fn second_part(&mut self, clip: Id, from: i64, until: i64) -> Result<Id, Refusal> {
+        let part = self.piece(clip, from, until, from)?;
+        self.cut.push((clip, part));
+        Ok(part)
+    }
+
     /// Its notes stay where they are in the song.
     fn trim(&mut self, clip: Id, at: i64, until: i64) -> Result<(), Refusal> {
         let record = self.records().get(clip);
@@ -535,7 +542,7 @@ impl SongDraft<'_> {
                 (true, false) => self.trim(clip, span.at, bars.at)?,
                 (false, true) => self.trim(clip, bars.until, span.until)?,
                 (true, true) => {
-                    self.piece(clip, bars.until, span.until, bars.until)?;
+                    self.second_part(clip, bars.until, span.until)?;
                     self.trim(clip, span.at, bars.at)?;
                 }
             }
