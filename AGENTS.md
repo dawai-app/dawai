@@ -9,13 +9,14 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Docker's disk is small.** Never set `CARGO_INCREMENTAL`: it builds everything a second time. Run `cargo clean` when your branch is pushed and only waits for others.
 
-**Enough is enough.** dawai is half built: mend most faults later.
+**Enough is enough.** dawai is half built, so most faults can be mended later.
 - **A change waits for one review, its yes and one full check.** No long runs.
-- **Read nothing twice.** After a fix, read what's different; after a join, the clashes; in a group, nothing reviewed.
+- **Read nothing twice.** After a fix, read what's different; after a join, the clashes; in a group, nothing reviewed before.
 - **A review** is one round, for what's really broken: the rest is a ticket or mended. Try things only in real doubt.
-- **Reviewers start on sonnet:** opus for a large core change, or anything that could be suddenly loud, or touches the song's format or others' files.
+- **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.
+- **Reviewers start on sonnet.** Opus only for those three, or a large core change.
 - **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
-- **Small changes share** a branch and check. One that breaks it comes out.
+- **Small finished changes share** a branch and check. One that breaks it comes out.
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 
@@ -37,10 +38,10 @@ It's for when the Mac is busy: when it's free, run the check there, which takes 
 - **A first build, when there's no room on the Mac:** a builder starts it on their own pushed branch, with `first-build` for `full`. It compiles everything, goes on past a crate that fails, and shows all errors at once. If it all compiles, it runs the quick checks, without time limits. It's never enough to merge: only `check full` is.
 - **When GitHub is down, or the month's free minutes (about 2,000) are used up,** run `./check full` on the Mac. Nobody switches on paying for more.
 
-**A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It looks only at the few places the pull request names for it under "For the yes": an interface, a rule, a page of the plan. Only the reviewer reads the whole change. It lasts until those places change again. If one needs nearly all of it, that person reviews.
+**A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It looks only at the few places the pull request names for it under "For the yes": an interface, a rule, a page of the plan. Only the reviewer reads the whole change. It lasts until those places change again. Whoever would need nearly all of it for their yes is the reviewer.
 - **Owner:** plan/product.md, architecture.md, agents.md and design/.
-- **Chief architect:** the core, plan/core.md, song-format.md, tools.md and node-files.md, `check`, `checks/parts.json`, limits, `.aaw/`, `.github/`, AGENTS.md files but the app's look.
-- **Designer:** the app's screens. Chief designer: what's shared, and AGENTS.md on the look.
+- **Chief architect:** the core, plan/core.md, song-format.md, tools.md and node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/`, and every AGENTS.md but those on the app's look.
+- **Designer:** the app's screens. The chief designer: what's shared, and any AGENTS.md on the look.
 - **Tester:** Mac sound and the window.
 
 **CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no tests, review or yes.
