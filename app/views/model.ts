@@ -23,6 +23,19 @@ export interface Control extends Node { moves: { node: number; setting: number }
 /** Which note plays it. A clip's notes keep their own, on drums too. */
 export interface DrumRow { name: string; note: number }
 
+/** One line: a setting's, by `Automates.id`, in the song or in the clip with this id. */
+export interface LineOf { id: string; clip?: string }
+/** What a person does to the points of a line. Heights are a knob's, 0 to 1. Without one, a point goes where the knob is.
+ *  `jump`: one put where another is makes a jump with it. */
+export interface PointActs {
+  putPoints: (line: LineOf, points: { at: number; value?: number; then: Point["then"] }[], jump?: boolean) => Promise<unknown>;
+  movePoints: (line: LineOf, moves: { id: string; at: number; value: number }[], jump?: boolean) => Promise<unknown>;
+  removePoints: (line: LineOf, ids: readonly string[]) => Promise<unknown>;
+  setThen: (line: LineOf, ids: readonly string[], then: Point["then"]) => Promise<unknown>;
+  /** What the setting would be at a height: a whole number or a choice has steps. */
+  heightAt: (id: string, height: number) => { value: number; text: string };
+}
+
 export type Curved = "level" | "pan" | "mute";
 /** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
 export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
@@ -162,7 +175,7 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, NoteActs, TrackActs {
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again

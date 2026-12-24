@@ -5,11 +5,14 @@ import { Live } from "../link/live.tsx";
 import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import { STUCK } from "./stuck.ts";
+import type { Thing } from "../link/records.ts";
 import { NODES, boxed, large, recordings, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
 const { song, bass, filter } = small(), AGENTS = [ask.get("called") ?? "Moss", "Pico", "Fern", "Otter", "Juniper"];
+/** The small song, with a line for the bass's cutoff: two points, and a jump. */
+const drawn = (): Thing[] => [...song, { id: "v1", kind: "curve", node: filter, setting: "cutoff" }, ...[[8, 200], [32, 2000], [64, 2000], [64 + 1 / 960, 200]].map(([at, value], i): Thing => ({ id: `p${i + 1}`, kind: "point", in: "v1", at: at!, value: value!, then: i === 2 ? "hold" : "line" }))];
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
@@ -41,7 +44,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;

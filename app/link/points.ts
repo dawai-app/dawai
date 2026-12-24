@@ -1,0 +1,73 @@
+// What a person does to the points of a line of automation, as requests to dawai, and what the notices say of it. The core does
+// the rest: what's in the way makes way, a jump goes along, and a line goes with its last point.
+import type { PointActs, LineOf } from "../views/model.ts";
+import { curly, type Notice, type telling } from "./act.ts";
+import type { Dawai } from "./dawai.ts";
+import type { Ref, Step, WhatItDid } from "./messages.ts";
+import type { Id } from "./records.ts";
+import { asNumber, atPlace, noteNames, place, written } from "./units.ts";
+
+interface With { dawai: Dawai; change: Dawai["edit"]; tell: ReturnType<typeof telling>; notice: Notice }
+
+export function pointActs({ dawai, change, tell, notice }: With): PointActs {
+  const { song } = dawai;
+  const clipName = (id: string) => song.is(id as Ref, "clip")?.name ?? "Clip";
+  /** What to say of a line that's new or gone. `name`: the setting's. */
+  const said = (name: string, { automated, unautomated }: WhatItDid) => {
+    const [made] = automated ?? [], [gone] = unautomated ?? [];
+    if (made) {
+      const curve = song.is(made.curve as Ref, "curve"), clip = curve?.in;
+      if (!clip) return `${name} now follows a line for the whole song.`;
+      return `In “${clipName(clip)}”, ${name} now follows the clip’s line${made.covers ? ", not the song’s" : ""}.`;
+    }
+    if (!gone) return undefined;
+    return gone.follows && gone.in ? `In “${clipName(gone.in)}”, ${name} follows the song’s line again.` : `${name} is set by its knob again.`;
+  };
+  const does = async (line: LineOf, steps: Step[]) => {
+    const name = dawai.lane(line.id)?.name ?? "Automation", o = await change(steps);
+    if (o.is !== "done") return tell(o, { name, done: "changed", doing: "changing" });
+    const text = o.outcome && said(name, o.outcome);
+    if (text) notice("line", curly(text), o.number);
+  };
+  const own = (id: string) => {
+    const lane = dawai.lane(id), n = lane && song.is(lane.node, "node");
+    return lane && n ? { ...lane, n } : undefined;
+  };
+  const points = (ids: readonly string[]) => ids.flatMap((id) => song.is(id as Ref, "point") ?? []);
+
+  return {
+    putPoints: async (line, put, jump) => {
+      const at = own(line.id);
+      if (!at) return;
+      const { n, setting: s } = at, stored = n.set?.[s.id] ?? s.start!;
+      await does(line, [{
+        do: "put_points", node: at.node, setting: s.id, ...(line.clip && { in: line.clip as Ref }), ...(jump && { jump: true as const }),
+        points: put.map(({ at, value, then }) => ({ at, value: value === undefined ? stored : atPlace(s, value), then })),
+      }]);
+    },
+    movePoints: async (line, to, jump) => {
+      const s = own(line.id)?.setting;
+      if (!s) return;
+      const moves = to.flatMap(({ id, at, value }) => {
+        const [was] = points([id]);
+        // One that only goes sideways keeps its value to the digit.
+        return was ? [{ id: was.id, at, value: Math.abs(place(s, asNumber(s, was.value) ?? 0) - value) < 1e-9 ? was.value : atPlace(s, value) }] : [];
+      });
+      if (moves.length) await does(line, [{ do: "move_points", moves, ...(jump && { jump: true as const }) }]);
+    },
+    removePoints: async (line, ids) => {
+      const there = points(ids).map((p) => p.id);
+      if (there.length) await does(line, [{ do: "remove_points", ids: there }]);
+    },
+    setThen: async (line, ids, then) => {
+      const steps = points(ids).filter((p) => p.then !== then).map((p): Step => ({ set: p.id as Id, field: "then", now: then }));
+      if (steps.length) await does(line, steps);
+    },
+    heightAt: (id, height) => {
+      const s = dawai.lane(id)?.setting;
+      if (!s) return { value: height, text: "" };
+      const x = asNumber(s, atPlace(s, height)) ?? 0;
+      return { value: place(s, x), text: written(s, x, noteNames(song.is("song", "song")?.key ?? "No key")) };
+    },
+  };
+}

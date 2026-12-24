@@ -1,7 +1,7 @@
 // The corners of a line of automation, as the lanes draw it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { corners, places, repeated, said, valueAt } from "../views/automation.ts";
+import { corners, inLoop, partner, places, repeated, room, said, under, valueAt, yOf } from "../views/automation.ts";
 import type { Point } from "../views/model.ts";
 
 const point = (at: number, value: number, then: "line" | "hold" = "line"): Point => ({ id: `p${at} ${value}`, at, value, then, text: `${value}` });
@@ -28,4 +28,23 @@ test("a clip's line starts again at each repeat, and is cut off where the loop e
 test("what a screen reader says of a lane", () => {
   assert.equal(said("Level", [point(0, 1), point(4, 2)]), "Level automation, 2 points, from 1 to 2");
   assert.equal(said("Level", undefined), "Level automation, no line");
+});
+
+test("the point under the pointer in a clip's third repeat, and a jump's upright", () => {
+  const line = [point(1, 0.5), point(2, 0.2), point(2 + 1 / 960, 0.8)], clip = { from: 16, until: 32, into: 0, every: 4 };
+  const x = (beat: number) => beat * 10, at = (beat: number, value: number) => ({ x: x(beat), y: yOf(value, 100) });
+  const hit = under(line, at(25, 0.5), x, 100, 25, clip)!;
+  assert.deepEqual([hit.id, hit.origin, hit.upright], [line[0]!.id, 24, false]);
+  assert.equal(inLoop(25, clip), 1);
+  const up = under(line, at(26, 0.5), x, 100, 26, clip)!;
+  assert.deepEqual([up.id, up.upright], [line[1]!.id, true]);
+  assert.equal(under(line, at(34, 0.5), x, 100, 34, clip), undefined, "none past the clip's end");
+  assert.deepEqual([partner(line, line[1]!.id)?.id, partner(line, line[2]!.id)?.id, partner(line, line[0]!.id)], [line[2]!.id, line[1]!.id, undefined]);
+});
+
+test("sideways a point stops at the neighbours that stay, at the start and at the loop's end", () => {
+  const line = [point(1, 0), point(4, 1), point(6, 0)];
+  assert.deepEqual(room(line, new Set([line[1]!.id])), [-3, 2], "one by itself can land on a neighbour");
+  assert.deepEqual(room(line, new Set([line[0]!.id, line[1]!.id])), [-1, 2 - 1 / 960], "several stop a tick short");
+  assert.deepEqual(room(line, new Set([line[2]!.id]), 8), [-2, 2 - 1 / 960]);
 });

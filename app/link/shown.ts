@@ -43,6 +43,9 @@ export class Shown {
     held.changes(); // it all has to be made anyway
   }
 
+  /** Whose setting a lane is, by its id. */
+  lane(id: string) { return this.#curves.at(id); }
+
   /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
   music(waiting: ReadonlySet<Ref> = NONE): Music {
     const changes = new Map(this.#held.changes()), stale = new Set<Ref>(), has = new Set<Kind>(), first = !this.#song;
