@@ -677,6 +677,83 @@ test("in an open track, a click on another clip's bars shows it, a click where t
   assert.deepEqual(faults, []);
 });
 
+/* ---- Drums: the step grid ---- */
+
+/** The small song below Clips: “Four floor” on Drums, 8 beats from side to side, with boxes of a sixteenth. Its rows are
+ *  Hat, Snare and Kick, with a kick on each beat and no snare before beat 1. */
+async function drumming() {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  await page.getByRole("button", { name: "Drums", exact: true }).click();
+  const area = page.locator(".editor .notes .area");
+  await page.getByRole("group", { name: "Four floor, steps" }).waitFor();
+  await settled(page);
+  const box = (await area.boundingBox())!, row = (await page.locator(".notes .strip-rows > div > div").first().boundingBox())!.height;
+  const x = (beat: number) => box.x + (beat / 8) * box.width, y = (i: number) => box.y + (i + 0.5) * row;
+  const clip = await page.evaluate(() => (window as unknown as Its).dawai.known().music!.tracks.find((t) => t.name === "Drums")!.clips[0]!.id!);
+  const notes = () => page.evaluate((id) => [...(window as unknown as Its).pretend.song.values()].flatMap((r) => (r.kind === "note" && r.in === id ? [{ id: r.id as string, at: r.at, pitch: r.pitch }] : [])), clip);
+  return { page, faults, x, y, clip, notes };
+}
+const hits = (...at: number[]) => at.map((at) => ({ at, pitch: 38, len: 0.25, vel: 96 }));
+
+test("on drums, a drag over three boxes asks for nothing until it's let go, then once. A press on a hit removes it, and Escape asks for nothing", async () => {
+  const { page, faults, x, y, clip, notes } = await drumming();
+  const paint = async () => { await page.mouse.move(x(0.1), y(1)); await page.mouse.down(); await page.mouse.move(x(0.6), y(2), { steps: 1 }); };
+  await paint();
+  await page.keyboard.press("Escape"); await page.mouse.up();
+  await paint();
+  await settled(page);
+  assert.deepEqual(await asked(page), []);
+  assert.deepEqual(await problems(page), []);
+  await acts(page);
+  await page.mouse.up();
+  await edits(page, 1);
+  const kick = (await notes()).find((n) => n.pitch === 36 && n.at === 1)!;
+  await page.mouse.click(x(1.1), y(2));
+  await edits(page, 2);
+  assert.deepEqual(await asked(page), [[{ do: "put_notes", in: clip, notes: hits(0, 0.25, 0.5) }], [{ remove: kick.id }]]);
+  assert.deepEqual(faults, []);
+});
+
+test("on drums by keyboard: Enter puts a hit in the box, and Enter again takes it away", async () => {
+  const { page, faults, clip } = await drumming(), said = page.locator(".editor [role=status]", { hasText: /./ });
+  await page.locator(".editor .notes .rows").focus();
+  await page.keyboard.press("ArrowRight");
+  await said.filter({ hasText: "Hat" }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await said.filter({ hasText: /^Snare, .*, empty$/ }).waitFor();
+  await page.evaluate((id) => { (window as unknown as Its).pretend.acts = { did: [{ made: { id: "x900", kind: "note", in: id, at: 0, pitch: 38, len: 0.25, vel: 96 } as never }] }; }, clip);
+  await page.keyboard.press("Enter");
+  await edits(page, 1);
+  await said.filter({ hasText: /, velocity 96$/ }).waitFor();
+  await settled(page);
+  await page.keyboard.press("Enter");
+  await edits(page, 2);
+  await said.filter({ hasText: /, empty$/ }).waitFor();
+  assert.deepEqual(await asked(page), [[{ do: "put_notes", in: clip, notes: hits(0) }], [{ remove: "x900" }]]);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
+
+test("on drums in an open track, a click where there's no clip makes a one-bar clip with this hit", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend");
+  await page.getByRole("button", { name: "Drums", exact: true }).click();
+  const row = page.locator(".song-track.open");
+  await row.locator(".notes .area").waitFor();
+  // The four bars from beat 40 show. “Four floor” now ends at 46.
+  await page.evaluate(() => {
+    const { pretend } = window as unknown as Its, clip = [...pretend.song.values()].findLast((x) => "name" in x && x.name === "Four floor")!; // the one on the song
+    pretend.by("a2", { set: clip.id, field: "for", now: 46 });
+  });
+  await settled(page);
+  const box = (await row.locator(".notes .area").boundingBox())!, high = (await row.locator(".notes .strip-rows > div > div").first().boundingBox())!.height;
+  await acts(page);
+  await page.mouse.click(box.x + (13.05 / 16) * box.width, box.y + 2.5 * high); // the kick, at beat 53
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  const [[step]] = (await asked(page)) as unknown as [[{ do: string; notes: unknown[]; to: { at: number; for: number } }]];
+  assert.deepEqual([step.do, step.notes, step.to.at, step.to.for], ["put_clip", [{ at: 1, pitch: 36, len: 0.25, vel: 96 }], 52, 4]);
+  assert.deepEqual(faults, []);
+});
+
 test("a typed loop asks once, on Enter, and Escape asks nothing. It fits beside a long clip name", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend&tab=notes"), loop = page.getByRole("textbox", { name: "Loop", exact: true });
   const asked = () => page.evaluate(() => (window as unknown as Its).pretend.changes.map((m) => (m.is === "edit" ? m.steps : [])));
