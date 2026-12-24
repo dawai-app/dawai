@@ -1,5 +1,5 @@
 Measure how some bars or one note sound
-also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part
+also: why listen loud quiet loudness bright brightness wide clash silent silence balance sweep moves try steps alone solo part late missing timing delay
 
 `what` picks tracks. Without it you get all of them, and the whole mix.
 
@@ -14,6 +14,8 @@ Over several bars you get one number for all of them. To see how something moves
 
 hear {"me": "your name", "what": ["bass"], "bars": "1"}
 hear {"me": "your name", "what": ["bass"], "bars": "8"}
+
+With `bars` it also says which notes start 10 ms or more after the place they're written at, and which make no sound. That can come from silence at the start of a recording. A note that starts softly is never called late. Notes less than 30 ms apart count as one, so one note missing from a chord isn't noticed, and an echo can be taken for a note.
 
 To try a change without making it, pass the `steps` you'd pass to `edit`. Nobody hears it, and the song stays as it is:
 

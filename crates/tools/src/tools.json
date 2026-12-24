@@ -149,7 +149,7 @@
     },
     {
       "name": "hear",
-      "description": "Hear the song as numbers: play some bars, or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, why something is silent, and where tracks clash. One note also gives its pitch, and how its brightness and loudness move. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. A refused one isn't, so wait for edit's reply before you call this. What's playing goes on undisturbed.",
+      "description": "Hear the song as numbers: play some bars, or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, why something is silent, where tracks clash, and which notes start late or make no sound. One note also gives its pitch, and how its brightness and loudness move. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. A refused one isn't, so wait for edit's reply before you call this. What's playing goes on undisturbed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
