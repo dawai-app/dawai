@@ -13,7 +13,7 @@ node! {
         spread: Percent(0.0..100.0)   = 70.0, "How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other.";
     }
     // With one copy `detune` and `spread` do nothing.
-    test_with: { copies: 3 }
+    test_with: { copies: 3.0 }
 }
 
 /// The most copies there are.
