@@ -172,7 +172,7 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   assert.equal(await page.locator(".position").textContent(), place, "the playhead doesn't jump");
   assert.deepEqual(await head(), closed);
   await settled(page);
-  assert.ok((await track("Kick").locator(".lane.notes canvas").getAttribute("aria-label"))!.includes(": "));
+  assert.ok((await track("Kick").locator(".lane.notes .area canvas").getAttribute("aria-label"))!.includes(": "));
   await page.getByRole("button", { name: "Whole song" }).waitFor();
   await lane.dblclick({ position: { x: 100, y: 30 } });
   await settled(page);

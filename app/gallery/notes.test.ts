@@ -262,7 +262,7 @@ for (const id of ["bass", "perc"] as const) test(`an open track keeps its height
   await section.getByRole("group", { name: /^Small, / }).waitFor();
   await settled(page);
   const was = await layout();
-  assert.deepEqual(was.slice(1), id === "perc" ? [176, 44] : [216, undefined], "as the largest needs: three drums and the rest");
+  assert.deepEqual(was.slice(1), id === "perc" ? [212, 44] : [252, undefined], "as the largest needs: three drums and the rest, and the 36 of velocity");
   await at("No clip", 1200);
   assert.deepEqual(await layout(), was);
   await at("Large", 7000);
@@ -291,11 +291,11 @@ test("a drum clip gets notes on no row while its track is open: the rows share t
   await again.click();
   await settled(page);
   const was = await layout();
-  assert.deepEqual(was.slice(1), [132, 44], "opened again, it's as three drums need");
+  assert.deepEqual(was.slice(1), [168, 44], "opened again, it's as three drums need");
   await clip("Small", [99]);
   await section.getByText("Other notes").waitFor();
   await settled(page);
-  assert.deepEqual(await layout(), [was[0], 132, 33]);
+  assert.deepEqual(await layout(), [was[0], 168, 33]);
 });
 
 test("where there's no clip: only the keys or the names, and up and down moves the page", async () => {
@@ -335,7 +335,7 @@ test("an agent gives an open track its first sound: it grows once, and what's in
   assert.ok(Math.abs(await below() - was) <= 1, `${was} ${await below()}`);
   await set(true); // it doesn't shrink again
   await page.getByText("This track has nothing that plays notes.").waitFor({ state: "attached" });
-  assert.equal(await high(), 216);
+  assert.equal(await high(), 252);
 });
 
 /** In the editor below: a scroll, or with `pinch` a zoom, at a place over the notes. Whether the page may still move for it. */
@@ -751,6 +751,42 @@ test("on drums in an open track, a click where there's no clip makes a one-bar c
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
   const [[step]] = (await asked(page)) as unknown as [[{ do: string; notes: unknown[]; to: { at: number; for: number } }]];
   assert.deepEqual([step.do, step.notes, step.to.at, step.to.for], ["put_clip", [{ at: 1, pitch: 36, len: 0.25, vel: 96 }], 52, 4]);
+  assert.deepEqual(faults, []);
+});
+
+/** The velocity strip: where a beat and a velocity are in it. */
+const velocities = async (page: Page, beats: number) => {
+  const box = (await page.locator(".notes .velocity .bars").boundingBox())!;
+  return { x: (beat: number) => box.x + (beat / beats) * box.width + 1, y: (vel: number) => box.y + 34 - (vel / 127) * 32 };
+};
+
+test("a velocity bar dragged asks once. Painting across three sends three in one edit, and notes copied in one clip paste in another", async () => {
+  const { page, faults } = await writing(), { x, y } = await velocities(page, 16);
+  await acts(page);
+  await page.mouse.move(x(0.5), y(120)); await page.mouse.down(); await page.mouse.move(x(0.5), y(64), { steps: 4 });
+  assert.equal((await asked(page)).length, 0);
+  await page.mouse.up(); await edits(page, 1);
+  assert.deepEqual((await asked(page))[0]!.map((s) => ("set" in s ? [s.field, s.now] : s)), [["vel", 64]]);
+  await acts(page);
+  await page.mouse.move(x(1.5) - 12, y(32)); await page.mouse.down(); await page.mouse.move(x(3.5) + 12, y(32), { steps: 10 }); await page.mouse.up();
+  await edits(page, 2);
+  const painted = (await asked(page))[1]!;
+  assert.ok(painted.length >= 2 && painted.every((s) => "set" in s && s.field === "vel" && s.now === 32), JSON.stringify(painted));
+  // The drags left the keyboard on the strip, and the notes' keys work from there.
+  await page.keyboard.press("Meta+a"); await page.keyboard.press("Meta+c");
+  await acts(page);
+  await page.keyboard.press("Meta+v"); await edits(page, 3);
+  assert.equal((await asked(page))[2]!.map((s) => "do" in s && s.do).join(), "put_notes");
+  await acts(page);
+  await page.locator(".editor .notes .rows").focus(); await page.keyboard.press("Meta+a");
+  await page.getByRole("slider", { name: "Velocity" }).focus();
+  await page.keyboard.press("ArrowDown"); await edits(page, 4);
+  const vels = async (n: number) => [...new Set((await asked(page))[n]!.map((s) => "set" in s && s.now))];
+  assert.deepEqual(await vels(3), [54, 22, 117]); // the one dragged, the painted and the rest, each by 10. With Shift by 1
+  await acts(page);
+  await page.locator(".editor .notes .rows").focus(); await page.keyboard.press("Shift+Meta+ArrowDown"); await edits(page, 5);
+  assert.deepEqual(await vels(4), [53, 21, 116]);
+  assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
 

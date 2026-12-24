@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Said } from "../views/model.ts";
-import { chosenIn, copiedTo, edgeAt, inBox, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
+import { barFoot, barHigh, barsOf, chosenIn, copiedTo, loudAt, pastedAt, spanOf, edgeAt, inBox, inLoop, moved, ownBars, repeatsIn, stretched } from "../views/notes.ts";
 import { Kept } from "../views/kept.ts";
 import { snapTo } from "../views/snap.ts";
 import { TimeMap } from "../time/map.ts";
@@ -76,4 +76,17 @@ test("copies that would start past the loop's end are left out, and a box takes 
   const box = { from: 8.5, to: 11, low: 40, high: 40 }; // in the second time round a loop of 8
   assert.deepEqual(inBox([n("a", 0), n("b", 2.5), n("c", 6)], box, 8, 0, 16), ["a", "b"]);
   assert.deepEqual(inBox([n("a", 0)], box, 0, 0, 16), []); // the first time round is outside it
+});
+
+test("at one start a selected note's bar shows, then the highest. A paste leaves out and cuts short what's past the end", () => {
+  const n = (id: string, at: number, pitch: number, long = 1) => ({ id, at, pitch, long, loud: 1 });
+  const chord = [n("a", 0, 40), n("b", 0, 43), n("c", 0, 47), n("d", 2, 30)];
+  assert.deepEqual(barsOf(chord, new Set()).map((x) => x.id), ["c", "d"]);
+  assert.deepEqual(barsOf(chord, new Set(["a", "b"])).map((x) => x.id), ["b", "d"]);
+  assert.deepEqual([loudAt(barFoot - barHigh(0.5)), loudAt(-40), loudAt(99)], [0.5, 1, 1 / 127]);
+  // Copied from 4/4 they're in beats, so in 7/8 they land on the same ones. Three of five have no room.
+  const copied = copiedTo([n("e", 5, 36), n("f", 5.5, 36), n("g", 6.5, 36), n("h", 7, 36), n("i", 8, 36)], 0, Infinity);
+  assert.deepEqual(spanOf(copied), [0, 4]);
+  assert.deepEqual(pastedAt(copied, 2, 3.5).map((x) => [x.at, x.long, x.id]), [[2, 1, undefined], [2.5, 1, undefined]]);
+  assert.deepEqual(pastedAt(copied, 2.75, 3.5).map((x) => [x.at, x.long]), [[2.75, 0.75], [3.25, 0.25]]);
 });
