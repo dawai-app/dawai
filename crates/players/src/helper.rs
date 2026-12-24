@@ -8,6 +8,7 @@ use std::thread;
 use std::time::Duration;
 
 use rquickjs::context::{EvalOptions, intrinsic};
+use rquickjs::function::Rest;
 use rquickjs::{Context, Ctx, Exception, Function, Persistent, Runtime, Value};
 use serde_json::json;
 
@@ -90,7 +91,13 @@ pub fn help() -> ! {
             Ok(gave) if gave == NOTHING => say("{}"),
             Ok(gave) => say(&format!("{{\"gave\":{gave}}}")),
             Err(wrong) => {
-                say(&json!({ "wrong": wrong.message, "line": wrong.line }).to_string());
+                let Wrong {
+                    message,
+                    line,
+                    out_of_time,
+                } = wrong;
+                let wrong = json!({ "wrong": message, "line": line, "out_of_time": out_of_time });
+                say(&wrong.to_string());
                 break;
             }
         }
@@ -112,6 +119,7 @@ const NOTHING: &str = "";
 struct Wrong {
     message: String,
     line: Option<u32>,
+    out_of_time: bool,
 }
 
 impl From<String> for Wrong {
@@ -119,6 +127,7 @@ impl From<String> for Wrong {
         Wrong {
             message,
             line: None,
+            out_of_time: false,
         }
     }
 }
@@ -147,7 +156,7 @@ fn play(player: &str, given: String) -> Result<String, Wrong> {
             let mut wrong = explain(&js, e);
             // Looked at last, because explaining can run the player's code too.
             if used_up() {
-                wrong.message = too_long();
+                (wrong.message, wrong.out_of_time) = (too_long(), true);
                 // The engine keeps the places of calls, not of plain loops, so the loop itself can be further on.
                 if let Some(line) = wrong.line {
                     wrong.message += &format!(" The last place known is line {line}.");
@@ -158,7 +167,10 @@ fn play(player: &str, given: String) -> Result<String, Wrong> {
         // Some of the engine's own functions never ask whether to stop, so it can get here having used too much.
         let went = went.and_then(|gave| {
             if used_up() {
-                Err(finished_late().into())
+                Err(Wrong {
+                    out_of_time: true,
+                    ..finished_late().into()
+                })
             } else {
                 Ok(gave)
             }
@@ -180,10 +192,15 @@ fn make_given<'js>(
     given: String,
 ) -> rquickjs::Result<Value<'js>> {
     let given: Value = js.json_parse(given)?;
-    let random = Function::new(
-        js.clone(),
-        random(player["seed"].as_u64(), player["n"].as_u64()),
-    )?;
+    let seed = player["seed"].as_u64().unwrap_or(0);
+    let next = random(seed, player["n"].as_u64().unwrap_or(0));
+    let random = Function::new(js.clone(), move |js: Ctx<'js>, keys: Rest<Value<'js>>| {
+        if keys.is_empty() {
+            return Ok(next());
+        }
+        let keys: Result<Vec<Key>, _> = keys.iter().map(|key| Key::new(&js, key)).collect();
+        rquickjs::Result::Ok(chance(seed, &keys?))
+    })?;
     let pitch = Function::new(js.clone(), |js: Ctx<'js>, name: Value<'js>| {
         let text = name.as_string().and_then(|name| name.to_string().ok());
         let number = text.as_deref().and_then(pitch);
@@ -262,7 +279,11 @@ fn explain(js: &Ctx, failed: Failed) -> Wrong {
             Some(message) if !message.is_empty() => shortened(message),
             _ => UNSAID.into(),
         };
-        return Wrong { message, line };
+        return Wrong {
+            message,
+            line,
+            out_of_time: false,
+        };
     }
     // With no memory left to make an error with, the engine throws null. Nobody writes that themselves.
     if thrown.is_null() {
@@ -289,18 +310,86 @@ fn shortened(text: String) -> String {
     text.chars().take(500).collect()
 }
 
+const STEP: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// From SplitMix64.
+fn mix(mut x: u64) -> u64 {
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// From 0 to 1, without 1.
+fn part(x: u64) -> f64 {
+    (x >> 11) as f64 / (1_u64 << 53) as f64
+}
+
 /// Chance that's the same each time for the same seed and loop. It's SplitMix64.
-fn random(seed: Option<u64>, n: Option<u64>) -> impl Fn() -> f64 {
-    let step = 0x9E37_79B9_7F4A_7C15_u64;
-    let mix = |mut x: u64| {
-        x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        x ^ (x >> 31)
-    };
-    let start = mix(mix(seed.unwrap_or(0).wrapping_add(step)).wrapping_add(n.unwrap_or(0)));
-    let at = Cell::new(start);
+fn random(seed: u64, n: u64) -> impl Fn() -> f64 {
+    let at = Cell::new(mix(mix(seed.wrapping_add(STEP)).wrapping_add(n)));
     move || {
-        at.set(at.get().wrapping_add(step));
-        (mix(at.get()) >> 11) as f64 / (1_u64 << 53) as f64
+        at.set(at.get().wrapping_add(STEP));
+        part(mix(at.get()))
     }
+}
+
+/// One of the things that `random(k)` is asked for.
+enum Key {
+    Number(f64),
+    Text(String),
+}
+
+impl Key {
+    /// Anything else is refused: a name that's spelled wrong would give the same chance for ever, and nobody would notice.
+    fn new<'js>(js: &Ctx<'js>, key: &Value<'js>) -> rquickjs::Result<Key> {
+        let number = key.as_number().filter(|number| number.is_finite());
+        if let Some(number) = number {
+            // Adding 0 makes -0 into 0.
+            return Ok(Key::Number(number + 0.0));
+        }
+        if let Some(text) = key.as_string() {
+            return Ok(Key::Text(text.to_string()?));
+        }
+        let what = if key.is_undefined() {
+            "undefined"
+        } else if key.is_null() {
+            "null"
+        } else if key.as_number().is_some_and(f64::is_infinite) {
+            "Infinity"
+        } else if key.is_number() {
+            "NaN"
+        } else if key.is_bool() {
+            "true or false"
+        } else if key.is_function() {
+            "a function"
+        } else if key.is_array() {
+            "a list"
+        } else {
+            "an object"
+        };
+        let says =
+            format!("random was given {what}. It takes numbers or text, such as random(part, i)");
+        Err(Exception::throw_type(js, &says))
+    }
+}
+
+/// Chance that's the same in every loop for the same seed and keys. `random(1, 2)` isn't `random(2, 1)`, nor `random("1", 2)`.
+fn chance(seed: u64, keys: &[Key]) -> f64 {
+    // It begins somewhere else than a loop's own chances do.
+    let mut x = mix(!seed);
+    let mut add = |more: u64| x = mix((x ^ more).wrapping_add(STEP));
+    for key in keys {
+        match key {
+            Key::Number(number) => {
+                add(1);
+                add(number.to_bits());
+            }
+            Key::Text(text) => {
+                add(2);
+                add(text.len() as u64);
+                text.bytes().for_each(|byte| add(byte.into()));
+            }
+        }
+    }
+    part(x)
 }

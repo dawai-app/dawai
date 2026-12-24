@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
@@ -14,7 +15,8 @@ use serde_json::Value;
 
 use crate::gave::{self, Gave};
 use crate::{
-    Ask, HELPER_TOO_LONG, MOST_GIVEN, PLAYER_TOO_LONG, READY, To, too_long, too_much_given,
+    Ask, HELPER_TOO_LONG, MOST_GIVEN, MOST_NOTES, PLAYER_TOO_LONG, READY, To, too_long,
+    too_much_given,
 };
 
 /// How long a helper may take to start.
@@ -39,8 +41,40 @@ pub struct Answer {
 pub enum Stopped {
     /// The player did something wrong.
     Failed { message: String, line: Option<u32> },
+    /// It used up its processor time. That's most likely the player's doing, but a very busy computer can make a good one
+    /// use several times as much.
+    OutOfTime { message: String, line: Option<u32> },
+    /// It gave this many notes, and that's more than a loop may.
+    TooManyNotes(usize),
     /// There was no answer, and it isn't known to be the player's fault.
     Late(String),
+}
+
+impl fmt::Display for Stopped {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Stopped::Failed {
+                message,
+                line: Some(line),
+            } => write!(f, "{message} (line {line})"),
+            Stopped::Failed { message, .. }
+            | Stopped::OutOfTime { message, .. }
+            | Stopped::Late(message) => f.write_str(message),
+            Stopped::TooManyNotes(notes) => {
+                let (gave, most) = (thousands(*notes), thousands(MOST_NOTES));
+                write!(f, "It gave {gave} notes, and {most} is the most.")
+            }
+        }
+    }
+}
+
+/// Such as 6,200.
+fn thousands(number: usize) -> String {
+    let digits = number.to_string();
+    let comma = |at: usize| at > 0 && (digits.len() - at).is_multiple_of(3);
+    let each = digits.char_indices();
+    each.flat_map(|(at, digit)| comma(at).then_some(',').into_iter().chain([digit]))
+        .collect()
 }
 
 /// Runs players one at a time: those that are playing first, in the order they're asked for, then those being tried.
@@ -166,16 +200,25 @@ fn run(
         message,
         line: None,
     };
+    let out_of_time = |message, line| Stopped::OutOfTime { message, line };
     let _ = running.asks.send(ask.lines());
     match running.said.recv_timeout(patience) {
         Ok(Said::Line(line)) => match serde_json::from_str::<Value>(&line) {
             Ok(mut said) if said.get("gave").is_some() => {
-                gave::read(said["gave"].take(), ask).map_err(failed)
+                let gave = said["gave"].take();
+                match gave::how_many(&gave) {
+                    notes if notes > MOST_NOTES => Err(Stopped::TooManyNotes(notes)),
+                    _ => gave::read(gave, ask).map_err(failed),
+                }
             }
-            Ok(said) if said["wrong"].is_string() => Err(Stopped::Failed {
-                message: said["wrong"].as_str().unwrap_or_default().into(),
-                line: said["line"].as_u64().map(|line| line as u32),
-            }),
+            Ok(said) if said["wrong"].is_string() => {
+                let message = said["wrong"].as_str().unwrap_or_default().into();
+                let line = said["line"].as_u64().map(|line| line as u32);
+                Err(match said["out_of_time"].as_bool() {
+                    Some(true) => out_of_time(message, line),
+                    _ => Stopped::Failed { message, line },
+                })
+            }
             Ok(_) if matches!(ask.to, To::Setting) => Err(failed("loop gave nothing back.".into())),
             Ok(_) => Err(failed(
                 "loop gave nothing back. For silence, return an empty list.".into(),
@@ -184,7 +227,7 @@ fn run(
         },
         Ok(Said::TooMuch) => Err(failed(too_much_given())),
         Ok(Said::Gone) | Err(RecvTimeoutError::Disconnected) => Err(match running.end() {
-            Some(how) if how.code() == Some(PLAYER_TOO_LONG) => failed(too_long()),
+            Some(how) if how.code() == Some(PLAYER_TOO_LONG) => out_of_time(too_long(), None),
             Some(how) if how.code() == Some(HELPER_TOO_LONG) => {
                 Stopped::Late("Its helper took too long to get ready or clear up. The song may be too big for it.".into())
             }
