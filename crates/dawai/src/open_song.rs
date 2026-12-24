@@ -705,7 +705,7 @@ impl OpenSong {
             },
         };
         match why {
-            Some(why) => Err(format!("it can't play: {why}")),
+            Some(why) => Err(format!("It can't play: {why}")),
             None => Ok(()),
         }
     }

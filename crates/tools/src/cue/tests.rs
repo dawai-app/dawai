@@ -133,7 +133,7 @@ fn play_starts_at_once_and_says_that_nobody_hears_it() {
     let said = song.cues(json!({"do": [{"play": "3|1"}], "when": "bar 9"}));
     assert_eq!(
         after_number(&said),
-        format!("is done. It plays at 3|1. Nothing was playing, so it didn't wait. {SILENT}")
+        format!("is done. It plays from 3|1. Nothing was playing, so it didn't wait. {SILENT}")
     );
     assert!(song.stage().is_playing());
     let said = song.cues(json!({"do": [{"play": true}]}));
@@ -149,10 +149,10 @@ fn a_jump_and_a_stop_wait_for_the_bar() {
     let said = song.cues(json!({"do": [{"play": "3|1"}]}));
     assert_eq!(
         after_number(&said),
-        "lands at bar 2, in 1.5 s. Play from 3|1."
+        "lands at bar 2, in 1.5 s: play from 3|1."
     );
     let said = song.cues(json!({"do": [{"stop": true}], "when": "4 bars"}));
-    let says = format!("lands at bar 5, in 7.5 s. Stop the music. {STAYS_SILENT}");
+    let says = format!("lands at bar 5, in 7.5 s: stop the music. {STAYS_SILENT}");
     assert_eq!(after_number(&said), says);
     assert_eq!(song.waits(), 2);
     song.song.made.stage.play_to(96_001);
@@ -210,7 +210,14 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
             "`ramp` isn't there yet. ",
         ),
         (json!({"do": [{"stop": "bass"}]}), "`stop` can only stop "),
-        (json!({"do": [{"play": 17}]}), "`play` can't be that. "),
+        (
+            json!({"do": [{"play": 17}]}),
+            "`play` takes true or a place. ",
+        ),
+        (
+            json!({"do": [{"stop": true, "when": "4 bars"}]}),
+            "`when` goes beside `do`, not in it",
+        ),
         (json!({"do": [{"play": "0|1"}]}), ""),
         (json!({"do": [{"jump": "17|1"}]}), "`cue` has no \"jump\". "),
         (

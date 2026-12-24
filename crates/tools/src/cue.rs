@@ -13,9 +13,9 @@ mod tests;
 const TAKES: &str = "So far `cue` takes {\"play\": true}, {\"play\": \"17|1\"}, {\"stop\": true} and {\"cancel\": 415}";
 
 /// What an agent can't do about it itself, so it has to be told not to keep trying.
-const SILENT: &str = "It plays with the sound off: only the person can turn it on, by pressing Play in dawai's window. Ask them to, and don't try again before they have.";
+const SILENT: &str = "It plays with the sound off, and only the person can turn that on: for now by pressing Pause and then Play in dawai's window. Ask them to, and don't try again before they have.";
 const STAYS_SILENT: &str =
-    "After that, your `play` is silent until the person presses Play in dawai's window.";
+    "After that, only the person can start it with sound, by pressing Play in dawai's window.";
 
 /// What plan/tools.md has for later.
 const NOT_YET: [&str; 10] = [
@@ -73,15 +73,16 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let asked = call.dawai.cue(&titles.join(", then "), acts, ask);
     let asked = asked.map_err(|why| in_words(call, None, why))?;
     let mut said = match &asked.waiting {
-        Some(_) => format!(
-            "{} {}.",
-            heard::landing(call.dawai, &asked),
-            capital(&titles.join(", then "))
-        ),
+        Some(_) => {
+            let lands = heard::landing(call.dawai, &asked);
+            let lands = lands.trim_end_matches('.');
+            format!("{lands}: {}.", titles.join(", then "))
+        }
         None => {
             let at = bars.place(call.dawai.stage().now().song);
             let is = if will_play { "plays" } else { "has stopped" };
-            format!("#{} is done. It {is} at {at}.", asked.number)
+            let from = if will_play { "from" } else { "at" };
+            format!("#{} is done. It {is} {from} {at}.", asked.number)
         }
     };
     if !was_playing && call.fields.contains_key("when") {
@@ -114,17 +115,17 @@ fn title(act: &Act, bars: &Bars) -> String {
     }
 }
 
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().map(|first| first.to_ascii_uppercase());
-    first.into_iter().chain(letters).collect()
-}
-
 fn read(one: &Value, bars: &Bars) -> Result<Action, Refusal> {
     let none = serde_json::Map::new();
     let one = one.as_object().unwrap_or(&none);
     if let Some(name) = NOT_YET.iter().find(|name| one.contains_key(**name)) {
         return Err(Refusal::new(format!("`{name}` isn't there yet"), TAKES));
+    }
+    if one.contains_key("when") {
+        return Err(Refusal::new(
+            "`when` goes beside `do`, not in it: all of one call happens at one moment",
+            "Use {\"do\": [{\"stop\": true}], \"when\": \"4 bars\"}",
+        ));
     }
     let mut each = one.iter();
     let (Some((name, value)), None) = (each.next(), each.next()) else {
@@ -144,9 +145,11 @@ fn read(one: &Value, bars: &Bars) -> Result<Action, Refusal> {
         ("cancel", number) if number.is_i64() => {
             Ok(Action::Cancels(number.as_i64().unwrap_or_default()))
         }
-        ("play" | "stop" | "cancel", _) => {
-            Err(Refusal::new(format!("`{name}` can't be that"), TAKES))
-        }
+        ("play", _) => Err(Refusal::new(
+            "`play` takes true or a place",
+            "Use {\"play\": true} or {\"play\": \"17|1\"}",
+        )),
+        ("stop" | "cancel", _) => Err(Refusal::new(format!("`{name}` can't be that"), TAKES)),
         _ => {
             let name: String = name.chars().take(40).collect();
             Err(Refusal::new(format!("`cue` has no {name:?}"), TAKES))
@@ -215,11 +218,18 @@ fn in_words(call: &mut Call, number: Option<u64>, why: Refused) -> Refusal {
 pub fn taken_out(call: &mut Call) -> String {
     let numbers = call.dawai.taken_out(call.by);
     let numbers: Vec<String> = numbers.iter().map(|number| format!("#{number}")).collect();
-    if numbers.is_empty() {
+    let Some((last, others)) = numbers.split_last() else {
         return String::new();
-    }
+    };
+    let (which, it, ask) = match others {
+        [] => (last.clone(), "it", "you still want it, ask them"),
+        _ => (
+            format!("{} and {last}", others.join(", ")),
+            "they",
+            "you still want them, ask the person",
+        ),
+    };
     format!(
-        "Won't happen: {}. While it waited, the person pressed Play or Pause, or went to another place in the song.\n\n",
-        numbers.join(", ")
+        "{which} won't happen: while {it} waited, the person pressed Play or Pause, or went to another place in the song. If {ask} first.\n\n"
     )
 }
