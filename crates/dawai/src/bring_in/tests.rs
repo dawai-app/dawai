@@ -1,5 +1,5 @@
-//! Real files, a real song in a folder and the real nodes. Each test has a made-up home folder, and files may only come from
-//! `Loops` in it.
+//! Real files, a real song in a folder and the real nodes. Each test has a made-up home folder, and most files are
+//! in `Loops` in it.
 use super::*;
 use crate::memory::Memory;
 use crate::recordings::{Reader, find_in};
@@ -69,7 +69,7 @@ impl Desk {
         let find = find_in(opened.samples.clone());
         let reader = Reader::start(self.memory.clone(), find).unwrap();
         let mut song = OpenSong::opened(opened, Moves::Steps).read_by(reader);
-        song.places = Places::only(self.home.join("Loops"), self.home.clone());
+        song.home = Some(self.home.clone());
         song.read_soon();
         self.song = Some(song);
         self.call(look, json!({})).unwrap();
@@ -164,6 +164,7 @@ impl Desk {
             to: Ticks(4 * 960),
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         };
         let mut rendering = self.song().to_hear(bar).begin().unwrap();
         let mut sound = vec![];
@@ -438,33 +439,94 @@ fn its_cut_and_played_in_the_edit_that_brings_it_in() {
     assert!(desk.mix() == heard);
 }
 
+/// The owner allowed reading there. dawai still never writes there.
 #[test]
-fn only_what_may_come_in_does() {
+fn a_file_in_the_other_apps_folder_comes_in_and_stays_as_it_was() {
+    for theirs in [".dawai", "dawai-safe-copies"] {
+        let mut desk = Desk::new();
+        let folder = desk.home.join(theirs);
+        fs::create_dir(&folder).unwrap();
+        let file = folder.join("break.wav");
+        fs::write(&file, float_wav(&hits(), RATE).unwrap()).unwrap();
+        let all = || {
+            let changed = fs::metadata(&file).unwrap().modified().unwrap();
+            (fs::read(&file).unwrap(), changed, names_in(&folder))
+        };
+        let before = all();
+        let asked = format!("~/{theirs}/break.wav");
+        desk.does(json!([{"add": "sample", "file": asked}]));
+        assert!(desk.sound("break") == hits());
+        assert!(before == all());
+        let why = folders::ours(&file).unwrap_err();
+        assert!(why.contains("belongs to another app"), "{why}");
+    }
+}
+
+#[test]
+fn what_isnt_sound_is_refused_and_nothing_of_it_is_said() {
+    let mut desk = Desk::new();
+    let secret = "the plums are in the icebox ";
+    let like_a_wav = format!("RIFF\u{1}\u{1}\u{0}\u{0}WAVE{secret}");
+    let like_an_m4a = format!("\0\0\0\u{14}ftypM4A \0\0\0\0M4A {secret}");
+    for (name, has) in [
+        ("notes.txt", secret),
+        ("notes.wav", secret),
+        ("like.wav", &like_a_wav),
+        ("like.m4a", &like_an_m4a),
+    ] {
+        desk.file(name, has.repeat(20).as_bytes());
+        let says = desk.refuses(json!([add(name)]));
+        assert!(says.starts_with(&format!("{name}: ")), "{says}");
+        assert!(!says.contains("plums"), "{says}");
+    }
+    // It would never end.
+    let says = desk.refuses(json!([{"add": "sample", "file": "/dev/zero"}]));
+    assert!(says.starts_with("zero: This isn't a file. "), "{says}");
+}
+
+#[test]
+fn a_file_dawai_may_not_read_says_what_the_person_can_do() {
+    let mut desk = Desk::new();
+    let file = desk.wav("mine.wav", &hits());
+    fs::set_permissions(&file, Permissions::from_mode(0o000)).unwrap();
+    // Nothing is closed to root.
+    if File::open(&file).is_err() {
+        let says = desk.refuses(json!([add("mine.wav")]));
+        let no = "mine.wav: The Mac doesn't let dawai read it. Ask the person to allow it in System Settings, ";
+        assert!(says.starts_with(no), "{says}");
+    }
+    std::os::unix::fs::symlink("round.wav", desk.home.join("Loops/round.wav")).unwrap();
+    let says = desk.refuses(json!([add("round.wav")]));
+    let no = "round.wav: The file can't be read: too many links. ";
+    assert!(says.starts_with(no), "{says}");
+}
+
+/// macOS can ask the person first, and they may be away for hours.
+#[test]
+fn a_file_that_hangs_holds_up_only_other_files() {
     let mut desk = Desk::new();
     desk.wav("hits.wav", &hits());
-    let secret = desk.home.join("secret.wav");
-    fs::write(&secret, float_wav(&hits(), RATE).unwrap()).unwrap();
-    std::os::unix::fs::symlink(&secret, desk.home.join("Loops/link.wav")).unwrap();
-    let no = |desk: &mut Desk, file: &str| {
-        desk.refuses(json!([{"add": "sample", "file": file, "name": "It"}]))
+    desk.does(json!([add("hits.wav")]));
+    let hangs = |on: crate::render::Renders| {
+        let (go, waits) = channel::<()>();
+        on.ask(move || {
+            let _ = waits.recv_timeout(Duration::from_secs(20)); // not for ever if this fails
+        });
+        go
     };
-    // The same for what's there and what isn't.
-    let there = no(&mut desk, "~/secret.wav");
-    assert_eq!(there, no(&mut desk, "~/nowhere/secret.wav"));
-    assert_eq!(there, no(&mut desk, "~/Loops/../secret.wav"));
-    assert_eq!(
-        there.replace("secret", "link"),
-        no(&mut desk, "~/Loops/link.wav")
-    );
-
-    // As dawai is now, there's no folder at all.
-    desk.song().places = Places::so_far();
-    let says = no(&mut desk, "~/Loops/hits.wav");
+    let start = Instant::now();
+    let go = hangs(desk.song().reads_files().unwrap());
+    let says = desk.does(json!([{"set": {"hits.slices": "hits"}}]));
+    assert!(says.contains("hits has 2 slices"), "{says}");
+    drop(go);
+    // And files don't wait for the rest.
+    let go = hangs(desk.song().works().unwrap());
+    desk.does(json!([add("hits.wav")]));
+    drop(go);
     assert!(
-        says.starts_with("dawai can't bring in a file yet. "),
-        "{says}"
+        start.elapsed() < Duration::from_secs(15),
+        "it was waited for"
     );
-    assert_eq!(says, no(&mut desk, "~/nowhere/secret.wav"));
 }
 
 #[test]

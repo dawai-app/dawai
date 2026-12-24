@@ -1,5 +1,5 @@
 //! What an edit is about: which tracks and clips, and whether any of it can be heard before a moment.
-use song::{Fact, Id, Kind, Record, Records, Step, Value};
+use song::{Fact, Id, Kind, Record, Records, Value};
 use std::collections::{BTreeSet, HashMap};
 use time::Ticks;
 
@@ -25,36 +25,6 @@ pub(crate) struct Heard<'a> {
 
 fn names(record: &Record, field: &str) -> Option<Id> {
     record.get(field).and_then(Value::id)
-}
-
-/// The clip something is in, or is.
-pub(crate) fn clip_of(records: &Records, id: Id) -> Option<Id> {
-    match id.kind() {
-        Kind::Clip => Some(id),
-        Kind::Note | Kind::Point | Kind::Curve => clip_of(records, records.get(id)?.owner()?),
-        _ => None,
-    }
-}
-
-/// The clips these steps touch that are there already. Removing something touches everything that goes with it.
-pub(crate) fn clips_in(records: &Records, steps: &[Step]) -> Vec<Id> {
-    let mut ids = vec![];
-    for step in steps {
-        match step {
-            Step::Make { fields, .. } => {
-                let holder = fields.iter().find(|(name, _)| name == "in");
-                ids.extend(holder.and_then(|(_, value)| value.id()));
-            }
-            Step::Set { id, field, to } => {
-                ids.push(*id);
-                ids.extend(to.as_ref().filter(|_| field == "in").and_then(Value::id));
-            }
-            Step::Remove(id) => ids.extend(records.taken_with(*id)),
-        }
-    }
-    let clips = ids.into_iter().filter_map(|id| clip_of(records, id));
-    let there = clips.filter(|clip| records.get(*clip).is_some());
-    there.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 impl<'a> About<'a> {

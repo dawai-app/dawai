@@ -1,4 +1,4 @@
-//! Cutting a sample into slices. The samples are put in the song by hand: agents can't add one yet.
+//! Cutting a sample into slices. The samples are put in the song by hand.
 use super::*;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -36,8 +36,13 @@ fn line(slice: &str, note: &str) -> Json {
     json!({"sample": slice, "lowest": note, "highest": note, "follow": "off"})
 }
 
-const UNUSED: &str = "\nNothing plays them yet. In a sampler's samples, give each its own note: \
-                      {\"sample\": \"break/1\", \"lowest\": \"C2\", \"highest\": \"C2\", \"follow\": \"off\"}";
+const UNUSED: &str = "\nNothing plays them yet. In a sampler, this gives each its own note: \"samples\": \
+                      [{\"slices\": \"break\", \"from\": \"C2\"}]";
+
+/// The one line that stands for all of the break's slices.
+fn all_from(from: &str) -> Json {
+    json!({"set": {"kit/sampler.samples": [{"slices": "break", "from": from}]}})
+}
 
 impl Desk {
     /// Each slice and the frame it starts at, in their order.
@@ -603,4 +608,108 @@ fn slow_work_does_not_hold_up_the_song() {
     assert!(told.try_recv().is_err(), "it was waited for");
     go.send(()).unwrap();
     told.recv_timeout(Duration::from_secs(20)).unwrap();
+}
+
+#[test]
+fn one_line_is_the_same_as_each_slice_written_out() {
+    for how in ["4 equal", "hits"] {
+        let [mut short, mut long] = [0, 1].map(|_| with_drums(Some(8.0), &FOUR, 0.0));
+        let says = short.does(json!([{"set": {"break.slices": how}}, all_from("C2")]));
+        assert!(
+            says.contains("Break/1 to Break/4 are on C2 to D#2, one note each"),
+            "{says}"
+        );
+        long.does(cut(json!(how)));
+        let notes = ["C2", "C#2", "D2", "D#2"];
+        let lines: Vec<Json> = (1..)
+            .zip(notes)
+            .map(|(n, note)| line(&format!("break/{n}"), note))
+            .collect();
+        long.does(json!([{"set": {"kit/sampler.samples": lines}}]));
+        let shown = |desk: &mut Desk| {
+            let look = desk.call("Juniper", look, json!({"at": ["kit/sampler"]}));
+            no_ids(&look.unwrap())
+        };
+        assert_eq!(shown(&mut short), shown(&mut long), "{how}");
+    }
+}
+
+#[test]
+fn cut_again_what_played_goes_on_and_the_reply_has_the_line() {
+    let mut desk = desk(Some(8.0));
+    desk.does(json!([{"set": {"break.slices": "8 equal"}}, all_from("C2")]));
+    let kit = |desk: &mut Desk| {
+        desk.call("Juniper", look, json!({"at": ["kit/sampler"]}))
+            .unwrap()
+    };
+    let before = kit(&mut desk);
+    let says = desk.does(cut(json!("16 equal")));
+    let again = "Kit/Sampler had every slice on a note of its own, from C2. To have that again: \
+                 {\"set\": {\"kit/sampler.samples\": [{\"slices\": \"break\", \"from\": \"C2\"}]}}";
+    assert!(says.ends_with(again), "{says}");
+    // The eight that played are on the same notes as before.
+    assert_eq!(
+        kit(&mut desk).matches("Break/").count(),
+        before.matches("Break/").count()
+    );
+    let line = again.split_once("again: ").unwrap().1;
+    let says = desk.does(json!([serde_json::from_str::<Json>(line).unwrap()]));
+    assert!(
+        says.contains("Break/1 to Break/16 are on C2 to D#3, one note each"),
+        "{says}"
+    );
+}
+
+#[test]
+fn the_line_is_left_out_if_it_would_be_refused_or_undo_something() {
+    for (also, to) in [
+        (json!({}), json!([])),
+        (json!({"trim": "-6 dB"}), json!("16 equal")),
+        (json!({"follow": "on"}), json!("16 equal")),
+    ] {
+        let mut desk = desk(Some(8.0));
+        let mut line = json!({"slices": "break", "from": "C2"});
+        line.as_object_mut()
+            .unwrap()
+            .extend(also.as_object().unwrap().clone());
+        desk.does(
+            json!([{"set": {"break.slices": "8 equal"}}, {"set": {"kit/sampler.samples": [line]}}]),
+        );
+        let says = desk.does(cut(to));
+        assert!(!says.contains("To have that again"), "{says}");
+    }
+}
+
+#[test]
+fn a_line_for_all_slices_that_cant_be_is_refused() {
+    let mut desk = desk(Some(8.0));
+    let not_cut = desk.refuses(json!([all_from("C2")]));
+    assert!(
+        not_cut.contains("Break isn't cut into slices. Cut it first: "),
+        "{not_cut}"
+    );
+    let same = json!([{"set": {"break.slices": "4 equal", "kit/sampler.samples": [{"slices": "break", "from": "C2"}]}}]);
+    let same = desk.refuses(same);
+    assert!(
+        same.contains("This step cuts Break, so it can't use its slices as well. "),
+        "{same}"
+    );
+    desk.does(cut(json!("4 equal")));
+    for (line, why) in [
+        (
+            json!({"slices": "break"}),
+            "\"slices\" needs \"from\": the note for the first one. ",
+        ),
+        (
+            json!({"slices": "break", "from": "C2", "lowest": "C2"}),
+            "A line with \"slices\" can't have \"lowest\" too. ",
+        ),
+        (
+            json!({"slices": "break", "from": "F9"}),
+            "Break has 4 slices, and from F9 there are only 3 notes. Use \"from\": \"E9\" or lower",
+        ),
+    ] {
+        let said = desk.refuses(json!([{"set": {"kit/sampler.samples": [line]}}]));
+        assert!(said.contains(why), "{said}");
+    }
 }

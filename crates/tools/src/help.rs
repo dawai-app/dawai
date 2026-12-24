@@ -3,7 +3,7 @@
 //! line. **A new page needs a line in `FILES`.** A check runs every example: `crates/dawai/tests/edits/help.rs`.
 
 /// Each file's name, and all that's in it.
-const FILES: [(&str, &str); 22] = [
+const FILES: [(&str, &str); 26] = [
     ("add-clip", include_str!("help/add-clip.txt")),
     ("add-macro", include_str!("help/add-macro.txt")),
     ("add-node", include_str!("help/add-node.txt")),
@@ -12,16 +12,20 @@ const FILES: [(&str, &str); 22] = [
     ("connect", include_str!("help/connect.txt")),
     ("cue", include_str!("help/cue.txt")),
     ("curve", include_str!("help/curve.txt")),
+    ("drums", include_str!("help/drums.txt")),
     ("edit", include_str!("help/edit.txt")),
     ("find", include_str!("help/find.txt")),
+    ("fm", include_str!("help/fm.txt")),
     ("hear", include_str!("help/hear.txt")),
     ("look", include_str!("help/look.txt")),
     ("project", include_str!("help/project.txt")),
+    ("ramp", include_str!("help/ramp.txt")),
     ("record", include_str!("help/record.txt")),
     ("remove", include_str!("help/remove.txt")),
     ("send", include_str!("help/send.txt")),
     ("set", include_str!("help/set.txt")),
     ("shape", include_str!("help/shape.txt")),
+    ("sound-file", include_str!("help/sound-file.txt")),
     ("swap", include_str!("help/swap.txt")),
     ("trigger", include_str!("help/trigger.txt")),
     ("undo", include_str!("help/undo.txt")),

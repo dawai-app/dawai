@@ -1,0 +1,4 @@
+{
+  "is": "playback",
+  "playback": {"playing": false, "turn": 5, "place": {"at": 82.3125, "running": 122.8125}, "unheard": false, "heard": false, "would_be_heard": true, "stopped_by": "a2"}
+}
