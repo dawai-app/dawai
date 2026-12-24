@@ -73,6 +73,9 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 - **A number that can't be used** changes nothing. After Enter the field says "From 20 to 400", or "From 1 to 32", and waits. On leaving it, the old number comes back. It doesn't say so while you're still typing.
 - Both have "Change from bar 21" (the next bar line) and "Remove this change", except for the one at the start. The panel then shows the new change. While you play on, it stays on the place you opened it for.
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
+- **A panel opened from a mark sits under that mark.** The top bar's button opens its own, for the playhead.
+- **A mark dropped where another of its kind is** takes its place: "7/8 took the place of 4/4 at bar 17." [Undo], or "140 bpm took the place of 90 bpm at bar 17." With both at once: "7/8 and 140 bpm took the place of 4/4 and 90 bpm at bar 17." If clips are then off the bar lines, the same notice goes on to count them. A tempo and a signature at one bar are one mark and move together.
+- **Nothing replaces the start.** A mark dropped on bar 1 goes back, and a notice says "The signature at the start can’t be replaced. Change it in the panel instead." Or "The tempo at the start …".
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
 - A change may leave the bar before it short.
 - While the tempo glides, the top bar shows the tempo now, in whole numbers so it counts and doesn't flicker.
