@@ -43,7 +43,7 @@ pub use find::{AboutTool, Found, Is, Item, Things, meant};
 pub use keep::{
     CantKeep, First, Keep, KeepPress, MOST_WRITTEN, NotKept, Replaced, Stays, ToKeep, WhichBars,
 };
-pub use log::{Did, Entry, Moves, Noted, Press, Then, Together, What};
+pub use log::{Did, Entry, LoopPlayed, Moves, Noted, Press, Ran, Then, Together, What};
 pub use looping::{Looping, Loops, bars_in_words};
 pub use loops_in_line::{MORE_BARS, NextBar};
 pub use note_tools::{

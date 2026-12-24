@@ -1063,6 +1063,7 @@ impl Session {
                 assert_eq!(then.refused, 0, "in one go was refused, at {at:?}");
                 assert_eq!((then.at, then.course), (right.at, right.course));
                 assert_eq!(then.tracks, right.tracks, "at {at:?}");
+                assert_eq!(then.players, right.players, "at {at:?}");
                 assert_eq!(plain(&then.sound), plain(&right.sound), "at {at:?}");
                 then.sound.check().unwrap();
             }
