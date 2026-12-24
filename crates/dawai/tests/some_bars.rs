@@ -305,7 +305,12 @@ fn clips_of_the_grid_sound_as_the_same_clips_on_the_timeline_do() {
     assert!(is_silent(&only_bass[1]));
 
     // What can't be right is refused by the render itself.
-    let two = clip(&mut open, bass, Some(row), BAR, 0);
+    let other = open.make_steps(|song| song.new_id(Kind::Row));
+    let named = [("name", Value::from("More")), ("order", 10.0.into())];
+    let by = By::new(&Who::new("p1"), 0, 3);
+    open.edit(vec![Step::make(other, named)], Ask::person(by))
+        .unwrap();
+    let two = clip(&mut open, bass, Some(other), BAR, 0);
     let records = open.stage().song().records();
     let mut clips = records.of(Kind::Clip);
     let timeline = clips.find(|(_, clip)| clip.get("at").is_some()).unwrap().0;

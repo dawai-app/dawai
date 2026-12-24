@@ -486,7 +486,7 @@ mod tests {
         };
         assert_eq!(
             says(&["Row 3"]),
-            "Row 3 has no clips. These have some: Row 1 and Row 2."
+            "Row 3 has no clips. These have some: Row 1, Row 2."
         );
         let (idea, other) = (names.name(small.idea), names.name(other));
         assert_eq!(
