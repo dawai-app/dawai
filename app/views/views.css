@@ -47,11 +47,15 @@
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
 .ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
-.ramp-box .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.ramp-box .field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+/* A line each, so "2000 Hz" fits. A refusal has the whole width. */
+.ramp-box .field { min-width: 0; grid-template-columns: 27px minmax(0, 1fr); align-items: center; }
+.ramp-box .field .problem { grid-column: 1 / -1; }
 .ramp-box .field .box { width: 100%; padding-right: 5px; font-size: var(--text-small); }
 .ramp-box .field input { padding: 0 0 0 5px; }
 .macros > .button { width: 100%; padding: 0; }
+/* As wide whatever it says, and two lines are kept for what would happen. */
+.keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
+.keep-box .says { margin: 0; min-height: 2lh; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }
@@ -115,6 +119,8 @@
 .pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
 .timeline { position: relative; }
 .timeline canvas { position: absolute; inset: 0; }
+.timeline { user-select: none; -webkit-user-select: none; } /* a drag selects bars, not words */
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ruler { position: sticky; top: 0; z-index: 3; height: 52px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
 .corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
 .corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */

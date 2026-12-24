@@ -5,7 +5,7 @@ import { side } from "../link/shown.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
-import type { Act, Ahead, Change, Clip, Looping, Node, Now, Said, Song, Track, View } from "../views/model.ts";
+import type { Act, Ahead, Change, Clip, Event, Keep, Looping, Node, Now, Said, Song, Track, View } from "../views/model.ts";
 import { placedAt, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
@@ -95,6 +95,12 @@ const launched: Record<string, Partial<Track>> = {
 };
 const change = (list: Track[], by: Record<string, Partial<Track>>) => list.map((t) => ({ ...t, ...by[t.id] }));
 
+/** Ids for the clips, so they can be selected. The first time a clip of the grid is on the timeline it's the same one. */
+const told = (song: Song): Song => ({ ...song, tracks: song.tracks.map((t) => {
+  const seen = new Set<string>(), clips = t.clips.map((c, i) => c && { ...c, id: `${t.id} ${i}` });
+  return { ...t, clips, placed: t.placed.map((p, i) => { const slot = t.clips.indexOf(p.clip), id = `${t.id} ${slot}`, again = slot < 0 || seen.has(id); seen.add(id); return { ...p, clip: again ? { ...p.clip, id: `${id} ${i}` } : clips[slot]! }; }) };
+}) });
+
 const later = (id: string, who: Change["who"], text: string, bar: number, more: Partial<Change> = {}): Change => ({ id, who, text, bar, ...more });
 const agent = (who: Change["who"], words: string) => ({ who, text: words });
 /** Twelve clips on Bass, with names that come again, and two clips on Lead with empty slots between them. */
@@ -143,7 +149,47 @@ const LIVE: Record<string, () => Partial<Song>> = {
   ] }),
 };
 
+/** Keep and the ramp box. What's pressed and typed to get there, as a person would: ["Keep"] presses it, ["to", "140"] types. */
+const DOES: Record<string, ([press: string] | [field: string, words: string])[]> = {
+  "keep-box": [["Change: "]],
+  "keep-elsewhere": [["Change: "], ["From a bar"], ["How many", "16"], ["From bar", "33"]],
+  "keep-five": [["Change: "]],
+  "keep-jumped": [["Keep what I’m hearing"]],
+  "keep-whole": [["Change: "], ["How many", "2.5"], ["Keep"]],
+  "keep-remembered": [["Change: "], ["How many", "400"], ["Keep"]],
+  "keep-moss": [["Change: "], ["Keep"]],
+  "keep-moss-elsewhere": [["Change: "], ["Keep"], ["From a bar"]],
+  "keep-gone": [["Change: "], ["Keep"]],
+  "keep-all": [["Change: "]],
+  "ramp-range": [["to", "140"], ["Start"]],
+  "ramp-there": [["Start"]],
+  "ramp-held": [["Start"]],
+  "ramp-over": [["over", "2.5"], ["Start"]],
+};
+async function does(steps: (typeof DOES)[string]) {
+  for (const [what, words] of steps) {
+    await new Promise((done) => setTimeout(done, 30));
+    const within = document.querySelector(".keep-box") ?? document.querySelector(".ramp-box")!;
+    if (words === undefined) {
+      const named = (b: Element) => { const name = b.getAttribute("aria-label") ?? b.textContent!; return what.endsWith(" ") ? name.startsWith(what) : name === what; };
+      ([...within.querySelectorAll<HTMLElement>("button")].find(named) ?? [...document.querySelectorAll<HTMLElement>("button")].find(named))!.click();
+    } else {
+      const field = document.getElementById([...within.querySelectorAll("label")].find((l) => l.textContent === what)!.htmlFor) as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, words); // so React hears it
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+  }
+}
+
+/** Its line in What's happened, which has Change. */
+const keptLine = (bars: number): Event => ({ id: "k1", who: you, text: `kept the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars });
+
 function make(): Song {
+  const song = stated();
+  return state.startsWith("keep") || ask.get("said")?.startsWith("kept") ? { ...song, happened: [keptLine(8), ...song.happened] } : song;
+}
+
+function stated(): Song {
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
   if (state === "trouble") {
@@ -198,6 +244,7 @@ function make(): Song {
     return { ...base, tracks: change(usual, { perc: { nodes: [box("Clap"), inside("Clap", sampler, "Sample missing"), inside("Clap", filter), box("Tom"), inside("Tom", sampler), inside("Tom", filter, "Off"), box("Shaker"), inside("Shaker", sampler), usual[2]!.nodes[1]!], controls: [{ ...n("Envelope", s("Decay", 0.4, "325 ms")), moves: { node: 2, setting: 0 } }] } }),
       macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [{ track: "perc", node: 4 }, { track: "perc", node: 5 }, { track: "perc", node: 8 }] } : m)) };
   }
+  if (state === "ramp-there") return { ...base, macros: base.macros.map((m) => (m.id === "energy" ? { ...m, value: 0.9, text: "90 %" } : m)) };
   if (Object.hasOwn(LIVE, state)) return { ...base, ...LIVE[state]!() };
   if (state === "big") return { ...base, ...big() };
   if (state === "long") return { ...base, tracks: long(), macros: [], coming: [] };
@@ -233,15 +280,41 @@ function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead
   return { into: through(song, beat), bars };
 }
 
-const kept = (bars: number): Said => ({ id: `kept ${bars}`, kept: true, text: `Put the last ${bars} bars in the song, bars ${22 - bars} to 21`, actions: [{ name: "Undo", onPress() {} }] });
+const UNDO = { name: "Undo", onPress() {} };
+const kept = (bars: number, more = ""): Said => ({ id: "kept", kept: "k1", text: `Kept the last ${bars} bars as bars ${23 - bars}–22.${more}`, actions: [UNDO] });
+const PLAYER = "Restless on Bass", SETTINGS = "3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.";
 const SAID: Record<string, Said> = {
   kept: kept(8),
-  late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [{ name: "Undo", onPress() {} }] },
+  "kept-replaced": kept(8, " They replaced 3 clips. You’re still hearing Clips."),
+  "kept-all": kept(8, ` They replaced 3 clips. ${PLAYER} was taken out, and its notes stay. ${SETTINGS} You’re still hearing Clips.`),
+  "kept-five": { id: "kept", kept: "k1", text: "Kept the 5 bars played so far, as bars 1–5.", actions: [UNDO] },
+  "keep-nothing": { id: "kept", text: "Nothing to keep yet. Play at least one full bar." },
+  "keep-written": { id: "kept", text: "That was the song as written, so there’s nothing new to keep." },
+  late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [UNDO] },
   failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
 };
 
+/** What the song would answer about a Keep. */
+const whole = (n: number) => Number.isInteger(n) && n >= 1;
+function wouldKeep({ bars, from }: Keep) {
+  const jumped = state === "keep-jumped" && bars > 4;
+  if (!whole(bars) || bars > 305 || (from !== undefined && !whole(from))) return {};
+  if (state === "keep-five" && bars > 5 && from === undefined) return { says: "Bars 1–5. Only 5 bars were played." };
+  const at = from ?? Math.max(1, 23 - bars), there = at >= 33 ? "Nothing is there now." : "Replaces 3 clips on Bass, Hats and Perc.";
+  const more = state === "keep-all" ? ` ${PLAYER} is taken out, and its notes stay. ${SETTINGS}` : state.startsWith("keep-moss") && from !== undefined ? " Bars 15–22 stay as Moss left them." : "";
+  return { says: `Bars ${at}–${at + bars - 1}. ${there}${more}`, jumped };
+}
+/** Why it wouldn't keep, if it wouldn't. */
+function notKept({ bars, from }: Keep) {
+  if (!whole(bars)) return { refused: "Use whole bars, 1 or more.", field: "bars" as const };
+  if (bars > 305) return { refused: "Only 305 of those bars are still remembered.", field: "bars" as const };
+  if (from !== undefined && !whole(from)) return { refused: "Use whole bars, 1 or more.", field: "from" as const };
+  if (state === "keep-gone") return { refused: "None of those bars are remembered any more, so they can’t be kept again." };
+  if (state.startsWith("keep-moss") && from === undefined) return { refused: "Not changed. Moss has edited those bars since. You can keep them somewhere else." };
+}
+
 export function Views() {
-  const [song, set] = useState(() => looping(moved(make()))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
+  const [song, set] = useState(() => looping(moved(told(make())))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
   // With &move, Song is zoomed and scrolled from here.
   const [line] = useState(() => {
@@ -277,7 +350,13 @@ export function Views() {
     };
   }, [song, playing, beat]);
   useEffect(() => { place.current = { beat: beat(), since: performance.now(), moving: playing && !still }; }, [playing, beat]);
-  const reached = useRef(0);
+  const reached = useRef(0), songNow = useRef(song), did = useRef(false);
+  songNow.current = song;
+  useEffect(() => {
+    if (did.current || !DOES[state]) return;
+    did.current = true;
+    void does(DOES[state]);
+  }, []);
   const act = useMemo<Act>(() => {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
@@ -291,7 +370,14 @@ export function Views() {
     return {
       play: () => play((p) => !p), stayQuiet() {},
       loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
-       startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (bars = 8) => say(kept(bars)), addTrack() {}, findSound() {},
+       startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (what) => {
+        if (!what && state === "keep-jumped") return { place: 8 };
+        const no = what && notKept(what);
+        if (no) return no;
+        const bars = what?.bars ?? 8;
+        set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
+        say(kept(bars));
+      }, wouldKeep, addTrack() {}, findSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;
@@ -302,6 +388,14 @@ export function Views() {
       renameSection: (id, name) => resect((all) => all.map((x) => (x.id === id ? { ...x, name } : x))),
       moveSection: (id, at) => resect((all) => (all.some((x) => x.id !== id && x.at === at) ? all : all.map((x) => (x.id === id ? { ...x, at } : x)))),
       removeSection: (id) => resect((all) => all.filter((x) => x.id !== id)),
+      ramp: (id, to, bars) => {
+        const m = songNow.current.macros.find((x) => x.id === id)!;
+        if (!(to >= 0 && to <= 100)) return { field: "to", refused: "Use 0 to 100." };
+        if (!whole(bars)) return { field: "over", refused: "Use whole bars, 1 or more." };
+        if (state === "ramp-held") return { field: "to", refused: `Ana has hold of ${m.name}. Try again when they let go.` };
+        if (Math.round(m.value * 100) === to) return { field: "to", refused: `${m.name} is already at ${to} %.` };
+        set((o) => ({ ...o, coming: [...o.coming.filter((c) => c.id !== "ramp"), { id: "ramp", who: you, text: `${m.name} to ${to} %`, bar: 1, long: bars }] }));
+      },
       renameMacro: (id, name) => set((o) => ({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, name } : m)) })),
       // The made-up song takes what's asked, with no notice about clips: that's the real window's (`&pretend`).
       setTempo: (id, to) => retimed((o) => ({ tempos: o.tempos.map((x) => (x.id === id ? { ...x, ...to } : x)) })),
@@ -323,6 +417,7 @@ export function Views() {
       closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
+      moveClips() {}, copyClips() {}, removeClips() {}, newClip() {}, copyBars() {}, clearBars() {}, takeClips() {}, pasteClips() {}, lostClip() {},
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);

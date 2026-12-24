@@ -1,12 +1,13 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import {
-  Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
+import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
-import { LAST_LOST, LOST, MAYBE, closes, kept, landsAt, notYet, type Act, type Change, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, closes, kept, landsAt, notYet, typed, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import { Times } from "./times.tsx";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -18,8 +19,9 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className={"position" + (now.silent === undefined ? "" : " silent")} aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, changing, connecting, onView, onChanging, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; changing: boolean; connecting: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void; onConnecting: (on: boolean) => void }) {
-  const keep = useRef<HTMLSpanElement>(null);
+export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, keepAt, keeping, connecting, onView, onKeeping = () => {}, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; keepAt?: RefObject<HTMLSpanElement | null>; keeping?: KeepAsked; connecting: boolean; onView: (view: View) => void; onKeeping?: (asked?: Omit<KeepAsked, "n">) => void; onConnecting: (on: boolean) => void }) {
+  // When the song jumped, the press keeps nothing and asks where.
+  const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true }); });
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble;
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
@@ -36,11 +38,8 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {unheard && !off && <NotHeard playing={now.playing} />}
       <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
-      {!off && <span ref={keep}><Button cannot={notYet(act, "keep")} onPress={() => act.keep()}>Keep what I’m hearing</Button></span>}
-      {!off && changing && keep.current && <PanelUnder under={keep.current.querySelector("button")!} label="Change how much was kept" onClose={() => onChanging(false)}>
-        <Heading>Keep the last</Heading>
-        <span className="buttons">{[4, 8, 16].map((n) => <Button key={n} onPress={() => { act.keep(n); onChanging(false); }}>{n} bars</Button>)}</span>
-      </PanelUnder>}
+      {!off && <span ref={keepAt}><Button cannot={notYet(act, "keep")} onPress={press}>Keep what I’m hearing</Button></span>}
+      {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
   );
 }
@@ -95,11 +94,20 @@ function About({ who }: { who: Person }) {
 }
 
 export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
-  const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
+  const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
   const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0), off = notYet(act, "ramp");
   useEffect(() => {
     if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
   }, [asked]);
+  // A refusal stays until something is typed or another macro is chosen.
+  const [no, refuse] = useState<Exclude<NotRamped, void>>(), edits = useRef(0), chosen = song.macros.find((m) => m.id === ramp.macro) ?? song.macros[0];
+  const change = (by: Partial<typeof ramp>) => { edits.current++; refuse(undefined); set({ ...ramp, ...by }); };
+  // In a low window the column scrolls, so it's brought into sight whole.
+  useEffect(() => { if (no) box.current!.scrollIntoView({ block: "nearest" }); }, [no]);
+  const start = () => {
+    const at = edits.current;
+    void Promise.resolve(act.ramp?.(chosen!.id, typed(ramp.to), typed(ramp.over))).then((no) => { if (at === edits.current) refuse(no || undefined); });
+  };
   return (
     <>
       {song.macros.map((m) => (
@@ -107,16 +115,17 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
           <Knob name={m.name} size="large" value={m.value} at={m.at} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
             onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } }]} />
         </div>
       ))}
       {!song.macros.length && <p className="none">No macros yet.</p>}
       {/* Neither is there until it works: most of what's in the box would look as if it did. */}
-      {!off && song.macros.length > 0 && <div className="ramp-box" ref={box}>
+      {!off && chosen && <div className="ramp-box" ref={box}>
         <Heading>Ramp</Heading>
-        <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={ramp.macro} onChoose={(macro) => set({ ...ramp, macro })} />
-        <div className="pair"><Field label="to" unit="%" value={ramp.to} onChange={(to) => set({ ...ramp, to })} /><Field label="over" unit="bars" value={ramp.over} onChange={(over) => set({ ...ramp, over })} /></div>
-        <Button>Start</Button>
+        <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={chosen.name} onChoose={(name) => change({ macro: song.macros.find((m) => m.name === name)!.id })} />
+        <div aria-live="polite"><Field label="to" unit="%" value={ramp.to} problem={no?.field === "to" ? no.refused : undefined} onChange={(to) => change({ to })} onEnter={start} /></div>
+        <div aria-live="polite"><Field label="over" unit="bars" value={ramp.over} problem={no?.field === "over" ? no.refused : undefined} onChange={(over) => change({ over })} onEnter={start} /></div>
+        <Button onPress={start}>Start</Button>
       </div>}
       {!off && <Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button>}
     </>
@@ -206,7 +215,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   );
 }
 
-export function AgentsPanel({ song, playing = true, act, agents, onConnect }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void }) {
+export function AgentsPanel({ song, playing = true, act, agents, onConnect, onChangeKeep }: { song: Song; playing?: boolean; act: Act; agents: boolean; onConnect: () => void; onChangeKeep?: (of: string, bars: number) => void }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
   const inBars = (n: number) => (n <= 1 ? (playing ? "next bar" : "on Play") : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
@@ -243,7 +252,8 @@ export function AgentsPanel({ song, playing = true, act, agents, onConnect }: { 
       <section>
         <LiveList heading="What’s happened" empty="Changes to the song show up here, and any of them can be undone." gone="No longer listed">
           {song.happened.map((e) => e.edit
-            ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) }]} />
+            ? <Row key={e.id} who={e.who} what={e.text} when={e.undone ? `undone by ${e.undone}` : e.when} past={!!e.undone} refusal={refusal(e.id, e.refused)} actions={[{ name: e.undone ? "Redo" : "Undo", cannot: notYet(act, "undo"), label: `${e.undone ? "Redo" : "Undo"}: ${e.text}`, onPress: () => act.undo(e.id) },
+              ...(onChangeKeep && e.keep !== undefined && !e.undone && !notYet(act, "keep") ? [{ name: "Change", label: `Change: ${e.text}`, onPress: () => onChangeKeep(e.id, e.keep!) }] : [])]} />
             : <PastLine key={e.id} who={e.who}>{e.text}</PastLine>)}
         </LiveList>
       </section>

@@ -1,6 +1,6 @@
 // The song as this window has it: the records dawai last said, over them the settings that something else than the song sets
 // just now, and over those the person's own requests that have no answer yet. So what a person does shows at once, and a refusal, or the whole song again, needs nothing to be put back by hand.
-import type { MadeUp, Moved, Ref, Step } from "./messages.ts";
+import type { Action, MadeUp, Moved, Ref, Step } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Settings, Thing, Value } from "./records.ts";
 
 type Any = Thing<Kind, Ref>;
@@ -58,10 +58,11 @@ export class Held {
   /** Every setting that's moved or held, and at what. */
   moves(moved: readonly Moved[]) { this.#lay(() => { this.#moved = moved; }); }
 
-  /** Whether something lies over what the song has there: where a hand has it, or a request. */
-  isSet(id: Ref, field: string) { return [...this.#moved, ...this.#asked.flatMap((a) => a.steps)].some((s) => "set" in s && s.set === id && s.field === field); }
+  /** Whether something lies over what the song has there: where a hand has it, or a request that shows. */
+  isSet(id: Ref, field: string) { return [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))].some((s) => "set" in s && s.set === id && s.field === field); }
 
-  /** Lays a request over the song. The same number again takes the place of what it asked before. */
+  /** Lays a request over the song. The same number again takes the place of what it asked before. One with an action in it
+   *  doesn't show before its answer: only dawai knows what that comes to. */
   ask(ask: number, steps: readonly Step[]) {
     const all = this.#asked, at = all.findIndex((a) => a.ask === ask);
     this.#lay(() => { if (at < 0) all.push({ ask, steps }); else all[at] = { ask, steps }; });
@@ -70,6 +71,9 @@ export class Held {
   drop(...asks: number[]) {
     if (asks.length) this.#lay(() => asks.forEach((ask) => this.#settle({ ask })));
   }
+
+  /** It was answered, and changed nothing. What it called something that was there already goes by its id from now on. */
+  answer(answered: Answered) { this.#lay(() => this.#settle(answered)); }
 
   #do(fact: Fact) {
     if ("made" in fact) this.#say(fact.made.id, fact.made);
@@ -89,10 +93,10 @@ export class Held {
     for (const id of under) this.#show(id, this.#said.get(id));
     change();
     for (const { set, field, now } of this.#moved) this.#try({ set, field, now });
-    for (const { steps } of this.#asked) for (const step of steps) this.#try(step);
+    for (const { steps } of this.#asked) for (const step of plain(steps)) this.#try(step);
   }
 
-  #try(step: Step) {
+  #try(step: Exclude<Step, Action>) {
     const put = (id: Ref, x: Any | undefined) => { this.#laid.add(id); this.#show(id, x); };
     if ("make" in step) put(step.make.id, step.make);
     else if ("set" in step) {
@@ -153,10 +157,27 @@ function withField(x: Any, field: string, now: Value | { id: MadeUp } | undefine
   return put(x as object as Record<string, unknown>, "set", Object.keys(set).length ? set : undefined) as unknown as Any;
 }
 
+/** The steps of a request that shows before its answer. None if there's an action in it. */
+const plain = (steps: readonly Step[]) => { const some = steps.filter((s): s is Exclude<Step, Action> => !("do" in s)); return some.length === steps.length ? some : []; };
+
+/** What can be anything in an action, also something that looks like a made-up name. `as` is for new names. */
+const WORDS = ["do", "as", "kind", "name", "setting", "then", "value"];
+/** An action with each name of a record in it put through this. */
+function inAction<T>(x: T, to: (name: Ref) => Ref): T {
+  if (id(x)) return to(x) as T;
+  if (Array.isArray(x)) return x.map((one) => inAction(one, to)) as T;
+  if (!x || typeof x !== "object") return x;
+  return Object.fromEntries(Object.entries(x).map(([key, one]) => [key, WORDS.includes(key) ? one : inAction(one, to)])) as T;
+}
+
+/** What the new things of a request are called until they have ids. */
+export const made = (steps: readonly Step[] = []): Ref[] => steps.flatMap((s) => ("make" in s ? [s.make.id] : "do" in s && "as" in s && s.as ? s.as : []));
+
 /** The same step, with what were made-up names by their ids. */
 export function renamed(step: Step, ids: Record<MadeUp, Id>): Step {
   const to = <T>(x: T): T => (typeof x === "string" && x.startsWith("?") && x in ids ? (ids[x as unknown as MadeUp] as T) : x);
   const value = <T>(x: T): T => (x && typeof x === "object" && "id" in x ? ({ ...x, id: to(x.id) } as T) : x);
+  if ("do" in step) return inAction(step, to);
   if ("remove" in step) return { remove: to(step.remove) };
   if ("set" in step) {
     const now = NAMES.includes(step.field) ? to(step.now) : value(step.now);
@@ -170,11 +191,12 @@ export function renamed(step: Step, ids: Record<MadeUp, Id>): Step {
 
 /** The made-up names a request uses that it doesn't make itself: another one has to be answered first. */
 export function needs(steps: readonly Step[]) {
-  const made = new Set(steps.flatMap((s) => ("make" in s ? [s.make.id] : []))), all = new Set<Ref>();
-  const use = (x: unknown) => { if (id(x) && x.startsWith("?") && !made.has(x)) all.add(x); };
+  const its = new Set(made(steps)), all = new Set<Ref>();
+  const use = (x: unknown) => { if (id(x) && x.startsWith("?") && !its.has(x)) all.add(x); };
   const value = (x: unknown) => { if (x && typeof x === "object" && "id" in x) use(x.id); };
   for (const s of steps) {
-    if ("remove" in s) use(s.remove);
+    if ("do" in s) inAction(s, (name) => { use(name); return name; });
+    else if ("remove" in s) use(s.remove);
     else if ("set" in s) { use(s.set); if (NAMES.includes(s.field)) use(s.now); value(s.now); }
     else { named(s.make).forEach(use); Object.values((s.make as { set?: Settings }).set ?? {}).forEach(value); }
   }

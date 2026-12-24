@@ -2,7 +2,7 @@
 // Run in app/: npx vite drafts/live --port 5312 --strictPort. Take a part out when its screen is built.
 import { useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Actions, Button, Choices, Field, Heading, Knob, List, Menu, Notice, Row, type Action } from "../../look/index.ts";
+import { Actions, Button, Field, Heading, Knob, List, Menu, Notice, Row, type Action } from "../../look/index.ts";
 import "../../views/views.css";
 import { moss, pico, you } from "../../gallery/song.ts";
 import "./live.css";
@@ -10,32 +10,17 @@ import "./live.css";
 const nothing = () => {};
 const act = (name: string, what: string): Action => ({ name, label: `${name}: ${what}`, onPress: nothing });
 const Part = ({ title, children }: { title: string; children: ReactNode }) => <section><h2 className="title">{title}</h2><div className="states">{children}</div></section>;
-const Is = ({ says, wide, children }: { says: string; wide?: "macros" | "side" | "box"; children: ReactNode }) => <div className="is"><p className="dim">{says}</p><div className={wide && `as-${wide}`}>{children}</div></div>;
+const Is = ({ says, wide, children }: { says: string; wide?: "macros" | "side"; children: ReactNode }) => <div className="is"><p className="dim">{says}</p><div className={wide && `as-${wide}`}>{children}</div></div>;
 
-function RampBox({ what = "Energy", unit = "%", to = "90", over = "4", wrong, wrongOver, children }: { what?: string; unit?: string; to?: string; over?: string; wrong?: string; wrongOver?: string; children?: ReactNode }) {
-  const [v, set] = useState({ what, to, over });
+function RampBox() {
+  const [v, set] = useState({ what: "Bass: Cutoff", to: "2000", over: "4" });
   return (
-    <div className="ramp-box stacked">
+    <div className="ramp-box">
       <Heading>Ramp</Heading>
-      <Menu label="What to ramp" options={["Energy", "Dirt", "Space", "Bass: Cutoff"]} value={v.what} onChoose={(w) => set({ ...v, what: w })} />
-      <div className="pair"><Field label="to" unit={unit} value={v.to} onChange={(t) => set({ ...v, to: t })} /><Field label="over" unit="bars" value={v.over} onChange={(o) => set({ ...v, over: o })} /></div>
-      {(wrong ?? wrongOver) && <p className="problem" role="alert">{wrong ?? wrongOver}</p>}
+      <Menu label="What to ramp" options={["Energy", "Dirt", "Space", "Bass: Cutoff"]} value={v.what} onChoose={(what) => set({ ...v, what })} />
+      <Field label="to" unit="Hz" value={v.to} onChange={(to) => set({ ...v, to })} />
+      <Field label="over" unit="bars" value={v.over} onChange={(over) => set({ ...v, over })} />
       <Button>Start</Button>
-      {children}
-    </div>
-  );
-}
-
-function KeepBox({ title, bars, where, from, says, jumped }: { title: string; bars: string; where: "Where I heard them" | "From a bar"; from: string; says: ReactNode; jumped?: boolean }) {
-  const [v, set] = useState({ bars, where, from });
-  return (
-    <div className="keep-box" role="group" aria-label={title}>
-      <Heading>{title}</Heading>
-      <Field label="How many" unit="bars" value={v.bars} onChange={(b) => set({ ...v, bars: b })} />
-      {!jumped && <Choices label="Where" options={["Where I heard them", "From a bar"] as const} value={v.where} onChoose={(w) => set({ ...v, where: w })} />}
-      {v.where === "From a bar" && <Field label="From bar" value={v.from} onChange={(f) => set({ ...v, from: f })} />}
-      <p className="dim">{says}</p>
-      <span className="buttons"><Button kind="main">Keep</Button><Button kind="quiet">Cancel</Button></span>
     </div>
   );
 }
@@ -46,18 +31,7 @@ function Live() {
   return (
     <main className="draft">
       <Part title="Ramp">
-        <Is says="A setting that isn’t a macro" wide="macros"><RampBox what="Bass: Cutoff" unit="Hz" to="2000" /></Is>
-        <Is says="Ordinary" wide="macros"><RampBox /></Is>
-        <Is says="Refused" wide="macros"><RampBox to="140" wrong="Use 0 to 100." /></Is>
-        <Is says="Refused" wide="macros"><RampBox over="2.5" wrongOver="Use whole bars, 1 or more." /></Is>
-        <Is says="Already there" wide="macros"><RampBox to="35" wrong="Energy is already at 35 %." /></Is>
-        <Is says="Three running, under the box" wide="macros"><RampBox>
-          <List label="Ramps running">
-            <Row who={you} what="Energy to 90 %, 3 bars left" actions={[act("Stop", "Energy")]} />
-            <Row who={moss} what="Bass: Cutoff to 2 kHz, 11 bars left" actions={[act("Stop", "Bass: Cutoff")]} />
-            <Row who={pico} what="Space to 0 %, 1 bar left" actions={[act("Stop", "Space")]} />
-          </List>
-        </RampBox></Is>
+        <Is says="A setting that isn’t a macro" wide="macros"><RampBox /></Is>
         <Is says="Waiting for the bar" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" waiting={{ who: you, text: "to 90 %, next bar" }} /></Is>
         <Is says="Waiting for Play" wide="macros"><Knob {...knob} name="Energy" value={0.35} text="35 %" waiting={{ who: you, text: "to 90 %, on Play" }} /></Is>
         <Is says="Running" wide="macros"><Knob {...knob} name="Energy" value={0.6} text="60 %" ramp={{ to: 0.9, text: "to 90 %, 2 bars left" }} /></Is>
@@ -83,18 +57,6 @@ function Live() {
           </List>
         </Is>
         <Is says="After Keep as notes"><Notice actions={[act("Undo", "Kept as notes")]}>Kept as notes in “Offbeat”. Hat variations has stopped.</Notice></Is>
-      </Part>
-
-      <Part title="Keep what I’m hearing">
-        <Is says="After one press">
-          <Notice actions={[act("Undo", "Keep"), act("Change", "Keep")]}>Kept the last 8 bars as bars 15–22.</Notice>
-          <Notice actions={[act("Undo", "Keep"), act("Change", "Keep")]}>Kept the last 8 bars as bars 15–22. They replaced 3 clips. You’re still hearing Clips.</Notice>
-          <Notice>Nothing to keep yet. Play at least one full bar.</Notice>
-          <Notice>That was the song as written, so there’s nothing new to keep.</Notice>
-        </Is>
-        <Is says="Change, as it opens" wide="box"><KeepBox title="Change what was kept" bars="8" where="Where I heard them" from="65" says="Bars 15–22. Replaces 3 clips on Bass, Hats and Perc." /></Is>
-        <Is says="Another place" wide="box"><KeepBox title="Change what was kept" bars="16" where="From a bar" from="33" says="Bars 33–48. Nothing is there now." /></Is>
-        <Is says="The song jumped, so the press asks" wide="box"><KeepBox jumped title="Where should these 8 bars go?" bars="8" where="From a bar" from="65" says="Bars 65–72, the end of the song. The song jumped while you played, so they have no place of their own." /></Is>
       </Part>
 
       <Part title="Stop agents">
