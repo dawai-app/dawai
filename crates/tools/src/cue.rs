@@ -83,7 +83,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let of_tracks = acts.iter().any(of_tracks);
     let before = launching::Before::new(call, &acts, &rows);
     if of_tracks && !turns && before.changes_nothing(&acts) {
-        let like_that = before.like_that("is", "plays");
+        let like_that = before.like_that(call.dawai.stage().song().records(), "is", "plays");
         return Ok(format!("{like_that}, so nothing was done."));
     }
     if !of_tracks && !turns {
@@ -182,7 +182,10 @@ fn read(one: &Value, records: &Records, names: &Names, bars: &Bars) -> Result<Ac
         }
         ("launch" | "back", _) => {
             let (takes, such) = match name.as_str() {
-                "launch" => ("`launch` takes the name of a clip or a row", r#"{"launch": "bass/Answer"}"#),
+                "launch" => (
+                    "`launch` takes the name of a clip or a row",
+                    r#"{"launch": "bass/Answer"}"#,
+                ),
                 _ => ("`back` takes a track or true", r#"{"back": "bass"}"#),
             };
             Err(Refusal::new(takes, format!("Use {such}")))

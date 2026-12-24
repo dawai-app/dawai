@@ -120,13 +120,21 @@ pub fn covered(stage: &Stage, number: u64) -> Vec<String> {
         clip.get("at").and_then(|_| clip.owner())
     };
     let facts = stage.song().change(number).map(|change| &change.facts);
-    let tracks: Vec<Id> = facts.into_iter().flatten().filter_map(on_timeline).collect();
+    let tracks: Vec<Id> = facts
+        .into_iter()
+        .flatten()
+        .filter_map(on_timeline)
+        .collect();
     let waiting = stage.waiting();
     let given_back = |track: Id| {
         let mut acts = waiting.iter().flat_map(|one| &one.acts);
-        acts.any(|act| matches!(act, Act::Back { track: one } if one.is_none_or(|one| one == track)))
+        acts.any(
+            |act| matches!(act, Act::Back { track: one } if one.is_none_or(|one| one == track)),
+        )
     };
-    let lines = away.iter().filter(|line| tracks.contains(&line.track) && !given_back(line.track));
+    let lines = away
+        .iter()
+        .filter(|line| tracks.contains(&line.track) && !given_back(line.track));
     let lines = lines.map(|line| {
         let track = names.name(line.track);
         let does = match &line.plays {

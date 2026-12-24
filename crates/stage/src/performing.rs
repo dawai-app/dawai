@@ -58,7 +58,9 @@ impl OnTracks {
     }
 
     pub fn of(&self, track: Id) -> &OnTrack {
-        self.0.get(&track).map_or(&OnTrack::Timeline, |(plays, _)| plays)
+        self.0
+            .get(&track)
+            .map_or(&OnTrack::Timeline, |(plays, _)| plays)
     }
 
     /// The tracks that don't follow the timeline.

@@ -9,8 +9,8 @@ use crate::Refusal;
 use crate::about::{
     counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
 };
-use crate::performed::is_playing;
 use crate::names::{Of, Thing};
+use crate::performed::is_playing;
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
 use time::Ticks;

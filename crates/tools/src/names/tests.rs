@@ -145,10 +145,7 @@ fn clips_with_one_name() {
         assert_eq!(found(made, &names.name(clip)), clip);
     }
     // With two of them in the grid it's refused again.
-    let row = made.make(
-        Kind::Row,
-        [("name", "Row 2".into()), ("order", 2.0.into())],
-    );
+    let row = made.make(Kind::Row, [("name", "Row 2".into()), ("order", 2.0.into())]);
     let second = made.grid_clip(song.bass, "Other", row);
     made.set(second, "name", "Answer", "Robin");
     let no = refused(made, "bass/answer");

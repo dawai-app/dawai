@@ -220,10 +220,16 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     ];
     // An agent that reads only the top would take the timeline for what's heard.
     let away = away(room.stage);
-    let names: Vec<String> = away.iter().map(|line| shown_name(song, line.track)).collect();
+    let names: Vec<String> = away
+        .iter()
+        .map(|line| shown_name(song, line.track))
+        .collect();
     if !names.is_empty() {
         let dont = if names.len() == 1 { "doesn't" } else { "don't" };
-        lines.push(format!("{} {dont} play the timeline now.", together(&names)));
+        lines.push(format!(
+            "{} {dont} play the timeline now.",
+            together(&names)
+        ));
     }
     if !room.here.is_empty() {
         let me = (room.name_of)(me);
