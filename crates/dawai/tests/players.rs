@@ -26,7 +26,7 @@ fn a_song() -> (Song, Id) {
     let voices = records.get(filter).unwrap().owner().unwrap();
     let steps = vec![
         Step::set(clip, "loop", Value::Time(Ticks(960))),
-        Step::set(voices, "set.release", 3.0),
+        Step::set(voices, "set.release", 1_000.0),
     ];
     song.edit(steps, agent().by).unwrap();
     (song, clip)
@@ -136,11 +136,11 @@ fn stopping_it_ends_what_it_has_sounding() {
     steps.extend(others.filter(|id| *id != clip).map(Step::Remove));
     steps.push(Step::set(clip, "loop", Value::Time(Ticks(4 * 960))));
     let voices = song.records().of(Kind::Node).map(|(id, _)| id);
-    let is_long = |id: &Id| song.records().value(*id, "set.release") == Some(&3.0.into());
+    let is_long = |id: &Id| song.records().value(*id, "set.release") == Some(&1_000.0.into());
     steps.extend(
         voices
             .filter(is_long)
-            .map(|id| Step::set(id, "set.release", 0.05)),
+            .map(|id| Step::set(id, "set.release", 50.0)),
     );
     song.edit(steps, agent().by).unwrap();
     let code = "function loop() { return [{at: 0, pitch: 45, length: 4, velocity: 100}] }";
