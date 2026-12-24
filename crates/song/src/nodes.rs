@@ -1,6 +1,6 @@
 use crate::value::rounded;
 use crate::words::may_be;
-use crate::{Hold, Id, Kind, Step, Value};
+use crate::{Hold, Id, Kind, NoteNames, Step, Value};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -14,8 +14,18 @@ pub struct Nodes {
     all: Vec<NodeInfo>,
     place: HashMap<&'static str, usize>,
     track: Option<TrackNodes>,
-    /// What a new song's final mix has after its level: what a node record has in `is`, and its name.
-    final_mix: Option<(&'static str, &'static str)>,
+    /// What a new song's final mix has after its level.
+    final_mix: Option<FinalMix>,
+}
+
+/// What a new song's final mix has after its level, such as a limiter.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FinalMix {
+    /// What a node record has in `is`.
+    pub is: &'static str,
+    pub name: &'static str,
+    /// The setting of it that makes the final mix louder.
+    pub louder: &'static str,
 }
 
 /// What the song needs to know about one node.
@@ -93,10 +103,14 @@ pub struct Setting {
     pub id: &'static str,
     /// Any [`Hold`] that doesn't depend on another field.
     pub holds: Hold,
+    /// How a line in a curve goes from one value to the next.
+    pub scale: Scale,
     /// What it is until someone sets it. Nothing, for a sample that isn't chosen yet.
     pub start: Option<Value>,
     /// What its numbers are in, as one plain word. The song only compares it with another: a value goes from one node to another
     /// only in the same unit.
+    ///
+    /// `pitch` is the one it knows, because how a note is spelled depends on the song's key: [`Setting::write`].
     pub unit: &'static str,
     /// Whether a sound can move it. A control can move any that has an `amount`.
     pub fast: bool,
@@ -106,6 +120,28 @@ pub struct Setting {
     pub written: Written,
     /// How a cable's amount is written, such as `+7 st`.
     pub amount_written: Written,
+}
+
+impl Setting {
+    /// A number in words, with a note as the song's key spells it.
+    pub fn write(&self, x: f64, notes: NoteNames) -> String {
+        match self.unit {
+            "pitch" => notes.write(x.round() as i64),
+            _ => self.written.write(x),
+        }
+    }
+}
+
+/// How a setting's values lie between the ends of its range.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scale {
+    /// Halfway from 1 to 100 is about 50. A whole number goes in steps.
+    #[default]
+    Evenly,
+    /// Halfway from 1 to 100 is 10. The range has to start above 0.
+    ByTimes,
+    /// There's nothing between two values: it can only be set. A choice, a switch or a pitch.
+    Never,
 }
 
 /// How a number is put in words, and read back from them. It's handed over, because the song doesn't know
@@ -205,25 +241,40 @@ impl Nodes {
     /// Says what a new song's final mix starts with between its level and its way out, such as a
     /// limiter, and what that's called there. Only a new song is given it: the rules never ask for it,
     /// so it can be taken out, and a song that never had it is valid. Without this, there's nothing
-    /// there. Call it after [`Nodes::with_track`]. Panics if tracks have no nodes of their own, or if
-    /// this can't go between them.
-    pub fn with_final_mix(self, is: &'static str, name: &'static str) -> Nodes {
+    /// there. `louder` is the setting of it that makes the final mix louder, which the song does nothing
+    /// with: [`Records::final_mix_louder`](crate::Records::final_mix_louder) only says it.
+    ///
+    /// Call it after [`Nodes::with_track`]. Panics if tracks have no nodes of their own, if this can't go
+    /// between them, or if it has no setting called `louder` that's a number.
+    pub fn with_final_mix(
+        self,
+        is: &'static str,
+        name: &'static str,
+        louder: &'static str,
+    ) -> Nodes {
         assert!(self.track.is_some(), "say what every track has first");
         let info = self.get(is);
         let info = info.unwrap_or_else(|| panic!("there's no node called {is}"));
         let passes_sound = info.gives_sound && !info.holds_nodes && !info.inputs.is_empty();
         let own = self.part(is).is_some_and(Part::only_a_tracks_own);
         assert!(passes_sound && !own, "{is} can't go on the final mix");
+        let holds = info.setting(louder).map(|setting| setting.holds);
+        let number = matches!(holds, Some(Hold::Number { .. }));
+        assert!(number, "{is} has no number called {louder}");
         Nodes {
-            final_mix: Some((is, name)),
+            final_mix: Some(FinalMix { is, name, louder }),
             ..self
         }
     }
 
     /// What a new song's final mix has after its level, and its name.
     pub(crate) fn on_a_new_final_mix(&self) -> Option<(&NodeInfo, &'static str)> {
-        let (is, name) = self.final_mix?;
+        let FinalMix { is, name, .. } = self.final_mix?;
         Some((self.get(is)?, name))
+    }
+
+    pub(crate) fn final_mix(&self) -> Option<FinalMix> {
+        self.final_mix
     }
 
     pub fn get(&self, id: &str) -> Option<&NodeInfo> {
@@ -332,6 +383,13 @@ impl Setting {
             if let Some(Hold::Number { low, high }) = hold {
                 (*low, *high) = (rounded(*low), rounded(*high));
             }
+        }
+        if let (Scale::ByTimes, Hold::Number { low, .. }) = (self.scale, &self.holds) {
+            assert!(
+                *low > 0.0,
+                "{} goes by times, so it can't start at 0",
+                self.id
+            );
         }
         if let Some(Value::Number(x)) = &mut self.start {
             *x = rounded(*x);

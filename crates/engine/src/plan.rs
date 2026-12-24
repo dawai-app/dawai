@@ -22,6 +22,8 @@ pub struct Track {
     /// The notes of every node here that takes notes, and of every box. In order, and none starts before the last one
     /// has ended.
     pub plays: Vec<Pattern>,
+    /// The node whose sound says how loud the track is: see [`Remote::levels`](crate::Remote::levels).
+    pub loud: Option<NodeId>,
 }
 
 /// Notes that go round in one stretch of the song.

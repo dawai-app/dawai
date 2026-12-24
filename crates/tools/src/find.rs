@@ -1,63 +1,230 @@
-//! `find`: looks up the nodes there are. All it says comes from what the nodes say about themselves, so a new one turns
-//! up by itself. Searching by any words, and other things than nodes, are #43.
+//! `find`: looks up what there is, in any words. The search is the stage's, and this is its text. All it says of a node
+//! comes from what the node says about itself, so a new one turns up by itself.
+use crate::about::{counted, plain_spaces, slices};
+use crate::look::{full, page, values::Reading};
+use crate::names::Thing;
 use crate::{MOST, Refusal};
 use serde_json::{Map, Value};
-use stage::{About, AboutSetting, Added, Found, Sort};
+use song::{Id, Part as TrackPart, Records};
+use stage::{About, AboutSetting, Added, Found, Is, Item, Sort, Things};
 use std::fmt::Write;
 
 /// The longest name that's repeated back, and how many of them.
 const NAME: usize = 40;
 const NAMES: usize = 10;
 
-pub fn find(fields: &Map<String, Value>) -> Result<String, Refusal> {
-    let names = fields["for"].as_array().into_iter().flatten();
-    let names: Vec<&str> = names.filter_map(Value::as_str).collect();
-    let all = Found::every_node();
-    // The one that notes play in, by the name and the id it has.
-    let holds = all.iter().find(|node| node.holds_nodes);
-    let holds = holds.map_or((String::new(), ""), |node| (node.name.to_string(), node.id));
-    let found = stage::find(&names);
-    let mut parts: Vec<(&str, String)> = vec![];
-    // First, so that it's never cut away.
-    if names.is_empty() || !found.not_found.is_empty() {
-        parts.push(("[]", list(&found.not_found, &all)));
+/// The most searches in a call, and characters in one. Everyone waits while it searches.
+const SEARCHES: usize = 20;
+const LONGEST: usize = 80;
+
+/// The most lines one search gives, and settings that a line says it was found by.
+const LINES: usize = 10;
+const SETTINGS: usize = 5;
+
+/// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
+/// **A new source needs a line here,** and what [`about`] says of one.
+const HEADINGS: [(Is, &str, &str); 4] = [
+    (Is::Node(Sort::Source), "Sources:", "a source"),
+    (Is::Node(Sort::Effect), "Effects:", "an effect"),
+    (
+        Is::Node(Sort::Control),
+        "Controls. Each moves the settings it's connected to:",
+        "a control",
+    ),
+    (Is::Sample, "Samples in this song:", "a sample"),
+];
+
+const GIVE_A_NAME: &str = "Give a name to see its settings.";
+
+/// Some of the reply, which is there whole or not at all.
+struct Part {
+    /// What to ask for to get it.
+    ask: String,
+    text: String,
+}
+
+pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refusal> {
+    let searches = fields.get("for").and_then(Value::as_array);
+    let searches = searches.into_iter().flatten().filter_map(Value::as_str);
+    let searches: Vec<&str> = searches.map(str::trim).collect();
+    if searches.len() > SEARCHES {
+        let wrong = format!("That's {} things at once", searches.len());
+        return Err(Refusal::new(wrong, format!("Ask for {SEARCHES} at most")));
     }
-    let nodes = found.nodes.iter();
-    parts.extend(nodes.map(|node| (node.id, in_full(node, &holds))));
+    if searches.iter().any(|one| one.chars().count() > LONGEST) {
+        let wrong = format!("A search can't be longer than {LONGEST} characters");
+        return Err(Refusal::new(wrong, "Use a few words"));
+    }
+    let mut things = Things::of(song);
+    if let Some(kind) = fields.get("kind").and_then(Value::as_str) {
+        things.all.retain(|item| item.is.kind() == kind);
+        if things.all.is_empty() {
+            return Ok(format!("The song has no {kind}s."));
+        }
+    }
+    let nodes = Found::every_node();
+    // The one that notes play in, by the name and the id it has.
+    let holds = nodes.iter().find(|node| node.holds_nodes);
+    let holds = holds.map_or((String::new(), ""), |node| (node.name.to_string(), node.id));
+    let mut not_found: Vec<&str> = vec![];
+    let mut parts: Vec<Part> = vec![];
+    let mut last_by_words = None;
+    for (n, asked) in searches.iter().enumerate() {
+        if asked.is_empty() || searches[..n].contains(asked) {
+            continue;
+        }
+        let found = things.search(asked);
+        if found.items.is_empty() {
+            not_found.push(asked);
+        } else if found.is_exact {
+            for item in found.items {
+                if parts.iter().any(|part| part.ask == item.id) {
+                    continue;
+                }
+                let node = nodes.iter().find(|node| node.id == item.id);
+                let text = match (item.record, node) {
+                    (Some(id), _) => as_look_says(song, id),
+                    (None, Some(node)) => in_full(song, node, &holds),
+                    (None, None) => line(song, item, true),
+                };
+                let ask = item.id.clone();
+                parts.push(Part { ask, text });
+            }
+        } else {
+            let ask = quoted(asked);
+            let text = by_words(song, asked, &found.items);
+            last_by_words = Some(parts.len());
+            parts.push(Part { ask, text });
+        }
+    }
+    let everything = searches.is_empty() || searches.contains(&"");
+    // First, so that it's never cut away.
+    if everything || !not_found.is_empty() {
+        // The others get half of the reply if they need it.
+        let others = parts.iter().map(|part| part.text.chars().count() + 1);
+        // 100 are for the line that says how many more there are, and what goes between the parts.
+        let room = ROOM.saturating_sub(others.sum()).max(ROOM / 2) - 100;
+        let text = list(song, &things, &not_found, room);
+        let ask = String::new();
+        parts.insert(0, Part { ask, text });
+    } else if let Some(last) = last_by_words {
+        parts[last].text += GIVE_A_NAME;
+        parts[last].text.push('\n');
+    }
     Ok(cut(parts))
 }
 
+/// Without room for saying what was cut.
+const ROOM: usize = MOST - 500;
+
 /// As many as fit, whole, and which don't.
-fn cut(parts: Vec<(&str, String)>) -> String {
-    // Room for the last line.
-    let most = MOST - 500;
-    let (mut text, mut left_out) = (String::new(), vec![]);
-    for (name, part) in parts {
-        let long = text.chars().count() + part.chars().count();
-        if left_out.is_empty() && (long < most || text.is_empty()) {
+fn cut(parts: Vec<Part>) -> String {
+    let (mut text, mut length, mut left_out) = (String::new(), 0, vec![]);
+    for part in parts {
+        let long = part.text.chars().count() + 1;
+        if left_out.is_empty() && (length + long < ROOM || text.is_empty()) {
             if !text.is_empty() {
                 text.push('\n');
             }
-            text += &part;
+            text += &part.text;
+            length += long;
         } else {
-            left_out.push(name);
+            left_out.push(part.ask);
         }
     }
     if !left_out.is_empty() {
-        let _ = write!(text, "\nCut here. Ask again for: {}.", left_out.join(", "));
+        // Some of these can be long too.
+        let mut length = 0;
+        let fits = left_out.iter().take_while(|ask| {
+            length += ask.chars().count() + 2;
+            length < 400
+        });
+        let fits = fits.count();
+        let names = left_out[..fits].join(", ");
+        let _ = write!(text, "\nCut here. Ask again for: {names}");
+        if fits < left_out.len() {
+            let _ = write!(text, ", and {} more", left_out.len() - fits);
+        }
+        text.push('.');
     }
     text.trim_end().into()
 }
 
-/// `holds` is the name and the id of the node that others go in.
-fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
-    let sort = match node.sort {
-        Sort::Source => "a source",
-        Sort::Effect => "an effect",
-        Sort::Control => "a control",
+/// The best few, in a line each.
+fn by_words(song: &Records, asked: &str, items: &[&Item]) -> String {
+    let mut text = format!("Found for {}:\n", quoted(asked));
+    for item in items.iter().take(LINES) {
+        text += line(song, item, true).trim_end();
+        let by = item.found_by(asked);
+        if !by.is_empty() {
+            let by = &by[..by.len().min(SETTINGS)];
+            let _ = write!(text, " Settings: {}.", by.join(", "));
+        }
+        if is_a_tracks_level(song, &item.id) {
+            text += " Every track has its own, such as bass.pan.";
+        }
+        text.push('\n');
+    }
+    if items.len() > LINES {
+        let more = items.len() - LINES;
+        let _ = writeln!(text, "  and {more} more. Use other words to narrow it down");
+    }
+    text
+}
+
+/// `says_what` is whether it says what sort of thing it is, where no heading does.
+fn line(song: &Records, item: &Item, says_what: bool) -> String {
+    let name = match item.record {
+        Some(id) => Reading::of(song).short(id),
+        None => item.id.clone(),
     };
+    let what = match says_what {
+        true => format!(", {}", called(item.is)),
+        false => String::new(),
+    };
+    format!("  {name}{what}: {}\n", about(song, item))
+}
+
+/// Every track has one, and unlike the others it has from the start, anyone can add more.
+fn is_a_tracks_level(song: &Records, node: &str) -> bool {
+    song.nodes().part(node) == Some(TrackPart::Level)
+}
+
+fn called(is: Is) -> &'static str {
+    let found = HEADINGS.iter().find(|(one, ..)| *one == is);
+    found.map_or("", |(_, _, called)| called)
+}
+
+/// What a line says of it. For a sample, `2 s, 8 slices`.
+fn about(song: &Records, item: &Item) -> String {
+    let Some(id) = item.record else {
+        return item.about.clone();
+    };
+    let whole = |field| song.value(id, field).and_then(|value| value.whole());
+    let seconds = whole("frames").unwrap_or(0) as f64 / whole("rate").unwrap_or(0).max(1) as f64;
+    let seconds = format!("{seconds:.3}");
+    let seconds = seconds.trim_end_matches('0').trim_end_matches('.');
+    match slices(song, id).len() {
+        0 => format!("{seconds} s"),
+        n => format!("{seconds} s, {}", counted(n, "slice")),
+    }
+}
+
+fn as_look_says(song: &Records, id: Id) -> String {
+    let blocks = full::in_full(&Reading::of(song), Thing { id, part: None }, None);
+    let (text, _) = page::fit_in(&blocks.unwrap_or_default(), ROOM);
+    plain_spaces(&text) + "\n"
+}
+
+/// `holds` is the name and the id of the node that others go in.
+fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String {
+    let sort = called(Is::Node(node.sort));
     let mut text = format!("{}, {sort}. {}\n", node.id, node.about);
     match node.added {
+        Added::ByAnyone if is_a_tracks_level(song, node.id) => {
+            text += "Every track has its own, set with bass.level and bass.pan. \
+                     Add another only for a part of the track, such as one layer.\n"
+        }
         Added::ByAnyone => {}
         Added::WithItsTrack => text += "Every track has one already.\n",
         Added::ToTheSong => {
@@ -95,7 +262,7 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
         );
     }
     for setting in &node.settings {
-        text += &line("  ", setting);
+        text += &setting_line("  ", setting);
     }
     if let Some(list) = &node.list {
         let _ = writeln!(
@@ -104,83 +271,119 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
             list.id, list.help
         );
         for setting in &list.each {
-            text += &line("    ", setting);
+            text += &setting_line("    ", setting);
         }
     }
     text
 }
 
-fn line(space: &str, setting: &AboutSetting) -> String {
+fn setting_line(space: &str, setting: &AboutSetting) -> String {
     let AboutSetting {
         id,
         range,
         start,
         help,
         fast,
+        ..
     } = setting;
     // Anything that moves settings can move the others as well.
     let fast = if *fast { " A sound can move it." } else { "" };
     format!("{space}{id}: {range}. {start}. {help}{fast}\n")
 }
 
-fn can_be_added(node: &About) -> bool {
-    matches!(node.added, Added::ByAnyone | Added::ToTheSong)
-}
-
-/// Every node that can be added, in a line each.
-fn list(not_found: &[String], all: &[About]) -> String {
+/// Everything that can be used, in a line each, in this many characters.
+fn list(song: &Records, things: &Things, not_found: &[&str], room: usize) -> String {
     let mut text = String::new();
     if !not_found.is_empty() {
-        let short = |name: &String| format!("{:?}", name.chars().take(NAME).collect::<String>());
-        let mut names: Vec<_> = not_found.iter().take(NAMES).map(short).collect();
+        let mut names: Vec<_> = not_found.iter().take(NAMES).map(|n| quoted(n)).collect();
         match not_found.len() - names.len() {
             0 => {}
             1 => names.push("1 other".into()),
             more => names.push(format!("{more} others")),
         }
-        let _ = writeln!(
-            text,
-            "There's no node called {}. Nodes are all that find knows so far.",
-            names.join(" or ")
-        );
+        let names = names.join(" or ");
+        let _ = write!(text, "Nothing found for {names}. This is all there is. ");
     }
-    text += "Give a name to see its settings.\n";
-    for (sort, title) in [
-        (Sort::Source, "Sources:"),
-        (Sort::Effect, "Effects:"),
-        (
-            Sort::Control,
-            "Controls. Each moves the settings it's connected to:",
-        ),
-    ] {
-        let mut some = all
-            .iter()
-            .filter(|node| node.sort == sort && can_be_added(node))
-            .peekable();
-        if some.peek().is_some() {
-            let _ = writeln!(text, "{title}");
+    let _ = writeln!(text, "{GIVE_A_NAME}");
+    let mut length = text.chars().count();
+    for (is, heading, _) in HEADINGS {
+        let some = things.all.iter();
+        let some: Vec<_> = some
+            .filter(|item| item.is == is && !item.is_hidden)
+            .collect();
+        if some.is_empty() {
+            continue;
         }
-        for node in some {
-            let _ = writeln!(text, "  {}: {}", node.id, node.about);
+        let _ = writeln!(text, "{heading}");
+        length += heading.chars().count() + 1;
+        for (n, item) in some.iter().enumerate() {
+            let line = line(song, item, false);
+            length += line.chars().count();
+            if length > room {
+                let more = some.len() - n;
+                let _ = writeln!(text, "  and {more} more. Search for one by its name");
+                break;
+            }
+            text += &line;
         }
     }
     text
 }
 
+/// What was asked for, on one line and not too long.
+fn quoted(asked: &str) -> String {
+    format!("{:?}", asked.chars().take(NAME).collect::<String>())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_song::Made;
     use nodes as _;
     use serde_json::json;
+    use song::{Kind, Step};
 
+    fn can_be_added(node: &About) -> bool {
+        matches!(node.added, Added::ByAnyone | Added::ToTheSong)
+    }
+
+    /// In a song with no samples.
     fn said(names: &[&str]) -> String {
-        let fields = json!({"for": names});
-        find(fields.as_object().unwrap()).unwrap()
+        in_song(Made::new().song().records(), json!({"for": names}))
+    }
+
+    fn in_song(song: &Records, fields: Value) -> String {
+        let text = find(song, fields.as_object().unwrap()).unwrap();
+        assert!(text.chars().count() < MOST, "{text}");
+        text
+    }
+
+    fn fields(name: &str, frames: i64) -> [(&'static str, song::Value); 5] {
+        [
+            ("name", name.into()),
+            ("file", "b.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", frames.into()),
+            ("channels", 2i64.into()),
+        ]
+    }
+
+    fn sample(made: &mut Made, name: &str, frames: i64, slices: i64) -> Id {
+        let id = made.make(Kind::Sample, fields(name, frames));
+        for n in 0..slices {
+            let fields = [
+                ("in", id.into()),
+                ("list", "slices".into()),
+                ("set.at", (n * 100).into()),
+            ];
+            made.make(Kind::Entry, fields);
+        }
+        id
     }
 
     #[test]
     fn a_node_by_its_id_or_its_name() {
-        let filter = "filter, an effect. Takes away the highs or the lows, and can ring at the edge.
+        let filter = "filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
   kind: Low, Band or High. Starts at Low. What it lets through.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
@@ -210,10 +413,12 @@ It plays notes, so it goes in a Notes box (notes).
             list.starts_with("Give a name to see its settings.\nSources:\n  "),
             "{list}"
         );
-        let two = said(&["reverb", "phaser"]);
-        let begins = "There's no node called \"reverb\" or \"phaser\". Nodes are all that find knows so far.\n";
+        let two = said(&["trombone", "xylophone"]);
+        let begins = "Nothing found for \"trombone\" or \"xylophone\". This is all there is. ";
         assert_eq!(two, format!("{begins}{list}"));
-        assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
+        assert_eq!(said(&["", "  "]), list);
+        assert_eq!(in_song(Made::new().song().records(), json!({})), list);
+        assert_eq!(said(&["saw", "zither"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, can_be_added(&node), "{}", node.id);
@@ -259,19 +464,20 @@ It plays notes, so it goes in a Notes box (notes).
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
-        let everything = said(&ids);
-        assert!(everything.chars().count() < MOST);
-        // Whatever isn't in it is named.
-        let (whole, rest) = everything
-            .rsplit_once("Cut here. Ask again for: ")
-            .unwrap_or((&everything, ""));
-        for node in &all {
-            let is_in = whole.contains(node.about);
-            let named = rest
-                .trim_end_matches('.')
-                .split(", ")
-                .any(|id| id == node.id);
-            assert!(is_in != named, "{}", node.id);
+        for some in ids.chunks(SEARCHES) {
+            let together = said(some);
+            // Whatever isn't in it is named.
+            let (whole, rest) = together
+                .rsplit_once("Cut here. Ask again for: ")
+                .unwrap_or((&together, ""));
+            for node in all.iter().filter(|node| some.contains(&node.id)) {
+                let is_in = whole.contains(node.about);
+                let named = rest
+                    .trim_end_matches('.')
+                    .split(", ")
+                    .any(|id| id == node.id);
+                assert!(is_in != named, "{}", node.id);
+            }
         }
     }
 
@@ -312,8 +518,9 @@ It plays notes, so it goes in a Notes box (notes).
             .find(|node| node.id == "saw")
             .unwrap();
         let holds = ("Notes box".to_string(), "notes");
+        let made = Made::new();
         node.takes_notes = false;
-        let text = in_full(&node, &holds);
+        let text = in_full(made.song().records(), &node, &holds);
         let says = "\nIt sounds all the time. Inside a Notes box, it sounds with each note.\n";
         assert!(
             text.contains(says) && !text.contains("It plays notes"),
@@ -321,14 +528,14 @@ It plays notes, so it goes in a Notes box (notes).
         );
         // One that never goes in a box doesn't sound with its notes.
         node.runs_once = true;
-        let text = in_full(&node, &holds);
+        let text = in_full(made.song().records(), &node, &holds);
         assert!(
             text.contains("\nIt sounds all the time.\nIt can't go in a Notes box.\n"),
             "{text}"
         );
         node.runs_once = false;
         node.sort = Sort::Control;
-        let text = in_full(&node, &holds);
+        let text = in_full(made.song().records(), &node, &holds);
         assert!(
             text.starts_with("saw, a control. ")
                 && !text.contains("all the time")
@@ -340,28 +547,229 @@ It plays notes, so it goes in a Notes box (notes).
     #[test]
     fn what_wasnt_found_is_never_cut_away() {
         let all = Found::every_node();
-        let mut names: Vec<_> = all.iter().map(|node| node.id).collect();
+        let ids = all.iter().map(|node| node.id);
+        let mut names: Vec<_> = ids.take(SEARCHES - 13).collect();
         let wrong: Vec<_> = (0..13).map(|n| format!("no{n}")).collect();
         names.extend(wrong.iter().map(String::as_str));
         let text = said(&names);
         assert!(
-            text.starts_with("There's no node called \"no0\" or \"no1\""),
+            text.starts_with("Nothing found for \"no0\" or \"no1\""),
             "{text}"
         );
-        assert!(text.contains("\"no9\" or 3 others. Nodes are"), "{text}");
+        assert!(
+            text.contains("\"no9\" or 3 others. This is all there is. "),
+            "{text}"
+        );
         assert!(!text.contains("[]"), "{text}");
     }
 
     #[test]
     fn what_doesnt_fit_is_named() {
-        let part = |name| (name, "x".repeat(3_000));
+        let part = |ask: &str, long| Part {
+            ask: ask.into(),
+            text: "x".repeat(long),
+        };
         let text = cut(vec![
-            part("one"),
-            part("two"),
-            part("three"),
-            ("four", "short".into()),
+            part("one", 3_000),
+            part("two", 3_000),
+            part("three", 3_000),
+            part("four", 5),
         ]);
         assert!(text.ends_with("\nCut here. Ask again for: three, four."));
+        let text = cut((0..500).map(|_| part("a12", ROOM / 2)).collect());
+        assert!(text.ends_with("a12, a12, and 420 more."), "{text}");
         assert!(text.chars().count() < MOST);
+    }
+
+    #[test]
+    fn any_words_find_nodes_and_an_exact_name_gives_only_that() {
+        let vibrato = "Found for \"vibrato\":
+  free_lfo, a control: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO. In a Notes box it starts again with each note. On a track it goes on, the same for every note.
+";
+        let give = "Give a name to see its settings.";
+        assert_eq!(said(&["vibrato"]), format!("{vibrato}{give}"));
+        let saw = said(&["saw"]);
+        assert_eq!(
+            said(&["vibrato", "saw", "vibrato"]),
+            format!("{vibrato}{give}\n\n{saw}")
+        );
+        // Said once, after the last.
+        let two = said(&["vibrato", "saw", "hiss"]);
+        assert!(two.starts_with(&format!("{vibrato}\n{saw}")), "{two}");
+        assert!(two.ends_with(&format!("\n{give}")) && two.matches(give).count() == 1);
+        // The others are still answered when one finds nothing.
+        let two = said(&["zither", "vibrato"]);
+        assert!(two.starts_with("Nothing found for \"zither\". "), "{two}");
+        assert!(two.ends_with(vibrato.trim_end()), "{two}");
+    }
+
+    /// An agent asked for it, and was told that there's no such node.
+    #[test]
+    fn a_settings_name_finds_the_node_that_has_it() {
+        let level = "  level, an effect: Sets how loud the sound is, and where it is between left and right.";
+        let own = " Every track has its own, such as bass.pan.\n";
+        let text = said(&["pan"]);
+        assert!(text.starts_with("Found for \"pan\":\n"), "{text}");
+        assert!(
+            text.contains(&format!("\n{level} Settings: pan.{own}")),
+            "{text}"
+        );
+        // One of the waves it can have.
+        let text = said(&["square"]);
+        assert!(text.contains("\n  tone, a source: "), "{text}");
+        assert!(
+            text.contains(" the same for every note. Settings: shape.\n"),
+            "{text}"
+        );
+        // Its own line has this word, so there's nothing to explain.
+        let text = said(&["loud"]);
+        assert!(text.contains(&format!("\n{level}{own}")), "{text}");
+        let text = said(&["level"]);
+        let says = "\nEvery track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.\n  level: ";
+        assert!(text.contains(says) && text.contains("\n  pan: "), "{text}");
+        assert!(!said(&["filter"]).contains("Every track has"));
+    }
+
+    /// Whatever it says about itself has to be a way to it.
+    #[test]
+    fn every_node_is_found_by_its_name_and_its_first_word() {
+        let song = Made::new();
+        let things = Things::of(song.song().records());
+        for node in Found::every_node() {
+            for name in [node.id, node.name] {
+                let found = things.search(name);
+                assert!(found.is_exact && found.items.len() == 1, "{name}");
+                assert_eq!(found.items[0].id, node.id);
+            }
+            if !can_be_added(&node) {
+                continue;
+            }
+            let mut words = node.about.split_whitespace();
+            let is_small = |word: &str| ["a", "an", "the", "for", "in"].contains(&word);
+            let first = words.find(|word| !is_small(&word.to_lowercase()));
+            let found = things.search(first.unwrap());
+            assert!(
+                found.items.iter().any(|item| item.id == node.id),
+                "{}",
+                node.id
+            );
+        }
+    }
+
+    #[test]
+    fn the_songs_samples_are_found_too() {
+        let mut made = Made::new();
+        let none = "The song has no samples.";
+        assert_eq!(
+            in_song(made.song().records(), json!({"kind": "sample"})),
+            none
+        );
+        let zzz = json!({"kind": "sample", "for": ["zzz"]});
+        assert_eq!(in_song(made.song().records(), zzz), none);
+        let empty = in_song(made.song().records(), json!({}));
+        assert!(!empty.contains("Samples"), "{empty}");
+
+        let old = sample(&mut made, "Old break", 96_000, 8);
+        let one = sample(&mut made, "Snap", 12_000, 1);
+        let other = sample(&mut made, "Snap", 480_000, 0);
+        let samples = format!(
+            "Samples in this song:\n  Old break ({old}): 2 s, 8 slices\n  Snap ({one}): 0.25 s, 1 slice\n  Snap ({other}): 10 s"
+        );
+        let song = made.song().records();
+        assert_eq!(in_song(song, json!({})), format!("{empty}\n{samples}"));
+        assert_eq!(
+            in_song(song, json!({"kind": "sample"})),
+            format!("{GIVE_A_NAME}\n{samples}")
+        );
+        assert_eq!(in_song(song, json!({"kind": "node"})), empty);
+        let breaks = in_song(song, json!({"for": ["breaks"]}));
+        let says = format!(
+            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n{GIVE_A_NAME}"
+        );
+        assert_eq!(breaks, says);
+        let only_nodes = in_song(song, json!({"for": ["breaks"], "kind": "node"}));
+        assert!(only_nodes.starts_with("Nothing found for \"breaks\"."));
+
+        // By its name or its id, as `look` has it. A name that two have gives both.
+        let whole = in_song(song, json!({"for": ["old break"]}));
+        let says = format!(
+            "Old break ({old}), a sample: b.wav, 2.000 s, 48000 Hz, 2 channels\n  slice 1 ("
+        );
+        assert!(whole.starts_with(&says), "{whole}");
+        assert_eq!(in_song(song, json!({"for": [old.to_string()]})), whole);
+        let both = in_song(song, json!({"for": ["snap"]}));
+        for id in [one, other] {
+            assert!(
+                both.contains(&format!("Snap ({id}), a sample: b.wav, ")),
+                "{both}"
+            );
+        }
+    }
+
+    #[test]
+    fn many_samples_are_cut_at_a_whole_one() {
+        let mut made = Made::new();
+        // In one edit, because the stage takes long over hundreds of them that wait for a recording.
+        let steps = made.stage.make_steps(|song| {
+            let one = |n| {
+                Step::make(
+                    song.new_id(Kind::Sample),
+                    fields(&format!("Rain {n}"), 48_000),
+                )
+            };
+            (0..400).map(one).collect()
+        });
+        made.edit(steps, "Robin");
+        let song = made.song().records();
+        let found = in_song(song, json!({"for": ["rain"]}));
+        assert_eq!(found.matches(", a sample: 1 s\n").count(), 10);
+        let ends =
+            "\n  and 390 more. Use other words to narrow it down\nGive a name to see its settings.";
+        assert!(found.ends_with(ends), "{found}");
+        // What's asked for besides the list is still there.
+        for fields in [json!({}), json!({"for": ["", "saw"]})] {
+            let text = in_song(song, fields.clone());
+            let more = text.split_once("\n  and ").unwrap().1;
+            let (more, after) = more
+                .split_once(" more. Search for one by its name")
+                .unwrap();
+            let shown = text.lines().filter(|line| line.ends_with("): 1 s")).count();
+            assert_eq!(shown + more.parse::<usize>().unwrap(), 400);
+            let has_saw = after.starts_with("\n\nsaw, a source. ");
+            assert_eq!(has_saw, fields["for"].is_array(), "{after}");
+        }
+    }
+
+    #[test]
+    fn too_much_at_once_is_refused() {
+        let refused = |names: Vec<String>| {
+            let fields = json!({"for": names});
+            let made = Made::new();
+            find(made.song().records(), fields.as_object().unwrap()).map_err(|no| no.to_string())
+        };
+        assert!(refused(vec!["saw".into(); SEARCHES]).is_ok());
+        assert_eq!(
+            refused(vec!["saw".into(); SEARCHES + 1]).unwrap_err(),
+            format!(
+                "That's {} things at once. Ask for {SEARCHES} at most.",
+                SEARCHES + 1
+            )
+        );
+        assert!(refused(vec!["é".repeat(LONGEST)]).is_ok());
+        assert_eq!(
+            refused(vec!["é".repeat(LONGEST + 1)]).unwrap_err(),
+            "A search can't be longer than 80 characters. Use a few words."
+        );
+    }
+
+    /// Or an agent couldn't ask for them, or would find them under no heading.
+    #[test]
+    fn every_kind_can_be_asked_for() {
+        let mut kinds: Vec<_> = HEADINGS.iter().map(|(is, ..)| is.kind()).collect();
+        kinds.dedup();
+        let tools = crate::words::tools().as_array().unwrap();
+        let find = tools.iter().find(|tool| tool["name"] == "find").unwrap();
+        let kind = &find["inputSchema"]["properties"]["kind"];
+        assert_eq!(kind["enum"], json!(kinds));
     }
 }

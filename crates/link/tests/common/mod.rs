@@ -26,6 +26,7 @@ pub struct Program {
     pub saving: Saving,
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
+    pub levels: Vec<(Id, [f32; 2])>,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -81,6 +82,9 @@ impl Dawai for Program {
             ..self.playback
         }
     }
+    fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
+        std::mem::take(&mut self.levels)
+    }
     fn saving(&self) -> Saving {
         self.saving.clone()
     }
@@ -107,6 +111,8 @@ type Job = Box<dyn FnOnce(&mut Program) + Send>;
 enum Work {
     Heard(Heard),
     Job(Job),
+    /// Tells windows where it is and how loud, and then whether it goes on asking.
+    Place(Sender<bool>),
     Fault,
     Stop,
 }
@@ -133,6 +139,7 @@ impl Desk {
                 saving: Saving::Yes,
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
+                levels: vec![],
             };
             let mut is_right = true;
             for work in asked {
@@ -140,6 +147,10 @@ impl Desk {
                     Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
                     Work::Heard(heard) => windows.heard_after_fault(heard, FAULT.0, FAULT.1),
                     Work::Job(job) => job(&mut program),
+                    Work::Place(told) => {
+                        windows.tell_place(&mut program);
+                        told.send(windows.may_ring()).unwrap();
+                    }
                     Work::Fault => {
                         is_right = false;
                         windows.fault(FAULT.0, FAULT.1);
@@ -171,6 +182,15 @@ impl Desk {
         let (tell, told) = channel();
         let job: Job = Box::new(move |program| drop(tell.send(job(program))));
         assert!(self.work.send(Work::Job(job)).is_ok());
+        told.recv().unwrap()
+    }
+
+    /// This is how loud it has been, and the windows are told.
+    pub fn sounds(&self, levels: &[(Id, [f32; 2])]) -> bool {
+        let levels = levels.to_vec();
+        self.does(|program| program.levels = levels);
+        let (tell, told) = channel();
+        assert!(self.work.send(Work::Place(tell)).is_ok());
         told.recv().unwrap()
     }
 

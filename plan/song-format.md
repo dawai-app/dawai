@@ -135,7 +135,12 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **A jump in a curve** is a `hold` point one tick before the new value, because two points can't share a time.
 
-**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale.
+**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or never, for what can only be set.
+
+- The points are never further from the values than whoever asks allows, at any tick. That's a share of the setting's range along its scale, so they need no units. It's measured on values rounded to six digits, as they're stored.
+- The first and the last value are always points, exactly as they were.
+- Each value says whether it holds or goes in a line to the next. So a jump is only ever where the values say so.
+- A switch, a choice and a whole number are always exact, and only get `hold` points.
 
 **Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too.
 

@@ -3,16 +3,26 @@ use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Id, Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use time::Ticks;
+
+mod slow;
 
 /// A program with an empty song.
 struct Stand {
     stage: Stage,
     people: Vec<Someone>,
     seen: HashMap<Who, Seen>,
+    recordings: HashMap<&'static str, crate::Recording>,
+    /// What's slow is only handed over here, so a test says when it's done.
+    slow: Option<Sender<Slow>>,
+    /// How many recordings that were made are still held.
+    holds: Arc<AtomicUsize>,
 }
+
+type Slow = Box<dyn FnOnce() + Send>;
 
 impl Dawai for Stand {
     fn stage(&self) -> &Stage {
@@ -21,8 +31,8 @@ impl Dawai for Stand {
 
     fn playback(&self) -> Playback {
         Playback {
-            is_playing: false,
-            at: Ticks(0),
+            is_playing: self.stage.is_playing(),
+            at: self.stage.now().song,
         }
     }
 
@@ -55,8 +65,25 @@ impl Dawai for Stand {
         true
     }
 
-    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
-        Err("nothing is rendered here".into())
+    fn recording(&self, file: &str) -> Result<crate::Recording, crate::NotHere> {
+        let found = self.recordings.get(file).cloned();
+        found.ok_or(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, job: Slow) -> Result<(), String> {
+        let slow = self.slow.as_ref().ok_or("nothing slow is done here")?;
+        slow.send(job).map_err(|e| e.to_string())
+    }
+
+    /// Half a second of a steady sound in every place.
+    fn render(&mut self, _: crate::ToHear, listens: crate::Listens) -> Result<(), String> {
+        let song = self.stage.song().records().clone();
+        let steady = move || listens(Ok(&mut slow::Steady::new(song)));
+        self.works(Box::new(steady))
+    }
+
+    fn recorder(&mut self) -> Result<Box<dyn crate::Recorder>, String> {
+        Ok(Box::new(slow::Counts(self.holds.clone())))
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
@@ -73,6 +100,9 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
         people: vec![],
         seen: HashMap::new(),
+        recordings: HashMap::new(),
+        slow: None,
+        holds: Arc::default(),
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -401,16 +431,9 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
         "the song has stopped. Ask the person to quit dawai and open it again."
     );
     assert!(is_error);
-    // What needs no song still answers.
+    // Also from what doesn't ask who it is.
     let fields = json!({"for": ["saw"], "me": "Fern"});
-    let params = json!({"name": "find", "arguments": fields});
-    let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
-    let result = &body["result"];
-    let text = result["content"][0]["text"].as_str().unwrap();
-    assert!(
-        text.starts_with("saw, a source.") && result["isError"] == false,
-        "{text}"
-    );
+    assert_eq!(call(&desk, "find", fields), (text, true));
 }
 
 /// All the way in, because what's checked first can keep a tool from ever saying its own words.
@@ -425,7 +448,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"for": ["zzz"]}),
-            "There's no node called \"zzz\".",
+            "Nothing found for \"zzz\". This is all there is. Give a name to see its settings.",
             false,
         ),
         (
@@ -433,9 +456,15 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
             "Give a name to see its settings.",
             false,
         ),
+        (json!({}), "Give a name to see its settings.", false),
         (
-            json!({}),
-            "`find` needs `for`. Pass `for`: Names, such as",
+            json!({"for": null, "kind": "sample"}),
+            "The song has no samples.",
+            false,
+        ),
+        (
+            json!({"kind": "sound"}),
+            "`kind` can't be \"sound\". Pass one of \"node\", \"sample\".",
             true,
         ),
         (
@@ -509,10 +538,10 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
         let text = result["content"][0]["text"].as_str().unwrap().to_string();
         (text, result["isError"] == true)
     };
-    let steps = json!([{"add": "sample", "name": "Break"}]);
+    let steps = json!([{"add": "section", "name": "Drop"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a sample yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a \
-                track, a node, a macro or a clip. Nothing was changed.";
+    let says = "dawai can't add a section yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, add or remove \
+                a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));

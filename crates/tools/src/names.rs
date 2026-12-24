@@ -5,7 +5,7 @@ use crate::about::{
     counted, few, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
 };
 use crate::places::{Bars, plain};
-use song::{Id, Kind, Part, Record, Records};
+use song::{Id, Kind, NoteNames, Part, Record, Records};
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -90,6 +90,8 @@ pub struct Known {
 /// Every name in a song, to look things up in.
 pub struct Names<'a> {
     pub records: &'a Records,
+    /// How the song's key spells a note.
+    pub notes: NoteNames,
     known: Known,
 }
 
@@ -102,7 +104,12 @@ impl<'a> Names<'a> {
     /// With what's known of the same song already, or of one that has the same names, tempos and signatures.
     pub fn knowing(records: &'a Records, known: &Known) -> Names<'a> {
         let known = known.clone();
-        Names { records, known }
+        let notes = records.note_names();
+        Names {
+            records,
+            notes,
+            known,
+        }
     }
 
     /// Whether what's known is what working it out again gives.

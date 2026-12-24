@@ -4,8 +4,9 @@
 //! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::{Off, RATE};
-use ends::Ends;
+use ends::{Ends, HeldBack};
 use engine::{Note, Ready, Start};
+pub use push::{Push, Reach};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
 use std::path::Path;
@@ -15,6 +16,7 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
+mod push;
 
 /// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
 /// echoes and held notes from before are in them.
@@ -47,6 +49,13 @@ pub enum What {
         /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them. It's
         /// refused if there are none.
         only_these: bool,
+    },
+    /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
+    /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
+    Arriving {
+        from: Ticks,
+        to: Ticks,
+        tracks: Vec<Id>,
     },
     /// One note by itself through one track and the final mix, from the start of the note until it has rung out: 2 to 10
     /// seconds after it ends. Every setting is as it's set, because no automation belongs to it. The track is handed over by
@@ -89,6 +98,17 @@ impl Render {
         {
             self.song = with_only(self.song, track, [pitch, velocity], long)?;
         }
+        let mut also = None;
+        if let What::Arriving { from, to, tracks } = self.what {
+            let arrives = self.song.own_node(Id::MAIN, Part::In);
+            also = Some(arrives.ok_or("nothing can arrive at Master in this song")?);
+            self.what = What::Bars {
+                from,
+                to,
+                tracks,
+                only_these: true,
+            };
+        }
         let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(RATE.into());
@@ -98,7 +118,7 @@ impl Render {
                 (
                     Ticks(0),
                     Ticks(0),
-                    Ends::once_quiet(clips, SONG_RINGS),
+                    Ends::once_echoes_are_over(clips, SONG_RINGS),
                     vec![],
                     &[][..],
                 )
@@ -121,6 +141,7 @@ impl Render {
                 let only = if only_these { &tracks[..] } else { &[] };
                 (run_in(from, &time), from, ends, places, only)
             }
+            What::Arriving { .. } => unreachable!("it was made into bars above"),
             What::Note {
                 ref track, long, ..
             } => {
@@ -136,7 +157,7 @@ impl Render {
             }
         };
         let to = match self.what {
-            What::Song | What::Note { .. } => Ticks(i64::MAX),
+            What::Song | What::Note { .. } | What::Arriving { .. } => Ticks(i64::MAX),
             What::Bars { to, .. } => to,
         };
         let shut = shut_all_but(&self.song, only);
@@ -145,7 +166,8 @@ impl Render {
             .iter()
             .map(|(track, _)| ready.notes(*track, from, to));
         let notes = notes.collect();
-        let places: Vec<_> = tracks.iter().map(|(_, out)| node_id(*out)).collect();
+        let places = tracks.iter().map(|(_, out)| *out).chain(also);
+        let places: Vec<_> = places.map(node_id).collect();
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
         engine.skip((sample(from) - sample(begins)) as usize);
         Ok(Rendering {
@@ -158,11 +180,14 @@ impl Render {
         })
     }
 
-    /// Plays all of it and hands over the final mix in pieces.
+    /// Plays all of it and hands over the final mix in pieces. A song is played on for a while after it ends, in case a slow echo
+    /// comes, and that part is only handed over if one does.
     pub fn run(self, mut take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
         let mut rendering = self.begin()?;
-        while let Some(pieces) = rendering.next() {
-            pieces.first().into_iter().for_each(|mix| take(mix));
+        let mut held = HeldBack::default();
+        while let Some([mix, ..]) = rendering.next() {
+            let mix = mix.clone();
+            held.add(&mix, rendering.past_the_end(), &mut take);
         }
         Ok(rendering.finish())
     }
@@ -189,7 +214,7 @@ impl Rendering {
     /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.
     #[allow(clippy::should_implement_trait)] // what it gives is lent
     pub fn next(&mut self) -> Option<&[Vec<[f32; 2]>]> {
-        let left = self.ends.at() - self.done;
+        let left = self.ends.plays_to() - self.done;
         if left == 0 {
             return None;
         }
@@ -199,9 +224,14 @@ impl Rendering {
         Some(pieces)
     }
 
+    /// How many of the samples it has given come after the end, as far as is known now. With bars and a note there are none.
+    fn past_the_end(&self) -> usize {
+        self.done.saturating_sub(self.ends.at())
+    }
+
     /// How many samples it has given, and how many there are. That can become more while the whole song rings out.
     pub fn how_far(&self) -> (usize, usize) {
-        (self.done, self.ends.at())
+        (self.done, self.ends.plays_to())
     }
 
     /// Whether something was still heard within the last 2 seconds, and it's stopped all the same.
@@ -230,7 +260,7 @@ impl Rendering {
     pub fn finish(mut self) -> Rendered {
         Rendered {
             off: self.off().to_vec(),
-            samples: self.done,
+            samples: self.done - self.past_the_end(),
             still_sounding: self.still_sounding(),
         }
     }
@@ -307,13 +337,14 @@ fn run_in(from: Ticks, time: &TimeMap) -> Ticks {
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// The one thread that renders, one at a time and in the order they were asked for. It gives way to the sound. A clone asks
-/// the same one.
+/// A thread for slow work: one thing at a time, in the order they were asked for. It gives way to the sound. One of these
+/// renders, and another does what an edit waits for, such as finding hits. A clone asks the same one.
 #[derive(Clone)]
 pub struct Renders(Sender<Job>);
 
 impl Renders {
-    pub fn start() -> Result<Renders, String> {
+    /// With what it does as its name.
+    pub fn start(name: &str) -> Result<Renders, String> {
         let (ask, asked) = channel::<Job>();
         let work = move || {
             let _ = mac::gives_way(); // if it's refused it only gives way less
@@ -322,8 +353,8 @@ impl Renders {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
             }
         };
-        let started = thread::Builder::new().name("renders".into()).spawn(work);
-        started.map_err(|e| format!("it couldn't start the thread that renders: {e}"))?;
+        let started = thread::Builder::new().name(name.into()).spawn(work);
+        started.map_err(|e| format!("it couldn't start the thread for {name}: {e}"))?;
         Ok(Renders(ask))
     }
 

@@ -1,5 +1,6 @@
-//! Cuts a sample into slices: into equal parts, or at places an agent gives. A slice that's still at the same place stays,
+//! Cuts a sample into slices: into equal parts, at places an agent gives, or at its hits. A slice that's still at the same place stays,
 //! with whatever plays it.
+use super::hits::{Places, Wanted};
 use super::step::Fields;
 use super::{Making, from_draft};
 use crate::Refusal;
@@ -14,7 +15,8 @@ use std::collections::BTreeSet;
 
 /// The most slices an edit can cut a sample into.
 const MOST: usize = 64;
-const WAYS: &str = "equal parts such as \"8 equal\", or a list of places such as [0, 0.75, 1.5]";
+pub const WAYS: &str =
+    "equal parts such as \"8 equal\", or a list of places such as [0, 0.75, 1.5]";
 
 /// What a cut did.
 pub struct Cut {
@@ -29,15 +31,42 @@ pub struct Cut {
 enum How {
     Equal(Vec<i64>),
     Places(Vec<i64>),
+    Hits(Places),
+}
+
+pub fn is_hits(to: &Json) -> bool {
+    to.as_str().is_some_and(|to| plain(to) == "hits")
+}
+
+/// What has to be known of a sample to find its hits.
+pub fn wanted(reading: &Reading, sample: Id, step: usize) -> Wanted {
+    let field = |field| reading.song.value(sample, field);
+    let whole = |name| field(name).and_then(|value| value.whole()).unwrap_or(1);
+    let file = field("file");
+    Wanted {
+        step,
+        sample,
+        name: reading.names.name(sample),
+        file: file
+            .as_ref()
+            .and_then(Value::text)
+            .unwrap_or_default()
+            .into(),
+        seconds: whole("frames") as f64 / whole("rate").max(1) as f64,
+    }
 }
 
 pub fn set(draft: &mut Making, sample: Id, to: &Json) -> Result<Cut, Refusal> {
     let (how, before) = {
         let reading = draft.reading();
-        let how = read(&reading, sample, to)?;
+        let how = match is_hits(to) {
+            true => at_hits(draft, &reading, sample)?,
+            false => read(&reading, sample, to)?,
+        };
         (how, slices(reading.song, sample))
     };
-    let (How::Equal(places) | How::Places(places)) = &how;
+    let (How::Equal(places) | How::Places(places) | How::Hits(Places { frames: places, .. })) =
+        &how;
     let (mut says, emptied) = lost(&draft.reading(), sample, places);
     from_draft(draft, |draft| draft.cut(sample, places))?;
 
@@ -69,19 +98,27 @@ fn read(reading: &Reading, sample: Id, to: &Json) -> Result<How, Refusal> {
         other => other.to_string(),
     };
     let words = plain(&text);
-    if words == "hits" {
-        let wrong = "dawai can't find the hits in a sample yet";
-        return Err(Refusal::new(wrong, format!("Use {WAYS}")));
-    }
     let parts = words.strip_suffix("equal").map(str::trim);
     let parts = parts.and_then(|parts| parts.parse().ok());
     match parts.filter(|parts| (2..=MOST as i64).contains(parts)) {
         Some(parts) => Ok(How::Equal(measure.equal(parts))),
         None => Err(Refusal::new(
             format!("\"{text}\" can't be {name}.slices"),
-            format!("Use 2 to {MOST} {WAYS}"),
+            format!("Use \"hits\", 2 to {MOST} {WAYS}"),
         )),
     }
+}
+
+/// They've been found by now, or this step would have waited.
+fn at_hits(draft: &Making, reading: &Reading, sample: Id) -> Result<How, Refusal> {
+    let Wanted { name, file, .. } = wanted(reading, sample, 0);
+    let frames = reading.song.value(sample, "frames");
+    let frames = frames.and_then(|frames| frames.whole()).unwrap_or(1);
+    let places = draft.places(&file, frames.max(1), MOST);
+    places.map(How::Hits).ok_or_else(|| {
+        let wrong = format!("The hits of {name} aren't known");
+        Refusal::new(wrong, "Try again")
+    })
 }
 
 /// The frames that these places mean. A number that's the same as `look` shows for a cut is that cut, to the frame, or
@@ -157,15 +194,7 @@ fn done(reading: &Reading, sample: Id, how: &How, had: usize) -> Vec<String> {
                     had => format!("{name} isn't cut into slices now. It had {had}"),
                 }];
             };
-            let start = match &shown[..] {
-                [one] => format!("It starts at {}", measure.written(*one)),
-                [some @ .., last] => {
-                    let some: Vec<String> = some.iter().map(f64::to_string).collect();
-                    let last = format!("{last} {}", measure.unit());
-                    format!("They start at {} and {last}", some.join(", "))
-                }
-                [] => String::new(),
-            };
+            let start = starts(&measure, &shown);
             let count = counted(shown.len(), "slice");
             let mut says = vec![format!(
                 "{name} has {count}: {}. {start}",
@@ -177,6 +206,50 @@ fn done(reading: &Reading, sample: Id, how: &How, had: usize) -> Vec<String> {
             }
             says
         }
+        How::Hits(Places {
+            frames,
+            has_start,
+            all,
+        }) => {
+            let count = counted(frames.len(), "slice");
+            let used = frames.len() - usize::from(*has_start);
+            let each = match (has_start, used) {
+                (false, 1) => "at its hit".into(),
+                (false, _) => "one at each hit".into(),
+                (true, 1) => "what's before the hit, and one at the hit".into(),
+                (true, n) => format!("what's before the first hit, and one at each of {n} hits"),
+            };
+            let joint = if *has_start { ": " } else { ", " };
+            let shown: Vec<f64> = frames.iter().map(|at| measure.shown(*at)).collect();
+            let mut says = vec![format!(
+                "{name} has {count}{joint}{each}: {}. {}",
+                numbers(frames.len()),
+                starts(&measure, &shown)
+            )];
+            if *all > used {
+                let why = match has_start {
+                    true => format!(", because a sample can have {MOST} slices at most"),
+                    false => String::new(),
+                };
+                says.push(format!(
+                    "There are {all} hits. The {used} strongest are used{why}"
+                ));
+            }
+            says
+        }
+    }
+}
+
+/// `They start at 0, 0.75, 1.5 and 2 beats`
+fn starts(measure: &Measure, shown: &[f64]) -> String {
+    match shown {
+        [one] => format!("It starts at {}", measure.written(*one)),
+        [some @ .., last] => {
+            let some: Vec<String> = some.iter().map(f64::to_string).collect();
+            let last = format!("{last} {}", measure.unit());
+            format!("They start at {} and {last}", some.join(", "))
+        }
+        [] => String::new(),
     }
 }
 

@@ -1,7 +1,7 @@
 //! A song for the tests here, with nodes that have the names of real ones. The real ones are tried in crates/dawai.
 use song::{
-    By, Hold, Id, Kind, List, NodeInfo, Nodes, Part, Setting, Song, Step, TrackNodes, Value, Who,
-    Written,
+    By, Hold, Id, Kind, List, NodeInfo, Nodes, Part, Scale, Setting, Song, Step, TrackNodes, Value,
+    Who, Written,
 };
 use stage::{Ask, Asked, Stage};
 use std::sync::Arc;
@@ -17,9 +17,15 @@ fn setting(id: &'static str, holds: Hold, start: Value, unit: &'static str) -> S
         low: -120.0,
         high: 120.0,
     };
+    let scale = match (number, unit) {
+        (true, "Hz" | "ms") => Scale::ByTimes,
+        (true, _) => Scale::Evenly,
+        _ => Scale::Never,
+    };
     Setting {
         id,
         holds,
+        scale,
         start: Some(start),
         unit,
         fast: false,
