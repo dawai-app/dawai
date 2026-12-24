@@ -94,8 +94,7 @@ fn a_clips_player_plays_notes() {
 #[test]
 fn everything_is_given() {
     let runner = runner();
-    let all =
-        "return [n, beats, key, notes === undefined, pitch('Ab1'), Object.keys(tracks)].join('|')";
+    let all = "return [n, bar, beats, key, notes === undefined, pitch('Ab1'), Object.keys(tracks)].join('|')";
     assert_eq!(
         text(run(
             &runner,
@@ -104,7 +103,7 @@ fn everything_is_given() {
                 ..song(all)
             }
         )),
-        "7|4|C major|true|32|Drums,Sub Bass,Chords"
+        "7|25|4|C major|true|32|Drums,Sub Bass,Chords"
     );
     assert_eq!(
         why(went(&runner, "return pitch('H2')")).0,
@@ -516,6 +515,31 @@ fn a_big_song_never_stops_a_small_player() {
         fits(&ask, most - 10),
         "{most} fit beside a small song, and 10 fewer don't beside a big one"
     );
+}
+
+#[test]
+fn a_loop_gives_5000_notes_at_most() {
+    let runner = runner();
+    let many = |notes: usize| format!("Array.from({{length: {notes}}}, () => note)");
+    let note = "const note = {at: 0, pitch: 60, length: 1, velocity: 90};";
+    let (most, more) = (many(5_000), many(5_001));
+    let went = run(&runner, clip(&format!("{note} return {most}")));
+    assert_eq!(went.expect("it runs").notes.map(|x| x.len()), Some(5_000));
+    // All tracks together, and settings aren't notes.
+    let (half, set) = (many(2_500), "set: {'a/b.c': [{at: 0, value: 1}]}");
+    let both = format!("{note} return {{drums: {half}, chords: {half}, {set}}}");
+    assert!(run(&runner, song(&both)).is_ok());
+    let over = format!("{note} return {{drums: {half}, chords: {half}, 'sub bass': [note]}}");
+    for ask in [
+        clip(&format!("{note} return {more}")),
+        clip(&format!("{note} return {{notes: {more}}}")),
+        song(&over),
+    ] {
+        let went = run(&runner, ask);
+        assert_eq!(went, Err(Stopped::TooManyNotes(5_001)));
+        let says = went.expect_err("too many").to_string();
+        assert_eq!(says, "It gave 5,001 notes, and 5,000 is the most.");
+    }
 }
 
 /// Somebody can add a second "Drums" in the middle of a performance.
