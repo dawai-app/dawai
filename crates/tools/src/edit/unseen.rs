@@ -187,8 +187,8 @@ fn means_another(reading: &Reading, all: &[Numbered], is_try: bool) -> String {
     let saw = format!("when you last saw {}", few(&samples));
     if is_try {
         return format!(
-            "Not every number in your try means what it did {saw}: {}. The try has the slices they were when you wrote it. \
-             Applying it as it is uses those",
+            "The slices have other numbers now than {saw}: {}. Your try keeps the slices you meant when you wrote it, and \
+             applying it as it is uses those",
             some_of(&names)
         );
     }

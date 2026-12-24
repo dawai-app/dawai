@@ -117,10 +117,10 @@ impl Try {
             return Ok(());
         }
         let wrong = format!(
-            "That's more than fits in one try, with what \"{}\" has",
+            "Your try \"{}\" would get too big with this, so this isn't in it",
             self.name
         );
-        Err(Refusal::new(wrong, "Apply it, and go on in a new one"))
+        Err(Refusal::new(wrong, "Apply the try, and go on in a new one"))
     }
 }
 
