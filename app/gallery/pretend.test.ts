@@ -173,10 +173,11 @@ test("a name that's right closes its field, and is the knob's", async () => {
 test("a refused cancel says so under its row", async () => {
   const { page } = await open();
   await pretend(page, (p) => { p.say({ is: "waiting", waiting: [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", lands: { at: 56, running: 56 }, held: false, needs: [], loading: [] }, { number: 451, who: "a2", title: "add Rain", tracks: [], cue: false, asked: "bar", held: true, needs: [], loading: ["a.wav"] }] }); });
-  const [row, held] = [0, 1].map((i) => page.getByRole("list", { name: "About to land" }).getByRole("listitem").nth(i)) as [ReturnType<Page["locator"]>, ReturnType<Page["locator"]>];
+  const [row, held] = [1, 0].map((i) => page.getByRole("list", { name: "About to land" }).getByRole("listitem").nth(i)) as [ReturnType<Page["locator"]>, ReturnType<Page["locator"]>];
   await row.getByText("in 4 bars").waitFor();
-  await held.getByText("once its sound has loaded").waitFor();
-  assert.equal(await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button").count(), 1, "only what has a bar is on the strip");
+  await held.getByText("when loaded").waitFor();
+  await held.getByText("Waits for a.wav to load").waitFor();
+  assert.equal(await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button").count(), 2, "both are on the strip");
   await pretend(page, (p) => { p.playback = { ...p.playback, turn: 2, place: { at: 45, running: 45 } }; p.say({ is: "playback", playback: p.playback }); });
   await row.getByText("in 3 bars").waitFor(); // the song has moved on, and nothing else has changed
   await pretend(page, (p) => { p.refusal = { wrong: "It has landed", fix: "Undo it instead" }; });
@@ -184,6 +185,12 @@ test("a refused cancel says so under its row", async () => {
   await row.getByRole("alert").getByText("It has landed. Undo it instead.").waitFor();
   await row.getByRole("button", { name: "Close" }).click();
   await row.getByRole("alert").waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.refusal = { wrong: "no", why: "added_to_since", causes: [{ number: 451 }], causes_in_all: 1 }; });
+  await row.getByRole("button", { name: /^Cancel/ }).click();
+  await row.getByRole("alert").getByText("Not cancelled. “add Rain”, by Moss, needs it.").waitFor();
+  await row.getByRole("button", { name: "Show it: add Rain, by Moss" }).click();
+  await settled(page);
+  assert.ok(await held.evaluate((e) => e === document.activeElement || e.contains(document.activeElement)), "it goes to that line");
 });
 
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
@@ -238,14 +245,15 @@ test("Ramp in a knob's menu is off, and without macros the column says there are
 });
 
 test("the next 8 bars say what they're for until something has waited there", async () => {
-  const { page } = await open(), what = page.getByText("What’s about to change shows up here, in the bar where it lands."), waits = (lands: boolean) => page.evaluate((lands) => { const { pretend: p } = window as unknown as Its; p.say({ is: "waiting", waiting: [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", ...(lands && { lands: { at: 56, running: 56 } }), held: !lands, needs: [], loading: lands ? [] : ["a.wav"] }] }); }, lands);
+  const { page } = await open(), what = page.getByText("What’s about to change shows up here, in the bar where it lands."), waits = (lands: boolean) => page.evaluate((lands) => { const { pretend: p } = window as unknown as Its; p.say({ is: "waiting", waiting: [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", ...(lands && { lands: { at: 56, running: 56 } }), held: !lands, needs: lands ? [] : [449], loading: [] }] }); }, lands);
   await what.waitFor();
   const place = () => what.evaluate((e) => { const a = e.getBoundingClientRect(), b = e.parentElement!.getBoundingClientRect(); return { middle: a.left + a.width / 2 - b.left - b.width / 2, over: Math.max(b.left - a.left, a.right - b.right, a.bottom - b.bottom), below: a.top - b.top }; });
   const { middle, over, below } = await place();
   assert.ok(Math.abs(middle) < 1 && over <= 0 && below > 18, "in the middle, under the numbers");
   await waits(false);
-  await page.getByText("once its sound has loaded").waitFor();
+  await page.getByText("after what it needs").waitFor();
   assert.equal(await what.count(), 1, "that one isn't on the strip");
+  assert.equal(await page.getByText("These land once you press Play.").count(), 0, "nor does Play alone land it");
   await waits(true);
   await what.waitFor({ state: "detached" });
   await pretend(page, (p) => p.say({ is: "waiting", waiting: [] }));

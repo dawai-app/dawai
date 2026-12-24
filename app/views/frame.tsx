@@ -134,7 +134,7 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
 
 const AHEAD = 8; // bars
 /** A ramp that's under way. It can only be stopped where it is. */
-const running = (c: Change) => !!c.long && c.bar <= 0;
+const running = (c: Change) => !!c.long && c.bar <= 0 && !c.when;
 
 export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
 
@@ -149,7 +149,7 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
     return () => watch.disconnect();
   }, []);
   // Paused, the end of the second line says that what waits needs Play. It's measured, so labels can make room.
-  const paused = !now.playing && song.coming.some((c) => !running(c)), note = useRef<HTMLSpanElement>(null);
+  const paused = !now.playing && song.coming.some((c) => !running(c) && !c.when), note = useRef<HTMLSpanElement>(null);
   const [noteWide, measureNote] = useState(0);
   useLayoutEffect(() => { measureNote(note.current ? note.current.offsetWidth + 14 : 0); });
   // Two lines of labels. A person's own get their places first, then agents' in what's left. What doesn't fit is counted at
