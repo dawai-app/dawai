@@ -752,8 +752,6 @@ impl OpenSong {
 
     /// The person pauses, so nothing is heard until they press Play again. What still rings goes on.
     pub fn pause(&mut self) -> Result<(), String> {
-        // Also if an agent has just stopped it.
-        self.is_wanted = false;
         self.wake();
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
             let at = heard.place();
@@ -768,6 +766,8 @@ impl OpenSong {
                 self.stage.jump(at);
             }
         }
+        // Also if an agent had just stopped it.
+        self.is_wanted = false;
         Ok(())
     }
 
