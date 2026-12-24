@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { example } from "./examples.ts";
 import { Writing } from "./songs.ts";
-import { Held, needs } from "./held.ts";
+import { Held, made, needs, renamed } from "./held.ts";
 import type { Changed, Step, Whole } from "./messages.ts";
 import type { Fact, Id } from "./records.ts";
 
@@ -127,6 +127,24 @@ test("what a request needs an answer for first", () => {
   assert.deepEqual([...needs([make("?2", "?1"), { set: "?2", field: "pitch", now: 3 }])], ["?1"]);
   assert.deepEqual([...needs([{ remove: "?7" }, { set: "n1", field: "set.sample", now: { id: "?8" } }, { set: "c1", field: "row", now: "?9" }])], ["?7", "?8", "?9"]);
   assert.deepEqual([...needs([{ set: "c1", field: "name", now: "?what" }])], [], "a name can be anything");
+});
+
+test("an action shows nothing before its answer, and what's asked about its new things goes by their ids after it", () => {
+  const { held } = start(), clip = { kind: "clip", in: "t10", name: "Long notes", loop: 8, from: 0, at: 128, for: 32 } as const, names = () => held.naming("t10", "clip").map((c) => c.id).sort();
+  held.ask(1, [{ do: "copy_clips", as: ["?1"], copies: [{ id: "c32", to: { in: "t10", at: 128 } }] }, { remove: "c31" }]);
+  held.ask(2, [{ set: "?1", field: "name", now: "Again" }]);
+  assert.deepEqual(names(), ["c31", "c32"], "nor do the plain steps beside it");
+  held.change({ did: [{ made: { id: "c60", ...clip } }] }, { ask: 1, ids: { "?1": "c60" } });
+  assert.deepEqual([names(), held.is("c60", "clip")!.name], [["c31", "c32", "c60"], "Again"]);
+});
+
+test("the made-up names in an action: those it needs, those it makes, and none in its words", () => {
+  const put: Step = { do: "put_clip", as: "?2", name: "?name", loop: 4, from: 0, notes: [], curves: [{ node: "?3", setting: "depth", points: [{ at: 0, value: "?word", then: "hold" }] }], to: { in: "?1", row: "?4" } };
+  const all: Step[] = [put, { do: "reorder", id: "t1", place: { after: "?5" } }, { do: "clear", tracks: ["?6", "?2"], from: 0, until: 4 }];
+  assert.deepEqual([...needs(all)].sort(), ["?1", "?3", "?4", "?5", "?6"]);
+  assert.deepEqual(made(all), ["?2"]);
+  const now = JSON.stringify(renamed(put, { "?1": "t7", "?2": "c1", "?3": "n8", "?4": "r9", "?name": "x1", "?word": "x2" }));
+  for (const [part, is] of [['"in":"t7"', true], ['"node":"n8"', true], ['"row":"r9"', true], ['"as":"?2"', true], ['"name":"?name"', true], ['"value":"?word"', true]] as const) assert.equal(now.includes(part), is, part);
 });
 
 test("a thousand changes and requests, in any order, never leave the two apart", () => {

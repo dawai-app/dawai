@@ -3,8 +3,10 @@
 //! At 41 Hz a wave comes every 24 ms, and each is a small, sharp rise. Two saws a little out of
 //! tune also line up now and then, which looks like something new.
 
-use super::{AFTER, BEFORE, Begin, FLOOR, FROM_HZ, LEAST_RISE, db, frame_of, mean, pieces, value};
-use std::{f64::consts::TAU, ops::Range};
+use super::{
+    AFTER, BEFORE, Begin, FLOOR, FROM_HZ, LEAST_RISE, db, frame_of, lows::Lows, mean, pieces,
+};
+use std::ops::Range;
 
 /// A hit is this many dB louder than all of the 35 ms before it. A wave isn't.
 const LOUDER: f64 = 5.0;
@@ -24,8 +26,7 @@ const GOES_ON: f64 = 0.9;
 const UNTIL: usize = 23;
 /// The length of one wave, in ms: 30 to 110 Hz.
 const WAVE_MS: Range<usize> = 9..34;
-/// The lows that are compared, up to here in Hz, at about so many samples a second.
-const LOWS_HZ: f64 = 400.0;
+/// The lows are compared at about so many samples a second.
 const LOWS_RATE: f64 = 6_000.0;
 /// How many dB a sound still grows that swells in, from its first 55 ms to 60 to 120 ms later.
 const STILL_GROWS: f64 = 3.0;
@@ -43,7 +44,7 @@ pub(super) fn is_a_wave(
 ) -> bool {
     jump < MANY_BANDS
         && is_like_those_before(rate, sound, begin.frame, loudest)
-        && goes_on(rate, sound, begin.frame)
+        && goes_on(rate, sound, begin.frame, loudest)
 }
 
 /// The nearest piece to where it begins, which is always at the start of one.
@@ -87,7 +88,7 @@ fn top(all: impl Iterator<Item = f64>) -> f64 {
 
 /// Whether the lows after it are like those one wave earlier. Also true if this can't tell: a chord
 /// doesn't repeat within a wave of its notes.
-fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
+fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize, loudest: f32) -> bool {
     let step = ((rate as f64 / LOWS_RATE).round() as usize).max(1);
     let ms = |ms: usize| (ms as f64 * rate as f64 / step as f64 / 1_000.0).round() as usize;
     let here = ms(95);
@@ -98,19 +99,8 @@ fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
     let Some(part) = sound.get(first * step..last * step) else {
         return true;
     };
-    let lows = lows(rate, step, part);
-    // Each side with itself, so sides that are opposite don't cancel.
-    let alike = |part: Range<usize>, wave: usize| {
-        let (mut both, mut now, mut then) = (0.0, 0.0, 0.0);
-        for i in part {
-            for (a, b) in lows[i].iter().zip(lows[i - wave]) {
-                both += a * b;
-                now += a * a;
-                then += b * b;
-            }
-        }
-        both / (now * then + 1e-30).sqrt()
-    };
+    let lows = Lows::new(rate, LOWS_RATE, part, loudest);
+    let alike = |part: Range<usize>, wave: usize| lows.alike(part, wave);
     let waves = ms(WAVE_MS.start)..=ms(WAVE_MS.end - 1);
     let before = waves.map(|wave| (alike(here - ms(UNTIL + 35)..here - ms(UNTIL), wave), wave));
     let best = before.max_by(|a, b| a.0.total_cmp(&b.0));
@@ -119,21 +109,6 @@ fn goes_on(rate: u32, sound: &[[f32; 2]], frame: usize) -> bool {
     };
     let after = |from: usize| alike(here + ms(from)..here + ms(from + 22), wave);
     after(0) >= GOES_ON && after(10) >= GOES_ON
-}
-
-/// The lows of both sides, one value for every `step` frames.
-fn lows(rate: u32, step: usize, sound: &[[f32; 2]]) -> Vec<[f64; 2]> {
-    let follow = 1.0 - (-TAU * LOWS_HZ * step as f64 / rate as f64).exp();
-    let (mut slow, mut slower) = ([0.0; 2], [0.0; 2]);
-    let steps = sound.chunks_exact(step).map(|frames| {
-        for side in 0..2 {
-            let now = mean(frames.iter().map(|frame| value(frame[side])));
-            slow[side] += follow * (now - slow[side]);
-            slower[side] += follow * (slow[side] - slower[side]);
-        }
-        slower
-    });
-    steps.collect()
 }
 
 /// Whether the same highs go on getting louder, as in a sound that swells in. `next` is where the hit

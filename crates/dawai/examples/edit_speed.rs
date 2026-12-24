@@ -3,7 +3,7 @@
 //! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
-use song::{By, Id, Kind, Part, Song, Step, Value, Who};
+use song::{By, CopyBars, Id, Kind, Part, Song, SongDraft, Step, Value, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::time::Instant;
 use time::Ticks;
@@ -103,6 +103,35 @@ fn takes(song: &Song, id: Id, field: &'static str, values: [f64; 2]) -> Result<[
     }
     took.sort_by(f64::total_cmp);
     Ok([took[took.len() / 2], took[took.len() - 1]])
+}
+
+/// The same for an edit that a window asks for: it's put together in a draft first, and then done. This is what it does there,
+/// each time on the song as it was. In milliseconds: the draft, and all of it, both in the middle and at worst.
+fn windows(
+    song: &Song,
+    times: usize,
+    act: impl Fn(&mut SongDraft, usize) -> Result<(), song::Refusal>,
+) -> Result<[f64; 4], String> {
+    let (mut drafts, mut alls) = (vec![], vec![]);
+    for i in 0..times {
+        let mut open = OpenSong::new(song.clone(), Moves::Steps);
+        open.play()?;
+        open.go_on(4_800, |_| {})?;
+        let began = Instant::now();
+        let steps = open.make_steps(|song| {
+            let mut draft = song.draft();
+            act(&mut draft, i).map(|()| draft.done().0)
+        });
+        let steps = steps.map_err(|no| no.to_string())?;
+        drafts.push(began.elapsed().as_secs_f64() * 1_000.0);
+        let went = open.edit(steps, Ask::person(by()));
+        alls.push(began.elapsed().as_secs_f64() * 1_000.0);
+        went.map_err(|no| no.to_string())?;
+    }
+    drafts.sort_by(f64::total_cmp);
+    alls.sort_by(f64::total_cmp);
+    let (middle, last) = (times / 2, times - 1);
+    Ok([drafts[middle], drafts[last], alls[middle], alls[last]])
 }
 
 /// Every track with a curve of 100 points on its filter, and how long it takes to say where they all are: 30 times a second
@@ -504,6 +533,28 @@ fn main() -> Result<(), String> {
         let tempo = takes(&song, tempo, "bpm", [120.0, 121.0])?;
         for (changed, [middle, worst]) in [("a knob", knob), ("the tempo", tempo)] {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
+        }
+        let filter = is("filter")?;
+        let set = windows(&song, 40, |draft, i| {
+            draft.step(Step::set(filter, "set.cutoff", [500.0, 900.0][i % 2]))
+        })?;
+        let tracks: Vec<Id> = records.of(Kind::Track).map(|(id, _)| id).collect();
+        let quarters = Ticks::from_quarters;
+        let bars = windows(&song, 10, |draft, _| {
+            let copy = CopyBars {
+                tracks: tracks.clone(),
+                from: quarters(0.0),
+                until: quarters(64.0 * 4.0),
+                to: quarters(64.0 * 4.0),
+            };
+            draft.copy_bars(copy).map(drop)
+        })?;
+        for (asked, [draft, worst_draft, all, worst]) in
+            [("one set", set), ("64 bars copied", bars)]
+        {
+            println!(
+                "{what}, a window's {asked}: {all:.2} ms in the middle, {worst:.2} at worst, of which the draft {draft:.2} and {worst_draft:.2}"
+            );
         }
         says_moving(what, &song)?;
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);

@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "move_clips", "moves": [{"id": "c1", "to": {"in": "t1", "at": 32}}, {"id": "c2", "to": {"in": "t2", "row": "free"}}]}]
+}
