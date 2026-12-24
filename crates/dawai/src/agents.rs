@@ -4,14 +4,14 @@ use crate::recordings::State;
 use crate::shelf::Ready;
 use crate::{OpenSong, Owner, Render, Rendering, What, YOU};
 use song::{By, Id, Records, Song, Step, Who};
-use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
 use std::io;
 use std::net::TcpListener;
 use time::Ticks;
 use tools::{
     Agents, BroughtIn, Closing, Door, Exporter, Exporting, Find, Key, Listens, NotHere, Other,
     OtherSong, Playback, Push, Recorder, Recording, Saved, Seen, Someone, Songs, Sound, ToHear,
-    Within,
+    TriedLoops, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -223,6 +223,10 @@ impl tools::Dawai for OpenSong {
     fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.works()?.ask(job);
         Ok(())
+    }
+
+    fn tries_players(&mut self, loops: Vec<ToRun>, told: TriedLoops) -> Result<(), String> {
+        self.tries_players(loops, told)
     }
 
     fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
