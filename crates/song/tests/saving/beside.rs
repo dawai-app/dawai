@@ -5,6 +5,7 @@ use crate::{lines, open, rename, spoil};
 use song::saving::Ending;
 use song::saving::testing::Steps;
 use song::*;
+use time::Ticks;
 
 const PEOPLE: &str = "people.json";
 
@@ -271,6 +272,45 @@ fn a_recording_that_doesnt_fit_leaves_nothing() {
     }
     steps.disk().room = Some(used + take.len());
     steps.add_sample(&take, Ending::Wav).unwrap();
+}
+
+/// Only the words of a larger action are kept, so an undo has them again after the song was closed.
+#[test]
+fn an_undo_says_which_larger_action_it_undid_after_opening_again() {
+    let (mut song, mut steps) = new_song();
+    let mut draft = song.draft();
+    let track = AddTrack {
+        name: "Bass".into(),
+        ..AddTrack::default()
+    };
+    let track = draft.add_track(track).unwrap();
+    let clip = NewClip {
+        name: "Line".into(),
+        repeats: Ticks::from_quarters(4.0),
+        from: Ticks(0),
+        notes: vec![],
+        curves: vec![],
+        signature: None,
+        to: ClipAt::Song {
+            track,
+            at: Ticks(0),
+            long: Some(Ticks::from_quarters(16.0)),
+        },
+    };
+    let clip = draft.put_clip(clip).unwrap().clip;
+    let made = draft.done().0;
+    song.edit(made, by("person")).unwrap();
+    let mut draft = song.draft();
+    draft.split_clip(clip, Ticks::from_quarters(8.0)).unwrap();
+    let (split, outcome) = draft.done();
+    let deed = outcome.deed.as_ref();
+    let number = song.edit_as(deed, None, split, by("person"));
+    let number = number.unwrap().unwrap();
+    steps.add(&song).unwrap();
+    let (mut song, ..) = open(steps.close(&song).unwrap()).unwrap();
+    let undo = song.undo(number, by("person")).unwrap();
+    let title = &song.change(undo).unwrap().title;
+    assert_eq!(title, r#"undid: split "Line" on Bass at bar 3"#);
 }
 
 /// A new agent comes and then gets another name, and a crash stops at every byte of that.

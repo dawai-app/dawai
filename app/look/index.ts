@@ -18,6 +18,7 @@ export * from "./controls/grips.tsx";
 export * from "./controls/dials.tsx";
 export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";
+export * from "./fit.ts";
 export * from "./controls/people.tsx";
 export * from "./controls/shape.tsx";
 export * from "./controls/wire.tsx";

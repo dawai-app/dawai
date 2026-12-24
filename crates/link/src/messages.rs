@@ -3,12 +3,13 @@
 use crate::edits::Told;
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
-use kit::describe::{self, Def, Gives, Input, Moves};
+use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Looping, Loops, NextBar, OnTrack, Refused, SettingTaken, Taker, TrackPlays, Waiting,
+    Act, IsSet, Looping, Loops, NextBar, NoteTool, OnTrack, Refused, SettingTaken, Taker,
+    ToolSetting, TrackPlays, Waiting, note_tools,
 };
 use time::Ticks;
 
@@ -530,7 +531,11 @@ impl Answer {
 
 /// As data, with only what isn't empty. What's new and what's gone is in the change already.
 fn outcome(told: &Told) -> Map<String, Json> {
-    let Told { outcome, no_place } = told;
+    let Told {
+        outcome,
+        no_place,
+        came_back,
+    } = told;
     let mut out = Map::new();
     let mut put = |field: &str, all: Vec<Json>| {
         if !all.is_empty() {
@@ -556,9 +561,11 @@ fn outcome(told: &Told) -> Map<String, Json> {
     let copied = copied.map(|(id, copy)| json!({"id": text(id), "copy": text(copy)}));
     put("copied", copied.collect());
     put("left_out", ids(&outcome.left_out));
-    let no_place = no_place.iter();
-    let no_place = no_place.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
-    put("no_place", no_place.collect());
+    for (field, all) in [("no_place", no_place), ("came_back", came_back)] {
+        let all = all.iter();
+        let all = all.map(|(node, setting)| json!({"node": text(node), "setting": setting}));
+        put(field, all.collect());
+    }
     let automated = outcome.automated.iter().map(|one| {
         let mut all = json!({"curve": text(&one.curve)});
         if let Some(covers) = &one.covers {
@@ -654,13 +661,66 @@ fn why(why: Why) -> &'static str {
     }
 }
 
-/// Every node the song can have, with its words from the node itself and its ranges as the song keeps them.
+/// Every node the song can have, with its words from the node itself and its ranges as the song keeps them. And every note
+/// tool, all of it from the tool itself.
 pub fn node_list(nodes: &Nodes) -> Vec<u8> {
     let all = nodes.all().iter().filter_map(|node| {
         let def = describe::find(node.id)?;
         Some(about_node(node, def))
     });
-    text(&json!({"is": "nodes", "nodes": all.collect::<Json>()}))
+    let tools = note_tools().iter().map(about_tool);
+    text(
+        &json!({"is": "nodes", "nodes": all.collect::<Json>(), "note_tools": tools.collect::<Json>()}),
+    )
+}
+
+fn about_tool(tool: &NoteTool) -> Json {
+    let settings = tool.settings.iter().map(|setting| {
+        let unit = unit_of(setting).unwrap_or(Unit::Count);
+        // Nothing glides between two values of a tool. That also keeps a knob on whole numbers, so only a tool that takes
+        // others gets a scale to move along.
+        let moves = match setting.holds {
+            Hold::Number { .. } => unit.moves(),
+            _ => Moves::Never,
+        };
+        let mut about = json!({
+            "id": setting.id,
+            "name": setting.name,
+            "help": setting.help,
+            "unit": unit.word(),
+            "moves": self::moves(moves),
+            "fast": false,
+            "automates": false,
+        });
+        put_values(&mut about, setting.holds, Some(&setting.start));
+        about
+    });
+    let mut about = json!({
+        "id": tool.id,
+        "name": tool.name,
+        "about": tool.help,
+        "pitch": tool.changes_pitch,
+        "settings": settings.collect::<Json>(),
+    });
+    if let Some(main) = tool.amount {
+        about["main"] = main.into();
+    }
+    if let Some(grid) = tool.settings.iter().find(|setting| setting.is_the_grid) {
+        about["grid"] = grid.id.into();
+    }
+    about
+}
+
+/// A tool only says how its unit is written. Nothing if the window has no such unit.
+fn unit_of(setting: &ToolSetting) -> Option<Unit> {
+    match (setting.holds, setting.unit) {
+        (Hold::Choice(_), _) => Some(Unit::Choice),
+        (Hold::Switch, _) => Some(Unit::Switch),
+        (_, "") => Some(Unit::Count),
+        (_, "%") => Some(Unit::Percent),
+        (_, "st") => Some(Unit::Semitones),
+        _ => None,
+    }
 }
 
 fn about_node(node: &song::NodeInfo, def: &Def) -> Json {
@@ -697,31 +757,36 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
             "fast": setting.fast,
             "automates": automate && setting.can_be_automated(),
         });
-        match setting.holds {
-            Hold::Number { low, high } => {
-                about["low"] = low.into();
-                about["high"] = high.into();
-            }
-            Hold::Whole { low, high } => {
-                about["low"] = low.into();
-                about["high"] = high.into();
-            }
-            Hold::Choice(all) => about["choices"] = all.into(),
-            _ => {}
-        }
-        let start = setting.start.as_ref().and_then(|start| match start {
-            Value::Number(x) => Some(json!(x)),
-            Value::Whole(n) => Some(json!(n)),
-            Value::Text(text) => Some(json!(&**text)),
-            Value::Switch(on) => Some(json!(on)),
-            Value::Time(_) | Value::Id(_) => None,
-        });
-        if let Some(start) = start {
-            about["start"] = start;
-        }
+        put_values(&mut about, setting.holds, setting.start.as_ref());
         about
     });
     each.collect()
+}
+
+/// What a setting can be, and where it starts.
+fn put_values(about: &mut Json, holds: Hold, start: Option<&Value>) {
+    match holds {
+        Hold::Number { low, high } => {
+            about["low"] = low.into();
+            about["high"] = high.into();
+        }
+        Hold::Whole { low, high } => {
+            about["low"] = low.into();
+            about["high"] = high.into();
+        }
+        Hold::Choice(all) => about["choices"] = all.into(),
+        _ => {}
+    }
+    let start = start.and_then(|start| match start {
+        Value::Number(x) => Some(json!(x)),
+        Value::Whole(n) => Some(json!(n)),
+        Value::Text(text) => Some(json!(&**text)),
+        Value::Switch(on) => Some(json!(on)),
+        Value::Time(_) | Value::Id(_) => None,
+    });
+    if let Some(start) = start {
+        about["start"] = start;
+    }
 }
 
 fn moves(moves: Moves) -> &'static str {
@@ -1352,9 +1417,14 @@ mod tests {
             // These are in the change already.
             made: vec![id("t70")],
             gone: vec![id("x1")],
+            deed: None,
         };
         let no_place = vec![(id("n21"), "cutoff".to_string())];
-        let told = Told { outcome, no_place };
+        let told = Told {
+            outcome,
+            no_place,
+            came_back: vec![(id("n20"), "level".to_string())],
+        };
         let new = [("?track".to_string(), id("t70"))].into();
         let answer = Answer::done(9, Some(420), &new).that_did(&told);
         assert_eq!(answer.by_itself, example("dawai-answer-outcome"));
@@ -1395,6 +1465,41 @@ mod tests {
         let mut written = json(out);
         written["song"] = example["song"].clone(); // the records have a test of their own
         assert_eq!(written, example);
+    }
+
+    /// Its words can be said better without a change to the example. The rest is what a panel is made from.
+    #[test]
+    fn every_note_tool_is_told() {
+        fn without_words(mut json: Json) -> Json {
+            for word in ["about", "help"] {
+                json.as_object_mut().expect("it's an object").remove(word);
+            }
+            if let Some(settings) = json.get_mut("settings") {
+                let all = std::mem::take(settings.as_array_mut().expect("it's a list"));
+                *settings = all.into_iter().map(without_words).collect();
+            }
+            json
+        }
+        let list = json(node_list(&nodes()));
+        let told = list["note_tools"].as_array().expect("it's a list");
+        let ids: Vec<&str> = told.iter().filter_map(|tool| tool["id"].as_str()).collect();
+        let all: Vec<&str> = note_tools().iter().map(|tool| tool.id).collect();
+        assert_eq!(ids, all);
+        let example = example("dawai-nodes");
+        for theirs in example["note_tools"].as_array().expect("it's a list") {
+            let ours = told.iter().find(|tool| tool["id"] == theirs["id"]);
+            let ours = ours.unwrap_or_else(|| panic!("no {}", theirs["id"]));
+            assert_eq!(without_words(ours.clone()), without_words(theirs.clone()));
+        }
+        // A new tool can have a unit that the window can't write yet.
+        for setting in note_tools().iter().flat_map(|tool| &tool.settings) {
+            assert!(
+                unit_of(setting).is_some(),
+                "{}: {}",
+                setting.id,
+                setting.unit
+            );
+        }
     }
 
     /// A new example has to get a test here too.
