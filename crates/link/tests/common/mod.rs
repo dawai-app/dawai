@@ -27,6 +27,7 @@ pub struct Program {
     pub address: Result<Address, String>,
     pub agents_can_edit: bool,
     pub levels: Vec<(Id, [f32; 2])>,
+    pub run: u64,
 }
 
 pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
@@ -40,6 +41,9 @@ pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
 impl Dawai for Program {
     fn stage(&self) -> &Stage {
         &self.stage
+    }
+    fn run(&self) -> u64 {
+        self.run
     }
     fn new_id(&mut self, kind: Kind) -> Id {
         self.stage.make_steps(|song| song.new_id(kind))
@@ -140,6 +144,7 @@ impl Desk {
                 address: Err("no agents can connect here".into()),
                 agents_can_edit: true,
                 levels: vec![],
+                run: 0,
             };
             let mut is_right = true;
             for work in asked {

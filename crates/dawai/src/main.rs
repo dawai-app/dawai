@@ -39,7 +39,8 @@ use dawai::memory::Memory;
 use dawai::recordings::{Reader, find_in};
 use dawai::songs::{self, Couldnt, Found};
 use dawai::{
-    FIRST, Moves, OpenSong, Owner, agents, first_song, folder, launch, outside, ports, test_song,
+    FIRST, Moves, OpenSong, Owner, Shelf, agents, first_song, folder, launch, outside, ports,
+    test_song,
 };
 use link::Door;
 use mac::Out;
@@ -151,7 +152,8 @@ fn run() -> Result<(), Ended> {
     }
     let windows = dawai::windows(new_secret(6)?);
     // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
-    let memory = Memory::new(mac::memory().unwrap_or(8 << 30) / 4);
+    let most = mac::memory().unwrap_or(8 << 30) / 4;
+    let memory = Memory::new(most);
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
     let owner = match asked.opens {
@@ -174,8 +176,11 @@ fn run() -> Result<(), Ended> {
             ready["song"] = its.to_string_lossy().into();
             ready["notes"] = json!(opened.notes);
             let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
+            let shelf = Shelf::new(song.songs()?, its, &folder, most);
             Owner::start(windows, move || {
-                OpenSong::opened(opened, moves).read_by(reader)
+                let mut song = OpenSong::opened(opened, moves).read_by(reader);
+                song.has_shelf(shelf);
+                song
             })?
         }
     };

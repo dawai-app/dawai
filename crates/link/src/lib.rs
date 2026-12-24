@@ -44,6 +44,11 @@ impl std::fmt::Debug for Address {
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
     fn stage(&self) -> &Stage;
+    /// Another number for each song that's opened in place of the one before. Then every window is sent away, and comes back to
+    /// the new one.
+    fn run(&self) -> u64 {
+        0
+    }
     fn new_id(&mut self, kind: Kind) -> Id;
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;

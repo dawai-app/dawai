@@ -203,9 +203,10 @@ impl Song {
     }
 
     /// The same song, as if all of it is from before its history. No id or number it has used is given out again.
-    pub(crate) fn without_history(self) -> Song {
+    /// It isn't saved anywhere yet.
+    pub fn without_history(&self) -> Song {
         let given = self.given();
-        Song::opened(self.records, given.changes, vec![], given)
+        Song::opened(self.records.clone(), given.changes, vec![], given)
     }
 
     /// From here on, numbers are only given out once they've been set aside.

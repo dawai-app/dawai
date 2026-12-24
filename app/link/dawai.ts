@@ -43,6 +43,7 @@ export interface Known {
   last?: Edit; // the newest change
   fault?: Pick<Fault, "wrong" | "fix">;
   before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
+  songs: number; // how many times another song was opened while this window was here
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
@@ -67,6 +68,7 @@ export class Dawai {
   #levels: PlaceNow["levels"] = {};
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
+  #moved = false; // the whole song that comes next is another one
   #ready = false; // it has the whole song from this connection
   #stopping = false;
   #answered = 0; // the last answer it got
@@ -84,7 +86,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], restarted: 0 };
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], songs: 0, restarted: 0 };
     this.#open();
   }
 
@@ -368,8 +370,9 @@ export class Dawai {
   /** It knows this window, or it's all new. */
   #greet(m: Hello) {
     this.#greeted = true;
-    const was = this.#hello, again = was && was.run !== m.run;
+    const was = this.#hello, again = was && was.run !== m.run, other = again && was.started === m.started; // `other`: another song, in the dawai that was there all along
     this.#hello = m;
+    this.#moved = !!other;
     const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])], sent = all.filter((p) => p.ask !== undefined);
     const over = again ? all.map((p) => [p, { is: "gone" }] as const)
       : m.back ? sent.filter((p) => p.ask! > m.back!.until).map((p) => [p, { is: "not made" }] as const)
@@ -386,7 +389,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(!other && this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
@@ -397,7 +400,8 @@ export class Dawai {
     this.#retry = RETRY;
     this.#ready = true;
     this.#at(m.playback.place);
-    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next, songs: this.#known.songs + Number(this.#moved) });
+    this.#moved = false;
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

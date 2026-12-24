@@ -4,6 +4,7 @@
 use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
+use crate::shelf::Shelf;
 use crate::{MOST, Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
@@ -12,7 +13,7 @@ use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::sleep;
@@ -21,6 +22,7 @@ use time::{BarBeat, Ticks, TimeMap};
 use tools::BroughtIn;
 use translator::{Playing, Recordings, Translator, song_id};
 
+mod another;
 #[cfg(test)]
 mod tests;
 
@@ -135,6 +137,15 @@ pub struct OpenSong {
     notes: Vec<String>,
     /// Where agents connect, or why they can't.
     agents: Result<link::Address, String>,
+    /// How many songs were opened in place of another since dawai started.
+    run: u64,
+    /// For opening another one. None for a song that nobody saves.
+    shelf: Option<Shelf>,
+    /// Who opened this one in place of another, and which agents haven't been told yet.
+    news: Option<tools::OtherSong>,
+    untold: HashSet<Who>,
+    /// Whether there's a window.
+    is_seen: bool,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -254,6 +265,11 @@ impl OpenSong {
             saver: None,
             closed: None,
             notes: vec![],
+            run: 0,
+            shelf: None,
+            news: None,
+            untold: HashSet::new(),
+            is_seen: false,
         }
     }
 
@@ -1320,6 +1336,10 @@ impl link::Dawai for OpenSong {
     fn jump(&mut self, to: Ticks) -> Result<(), String> {
         self.a_person_went_first();
         self.jump(to)
+    }
+
+    fn run(&self) -> u64 {
+        self.run
     }
 
     fn playback(&self) -> link::Playback {

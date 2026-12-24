@@ -1,14 +1,15 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::recordings::State;
+use crate::shelf::Ready;
 use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
 use song::{By, Id, Records, Song, Step, Who};
 use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{
-    Agents, BroughtIn, Door, Key, Listens, NotHere, Playback, Recorder, Recording, Seen, Someone,
-    Sound, ToHear, Within,
+    Agents, BroughtIn, Closing, Door, Key, Listens, NotHere, Other, OtherSong, Playback, Recorder,
+    Recording, Saved, Seen, Someone, Songs, Sound, ToHear, Within,
 };
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -235,6 +236,34 @@ impl tools::Dawai for OpenSong {
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
+    }
+
+    fn run(&self) -> u64 {
+        self.run()
+    }
+
+    fn other_song(&mut self, who: &Who) -> Option<OtherSong> {
+        self.other_song(who)
+    }
+
+    fn is_person_here(&self) -> bool {
+        self.is_seen()
+    }
+
+    fn songs(&self, copies: bool) -> Result<Box<dyn Songs>, String> {
+        self.songs(copies)
+    }
+
+    fn saved(&mut self) -> Saved {
+        self.saved()
+    }
+
+    fn opens(&mut self, other: Other, by: &Who, name: &str) -> Closing {
+        match other.song.downcast::<Ready>() {
+            Ok(ready) => self.opens(*ready, by, name),
+            // It never came from here.
+            Err(_) => Box::new(|| vec!["There was a fault in dawai, so it isn't open.".into()]),
+        }
     }
 }
 

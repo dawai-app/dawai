@@ -159,7 +159,10 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         match work {
             None => {}
             Some(Work::Job(job)) => job(song),
-            Some(Work::Window(heard)) => windows.heard(heard, song),
+            Some(Work::Window(heard)) => {
+                windows.heard(heard, song);
+                song.has_window(windows.is_anyone_there());
+            }
             Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
@@ -173,7 +176,8 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         if news {
             windows.look(song);
             let newest = song.stage().song().since(0).next_back();
-            bell.rings(newest.map_or(0, |change| change.number));
+            // Another song can have changes with the same numbers.
+            bell.rings(song.run() << 40 | newest.map_or(0, |change| change.number));
         }
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
         let is_time = song.moves_by_hand() || told_where.elapsed() >= Windows::EVERY;

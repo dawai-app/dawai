@@ -2,6 +2,7 @@
 //! plan/song-format.md has the decisions.
 //!
 //! - [`make`] and [`make_from`] start a song in a new folder, and [`open`] opens one. Each gives the [`Song`] and its [`Saver`].
+//!   [`copy`] makes one of a song that's open, with its recordings.
 //! - [`Saver::save`] hands over what's new. It never waits: a thread of its own does the writing, with a copy of the
 //!   song of its own.
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
@@ -83,6 +84,35 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
 /// The same with a song that's already made, such as one to start from. How it was made isn't kept: its history is empty,
 /// so nobody can undo a part of it.
 pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
+    make_with(folder, song, |_, _| Ok(vec![]))
+}
+
+/// The same with a song that's open, as it is now, and its recordings. `samples` is what that one was opened with. Those that
+/// are missing there, or aren't what they were, are missing in the copy too. It's called off with an error once `goes_on` says
+/// no, which is asked before each recording. Not on the thread that has the song: recordings can be long.
+pub fn copy(
+    folder: &Path,
+    song: Song,
+    samples: &Samples,
+    goes_on: impl Fn() -> bool,
+) -> Result<Opened, String> {
+    make_with(folder, song, |disk, song| {
+        let missing = samples.copy_to(disk, song.records(), goes_on)?;
+        let missing = missing.iter().map(|name| {
+            format!(
+                "The recording of {name} isn't in the song it was copied from, so it isn't here."
+            )
+        });
+        Ok(missing.collect())
+    })
+}
+
+/// `bring` puts more in its folder, before that gets its name, and gives what's worth telling a person.
+fn make_with(
+    folder: &Path,
+    song: Song,
+    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<String>>,
+) -> Result<Opened, String> {
     let couldnt = |e: io::Error| {
         let why = match e.kind() {
             // It has no folder of its own yet.
@@ -111,8 +141,8 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
     ));
     fs::create_dir(&half).map_err(couldnt)?;
     let mut song = song.without_history();
-    let made = fill(&half, &real, &song);
-    let (writer, on_disk) = made.map_err(|e| {
+    let made = fill(&half, &real, &song, bring);
+    let (writer, on_disk, mut notes) = made.map_err(|e| {
         // Only what was just made here.
         let _ = fs::remove_dir_all(&half);
         match e.kind() {
@@ -124,12 +154,11 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
     let synced = above.into_iter().chain([parent]).try_for_each(sync_names);
-    let notes = synced.err().map(|e| {
+    notes.extend(synced.err().map(|e| {
         format!(
             "The song is made, but its folder could still be lost if the Mac loses power now ({e})."
         )
-    });
-    let notes = notes.into_iter().collect();
+    }));
     Ok(Opened {
         song,
         saver,
@@ -138,7 +167,12 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
     })
 }
 
-fn fill(half: &Path, real: &Path, song: &Song) -> io::Result<(Writer<disk::Folder>, Numbers)> {
+fn fill(
+    half: &Path,
+    real: &Path,
+    song: &Song,
+    bring: impl FnOnce(&mut disk::Folder, &Song) -> io::Result<Vec<String>>,
+) -> io::Result<(Writer<disk::Folder>, Numbers, Vec<String>)> {
     let in_use = match folders::take(&half.join(IN_USE)) {
         Ok(file) | Err(NotTaken::CantLock(file, _)) => file,
         Err(NotTaken::Failed(e)) => return Err(e),
@@ -148,9 +182,14 @@ fn fill(half: &Path, real: &Path, song: &Song) -> io::Result<(Writer<disk::Folde
     let given = song.given();
     let aside = given.plus(LOT);
     let mut writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
+    let notes = bring(&mut writer.disk, song)?;
+    // On some disks an empty folder with this name would be replaced, and one that came meanwhile isn't ours.
+    if real.symlink_metadata().is_ok() {
+        return Err(ErrorKind::AlreadyExists.into());
+    }
     fs::rename(half, real)?;
     writer.disk.is_now(real.into());
-    Ok((writer, aside))
+    Ok((writer, aside, notes))
 }
 
 /// When this returns, what's in the folder is still called that after a crash.
@@ -163,7 +202,7 @@ fn sync_names(folder: &Path) -> io::Result<()> {
 pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     let couldnt = |why: &str| format!("the song {} can't be opened: {why}", folder.display());
     let real: PathBuf = folders::ours(folder)?;
-    if !real.join(SONG).is_file() {
+    if !is_song(&real) {
         return Err(couldnt(&format!("there's no {SONG} in it")));
     }
     let mut note = None;
@@ -202,6 +241,11 @@ pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
         samples,
         notes: begun.notes,
     })
+}
+
+/// Whether there's a song in this folder. It may still not open.
+pub fn is_song(folder: &Path) -> bool {
+    folder.join(SONG).is_file()
 }
 
 /// Whether the song in this folder is open now, here or in another dawai.

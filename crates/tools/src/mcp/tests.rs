@@ -20,6 +20,8 @@ struct Stand {
     slow: Option<Sender<Slow>>,
     /// How many recordings that were made are still held.
     holds: Arc<AtomicUsize>,
+    run: u64,
+    other: Option<crate::OtherSong>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -97,6 +99,14 @@ impl Dawai for Stand {
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
     }
+
+    fn run(&self) -> u64 {
+        self.run
+    }
+
+    fn other_song(&mut self, _: &Who) -> Option<crate::OtherSong> {
+        self.other.take()
+    }
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {
@@ -107,6 +117,8 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         recordings: HashMap::new(),
         slow: None,
         holds: Arc::default(),
+        run: 0,
+        other: None,
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -115,7 +127,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         let mut song = song.lock().unwrap();
         job(&mut *song);
         let newest = song.stage.song().since(0).next_back();
-        rings.rings(newest.map_or(0, |change| change.number));
+        rings.rings(song.run << 40 | newest.map_or(0, |change| change.number));
         Ok(())
     };
     let desk = Desk {
@@ -815,4 +827,63 @@ fn a_new_agent_whose_wait_is_refused_is_still_new() {
     let (text, is_error) = look(&desk, json!({"me": "Moss", "wait": 50}));
     assert!(!is_error && text.starts_with("You are Moss. "), "{text}");
     assert!(!text.contains("started again"), "{text}");
+}
+
+impl Stand {
+    /// Someone opens another song, which is empty.
+    fn opens_another(&mut self) {
+        self.stage = Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0);
+        self.seen.clear();
+        self.run += 1;
+        self.other = Some(crate::OtherSong {
+            by: "Fern".into(),
+            before: "Rain".into(),
+            now: "Snow".into(),
+        });
+    }
+}
+
+const OPENED: &str = "Fern has opened another song, \"Snow\". Your edits are all in \"Rain\", but a cue of yours that was still waiting there is gone. ";
+
+/// Once, and before it can change anything there.
+#[test]
+fn an_agent_is_told_that_another_song_is_open() {
+    let (desk, stand) = desk();
+    let me = |more: Value| {
+        let mut fields = json!({"me": "Juniper"});
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        fields
+    };
+    look(&desk, me(json!({})));
+    stand.lock().unwrap().opens_another();
+    let steps = json!({"steps": [{"set": {"song.tempo": 124}}]});
+    let (text, is_error) = call(&desk, "edit", me(steps));
+    assert!(is_error && text.starts_with(OPENED), "{text}");
+    assert_eq!(stand.lock().unwrap().stage.song().since(0).count(), 0);
+    let (text, _) = look(&desk, me(json!({})));
+    assert!(!text.contains("another song"), "{text}");
+
+    stand.lock().unwrap().opens_another();
+    let (text, is_error) = look(&desk, me(json!({})));
+    assert!(!is_error && text.contains(OPENED), "{text}");
+}
+
+#[test]
+fn a_look_that_waits_ends_when_another_song_is_opened() {
+    let (desk, stand) = desk();
+    look(&desk, json!({"me": "Juniper"}));
+    let began = Instant::now();
+    let (text, is_error) = thread::scope(|scope| {
+        let waits = scope.spawn(|| look(&desk, json!({"me": "Juniper", "wait": 50})));
+        thread::sleep(Duration::from_millis(200));
+        stand.lock().unwrap().opens_another();
+        (desk.ask)(Box::new(|_| {})).unwrap(); // which rings
+        waits.join().unwrap()
+    });
+    assert!(began.elapsed() < Duration::from_secs(20));
+    // It may only have begun to wait after that. Then it's told before what it looks at.
+    assert!(text.contains(OPENED), "{is_error}: {text}");
 }

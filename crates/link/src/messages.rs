@@ -33,11 +33,19 @@ pub fn no(other_version: bool) -> Vec<u8> {
 }
 
 /// `until`: the last request that got here, for a window that was connected before.
-pub fn hello(run: &str, window: &str, you: &str, takes: &[&str], until: Option<u64>) -> Vec<u8> {
+/// `run` is new for each song that's opened, and `started` for each time dawai starts.
+pub fn hello(
+    (run, started): (&str, &str),
+    window: &str,
+    you: &str,
+    takes: &[&str],
+    until: Option<u64>,
+) -> Vec<u8> {
     let mut hello = json!({
         "is": "hello",
         "version": VERSION,
         "run": run,
+        "started": started,
         "window": window,
         "you": you,
         "takes": takes,

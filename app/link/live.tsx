@@ -45,6 +45,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
 
   // Nothing else in the window says the song's name.
   const name = known.state === "opening" ? "" : music?.name;
+  useEffect(() => { if (known.songs) say({ id: "another song", text: `Another song is open now: “${name}”. The one before is saved.` }); }, [known.songs]);
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
   const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
