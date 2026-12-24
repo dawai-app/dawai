@@ -445,22 +445,18 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
 fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
     let (desk, _) = desk();
     for (fields, begins, refused) in [
-        (
-            json!({"for": []}),
-            "Give a name to see its settings.",
-            false,
-        ),
+        (json!({"for": []}), "Give a name to read it in full.", false),
         (
             json!({"for": ["zzz"]}),
-            "Nothing found for \"zzz\". This is all there is. Give a name to see its settings.",
+            "Nothing found for \"zzz\". This is all there is. Give a name to read it in full.",
             false,
         ),
         (
             json!({"for": [], "me": "Fern"}),
-            "Give a name to see its settings.",
+            "Give a name to read it in full.",
             false,
         ),
-        (json!({}), "Give a name to see its settings.", false),
+        (json!({}), "Give a name to read it in full.", false),
         (
             json!({"for": null, "kind": "sample"}),
             "The song has no samples.",
@@ -468,7 +464,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"kind": "sound"}),
-            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"sample\".",
+            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"help\", \"sample\".",
             true,
         ),
         (

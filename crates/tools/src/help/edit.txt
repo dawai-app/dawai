@@ -1,0 +1,10 @@
+Change the song, in up to 50 steps that happen together
+also: change several steps say when moment later
+
+There's a page for each kind of step. `find` with `"kind": "help"` lists them. `say` is what the person reads in the log.
+
+edit {"me": "your name", "say": "a darker bass, with shorter notes", "steps": [{"set": {"bass/filter.cutoff": "250 Hz"}}, {"set": {"bass/voice.release": "60 ms"}}]}
+
+`when` only matters while the song plays:
+
+edit {"me": "your name", "say": "the filter opens with the next line", "when": "4 bars", "steps": [{"set": {"bass/filter.cutoff": "900 Hz"}}]}
