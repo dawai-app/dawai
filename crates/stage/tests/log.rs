@@ -358,3 +358,38 @@ fn what_landed_stays_landed_when_another_player_goes_on_from_before_it() {
     assert_eq!(back(BAR - 3).tracks.len(), 1);
     assert!(back(BAR - 8).tracks.is_empty());
 }
+
+#[test]
+fn it_goes_back_ten_minutes_and_lets_go_of_what_is_older() {
+    let (mut stage, [bass, _]) = with_clips();
+    let second = 48_000;
+    presses(&mut stage, Press::Play, Stage::play);
+    let first = newest(&stage).number;
+    // More than are kept, and each goes somewhere else.
+    for at in 0..12_000 {
+        presses(&mut stage, Press::Jump, |stage| stage.jump(Ticks(at % 7)));
+    }
+    stage.play_to(100);
+    let acts = vec![Act::Launch { clip: bass }];
+    stage.cue("it", acts, Ask::agent(by("a1"))).unwrap();
+    for at in 1..=300 {
+        stage.play_to(at * second);
+    }
+    // Nothing is old yet, so all of it is there, however much it is.
+    assert!(stage.log_reaches(first) && stage.log_since(0).count() > 12_000);
+    assert_eq!(stage.log_goes_back_to(), Ticks(0));
+    let begins = stage.now().running;
+    for at in 301..=901 {
+        stage.play_to(at * second);
+    }
+    for at in 0..1_000 {
+        presses(&mut stage, Press::Jump, |stage| stage.jump(Ticks(at % 7)));
+    }
+    assert!(!stage.log_reaches(first));
+    assert!(stage.log_since(0).count() < 11_100);
+    let reaches = stage.log_goes_back_to();
+    assert!(reaches > Ticks(0) && reaches <= Ticks(begins.0 + 2 * 1_920));
+    let then = stage.then().back_to(&stage, Ticks(begins.0 + 2 * 1_920));
+    assert_eq!(then.unwrap().tracks.len(), 1);
+    assert!(stage.then().back_to(&stage, Ticks(0)).is_none());
+}
