@@ -21,6 +21,8 @@ const hz = (v: number) => {
 const percent = (v: number) => Math.round(v * 100) + " %";
 const signed = (n: number, unit: string) => `${n < 0 ? "−" : "+"}${Math.abs(Math.round(n))} ${unit}`;
 
+const leftRight = (v: number) => { const n = Math.round(Math.abs(v - 0.5) * 100); return n ? `${n} ${v < 0.5 ? "left" : "right"}` : "middle"; };
+
 function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text" | "onTurn"> & { first: number; words?: (v: number) => string }) {
   const [value, set] = useState(first);
   const live = value + (p.live === undefined ? 0 : p.live - first);
@@ -32,15 +34,15 @@ function Dial({ first, words = percent, ...p }: Omit<KnobProps, "value" | "text"
   return <Knob start={first} {...p} value={value} live={live} text={words(live)} onTurn={set} onType={type} />;
 }
 
-function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; muted?: boolean; clip?: boolean; loud?: () => number }) {
+function Fader({ first = 0.72, clip, loud, ...p }: { first?: number; name: string; along?: "up" | "right"; live?: number; movedBy?: string; muted?: boolean; clip?: boolean; loud?: () => number }) {
   const [value, set] = useState(first), [seen, setSeen] = useState(false);
   return <Level {...p} value={value} start={0.72} text={value < 0.01 ? "off" : (value * 36 - 30).toFixed(1) + " dB"} meter={loud && (() => loud() * value)} onTurn={set}
     clipped={clip && !seen} onSeen={() => setSeen(true)} />;
 }
 
-function Signed({ first, name, words, ends }: { first: number; name: string; words: (v: number) => string; ends?: [string, string] }) {
+function Signed({ first, name, words, ends, ...p }: { first: number; name: string; words: (v: number) => string; ends?: [string, string]; live?: number; movedBy?: string }) {
   const [value, set] = useState(first);
-  return <Amount name={name} value={value} text={words(value)} ends={ends} showText={!ends} onTurn={set} />;
+  return <Amount {...p} name={name} value={value} text={words(value)} ends={ends} showText={!ends} onTurn={set} />;
 }
 
 function Pick<T extends string>({ label, options, tabs, keys }: { label: string; options: readonly T[]; tabs?: boolean; keys?: string[] }) {
@@ -269,8 +271,12 @@ export function Controls() {
       <Item says="Nobody knows how loud it is, so there’s no meter. The second is muted"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
         <span style={trackVars(3)}><Fader name="Pad level" /></span><span style={trackVars(3)}><Fader name="Choir level" muted /></span><div style={{ width: 180, ...trackVars(3) }}><Fader name="Strings level" along="right" /></div>
       </div></Item>
+      <Item says="Hollow: where you left it. The bright line: what’s heard. Without a line, dawai can’t say. The third is muted"><div className="shelf" style={{ gap: 14, paddingTop: 26 }}>
+        <span style={trackVars(3)}><Fader name="Hum level" movedBy="Energy" live={0.5} /></span><span style={trackVars(3)}><Fader name="Drone level" movedBy="Energy" live={0.5} loud={hit(1, 1.2)} /></span><span style={trackVars(3)}><Fader name="Hiss level" movedBy="Energy" live={0.5} muted loud={hit(1, 1)} /></span><span style={trackVars(3)}><Fader name="Rain level" movedBy="Energy" loud={hit(1, 1.2)} /></span>
+        <Signed name="Pan Hum" first={0.38} live={0.7} movedBy="Energy" ends={["L", "R"]} words={leftRight} /><Signed name="Pan Rain" first={0.38} movedBy="Energy" ends={["L", "R"]} words={leftRight} />
+      </div></Item>
       <Item says="On its side"><div style={{ width: 180, ...trackVars(3) }}><Fader name="Bass level" along="right" loud={hit(1, 1.2)} /></div></Item>
-      <Item says="Pan"><Signed name="Pan Bass" first={0.38} ends={["L", "R"]} words={(v) => { const n = Math.round(Math.abs(v - 0.5) * 100); return n ? `${n} ${v < 0.5 ? "left" : "right"}` : "middle"; }} /></Item>
+      <Item says="Pan"><Signed name="Pan Bass" first={0.38} ends={["L", "R"]} words={leftRight} /></Item>
       <Item says="How far a macro moves something"><Signed name="Energy moves Cutoff by" first={0.68} words={(v) => signed((v - 0.5) * 48, "semitones")} /></Item>
       <Item says="A reading that grows from the right"><div style={{ width: 170 }}><Reading name="Limiter takes off" text="2.1 dB" meter={() => 0.3 * hit(1, 1)()} from="right" /></div></Item>
       <Item says="Before and after"><div style={{ width: 170 }}><Reading name="Low end" text="−10.8" value={0.62} was={{ at: 0.45, text: "−12.1" }} /></div></Item>

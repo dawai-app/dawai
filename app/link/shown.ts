@@ -250,7 +250,7 @@ export class Shown {
     return { value: place(s, x), text: written(s, x) };
   }
 
-  /** Asked for when a hand takes it, and never drawn: it's elsewhere on every frame. */
+  /** Asked for on every frame, to draw it, and when a hand takes it. */
   #at(node: Ref, s: SettingInfo) {
     const moving = this.#moving;
     return moving && { at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); } };

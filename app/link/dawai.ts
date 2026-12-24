@@ -208,7 +208,7 @@ export class Dawai {
 
   /** Where a ramp, a player or a curve has a setting now, in its own unit. Nothing while it's as this window shows it: a hand's
    *  value and the person's own requests count before what's told here, which can be from just before them. */
-  moving = (node: Ref, setting: string) => (this.#held.isSet(node, `set.${setting}`) ? undefined : this.#moving[node]?.[setting]);
+  moving = (node: Ref, setting: string) => { const x = this.#moving[node]?.[setting]; return x === undefined || this.#held.isSet(node, `set.${setting}`) ? undefined : x; }; // asked on every frame, and for most there's nothing
 
   // Sending.
 
