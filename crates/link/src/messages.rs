@@ -303,6 +303,12 @@ pub fn playback(now: &Playback) -> Json {
             said["by"] = by.id().into();
         }
     }
+    if now.would_be_heard {
+        said["would_be_heard"] = true.into();
+        if let Some(who) = &now.stopped_by {
+            said["stopped_by"] = who.id().into();
+        }
+    }
     said
 }
 
@@ -325,9 +331,27 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(now: &Playback, levels: &Map<String, Json>) -> Vec<u8> {
+pub fn place_now(
+    now: &Playback,
+    levels: &Map<String, Json>,
+    moving: &Map<String, Json>,
+) -> Vec<u8> {
     let place = where_it_is(now);
-    text(&json!({"is": "place", "turn": now.turn, "place": place, "levels": levels}))
+    text(
+        &json!({"is": "place", "turn": now.turn, "place": place, "levels": levels, "moving": moving}),
+    )
+}
+
+/// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
+pub fn moving(all: &[(Id, String, f32)]) -> Map<String, Json> {
+    let mut nodes = Map::new();
+    for (node, setting, is) in all {
+        // As short as it's written, and not with the digits it gets by being made longer.
+        let is: f64 = is.to_string().parse().unwrap_or(f64::from(*is));
+        let node = nodes.entry(node.to_string()).or_insert_with(|| json!({}));
+        node[setting] = is.into();
+    }
+    nodes
 }
 
 /// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.
@@ -804,6 +828,17 @@ mod tests {
             is_heard: false,
             silent: true,
             by: Some(Who::new("a2")),
+            would_be_heard: false,
+            stopped_by: None,
+        };
+        let stopped = Playback {
+            is_playing: false,
+            turn: 5,
+            unheard: false,
+            by: None,
+            would_be_heard: true,
+            stopped_by: Some(Who::new("a2")),
+            ..place.clone()
         };
         let later = Playback {
             at: Ticks::from_quarters(83.104),
@@ -815,7 +850,8 @@ mod tests {
         assert_eq!(
             shape(&json(place_now(
                 &later,
-                &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])])
+                &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
+                &moving(&[(Id::new(Kind::Node, 5), "cutoff".into(), 812.3)])
             ))),
             shape(&example("dawai-place"))
         );
@@ -939,6 +975,13 @@ mod tests {
                 "dawai-playback",
                 now(Now {
                     playback: playback(&place),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-playback-stopped",
+                now(Now {
+                    playback: playback(&stopped),
                     ..Now::default()
                 }),
             ),

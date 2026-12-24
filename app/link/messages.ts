@@ -172,9 +172,11 @@ export interface Looping {
 export interface NextBar { bar: number; long: number; running: number; goes?: true; waits?: true }
 
 /** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
- *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it, by Play or
- *  "Hear it", since it last stopped. And `by`: who started it last, or turned its sound on, if that's known. */
-export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string }
+ *  `heard`: it comes out of the speakers. While it plays there's also `silent`: the person hasn't asked to hear it: neither by
+ *  Play since they last paused, nor by "Hear it" since it last started. And `by`: who started it last, or turned its sound on, if that's known. While
+ *  nothing plays, `would_be_heard`: if an agent starts it, it's heard, because the person had pressed Play. And `stopped_by`: the
+ *  agent that stopped it, if that's known. */
+export interface Playback { playing: boolean; turn: number; place: Playing; unheard: boolean; heard?: boolean; silent?: boolean; by?: string; would_be_heard?: true; stopped_by?: string }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
@@ -246,7 +248,9 @@ export type FromWindow = WindowHello | Ask;
 export interface HelloAgain { is: "hello"; version: number; secret: string; window: string }
 /** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
- *  right, where 1 is the most a sound device can play. A track that isn't there is silent. After a pause it only comes while
- *  something is heard, and once each time that falls silent. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]> }
+ *  right, where 1 is the most a sound device can play. A track that isn't there is silent. `moving`:
+ *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
+ *  unit. Those a hand has are in `moved` instead. After a pause it only comes while something is heard, once each time that
+ *  falls silent, and when something in `moving` is elsewhere than the window knows. */
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; moving: Record<string, Record<string, number>> }
 export type Droppable = PlaceNow;

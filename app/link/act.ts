@@ -106,6 +106,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
         if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${heard ? "pause" : "play"}. ${reason(o.why)}` });
       });
     },
+    stayQuiet: () => void ask("pause", {}).then((o) => { if (o.is === "refused") say({ id: "stay quiet", stays: true, text: `Agents can still start the music with sound. ${reason(o.why)}` }); }),
     loop: (from, to) => loops({ from, to }),
     switchLoop: (on) => loops({ set: on ? "on" : "off" }),
     removeLoop: () => loops({ set: "remove" }),

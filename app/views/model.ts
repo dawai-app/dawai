@@ -9,7 +9,7 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
  *  to turn: only `text` says what's in it. */
-export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string; moved?: boolean; words?: boolean }
+export interface Setting { name: string; value: number; live?: number; at?: () => number | undefined; text: string; movedBy?: string; moved?: boolean; words?: boolean }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
@@ -33,6 +33,7 @@ export interface Track {
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
   levelText: string;
+  levelAt?: Setting["at"];
   muted?: boolean;
   soloed?: boolean;
   hushed?: boolean; // silent because another track is soloed
@@ -85,6 +86,7 @@ export interface Said extends Message { kept?: boolean }
 export interface Now {
   playing: boolean;
   silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
+  agentsHeard?: boolean; // nothing plays, and if an agent starts it, it's heard
   beat: () => number; // in the song
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
@@ -108,6 +110,7 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 export interface Act {
   cannot?: ReadonlySet<string>;
   play: () => void;
+  stayQuiet: () => void; // what an agent starts is silent again
   seek: (beat: number) => void;
   loop: (from: number, to: number) => void; // these bars go round, by where they start and end
   switchLoop: (on: boolean) => void;

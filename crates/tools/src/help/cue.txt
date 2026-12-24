@@ -1,7 +1,7 @@
 Play the song, stop it, go to another place in it, loop bars, launch clips, or take back what's waiting
 also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live repeat round bars
 
-Music that you start is always silent, also if the person pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they hear the song, a jump goes on being heard. After a stop, your next play is silent again.
+Music that you start is silent until the person has pressed Play in dawai's window, and again after they pause. Then only they can turn the sound on, so if they should hear it, ask them to press Play. While it plays silently, that button says "Hear it": then the sound lasts until the music stops, whoever stops it, and what you start after that is silent again. From their Play until their pause, what you start is heard at once, also after a stop of your own. So `hear` what's new before you start the music with it. When another song is opened, by anyone, it's silent there until the person presses Play. The reply to `play` says each time whether it's heard.
 
 cue {"me": "your name", "do": [{"play": "2|1"}]}
 cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
@@ -19,6 +19,12 @@ A clip in the grid is launched by its name, or a whole row at once. This starts 
 
 cue {"me": "your name", "do": [{"launch": "Loops"}]}
 cue {"me": "your name", "do": [{"stop": "bass"}], "when": "4 bars"}
+
+To bring a part in at the top of the round, so that it stays in step with the others, use `loop`:
+
+cue {"me": "your name", "do": [{"launch": "bass/Idea"}], "when": "loop"}
+
+That's when the longest thing that goes round starts again: a launched clip, or the bars that loop. If nothing goes round, it's the same as `4 bars`. For a small change to a one-bar clip, `bar` is quicker.
 
 What's launched goes on until something else is launched on its track. This lets every track play the song again:
 

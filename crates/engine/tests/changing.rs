@@ -177,6 +177,31 @@ fn a_step_in_a_curve_right_before_a_plan_is_still_on_time() {
     }
 }
 
+/// It's half-way to a step when a plan comes late, whose moment is before that step or in the same block. It goes evenly from
+/// where it is to what the plan sets, and is there on time. (#665)
+#[test]
+fn a_late_plan_that_changes_a_step_on_its_way_makes_no_jump() {
+    let steps = curve(&[(0, 300.0), (400, 600.0)], Then::Hold);
+    let old = || probe("test_hz_fast", "x", steps.clone()).0;
+    let begins = 308 * kit::BLOCK;
+    for at in [9_920, 9_930, 9_960, 9_984, 9_990, 10_000, 10_010] {
+        for to in [900.0, 600.0, 500.0, 300.0, 100.0] {
+            let new = probe("test_hz_fast", "x", still(to)).0;
+            let late = change(begins, new, When::At(at as i64));
+            let heard = play_on(old(), START, &[late], 12_000);
+            let was = heard[begins - 1][0];
+            assert!((400.0..500.0).contains(&was), "half-way: {was}");
+            let there = at - at % kit::BLOCK;
+            let each = (to - was) / (there - begins) as f32;
+            for (i, x) in heard[begins..there].iter().enumerate() {
+                let should = was + each * (i + 1) as f32;
+                assert!((x[0] - should).abs() < 0.1, "{at}, {to}: {x:?}, {should}");
+            }
+            assert!(heard[there..].iter().all(|x| x[0] == to), "{at}, {to}");
+        }
+    }
+}
+
 #[test]
 fn a_switch_changes_on_the_exact_sample() {
     let plan = |x| probe("test_click", "hit", still(x)).0;

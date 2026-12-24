@@ -167,8 +167,35 @@ impl Session {
         }
     }
 
+    /// What a window is told of it, so that a hand can begin there: what's heard from now on.
+    fn window_agrees(&self, after: &str) {
+        let now = self.stage.now();
+        let should = match self.way {
+            Some(way) if way.is_held => None, // the hand has it
+            Some(way) => Some(way.at(now.running)),
+            None if self.is_launched => Some(500.0),
+            None if self.has_steps => Some(Session::step((now.song.0 / BEAT).min(BEATS - 1))),
+            None => None,
+        };
+        let stored = self.stage.song().records().value(self.filter, "set.cutoff");
+        let stored = stored.unwrap().number().unwrap();
+        let near = |a: f64, b: f64| (a / b - 1.0).abs() < 0.02;
+        let all = self.stage.moving();
+        let is = all.first().map(|(_, _, is)| f64::from(*is));
+        let is_right = match (is, should) {
+            (Some(is), Some(should)) => near(is, should),
+            // Then it's where the window has it already. A curve can also be on what's heard while a newer value waits.
+            (None, Some(should)) => {
+                near(should, stored) || self.way.is_none() && near(should, self.stored())
+            }
+            (is, None) => is.is_none(),
+        };
+        assert!(is_right, "after {after}: {all:?}, not {should:?}");
+    }
+
     /// The stage's own line, and where it says the setting is.
     fn agrees(&mut self, after: &str) {
+        self.window_agrees(after);
         let now = self.stage.now().running;
         let should = self.should(now);
         let is = is(&self.stage, self.filter);

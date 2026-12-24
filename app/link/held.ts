@@ -58,6 +58,9 @@ export class Held {
   /** Every setting that's moved or held, and at what. */
   moves(moved: readonly Moved[]) { this.#lay(() => { this.#moved = moved; }); }
 
+  /** Whether something lies over what the song has there: where a hand has it, or a request that shows. */
+  isSet(id: Ref, field: string) { return [...this.#moved, ...this.#asked.flatMap((a) => plain(a.steps))].some((s) => "set" in s && s.set === id && s.field === field); }
+
   /** Lays a request over the song. The same number again takes the place of what it asked before. One with an action in it
    *  doesn't show before its answer: only dawai knows what that comes to. */
   ask(ask: number, steps: readonly Step[]) {
@@ -90,7 +93,7 @@ export class Held {
     for (const id of under) this.#show(id, this.#said.get(id));
     change();
     for (const { set, field, now } of this.#moved) this.#try({ set, field, now });
-    for (const { steps } of this.#asked) if (!steps.some((s) => "do" in s)) for (const step of steps) if (!("do" in step)) this.#try(step);
+    for (const { steps } of this.#asked) for (const step of plain(steps)) this.#try(step);
   }
 
   #try(step: Exclude<Step, Action>) {
@@ -153,6 +156,9 @@ function withField(x: Any, field: string, now: Value | { id: MadeUp } | undefine
   const set = put((x as { set?: Settings }).set ?? {}, field.slice(4), now);
   return put(x as object as Record<string, unknown>, "set", Object.keys(set).length ? set : undefined) as unknown as Any;
 }
+
+/** The steps of a request that shows before its answer. None if there's an action in it. */
+const plain = (steps: readonly Step[]) => { const some = steps.filter((s) => !("do" in s)); return some.length === steps.length ? some : []; };
 
 /** What can be anything in an action, also something that looks like a made-up name. `as` is for new names. */
 const WORDS = ["do", "as", "kind", "name", "setting", "then", "value"];

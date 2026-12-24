@@ -711,6 +711,26 @@ test("how loud each track is: until the last thing has rung out, and nothing old
   assert.equal(dawai.loud("t10"), 0);
 });
 
+test("where a ramp or a curve has a setting: a hand's value counts before it, and nothing old after a break", async () => {
+  const { pretend, time, dawai } = await start(), n = SONG.find((x) => x.kind === "node" && x.is === "filter")!.id as Id, at = () => dawai.moving(n, "cutoff"), says = () => pretend.place(9, 9, undefined, {}, { [n]: { cutoff: 812.3 } });
+  assert.equal(at(), undefined);
+  says();
+  assert.equal(at(), 812.3, "also while it's paused");
+  // The two connections can be out of step: what's told on the second is from before the hand came.
+  const by = { set: n, field: "set.cutoff", by: "p1", does: "hand", on: true, back: "curve" } as const;
+  pretend.say({ is: "moved", moved: [{ ...by, now: 500 }] });
+  says();
+  assert.equal(at(), undefined);
+  pretend.say({ is: "moved", moved: [] });
+  assert.equal(at(), 812.3);
+  pretend.holding = true;
+  void dawai.edit([{ set: n, field: "set.cutoff", now: 900 }]);
+  assert.equal(at(), undefined, "nor over a request that has no answer yet");
+  pretend.cut();
+  await time.pass(1);
+  assert.equal(at(), undefined);
+});
+
 test("the tempo changes while it plays: it goes on from where it is", async () => {
   const { pretend, time, dawai } = await start();
   await dawai.ask("play", {});

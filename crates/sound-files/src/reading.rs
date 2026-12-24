@@ -134,13 +134,19 @@ impl SoundFile {
     /// Finds out what's in a file without decoding it. One that doesn't say how long it is gets read through once.
     pub fn open(path: &Path) -> Result<SoundFile, Unreadable> {
         let file = File::open(path).map_err(Unreadable::NoAccess)?;
-        SoundFile::of(file)
+        SoundFile::of(file, |_| ControlFlow::Continue(()))
     }
 
     /// The same with a file that's open already. It never goes back to where that was, so what's read is this very file.
     /// Whoever has the same one open elsewhere finds that it was moved to another place in it.
-    pub fn of(file: File) -> Result<SoundFile, Unreadable> {
-        safely(|| SoundFile::look(file))
+    ///
+    /// `heard` is only for one that has to be read through to know how long it is. It's told how many frames there are so far,
+    /// many times for each second of sound, and can stop it.
+    pub fn of(
+        file: File,
+        heard: impl FnMut(u64) -> ControlFlow<()>,
+    ) -> Result<SoundFile, Unreadable> {
+        safely(|| SoundFile::look(file, heard))
     }
 
     /// The whole sound, left and right. Exact for WAV, AIFF, FLAC and lossless M4A of up to 24 bits. Louder than full
@@ -154,7 +160,10 @@ impl SoundFile {
         safely(|| self.decode(heard))
     }
 
-    fn look(mut file: File) -> Result<SoundFile, Unreadable> {
+    fn look(
+        mut file: File,
+        heard: impl FnMut(u64) -> ControlFlow<()>,
+    ) -> Result<SoundFile, Unreadable> {
         let about = file.metadata().map_err(Unreadable::NoAccess)?;
         if !about.is_file() {
             return Err(Unreadable::NotSound);
@@ -172,6 +181,9 @@ impl SoundFile {
             Kind::Flac | Kind::Mp3 => boxes::ends_with_tags(&mut file, bytes),
         };
         let notes = notes.map_err(|why| explain(kind, Error::IoError(why), None))?;
+        if notes.has_no_sound {
+            return Err(Unreadable::NotSound);
+        }
         if notes.edits.len() > 1 {
             return Err(Unreadable::Unsupported(kind, "edited in several pieces"));
         }
@@ -191,7 +203,7 @@ impl SoundFile {
         let mut frames = match inside.length() {
             Some(frames) => frames,
             None => {
-                let counted = inside.count()?;
+                let counted = inside.count(heard)?;
                 inside = open()?;
                 counted.saturating_sub(skip)
             }
@@ -506,9 +518,12 @@ impl Inside {
     }
 
     /// How long it really is, in frames, found by going through all of it without decoding.
-    fn count(&mut self) -> Result<u64, Unreadable> {
+    fn count(&mut self, mut heard: impl FnMut(u64) -> ControlFlow<()>) -> Result<u64, Unreadable> {
         let mut ticks: u64 = 0;
         while let Some(packet) = self.next().map_err(|why| explain(self.kind, why, None))? {
+            if heard(self.in_frames(ticks)).is_break() {
+                return Err(Unreadable::Stopped);
+            }
             let length = match (self.kind, &*packet.data) {
                 // From the packet's own first bytes: symphonia 0.6.1 counts wrong once it's past its estimate.
                 (Kind::Mp3, [_, second, ..]) if second & 0x18 == 0x18 => 1_152,
