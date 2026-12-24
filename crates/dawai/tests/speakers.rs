@@ -510,6 +510,20 @@ fn is_only_the_two(heard: &[[f32; 2]], rings: &[[f32; 2]], song: &[[f32; 2]]) {
     }
 }
 
+/// The same to the sample: take away what rings without a Play, and what's left is the song as it begins there. Both are lined
+/// up by their first sound.
+#[track_caller]
+fn is_their_sum(heard: &[[f32; 2]], rings: &[[f32; 2]], song: &[[f32; 2]]) {
+    let over: Vec<f32> = heard.iter().zip(rings).map(|(a, b)| a[0] - b[0]).collect();
+    let begins = over.iter().position(|x| x.abs() > 0.001);
+    let begins = begins.expect("Play is heard");
+    let first = song.iter().position(|x| x[0].abs() > 0.001);
+    let first = first.expect("the song is heard");
+    let pairs = over[begins..].iter().zip(&song[first..]);
+    let apart = pairs.fold(0.0, |most: f32, (a, b)| most.max((a - b[0]).abs()));
+    assert!(apart < 0.02, "{apart}, of {}", loudest(song));
+}
+
 /// The song with its echo as it begins there, on a device that has run on silence.
 fn begun_at(at: Ticks) -> Vec<[f32; 2]> {
     let (device, mut open) = open(LOUD);
@@ -553,7 +567,9 @@ fn an_echo_goes_on_on_another_device_and_so_does_the_player() {
     is_no_louder(&next, before);
     ask_often(&other, 960);
     let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
-    is_only_the_two(&heard, &alone, &begun_at(at));
+    let song = begun_at(at);
+    is_only_the_two(&heard, &alone, &song);
+    is_their_sum(&heard, &alone, &song);
     assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
@@ -615,7 +631,9 @@ fn without_a_device_play_is_refused_after_a_pause_until_there_is_one_again() {
     let at = open.sounding().at;
     open.play_aloud().unwrap();
     let [heard, alone] = [(&device, &mut open), (&other, &mut rings)].map(|(d, o)| goes_on(d, o));
-    is_only_the_two(&heard, &alone, &begun_at(at));
+    let song = begun_at(at);
+    is_only_the_two(&heard, &alone, &song);
+    is_their_sum(&heard, &alone, &song);
     assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
@@ -635,7 +653,8 @@ fn play_on_a_device_that_is_still_starting_begins_without_the_echo() {
     assert!(silent(&ask(&device, 7_200)));
     let heard = goes_on(&device, &mut open);
     assert!(!silent(&heard[..4_800]), "it begins at once");
-    is_only_the_two(&heard, &[[0.0; 2]; 1], &begun_at(at));
+    let nothing = vec![[0.0; 2]; heard.len()];
+    is_only_the_two(&heard, &nothing, &begun_at(at));
     assert!(open.sounding().is_heard && open.sounding().at > at);
 }
 
