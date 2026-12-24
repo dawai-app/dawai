@@ -6,10 +6,10 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 
 A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
-- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `undo` and `hear`.
+- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit`, `cue`, `undo` and `hear`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
 - **If you'd have used something dawai doesn't have, say so in a sentence,** also when you made it another way or left it out. They can't tell that from the result.
-- **What you can't do yet:** start or stop the music, or record or bring in a sound. The person presses Play. If what's asked needs something you can't do, say so and offer what you can do instead.
+- **What you can't do yet:** launch clips, or record or bring in a sound. If what's asked needs something you can't do, say so and offer what you can do instead.
 
 ## You can't hear it, but you can measure it
 
@@ -65,6 +65,7 @@ For example, two bars of a clip written again:
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
+- **`cue` plays the song, stops it, or goes to another place in it.** Music that you start is silent, and only the person can turn the sound on. So if they should hear it, ask them to press Play instead. While they listen, stop or jump only if they asked for that: after a stop, it's up to them to press Play again.
 
 ## A new sound
 
