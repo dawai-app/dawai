@@ -219,9 +219,10 @@ fn less_feedback_does_not_let_the_ringing_out() {
                 let heard = track.then(4.0, "feedback", feedback).play(5.0);
                 for side in [&heard.sound, &heard.right] {
                     let before = loudest(&side[72_000..96_000]);
-                    let after = loudest(&side[96_000..]);
+                    // The 100 ms in which what rang comes out. Later the sway alone makes it louder and quieter.
+                    let after = loudest(&side[96_000..100_800]);
                     assert!(
-                        after < before * 1.3,
+                        after < before * 1.2,
                         "{ms} ms, depth {depth}, to {feedback} %: from {before} to {after}"
                     );
                 }
