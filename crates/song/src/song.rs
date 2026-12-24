@@ -1,5 +1,6 @@
 use crate::aside::{Aside, Numbers};
 use crate::history::History;
+use crate::records::Draft;
 use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed};
 use crate::value::Field;
 use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules};
@@ -302,13 +303,21 @@ impl Song {
 
     /// Does every step or none to the records, with who's behind it if it's refused.
     fn done(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
+        self.done_after(steps, &[])
+    }
+
+    /// The same once these changes have been taken back, so they aren't behind anything.
+    fn done_after(&mut self, steps: Vec<Step>, gone: &[u64]) -> Result<Vec<Fact>, Refusal> {
         for step in &steps {
             if let Step::Make { id, .. } = step {
                 self.check_new(*id)?;
             }
         }
         let facts = self.records.edit(steps);
-        facts.map_err(|r| self.with_who(r, &[]))
+        facts.map_err(|mut refusal| {
+            let hangs_on = std::mem::take(&mut refusal.hangs_on);
+            self.name_causes(refusal, &hangs_on, gone)
+        })
     }
 
     /// The same as [`edit`](Song::edit), as part of a group. It's this person's own group, even if someone else uses the
@@ -349,8 +358,13 @@ impl Song {
     ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
         let facts = self.done(steps)?;
+        Ok(self.log_edit(group, facts, by))
+    }
+
+    /// For facts that have just been done. `None` if there are none.
+    fn log_edit(&mut self, group: Option<Arc<str>>, facts: Vec<Fact>, by: By) -> Option<u64> {
         if facts.is_empty() {
-            return Ok(None);
+            return None;
         }
         let words = what_changed(&self.records, &facts);
         let number = self.new_number();
@@ -374,7 +388,58 @@ impl Song {
             ends: None,
             facts,
         });
-        Ok(Some(number))
+        Some(number)
+    }
+
+    /// Starts this person's group again: takes back everything it has done, and does these steps instead. What's kept is one
+    /// ordinary change in the same group, with only the difference from how the song is now. `None` if there is none.
+    ///
+    /// Refused if undoing the group would be, or if the steps would be after that. Without such a group, or once it was
+    /// undone, it's [`edit_group`](Song::edit_group). If it brings back something the group had removed, the history names this
+    /// change as what made that, and not what first did: whoever has the group did take it out and put it back.
+    /// [`draft_again`](Song::draft_again) is for making the steps.
+    pub fn edit_again(
+        &mut self,
+        group: &str,
+        steps: Vec<Step>,
+        by: By,
+    ) -> Result<Option<u64>, Refusal> {
+        self.check_by(&by)?;
+        let (back, undoes) = self.take_back(&by.who, group)?;
+        let done = match self.done_after(steps, &undoes) {
+            Ok(done) => done,
+            Err(refusal) => {
+                self.records.put_back(back);
+                return Err(refusal);
+            }
+        };
+        let facts = self.records.as_one(back, done);
+        // All of it at once, because that's how it lands and how it's read from the disk.
+        let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
+        let facts = self.records.change(put);
+        let facts = facts.map_err(|r| self.with_who(r, &[]))?;
+        Ok(self.log_edit(Some(group.into()), facts, by))
+    }
+
+    /// Takes back what a group has done, without saying so in the history. Gives what that did, and which changes it was.
+    /// Nothing if there's no such group, or none of it still counts.
+    pub(crate) fn take_back(
+        &mut self,
+        who: &Who,
+        group: &str,
+    ) -> Result<(Vec<Fact>, Vec<u64>), Refusal> {
+        let first = self.group(who, group);
+        let all = first.map_or(&[][..], |first| self.history.with_its_group(first));
+        if all.iter().all(|n| self.undone_by(*n).is_some()) {
+            return Ok((vec![], vec![]));
+        }
+        let (all, history, mut undoes) = (all.to_vec(), &self.history, vec![]);
+        let facts = self.records.change(|draft| {
+            undoes = history.undo(draft, &all)?;
+            Ok(())
+        });
+        let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
+        Ok((facts, undoes))
     }
 
     /// Undoes a change by making a new one, and returns its number. If the change is in a group,
@@ -523,6 +588,15 @@ impl Song {
         if let Some(oldest) = undoing.iter().min() {
             refusal = self.changed_since(refusal, &hangs_on, *oldest, undoing);
         }
+        self.name_causes(refusal, &hangs_on, undoing)
+    }
+
+    fn name_causes(
+        &self,
+        mut refusal: Refusal,
+        hangs_on: &[(Id, Vec<Field>)],
+        undoing: &[u64],
+    ) -> Refusal {
         for cause in refusal.causes.iter_mut().filter(|c| c.change.is_none()) {
             let fields = hangs_on.iter().find(|(id, _)| cause.id == Some(*id));
             if let Some((id, fields)) = fields {

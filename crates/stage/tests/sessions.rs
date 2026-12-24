@@ -75,6 +75,7 @@ fn many_sessions_go_right_and_try_everything() {
         "the next bars come by something that waits",
         "landed with the list unfinished",
         "hidden, and not heard",
+        "a group started again",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -346,7 +347,17 @@ impl Session {
             true => allowed(song, dice),
             false => proposed(song, dice),
         });
-        self.asks(steps, ask, counts);
+        let again = ask.group.is_some() && self.dice.one_in(2);
+        let ask = if again { ask.again() } else { ask };
+        let went = self.asks(steps, ask, counts);
+        if let Some(number) = went.filter(|_| again) {
+            let group = self.change(number).group.as_ref().unwrap();
+            let what = match group.place {
+                1 => "a group begun",
+                _ => "a group started again",
+            };
+            *counts.entry(what.into()).or_default() += 1;
+        }
     }
 
     fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {

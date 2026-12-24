@@ -21,6 +21,7 @@ impl Stage {
         let set = if ask.person { set_by(&steps) } else { vec![] };
         self.step_begins();
         let number = match &ask.group {
+            Some(group) if ask.again => self.song.edit_again(group, steps, ask.by.clone())?,
             Some(group) => self.song.edit_group(group, steps, ask.by.clone())?,
             None => self.song.edit(steps, ask.by.clone())?,
         };

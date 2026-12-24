@@ -645,10 +645,19 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
+                // Two windows can call theirs the same.
+                let group = ask.get("group").and_then(Json::as_str);
+                let group = group.map(|group| format!("{} {group}", self.windows[window].name));
+                let again = match (ask.get("again"), &group) {
+                    (None | Some(Json::Bool(false)), _) => None,
+                    (Some(Json::Bool(true)), Some(group)) => Some((&by.who, &**group)),
+                    _ => return Answer::cannot(number, "only a group can be started again"),
+                };
+                let starts_again = again.is_some();
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
-                        edit = Some(edits::put_together(song, steps));
+                        edit = Some(edits::put_together(song, steps, again));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -656,13 +665,15 @@ impl Windows {
                     Err(Not::Wrong(wrong)) => return Answer::wrong(number, &wrong),
                     Err(Not::Refused { refusal, step, new }) => {
                         let refused = Refused::Song(refusal);
-                        return Answer::refused(number, &refused, &new).at_step(Some(step));
+                        return Answer::refused(number, &refused, &new).at_step(step);
                     }
                 };
                 let mut asks = Ask::person(by);
-                if let Some(group) = ask.get("group").and_then(Json::as_str) {
-                    // Two windows can call theirs the same.
-                    asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
+                if let Some(group) = group {
+                    asks = asks.in_group(&group);
+                }
+                if starts_again {
+                    asks = asks.again();
                 }
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {

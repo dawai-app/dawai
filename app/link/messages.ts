@@ -63,9 +63,12 @@ export type Action =
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } }; // a track or a row
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
- *  window makes it up, and dawai keeps those of different windows apart. */
+ *  window makes it up, and dawai keeps those of different windows apart. `again`: everything the group has done is taken back
+ *  first, so the steps work from the song as it was before it. It's still one change in that group. It's refused if someone has
+ *  changed the same thing since, which can be the person's own later edit: `causes` says who, and which change. Without such a
+ *  group, or once it was undone, it's its first edit. */
 export interface Asks {
-  edit: { steps: Step[]; group?: string };
+  edit: { steps: Step[] } & ({ group?: string; again?: never } | { group: string; again: true });
   /** A hand moves a setting that's a number. It's heard at once, and is no edit yet. Each drag has a `group` of its own. If
    *  another drag takes the setting, what still comes of this one does nothing. */
   turn: Turned & { now: number };

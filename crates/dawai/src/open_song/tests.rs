@@ -50,6 +50,7 @@ fn session(seed: u64, counts: &mut Counts) {
             person: who == "person",
             when: None,
             group: None,
+            again: false,
         };
         match dice.whole(1, 3) {
             1 => ask.at(When::Beat),
