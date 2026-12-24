@@ -584,7 +584,7 @@ fn an_open_file_is_read_without_going_back_to_its_path() {
         std::fs::remove_file(&scratch.0).unwrap();
         // Wherever someone else left it.
         std::io::copy(&mut file, &mut std::io::sink()).unwrap();
-        let found = SoundFile::of(file).unwrap();
+        let found = SoundFile::of(file, |_| ControlFlow::Continue(())).unwrap();
         let sound = found.read(|_| ControlFlow::Continue(())).unwrap();
         assert!(sound[..] == right[..], "{} bytes", bytes.len());
     }
@@ -658,6 +658,53 @@ fn a_name_means_nothing() {
     );
 }
 
+/// It begins like an M4A and has no track, as those from an iPhone.
+fn photo() -> Vec<u8> {
+    let part = |name: &[u8], has: &[u8]| {
+        let size = (8 + has.len() as u32).to_be_bytes();
+        [&size[..], name, has].concat()
+    };
+    [
+        part(b"ftyp", b"heic\0\0\0\0mif1heic"),
+        part(b"meta", &part(b"hdlr", b"\0\0\0\0\0\0\0\0pict")),
+        part(b"mdat", &[0x5a; 4_000]),
+    ]
+    .concat()
+}
+
+/// It has a track, but only of pictures.
+#[test]
+fn a_film_without_sound_isnt_a_sound_file() {
+    let mut bytes = std::fs::read(made("aac.m4a")).unwrap();
+    let kind = bytes.windows(4).position(|four| four == b"soun").unwrap();
+    bytes[kind..kind + 4].copy_from_slice(b"vide");
+    assert!(said(&bytes).starts_with("This isn't a sound file"));
+}
+
+/// Nothing says how long this one is, so all of it is gone through first.
+#[test]
+fn counting_how_long_it_is_can_be_stopped() {
+    let open = || std::fs::File::open(made("no-length.mp3")).unwrap();
+    let mut asked = 0;
+    let whole = SoundFile::of(open(), |_| {
+        asked += 1;
+        ControlFlow::Continue(())
+    });
+    assert!(whole.is_ok());
+    assert!(asked > 2, "it was asked {asked} times");
+    let mut told = vec![];
+    let stopped = SoundFile::of(open(), |frames| {
+        told.push(frames);
+        match told.len() {
+            2 => ControlFlow::Break(()),
+            _ => ControlFlow::Continue(()),
+        }
+    });
+    assert!(matches!(stopped, Err(Unreadable::Stopped)));
+    assert_eq!(told.len(), 2);
+    assert!(told[1] > told[0]);
+}
+
 #[test]
 fn what_cannot_be_read_says_why() {
     let cut = &wav(PLAIN, &plain(44_100, 2), &[])[..100_000];
@@ -668,6 +715,12 @@ fn what_cannot_be_read_says_why() {
     let mut flac = std::fs::read(made("stereo-16.flac")).unwrap();
     let middle = flac.len() / 2;
     flac[middle] ^= 16;
+    // The first two bytes of this look like an MP3's.
+    let text = format!(
+        "\u{feff}{}",
+        "Frogs and other friends of mine. ".repeat(3_000)
+    );
+    let long: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let letters: Vec<u8> = "\u{feff}Frogs"
         .encode_utf16()
         .flat_map(u16::to_le_bytes)
@@ -690,6 +743,8 @@ fn what_cannot_be_read_says_why() {
         (&odd, "This is a WAV, but of a sort dawai can't read"),
         (&flac, "This file is damaged"),
         (&letters, "This isn't a sound file"),
+        (&long, "This isn't a sound file"),
+        (&photo(), "This isn't a sound file"),
         (b"RIFF", "This isn't a sound file"),
         (b"\xff\xfb\x90\x00", "This isn't a sound file"),
     ] {

@@ -12,8 +12,27 @@ use translator::{node_id, number};
 pub(super) struct Hands {
     /// The one that has each setting, and where it is now.
     on: BTreeMap<(Id, String), (Step, Ask)>,
-    /// Those that another one took their setting from. They do nothing when they let go.
+    /// Those that another one, or an edit by a person, took their setting from. They do nothing when they let go.
     lost: HashSet<String>,
+}
+
+impl Hands {
+    /// The settings in these steps that a hand is on.
+    pub(super) fn under(&self, steps: &[Step]) -> Vec<(Id, String)> {
+        let set = steps.iter().filter_map(|step| match step {
+            Step::Set { id, field, .. } => Some((*id, field.strip_prefix("set.")?.to_string())),
+            _ => None,
+        });
+        set.filter(|key| self.on.contains_key(key)).collect()
+    }
+
+    /// A person has set these some other way since. The hands on them have them again once they move.
+    pub(super) fn lose(&mut self, all: &[(Id, String)]) {
+        for key in all {
+            let hand = self.on.remove(key);
+            self.lost.extend(hand.and_then(|(_, ask)| ask.group));
+        }
+    }
 }
 
 impl OpenSong {

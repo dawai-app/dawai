@@ -1,1 +1,1 @@
-{"is": "place", "turn": 4, "place": {"at": 83.104, "running": 123.604, "back": {"at": 64, "running": 136.5}}, "levels": {"t10": [0.41, 0.38]}}
+{"is": "place", "turn": 4, "place": {"at": 83.104, "running": 123.604, "back": {"at": 64, "running": 136.5}}, "levels": {"t10": [0.41, 0.38]}, "moving": {"n5": {"cutoff": 812.3}}}

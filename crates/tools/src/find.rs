@@ -1016,7 +1016,7 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
         assert_eq!(format!("{nodes}{tools}"), without_help);
         let breaks = in_song(song, json!({"for": ["breaks"]}));
         let says = format!(
-            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n  record, help: Record bars of the song, cut the recording into slices, and play them\n{GIVE_A_NAME}"
+            "Found for \"breaks\":\n  Old break ({old}), a sample: 2 s, 8 slices\n  record, help: Record bars of the song, cut the recording into slices, and play them\n  sound file, help: Bring a sound file from the Mac into the song, to play it or chop it\n{GIVE_A_NAME}"
         );
         assert_eq!(breaks, says);
         let only_nodes = in_song(song, json!({"for": ["breaks"], "kind": "node"}));

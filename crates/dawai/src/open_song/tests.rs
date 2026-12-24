@@ -508,7 +508,17 @@ fn a_hand_whose_knob_someone_else_took_does_nothing_when_it_lets_go() {
     assert_eq!(open.hand_lets_go(to(500.0), drag("one")).unwrap(), None);
     open.hand_gives_up(filter, "set.cutoff", &drag("one"));
     assert_eq!(stored(&open), Some(1_000.0.into()));
-    // The song is about to close with a hand still on the knob.
+    // Someone types a value while the other one holds still.
+    let types = |open: &mut OpenSong, x| open.edit(vec![to(x)], Ask::person(by())).unwrap();
+    let typed = types(&mut open, 300.0).unwrap();
+    assert_eq!(open.hand_lets_go(to(700.0), drag("two")).unwrap(), None);
+    assert_eq!(stored(&open), Some(300.0.into()));
+    let newest = open.stage.song().since(typed.number).count();
+    assert_eq!(newest, 0, "nothing was added");
+    // One that moves again has it again. And the song is about to close with that hand still on the knob.
+    open.hand_turns(to(500.0), drag("three")).unwrap();
+    types(&mut open, 400.0).unwrap();
+    open.hand_turns(to(600.0), drag("three")).unwrap();
     open.all_let_go();
-    assert_eq!(stored(&open), Some(700.0.into()));
+    assert_eq!(stored(&open), Some(600.0.into()));
 }

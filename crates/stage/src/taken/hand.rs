@@ -27,17 +27,18 @@ impl Stage {
         let (before, edits) = match line {
             // What had it before any hand is kept once, whoever's hand comes next.
             Some(Line {
-                by: Taker::Hand { on, edits },
+                by: Taker::Hand { before, edits, .. },
                 ..
-            }) => {
-                let before = on.as_ref().and_then(|(_, before)| before.clone());
-                (before, edits.clone())
-            }
+            }) => (before.clone(), edits.clone()),
             Some(line) => (Some(Box::new(self.stopped(&key, line))), vec![]),
             None => (None, vec![]),
         };
-        let on = Some((to, before));
-        let is_there = self.takes(node, id, Taker::Hand { on, edits }, who);
+        let by = Taker::Hand {
+            on: Some(to),
+            before,
+            edits,
+        };
+        let is_there = self.takes(node, id, by, who);
         if let Some(line) = self.taken.0.get_mut(&key).filter(|_| is_there) {
             line.until_landed = until_landed;
         }
@@ -53,11 +54,11 @@ impl Stage {
         let Some(mut line) = self.taken.0.remove(&key) else {
             return;
         };
-        let Taker::Hand { on, edits } = &mut line.by else {
+        let Taker::Hand { on, before, edits } = &mut line.by else {
             self.taken.0.insert(key, line);
             return;
         };
-        let Some((last, before)) = on.take() else {
+        let Some(last) = on.take() else {
             self.taken.0.insert(key, line);
             return;
         };
@@ -84,13 +85,12 @@ impl Stage {
             return;
         };
         let before = match &mut line.by {
-            Taker::Hand { on, edits } => {
-                let before = on.take().and_then(|(_, before)| before);
-                if edits.is_empty() {
-                    before.map(|line| *line)
-                } else {
-                    Some(line)
-                }
+            Taker::Hand { before, edits, .. } if edits.is_empty() => {
+                before.take().map(|line| *line)
+            }
+            Taker::Hand { on, .. } => {
+                *on = None;
+                Some(line)
             }
             _ => Some(line),
         };

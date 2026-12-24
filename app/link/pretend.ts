@@ -73,7 +73,7 @@ export class Pretend {
 
   say(...all: FromDawai[]) { for (const m of all) this.#all?.heard(JSON.stringify(m)); }
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, moving } satisfies PlaceNow)); }
 
   /** The connection breaks. What it heard before still counts. */
   cut(down = false) {
@@ -149,8 +149,8 @@ export class Pretend {
       if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
     if (m.is === "play" || m.is === "pause" || m.is === "jump") {
-      const { place, unheard, silent, by } = this.playback;
-      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by }) };
+      const { place, unheard, silent, by, would_be_heard, stopped_by } = this.playback;
+      this.playback = { playing: m.is === "jump" ? this.playback.playing : m.is === "play", turn: this.playback.turn + 1, place: m.is === "jump" ? { ...place, at: m.at } : place, unheard: m.is === "play" ? false : unheard, ...(m.is === "jump" && { silent, by, would_be_heard, stopped_by }) };
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "loop") { // at once, wherever the song is

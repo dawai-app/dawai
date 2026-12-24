@@ -162,6 +162,24 @@ pub fn stop((node, setting): Which, names: &Names) -> Action {
     does(Act::EndRamp { node, setting }, title)
 }
 
+/// Of the ramps it stopped, those that weren't there, each as a sentence. Before that it wasn't sure, because something waits
+/// that can still change them. One whose node is swapped for one with another unit isn't there either.
+pub fn had_no_ramp(call: &Call, before: &Before, acts: &[Act], asked: &Asked) -> Vec<String> {
+    let Some(landed) = asked.landed.as_ref().filter(|_| before.same.is_empty()) else {
+        return vec![];
+    };
+    let names = Names::new(call.dawai.stage().song().records());
+    let none = acts.iter().filter_map(|act| match act {
+        Act::EndRamp { node, setting } => {
+            let one = (*node, setting.clone());
+            let is_over = landed.settings.contains(&one);
+            (!is_over).then(|| format!("No ramp was moving {}.", names.setting(*node, setting)))
+        }
+        _ => None,
+    });
+    none.collect()
+}
+
 /// Where ramps arrive, if that's sure: on which bar, when all of them take as many.
 pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
     let over = acts.iter().filter_map(|act| match act {
@@ -435,6 +453,12 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
             let (name, by) = (name(*node, setting), call.name_of(by));
             Some(format!(
                 "#{number} won't do anything to {name}: {by} took hold of it while that waited. If you still want it, ask them first."
+            ))
+        }
+        Told::RampDoesntFit { node, setting } => {
+            let name = name(*node, setting);
+            Some(format!(
+                "#{number}'s ramp on {name} didn't begin: that node was changed for another while it waited, and the value doesn't fit it. Look at it before you ask for a new ramp."
             ))
         }
         Told::RampTaken {
