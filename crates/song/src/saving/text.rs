@@ -540,7 +540,7 @@ impl Line {
         read_id(&self.text(name)?)
     }
 
-    fn each<T, E: From<String>>(
+    pub fn each<T, E: From<String>>(
         &mut self,
         name: &str,
         read: impl FnMut(Json) -> Result<T, E>,
