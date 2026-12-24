@@ -1,0 +1,256 @@
+== speed ec5d1a2c, 1
+The block where a drum track goes round, 48 hits held: 0.052 ms at best, 0.059 in the middle, 8.012 at worst. A block lasts 0.667 ms.
+200 tracks, nothing changes: 1.99 ms to make it ready. The block it takes over in: 0.376 ms, and an ordinary one 0.286 ms.
+200 tracks, one knob changes: 1.97 ms to make it ready. The block it takes over in: 0.379 ms, and an ordinary one 0.287 ms.
+200 tracks, one note changes: 1.97 ms to make it ready. The block it takes over in: 0.377 ms, and an ordinary one 0.287 ms.
+200 tracks, one new node changes: 1.99 ms to make it ready. The block it takes over in: 0.383 ms, and an ordinary one 0.287 ms.
+Another tempo right where it goes round, 48 hits held: 0.116 ms at best, 0.165 in the middle, 0.217 at worst.
+Another tempo right where it goes round, 200 tracks: 0.389 ms at best, 0.424 in the middle, 0.558 at worst.
+1 tracks: 0.16 % of a core, so one core plays 606. 122 ns a block for each node
+10 tracks: 1.27 % of a core, so one core plays 787. 118 ns a block for each node
+30 tracks: 3.79 % of a core, so one core plays 791. 119 ns a block for each node
+100 tracks: 12.62 % of a core, so one core plays 792. 120 ns a block for each node
+1 voices held: 0.63 % of a core. With all eight spare ones fading too: 0.75 %
+8 voices held: 0.65 % of a core. With all eight spare ones fading too: 1.57 %
+64 voices held: 4.85 % of a core. With all eight spare ones fading too: 6.40 %
+== speed a2ed9248, 1
+The block where a drum track goes round, 48 hits held: 0.050 ms at best, 0.055 in the middle, 0.127 at worst. A block lasts 0.667 ms.
+The block where the song goes back, a drum track on the timeline: 0.049 ms at best, 0.055 in the middle, 0.074 at worst.
+The block where the song goes back, a drum track launched: 0.009 ms at best, 0.020 in the middle, 0.027 at worst.
+200 tracks, nothing changes: 1.97 ms to make it ready. The block it takes over in: 0.389 ms, and an ordinary one 0.289 ms.
+200 tracks, one knob changes: 1.96 ms to make it ready. The block it takes over in: 0.390 ms, and an ordinary one 0.289 ms.
+200 tracks, one note changes: 1.97 ms to make it ready. The block it takes over in: 0.392 ms, and an ordinary one 0.289 ms.
+200 tracks, one new node changes: 1.99 ms to make it ready. The block it takes over in: 0.396 ms, and an ordinary one 0.287 ms.
+Another tempo right where it goes round, 48 hits held: 0.106 ms at best, 0.144 in the middle, 0.178 at worst.
+Another tempo right where it goes round, 200 tracks: 0.298 ms at best, 0.314 in the middle, 0.336 at worst.
+1 tracks: 0.18 % of a core, so one core plays 567. 131 ns a block for each node
+10 tracks: 1.30 % of a core, so one core plays 766. 121 ns a block for each node
+30 tracks: 3.78 % of a core, so one core plays 793. 119 ns a block for each node
+100 tracks: 12.91 % of a core, so one core plays 774. 123 ns a block for each node
+1 voices held: 0.62 % of a core. With all eight spare ones fading too: 0.74 %
+8 voices held: 0.63 % of a core. With all eight spare ones fading too: 1.47 %
+64 voices held: 4.66 % of a core. With all eight spare ones fading too: 6.29 %
+== speed 5f9ccd55, 1
+The block where a drum track goes round, 48 hits held: 0.051 ms at best, 0.059 in the middle, 1.164 at worst. A block lasts 0.667 ms.
+200 tracks, nothing changes: 2.31 ms to make it ready. The block it takes over in: 0.459 ms, and an ordinary one 0.304 ms.
+200 tracks, one knob changes: 2.24 ms to make it ready. The block it takes over in: 0.457 ms, and an ordinary one 0.296 ms.
+200 tracks, one note changes: 2.31 ms to make it ready. The block it takes over in: 0.461 ms, and an ordinary one 0.316 ms.
+200 tracks, one new node changes: 2.05 ms to make it ready. The block it takes over in: 0.398 ms, and an ordinary one 0.289 ms.
+Another tempo right where it goes round, 48 hits held: 0.145 ms at best, 0.148 in the middle, 0.190 at worst.
+Another tempo right where it goes round, 200 tracks: 0.408 ms at best, 0.451 in the middle, 0.593 at worst.
+1 tracks: 0.18 % of a core, so one core plays 561. 132 ns a block for each node
+10 tracks: 1.36 % of a core, so one core plays 735. 126 ns a block for each node
+30 tracks: 4.15 % of a core, so one core plays 722. 131 ns a block for each node
+100 tracks: 13.62 % of a core, so one core plays 734. 129 ns a block for each node
+1 voices held: 0.59 % of a core. With all eight spare ones fading too: 0.71 %
+8 voices held: 0.59 % of a core. With all eight spare ones fading too: 1.39 %
+64 voices held: 4.48 % of a core. With all eight spare ones fading too: 6.03 %
+== late, 1
+
+running 1 test
+  It played to tick 11327. Busy for 20 ms or more, when and for how long: []
+First song, nothing: 10 times. Longest look 0.0 ms, longest answer 0.0 ms, the song's thread busy at most 0.5 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11198. Busy for 20 ms or more, when and for how long: []
+First song, a knob dragged: 134 times. Longest look 0.0 ms, longest answer 1.4 ms, the song's thread busy at most 1.3 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11241. Busy for 20 ms or more, when and for how long: []
+First song, agents' edits for the next bar: 48 times. Longest look 0.0 ms, longest answer 0.4 ms, the song's thread busy at most 1.6 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11714. Busy for 20 ms or more, when and for how long: [(1233, 24), (2059, 45), (2443, 28), (2844, 24), (3683, 48), (4071, 26), (4517, 65), (5302, 43), (5689, 28), (6125, 62), (6395, 29)]
+First song, the largest edit: 13 times. Longest look 0.0 ms, longest answer 67.3 ms, the song's thread busy at most 65.6 ms at a stretch. Late { plans: 1, tempos: 0, most: 12.479167ms }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11220. Busy for 20 ms or more, when and for how long: []
+First song, an agent looks again and again: 40 times. Longest look 1.2 ms, longest answer 1.8 ms, the song's thread busy at most 1.1 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11392. Busy for 20 ms or more, when and for how long: [(1315, 100), (1441, 102), (1561, 97), (1690, 98), (1822, 108), (1938, 103), (2062, 97), (2194, 104), (2326, 104), (2447, 107), (2572, 106), (2687, 96), (2809, 98), (2928, 96), (3058, 101), (3185, 99), (3311, 103), (3431, 96), (3556, 99), (3682, 98), (3808, 103), (3934, 103), (4056, 103), (4176, 96), (4303, 100), (4433, 108), (4549, 97), (4672, 96), (4803, 99), (4927, 97), (5047, 96), (5173, 102), (5293, 97), (5420, 101), (5537, 98), (5667, 98), (5787, 96), (5913, 103), (6036, 101), (6158, 96), (6286, 100)]
+First song, on purpose: the song's thread held up for 100 ms: 41 times. Longest look 0.0 ms, longest answer 110.8 ms, the song's thread busy at most 108.8 ms at a stretch. Late { plans: 1, tempos: 0, most: 33.8125ms }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 10788. Busy for 20 ms or more, when and for how long: [(727, 26), (1274, 38)]
+100 tracks, nothing: 10 times. Longest look 0.0 ms, longest answer 0.0 ms, the song's thread busy at most 38.5 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 6.6 ms after its time at most.
+  It played to tick 10808. Busy for 20 ms or more, when and for how long: [(1252, 42)]
+100 tracks, a knob dragged: 132 times. Longest look 0.0 ms, longest answer 5.4 ms, the song's thread busy at most 42.7 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 6.9 ms after its time at most.
+test how_late has been running for over 60 seconds
+  It played to tick 10829. Busy for 20 ms or more, when and for how long: [(725, 23), (1268, 37)]
+100 tracks, agents' edits for the next bar: 48 times. Longest look 0.0 ms, longest answer 0.1 ms, the song's thread busy at most 37.7 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 9.1 ms after its time at most.
+  It played to tick 11218. Busy for 20 ms or more, when and for how long: [(1260, 37), (2099, 32), (3721, 34), (4544, 45), (5327, 31), (6160, 52)]
+100 tracks, the largest edit: 13 times. Longest look 0.0 ms, longest answer 55.2 ms, the song's thread busy at most 52.2 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 13.3 ms after its time at most.
+  It played to tick 10788. Busy for 20 ms or more, when and for how long: [(1262, 44), (1304, 36), (1433, 37), (1553, 36), (1679, 38), (1799, 38), (1928, 40), (2071, 51), (2179, 41), (2300, 39), (2426, 38), (2551, 37), (2683, 42), (2809, 39), (2937, 40), (3064, 40), (3189, 37), (3309, 42), (3437, 37), (3567, 41), (3692, 41), (3812, 36), (3942, 40), (4070, 38), (4193, 40), (4315, 37), (4435, 37), (4560, 37), (4686, 38), (4805, 37), (4935, 41), (5057, 39), (5187, 38), (5315, 41), (5440, 39), (5569, 40), (5699, 38), (5830, 38), (5954, 37), (6084, 40), (6205, 38)]
+100 tracks, an agent looks again and again: 40 times. Longest look 53.6 ms, longest answer 54.4 ms, the song's thread busy at most 51.6 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 15.1 ms after its time at most.
+  It played to tick 10972. Busy for 20 ms or more, when and for how long: [(743, 32), (1404, 154)]
+200 tracks, nothing: 10 times. Longest look 0.0 ms, longest answer 0.0 ms, the song's thread busy at most 154.8 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 97.7 ms after its time at most.
+  It played to tick 10911. Busy for 20 ms or more, when and for how long: [(729, 23), (1388, 154)]
+200 tracks, a knob dragged: 130 times. Longest look 0.0 ms, longest answer 5.1 ms, the song's thread busy at most 154.8 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 98.2 ms after its time at most.
+  It played to tick 10890. Busy for 20 ms or more, when and for how long: [(732, 26), (1406, 159)]
+200 tracks, agents' edits for the next bar: 48 times. Longest look 0.0 ms, longest answer 0.2 ms, the song's thread busy at most 159.5 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 100.9 ms after its time at most.
+  It played to tick 11464. Busy for 20 ms or more, when and for how long: [(737, 24), (1414, 162), (2259, 35), (3872, 35), (4714, 60), (5490, 33), (6319, 49)]
+200 tracks, the largest edit: 13 times. Longest look 0.0 ms, longest answer 63.9 ms, the song's thread busy at most 162.6 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 118.3 ms after its time at most.
+  It played to tick 10788. Busy for 20 ms or more, when and for how long: [(743, 32), (1417, 167), (1581, 159), (1743, 157), (1905, 157), (2067, 157), (2237, 165), (2419, 177), (2593, 170), (2775, 177), (2946, 167), (3120, 170), (3296, 172), (3467, 168), (3646, 175), (3823, 173), (4004, 177), (4178, 170), (4360, 179), (4535, 172), (4719, 179), (4902, 179), (5082, 176), (5262, 176), (5455, 189), (5637, 177), (5809, 167), (5982, 168), (6150, 164), (6314, 159), (6476, 157)]
+200 tracks, an agent looks again and again: 29 times. Longest look 192.6 ms, longest answer 193.0 ms, the song's thread busy at most 189.0 ms at a stretch. Late { plans: 2, tempos: 0, most: 40.666667ms }. Refused None. The sound came 273.9 ms after its time at most.
+test how_late ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 111.10s
+
+== speed ec5d1a2c, 2
+The block where a drum track goes round, 48 hits held: 0.053 ms at best, 0.061 in the middle, 0.157 at worst. A block lasts 0.667 ms.
+200 tracks, nothing changes: 1.96 ms to make it ready. The block it takes over in: 0.384 ms, and an ordinary one 0.286 ms.
+200 tracks, one knob changes: 1.93 ms to make it ready. The block it takes over in: 0.379 ms, and an ordinary one 0.286 ms.
+200 tracks, one note changes: 1.95 ms to make it ready. The block it takes over in: 0.379 ms, and an ordinary one 0.286 ms.
+200 tracks, one new node changes: 1.93 ms to make it ready. The block it takes over in: 0.381 ms, and an ordinary one 0.286 ms.
+Another tempo right where it goes round, 48 hits held: 0.128 ms at best, 0.183 in the middle, 0.203 at worst.
+Another tempo right where it goes round, 200 tracks: 0.395 ms at best, 0.423 in the middle, 0.485 at worst.
+1 tracks: 0.16 % of a core, so one core plays 615. 120 ns a block for each node
+10 tracks: 1.26 % of a core, so one core plays 796. 116 ns a block for each node
+30 tracks: 3.79 % of a core, so one core plays 792. 119 ns a block for each node
+100 tracks: 12.67 % of a core, so one core plays 789. 120 ns a block for each node
+1 voices held: 0.58 % of a core. With all eight spare ones fading too: 0.69 %
+8 voices held: 0.60 % of a core. With all eight spare ones fading too: 1.41 %
+64 voices held: 4.51 % of a core. With all eight spare ones fading too: 5.97 %
+== speed a2ed9248, 2
+The block where a drum track goes round, 48 hits held: 0.049 ms at best, 0.055 in the middle, 0.065 at worst. A block lasts 0.667 ms.
+The block where the song goes back, a drum track on the timeline: 0.055 ms at best, 0.063 in the middle, 0.093 at worst.
+The block where the song goes back, a drum track launched: 0.010 ms at best, 0.020 in the middle, 0.030 at worst.
+200 tracks, nothing changes: 1.92 ms to make it ready. The block it takes over in: 0.385 ms, and an ordinary one 0.289 ms.
+200 tracks, one knob changes: 1.92 ms to make it ready. The block it takes over in: 0.386 ms, and an ordinary one 0.288 ms.
+200 tracks, one note changes: 1.93 ms to make it ready. The block it takes over in: 0.389 ms, and an ordinary one 0.288 ms.
+200 tracks, one new node changes: 1.96 ms to make it ready. The block it takes over in: 0.393 ms, and an ordinary one 0.290 ms.
+Another tempo right where it goes round, 48 hits held: 0.119 ms at best, 0.161 in the middle, 0.180 at worst.
+Another tempo right where it goes round, 200 tracks: 0.302 ms at best, 0.314 in the middle, 0.322 at worst.
+1 tracks: 0.17 % of a core, so one core plays 580. 128 ns a block for each node
+10 tracks: 1.30 % of a core, so one core plays 769. 120 ns a block for each node
+30 tracks: 3.87 % of a core, so one core plays 775. 122 ns a block for each node
+100 tracks: 12.73 % of a core, so one core plays 786. 121 ns a block for each node
+1 voices held: 0.60 % of a core. With all eight spare ones fading too: 0.73 %
+8 voices held: 0.62 % of a core. With all eight spare ones fading too: 1.43 %
+64 voices held: 4.65 % of a core. With all eight spare ones fading too: 6.23 %
+== speed 5f9ccd55, 2
+The block where a drum track goes round, 48 hits held: 0.049 ms at best, 0.054 in the middle, 0.066 at worst. A block lasts 0.667 ms.
+200 tracks, nothing changes: 1.91 ms to make it ready. The block it takes over in: 0.384 ms, and an ordinary one 0.288 ms.
+200 tracks, one knob changes: 1.92 ms to make it ready. The block it takes over in: 0.385 ms, and an ordinary one 0.288 ms.
+200 tracks, one note changes: 1.92 ms to make it ready. The block it takes over in: 0.384 ms, and an ordinary one 0.287 ms.
+200 tracks, one new node changes: 1.91 ms to make it ready. The block it takes over in: 0.382 ms, and an ordinary one 0.289 ms.
+Another tempo right where it goes round, 48 hits held: 0.117 ms at best, 0.144 in the middle, 0.161 at worst.
+Another tempo right where it goes round, 200 tracks: 0.402 ms at best, 0.431 in the middle, 0.591 at worst.
+1 tracks: 0.16 % of a core, so one core plays 610. 122 ns a block for each node
+10 tracks: 1.25 % of a core, so one core plays 798. 116 ns a block for each node
+30 tracks: 3.82 % of a core, so one core plays 786. 120 ns a block for each node
+100 tracks: 12.66 % of a core, so one core plays 790. 120 ns a block for each node
+1 voices held: 0.59 % of a core. With all eight spare ones fading too: 0.71 %
+8 voices held: 0.60 % of a core. With all eight spare ones fading too: 1.37 %
+64 voices held: 4.46 % of a core. With all eight spare ones fading too: 6.05 %
+== late, 2
+
+running 1 test
+  It played to tick 11241. Busy for 20 ms or more, when and for how long: []
+First song, nothing: 10 times. Longest look 0.0 ms, longest answer 0.0 ms, the song's thread busy at most 6.3 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11263. Busy for 20 ms or more, when and for how long: []
+First song, a knob dragged: 133 times. Longest look 0.0 ms, longest answer 1.8 ms, the song's thread busy at most 1.5 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11241. Busy for 20 ms or more, when and for how long: []
+First song, agents' edits for the next bar: 48 times. Longest look 0.0 ms, longest answer 0.3 ms, the song's thread busy at most 0.8 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11714. Busy for 20 ms or more, when and for how long: [(1234, 23), (2063, 43), (2456, 29), (2857, 23), (3681, 45), (4066, 28), (4508, 70), (5290, 48), (5676, 23), (6118, 61), (6396, 29)]
+First song, the largest edit: 13 times. Longest look 0.0 ms, longest answer 72.6 ms, the song's thread busy at most 70.0 ms at a stretch. Late { plans: 1, tempos: 0, most: 1.8125ms }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11435. Busy for 20 ms or more, when and for how long: []
+First song, an agent looks again and again: 41 times. Longest look 2.7 ms, longest answer 3.0 ms, the song's thread busy at most 2.6 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 11392. Busy for 20 ms or more, when and for how long: [(1312, 99), (1443, 104), (1574, 108), (1694, 107), (1817, 105), (1940, 105), (2061, 107), (2178, 98), (2306, 100), (2430, 96), (2554, 100), (2684, 109), (2797, 100), (2925, 105), (3043, 101), (3165, 98), (3292, 103), (3414, 103), (3547, 106), (3662, 96), (3798, 104), (3922, 105), (4037, 95), (4173, 105), (4291, 99), (4419, 100), (4540, 97), (4675, 104), (4796, 103), (4918, 101), (5035, 98), (5168, 106), (5283, 101), (5406, 98), (5539, 109), (5661, 105), (5775, 95), (5906, 100), (6030, 96), (6150, 99), (6279, 101)]
+First song, on purpose: the song's thread held up for 100 ms: 41 times. Longest look 0.0 ms, longest answer 110.3 ms, the song's thread busy at most 109.3 ms at a stretch. Late { plans: 1, tempos: 0, most: 33.8125ms }. Refused None. The sound came 0.0 ms after its time at most.
+  It played to tick 10788. Busy for 20 ms or more, when and for how long: [(1264, 46)]
+100 tracks, nothing: 10 times. Longest look 0.0 ms, longest answer 0.0 ms, the song's thread busy at most 46.9 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 15.2 ms after its time at most.
+  It played to tick 10808. Busy for 20 ms or more, when and for how long: [(1265, 43)]
+100 tracks, a knob dragged: 130 times. Longest look 0.0 ms, longest answer 5.7 ms, the song's thread busy at most 43.9 ms at a stretch. Late { plans: 1, tempos: 0, most: 0ns }. Refused None. The sound came 29.2 ms after its time at most.
+test how_late has been running for over 60 seconds
+  It played to tick 10829. Busy for 20 ms or more, when and for how long: [(1256, 38)]
+100 tracks, agents' edits for the next bar: 49 times. Longest look 0.0 ms, longest answer 0.2 ms, the song's thread busy at most 38.1 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 12.2 ms after its time at most.
+  It played to tick 11218. Busy for 20 ms or more, when and for how long: [(1266, 47), (2101, 31), (3724, 37), (4549, 49), (5344, 34), (5734, 26), (6165, 52)]
+100 tracks, the largest edit: 13 times. Longest look 0.0 ms, longest answer 57.0 ms, the song's thread busy at most 52.4 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 12.0 ms after its time at most.
+  It played to tick 10972. Busy for 20 ms or more, when and for how long: [(730, 20), (1281, 44), (1322, 37), (1443, 39), (1565, 38), (1685, 37), (1812, 44), (1928, 37), (2048, 40), (2168, 37), (2290, 40), (2412, 40), (2533, 38), (2654, 39), (2777, 40), (2901, 38), (3027, 38), (3149, 41), (3271, 38), (3392, 38), (3514, 40), (3634, 38), (3756, 39), (3878, 39), (4000, 41), (4121, 39), (4244, 39), (4364, 39), (4485, 39), (4606, 37), (4729, 42), (4849, 40), (4969, 38), (5089, 38), (5211, 38), (5333, 41), (5454, 38), (5581, 42), (5704, 39), (5825, 37), (5950, 38), (6072, 38), (6197, 38), (6321, 38)]
+100 tracks, an agent looks again and again: 42 times. Longest look 48.2 ms, longest answer 48.3 ms, the song's thread busy at most 44.7 ms at a stretch. Late { plans: 1, tempos: 0, most: 666.667µs }. Refused None. The sound came 12.0 ms after its time at most.
+  It played to tick 10911. Busy for 20 ms or more, when and for how long: [(730, 25), (1399, 155)]
+200 tracks, nothing: 10 times. Longest look 0.0 ms, longest answer 0.0 ms, the song's thread busy at most 155.1 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 116.4 ms after its time at most.
+  It played to tick 10870. Busy for 20 ms or more, when and for how long: [(728, 26), (1389, 157)]
+200 tracks, a knob dragged: 132 times. Longest look 0.0 ms, longest answer 10.7 ms, the song's thread busy at most 157.8 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 136.6 ms after its time at most.
+  It played to tick 10972. Busy for 20 ms or more, when and for how long: [(735, 28), (1410, 164)]
+200 tracks, agents' edits for the next bar: 48 times. Longest look 0.0 ms, longest answer 0.2 ms, the song's thread busy at most 164.3 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 107.5 ms after its time at most.
+  It played to tick 11361. Busy for 20 ms or more, when and for how long: [(725, 23), (1389, 160), (2228, 30), (3841, 33), (4662, 50), (5447, 31), (6269, 48)]
+200 tracks, the largest edit: 13 times. Longest look 0.0 ms, longest answer 54.3 ms, the song's thread busy at most 160.1 ms at a stretch. Late { plans: 0, tempos: 0, most: 0ns }. Refused None. The sound came 99.4 ms after its time at most.
+  It played to tick 11115. Busy for 20 ms or more, when and for how long: [(729, 23), (1401, 159), (1561, 155), (1722, 155), (1883, 156), (2043, 155), (2203, 155), (2364, 156), (2525, 155), (2691, 162), (2851, 154), (3010, 154), (3170, 155), (3330, 155), (3491, 156), (3653, 156), (3813, 155), (3973, 154), (4132, 154), (4292, 155), (4452, 155), (4613, 157), (4780, 162), (4941, 156), (5100, 154), (5261, 156), (5425, 159), (5586, 155), (5746, 156), (5907, 156), (6069, 157), (6231, 157), (6395, 158), (6554, 155)]
+200 tracks, an agent looks again and again: 32 times. Longest look 164.1 ms, longest answer 166.9 ms, the song's thread busy at most 162.3 ms at a stretch. Late { plans: 1, tempos: 0, most: 44ms }. Refused None. The sound came 102.7 ms after its time at most.
+test how_late ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 111.29s
+
+== speed ec5d1a2c, 3
+The block where a drum track goes round, 48 hits held: 0.058 ms at best, 0.066 in the middle, 0.152 at worst. A block lasts 0.667 ms.
+200 tracks, nothing changes: 1.97 ms to make it ready. The block it takes over in: 0.373 ms, and an ordinary one 0.286 ms.
+200 tracks, one knob changes: 1.97 ms to make it ready. The block it takes over in: 0.374 ms, and an ordinary one 0.285 ms.
+200 tracks, one note changes: 1.96 ms to make it ready. The block it takes over in: 0.375 ms, and an ordinary one 0.286 ms.
+200 tracks, one new node changes: 2.00 ms to make it ready. The block it takes over in: 0.387 ms, and an ordinary one 0.287 ms.
+Another tempo right where it goes round, 48 hits held: 0.159 ms at best, 0.201 in the middle, 0.274 at worst.
+Another tempo right where it goes round, 200 tracks: 0.420 ms at best, 0.522 in the middle, 0.574 at worst.
+1 tracks: 0.17 % of a core, so one core plays 603. 123 ns a block for each node
+10 tracks: 1.33 % of a core, so one core plays 754. 123 ns a block for each node
+30 tracks: 3.82 % of a core, so one core plays 786. 120 ns a block for each node
+100 tracks: 12.75 % of a core, so one core plays 784. 121 ns a block for each node
+1 voices held: 0.70 % of a core. With all eight spare ones fading too: 0.74 %
+8 voices held: 0.67 % of a core. With all eight spare ones fading too: 1.45 %
+64 voices held: 4.89 % of a core. With all eight spare ones fading too: 6.07 %
+== speed a2ed9248, 3
+The block where a drum track goes round, 48 hits held: 0.053 ms at best, 0.055 in the middle, 0.157 at worst. A block lasts 0.667 ms.
+The block where the song goes back, a drum track on the timeline: 0.053 ms at best, 0.055 in the middle, 0.079 at worst.
+The block where the song goes back, a drum track launched: 0.009 ms at best, 0.018 in the middle, 0.034 at worst.
+200 tracks, nothing changes: 1.94 ms to make it ready. The block it takes over in: 0.387 ms, and an ordinary one 0.290 ms.
+200 tracks, one knob changes: 1.93 ms to make it ready. The block it takes over in: 0.390 ms, and an ordinary one 0.290 ms.
+200 tracks, one note changes: 1.93 ms to make it ready. The block it takes over in: 0.387 ms, and an ordinary one 0.290 ms.
+200 tracks, one new node changes: 1.92 ms to make it ready. The block it takes over in: 0.390 ms, and an ordinary one 0.290 ms.
+Another tempo right where it goes round, 48 hits held: 0.113 ms at best, 0.137 in the middle, 0.185 at worst.
+Another tempo right where it goes round, 200 tracks: 0.303 ms at best, 0.313 in the middle, 0.327 at worst.
+1 tracks: 0.17 % of a core, so one core plays 577. 128 ns a block for each node
+10 tracks: 1.31 % of a core, so one core plays 764. 121 ns a block for each node
+30 tracks: 3.90 % of a core, so one core plays 768. 123 ns a block for each node
+100 tracks: 12.76 % of a core, so one core plays 784. 121 ns a block for each node
+1 voices held: 0.63 % of a core. With all eight spare ones fading too: 0.76 %
+8 voices held: 0.65 % of a core. With all eight spare ones fading too: 1.49 %
+64 voices held: 4.84 % of a core. With all eight spare ones fading too: 6.46 %
+== speed 5f9ccd55, 3
+The block where a drum track goes round, 48 hits held: 0.053 ms at best, 0.055 in the middle, 0.503 at worst. A block lasts 0.667 ms.
+200 tracks, nothing changes: 2.04 ms to make it ready. The block it takes over in: 0.380 ms, and an ordinary one 0.286 ms.
+200 tracks, one knob changes: 2.02 ms to make it ready. The block it takes over in: 0.381 ms, and an ordinary one 0.287 ms.
+200 tracks, one note changes: 2.03 ms to make it ready. The block it takes over in: 0.381 ms, and an ordinary one 0.287 ms.
+200 tracks, one new node changes: 2.04 ms to make it ready. The block it takes over in: 0.382 ms, and an ordinary one 0.286 ms.
+Another tempo right where it goes round, 48 hits held: 0.107 ms at best, 0.142 in the middle, 0.175 at worst.
+Another tempo right where it goes round, 200 tracks: 0.398 ms at best, 0.427 in the middle, 0.559 at worst.
+1 tracks: 0.16 % of a core, so one core plays 613. 121 ns a block for each node
+10 tracks: 1.28 % of a core, so one core plays 783. 118 ns a block for each node
+30 tracks: 3.83 % of a core, so one core plays 784. 120 ns a block for each node
+100 tracks: 12.72 % of a core, so one core plays 786. 121 ns a block for each node
+1 voices held: 0.58 % of a core. With all eight spare ones fading too: 0.71 %
+8 voices held: 0.60 % of a core. With all eight spare ones fading too: 1.39 %
+64 voices held: 4.49 % of a core. With all eight spare ones fading too: 6.10 %
+== the slide
+
+running 1 test
+200 tracks, nothing changes: 128 samples take 2.397 ms on average, 3.458 in the middle, 3.599 for the slowest of a hundred, 3.746 at worst. They last 2.667 ms.
+200 tracks, a knob changes: 128 samples take 2.457 ms on average, 3.538 in the middle, 3.724 for the slowest of a hundred, 4.078 at worst. They last 2.667 ms.
+200 tracks, a limiter comes: 128 samples take 2.582 ms on average, 3.657 in the middle, 3.886 for the slowest of a hundred, 4.031 at worst. They last 2.667 ms.
+200 tracks, nothing changes: 128 samples take 2.442 ms on average, 3.507 in the middle, 4.143 for the slowest of a hundred, 4.515 at worst. They last 2.667 ms.
+200 tracks, a knob changes: 128 samples take 2.569 ms on average, 3.539 in the middle, 4.505 for the slowest of a hundred, 6.877 at worst. They last 2.667 ms.
+200 tracks, a limiter comes: 128 samples take 2.880 ms on average, 3.758 in the middle, 4.965 for the slowest of a hundred, 8.958 at worst. They last 2.667 ms.
+200 tracks, nothing changes: 128 samples take 2.471 ms on average, 3.530 in the middle, 4.365 for the slowest of a hundred, 4.422 at worst. They last 2.667 ms.
+200 tracks, a knob changes: 128 samples take 2.501 ms on average, 3.598 in the middle, 4.415 for the slowest of a hundred, 4.526 at worst. They last 2.667 ms.
+200 tracks, a limiter comes: 128 samples take 2.575 ms on average, 3.674 in the middle, 3.866 for the slowest of a hundred, 4.002 at worst. They last 2.667 ms.
+test a_limiter_comes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.21s
+
+The engine, 200 tracks, nothing changes: a block takes 0.291 ms on average, 0.290 in the middle, 0.309 for the slowest of a hundred, 0.350 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, nothing changes, 2.5 s later: a block takes 0.291 ms on average, 0.291 in the middle, 0.308 for the slowest of a hundred, 0.359 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, the same plan again: a block takes 0.292 ms on average, 0.291 in the middle, 0.313 for the slowest of a hundred, 0.392 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, the same plan again, 2.5 s later: a block takes 0.291 ms on average, 0.291 in the middle, 0.310 for the slowest of a hundred, 0.358 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, a limiter comes: a block takes 0.313 ms on average, 0.313 in the middle, 0.330 for the slowest of a hundred, 0.427 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, a limiter comes, 2.5 s later: a block takes 0.296 ms on average, 0.296 in the middle, 0.317 for the slowest of a hundred, 0.404 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, nothing changes: a block takes 0.291 ms on average, 0.290 in the middle, 0.315 for the slowest of a hundred, 0.360 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, nothing changes, 2.5 s later: a block takes 0.296 ms on average, 0.290 in the middle, 0.364 for the slowest of a hundred, 2.366 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, the same plan again: a block takes 0.291 ms on average, 0.290 in the middle, 0.304 for the slowest of a hundred, 0.421 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, the same plan again, 2.5 s later: a block takes 0.291 ms on average, 0.290 in the middle, 0.316 for the slowest of a hundred, 0.410 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, a limiter comes: a block takes 0.318 ms on average, 0.314 in the middle, 0.425 for the slowest of a hundred, 1.117 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, a limiter comes, 2.5 s later: a block takes 0.302 ms on average, 0.298 in the middle, 0.362 for the slowest of a hundred, 0.496 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, nothing changes: a block takes 0.290 ms on average, 0.290 in the middle, 0.308 for the slowest of a hundred, 0.366 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, nothing changes, 2.5 s later: a block takes 0.293 ms on average, 0.291 in the middle, 0.317 for the slowest of a hundred, 0.365 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, the same plan again: a block takes 0.288 ms on average, 0.288 in the middle, 0.309 for the slowest of a hundred, 0.388 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, the same plan again, 2.5 s later: a block takes 0.289 ms on average, 0.290 in the middle, 0.306 for the slowest of a hundred, 0.330 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, a limiter comes: a block takes 0.313 ms on average, 0.313 in the middle, 0.333 for the slowest of a hundred, 0.415 at worst. It lasts 0.667 ms.
+The engine, 200 tracks, a limiter comes, 2.5 s later: a block takes 0.295 ms on average, 0.295 in the middle, 0.316 for the slowest of a hundred, 0.450 at worst. It lasts 0.667 ms.
+ 05:11:20 up  6:47,  0 user,  load average: 0.96, 0.89, 2.46
