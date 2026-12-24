@@ -1,11 +1,13 @@
 import { createContext, useContext, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial, type Setting } from "../dial.ts";
+import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
 import { Button, Rename, useMenu, type MenuItem } from "./basic.tsx";
 
 /** What a meter reads now, 0 to 1. Read on every frame, so it never goes through React. */
 export type Meter = () => number;
+export { gone };
 
 // A knob turns from 7 o'clock to 5 o'clock.
 const FIRST = -135, SWEEP = 270;
@@ -98,16 +100,16 @@ export function Type({ setting, close, back }: { setting: Setting; close: () => 
 
 /** Moves a bar and its peak without React. `ref` goes on the element holding `.fill` and `.peak`. */
 function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) {
-  const peak = useRef({ at: 0, until: 0 });
+  const shown = useRef(EMPTY);
   // Only when it reads differently from what's there, which a render may have put there. So one that stands still changes nothing.
   const write = (name: string, v: number) => { const { style } = ref.current!, text = v.toFixed(4); if (style.getPropertyValue(name) !== text) style.setProperty(name, text); };
   useFrame(() => {
+    // Muted, or nobody can read it: what was there isn't fallen from later.
+    if (!meter || meter === gone) shown.current = EMPTY;
     if (!meter || !ref.current) return;
-    const v = Math.max(0, Math.min(1, meter())), now = performance.now(), p = peak.current;
-    if (v >= p.at) peak.current = { at: v, until: now + 900 };
-    else if (now > p.until) p.at = Math.max(v, p.at - 0.012);
-    write("--now", v);
-    write("--peak", peak.current.at);
+    if (meter !== gone) shown.current = falls(shown.current, Math.max(0, Math.min(1, meter())), performance.now());
+    write("--now", shown.current.bar);
+    write("--peak", shown.current.peak);
   });
 }
 

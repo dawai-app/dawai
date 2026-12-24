@@ -4,8 +4,10 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look, undo};
+use tools::{Call, cue, edit, find, look, undo};
 
+#[path = "edits/help.rs"]
+mod help;
 #[path = "edits/slices.rs"]
 mod slices;
 
@@ -1488,7 +1490,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, drive, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, delay, drive, eq, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),

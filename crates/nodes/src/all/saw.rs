@@ -6,7 +6,7 @@ node! {
     takes: [notes],
     gives: Sound,
     settings: {
-        tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note.";
+        tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents.";
         level: Level(-60.0..6.0) fast = -6.0, "How loud it is.";
     }
 }

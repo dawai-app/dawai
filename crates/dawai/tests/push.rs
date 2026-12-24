@@ -1,6 +1,5 @@
 //! How far to turn up the limiter on Master to reach a loudness. A wrong push is suddenly loud.
-use dawai::{Moves, OpenSong, Push, RATE, Reach, Render, What, first_song, test_song};
-use measure::Meter;
+use dawai::{Find, Moves, OpenSong, Push, Reach, What, first_song, test_song};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::Ask;
 use std::time::{Duration, Instant};
@@ -57,11 +56,13 @@ fn short() -> What {
     }
 }
 
-/// What an ordinary render of it measures.
-fn loudness(render: Render) -> Option<f64> {
-    let mut meter = Meter::new(RATE).unwrap();
-    render.run(|piece| meter.add(piece)).unwrap();
-    meter.finish().loudness
+/// What `hear` says of it.
+fn loudness(open: &OpenSong, what: What) -> Option<f64> {
+    let from = match what {
+        What::Bars { from, .. } => from,
+        _ => Ticks(0),
+    };
+    tools::loudness(&mut open.to_hear(what).begin().unwrap(), from).unwrap()
 }
 
 fn limiter(open: &OpenSong) -> Option<(Id, &'static str)> {
@@ -78,12 +79,28 @@ fn plenty() -> Instant {
     Instant::now() + Duration::from_secs(600)
 }
 
+fn find_push(
+    open: &OpenSong,
+    what: What,
+    limiter: (Id, &'static str),
+    aim: f64,
+    now: Option<f64>,
+    done_by: Instant,
+) -> Push {
+    let find = Find {
+        limiter,
+        aim,
+        now,
+        done_by,
+        is_wanted: &|| true,
+    };
+    open.to_hear(what).find_push(&find).unwrap()
+}
+
 fn find(open: &OpenSong, what: What, aim: f64, now: f64) -> (f64, f64, Reach) {
     let limiter = limiter(open).unwrap();
-    let found = open
-        .to_hear(what)
-        .find_push(limiter, aim, Some(now), plenty());
-    match found.unwrap() {
+    let found = find_push(open, what, limiter, aim, Some(now), plenty());
+    match found {
         Push::Found {
             push,
             loudness,
@@ -97,11 +114,11 @@ fn find(open: &OpenSong, what: What, aim: f64, now: f64) -> (f64, f64, Reach) {
 fn heard_with(open: &mut OpenSong, what: What, push: f64) -> f64 {
     let limiter = limiter(open).unwrap().0;
     edit(open, vec![Step::set(limiter, "set.push", push)]);
-    loudness(open.to_hear(what)).unwrap()
+    loudness(open, what).unwrap()
 }
 
 fn what_was_heard_is_what_it_gives(mut open: OpenSong, what: fn() -> What) {
-    let now = loudness(open.to_hear(what())).unwrap();
+    let now = loudness(&open, what()).unwrap();
     let aim = now + 2.0;
     let before = open.stage().song().records().clone();
     let changes = open.stage().song().since(0).count();
@@ -136,7 +153,7 @@ fn the_push_it_gives_on_drums_is_the_one_that_was_heard_in_full() {
 #[test]
 fn well_under_the_ceiling_the_push_is_the_difference() {
     let open = quiet();
-    let now = loudness(open.to_hear(short())).unwrap();
+    let now = loudness(&open, short()).unwrap();
     for difference in [6.0, -6.0] {
         let (push, _, how) = find(&open, short(), now + difference, now);
         assert_eq!((push, how), (push_of(&open) + difference, Reach::Reached));
@@ -145,7 +162,7 @@ fn well_under_the_ceiling_the_push_is_the_difference() {
 
 fn it_stops_at_the_end_of_the_range(mut open: OpenSong, what: fn() -> What, ends: &[(f64, f64)]) {
     for &(aim, end) in ends {
-        let now = loudness(open.to_hear(what())).unwrap();
+        let now = loudness(&open, what()).unwrap();
         let (push, heard, how) = find(&open, what(), aim, now);
         assert_eq!((push, how), (end, Reach::CantReach));
         assert_eq!(heard_with(&mut open, what(), push), heard);
@@ -169,11 +186,9 @@ fn out_of_reach_on_drums_it_stays_in_the_settings_range_in_full() {
 fn silence_and_no_time_give_no_number() {
     let mut open = quiet();
     let limiter = limiter(&open).unwrap();
-    let now = loudness(open.to_hear(short()));
-    let late = open
-        .to_hear(short())
-        .find_push(limiter, -9.0, now, Instant::now());
-    assert_eq!(late.unwrap(), Push::OutOfTime);
+    let now = loudness(&open, short());
+    let late = find_push(&open, short(), limiter, -9.0, now, Instant::now());
+    assert_eq!(late, Push::OutOfTime);
 
     let level = open
         .stage()
@@ -184,12 +199,10 @@ fn silence_and_no_time_give_no_number() {
         &mut open,
         vec![Step::set(level.unwrap(), "set.level", -60.0)],
     );
-    let now = loudness(open.to_hear(short()));
+    let now = loudness(&open, short());
     assert_eq!(now, None, "almost silent");
-    let found = open
-        .to_hear(short())
-        .find_push(limiter, -9.0, now, plenty());
-    assert_eq!(found.unwrap(), Push::Nothing);
+    let found = find_push(&open, short(), limiter, -9.0, now, plenty());
+    assert_eq!(found, Push::Nothing);
 }
 
 /// Puts a node on Master between this one and where its sound goes.
@@ -284,14 +297,12 @@ mod broken {
 fn a_node_that_fails_on_the_way_means_no_number() {
     let mut open = quiet();
     let limiter = limiter(&open).unwrap();
-    let now = loudness(open.to_hear(short()));
+    let now = loudness(&open, short());
     let mute = open.stage().song().records().own_node(Id::MAIN, Part::Mute);
     let broken = beside(&mut open, "test_broken", mute.unwrap(), "sound");
-    let found = open
-        .to_hear(short())
-        .find_push(limiter, -9.0, now, plenty());
-    let Push::Broke(off) = found.unwrap() else {
+    let found = find_push(&open, short(), limiter, -9.0, now, plenty());
+    let Push::Broke(off) = found else {
         panic!("it gave a number")
     };
-    assert_eq!(off.iter().map(|off| off.node).collect::<Vec<_>>(), [broken]);
+    assert_eq!(off, [broken]);
 }

@@ -1,0 +1,15 @@
+Play the song, stop it, go to another place in it, or take back what's waiting
+also: start pause jump position playback cancel silent transport
+
+Music that you start is silent until the person has pressed Play, and again after they pause. Only they can turn the sound on, so if they should hear it, ask them to press Play in dawai's window.
+
+cue {"me": "your name", "do": [{"play": "2|1"}]}
+cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
+
+An `edit` and a `cue` with the same `when` happen together, the edit first. So something new can be there just as the song gets to it.
+
+`{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
+
+To silence one track and let the rest play on, turn on its mute:
+
+{"set": {"bass.mute": "on"}}
