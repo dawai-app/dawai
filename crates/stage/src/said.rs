@@ -2,6 +2,7 @@
 use crate::{Place, When};
 use song::{By, Fact, Id, Who};
 use std::sync::Arc;
+use time::Ticks;
 
 /// Who asks for something, and when it should land.
 #[derive(Clone, Debug)]
@@ -52,6 +53,23 @@ impl Ask {
     }
 }
 
+/// One thing a cue does. It's data, so what's still to come can be shown, and taken back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// Plays from there, or else from where the song is. While it plays already, going there is a jump.
+    Play { from: Option<Ticks> },
+    /// The song stands still.
+    Stop,
+}
+
+/// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Turn {
+    pub is_playing: bool,
+    /// Where in the song.
+    pub at: Ticks,
+}
+
 /// What landed at one moment, all on the same sample and before that moment's notes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Landed {
@@ -61,6 +79,8 @@ pub struct Landed {
     pub cues: Vec<u64>,
     /// What this did to the sounding copy.
     pub facts: Vec<Fact>,
+    /// If a cue changed the song's course. Everything else here landed before that.
+    pub turn: Option<Turn>,
 }
 
 /// What became of something that was asked for.
@@ -122,6 +142,8 @@ pub enum Told {
     },
     /// Someone else took it back before it landed.
     Cancelled { by: Who },
+    /// It would have started, stopped or moved the song, and a person did that first.
+    PersonFirst,
 }
 
 /// What a cancelled edit or cue left behind.

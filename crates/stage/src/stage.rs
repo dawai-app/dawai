@@ -1,7 +1,7 @@
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
 use crate::performing::OnTracks;
-use crate::{Landed, News, Place, Told, Waiting, When};
+use crate::{Act, Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -61,8 +61,8 @@ pub(crate) struct Item {
     pub asked: When,
     /// The bar it asked for went by while its recording was loading, so it's for the next bar instead.
     pub missed: bool,
-    /// What a cue is called. An edit has none: the song has its title.
-    pub cue: Option<String>,
+    /// Only a cue has this.
+    pub cue: Option<Cue>,
     pub tracks: Vec<Id>,
     pub clips: Vec<Id>,
     /// The running tick it lands on. `None` if the song never gets there.
@@ -73,6 +73,13 @@ pub(crate) struct Item {
     pub held: bool,
     /// What it lacked when the list was last worked out.
     pub lacks: Lacks,
+}
+
+/// What a cue is called, and what it does, in this order and all at its moment. An edit has its title in the song.
+#[derive(Clone, Debug)]
+pub(crate) struct Cue {
+    pub title: String,
+    pub acts: Vec<Act>,
 }
 
 impl Stage {
@@ -168,7 +175,13 @@ impl Stage {
     /// Plays up to this many samples in all, not including the last, and lands everything whose moment is in there.
     /// Does nothing while paused.
     pub fn play_to(&mut self, sample: i64) -> Vec<Landed> {
-        self.run(sample).0
+        self.run(sample, usize::MAX).0
+    }
+
+    /// The same, but it stops where the first thing lands, so that this can be heard on its own moment. If it says nothing, it
+    /// has got there.
+    pub fn play_to_next(&mut self, sample: i64) -> Option<Landed> {
+        self.run(sample, 1).0.pop()
     }
 
     /// What would land if it played on up to this many samples in all, and exactly where, as things are now. Nothing
@@ -179,7 +192,7 @@ impl Stage {
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
-        let (landed, done) = self.run(sample);
+        let (landed, done) = self.run(sample, usize::MAX);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
@@ -190,13 +203,16 @@ impl Stage {
         landed
     }
 
-    fn run(&mut self, sample: i64) -> (Vec<Landed>, Vec<Done>) {
+    /// Up to this many samples, or until things have landed at this many moments. If the song stops on the way, it stands
+    /// still there.
+    fn run(&mut self, sample: i64, moments: usize) -> (Vec<Landed>, Vec<Done>) {
         let (mut landed, mut done) = (vec![], vec![]);
-        if !self.is_playing() {
-            return (landed, done);
-        }
         loop {
-            // A new tempo can land on the way, so the end is worked out each time.
+            // A cue can stop it on the way.
+            if !self.is_playing() || landed.len() == moments {
+                return (landed, done);
+            }
+            // A jump or a new tempo can land there too, so the end is worked out each time.
             let end = self.clock.first_tick(sample);
             let waiting = self.queue.values().filter(|item| !item.due);
             let next = waiting.filter_map(|item| item.moment).min();
@@ -318,7 +334,7 @@ impl Stage {
 
     pub(crate) fn line(&self, number: u64, files: &BTreeMap<u64, BTreeSet<Arc<str>>>) -> Waiting {
         let item = &self.queue[&number];
-        let title = item.cue.clone();
+        let title = item.cue.as_ref().map(|cue| cue.title.clone());
         let title = title.unwrap_or_else(|| self.change(number).shown_title().into());
         let moment = item.moment.filter(|_| !item.due);
         // What lands with one that's held can put another recording in the place of its own.

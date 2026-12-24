@@ -28,7 +28,7 @@ mod when;
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{Found, find};
 pub use performing::{OnTrack, TrackPlays};
-pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
+pub use said::{Act, Ask, Asked, Cancelled, Landed, News, Told, Turn, Waiting};
 pub use stage::Stage;
 pub use translator::{About, AboutSetting, Added, MACRO, Sort};
 pub use unheard::Unheard;

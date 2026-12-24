@@ -177,8 +177,9 @@ struct Session {
     loaded: BTreeSet<String>,
     round: Option<(Ticks, Ticks)>,
     launched: Launched,
-    /// Tracks are stopped too. Not in the sessions that are kept, so that they stay what they were.
-    stops: bool,
+    /// Tracks are stopped too, and cues play and stop the song. Not in the sessions that are kept, so that they stay what they
+    /// were.
+    performs: bool,
     /// The clips each edit is about.
     clips: BTreeMap<u64, Vec<Id>>,
     /// How many samples had been played when each change landed or was cancelled.
@@ -206,7 +207,7 @@ impl Session {
             loaded: BTreeSet::new(),
             round: None,
             launched: Launched::new(),
-            stops: !FOUND.contains(&seed),
+            performs: !FOUND.contains(&seed),
             clips: BTreeMap::new(),
             when: vec![],
         }
@@ -947,7 +948,7 @@ impl Session {
             let by = self.people[(clip.number() % 3) as usize].clone();
             let plays = match self.dice.whole(1, 3) {
                 1 => OnTrack::Timeline,
-                2 if self.stops => OnTrack::Nothing { by },
+                2 if self.performs => OnTrack::Nothing { by },
                 _ => OnTrack::Clip { clip, since, by },
             };
             match &plays {
