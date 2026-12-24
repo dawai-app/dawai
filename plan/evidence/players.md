@@ -17,7 +17,7 @@ Each player ran live for 32 bars. Each loop was asked for half a second ahead. T
 | A melody of its own | Yes | The same |
 | A player that gives back what it's given | | The same as with no player |
 
-One run each, 61 seconds of sound. The same code gives the same samples each time.
+61 seconds of sound for each. The comparisons ran at least twice and gave the same result.
 
 **A player's old notes mustn't be deleted when its next loop comes.** At first the trial took a loop's notes out of the clip and put the next ones in. The engine rightly fades the tail of a note that's deleted, so the last hat of a loop, and most of all a slow pad, was cut short. The difference was at most -49 dB, with the song at -1. Once each loop came as something new beside the old one, it was gone. #140 has to do it that way.
 
