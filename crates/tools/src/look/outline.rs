@@ -7,7 +7,7 @@ use crate::about::{
     MOST_LISTED, counted, few, in_names_edit_takes, in_order, info, inside, listed, shortened,
     shown_name, time_in, timeline, title_of,
 };
-use crate::cue::how_to_restart;
+use crate::cue::{how_to_restart, solo};
 use crate::heard::while_looping;
 use crate::names::Names;
 use crate::performed::{self, Playing, away, together};
@@ -35,6 +35,8 @@ const MOST_PLAYERS: usize = 10;
 const MOST_FAILED: usize = 5;
 /// The most characters for them.
 const FOR_WAITING: usize = 1_500;
+/// The most for the list of who's soloed.
+const MOST_SOLOED: usize = 250;
 /// The most for everything before the tracks. Macros and what else is around them get what's left of it.
 const FOR_THE_START: usize = 6_500;
 /// The least that's left of it for them.
@@ -271,6 +273,7 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
             together(&names)
         ));
     }
+    lines.extend(soloed(room, reading));
     let moved = reading.taken.iter();
     let moved: Vec<String> = moved
         .map(|line| reading.names.setting(line.node, &line.setting))
@@ -294,6 +297,25 @@ fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
         lines.push(format!("Agents here: {}", here.join(", ")));
     }
     lines
+}
+
+/// Who's soloed, so that nobody takes what's heard for the whole song.
+fn soloed(room: &Room, reading: &Reading) -> Option<String> {
+    let all = room.stage.soloed();
+    if all.is_empty() {
+        return None;
+    }
+    let track = |id| shown_name(reading.song, id);
+    let list = solo::listed(&all, track, |who| (room.name_of)(who));
+    let mut line = format!(
+        "Soloed: {}. {} `hear` measures the song as if nothing were soloed.",
+        shortened(&list, MOST_SOLOED),
+        solo::only(all.len())
+    );
+    for muted in solo::muted(&reading.names, &all) {
+        line += &format!(" {muted}");
+    }
+    Some(line)
 }
 
 /// The nodes that nobody hears, because they failed.
