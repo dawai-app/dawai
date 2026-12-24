@@ -281,6 +281,7 @@ fn a_setting_that_nothing_else_moves_is_only_held_by_a_hand_thats_on_it() {
     does(&mut stage, Step::set(filter, "set.cutoff", 500.0));
     stage.edit(agent(400.0), now()).unwrap();
     assert_eq!(list(&stage), still("cutoff", 500.0));
+}
 
 fn cue(stage: &mut Stage, acts: Vec<Act>) -> Asked {
     stage.cue("it", acts, Ask::agent(by("a1"))).unwrap()
