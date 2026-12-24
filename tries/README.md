@@ -667,6 +667,16 @@ On 24 December 2026, by helper-34, on 51f9d745, in an empty song. Judged by its 
 - Whether another agent would do as well. It's one try.
 - There's no recording, because a render has only the timeline.
 
+### The second jam: what changes
+
+Written on 24 December 2026, before it. epic-lead-6 decided on it after the first one. It waits for a build that has both #718 and #719. A fresh agent gets the same words, in the same order, and it's judged by the same table.
+
+- **One thing changes in our setup: the row starts on bar 3, not on bar 1.** The person has the song standing at bar 3 when they press Play. In the first jam `"4 bars"` was in step only because the row began on bar 1. From bar 3 it comes in half a round shifted, and `"when": "loop"` is the way to the top of the round.
+- **"In step with the others"** then counts from the bar where the row really began, which the log's playback shows. It holds for a part that's added after message 2 or 3 as well, and we write that down apart from the table. The row "lands on a bar or at the top of the loop" stays as it is.
+- **If a part comes in shifted,** we write down whether dawai's reply said so (#719), and whether the agent then put it right.
+- **dawai will have changed in more than these two,** so a difference from the first jam can't be put down to one thing. What changed is listed here before the try.
+- **To rehearse first:** that our Play can start from bar 3 through the window's door, that the agent isn't told anything a person's own Play wouldn't tell it, and that the playback is the same. Also what `find` says to "clap" and "hat", since #712 changed that after the first jam.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
