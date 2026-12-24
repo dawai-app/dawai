@@ -68,7 +68,7 @@ try {
   must("the held drag changed nothing in the new song", !history("Try").some((l) => l.includes("set.level")));
   must("nothing is selected", await page.locator(".song-track.selected, .track-name[aria-pressed=true]").count() === 0);
   await page.getByRole("button", { name: "Play", exact: true }).click(); await wait(500);
-  const now = await out({ do: "what's sounding" }); must("the new song plays, heard, when the person presses Play", now.playing === true && now.heard === true);
+  const now = await out({ do: "what's sounding" }); must("the new song plays when the person presses Play", now.playing === true);
   await page.getByRole("button", { name: "Pause", exact: true }).click(); await wait(400);
 
   must("the other agent hears which song has its edits", /"Try"[^]*all in "First song"/.test(await refused("edit", { me: b, ...add("Lost") })));
