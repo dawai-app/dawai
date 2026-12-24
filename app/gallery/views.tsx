@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import { startOf } from "../views/bars.ts";
-import type { Act, Clip, Node, Now, Said, Song, Track, View } from "../views/model.ts";
+import { barAt, startOf, through } from "../views/bars.ts";
+import { bandOf } from "../views/loop.ts";
+import type { Act, Ahead, Clip, Looping, Node, Now, Said, Song, Track, View } from "../views/model.ts";
 import { placedAt, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
@@ -160,6 +161,26 @@ function changeBox(song: Song, id: string, box: string, does: "switch" | "restar
     tracks: song.tracks.map((t) => (t.id !== id ? t : { ...t, nodes: nodes(t.nodes), controls: t.controls.filter((c) => here(c.moves)).map((c) => ({ ...c, moves: still(c.moves) })) })) };
 }
 
+/** &loop=on, off, one (a single bar), waiting (while bars 17 to 20 go round) or far (in the empty bars). An agent set the last two. */
+function looping(song: Song): Song {
+  const which = ask.get("loop"), band = (a: number, b: number) => bandOf(song, a, b), four = band(17, 20);
+  const loop = ({ on: { now: { ...four, on: true } }, off: { now: { ...four, on: false } }, one: { now: { ...band(18, 18), on: true } },
+    waiting: { now: { ...four, on: true }, waiting: { ...band(33, 40), id: "l1", by: moss } }, far: { now: { ...band(75, 78), on: false, by: moss } } } as Record<string, Looping>)[which ?? ""];
+  return { ...song, loop, ...(which === "waiting" && { coming: [{ id: "l1", who: moss, text: "loop bars 33–40", bar: 3 }, { id: "l2", who: pico, text: "Lead: another tune", track: "lead", bar: 0, when: "bar 57, not while looping" }] }) };
+}
+/** As dawai would tell them: round and round, or from bar 20 to the loop that waits. */
+function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead"]>> {
+  const { now, waiting } = song.loop!, [first, last] = [barAt(song, now!.from), barAt(song, now!.to) - 1], bars: Ahead[] = [];
+  let bar = barAt(song, beat), [a, z] = [first, last];
+  for (let i = 0; i < 8; i++) {
+    const goes = bar === z, waits = goes && !!waiting;
+    if (waits) [a, z] = [barAt(song, waiting.from), barAt(song, waiting.to) - 1];
+    bar = goes ? a : bar + 1;
+    bars.push({ bar, ...(goes && { goes }), ...(waits && { waits }) });
+  }
+  return { into: through(song, beat), bars };
+}
+
 const kept = (bars: number): Said => ({ id: `kept ${bars}`, kept: true, text: `Put the last ${bars} bars in the song, bars ${22 - bars} to 21`, actions: [{ name: "Undo", onPress() {} }] });
 const SAID: Record<string, Said> = {
   kept: kept(8),
@@ -167,7 +188,7 @@ const SAID: Record<string, Said> = {
 };
 
 export function Views() {
-  const [song, set] = useState(() => moved(make())), [playing, play] = useState(true), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
+  const [song, set] = useState(() => looping(moved(make()))), [playing, play] = useState(true), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
   // With &move, Song is zoomed and scrolled from here.
   const [line] = useState(() => {
@@ -179,18 +200,21 @@ export function Views() {
   });
   useFrame(() => line && move?.(line));
   // Where it was when it last started, stopped or was sent somewhere.
-  const place = useRef({ beat: state === "sevens" ? 43.2 : still ? 81.3 : 80, since: performance.now(), moving: !still });
+  const place = useRef({ beat: state === "sevens" ? 43.2 : ask.has("loop") ? (still ? 70.3 : 69) : still ? 81.3 : 80, since: performance.now(), moving: !still });
   // It goes by the song's own tempo, and on past its end.
   const time = useRef(song.time);
   time.current = song.time;
+  const loop = useRef(song.loop);
+  loop.current = song.loop;
   const beat = useCallback(() => {
     const p = place.current;
-    return p.moving ? time.current.ticksAtSeconds(time.current.seconds(p.beat * TICKS_PER_QUARTER) + (performance.now() - p.since) / 1000) / TICKS_PER_QUARTER : p.beat;
+    const at = p.moving ? time.current.ticksAtSeconds(time.current.seconds(p.beat * TICKS_PER_QUARTER) + (performance.now() - p.since) / 1000) / TICKS_PER_QUARTER : p.beat, round = loop.current?.now;
+    return round?.on && p.beat < round.to && at >= round.to ? round.from + ((at - round.from) % (round.to - round.from)) : at;
   }, []);
   const now = useMemo<Now>(() => {
     const clipAt: Now["clipAt"] = (t, c) => { const p = t.launched === undefined ? placedAt(t, beat()) : undefined; return ((beat() - (p?.from ?? 0) + (p?.into ?? 0)) % c.beats) / c.beats; };
     return {
-      playing, beat, clipAt,
+      playing, beat, clipAt, ...(song.loop?.now?.on && { ahead: () => roundAhead(song, beat()) }),
       meter: (id) => () => {
         const t = song.tracks.find((x) => x.id === id), c = t && sounding(t, beat());
         if (!t || !c || c.problem || c.loading) return 0;
@@ -206,7 +230,9 @@ export function Views() {
     const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (bars = 8) => say(kept(bars)), addTrack() {}, findSound() {},
+      play: () => play((p) => !p),
+      loop: (from, to) => set((o) => ({ ...o, loop: { now: { from, to, on: true } } })), switchLoop: (on) => set((o) => ({ ...o, loop: o.loop?.now && { now: { ...o.loop.now, on, by: undefined } } })), removeLoop: () => set((o) => ({ ...o, loop: undefined })),
+       startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (bars = 8) => say(kept(bars)), addTrack() {}, findSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;
@@ -222,7 +248,7 @@ export function Views() {
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), seen: (id) => track(id, () => ({ clipped: false })),
       macro: (id, value) => (reached.current++, set)((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value } : m)) })),
       setting: (id, i, k, value, control) => trackMoved(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: reads(v.name, value) } : v)) } : x)) }; }),
-      cancel: (id) => set((o) => ({ ...o, coming: o.coming.filter((c) => c.id !== id) })),
+      cancel: (id) => set((o) => ({ ...o, ...(o.loop?.waiting?.id === id && { loop: { now: o.loop.now } }), coming: o.coming.filter((c) => c.id !== id) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
