@@ -202,7 +202,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     if asked.at.is_empty() {
         let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
-        let news = outline::news(room, seen, me);
+        let news = outline::news(room, &reading.names, seen, me);
         let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
         has_listed(&news, song, seen);
         return Ok(plain_spaces(&text));
@@ -220,7 +220,9 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             }
         }
     }
-    let news = asked.with_news.then(|| outline::news(room, seen, me));
+    let news = asked
+        .with_news
+        .then(|| outline::news(room, &reading.names, seen, me));
     let first = news.as_ref().and_then(|news| news.said());
     let first = first.map_or(String::new(), |said| format!("{said}\n\n"));
     let room_for = page::LONGEST - first.chars().count();

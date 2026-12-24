@@ -122,7 +122,7 @@ impl Before {
         let stage = call.dawai.stage();
         let records = stage.song().records();
         let name = |id: Id| shown_name(records, id);
-        let bars = Bars::of_song(records);
+        let (bars, names) = (Bars::of_song(records), Names::new(records));
         let lands = match (&asked.waiting, &asked.landed) {
             (Some(waiting), _) => waiting.lands,
             (None, Some(landed)) => Some(landed.at),
@@ -134,7 +134,7 @@ impl Before {
             _ => None,
         });
         for player in starts {
-            let clip = clip_called(records, player);
+            let clip = clip_called(records, &names, player);
             // While nothing plays it's said already that it waits for that.
             if let Some(at) = lands.filter(|_| stage.is_playing()) {
                 let on = clip_of(records, player);

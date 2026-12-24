@@ -77,8 +77,8 @@ pub struct Keep {
     pub until: Ticks,
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
-    /// Automation of clips that isn't kept, because the clip is written out or the node is gone: the track, the node and its
-    /// setting.
+    /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
+    /// node and its setting.
     pub left_out: Vec<(Id, Id, String)>,
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
@@ -283,18 +283,31 @@ impl Keep {
     /// About how many of its bars could be written, counted from one end. These are the bar lines inside it, in the song.
     fn fits(&self, lines: &[i64], from_the_end: bool) -> usize {
         let bars = lines.len() + 1;
-        // For each number of bars, what's written more than with one fewer. A clip over a line counts for both bars.
+        // The first number of bars that this tick is in.
+        let needs = |at: i64| match from_the_end {
+            true => bars - lines.partition_point(|line| *line <= at),
+            false => lines.partition_point(|line| *line <= at) + 1,
+        };
+        // For each number of bars, what's written more than with one fewer.
         let mut more = vec![0; bars + 1];
         for clip in &self.puts {
             let ClipAt::Song { at, long, .. } = &clip.to else {
                 continue;
             };
-            let until = at.0 + long.map_or(0, |long| long.0);
-            let needs = match from_the_end {
-                true => bars - lines.partition_point(|line| *line < until),
-                false => lines.partition_point(|line| *line <= at.0) + 1,
-            };
-            more[needs.clamp(1, bars)] += written(clip);
+            let long = long.map_or(0, |long| long.0);
+            let begins = needs(if from_the_end { at.0 + long - 1 } else { at.0 });
+            if clip.repeats.0 != clip.from.0 + long {
+                // It goes round, so any part of it needs all that's in it.
+                more[begins] += written(clip);
+                continue;
+            }
+            more[begins] += 1;
+            let points = clip.curves.iter().flat_map(|curve| &curve.points);
+            let inside = clip.notes.iter().map(|note| note.at);
+            for one in inside.chain(points.map(|point| point.at)) {
+                let place = at.0 + (one.0 - clip.from.0).clamp(0, long - 1);
+                more[needs(place)] += 1;
+            }
         }
         let mut all = 0;
         let fit = more.iter().skip(1).take_while(|more| {

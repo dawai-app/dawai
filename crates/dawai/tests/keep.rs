@@ -1,11 +1,15 @@
 //! Keep what was heard, and play that: every note has to be the one that the real engine played. The engine's own sound is the
 //! judge here, and never the log, or a fault in the log would hide.
 //!
-//! Each track has one node that says which notes it has, as a level: the first on the left, the second on the right.
+//! Each track has one node that says which notes it has, as a level: the first on the left, the second on the right. A curve can
+//! move that level a little, by less than from one note to the next.
 use dawai::{Moves, OpenSong};
 use players::Helper;
 use song::random::Dice;
-use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
+use song::{
+    By, ClipAt, CurveOf, Id, Kind, NewClip, NewNote, Part, PutPoints, RowAt, Song, Step, Timed,
+    Value, Who,
+};
 use stage::{Act, Ask, CantKeep, First, Keep, KeepPress, Loops, NotKept, ToKeep, When, WhichBars};
 use std::collections::BTreeMap;
 use time::Ticks;
@@ -16,12 +20,15 @@ const TICK: usize = 25;
 /// So many ticks are played at once.
 const STEP: i64 = 4;
 
-/// How high and how loud the notes are that sound now, on one side.
+/// How high and how loud the notes are that sound now, on one side, and a little of what a curve sets.
 mod says {
     use kit::*;
     node! {
         id: "test_says", name: "Says", about: "Only for tests.", takes: [notes], gives: Sound,
-        settings: { right: Switch = false, "On which side."; }
+        settings: {
+            right: Switch = false, "On which side.";
+            more: Percent(0.0..100.0) = 0.0, "A little more.";
+        }
     }
     pub struct State<const V: usize>;
     impl<const V: usize> Node<V> for State<V> {
@@ -32,7 +39,7 @@ mod says {
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
             for i in 0..BLOCK {
                 let loud = io.note.velocity + 0.5;
-                let level = io.note.pitch.at(i) * loud * 1e-6;
+                let level = (io.note.pitch.at(i) * loud + set.more.at(i) * 0.004) * 1e-6;
                 io.sound[i] = match set.right.at(i) {
                     true => Stereo {
                         left: Wide::ZERO,
@@ -225,6 +232,9 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
     let mut count = 0;
     for (side, track) in tracks.into_iter().enumerate() {
         let written = keep.writes_on(track);
+        if keep.left_out.iter().any(|(on, ..)| *on == track) {
+            continue; // it says itself that it can't sound the same
+        }
         // What was let go right before these bars still fades in the first ticks, and what's played from a start fades in over
         // 5 ms, which is ten ticks.
         for tick in from + 12..to - 2 {
@@ -235,8 +245,12 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
             let Some(heard) = jam.heard.get(&tick) else {
                 continue;
             };
-            // Not while a note begins or fades, which is over in two ticks.
-            let is_steady = |at: i64| jam.heard.get(&at).is_some_and(|x| x[side] == heard[side]);
+            // Not while a note begins or fades, which is over in two ticks, nor while a setting slides to where a curve jumps. A
+            // curve's line is slower than this.
+            let is_steady = |at: i64| {
+                let near = jam.heard.get(&at);
+                near.is_some_and(|x| (x[side] - heard[side]).abs() < 1e-8)
+            };
             if !(tick - 2..=tick + 2).all(is_steady) {
                 continue;
             }
@@ -245,8 +259,16 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
             if near.is_empty() {
                 continue;
             }
+            // A jump that the engine sees coming is over by its moment, so a setting slides there for 5 ms before it. When it was
+            // heard, nobody may have known of it yet. No slide is as much as from one note to the next.
+            let (low, high) = near.iter().fold((f32::MAX, f32::MIN), |(low, high), one| {
+                (low.min(*one), high.max(*one))
+            });
+            if (1e-8..4.5e-7).contains(&(high - low)) {
+                continue;
+            }
             count += 1;
-            let is_same = near.iter().any(|one| (one - heard[side]).abs() < 1e-7);
+            let is_same = near.iter().any(|one| (one - heard[side]).abs() < 3e-8);
             assert!(
                 is_same,
                 "{what}: {track} on {tick}, {} after the start: {} was heard, and {near:?} kept\n{keep:?}",
@@ -348,6 +370,47 @@ fn with_players(song: &mut Song, dice: &mut Dice) -> Vec<Id> {
     players
 }
 
+/// Gives each clip a curve that moves what its track says, with lines, jumps, and points beyond its loop.
+fn with_curves(song: &mut Song, dice: &mut Dice) {
+    let clips: Vec<Id> = song.records().of(Kind::Clip).map(|(id, _)| id).collect();
+    for clip in clips {
+        let mut at = 120 * dice.whole(0, 4);
+        let points = (0..dice.whole(1, 6)).map(|_| {
+            let (now, value) = (at, 25.0 * dice.whole(0, 4) as f64);
+            at += 240 * dice.whole(1, 6);
+            (now, value, dice.one_in(2))
+        });
+        let points = points.collect();
+        curve_in(song, clip, points);
+    }
+}
+
+/// Each point is where it is, what it sets, and whether a line goes on from it.
+fn curve_in(song: &mut Song, clip: Id, points: Vec<(i64, f64, bool)>) {
+    let records = song.records();
+    let track = records.get(clip).and_then(|clip| clip.owner());
+    let says = records.of(Kind::Node).find(|(id, node)| {
+        node.get("is") == Some(&"test_says".into()) && records.track_of(*id) == track
+    });
+    let of = CurveOf {
+        node: says.unwrap().0,
+        setting: "more".into(),
+        clip: Some(clip),
+    };
+    let points = points.into_iter().map(|(at, value, line)| Timed {
+        at: Ticks(at),
+        value: value.into(),
+        line,
+    });
+    let points = points.collect();
+    let mut draft = song.draft();
+    let jump = false;
+    draft.put_points(PutPoints { of, points, jump }).unwrap();
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    edit(song, steps);
+}
+
 /// Someone starts or stops a player, now or in the middle of a loop as likely as on a line.
 fn starts_or_stops(jam: &mut Jam, dice: &mut Dice, players: &[Id]) {
     let when = [When::Now, When::Now, When::Beat, When::Bar][dice.whole(0, 3) as usize];
@@ -447,6 +510,9 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
         true => with_players(&mut song, &mut more),
         false => vec![],
     };
+    if has_curves(seed) {
+        with_curves(&mut song, &mut more);
+    }
     let mut jam = Jam::new(song);
     jam.plays();
     for _ in 0..dice.whole(many[0], many[1]) {
@@ -468,6 +534,11 @@ fn a_jam(seed: u64, (many, apart): Length) -> (Jam, [Id; 2], Dice) {
 /// In one jam of three, half of them with edits.
 fn has_players(seed: u64) -> bool {
     seed.is_multiple_of(3)
+}
+
+/// In those with players and without edits, so that only the notes differ from one loop to the next.
+fn has_curves(seed: u64) -> bool {
+    has_players(seed) && !has_edits(seed)
 }
 
 fn has_edits(seed: u64) -> bool {
@@ -497,6 +568,7 @@ fn goes_on_until_whats_kept(jam: &mut Jam, keep: &Keep) -> i64 {
 
 /// How many were kept, how many ticks of them were compared, and how many ticks after the press.
 fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usize) {
+    let (mut curves, mut left_out) = (0, 0);
     let (mut kept, mut long, mut ticks, mut after) = (0, 0, 0, 0);
     for seed in seeds {
         let (mut jam, tracks, mut dice) = a_jam(seed, length);
@@ -514,6 +586,9 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
         let before = jam.song();
         let number = jam.keeps(&keep);
         ticks += compares(&jam, &keep, tracks, !has_edits(seed), &what);
+        let many = |song: &Song| song.records().of(Kind::Curve).count();
+        curves += many(&jam.song()).saturating_sub(many(&before));
+        left_out += keep.left_out.len();
         kept += 1;
         long += usize::from(keep.bars > 1);
 
@@ -528,7 +603,16 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
             let pressed = jam.heard.range(keep.moment.0..until);
             after += pressed.count();
             let both = jam.heard.range(..until).zip(other.heard.range(..until));
-            let differs = both.into_iter().find(|(a, b)| a != b);
+            // Whatever changes a track's curves lets the engine slide anew, for 5 ms, to where the line is by then. So for 20 ms a
+            // curve's part can be off a little, and never by as much as a note is. Then it's the very same again.
+            let is_same = |at: i64, a: &[f32; 2], b: &[f32; 2]| {
+                let may_slide = has_curves(seed) && at < keep.moment.0 + 40;
+                let off = if may_slide { 4.5e-7 } else { 0.0 };
+                a.iter().zip(b).all(|(a, b)| (a - b).abs() <= off)
+            };
+            let differs = both
+                .into_iter()
+                .find(|((at, a), (other, b))| at != other || !is_same(**at, a, b));
             assert_eq!(differs, None, "{what}: the press is heard");
         }
 
@@ -537,7 +621,7 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usiz
         assert!(is_as_before, "{what}: it isn't undone");
     }
     println!(
-        "{kept} kept, {long} of them more than a bar, {ticks} ticks compared, and {after} after the press"
+        "{kept} kept, {long} of them more than a bar, {ticks} ticks compared, and {after} after the press. {curves} curves more than before, and {left_out} left out"
     );
     (kept, ticks, after)
 }
@@ -832,6 +916,90 @@ fn a_players_chord_thats_held_into_the_kept_bar_is_kept_and_the_player_goes_on()
     for tick in [100, 400, 600, 3_000] {
         assert_eq!(jam.heard[&(from + tick)], written[&tick], "{tick}");
     }
+}
+
+/// A loop of two beats whose curve goes up, jumps, and goes on towards a point beyond its end. A player gives other notes in each,
+/// so the clip is written out, and its curve with it: what's heard is the same, and the points count.
+#[test]
+fn a_clips_curve_is_written_out_when_only_its_notes_differ() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(16 * BAR)),
+    };
+    let line = put(&mut song, to, (1_920, 0), notes(&[(0, 1_900, 50)]));
+    let points = vec![
+        (0, 0.0, true),
+        (720, 75.0, false),
+        (960, 25.0, true),
+        (2_880, 100.0, false),
+    ];
+    curve_in(&mut song, line, points);
+    let player = song.new_id(Kind::Player);
+    let fields: [(&str, Value); 5] = [
+        ("name", "Chords".into()),
+        ("on", line.into()),
+        ("code", format!("{}{NOTE}", PLAYERS[0]).into()),
+        ("seed", 1.into()),
+        ("by", "Fern".into()),
+    ];
+    edit(&mut song, vec![Step::make(player, fields)]);
+    let mut jam = Jam::new(song);
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.plays();
+    jam.goes(4 * BAR + 200);
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.left_out, []);
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "the curve") > BAR as usize);
+    let song = jam.song();
+    let records = song.records();
+    // The clip was cut in two, and each part has the curve as it was.
+    let curves = records.of(Kind::Curve);
+    let curves = curves.map(|(id, _)| records.naming_of(id, Kind::Point).collect::<Vec<Id>>());
+    let points = curves.max_by_key(Vec::len).unwrap().into_iter();
+    let mut points: Vec<i64> = points
+        .map(|point| records.value(point, "at").unwrap().time().unwrap().0)
+        .collect();
+    points.sort_unstable();
+    // Four loops, each with its first three points and one where the last line is cut.
+    assert_eq!(points[..6], [0, 720, 960, 1_919, 1_920, 2_640]);
+    assert_eq!(points.len(), 16);
+    let again = jam.would(2, None);
+    assert!(
+        matches!(again, Err(CantKeep::NothingNew { .. })),
+        "{again:?}"
+    );
+}
+
+/// What's written out is in the bars it's in, so a keep of too many says how many fit.
+#[test]
+fn points_that_are_written_out_count_towards_the_most() {
+    let (mut song, [track, _]) = two_tracks();
+    let row = RowAt::New("Row".into());
+    let clip = put(
+        &mut song,
+        ClipAt::Grid { track, row },
+        (BAR, 0),
+        notes(&[(0, 100, 60)]),
+    );
+    // So many that two bars fit and three don't.
+    let points = (0..1_200).map(|n| (n * 3, (n % 100) as f64, false));
+    curve_in(&mut song, clip, points.collect());
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR - 200);
+    jam.cue(Act::Launch { clip }, When::Bar);
+    jam.goes(2 * BAR);
+    let song = jam.song();
+    let note = song.records().naming_of(clip, Kind::Note).next().unwrap();
+    let step = Step::set(note, "pitch", 70);
+    jam.open.edit(vec![step], person().at(When::Now)).unwrap();
+    jam.goes(BAR + 400);
+    assert_eq!(jam.would(3, None), Err(CantKeep::TooMuch { bars: 2 }));
+    let keep = jam.would(2, None).unwrap();
+    assert_eq!(keep.left_out, []);
 }
 
 /// One undo then gives back the song from before either, and what plays goes on as it was.

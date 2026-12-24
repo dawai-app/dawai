@@ -252,8 +252,17 @@ impl SongDraft<'_> {
     /// Gives the curve, which is made if it isn't there yet. Nothing if there are no points to put and no curve.
     pub fn put_points(&mut self, put: PutPoints) -> Result<Option<Id>, Refusal> {
         self.whole(|draft| {
-            draft.curved(&put.of)?;
+            let setting = draft.curved(&put.of)?;
             let mut curve = put.of.find(draft.records());
+            if curve.is_none() && !put.jump && !put.points.is_empty() {
+                // Nothing can be in their way, so none has to be looked at more than once.
+                let new = draft.make_curve(&put.of)?;
+                for point in in_order(put.points) {
+                    let value = as_kept(&setting, point.value);
+                    draft.new_point(new, Timed { value, ..point })?;
+                }
+                return Ok(Some(new));
+            }
             for point in put.points {
                 let on = match curve {
                     Some(curve) => curve,
@@ -519,11 +528,15 @@ impl SongDraft<'_> {
                 line,
             });
         }
+        self.new_point(curve, Timed { line, ..to })
+    }
+
+    fn new_point(&mut self, curve: Id, point: Timed) -> Result<(), Refusal> {
         let fields = [
             ("in", curve.into()),
-            ("at", Value::Time(to.at)),
-            ("value", to.value),
-            ("then", then(line)),
+            ("at", Value::Time(point.at)),
+            ("value", point.value),
+            ("then", then(point.line)),
         ];
         let id = self.new_id(Kind::Point);
         self.step(Step::make(id, fields))

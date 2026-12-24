@@ -195,17 +195,37 @@ fn a_sweep_in_a_clip_is_kept_with_the_same_notes() {
     assert!(no.starts_with("Those bars played just"), "{no}");
 }
 
-/// Whatever can't be kept is named, and the same bars again are still nothing new.
-#[test]
-fn it_names_automation_that_cant_be_kept() {
+/// The sweep's first note changes while it plays, so what was heard is written out. With `curve_too` its automation changes as well.
+fn a_sweep_that_changed(curve_too: bool) -> Desk {
     let mut desk = a_jam_with_a_sweep();
-    // Its first note changes while it plays, so it's written out.
     let clip = desk.id(Kind::Clip, "Sweep");
     let note = desk.records().naming_of(clip, Kind::Note).next().unwrap();
     let me = || Ask::person(By::new(&Who::new("p1"), 0, 1)).at(stage::When::Now);
-    let up = vec![Step::set(note, "pitch", 60)];
+    let mut up = vec![Step::set(note, "pitch", 60)];
+    if curve_too {
+        let point = desk.records().of(Kind::Point).next().unwrap().0;
+        up.push(Step::set(point, "value", 500.0));
+    }
     desk.song.edit(up, me()).unwrap();
     desk.goes_on(2);
+    desk
+}
+
+#[test]
+fn a_sweep_is_written_out_when_only_a_note_changed() {
+    let mut desk = a_sweep_that_changed(false);
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    assert!(says.contains("Kept 4 bars"), "{says}");
+    assert!(!says.contains("isn't kept, for"), "{says}");
+    assert_eq!(desk.records().of(Kind::Curve).count(), 2);
+    let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
+    assert!(no.starts_with("Those bars played just"), "{no}");
+}
+
+/// Whatever can't be kept is named, and the same bars again are still nothing new.
+#[test]
+fn it_names_automation_that_cant_be_kept() {
+    let mut desk = a_sweep_that_changed(true);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
     let lost = "The automation those clips had isn't kept, for Bass/filter.cutoff.";
     let has = |says: &str| says.to_lowercase().contains(&lost.to_lowercase());

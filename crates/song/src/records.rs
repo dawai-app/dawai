@@ -4,9 +4,27 @@ use crate::sentence::{Before, Sides, full_name, short};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
+#[cfg(debug_assertions)]
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use time::Ticks;
+
+#[cfg(debug_assertions)]
+thread_local!(static READS: Cell<u64> = const { Cell::new(0) });
+
+/// How many records this thread has been given so far, so a test can tell how much work something is without timing it. Only
+/// there in builds for tests: what people get doesn't count.
+#[cfg(debug_assertions)]
+pub fn reads() -> u64 {
+    READS.get()
+}
+
+#[inline]
+fn count_read() {
+    #[cfg(debug_assertions)]
+    READS.set(READS.get() + 1);
+}
 
 /// One thing in a song: its fields. A setting is a field too, called `set.cutoff`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -326,6 +344,7 @@ impl Records {
     }
 
     pub fn get(&self, id: Id) -> Option<&Record> {
+        count_read();
         self.all.get(&id)
     }
 
@@ -339,24 +358,28 @@ impl Records {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (Id, &Record)> {
-        self.all.iter().map(|(id, record)| (*id, record))
+        let all = self.all.iter().inspect(|_| count_read());
+        all.map(|(id, record)| (*id, record))
     }
 
     pub fn of(&self, kind: Kind) -> impl Iterator<Item = (Id, &Record)> {
         let ids = Id::new(kind, 0)..=Id::new(kind, Id::LAST_NUMBER);
-        self.all.range(ids).map(|(id, record)| (*id, record))
+        let all = self.all.range(ids).inspect(|_| count_read());
+        all.map(|(id, record)| (*id, record))
     }
 
     /// Every record that names this one, whether it's in it, cabled to it or uses it.
     pub fn naming(&self, id: Id) -> impl Iterator<Item = Id> {
-        self.named_by.get(&id).into_iter().flatten().copied()
+        let named = self.named_by.get(&id).into_iter().flatten();
+        named.inspect(|_| count_read()).copied()
     }
 
     /// Those of one kind, such as the notes in a clip.
     pub fn naming_of(&self, id: Id, kind: Kind) -> impl Iterator<Item = Id> {
         let ids = Id::new(kind, 0)..=Id::new(kind, Id::LAST_NUMBER);
         let named = self.named_by.get(&id).into_iter();
-        named.flat_map(move |by| by.range(ids.clone())).copied()
+        let named = named.flat_map(move |by| by.range(ids.clone()));
+        named.inspect(|_| count_read()).copied()
     }
 
     /// What it's called, for the kinds that have a name.
