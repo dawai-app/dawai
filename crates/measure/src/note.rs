@@ -26,6 +26,15 @@ const FAINT: f64 = 0.001;
 /// two that are close together.
 const PLAIN: f64 = 0.7;
 
+/// A vibrato moves a tone's energy away from its pitch, but hardly within this many waves.
+const FEW: f64 = 4.0;
+
+/// With fewer stretches of that length in a window, its pitch is so low that a vibrato does no harm.
+const STRETCHES: usize = 8;
+
+/// A tone that wavers has at least this much of the energy at its pitch, stretch by stretch.
+const WAVERING: f64 = 0.9;
+
 /// A moment more than 30 dB below the loudest doesn't count for brightness. As a note goes out, any
 /// faint hiss behind it would otherwise be its brightest moment.
 const QUIET: f64 = 0.001;
@@ -499,10 +508,46 @@ impl Repeats {
         let there = |harmonic| share(harmonic) >= FAINT;
         match share(1) {
             PLAIN.. => true,
-            FAINT.. => (2..=5).any(there),
-            _ => (2..=5).all(there),
+            FAINT.. => (2..=5).any(there) || self.is_one_that_wavers(period),
+            _ => (2..=5).all(there) || self.is_one_that_wavers(period),
         }
     }
+
+    /// A plain tone with a vibrato: one tone from moment to moment, though its pitch moves a little.
+    /// Two that are close together also look like one for a moment, but they swell and fade.
+    fn is_one_that_wavers(&self, period: f64) -> bool {
+        let stretches = self.level.chunks_exact((FEW * period).round() as usize);
+        if stretches.len() < STRETCHES {
+            return false;
+        }
+        let (mut at_pitch, mut whole) = (0.0, 0.0);
+        let mut energies = Vec::with_capacity(stretches.len());
+        for stretch in stretches {
+            let mut sum = [Complex::<f64>::default(); 2];
+            for (i, sample) in stretch.iter().enumerate() {
+                let turn = Complex::from_polar(1.0, TAU * i as f64 / period);
+                sum = [0, 1].map(|side| sum[side] + turn * sample[side]);
+            }
+            let energy: f64 = stretch.iter().map(|&s| power(s)).sum();
+            at_pitch += (sum[0].norm_sqr() + sum[1].norm_sqr()) * 2.0 / stretch.len() as f64;
+            whole += energy;
+            energies.push(energy);
+        }
+        at_pitch >= WAVERING * whole && !fades_and_swells(&energies)
+    }
+}
+
+/// Whether one of these is less than half of one before it, and also of one after it.
+fn fades_and_swells(energies: &[f64]) -> bool {
+    let (mut most, mut least_since) = (0f64, f64::INFINITY);
+    energies.iter().any(|&energy| {
+        // The least that has been less than half of one before it.
+        if energy < most / 2.0 {
+            least_since = least_since.min(energy);
+        }
+        most = most.max(energy);
+        least_since < energy / 2.0
+    })
 }
 
 /// The two sides added up.
