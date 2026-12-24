@@ -481,9 +481,12 @@ fn a_window_is_told_the_same_as_the_stage_says_also_after_the_curve_changed() {
         agrees(&mut open);
     }
     // Every point is at one value now, so nothing of the old ones is left.
-    let points = open.stage.sound().of(Kind::Point);
-    let set = points.map(|(point, _)| Step::set(point, "value", 3_000.0));
-    let set: Vec<Step> = set.collect();
+    let sound = open.stage.sound();
+    let curves = sound.naming_of(filter, Kind::Curve);
+    let points = curves.flat_map(|curve| sound.naming_of(curve, Kind::Point));
+    let set: Vec<Step> = points
+        .map(|point| Step::set(point, "value", 3_000.0))
+        .collect();
     let ask = Ask::agent(by()).at(When::Now);
     open.edit(set, ask).unwrap();
     assert_eq!(agrees(&mut open), 3_000.0);
