@@ -12,7 +12,7 @@ import { atPlace } from "./units.ts";
  *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `panelOpen`: the panel for tempo, signature and key is still there to say what went
  *  wrong. `before`: what's down now went down in the song before this one. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean }
+export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
@@ -60,7 +60,7 @@ export function telling(say: Window["say"]) {
   };
 }
 
-export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen }: Window): Act {
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, before, panelOpen, unsay }: Window): Act {
   // Two songs use the same ids. So what's asked in one song never reaches the next, nor does what a key held since then asks there.
   const { songs } = dawai.known(), here = () => dawai.songs === songs && !before(), gone = () => Promise.resolve<Outcome>({ is: "gone" });
   const ask: Dawai["ask"] = (is, more) => (here() ? dawai.ask(is, more) : gone()), change: Dawai["edit"] = (...all) => (here() ? dawai.edit(...all) : gone());
@@ -93,14 +93,18 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     if (o.is === "refused" && panelOpen?.() !== false) return reason(o.why);
     tell(o, what);
   };
-  /** The same for one that can move bar lines. It says how many more clips start off one now. */
+  /** How many clips were off a bar line before the change that the notice is about. */
+  let fewest = 0;
+  /** The same for one that can move bar lines. It says how many more clips start off one now, and takes that back once they're not. */
   const bars = async (what: What, step: Step) => {
     const before = offBar(dawai.known().music), o = await change([step]);
     if (o.is === "refused" && panelOpen?.() !== false) return reason(o.why);
     tell(o, what);
     const more = offBar(dawai.known().music) - before;
-    if (o.is !== "done" || more <= 0) return;
-    const { number } = o, undo = number === undefined || !takes.has("undo") ? [] : [{ name: "Undo", onPress: () => void ask("undo", { number }).then((u) => tell(u, { name: what.name, done: "undone", doing: "undoing" })) }];
+    if (o.is !== "done") return;
+    if (more <= 0) return void (offBar(dawai.known().music) <= fewest && unsay?.("off bar"));
+    fewest = before;
+    const { number } = o, undo = number === undefined || !takes.has("undo") ? [] : [{ name: "Undo", onPress: () => { unsay?.("off bar"); void ask("undo", { number }).then((u) => tell(u, { name: what.name, done: "undone", doing: "undoing" })); } }];
     say({ id: "off bar", text: `${more === 1 ? "1 clip no longer starts" : `${more} clips no longer start`} on a bar line.`, actions: undo });
   };
   /** Refused, it says so under the row. Otherwise the row changes or goes by itself. */

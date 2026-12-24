@@ -42,11 +42,26 @@ test("7/8 from bar 9 moves the bar lines, counts the clips left off them, and re
   assert.equal(await bars(), 42.5);
   await page.waitForFunction(() => document.querySelector(".topbar .facts")!.textContent!.includes("7/8"));
   assert.deepEqual(await problems(page), []);
+  // The check tries the notice's Escape, which the panel takes first and closes on.
+  await button(page).click();
   await signature.getByRole("button", { name: "Remove this signature change" }).click();
   await answered(page);
   assert.equal(await bars(), 44);
   await signature.getByRole("button", { name: "Change the signature from bar 9 on" }).waitFor();
+  await page.locator(".notice", { hasText: "bar line" }).waitFor({ state: "detached" }); // nothing is off a line any more
   assert.equal(await music(page), before, "no clip or note changed");
+  assert.deepEqual(faults, []);
+});
+
+test("the notice's Undo takes back that change, and the notice goes", async () => {
+  const { page, faults } = await open(), notice = page.locator(".notice", { hasText: "1 clip no longer starts on a bar line." });
+  await button(page).click();
+  await panel(page).getByRole("button", { name: "Change the signature from bar 9 on" }).click();
+  await panel(page).getByRole("textbox", { name: "Beats in a bar" }).fill("7");
+  await panel(page).getByRole("textbox", { name: "Beats in a bar" }).press("Enter");
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await notice.waitFor({ state: "detached" });
+  await button(page).and(page.locator('[title*=" 4/4 "]')).waitFor();
   assert.deepEqual(faults, []);
 });
 
