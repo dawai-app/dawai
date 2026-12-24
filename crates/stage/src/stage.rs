@@ -68,6 +68,8 @@ pub(crate) struct Item {
     pub missed: bool,
     /// The bar it asked for had gone by, and comes round again.
     pub next_time: bool,
+    /// The stage made this cue itself, to take the song back into the loop.
+    pub own: bool,
     /// Only a cue has this.
     pub cue: Option<Cue>,
     pub tracks: Vec<Id>,
@@ -98,6 +100,7 @@ impl Item {
             asked: When::Now,
             missed: false,
             next_time: false,
+            own: false,
             cue: None,
             tracks: vec![],
             clips: vec![],
@@ -297,7 +300,10 @@ impl Stage {
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
         let on_tracks = self.on_tracks.clone();
+        // A cue the stage makes itself on the way gets the same number again when it's really made.
+        let number = self.song.next_number();
         let (landed, done) = self.run(sample, usize::MAX);
+        self.song.give_back(number);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
@@ -324,7 +330,7 @@ impl Stage {
             let Some(at) = next.filter(|at| *at < end) else {
                 break;
             };
-            let place = self.clock.place(at);
+            let place = self.will_be_at(at);
             self.clock.played_to(place.sample);
             for item in self.queue.values_mut() {
                 item.due |= item.moment.is_some_and(|moment| moment <= at);
@@ -464,7 +470,7 @@ impl Stage {
             is_cue: item.cue.is_some(),
             acts: item.cue.as_ref().map_or(vec![], |cue| cue.acts.clone()),
             asked: item.asked,
-            lands: moment.map(|at| self.clock.place(at)),
+            lands: moment.map(|at| self.will_be_at(at)),
             held: item.due,
             // Whatever is held needs something.
             worked_out: !item.due || !needs.is_empty() || !loading.is_empty(),

@@ -13,13 +13,14 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
-# Tests play a lot of sound. Without this they take over ten times as long.
+# Tests play a lot of sound. Without this they take over ten times as long. At 3 all of them together take about half the
+# processor time that they take at 1, and building after a change takes at most a second more.
 [profile.dev.package.kit]
-opt-level = 1
+opt-level = 3
 [profile.dev.package.nodes]
-opt-level = 1
+opt-level = 3
 [profile.dev.package.engine]
-opt-level = 1
+opt-level = 3
 
 # Their random sessions take many times as long without this.
 [profile.dev.package.song]

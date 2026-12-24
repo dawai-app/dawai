@@ -330,6 +330,17 @@ impl Song {
         self.next_number - 1
     }
 
+    /// The number that's given next, for [`Song::give_back`].
+    pub fn next_number(&self) -> u64 {
+        self.next_number
+    }
+
+    /// After a look ahead: this number and those after it weren't given to anyone, and no change has one.
+    pub fn give_back(&mut self, from: u64) {
+        debug_assert!(from <= self.next_number && self.change(from).is_none());
+        self.next_number = from;
+    }
+
     fn edit_in(
         &mut self,
         group: Option<Arc<str>>,
