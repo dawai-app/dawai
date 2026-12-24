@@ -2,6 +2,7 @@
 import { barAt, startOf } from "../views/bars.ts";
 import { bandOf, inWords } from "../views/loop.ts";
 import type { Bars, ClipActs, Copied, CopiedClip } from "../views/picked.ts";
+import { settingName } from "./curves.ts";
 import { curly, noticing, reason, type telling, type Window } from "./act.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { MadeUp, PutPoint, Ref, Step } from "./messages.ts";
@@ -38,7 +39,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
 
   const settingOf = (node: string, setting: string) => {
     const n = song.is(node as Ref, "node"), name = dawai.known().nodes.find((x) => x.id === n?.is)?.settings.find((s) => s.id === setting)?.name ?? setting;
-    return n?.own ? name : `${named(node) ?? "A box"}: ${name}`;
+    return settingName(n?.own, named(node) ?? "A box", name);
   };
   /** The names of these clips' curves, by their ids. One that's left out is gone once dawai has answered. */
   const curvesOf = (ids: readonly string[]) => new Map(ids.flatMap((id) => song.naming(id as Ref, "curve").filter((c) => c.in === id).map((c) => [c.id as string, settingOf(c.node, c.setting)] as const)));
