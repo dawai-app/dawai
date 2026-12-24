@@ -165,7 +165,6 @@ test("a stroke with Option asks once, when it's let go, and Option+Right moves a
   const all = (await asked()) as { do: string; from: number; until: number; within: number; points: { at: number }[] }[][], [stroke] = all[0]!, more = all.slice(1);
   assert.deepEqual([more, stroke!.do, stroke!.from, stroke!.until, stroke!.within], [[], "replace_stretch", 36, 52, 0.01]);
   assert.ok(stroke!.points.every((p) => p.at >= 36 && p.at <= 52));
-  assert.deepEqual(await problems(page), []);
   // With nothing selected an arrow takes the point nearest the playhead, at beat 40: the one at 32.
   await page.keyboard.press("ArrowRight");
   await ready();
@@ -174,5 +173,6 @@ test("a stroke with Option asks once, when it's let go, and Option+Right moves a
   const [moved] = (await asked())[1] as { do: string; moves: { id: string; at: number }[] }[];
   assert.deepEqual([moved!.do, moved!.moves.map((m) => [m.id, m.at])], ["move_points", [["p2", 36]]]);
   assert.equal((await asked()).length, 2);
+  assert.deepEqual(await problems(page), []); // last, as it takes the keyboard's focus away
   assert.deepEqual(faults, []);
 });
