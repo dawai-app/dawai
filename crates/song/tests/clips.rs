@@ -1,0 +1,339 @@
+//! Putting, moving, copying and cutting whole clips. "Clips" in plan/song-format.md has the rules.
+use common::desk::Desk;
+use common::{all_nodes, by};
+use song::random::Dice;
+use song::*;
+use std::collections::BTreeSet;
+use time::Ticks;
+
+mod common;
+
+fn on(track: Id, at: i64, long: i64) -> ClipAt {
+    let (at, long) = (Ticks(at), Some(Ticks(long)));
+    ClipAt::Song { track, at, long }
+}
+
+fn new(name: &str, repeats: i64, to: ClipAt) -> NewClip {
+    NewClip {
+        name: name.into(),
+        repeats: Ticks(repeats),
+        from: Ticks(0),
+        notes: vec![NewNote {
+            at: Ticks(1),
+            pitch: 40,
+            len: Ticks(3),
+            vel: 90,
+        }],
+        curves: vec![],
+        signature: None,
+        to,
+    }
+}
+
+fn time(records: &Records, clip: Id, field: &str) -> Option<i64> {
+    Some(records.value(clip, field)?.time()?.0)
+}
+
+/// What a track plays at each moment: the name of the clip, and how far that is into its loop. A copy has the name of the first.
+type Plays = Vec<Option<(String, i64)>>;
+
+const LONG: i64 = 90;
+
+fn plays(records: &Records, track: Id) -> Plays {
+    let mut plays = vec![None; LONG as usize];
+    for clip in records.naming_of(track, Kind::Clip) {
+        let time = |field| time(records, clip, field);
+        let (Some(at), Some(long)) = (time("at"), time("for")) else {
+            continue;
+        };
+        let (from, repeats) = (time("from").unwrap(), time("loop").unwrap());
+        for now in at..at + long {
+            let name = records.name(clip).unwrap().to_string();
+            let there = plays[now as usize].replace((name, (from + now - at) % repeats));
+            assert_eq!(there, None, "two clips at {now}");
+        }
+    }
+    plays
+}
+
+/// Cuts and moves clips at random, and works out moment by moment what should play then.
+#[test]
+fn only_what_was_asked_for_plays_differently() {
+    for seed in 0..1_500 {
+        let mut dice = Dice::new(seed);
+        let mut song = Song::new(all_nodes());
+        let mut draft = song.draft();
+        let mut track = || draft.add_track(AddTrack::default()).unwrap();
+        let tracks = [track(), track()];
+        for (n, track) in tracks.into_iter().cycle().take(6).enumerate() {
+            let to = on(track, dice.whole(0, 40), dice.whole(1, 20));
+            let mut clip = new(&format!("Clip {n}"), dice.whole(1, 12), to);
+            clip.from = Ticks(dice.whole(0, 14));
+            draft.put_clip(clip).unwrap();
+        }
+        let steps = draft.done().0;
+        song.edit(steps, by("anna")).unwrap();
+
+        let before = song.records().clone();
+        let mut should = tracks.map(|track| plays(&before, track));
+        let of = |track| tracks.iter().position(|one| *one == track).unwrap();
+        // The clips that are asked about, where each of them is, and what it plays from then on, however long.
+        let all = before.of(Kind::Clip).map(|(id, _)| id);
+        let all: Vec<Id> = all.collect();
+        let clip = dice.pick(all.clone()).unwrap();
+        let its = |clip, field| time(&before, clip, field).unwrap();
+        let on_track = |clip| before.get(clip).unwrap().owner().unwrap();
+        let at_place = |clip, into: i64| {
+            let place = (its(clip, "from") + into).rem_euclid(its(clip, "loop"));
+            Some((before.name(clip).unwrap().to_string(), place))
+        };
+        let (from, until) = (dice.whole(0, 30), dice.whole(31, 60));
+        let mut draft = song.draft();
+        let what = dice.whole(1, 6);
+        match what {
+            1 | 2 => {
+                let some: BTreeSet<Id> = (0..3).filter_map(|_| dice.pick(all.clone())).collect();
+                let later = dice.whole(0, 20);
+                let other = dice.one_in(2);
+                let to = |clip| match other {
+                    true => tracks[1 - of(on_track(clip))],
+                    false => on_track(clip),
+                };
+                let places = some.iter().map(|clip| {
+                    let at = Ticks(its(*clip, "at") + later);
+                    let (track, long) = (to(*clip), None);
+                    (*clip, ClipAt::Song { track, at, long })
+                });
+                let places: Vec<_> = places.collect();
+                if what == 1 {
+                    for clip in &some {
+                        for into in 0..its(*clip, "for") {
+                            should[of(on_track(*clip))][(its(*clip, "at") + into) as usize] = None;
+                        }
+                    }
+                    draft.move_clips(&places).unwrap();
+                } else {
+                    let copies = draft.copy_clips(&places).unwrap();
+                    assert_eq!(copies.len(), some.len());
+                }
+                for clip in &some {
+                    for into in 0..its(*clip, "for") {
+                        let now = its(*clip, "at") + later + into;
+                        should[of(to(*clip))][now as usize] = at_place(*clip, into);
+                    }
+                }
+            }
+            3 => {
+                let on = &mut should[of(on_track(clip))];
+                let was = its(clip, "at");
+                for into in 0..its(clip, "for") {
+                    on[(was + into) as usize] = None;
+                }
+                for now in from..until {
+                    on[now as usize] = at_place(clip, now - was);
+                }
+                draft.trim_clip(clip, Ticks(from), Ticks(until)).unwrap();
+            }
+            4 => {
+                if its(clip, "for") == 1 {
+                    continue;
+                }
+                let at = Ticks(its(clip, "at") + dice.whole(1, its(clip, "for") - 1));
+                let second = draft.split_clip(clip, at).unwrap();
+                assert_eq!(time(draft.records(), second, "at"), Some(at.0));
+            }
+            5 => {
+                draft.clear(&tracks, Ticks(from), Ticks(until)).unwrap();
+                for on in &mut should {
+                    on[from as usize..until as usize].fill(None);
+                }
+            }
+            _ => {
+                let to = dice.whole(0, 25);
+                let copy = CopyBars {
+                    tracks: tracks.into(),
+                    from: Ticks(from),
+                    until: Ticks(until),
+                    to: Ticks(to),
+                };
+                draft.copy_bars(copy).unwrap();
+                for on in &mut should {
+                    let was = on.clone();
+                    for now in from..until {
+                        if let Some(plays) = &was[now as usize] {
+                            on[(to + now - from) as usize] = Some(plays.clone());
+                        }
+                    }
+                }
+            }
+        }
+        let steps = draft.done().0;
+        song.edit(steps, by("anna"))
+            .unwrap_or_else(|no| panic!("seed {seed}, {what}: {no}"));
+        let after = song.records();
+        for (track, should) in tracks.into_iter().zip(should) {
+            assert_eq!(plays(after, track), should, "seed {seed}, {what}");
+        }
+        for (clip, _) in after.of(Kind::Clip) {
+            let notes = after.naming_of(clip, Kind::Note).count();
+            assert_eq!(notes, 1, "seed {seed}, {what}: each has its notes");
+        }
+    }
+}
+
+#[test]
+fn a_clip_takes_the_curves_along_that_fit() {
+    let mut desk = Desk::new(all_nodes());
+    let (first, other) = (desk.track("Bass"), desk.track("Lead"));
+    let [wobble, only_here] =
+        ["Wobble", "Mine"].map(|name| desk.adds(Place::In(first), "wobbler", name));
+    let there = desk.adds(Place::In(other), "wobbler", "Wobble");
+    let own = |desk: &Desk, track| desk.song.records().own_node(track, Part::Level).unwrap();
+    let levels = [own(&desk, first), own(&desk, other)];
+    let curve = |node, setting: &str, value: f64| NewCurve {
+        node,
+        setting: setting.into(),
+        points: vec![Timed {
+            at: Ticks(5),
+            value: value.into(),
+            line: true,
+        }],
+    };
+    let curves = || {
+        vec![
+            curve(wobble, "depth", 30.0),
+            curve(only_here, "depth", 40.0),
+            curve(levels[0], "level", -6.0),
+        ]
+    };
+    let mut clip = new("Line", 20, on(first, 0, 40));
+    clip.curves = curves();
+    let (put, _) = desk.does(|draft| draft.put_clip(clip.clone()));
+    assert_eq!(put.left_out, []);
+    let player = desk.song.new_id(Kind::Player);
+    let fields = [
+        ("name", "Turns".into()),
+        ("on", put.clip.into()),
+        ("code", "".into()),
+        ("seed", 1i64.into()),
+        ("by", "anna".into()),
+    ];
+    let steps = vec![Step::make(player, fields)];
+    desk.song.edit(steps, by("anna")).unwrap();
+    let on_nodes = |desk: &Desk, clip| {
+        let records = desk.song.records();
+        let all = records.naming_of(clip, Kind::Curve).map(|curve| {
+            assert_eq!(records.naming_of(curve, Kind::Point).count(), 1);
+            records.value(curve, "node").unwrap().id().unwrap()
+        });
+        all.collect::<BTreeSet<_>>()
+    };
+    let mine = desk.song.records().naming_of(put.clip, Kind::Curve);
+    let mine: Vec<Id> = mine
+        .filter(|curve| desk.song.records().value(*curve, "node") == Some(only_here.into()))
+        .collect();
+
+    let (copies, outcome) = desk.does(|draft| draft.copy_clips(&[(put.clip, on(other, 0, 40))]));
+    assert_eq!(
+        on_nodes(&desk, copies[0]),
+        BTreeSet::from([there, levels[1]])
+    );
+    assert_eq!(outcome.left_out, [mine[0], player]);
+    assert_eq!(outcome.copied, [(put.clip, copies[0])]);
+    // One that's given in full has the same rule, and says it by node, because its clip may be gone.
+    clip.to = on(other, 100, 40);
+    let (pasted, _) = desk.does(|draft| draft.put_clip(clip));
+    assert_eq!(pasted.left_out, [(only_here, "depth".to_string())]);
+    assert_eq!(
+        on_nodes(&desk, pasted.clip),
+        BTreeSet::from([there, levels[1]])
+    );
+    // Only the first part keeps the player.
+    let (_, outcome) = desk.does(|draft| draft.split_clip(put.clip, Ticks(10)));
+    assert_eq!(outcome.left_out, [player]);
+    // It moves with its player.
+    let moves = [(put.clip, on(other, 0, 40))];
+    let (_, outcome) = desk.does(|draft| draft.move_clips(&moves));
+    assert_eq!(outcome.left_out, mine);
+    assert_eq!(
+        on_nodes(&desk, put.clip),
+        BTreeSet::from([there, levels[1]])
+    );
+    assert!(outcome.gone.contains(&copies[0]), "it was in the way");
+    assert!(desk.song.records().get(player).is_some());
+}
+
+#[test]
+fn a_clip_goes_to_the_grid_and_back() {
+    let mut desk = Desk::new(all_nodes());
+    let track = desk.track("Bass");
+    let three = vec![("top", 3i64.into()), ("bottom", 4i64.into())];
+    desk.does(|draft| draft.put_mark(Kind::Signature, Ticks(960 * 4), three));
+    let [early, late] = [0, 960 * 4].map(|at| {
+        let clip = new("Line", 960, on(track, at, 960));
+        desk.does(|draft| draft.put_clip(clip)).0.clip
+    });
+    let to = |row| ClipAt::Grid { track, row };
+    let free = || to(RowAt::Free("Row".into()));
+    // No row is there yet, then the only one is taken.
+    let copies = [(early, free()), (late, free())];
+    let (copies, outcome) = desk.does(|draft| draft.copy_clips(&copies));
+    let rows = outcome.made.iter().filter(|id| id.kind() == Kind::Row);
+    assert_eq!(rows.count(), 2);
+    let records = desk.song.records();
+    let row = |clip| records.value(clip, "row").unwrap().id().unwrap();
+    assert_ne!(row(copies[0]), row(copies[1]));
+    assert_eq!(
+        records.value(copies[0], "top"),
+        None,
+        "it's the song's first"
+    );
+    assert_eq!(records.value(copies[1], "top"), Some(3i64.into()));
+    let first = row(copies[0]);
+
+    // Onto one that's there, which makes way.
+    let moves = [(copies[1], to(RowAt::In(first)))];
+    let (_, outcome) = desk.does(|draft| draft.move_clips(&moves));
+    assert!(outcome.gone.contains(&copies[0]));
+    // Its loop goes round once if nobody says how long.
+    let at = Ticks(480);
+    let back = ClipAt::Song {
+        track,
+        at,
+        long: None,
+    };
+    desk.does(|draft| draft.move_clips(&[(copies[1], back)]));
+    let records = desk.song.records();
+    assert_eq!(time(records, copies[1], "for"), Some(960));
+    assert_eq!(records.value(copies[1], "top"), None);
+    assert_eq!(time(records, early, "for"), Some(480), "it made way");
+}
+
+#[test]
+fn what_makes_no_sense_is_refused() {
+    let mut desk = Desk::new(all_nodes());
+    let track = desk.track("Bass");
+    let clip = new("Line", 20, on(track, 0, 40));
+    let clip = desk.does(|draft| draft.put_clip(clip)).0.clip;
+    for at in [0, 40, 50] {
+        desk.refuses(|draft| draft.split_clip(clip, Ticks(at)));
+    }
+    desk.refuses(|draft| draft.trim_clip(clip, Ticks(10), Ticks(10)));
+    desk.refuses(|draft| draft.clear(&[track], Ticks(10), Ticks(5)));
+    let refusal = desk.refuses(|draft| draft.move_clips(&[(track, on(track, 0, 40))]));
+    assert_eq!(refusal.why, Why::NotThere);
+    let grid = ClipAt::Grid {
+        track,
+        row: RowAt::New("Row".into()),
+    };
+    desk.does(|draft| draft.move_clips(&[(clip, grid)]));
+    desk.refuses(|draft| draft.split_clip(clip, Ticks(5)));
+    // Two that would go to the same place don't push each other out: the rules refuse that.
+    let other = new("Other", 20, on(track, 100, 40));
+    let other = desk.does(|draft| draft.put_clip(other)).0.clip;
+    let mut draft = desk.song.draft();
+    let both = [(clip, on(track, 0, 40)), (other, on(track, 20, 40))];
+    draft.move_clips(&both).unwrap();
+    let steps = draft.done().0;
+    assert!(desk.song.edit(steps, by("anna")).is_err());
+}

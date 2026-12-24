@@ -99,7 +99,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 - **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
 - **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
-- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for notes, curves and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, move a node, a track or a row, and all that's below for clips, notes, curves and what stands along the song. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
 - A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
 
 **Swapping a node** changes what it `is`, and nothing else: it keeps its id, its name, its place and its history. The old one fades out and the new one starts from silence.
@@ -125,6 +125,15 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 **Copying a node** takes its settings, its lists, and what's in it if it's a box. Its connections, curves and players stay with the first. The copy is joined to what's there as a new node is, on any track.
 
 **Moving a node** puts it after another one on the same track or in the same box, or last there. The ends are joined where it was. What moves and triggers it stays. A control has no place in the order of the sound, so it isn't moved. A track or a row goes first, last, or after another.
+
+**Clips:** put, move, copy, make longer or shorter, split, clear some bars, and copy some bars to another place. **Whatever is in the way makes way:** a clip that's covered goes, one that's covered in part is trimmed, and one that's covered in its middle becomes two. Clips that move or are copied together are never in each other's way.
+
+- **Notes stay where they are in the song when a clip is trimmed,** at either end: `from` moves along, going round the loop. Nothing in the clip is removed, so it's all there again when the clip is made longer.
+- **When a clip becomes two,** both have the notes and curves, and play on as if nothing was cut, except that a note held across the cut starts again. The first is the clip itself, with its players. The second has none, and whoever asked is told.
+- **On another track a clip takes the curves along that fit.** One for the track's own level, pan or mute goes to that track's own. Any other goes to the node of the same type and name there, if there's exactly one. The rest are left out, and whoever asked is told which. A moved clip keeps its players, a copy has none.
+- **Clearing or copying bars only looks at clips.** The song's automation stays where it is. A clip that goes past an edge is copied only for the part inside, and where there was nothing to copy, what's there stays.
+- **To the Clips grid** a clip goes into a row that's named, into the first where its track has none, or into a new one at the end. The clip that was in that row goes. If the signature it comes from isn't the song's first, it gets that as its own. A clip from the grid plays its loop once in the song, unless whoever asks says how long.
+- **A clip can be given in full,** with its notes and curves, so what was cut can be put back somewhere.
 
 **Notes:** replace a stretch of a clip's notes or all of them, add some, and move some. A note with the same start and pitch is the same note and keeps its id. What's in the way of one that's added or moved makes way, and notes that move together never take each other's place.
 
