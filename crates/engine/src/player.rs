@@ -303,7 +303,7 @@ pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: 
     for comes in from {
         // Most cables have nothing that can shut them.
         if comes.gate.is_none() && comes.fade.is_none() {
-            outs[comes.from].add_to(sound, comes.wait);
+            add(comes, sound);
             continue;
         }
         let fade = comes.fade.map(|fade| &gates.fades[fade]);
