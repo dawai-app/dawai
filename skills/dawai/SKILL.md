@@ -101,32 +101,27 @@ Add the track, something that makes sound, and its notes in one edit.
 - The reply gives the order sound goes in. Read it: is that what you meant?
 - **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
 - If the wrong thing was built, `undo` it, or `swap` the part for another of the same sort.
-- **A sampler or grains needs a recording.** Use one the song has, or record some bars of the song itself, with `render`. To resample and chop: record the bars, set the new sample's `slices`, and play the slices in any order from a sampler on a track of its own. It can all be one edit. What still rings after the last bar isn't in the recording. The tracks you recorded go on playing too, unless you mute them.
+- **A sampler or grains needs a recording:** one the song has, or bars of the song itself. To resample and chop, read `record` in `find`. The tracks you recorded go on playing too, unless you mute them.
 
 ### Drums, and other short sounds
 
-- **Give each drum a Notes box of its own.** Then each has its own level, and can move other things.
-- **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
-- **`noise`, `saw` and `tone` never end by themselves,** so `The end` does nothing for them, or for anything in the same box. To make them short, give the box a short `decay` with `sustain` at 0, and write notes at least as long as that decay.
-- For a drum with noise on top of a tone, use two boxes on the same note, one for each.
-- For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.
-- **Every box plays every note on its track.** With several drums on one track, set `lowest` and `highest` of each box to its own note, such as both `C2` for one and both `D2` for the next.
-- **Slices of a recording work the same way.** In the sampler's `samples`, `{"slices": "chop", "from": "C2"}` gives each slice its own note, from C2 up. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap.
+- **Give each drum a Notes box of its own.** Every box plays every note on its track, so for several drums on one track read `drums` in `find` first. It also has noise on top of a tone, and drums that ring for long.
+- **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off.
+- **`noise`, `saw` and `tone` never end by themselves.** To make them short, give the box a short `decay` with `sustain` at 0.
 
 ## Movement
 
 A sound that never changes gets tiring. A control moves a setting, and does nothing until you connect it. `by` is how far:
 
-- **Round and round:** an `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz. Both move a setting as far down as up.
-- For anything slower than a few seconds, take `lfo`. A `free_lfo` begins again each time the song starts or loops, so a very slow one never gets far.
+- **Round and round:** an `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz, and begins again each time the song starts or loops: for anything slower than a few seconds, take `lfo`. Both move a setting as far down as up.
 - **Once with each note:** an `envelope`, inside the Notes box. On a `tune` it bends the pitch, on a `cutoff` it opens the sound and closes it again, and on a source's `level` it shapes that source alone: `{"connect": "idea/envelope", "to": "idea/saw.tune", "by": "+12 st"}`. A `by` below 0 goes the other way.
-- **As fast as a tone:** where `find` says "A sound can move it", another source can move that setting. A small `by` does little, and a large one makes a new tone, often a harsh one. On a `cutoff`, a `level`, a `phase` or a multiply's `amount` that stays in tune, if the two sources play the same pitch or are whole octaves apart. Most other distances blur the pitch. A `level` also gets louder that way, and a `cutoff` can get duller: then try a `by` below 0. On a `tune`, a large `by` also makes the note too high, so keep that for sounds without a clear pitch.
-- **Along the song:** a `curve` says what a setting is from bar to bar: `{"curve": "idea/filter.cutoff", "are": "17|1 500 Hz\n25|1 3 kHz\n33|1 500 Hz"}`. Before its first point and after its last, the setting stays at that point's value, so begin and end where it was. To change a curve that's there, `look` at the setting first, and write all its points again.
+- **As fast as a tone:** where `find` says "A sound can move it", another source can move that setting. That makes new tones, often harsh ones, out of tune at most distances between the two pitches, and louder on a `level`. Read `fm` in `find` first.
+- **Along the song:** a `curve` says what a setting is from bar to bar: `{"curve": "idea/filter.cutoff", "are": "17|1 500 Hz\n25|1 3 kHz\n33|1 500 Hz"}`. Before its first point and after its last, the setting stays at that point's value, so begin and end where it was. It can be drawn in a clip too, also for a pitch that slides inside a note: see `curve` in `find`.
 - **Only for now, while they listen,** such as in a jam: a ramp in `cue`, `{"ramp": "idea/filter.cutoff", "to": "2 kHz", "over": "16 bars"}`. The setting stays there afterwards, and nothing of it is saved in the song. If they take the knob themselves, leave it to them.
 - For a sound that's only heard at some bars, use a track of its own, with clips only there.
 - **When more of a sound comes back than went in, it grows into a howl,** some 30 dB louder, and stays there until it's turned down. A Delay or an Echo does that with `feedback` past 100 %, or below -100 %. If the person asks for something that grows, do it, and otherwise stay between those. Tell them how loud it gets before they press Play, or as you do it if the song is playing: `hear` it from the bar where it begins to where it ends, and give the track's `peak`. It's meant to be loud, so turn it down only if they ask.
 - Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
-- **A macro is one knob for the person to play with.** Give it a name that says what it does, and connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`, then `{"connect": "bite", "to": "idea/filter.cutoff", "by": "+24 st"}`. It starts at 0, where it changes nothing, so tell the person it's there and what it does. If the song has macros already, look first whether one of them does it.
+- **A macro is one knob for the person to play with.** Give it a name that says what it does, and connect it to a few settings that change the sound clearly together: see `add macro` in `find`. It starts at 0, where it changes nothing, so tell the person it's there and what it does. If the song has macros already, look first whether one of them does it.
 - To leave room for a drum, let it turn the other track down: see `trigger` in `find`. To share an effect between tracks, see `send`.
 
 ## When an edit is refused

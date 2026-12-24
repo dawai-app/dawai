@@ -215,7 +215,51 @@ impl Desk {
         Ok(json!({"content": [{"type": "text", "text": text}], "isError": is_error}))
     }
 
+    /// Runs a tool, and keeps what `hear` has to say about the agent's edits.
     fn tool(
+        &self,
+        tool: &'static str,
+        fields: Map<String, Value>,
+        is_there: IsThere,
+    ) -> Result<String, Refusal> {
+        let me = fields.get("me").and_then(Value::as_str).map(String::from);
+        match tool {
+            // From here, because an edit can be refused before anything looks at who's asking.
+            "edit" => {
+                let mut editing = me.and_then(|me| self.who(&me)).map(|who| Editing {
+                    number: self.agents.begins_edit(&who),
+                    agents: &self.agents,
+                    who,
+                    is_accepted: false,
+                });
+                let done = self.runs(tool, fields, is_there);
+                if let Some(editing) = &mut editing {
+                    editing.is_accepted = done.is_ok();
+                }
+                done
+            }
+            // Asked once it has its answer: playing takes a while, and an edit can be refused in that time.
+            "hear" => {
+                let says = self.runs(tool, fields, is_there)?;
+                let who = me.and_then(|me| self.who(&me));
+                let first = who.and_then(|who| self.agents.unheard(&who, Instant::now()));
+                Ok(match first {
+                    Some(first) => format!("{first}\n\n{says}"),
+                    None => says,
+                })
+            }
+            _ => self.runs(tool, fields, is_there),
+        }
+    }
+
+    /// The agent with this name, if there is one.
+    fn who(&self, me: &str) -> Option<Who> {
+        let people = self.on_the_song(|dawai| dawai.people()).ok()?;
+        let asker = self.agents.known(me, &people, Instant::now()).ok()?;
+        Some(asker.who)
+    }
+
+    fn runs(
         &self,
         tool: &'static str,
         mut fields: Map<String, Value>,
@@ -435,6 +479,21 @@ impl Desk {
         asked.map_err(|why| Refusal::new(why, fix))?;
         told.recv()
             .map_err(|_| Refusal::new("The song didn't answer", fix))
+    }
+}
+
+/// An edit that's being worked on. However it ends, that's noted.
+struct Editing<'a> {
+    agents: &'a Agents,
+    who: Who,
+    number: u64,
+    is_accepted: bool,
+}
+
+impl Drop for Editing<'_> {
+    fn drop(&mut self) {
+        let refused = (!self.is_accepted).then(Instant::now);
+        self.agents.ends_edit(&self.who, self.number, refused);
     }
 }
 
