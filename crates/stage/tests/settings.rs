@@ -52,6 +52,8 @@ fn still(setting: &str, value: impl Into<Value>) -> Vec<(String, IsSet)> {
 #[test]
 fn a_hand_holds_the_newest_of_its_turns_that_isnt_undone() {
     let (mut stage, filter) = tried("filter");
+    // On the bar's line itself an agent's undo would land at once.
+    stage.play_to(100);
     let turn = |stage: &mut Stage, x: f64| does(stage, Step::set(filter, "set.cutoff", x));
     let first = turn(&mut stage, 300.0);
     let second = turn(&mut stage, 900.0);
@@ -360,11 +362,11 @@ fn a_launch_gives_back_what_its_clip_moves_but_not_from_a_ramp_beside_it() {
     let (mut stage, filter, clip) = with_a_clip();
     stage.play_to(100);
     cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]);
-    stage.play_to(2 * SAMPLES);
+    stage.play_to(2 * SAMPLES + 100);
     assert!(stage.settings()[0].has_curve);
     let landed = {
         cue(&mut stage, vec![Act::Launch { clip }]);
-        stage.play_to(3 * SAMPLES)
+        stage.play_to(3 * SAMPLES + 100)
     };
     assert_eq!(landed[0].settings, [(filter, "cutoff".to_string())]);
     assert_eq!(list(&stage), []);
@@ -404,7 +406,7 @@ fn whoever_holds_a_knob_keeps_it_and_the_others_are_told() {
     stage.play_to(100);
     // One runs, and one waits together with a ramp on something else.
     let runs = cue(&mut stage, vec![ramp(filter, 4_000.0, 4)]).number;
-    stage.play_to(3 * SAMPLES);
+    stage.play_to(3 * SAMPLES + 100);
     let acts = vec![ramp(filter, 100.0, 1), ramp(other, 100.0, 1)];
     let waits = cue(&mut stage, acts).number;
     stage.take_news();

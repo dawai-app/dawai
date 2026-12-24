@@ -467,7 +467,7 @@ fn a_ramp_says_when_it_begins_and_where_it_arrives() {
     let number = song.stage().waiting()[0].number;
     let said = song.cues(json!({"do": [{"stop": "energy"}]}));
     let says =
-        format!("The ramp on Energy hasn't begun yet. Take it back: {{\"cancel\": {number}}}");
+        format!("The ramp on Energy hasn't begun yet. Take it back: {{\"cancel\": {number}}}.");
     assert_eq!(said, says);
 
     // What it takes the setting from, and what's off from then on.
@@ -521,7 +521,7 @@ fn a_moved_setting_is_given_back_by_what_it_goes_back_to() {
         "{said}"
     );
     assert!(
-        said.ends_with("{\"automation_on\": \"bass/filter.cutoff\"}"),
+        said.ends_with("{\"automation_on\": \"bass/filter.cutoff\"}."),
         "{said}"
     );
     // `back` for all tracks says what it doesn't do.
