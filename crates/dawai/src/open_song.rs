@@ -1435,10 +1435,9 @@ impl OpenSong {
         let (mut player, remote) = Player::new(Ready::new(plan, rate)?, Start { at, round })?;
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
+        let is_wanted = self.is_wanted();
         let by = match &mut self.moves {
-            Moves::Speakers(speakers) => {
-                PlayedBy::Device(speakers.play(player, rate, self.is_wanted())?)
-            }
+            Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_wanted)?),
             _ => PlayedBy::Steps(Box::new(player), 0),
         };
         self.heard = Some(Heard {
