@@ -10,9 +10,11 @@ import { near } from "./snap.ts";
 export interface Changed { id: string; at: number; pitch: number; long: number }
 /** What a person does to the notes of a clip. Each answers once dawai has, with nothing if it didn't happen. */
 export interface NoteActs {
-  putNotes: (clip: string, notes: readonly Note[]) => Promise<string[] | void> | void; // the new notes' ids
+  // The new notes' ids. `pasted`: of so many that were copied. It says so if some, or all, had no room.
+  putNotes: (clip: string, notes: readonly Note[], pasted?: number) => Promise<string[] | void> | void;
   changeNotes: (clip: string, to: readonly Changed[]) => Promise<void> | void;
   removeNotes: (clip: string, ids: readonly string[]) => Promise<void> | void;
+  loudNotes: (clip: string, to: readonly { id: string; loud: number }[]) => Promise<void> | void;
 }
 
 /** Notes as they'd be, while nothing has been asked for or answered. `lifted`: the ones that aren't where they were. */
@@ -20,7 +22,9 @@ export interface Draft { clip: string; lifted: ReadonlySet<string>; notes: reado
 /** The keyboard's place. */
 export interface Spot { at: number; pitch: number }
 /** What a tab keeps about a clip's notes, as one thing under one name. `long`: of the note that was last added or lengthened. */
-export interface Chosen { clip?: string; ids: ReadonlySet<string>; place?: Spot; long?: number; drafts: readonly Draft[] }
+export interface Chosen { clip?: string; ids: ReadonlySet<string>; place?: Spot; long?: number; drafts: readonly Draft[]; box?: Box }
+/** A box being dragged round notes: two beats along the line, and the lowest and highest pitch in it. */
+export interface Box { from: number; to: number; low: number; high: number }
 
 export const NAME = "notes";
 export const NOTHING: Chosen = { ids: new Set(), drafts: [] };
@@ -30,7 +34,7 @@ export const kept = (from: Kept) => from.get(NAME, NOTHING);
 /** What's chosen and drafted in this clip. */
 export function chosenIn(from: Kept, clip: string | undefined) {
   const all = kept(from), mine = all.clip === clip;
-  return { ids: mine ? all.ids : NONE, place: mine ? all.place : undefined, long: all.long, drafts: all.drafts.length ? all.drafts.filter((d) => d.clip === clip) : all.drafts };
+  return { ids: mine ? all.ids : NONE, place: mine ? all.place : undefined, box: mine ? all.box : undefined, long: all.long, drafts: all.drafts.length ? all.drafts.filter((d) => d.clip === clip) : all.drafts };
 }
 
 /** The notes as they're on screen: those in a draft are where it has them. */
@@ -100,6 +104,44 @@ export const same = (a: readonly Note[], b: readonly Note[]) => a.length === b.l
 export function spanOf(all: readonly Note[]): [number, number] | undefined {
   return all.length ? [least(all, (n) => n.at), -least(all, (n) => -n.at - n.long)] : undefined;
 }
+
+/** The ids of the notes that have any of themselves in the box, in the repeat that begins at `origin`. */
+export const inBox = (notes: readonly Note[], box: Box, origin: number, from: number, until: number) => notes.filter((n) => {
+  const l = Math.max(from, origin + n.at), r = Math.min(until, origin + n.at + n.long);
+  return n.id !== undefined && n.pitch >= box.low && n.pitch <= box.high && r > l && l < box.to && r > box.from;
+}).map((n) => n.id!);
+
+/** Copies of them, starting at `at`. Those that would start past the loop's end are left out. */
+export function copiedTo(all: readonly Note[], at: number, every: number): Note[] {
+  const start = least(all, (n) => n.at);
+  return all.map(({ id: _, ...n }) => ({ ...n, at: near(n.at - start + at) })).filter((n) => n.at < every - SHORTEST / 2);
+}
+
+/** Copies where a paste puts them, from `at`. What would start past the loop's end is left out, and what runs past it is
+ *  cut short there. */
+export const pastedAt = (all: readonly Note[], at: number, every: number): Note[] => copiedTo(all, at, every).map((n) => ({ ...n, long: near(Math.min(n.long, every - n.at)) }));
+
+/* ---- The velocity strip ---- */
+
+export const STRIP = 36; // pixels
+const AIR = 2; // above the highest bar and below them all
+export const barHigh = (loud: number) => loud * (STRIP - 2 * AIR);
+export const barFoot = STRIP - AIR;
+/** The velocity that a bar up to `y` in the strip stands for. */
+export const loudAt = (y: number) => Math.max(1 / 127, Math.min(1, (barFoot - y) / (STRIP - 2 * AIR)));
+
+/** One note for each start: a selected one before one that isn't, then the highest. */
+export function barsOf(notes: readonly Note[], ids: ReadonlySet<string>): Note[] {
+  const all = new Map<number, Note>(), rank = (n: Note) => (ids.has(n.id!) ? 1000 : 0) + n.pitch;
+  for (const n of notes) {
+    const at = Math.round(n.at * 960), was = all.get(at);
+    if (!was || rank(n) > rank(was)) all.set(at, n);
+  }
+  return [...all.values()];
+}
+
+const LETTERS = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+export const pitchName = (pitch: number) => `${LETTERS[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 
 /** The bars the Grid goes by below Clips and Sound: the clip's own, from its start. */
 export function ownBars(song: Pick<Song, "time">, clip: Clip): Pick<Song, "time"> {

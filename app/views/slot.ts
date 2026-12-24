@@ -54,6 +54,8 @@ export interface TabPart extends Part {
     heard: () => boolean; // it's what sounds on the track now. The playhead goes over it either way. Read it while drawing
   };
   openTrack: boolean; // it's a row of an open track, not below Clips or Sound
+  /** In an open track: the rows show the clip that starts there on the song. */
+  showClip?: (from: number) => void;
   /** What it was opened at, once: use `useOpened`. */
   opened?: Opened;
 }
