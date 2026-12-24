@@ -186,7 +186,7 @@
     },
     {
       "name": "project",
-      "description": "The songs in dawai, and exporting this one as a sound file. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`. Nothing from before can be undone in the copy. The original stays as it is.\nexport: write the whole mix of this song, or some `bars` of it, as a WAV file. Everyone can go on meanwhile. No file is ever written over: a name that's taken gets a number.\ncancel: stop an export of yours, by its `name` in the list\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. So use them only if the person asked for it or agreed. They're refused while the person is listening.\n\nAn export is what the timeline plays, with every edit up to now. Mute counts. Solo, clips that only play in the grid, and what was only moved while playing aren't in it. There are no stems yet.",
+      "description": "The songs in dawai, and exporting this one as a sound file. `do` is one of these:\nlist: every song, which one is open, and how far exports are\nopen: another song, by its name in the list\nnew: an empty song, called `name`\ncopy: this song as it is now, called `name`. Nothing from before can be undone in the copy. The original stays as it is.\nexport: a WAV file of this song, or of `bars`, in the folder Exports in the songs folder. A name that's taken gets a number.\ncancel: stop an export of yours, by its name in the list\n\n`open`, `new` and `copy` open that song for everyone, and the one before is saved. So use them only if the person asked for it or agreed. They're refused while the person is listening.\n\nAn export is the whole mix as the timeline plays it, with every edit up to now. Solo, the grid's clips and what was only moved while playing aren't in it. dawai can't export stems yet.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -213,15 +213,15 @@
           },
           "name": {
             "type": "string",
-            "description": "For `open` and `cancel`: as `list` has it. For the others: the new song's or file's name. An export without it is called what the song is"
+            "description": "As `list` has it, or a new one. An export without it gets the song's"
           },
           "bars": {
             "type": "string",
-            "description": "For `export`: bars of the timeline, such as \"17-24\". They're cut off exactly, so they loop. Left out: the whole song, until its last echo is gone"
+            "description": "For `export`, such as \"17-24\": cut exactly, so they loop. Without it, the whole song until its last echo is gone"
           },
           "as": {
             "type": "string",
-            "description": "For `export`: \"24-bit\", as without it, or \"32-bit float\""
+            "description": "For `export`: \"24-bit\", as without it, or \"32-bit float\". Both at 48 kHz"
           },
           "anyway": {
             "type": "boolean",
