@@ -8,7 +8,9 @@ use song::{
     By, ClipAt, CopyBars, CurveOf, Ends, Id, Kind, MovePoint, Part, PutPoints, ReplaceStretch,
     RowAt, Song, SongDraft, Step, Value, Who,
 };
-use stage::{Act, Ask, Asked, KeepPress, NoteTool, Refused, Stage, ToKeep, When, Which, WhichBars};
+use stage::{
+    Act, Ask, Asked, CantKeep, KeepPress, NoteTool, Refused, Stage, ToKeep, When, Which, WhichBars,
+};
 use std::time::Instant;
 use time::Ticks;
 use tools::Call;
@@ -226,8 +228,9 @@ fn words(no: &dyn std::fmt::Debug) -> String {
     format!("{no:?}").chars().take(120).collect()
 }
 
-/// How long it takes to ask for a keep of the last so many bars. Asking changes nothing, so each try is like the first.
-fn asks_to_keep(open: &mut OpenSong, bars: usize) -> (String, bool) {
+/// How long it takes to ask for a keep of the last so many bars, and how many of them fit. Asking changes nothing, so each try is
+/// like the first.
+fn asks_to_keep(open: &mut OpenSong, bars: usize) -> (String, Option<usize>) {
     let new = KeepPress::New(ToKeep {
         bars: WhichBars::Last(bars),
         moment: open.stage().now().running,
@@ -235,17 +238,21 @@ fn asks_to_keep(open: &mut OpenSong, bars: usize) -> (String, bool) {
     });
     let mut all = vec![];
     let mut said = String::new();
-    let mut can = false;
+    let mut fits = None;
     for _ in 0..5 {
         let (keep, ask) = took(|| open.would_press(&new));
         all.push(ask);
-        can = keep.is_ok();
+        fits = match &keep {
+            Ok(keep) => Some(keep.bars),
+            Err(CantKeep::TooMuch { bars }) => Some(*bars),
+            Err(_) => None,
+        };
         said = match keep {
             Ok(keep) => format!("{} bars", keep.bars),
             Err(no) => format!("refused, {}", words(&no)),
         };
     }
-    (format!("{bars} bars: {} ms, {said}", of_some(all)), can)
+    (format!("{bars} bars: {} ms, {said}", of_some(all)), fits)
 }
 
 /// Does a keep of so many bars, and changes it for another place. Only once: what's done stays in the log, and the next one
@@ -282,7 +289,7 @@ fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
     ))
 }
 
-/// A jam of so many bars: how long it takes to ask for each of these, and to do the longest that isn't refused, five times.
+/// A jam of so many bars: how long it takes to ask for each of these, and to do the longest that fits, nine times.
 fn says_keeps(what: &str, song: &Song, played: i64, all: &[usize]) -> Result<(), String> {
     let (open, long) = took(|| a_jam(song, played));
     let mut open = open?;
@@ -292,17 +299,15 @@ fn says_keeps(what: &str, song: &Song, played: i64, all: &[usize]) -> Result<(),
     );
     let mut longest = None;
     for bars in all {
-        let (said, can) = asks_to_keep(&mut open, *bars);
+        let (said, fits) = asks_to_keep(&mut open, *bars);
         println!("{what}, to ask for {said}");
-        if can {
-            longest = Some(*bars);
-        }
+        longest = longest.max(fits);
     }
     let longest = longest.ok_or("none of them can be kept")?;
-    for nth in ["first", "second", "third", "fourth", "fifth"] {
-        println!("{what}, the {nth} keep of {}", keeps(&mut open, longest)?);
+    for nth in 1..=9 {
+        println!("{what}, keep {nth}: {}", keeps(&mut open, longest)?);
     }
-    // The log now has five keeps, five changes and five undos to walk back over.
+    // The log now has nine keeps, nine changes and nine undos to walk back over.
     let (said, _) = asks_to_keep(&mut open, longest);
     println!("{what}, after those, to ask for {said}");
     Ok(())
