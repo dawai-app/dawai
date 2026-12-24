@@ -210,6 +210,7 @@
 .inside .lane { height: 72px; }
 .inside .lane.fills { height: 80px; }
 .inside .lane.auto { height: 96px; }
+.lane-held { position: absolute; top: 2px; right: 2px; padding: 0 6px; background: var(--well); border-radius: var(--size-radius); font-size: 12px; pointer-events: none; }
 .lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
 .lane-head h3 { padding: 2px 0; }
 .lane-head .line-up { display: flex; align-items: center; gap: 2px; max-width: 100%; }

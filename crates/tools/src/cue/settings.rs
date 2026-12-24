@@ -15,7 +15,8 @@ type Which = (Id, String);
 
 /// The setting a name stands for, with a macro's one knob for the macro. Nothing for anything else in the song.
 pub fn setting_called(name: &str, names: &Names) -> Result<Option<Which>, Refusal> {
-    let thing = names.find(name)?;
+    // A track has no setting of its own, but the cues that ask this take one too.
+    let thing = names.find_one_of(name, &[Kind::Node, Kind::Track])?;
     let is_node = thing.id.kind() == Kind::Node;
     Ok(match thing.part {
         Some(Of::Setting(id)) if is_node => Some((thing.id, id.to_string())),
@@ -72,7 +73,7 @@ pub fn automation_on(name: &str, records: &Records, names: &Names) -> Result<Act
         let title = format!("turn the automation of {name} back on");
         return Ok(does(Act::GiveBack { node, setting }, title));
     }
-    let thing = names.find(name)?;
+    let thing = names.find_one_of(name, &[Kind::Track])?;
     if thing.id.kind() == Kind::Track && thing.part.is_none() {
         let title = format!("turn the automation on {} back on", names.name(thing.id));
         let track = Some(thing.id);

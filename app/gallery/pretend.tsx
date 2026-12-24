@@ -17,6 +17,12 @@ const drawn = (): Thing[] => [...song, { id: "v1", kind: "curve", node: filter, 
 const filled = (): Thing[] => [...song, { id: "n900", kind: "node", in: bass, is: "stutter", name: "Stutter", on: true, x: 900, y: 0 },
   ...([["hold", [[0, false], [32, true], [40, false]]], ["slice", [[0, 0.25], [36, 0.125]]]] as const).flatMap(([setting, points], i): Thing[] => [
     { id: `v${i + 90}`, kind: "curve", node: "n900", setting }, ...points.map(([at, value], j): Thing => ({ id: `p${90 + i * 10 + j}`, kind: "point", in: `v${i + 90}`, at, value, then: "hold" }))])];
+
+/** The same, with a line of its own in every clip of the bass, which then plays in place of that one. */
+const covered = (): Thing[] => {
+  const all = drawn(), of = all.filter((t) => t.kind === "clip" && t.in === bass);
+  return [...all, ...of.flatMap((c, i): Thing[] => [{ id: `v${i + 2}`, kind: "curve", node: filter, setting: "cutoff", in: c.id }, { id: `p${i + 5}`, kind: "point", in: `v${i + 2}`, at: 0, value: 800, then: "line" }])];
+};
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
@@ -48,7 +54,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "filled" ? filled() : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : scene === "drawn" ? drawn() : scene === "filled" ? filled() : scene === "covered" ? covered() : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false, is: "here" as const }))];
     if (scene === "other") p.version = 2;

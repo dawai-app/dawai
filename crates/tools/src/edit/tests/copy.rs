@@ -268,3 +268,136 @@ fn only_the_copy_that_lost_automation_says_so() {
     assert_eq!(says.matches("Its automation").count(), 1, "{says}");
     assert!(says.ends_with("Reverb has nothing like that"), "{says}");
 }
+
+#[test]
+fn a_section_named_like_a_track_is_not_in_the_way_of_copying_it() {
+    let mut desk = desk();
+    let fields = [("name", "bass".into()), ("at", quarters(64.0))];
+    desk.song.made.make(Kind::Section, fields);
+    desk.seen = Some(Seen::from_now(desk.song.made.song()));
+    let says = no_ids(&desk.does(json!([{"copy": "bass"}])));
+    assert!(says.starts_with("Copied Bass as "), "{says}");
+}
+
+const FOUR: &str = "1|1 C2 .5 v96\n1|2 C2 .5 v96\n1|3 E2 .5 v96\n1|4 G2 .5 v96";
+
+fn four_on_the_bass(name: &str, at: &str) -> Json {
+    json!({"add": "clip", "to": "bass", "name": name, "at": at, "loop": "1 bar", "for": "2 bars", "notes": FOUR})
+}
+
+/// The step a reply shows.
+fn shown(says: &str) -> Json {
+    let (_, step) = says.split_once("also in the same edit: ").expect(says);
+    serde_json::from_str(step.lines().next().unwrap()).unwrap()
+}
+
+/// Every clip by where it is and what's in it, without ids.
+fn clips(desk: &Pretend) -> Vec<String> {
+    let records = desk.song.made.song().records();
+    let mut all: Vec<String> = records
+        .of(Kind::Clip)
+        .map(|(id, record)| {
+            // A new row has a new id each time it's made.
+            let fields = record.fields().map(|(name, value)| {
+                match value.id().filter(|id| id.kind() == Kind::Row) {
+                    Some(row) => format!("{name}={:?}", records.name(row)),
+                    None => format!("{name}={value:?}"),
+                }
+            });
+            let notes = records.naming_of(id, Kind::Note);
+            let mut notes: Vec<String> = notes
+                .map(|note| {
+                    let note = records.get(note).unwrap();
+                    let fields = note.fields().filter(|(name, _)| format!("{name}") != "in");
+                    fields.map(|(n, v)| format!("{n}={v:?} ")).collect()
+                })
+                .collect();
+            notes.sort();
+            format!("{} {notes:?}", fields.collect::<Vec<_>>().join(" "))
+        })
+        .collect();
+    all.sort();
+    all
+}
+
+/// Sends the adds, takes them back, and sends them again with the shown step for the last one.
+fn the_step_gives_the_same(desk: &mut Pretend, steps: &[Json]) -> String {
+    let says = desk.does(json!(steps));
+    let added = clips(desk);
+    let step = shown(&says);
+    desk.call(crate::undo, json!({})).unwrap();
+    let mut again = steps.to_vec();
+    *again.last_mut().unwrap() = step;
+    desk.does(json!(again));
+    assert_eq!(clips(desk), added, "{says}");
+    says
+}
+
+#[test]
+fn a_new_clip_that_repeats_one_is_said_with_the_copy_step_that_makes_it() {
+    let mut desk = desk();
+    let row = json!({"add": "clip", "to": "bass", "name": "Kept", "row": true, "loop": "1 bar", "notes": FOUR});
+    // The first of them is in the same edit.
+    let first = [
+        four_on_the_bass("Line", "33|1"),
+        four_on_the_bass("Line back", "41|1"),
+    ];
+    let says = no_ids(&the_step_gives_the_same(&mut desk, &first));
+    assert!(
+        says.ends_with(
+            "\nIt has the same notes as Bass/Line. A copy makes that in one step, also in the same edit: \
+             {\"copy\": \"Bass/Line\", \"at\": \"41|1\", \"name\": \"Line back\"}"
+        ),
+        "{says}"
+    );
+    // One from the timeline for the grid, and one that's longer and cuts what's there.
+    the_step_gives_the_same(&mut desk, std::slice::from_ref(&row));
+    let mut over = four_on_the_bass("Over", "42|1");
+    over["for"] = json!("4 bars");
+    over["over"] = json!(true);
+    the_step_gives_the_same(&mut desk, &[over]);
+}
+
+#[test]
+fn nothing_is_said_of_a_clip_that_a_copy_would_not_have_made() {
+    let mut desk = desk();
+    let three = "1|1 C2 .5 v96\n1|2 C2 .5 v96\n1|3 E2 .5 v96";
+    let mut add = four_on_the_bass("Line", "33|1");
+    add["notes"] = json!(three);
+    desk.does(json!([add]));
+    add["name"] = json!("Three");
+    add["at"] = json!("37|1");
+    let says = desk.does(json!([add]));
+    assert!(!says.contains("same notes"), "{says}");
+
+    desk.does(json!([four_on_the_bass("Four", "41|1")]));
+    let mut other = four_on_the_bass("Other", "45|1");
+    other["notes"] = json!("1|1 C2 .5 v96\n1|2 C2 .5 v96\n1|3 E2 .5 v96\n1|4 A2 .5 v96");
+    let says = desk.does(json!([other]));
+    assert!(!says.contains("same notes"), "{says}");
+
+    // The first with these notes has a curve of its own.
+    let curve =
+        json!({"curve": "bass/filter.cutoff", "in": "bass/Four", "are": "1|1 200 Hz\n2|1 900 Hz"});
+    desk.does(json!([curve]));
+    let says = desk.does(json!([four_on_the_bass("Again", "49|1")]));
+    assert!(!says.contains("same notes"), "{says}");
+}
+
+#[test]
+fn a_reply_shows_two_such_steps_and_counts_the_rest() {
+    let mut desk = desk();
+    let steps: Vec<Json> = (0..5)
+        .map(|n| four_on_the_bass(&format!("Line {n}"), &format!("{}|1", 33 + 4 * n)))
+        .collect();
+    let says = desk.does(json!(steps));
+    assert_eq!(
+        says.matches("It has the same notes as").count(),
+        2,
+        "{says}"
+    );
+    assert!(
+        says.ends_with("\n2 more new clips have the same notes as ones that are there"),
+        "{says}"
+    );
+}
