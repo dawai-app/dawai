@@ -14,7 +14,10 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Act, Ask, Asked, Cancelled, Keep, Landed, Press, Refused, Stage, Told, Turn, When};
+use stage::{
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, Landed, Press, Refused, Stage, Told, Turn,
+    When, WhichBars,
+};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -598,13 +601,36 @@ impl OpenSong {
         Ok(asked)
     }
 
-    /// Makes clips of what was heard, as [`Stage::would_keep`] said it would. It lands at once, and nothing sounds different.
+    /// What it would do to swap a keep for another, as [`Stage::would_change`].
+    pub fn would_change(
+        &mut self,
+        number: u64,
+        bars: WhichBars,
+        at: Option<Ticks>,
+    ) -> Result<Keep, CantKeep> {
+        self.stage.would_change(number, bars, at)
+    }
+
+    /// Makes clips of what was heard, as [`Stage::would_keep`] or [`Stage::would_change`] said it would. It lands at once, and
+    /// nothing sounds different. If it's instead of another keep, that one is undone in the same go, both or neither.
     pub fn keep(&mut self, keep: &Keep, ask: Ask) -> Result<Option<Asked>, Refused> {
-        let steps = self.make_steps(|song| {
-            let mut draft = song.draft();
-            keep.put(&mut draft).map(|()| draft.steps().to_vec())
-        })?;
-        self.edit(steps, ask.at(When::Now))
+        let ask = ask.at(When::Now);
+        let steps = self.stage.steps_to_keep(keep)?;
+        let mut undone = None;
+        if let Some(First::Goes(first)) = keep.first {
+            // Not handed over yet, so the sound only ever gets both.
+            let asked = self.stage.undo(first, ask.clone())?;
+            self.has_landed(asked.landed.as_ref());
+            undone = Some(asked.number);
+        }
+        let asked = self.edit(steps, ask.clone());
+        match (&asked, undone) {
+            (Ok(Some(asked)), _) => self.stage.has_kept(asked.number, keep),
+            // It was tried before, so there's no way here. But then the first is still wanted.
+            (Err(_), Some(undone)) => drop(self.undo(undone, ask)?),
+            _ => {}
+        }
+        asked
     }
 
     /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's only heard if the

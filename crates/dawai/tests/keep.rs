@@ -5,7 +5,7 @@
 use dawai::{Moves, OpenSong};
 use song::random::Dice;
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, CantKeep, Keep, Loops, ToKeep, When, WhichBars};
+use stage::{Act, Ask, CantKeep, First, Keep, Loops, ToKeep, When, WhichBars};
 use std::collections::BTreeMap;
 use time::Ticks;
 
@@ -558,4 +558,75 @@ fn a_player_goes_with_the_part_that_plays() {
         jam.open.undo(number, person()).unwrap();
         assert_eq!(on(&jam), Some(line));
     }
+}
+
+/// One undo then gives back the song from before either, and what plays goes on as it was.
+#[test]
+fn a_keep_can_be_swapped_for_another() {
+    let (mut jam, tracks, _) = with_a_launch();
+    let before = jam.song().records().clone();
+    let keep = jam.would(2, None).unwrap();
+    let first = jam.keeps(&keep);
+    // Later, but it's still the bars before the press.
+    jam.goes(2 * BAR);
+    let kept = jam.song();
+    let change = |jam: &mut Jam, first, bars, at: i64| {
+        jam.open
+            .would_change(first, WhichBars::Last(bars), Some(Ticks(at)))
+    };
+    let other = change(&mut jam, first, 1, 8 * BAR).unwrap();
+    assert!(
+        kept.records() == jam.song().records(),
+        "asking changes nothing"
+    );
+    assert_eq!(other.first, Some(First::Goes(first)));
+    assert_eq!(other.heard, (Ticks(4 * BAR), Ticks(5 * BAR)));
+    // The same again would be nothing new.
+    let same = change(&mut jam, first, 2, 3 * BAR);
+    assert!(matches!(same, Err(CantKeep::NothingNew { .. })), "{same:?}");
+    let second = jam.keeps(&other);
+    let names = |jam: &Jam| clips_of(&jam.song(), tracks[0]);
+    let places: Vec<i64> = names(&jam).iter().map(|(_, [at, ..])| at / BAR).collect();
+    assert_eq!(places, [0, 8, 9], "the first place is whole again");
+    compares(&jam, &other, tracks, true, "the other");
+    assert_eq!(change(&mut jam, first, 1, 0), Err(CantKeep::CantChange));
+    let me = by().who;
+    assert_eq!(jam.song().next_undo(&me).0, Some(second));
+    jam.open.undo(second, person()).unwrap();
+    assert!(before == *jam.song().records());
+}
+
+/// The same bars can still go somewhere else, and then both are there.
+#[test]
+fn a_keep_that_someone_changed_stays() {
+    let (mut jam, tracks, _) = with_a_launch();
+    let keep = jam.would(2, None).unwrap();
+    let first = jam.keeps(&keep);
+    let song = jam.song();
+    let records = song.records();
+    let mut clips = records.naming_of(tracks[0], Kind::Clip);
+    let kept = clips.find(|clip| {
+        let at = records.value(*clip, "at").and_then(Value::time);
+        at == Some(Ticks(3 * BAR))
+    });
+    let fern = Ask::agent(By::new(&Who::new("Fern"), 0, 1)).at(When::Now);
+    let rename = Step::set(kept.unwrap(), "name", "Mine");
+    jam.open.edit(vec![rename], fern).unwrap();
+    let no = jam.open.would_change(first, WhichBars::Last(1), None);
+    let Err(CantKeep::InTheWay(stays)) = no else {
+        panic!("{no:?}");
+    };
+    assert_eq!(stays.who, Some(Who::new("Fern")));
+    assert_eq!((stays.at, stays.until), (Ticks(3 * BAR), Ticks(5 * BAR)));
+    let there = Some(Ticks(20 * BAR));
+    let other = jam
+        .open
+        .would_change(first, WhichBars::Last(1), there)
+        .unwrap();
+    assert_eq!(other.first, Some(First::Stays(stays)));
+    let before = jam.song().records().clone();
+    let second = jam.keeps(&other);
+    compares(&jam, &other, tracks, true, "both");
+    jam.open.undo(second, person()).unwrap();
+    assert!(before == *jam.song().records());
 }

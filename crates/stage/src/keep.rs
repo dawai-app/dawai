@@ -10,9 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
 mod bars;
+mod change;
 mod heard;
 mod write;
 use bars::Bars;
+pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
 
 /// Which bars of what was heard.
@@ -36,6 +38,10 @@ pub struct ToKeep {
 /// What a keep does, or would do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keep {
+    /// The moment that was asked for: see [`ToKeep`].
+    pub moment: Ticks,
+    /// It's instead of an earlier keep.
+    pub first: Option<First>,
     /// The running ticks it was heard on.
     pub heard: (Ticks, Ticks),
     pub bars: usize,
@@ -66,7 +72,7 @@ pub struct Replaced {
 }
 
 /// Why there's nothing to keep, or not like that.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CantKeep {
     /// Not one whole bar was heard.
     NothingYet,
@@ -80,6 +86,10 @@ pub enum CantKeep {
     NotOnABar,
     /// Nothing differed from the song.
     NothingNew { most: usize },
+    /// The keep that this would be instead of is undone, or too long ago.
+    CantChange,
+    /// It would go where the first keep is, and that can't be taken away.
+    InTheWay(Stays),
 }
 
 fn is_line(map: &TimeMap, at: Ticks) -> bool {
@@ -89,7 +99,11 @@ fn is_line(map: &TimeMap, at: Ticks) -> bool {
 impl Stage {
     /// What keeping this would do. Nothing changes, and no number is used.
     pub fn would_keep(&self, wish: &ToKeep) -> Result<Keep, CantKeep> {
-        let song = self.song.records();
+        self.would_keep_in(self.song.records(), wish)
+    }
+
+    /// The same if the song were this one. What was heard stays what it was.
+    fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
         let all = Bars::heard(self, wish.moment);
         let most = all.whole.len();
         let (from, to, bars) = match wish.bars {
@@ -123,6 +137,8 @@ impl Stage {
         let tracks: Vec<Id> = song.of(Kind::Track).map(|(id, _)| id).collect();
         let heard = listen(self, &tracks, from, to).ok_or(CantKeep::TooLongAgo { most })?;
         let mut keep = Keep {
+            moment: wish.moment,
+            first: None,
             heard: (Ticks(from), Ticks(to)),
             bars,
             most,

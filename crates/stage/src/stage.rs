@@ -3,7 +3,7 @@ use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
 use crate::performing::OnTracks;
 use crate::taken::Taken;
-use crate::{Act, Landed, News, Place, Told, Waiting, When};
+use crate::{Act, Keep, Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -47,6 +47,8 @@ pub struct Stage {
     pub(crate) on_tracks: OnTracks,
     pub(crate) taken: Taken,
     pub(crate) log: Log,
+    /// The newest keeps, for swapping one for another.
+    pub(crate) keeps: VecDeque<(u64, Keep)>,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
     recent: VecDeque<(i64, u64)>,
     news: Vec<News>,
@@ -163,6 +165,7 @@ impl Stage {
             on_tracks: OnTracks::default(),
             taken: Taken::default(),
             log: Log::new(),
+            keeps: VecDeque::new(),
             recent: VecDeque::new(),
             news: vec![],
             unlisted: BTreeSet::new(),

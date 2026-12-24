@@ -114,6 +114,11 @@ fn why_not(cant: CantKeep, text: &str) -> Refusal {
             "They'd begin or end in the middle of a bar there",
             "Choose the start of a bar, where as many bars have the same signature",
         ),
+        // Only the window changes a keep.
+        CantKeep::CantChange | CantKeep::InTheWay(_) => Refusal::new(
+            "That keep can't be changed any more",
+            "Undo it, and keep the bars again",
+        ),
         CantKeep::NothingNew { .. } => Refusal::new(
             "Those bars played just what's in the song already, so there's nothing to keep",
             "Launch, stop or change something first, or add `at` to copy them to another place",

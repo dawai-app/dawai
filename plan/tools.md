@@ -221,7 +221,9 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **Without `at` it goes where it was heard.** If the song jumped or went round during those bars, there's no such place, and it asks for `at`.
 - It replaces what's there, and says what. It also says if the grid is still covering the song.
 - It reaches back ten minutes of playing. Further back than that, it's refused. If fewer bars were played than `last` asks for, it keeps what there is and says so.
-- Settings that were moved stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
+- It's a step by itself in its edit, and lands at once: `when` can only be `now`. It changes nothing that's heard, and it can't be tried first in `hear`.
+- **A player on a clip it takes away whole goes with it,** and the reply names it. If a clip is cut in two, its players stay with the part that plays.
+- Only clips are kept so far. Settings that were moved come once the log has them. Those then stay where they are, so the automation it writes for them is off. The reply names them, for `automation_on`.
 - Kept where it was heard, a track that only played what's written is left alone. Soloing isn't kept.
 
 ## `cue`
