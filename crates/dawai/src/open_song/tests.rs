@@ -54,6 +54,7 @@ fn session(seed: u64, counts: &mut Counts) {
             person: who == "person",
             when: None,
             group: None,
+            again: false,
             deed: None,
         };
         match dice.whole(1, 3) {

@@ -14,6 +14,8 @@ pub struct Ask {
     pub when: Option<When>,
     /// The name of the group an edit is part of.
     pub group: Option<String>,
+    /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
+    pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
     pub deed: Option<Deed>,
 }
@@ -25,6 +27,7 @@ impl Ask {
             person: true,
             when: None,
             group: None,
+            again: false,
             deed: None,
         }
     }
@@ -46,6 +49,14 @@ impl Ask {
     pub fn in_group(self, name: &str) -> Ask {
         Ask {
             group: Some(name.into()),
+            ..self
+        }
+    }
+
+    /// Starts its group again: see [`Song::edit_again`](song::Song::edit_again).
+    pub fn again(self) -> Ask {
+        Ask {
+            again: true,
             ..self
         }
     }
