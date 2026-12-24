@@ -182,10 +182,13 @@ fn each_slice(
     let write = |note: i64| reading.names.notes.write(note);
     let count = all.len() as i64;
     if first + count - 1 > top {
+        let left = match top - first + 1 {
+            1 => "is only 1 note".into(),
+            left => format!("are only {left} notes"),
+        };
         let wrong = format!(
-            "{name} has {count} slices, and from {} there are only {} notes",
-            write(first),
-            top - first + 1
+            "{name} has {count} slices, and from {} there {left}",
+            write(first)
         );
         let fix = format!("Use \"from\": \"{}\" or lower", write(top - count + 1));
         return Err(Refusal::new(wrong, fix));
