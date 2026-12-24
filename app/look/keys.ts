@@ -49,6 +49,13 @@ export const keys: Record<string, Key[]> = {
     { keys: "Shift Option Left, Right", does: "Move its end" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
+  "Tempo and signature changes, in the ruler": [
+    { keys: "Left, Right", does: "Go to the one before or after" },
+    { keys: "Option Left, Right", does: "Move it a bar" },
+    { keys: "Enter", does: "Open its panel. A click does the same" },
+    { keys: "Delete", does: "Remove it" },
+    { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
+  ],
   "Clips, notes, points, fills and sections": [
     { keys: "Arrows", does: "Move the place" },
     { keys: "Cmd Left, Cmd Right", does: "To the next edge" },

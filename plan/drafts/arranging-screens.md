@@ -44,10 +44,12 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 - Click selects. Double-click or Enter opens the track at that clip. Double-click on an empty lane makes a one-bar clip.
 - **Move:** drag, also to another track, or Option+arrows. If the clip's automation doesn't fit the new track, it's left out, and the notice says so: "Moved to Lead. Its Filter: Cutoff automation didn't fit and was left out." [Undo]
-- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. Pulled past its loop, the clip repeats, with a notch at each repeat. When repeats are under 20 px apart, the notches go.
-- **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut.
+- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. A clip under 21 px wide has no edges to drag, so it can still be moved; zoom in to drag them. Pulled past its loop, the clip repeats, with a notch at each repeat. When repeats are under 20 px apart, the notches go.
+- **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut. The second part is then selected. If the clip has a player: "Split “Rolling”. Its player, Hat variations, stays with the first part." [Undo], or "Its 2 players stay with the first part." With none, nothing is said. If the place or playhead isn't inside the selected clip: "“Rolling” can only be split somewhere inside it. Put the place or the playhead there."
 - **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, the clip is drawn over them in its resting colour, because it isn't sounding there yet.
 - **Selecting bars:** drag along an empty lane, or click a section's name for its bars on every track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
+- **Pasting into a song with too few tracks:** "Pasted 4 of 6 clips. There’s no track below “Pads” for the rest." [Undo] (#779).
+- **Removed while you drag an edge:** "Moss removed “Rolling”, so it wasn't trimmed." [Undo theirs].
 - **Bars keep the song's automation and fills.** Only if there are some, Delete says: "Deleted the clips in bars 17–24 on 2 tracks. The song's automation and fills there stay." [Undo]. It names only what's there. Cut says the same, starting "Cut the clips". Copying, and moving one clip, say nothing about it.
 - **Clip menu:** Open, Rename, Duplicate, Split, Copy, Copy to Clips, Add player, Delete.
 - **Narrow clips,** under 28 px, show no name. It shows when you point at them.
@@ -71,10 +73,14 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 - **A number that can't be used** changes nothing. After Enter the field says "From 20 to 400", or "From 1 to 32", and waits. On leaving it, the old number comes back. It doesn't say so while you're still typing.
 - Both have "Change from bar 21" (the next bar line) and "Remove this change", except for the one at the start. The panel then shows the new change. While you play on, it stays on the place you opened it for.
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
+- **A panel opened from a mark sits under that mark.** The top bar's button opens its own, for the playhead.
+- **A mark dropped where another of its kind is** takes its place: "7/8 took the place of 4/4 at bar 17." [Undo], or "140 bpm took the place of 90 bpm at bar 17." With both at once: "7/8 and 140 bpm took the place of 4/4 and 90 bpm at bar 17." If clips are then off the bar lines, the same notice goes on to count them. A tempo and a signature at one bar are one mark and move together.
+- **Nothing replaces the start.** A mark dropped on bar 1 goes back, and a notice says "The signature at the start can’t be replaced. Change it in the panel instead." Or "The tempo at the start …".
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
 - A change may leave the bar before it short.
-- While the tempo glides, the top bar shows the tempo now.
-- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change." Notes have one name each: C, D♭, D, E♭, E, F, G♭, G, A♭, A, B♭, B. With no key the second menu goes, and it says "Agents and players choose their own notes."
+- While the tempo glides, the top bar shows the tempo now, in whole numbers so it counts and doesn't flicker.
+- Opening the panel puts the keyboard in the tempo field.
+- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change." The black keys' names in the first menu change with the mode, so it says F♯ minor and G♭ major: the spelling with the fewest sharps or flats (the table is on #158). With no key the second menu goes, and it says "Agents and players choose their own notes."
 
 ## Tracks
 
@@ -112,9 +118,9 @@ The same one in an open track and below Clips and Sound.
 - **At once:** Octave up, Octave down, Reverse, Snap to grid.
 - **With a small panel:** Swing (50 to 70 %, in whole numbers, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
 - **Someone else changes one of the notes while a panel is open (#165):**
-  - Letting go is refused once. Under the knobs, plain, until the next let-go that works: "▲ Moss changed these notes too, so your last change wasn't made. The next one starts from how they are now." The knobs go back to where they are when the panel opens.
-  - Escape is refused: the panel closes, and a notice says "▲ Moss changed these notes too, so Swing couldn't be taken back. They stay as they are." No Undo.
-  - None of the notes are left: the panel closes. "▲ Moss removed these notes, so Swing was closed."
+  - Letting go is refused once. Under the knobs, plain, until the next let-go that works: "Moss changed these notes too, so your last change wasn't made. The next one starts from how they are now." The knobs go back to where they are when the panel opens.
+  - Escape is refused: the panel closes, and a notice says "Moss changed these notes too, so Swing couldn't be taken back. They stay as they are." No Undo.
+  - None of the notes are left: the panel closes. "Moss removed these notes, so Swing was closed."
 - Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
 - **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off, and says why on hover: "The grid is off".
 - **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
@@ -124,7 +130,7 @@ The same one in an open track and below Clips and Sound.
 ## Copying between Song and Clips
 
 - **Put in the song:** at the next bar line, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
-- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "▲ Moss changed “Rolling” since, …". If the clip is gone: "▲ Moss removed “Rolling”, so there's nothing to change."
+- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "Moss changed “Rolling” since, …". If the clip is gone: "Moss removed “Rolling”, so there's nothing to change."
 - **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it].
 - Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
 - **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
@@ -140,7 +146,7 @@ The same one in an open track and below Clips and Sound.
 - **A clip's first line covers the song's for that whole clip.** Only if the song has one: "In “Answer”, Filter: Cutoff now follows the clip's line, not the song's." [Undo]. If the song has none: "In “Answer”, Filter: Cutoff now follows the clip's line." [Undo]
 - **Removing the last point removes the line:** "Filter: Cutoff is set by its knob again." [Undo]. In a clip, when the song has a line: "In “Answer”, Filter: Cutoff follows the song's line again." [Undo]
 - With one point the line is level, and dragging the point moves all of it.
-- **One notice per action.** If two sentences are true, they share it.
+- **One notice per action.** If two sentences are true, they share it. A notice is plain words: who did it is named, with no mark.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
 - **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. Beside it, and under the knob, is "Turn back on".
 - **It stays off** once a hand, a ramp or a player has moved the setting, also after they've finished, until someone asks for it back. No knob goes back by itself. The lane then says "Automation off: 1.6 kHz", with "Turn back on", and pointing at it says since whose. In a clip the song's line is faint too, and "The clip's line plays here" isn't said.
@@ -175,7 +181,7 @@ An agent's edit is in the song at once and heard later, so the editor shows both
 - **Waiting:** what's new has dashed edges. What's about to go stays, also with a dashed edge, and says "going" when you point at it (A). A row at the top of the editor: ▲ Moss, thin out the low notes: 2 new, 2 going, in 3 bars. [Cancel]. It's the shared `Row`, on one line. If there are more: the soonest, then "2 more".
 - **You change something it touches:** yours is heard at once, and what's needed of theirs comes with it. The row says "Came forward with your change".
 - **Just landed:** ▲ Moss, changed 4 notes. [Undo], for 5 seconds. Your selection and scroll position stay. Nothing flashes.
-- **Someone removes what you're dragging:** "▲ Moss removed “Rolling”, so it wasn't moved." [Undo theirs]. An Option-drag ends "so it wasn't copied."
+- **Someone removes what you're dragging:** "Moss removed “Rolling”, so it wasn't moved." [Undo theirs]. An Option-drag ends "so it wasn't copied."
 - **An agent removes the track you have open:** it closes, and the notice says who, with Undo.
 
 ## When it's finished
