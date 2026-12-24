@@ -248,7 +248,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `automation_on: "bass/filter.cutoff"`, `automation_on: "bass"`, `automation_on: true` | Turns automation back on for a setting, a track's settings, or all that a hand, a ramp or a player had moved. Ramps on them end, and running players leave them alone until they're started again |
 | `back: "energy"` | A moved setting that has no automation goes back to its value in the song. If it has some, the refusal says to use `automation_on`, and the other way round |
 | `ramp: "energy", to: "90 %", over: "16 bars"` | From where it is now. Any setting that can be moved |
-| `start`, `stop` with a player's name | A start waits for Play, and for what the first loop gives. A stop is heard at once |
+| `start`, `stop` with a player's name | A start waits for Play, and for what the first loop gives. A stop is heard at once. It doesn't take back a start that lands later: the reply names it, and says how to take it back |
 | `solo: "bass"`, `unsolo: "bass"`, `unsolo: true` | |
 | `cancel: 415` | One edit or cue of the agent's own that's still waiting. The rest of its group stays |
 | `stop_agents: true` | Ends everything agents have waiting or running |

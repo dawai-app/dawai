@@ -9,7 +9,7 @@ use crate::undo::{has_shown, whose, why_not};
 use crate::{Call, Failed, Later, Refusal, heard};
 use serde_json::Value;
 use song::Id;
-use stage::{Act, Refused, Stage, Told};
+use stage::{Act, Refused, Stage, Told, When};
 
 mod launching;
 pub(crate) use launching::nothing_in;
@@ -122,7 +122,17 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     let before = launching::Before::new(call, &acts, &rows);
     let moved = settings::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
-    let ran = players::Before::new(call.dawai.stage(), &acts);
+    let waits_for_play = !was_playing && !will_play && {
+        let mut acts = acts.iter();
+        acts.any(|act| {
+            matches!(
+                act,
+                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
+            )
+        })
+    };
+    let at_once = ask.when == Some(When::Now) || !was_playing && !waits_for_play;
+    let ran = players::Before::new(call.dawai.stage(), &acts, at_once);
     let stage = call.dawai.stage();
     let same = the_loop.like_that(stage);
     // What it does about the loop is one of its acts.
@@ -139,7 +149,10 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
         );
         all.retain(|one| !one.is_empty());
         let left = moved.says_whats_left(records);
-        let left = left.map_or(String::new(), |left| format!(" {left}"));
+        let mut left = left.map_or(String::new(), |left| format!(" {left}"));
+        for one in players::still_starts(call, &acts, None) {
+            left += &format!(" {one}");
+        }
         return Ok(format!(
             "{}, so nothing was done.{left}",
             all.join(", and ")
@@ -155,15 +168,6 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
             false => "Nothing is playing, so there was nothing to stop.".into(),
         });
     }
-    let waits_for_play = !was_playing && !will_play && {
-        let mut acts = acts.iter();
-        acts.any(|act| {
-            matches!(
-                act,
-                Act::Launch { .. } | Act::Ramp { .. } | Act::StartPlayer { .. }
-            )
-        })
-    };
     let asked = call.dawai.cue(&titles, acts.clone(), ask);
     let asked = asked.map_err(|why| {
         let why = looping::with_more_bars(why, &acts, call.dawai.stage());

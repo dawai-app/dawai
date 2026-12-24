@@ -8,7 +8,7 @@ use crate::players::{clip_called, clip_of, other_on_the_clip, plays_at};
 use crate::{Call, Refusal};
 use serde_json::json;
 use song::{Id, Kind, Records};
-use stage::{Act, Asked, PlayerIs, Stage, is_too_short};
+use stage::{Act, Asked, Place, PlayerIs, Stage, Waiting, is_too_short};
 use std::collections::BTreeSet;
 
 pub fn start(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
@@ -62,13 +62,18 @@ pub struct Before {
 }
 
 impl Before {
-    pub fn new(stage: &Stage, acts: &[Act]) -> Before {
+    /// `at_once` is whether the acts are done before anything that waits.
+    pub fn new(stage: &Stage, acts: &[Act], at_once: bool) -> Before {
         let runs = |player: Id| {
             let is = stage.player(player);
             matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. })
         };
-        // What waits can still start or stop them, and then it isn't sure.
-        let is_sure = !stage.waiting().iter().any(|line| line.is_cue);
+        // What waits can still start one before that, and then it isn't sure.
+        let waiting = stage.waiting();
+        let is_sure = |player: Id| {
+            let start = Act::StartPlayer { player };
+            at_once || !waiting.iter().any(|line| line.acts.contains(&start))
+        };
         let mut before = Before {
             same: vec![],
             again: BTreeSet::new(),
@@ -86,7 +91,7 @@ impl Before {
                     before.over.extend(other.map(|other| (*player, other)));
                 }
                 Act::EndPlayer { player }
-                    if is_sure && !runs(*player) && !started.contains(player) =>
+                    if is_sure(*player) && !runs(*player) && !started.contains(player) =>
                 {
                     before.same.push(*player);
                 }
@@ -167,6 +172,47 @@ impl Before {
             }
         }
         says.extend(self.like_that(records).map(|like| like + "."));
+        says.extend(still_starts(call, acts, Some(asked)));
         says
     }
+}
+
+/// The cues that start a player after these acts stop it. A stop takes none of them back: they can be someone else's, and do more.
+/// `asked` is nothing if the stop had nothing to do.
+pub fn still_starts(call: &Call, acts: &[Act], asked: Option<&Asked>) -> Vec<String> {
+    let stage = call.dawai.stage();
+    let stop = asked.and_then(|asked| asked.waiting.as_ref());
+    // At one moment the start comes first, and then the stop ends it.
+    let is_later = |lands: Option<Place>| match stop {
+        None => true,
+        Some(stop) => {
+            let both = lands.zip(stop.lands);
+            both.is_some_and(|(start, stop)| start.running > stop.running)
+        }
+    };
+    let waiting = stage.waiting().into_iter();
+    let waiting: Vec<Waiting> = waiting
+        .filter(|one| Some(one.number) != asked.map(|asked| asked.number) && is_later(one.lands))
+        .collect();
+    let mut says = vec![];
+    for act in acts {
+        let Act::EndPlayer { player } = act else {
+            continue;
+        };
+        let name = shown_name(stage.song().records(), *player);
+        let starts = |one: &&Waiting| one.acts.contains(&Act::StartPlayer { player: *player });
+        for one in waiting.iter().filter(starts) {
+            let number = one.number;
+            says.push(match one.who == *call.by {
+                true => format!(
+                    "But #{number} still waits, and will start {name} when it lands. {{\"cancel\": {number}}} takes back all of #{number}."
+                ),
+                false => format!(
+                    "But #{number} by {} still waits, and will start {name} when it lands. If it shouldn't, ask them to take it back.",
+                    call.name_of(&one.who)
+                ),
+            });
+        }
+    }
+    says
 }

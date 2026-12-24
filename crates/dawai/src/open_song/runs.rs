@@ -65,8 +65,12 @@ pub(super) struct Runs {
 }
 
 impl Runs {
-    /// For another song. What was asked for the last one is of no use, so it ends with its runner.
+    /// For another song. What was asked for the last one is of no use, so it ends with its runner, and whoever still waits for
+    /// a try is told that it was let go.
     pub fn for_another_song(&mut self) -> Runs {
+        for Tries { went, told, .. } in self.tries.drain(..) {
+            told(went.iter().map(|_| Err(Stopped::LetGo)).collect());
+        }
         Runs {
             helper: self.helper.take(),
             ..Runs::default()
@@ -179,5 +183,28 @@ impl OpenSong {
                 self.has_landed(landed.as_ref());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+
+    #[test]
+    fn whoever_waits_for_a_try_is_told_when_another_song_opens() {
+        let (tell, told) = channel();
+        let tries = Tries {
+            first: TRIED,
+            went: vec![None, None],
+            told: Box::new(move |went| tell.send(went).unwrap()),
+        };
+        let mut runs = Runs {
+            tries: vec![tries],
+            ..Runs::default()
+        };
+        runs.for_another_song();
+        let went = told.try_recv().unwrap();
+        assert_eq!(went, [Err(Stopped::LetGo), Err(Stopped::LetGo)]);
     }
 }

@@ -6,6 +6,7 @@ use crate::about::shown_name;
 use crate::look::values::Reading;
 use crate::places::plain;
 use crate::players::{clip_called, notes_of, starts_it};
+use crate::project::another;
 use crate::slow::{self, Waits};
 use crate::{Call, Refusal};
 use serde_json::json;
@@ -18,6 +19,7 @@ const SUCH: &str = r#"Use {"add": "player", "name": "gaps", "to": "drums/Four", 
 
 /// Code that has to be run before the edit can be done.
 pub(crate) struct ToTry {
+    player: Id,
     step: usize,
     name: String,
     loops: Vec<ToRun>,
@@ -26,9 +28,17 @@ pub(crate) struct ToTry {
 /// How it went.
 pub(crate) struct Tried {
     pub name: String,
+    player: Id,
     step: usize,
     code: String,
     loops: Vec<OneLoop>,
+}
+
+impl Tried {
+    /// Whether it was this player with this code. Two can get the same code in one step, and it can fail on only one's clip.
+    fn is_of(&self, player: Id, step: usize, song: &Records) -> bool {
+        self.player == player && self.step == step && self.code == code_of(song, player)
+    }
 }
 
 struct OneLoop {
@@ -128,12 +138,13 @@ pub(super) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<
     let song = in_song(call, |song| song.as_if(steps)).ok()??;
     let is_tried = |(player, step): &(Id, usize)| {
         let mut tried = found.iter().filter_map(Found::tried);
-        tried.any(|one| one.step == *step && one.code == code_of(&song, *player))
+        tried.any(|one| one.is_of(*player, *step, &song))
     };
     // One that's taken out again by a later step is nowhere.
     let mut left = { players.into_iter() }.filter(|(id, _)| song.get(*id).is_some());
     let (player, step) = left.find(|one| !is_tried(one))?;
     Some(ToTry {
+        player,
         step,
         name: shown_name(&song, player),
         loops: call.dawai.stage().loops_to_try(&song, player),
@@ -144,7 +155,12 @@ pub(super) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<
 pub(crate) fn try_it(
     call: &mut Call,
     found: Vec<Found>,
-    ToTry { step, name, loops }: ToTry,
+    ToTry {
+        player,
+        step,
+        name,
+        loops,
+    }: ToTry,
     all: usize,
 ) -> Result<Waits, Refusal> {
     let busy = Refusal::new(
@@ -156,7 +172,11 @@ pub(crate) fn try_it(
     let code = loops.first().map_or(String::new(), |one| one.code.clone());
     slow::try_players(call, found, busy, loops, move |went| {
         let each = asked.into_iter().zip(went).map(|((n, bar, to), went)| {
-            let gave = went.map_err(|why| in_step(step, all, refused(&name, n, &why)))?;
+            let gave = went.map_err(|why| match why {
+                // It's about no step.
+                Stopped::LetGo => another(),
+                why => in_step(step, all, refused(&name, n, &why)),
+            })?;
             if !gave.set.is_empty() || gave.notes.is_none() {
                 return Err(in_step(step, all, no_set(&name, n)));
             }
@@ -174,6 +194,7 @@ pub(crate) fn try_it(
         let loops = each.collect::<Result<_, _>>()?;
         Ok(Found::Tried(Tried {
             name,
+            player,
             step,
             code,
             loops,
@@ -201,8 +222,8 @@ fn refused(name: &str, n: u64, why: &Stopped) -> Refusal {
             ),
             "Let it give fewer",
         ),
-        // Nobody lets go of a try.
-        Stopped::LetGo => ("couldn't be tried".into(), "Send the edit again"),
+        // Only another song lets go of a try.
+        Stopped::LetGo => return another(),
         Stopped::Late(why) => (
             format!("couldn't be tried: {}", why.trim_end_matches('.')),
             "Send the edit again",
@@ -247,8 +268,7 @@ pub(super) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<St
     let mut lines = vec![];
     for tried in found.iter().filter_map(Found::tried) {
         let mut all = players.iter();
-        let player =
-            all.find(|(id, step)| *step == tried.step && code_of(reading.song, *id) == tried.code);
+        let player = all.find(|(id, step)| tried.is_of(*id, *step, reading.song));
         let Some((player, _)) = player else {
             continue;
         };

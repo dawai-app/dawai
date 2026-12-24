@@ -127,6 +127,81 @@ fn its_started_looked_at_and_stopped_by_name() {
     );
 }
 
+/// `#12 is waiting: ...` is 12.
+fn number_in(said: &str) -> u64 {
+    let digits = said.trim_start_matches('#').split(' ').next();
+    digits.unwrap().parse().unwrap()
+}
+
+#[test]
+fn a_stop_names_the_starts_that_still_wait() {
+    let mut desk = desk();
+    desk.does(add(LEAVES_OUT));
+    let start = json!({"do": [{"start": "gaps"}]});
+    let said = desk.call("Juniper", cue, start).unwrap();
+    let number = number_in(&said);
+    let own = desk.cue_as("Juniper", json!({"stop": "gaps"}));
+    let says = format!(
+        "gaps isn't running, so nothing was done. But #{number} still waits, and will start gaps when it lands. \
+        {{\"cancel\": {number}}} takes back all of #{number}."
+    );
+    assert_eq!(own, says);
+    let others = desk.cue_as("Robin", json!({"stop": "gaps"}));
+    let begins = format!("gaps isn't running, so nothing was done. But #{number} by ");
+    assert!(others.starts_with(&begins), "{others}");
+    let ends = " still waits, and will start gaps when it lands. If it shouldn't, ask them to take it back.";
+    assert!(others.ends_with(ends), "{others}");
+    let cancel = json!({"do": [{"cancel": number}]});
+    desk.call("Juniper", cue, cancel).unwrap();
+    desk.cue_as("Juniper", json!({"play": true}));
+    desk.plays_on(2.5);
+    let full = desk.looks("gaps");
+    assert!(full.contains(": not running. "), "{full}");
+}
+
+#[test]
+fn a_stop_says_nothing_of_a_start_that_comes_before_it() {
+    let mut desk = desk();
+    desk.does(add(LEAVES_OUT));
+    desk.cue_as("Juniper", json!({"play": true}));
+    let at = |act: Json, bar: &str| json!({"do": [act], "when": bar});
+    let start = at(json!({"start": "gaps"}), "bar 5");
+    desk.call("Juniper", cue, start).unwrap();
+    let later = at(json!({"stop": "gaps"}), "bar 7");
+    let said = desk.call("Juniper", cue, later).unwrap();
+    assert!(!said.contains("still waits"), "{said}");
+    let before = at(json!({"stop": "gaps"}), "bar 3");
+    let said = desk.call("Juniper", cue, before).unwrap();
+    assert!(
+        said.contains(" still waits, and will start gaps when it lands."),
+        "{said}"
+    );
+}
+
+#[test]
+fn the_same_code_for_two_is_tried_for_each() {
+    let mut desk = desk();
+    let same = "function loop({notes}) { return notes }";
+    let both = json!([
+        {"add": "player", "name": "gaps", "to": "drums/Four", "code": same},
+        {"add": "player", "name": "turns", "to": "bass/Answer", "code": same},
+    ]);
+    desk.does(both);
+    let set = |code: &str| json!([{"set": {"gaps.code": code, "turns.code": code}}]);
+    // The two clips have four notes each, and only one of them has a G.
+    let breaks = "function loop({notes}) { return notes.some(x => x.pitch == 31) ? nots : notes }";
+    let no = desk.refuses(set(breaks));
+    assert!(
+        no.starts_with("The code of turns fails in loop 1: "),
+        "{no}"
+    );
+    let said = desk.does(set("function loop() { return [] }"));
+    for name in ["gaps", "turns"] {
+        let says = format!("{name} was tried for two loops, and nobody heard them:");
+        assert!(said.contains(&says), "{said}");
+    }
+}
+
 /// What stands before this agent's next reply.
 fn told(desk: &mut Desk, name: &str) -> String {
     let who = Who::new(name);
