@@ -1,6 +1,6 @@
 //! Which loops begin soon, and what their players are given. The stage looks by playing on a little and taking all of it back, so
 //! what waits to land is in it: a jump, a launch, a start, or new code.
-use super::{Asked, Away, EARLY, Round, Runs};
+use super::{Asked, EARLY, Players, Round, Runs};
 use crate::{Act, OnTrack, Place, Stage};
 use players::{Ask, Note, To};
 use song::{Id, Kind, Value};
@@ -41,6 +41,13 @@ impl Stage {
     pub fn loops_to_run(&mut self) -> Vec<(u64, Ask)> {
         self.looks_ahead();
         std::mem::take(&mut self.players.to_run)
+    }
+
+    /// The loops that nobody wants any more, since this was last asked: each is over, or won't come. The runner takes them out of
+    /// its line, or it would get longer and longer. For each it still says how that went.
+    pub fn loops_let_go(&mut self) -> Vec<u64> {
+        let Players { asked, line, .. } = &mut self.players;
+        line.lets_go(|id| asked.iter().any(|asked| asked.id == id))
     }
 
     pub(super) fn looks_ahead(&mut self) {
@@ -97,11 +104,8 @@ impl Stage {
             went: None,
         });
         self.players.to_run.push((id, ask));
-        self.players.away.push(Away {
-            id,
-            player,
-            was_held_up: false,
-        });
+        let played = self.played();
+        self.players.line.joins(id, player, early, played);
         id
     }
 
@@ -215,7 +219,7 @@ impl Runs {
     /// The loop it waits for, partway through it.
     fn waits(&self) -> Option<u64> {
         match self.now.as_ref()?.is {
-            super::Is::Waits(id) => Some(id),
+            super::Is::Waits { id, .. } => Some(id),
             _ => None,
         }
     }
