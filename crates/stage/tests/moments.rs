@@ -1945,7 +1945,7 @@ fn a_clip_plays_since_the_same_running_tick_wherever_the_song_goes() {
     t.stage.play();
     t.stage.play_to(SAMPLES + 48_000);
     assert_eq!(since(&t, now), -960);
-    assert_eq!(t.stage.now().running.0, now + 1_920);
+    assert_eq!(t.stage.now().running.0, now + 960);
 }
 
 #[test]

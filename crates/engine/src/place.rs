@@ -531,7 +531,8 @@ impl Way {
     /// Where the plan takes over, the song leaves something out or isn't in the time round any more that it was in. Nobody could
     /// see that coming.
     pub fn skips(&self) -> bool {
-        (self.turn.as_ref()).is_some_and(|turn| turn.heard != turn.begins || turn.jumps.is_some())
+        (self.turn.as_ref())
+            .is_some_and(|turn| turn.heard != turn.begins.song || turn.jumps.is_some())
     }
 
     /// The plan before is heard nowhere any more. It gives back the map of that.

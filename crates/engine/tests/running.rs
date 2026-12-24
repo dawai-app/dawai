@@ -95,7 +95,7 @@ fn once_a_clip_is_over_going_back_is_a_step_that_is_seen_coming() {
         let clip = around(
             0.0,
             Then::Hold,
-            &[(0, Some(1_000), 960, 0, &[(0, 10.0)])][..clip as usize],
+            &[(0, Some(1_000), 960, 0, &[(0, 10.0)][..])][..clip as usize],
         );
         let (Set::Curve(own), Set::Curve(clip)) = (own, clip) else {
             unreachable!()
@@ -174,8 +174,8 @@ fn a_note_from_just_before_the_song_went_back_still_begins_with_a_late_plan() {
         )
     };
     let evenly = play(None);
-    // It goes back on sample 10,000, and the note is written to end on 12,250.
-    assert_eq!((evenly[10_200][1], evenly[12_300][1]), (1.0, 0.0));
+    // It goes back on sample 10,000. The note is written to end on 12,250, but a late one sounds for 50 ms at least.
+    assert_eq!((evenly[10_200][1], evenly[12_600][1]), (1.0, 0.0));
     assert!(play(Some((0, 400))) == evenly);
 }
 

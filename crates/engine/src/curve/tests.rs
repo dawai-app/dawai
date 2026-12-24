@@ -1,5 +1,6 @@
 //! Held to a slower way that looks at every tick, on curves made at random.
 use super::*;
+use crate::plan::Clock;
 use kit::describe::Unit;
 use kit::engine::mix;
 use std::sync::Arc;
