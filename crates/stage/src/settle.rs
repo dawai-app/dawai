@@ -163,7 +163,7 @@ impl Stage {
         let acts = item.cue.as_mut().map(|cue| std::mem::take(&mut cue.acts));
         let (mut later, mut lacks) = (vec![], Lacks::default());
         for act in acts.into_iter().flatten() {
-            did.ramps.asked(number, &item.who, &act);
+            did.ramps.asked(number, &item, &act);
             let maker = match act {
                 Act::Launch { clip } => self.maker(clip),
                 _ => None,

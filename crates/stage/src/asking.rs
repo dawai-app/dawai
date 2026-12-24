@@ -2,9 +2,9 @@
 use crate::about::{About, Heard};
 use crate::landing::Lacks;
 use crate::stage::{Cue, Item};
-use crate::taken::{can_ramp, set_by};
-use crate::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, When};
-use song::{By, Id, Kind, LONGEST, Records, Step, Who};
+use crate::taken::{can_ramp, set_by, units};
+use crate::{Act, Ask, Asked, Cancelled, Landed, OnTrack, Refused, Stage, Told, When};
+use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
 use time::Ticks;
 
@@ -59,6 +59,7 @@ impl Stage {
         };
         self.takes_the_place(&acts, (&ask.by.who, ask.person), moment)?;
         let spares = self.hands_of_others(&ask.by.who);
+        let units = units(self.song.records(), &acts);
         let come = self.is_playing() && moment.is_some_and(|at| at <= self.now().running);
         let item = Item {
             person: ask.person,
@@ -68,6 +69,7 @@ impl Stage {
                 title: title.into(),
                 acts,
                 spares,
+                units,
             }),
             tracks,
             moment,

@@ -13,7 +13,7 @@ use translator::IsSet;
 mod hand;
 mod ramp;
 pub(crate) use hand::set_by;
-pub(crate) use ramp::{Ramps, can_ramp};
+pub(crate) use ramp::{Ramps, can_ramp, units};
 
 /// Who has a setting, and what they set it to.
 #[derive(Clone, Debug, PartialEq)]

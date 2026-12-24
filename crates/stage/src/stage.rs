@@ -90,6 +90,8 @@ pub(crate) struct Cue {
     pub acts: Vec<Act>,
     /// The settings a hand was on when it was asked for, or took since. It gives none of these back.
     pub spares: BTreeSet<(Id, String)>,
+    /// What the numbers its ramps go to are in. That's asked for by the song as it was then, and a node can be swapped since.
+    pub units: BTreeMap<(Id, String), &'static str>,
 }
 
 impl Item {
