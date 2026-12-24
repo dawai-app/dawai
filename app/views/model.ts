@@ -2,6 +2,7 @@
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
+import type { ClipActs } from "./picked.ts";
 
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
@@ -124,7 +125,7 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 
 /** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
  *  `does`. */
-export interface Act {
+export interface Act extends ClipActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
