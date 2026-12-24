@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Ending, Found, Opened, Saver, State, make, make_from, open};
+use song::saving::{Because, Ending, Found, Opened, Saver, State, make, make_from, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -168,7 +168,8 @@ fn a_song_is_only_opened_once_at_a_time() {
     let place = Place::new();
     let opened = make(&place.song(), all_nodes()).unwrap();
     let why = open(&place.song(), all_nodes()).unwrap_err();
-    assert!(why.contains("already open"), "{why}");
+    assert_eq!(why.because, Because::InUse);
+    assert!(why.details.contains("already open"), "{why}");
     // Nor is another made over it.
     let why = make(&place.song(), all_nodes()).unwrap_err();
     assert!(why.contains("already something"), "{why}");
@@ -181,8 +182,10 @@ fn a_song_is_only_opened_once_at_a_time() {
 fn what_isnt_a_song_is_left_alone() {
     let place = Place::new();
     let why = open(&place.0, all_nodes()).unwrap_err();
-    assert!(why.contains("there's no song.jsonl"), "{why}");
-    assert!(open(&place.0.join("nowhere"), all_nodes()).is_err());
+    assert_eq!(why.because, Because::NoSong);
+    assert!(why.details.contains("there's no song.jsonl"), "{why}");
+    let why = open(&place.0.join("nowhere"), all_nodes()).unwrap_err();
+    assert_eq!(why.because, Because::NoFolder);
     assert_eq!(place.names(), Vec::<String>::new());
 }
 
@@ -203,7 +206,8 @@ fn the_other_apps_folders_are_refused() {
         ] {
             for song in ["Morning.dawai", "New.dawai"] {
                 let folder = folder.join(song);
-                for done in [open(&folder, all_nodes()), make(&folder, all_nodes())] {
+                let opened = open(&folder, all_nodes()).map_err(String::from);
+                for done in [opened, make(&folder, all_nodes())] {
                     let why = done.unwrap_err();
                     assert!(why.contains("belongs to another app"), "{why}");
                 }
@@ -443,6 +447,7 @@ fn killing_it_loses_nothing_that_was_saved() {
         assert!(
             open(&folder, all_nodes())
                 .unwrap_err()
+                .details
                 .contains("already open")
         );
         child.kill().unwrap();
@@ -566,7 +571,7 @@ fn a_song_with_a_pipe_for_a_file_is_refused() {
         let why = told.recv_timeout(Duration::from_secs(20));
         let why = why.unwrap_or_else(|_| panic!("{name}: no answer"));
         let why = why.unwrap_err();
-        assert!(why.ends_with(says), "{why}");
+        assert!(why.details.ends_with(says), "{why}");
     }
 }
 
