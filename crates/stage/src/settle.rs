@@ -2,7 +2,7 @@
 use crate::clock::time_map;
 use crate::landing::Done;
 use crate::moments::moves_moments;
-use crate::{Landed, Place, Stage, Told};
+use crate::{Act, Landed, Place, Stage, Told, Turn};
 use song::{Fact, Who};
 use std::collections::BTreeSet;
 
@@ -51,9 +51,14 @@ impl Stage {
         let mut landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
         landed.sort();
         self.note_landed(landed.iter().copied());
-        for number in landed.iter().chain(&cues) {
+        for number in &landed {
             self.queue.remove(number);
         }
+        let done_now = cues.iter().filter_map(|number| self.queue.remove(number));
+        let acts: Vec<Act> = done_now
+            .filter_map(|item| item.cue)
+            .flat_map(|cue| cue.acts)
+            .collect();
         let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
         let begins_again = |n: &u64| self.unlisted.contains(n) && self.landing.has_passed(*n);
         let begins_again = held.iter().any(begins_again);
@@ -68,14 +73,41 @@ impl Stage {
             self.clock.use_map(time_map(self.landing.sound()), at);
             self.work_out_again(&before, at.running);
         }
+        // Last, so that everything that's still waiting gets its moment by the bars and tempos of now.
+        let turns = acts.into_iter().filter(|act| self.does(act)).count();
+        let turn = (turns > 0).then(|| Turn {
+            is_playing: self.is_playing(),
+            at: self.now().song,
+        });
         let nothing = landed.is_empty() && cues.is_empty();
         let landed = (!nothing).then_some(Landed {
             at,
             edits: landed,
             cues,
             facts,
+            turn,
         });
         (landed, done)
+    }
+
+    /// Does one thing of a cue. Says whether that changed the song's course.
+    fn does(&mut self, act: &Act) -> bool {
+        let was_playing = self.is_playing();
+        match act {
+            Act::Play { from } => {
+                if let Some(to) = from {
+                    self.jump(*to);
+                }
+                if !was_playing {
+                    self.play();
+                }
+                from.is_some() || !was_playing
+            }
+            Act::Stop => {
+                self.pause();
+                was_playing
+            }
+        }
     }
 
     /// It's worked out later, by [`Stage::work_on_the_list`].

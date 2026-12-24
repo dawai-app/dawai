@@ -16,7 +16,7 @@ const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "play
 
 /** What Play was last asked for, while that has no answer. It's kept by connection: what `acting` gives is made anew after a
  *  break, and a press held through it still counts. */
-const lastPlay = new WeakMap<Dawai, { playing: boolean }>();
+const lastPlay = new WeakMap<Dawai, { heard: boolean }>();
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
@@ -87,11 +87,12 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     cannot,
     play: () => {
       // A press goes by what was last asked, so a second one before the answer takes the first back.
-      const { playing } = lastPlay.get(dawai) ?? dawai.known().playback, mine = { playing: !playing };
+      // While it plays with the sound off, Play turns the sound on.
+      const { playing, silent } = dawai.known().playback, { heard } = lastPlay.get(dawai) ?? { heard: playing && !silent }, mine = { heard: !heard };
       lastPlay.set(dawai, mine);
-      void dawai.ask(playing ? "pause" : "play", {}).then((o) => {
+      void dawai.ask(heard ? "pause" : "play", {}).then((o) => {
         if (lastPlay.get(dawai) === mine) lastPlay.delete(dawai); // answered, refused or lost: dawai's answer counts again
-        if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${playing ? "pause" : "play"}. ${reason(o.why)}` });
+        if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${heard ? "pause" : "play"}. ${reason(o.why)}` });
       });
     },
     seek: (beat) => void dawai.ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
@@ -117,7 +118,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
     // Their buttons are off and say so. Only their keys get here.
     solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
-    stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}` }),
+    stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing && !dawai.known().playback.silent ? " To stop the sound, press Pause." : ""}` }),
     launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
     ...(takes.has("address") && { connect: () => dawai.ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };

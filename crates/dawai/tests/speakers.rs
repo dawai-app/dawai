@@ -3,7 +3,7 @@ use common::Pretend;
 use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
 use song::{By, Kind, Song, Step, Who};
-use stage::{Ask, When};
+use stage::{Act, Ask, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
 
@@ -136,6 +136,78 @@ fn an_agents_play_is_never_heard_by_itself() {
         silent(&ask(&device, 20_000)),
         "that was only until the pause"
     );
+}
+
+/// What plays is heard once the person asks for it, until it stops. A walk through every order of three of these.
+#[test]
+fn whether_its_heard_is_only_up_to_the_person() {
+    let (device, mut open) = open(LOUD);
+    let (mut wants, mut by) = (false, None);
+    for walk in 0..5 * 5 * 5 {
+        for what in [walk / 25, walk / 5 % 5, walk % 5] {
+            let was_playing = open.sounding().is_playing;
+            let mut cue = |act| {
+                let ask = Ask::agent(agent()).at(When::Now);
+                open.cue("cue", vec![act], ask).unwrap();
+            };
+            match what {
+                0 => {
+                    link::Dawai::play(&mut open).unwrap();
+                    (wants, by) = (true, Some("p1"));
+                }
+                1 => {
+                    link::Dawai::pause(&mut open).unwrap();
+                    wants = false;
+                }
+                2 => {
+                    cue(Act::Play { from: None });
+                    if !was_playing {
+                        by = Some("agent");
+                    }
+                }
+                3 => {
+                    cue(Act::Stop);
+                    wants = false;
+                }
+                _ => link::Dawai::jump(&mut open, Ticks(960)).unwrap(),
+            }
+            let now = link::Dawai::playback(&open);
+            let is_playing = now.is_playing;
+            assert_eq!(
+                is_playing,
+                matches!(what, 0 | 2) || was_playing && what == 4
+            );
+            assert_eq!(now.is_heard, is_playing && wants, "{walk}: {what}");
+            assert_eq!(now.silent, is_playing && !wants, "{walk}: {what}");
+            let says = now.by.as_ref().map(Who::id);
+            assert_eq!(says, by.filter(|_| is_playing), "{walk}: {what}");
+        }
+        ask(&device, 128);
+    }
+}
+
+/// The person pressed Play and hears it. An agent's jump leaves that so. Once it has stopped the song, what it starts is silent.
+#[test]
+fn after_an_agents_stop_its_play_is_silent() {
+    let (device, mut open) = open(LOUD);
+    let cue = |open: &mut OpenSong, act| {
+        let ask = Ask::agent(agent()).at(When::Now);
+        open.cue("cue", vec![act], ask).unwrap();
+    };
+    let to_the_start = || Act::Play {
+        from: Some(Ticks(0)),
+    };
+    link::Dawai::play(&mut open).unwrap();
+    ask(&device, 5_000);
+    cue(&mut open, to_the_start());
+    assert!(!silent(&ask(&device, 5_000)), "a jump leaves it heard");
+    cue(&mut open, Act::Stop);
+    ask(&device, RATE as usize * 10); // what still rings
+    cue(&mut open, to_the_start());
+    assert!(silent(&ask(&device, 20_000)));
+    // One press turns it on.
+    link::Dawai::play(&mut open).unwrap();
+    assert!(!silent(&ask(&device, 5_000)));
 }
 
 #[test]
@@ -593,15 +665,15 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
     assert!(silent(&ask(&device, 5_000)));
     let muted = &window.hears("playback")["playback"];
     assert_eq!(
-        (&muted["playing"], &muted["heard"]),
-        (&true.into(), &false.into())
+        (&muted["playing"], &muted["silent"], muted.get("by")),
+        (&true.into(), &true.into(), None)
     );
 
     let asked = window.asks(serde_json::json!({"is": "play"}));
     let heard = &window.until(asked)[0]["playback"];
     assert_eq!(
-        (&heard["playing"], &heard["heard"]),
-        (&true.into(), &true.into())
+        (&heard["heard"], &heard["silent"], &heard["by"]),
+        (&true.into(), &false.into(), &"p1".into())
     );
     until("the window's Play is heard", || !silent(&ask(&device, 480)));
     assert!(owner.ask(|song| song.sounding().is_heard).unwrap());
