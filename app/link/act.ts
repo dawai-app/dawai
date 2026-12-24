@@ -6,7 +6,7 @@ import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { nameOf, side } from "./shown.ts";
-import { asNumber, atPlace, written } from "./units.ts";
+import { asNumber, atPlace, signs, written } from "./units.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place, and `unsay` takes it away. `refuse`: under a row, until it's closed. `gesture`:
  *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
@@ -27,8 +27,8 @@ interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
 /** How many clips on the timeline don't start on a bar line. */
 const offBar = (song?: Pick<Song, "time" | "tracks">) => song?.tracks.reduce((n, t) => n + t.placed.filter((p) => !p.waiting && Math.abs(startOf(song, barAt(song, p.from)) - p.from) > 0.001).length, 0) ?? 0;
-/** dawai writes can't, and the window can’t. */
-export const curly = (text: string) => text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’");
+/** dawai's sentences as the window shows them: can’t for its can't, and a note such as "Ab1" as "A♭1". */
+export const curly = (text: string) => signs(text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’"));
 export const sentence = (text?: string) => (text ? ` ${curly(text)}${/[.!?…]$/.test(text) ? "" : "."}` : "");
 export const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
 
@@ -187,7 +187,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     cancel: (id) => void row(`cancel ${id}`, ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
-      if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.together ?? h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+      if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: signs(h.together ?? h.change.called ?? h.change.title), done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
     },
     back,
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists

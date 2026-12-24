@@ -442,6 +442,21 @@ test("a launched clip that can't be heard isn't lit, and says why", async () => 
   await page.getByRole("button", { name: "Four chords, Chords, playing, not soloed" }).waitFor();
 });
 
+test("paused, nothing is lit, a launched clip says so, and Play lights it all again", async () => {
+  const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing, .source.playing");
+  const count = async (view: string) => { await page.keyboard.press(view); await settled(page); return lit.count(); };
+  const playing = [await count("1"), await count("3"), await count("2")];
+  assert.ok(playing.every((n) => n > 0), `playing: ${playing}`);
+  await page.keyboard.press("Space");
+  assert.deepEqual([await count("1"), await count("3"), await count("2")], [0, 0, 0]);
+  await page.getByRole("button", { name: /, playing, paused$/ }).first().waitFor();
+  await page.keyboard.press("1");
+  await page.getByRole("button", { name: /^Launch .*, playing, paused$/ }).first().waitFor();
+  await page.keyboard.press("Space");
+  assert.deepEqual([await count("1"), await count("3"), await count("2")], playing);
+  assert.deepEqual(faults, []);
+});
+
 test("when the sound stops: nothing looks like it plays, nothing changes, and it can be started again", async () => {
   const { page, faults } = await open("view=Clips&state=stopped");
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.2"); // where it was

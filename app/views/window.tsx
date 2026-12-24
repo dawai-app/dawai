@@ -76,7 +76,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
   const silent = live.now.silent !== undefined; // bright means heard, so nothing lights up then
-  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent })) } : live.song), [live.song, trouble, silent]);
+  const paused = !live.now.playing; // nor then, though the playhead stays bright
+  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : silent || paused ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, silent, paused })) } : live.song), [live.song, trouble, silent, paused]);
   const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, silent: undefined, agentsHeard: false, beat: () => lastBeat.current, meter: live.now.meter && (() => gone) } : silent ? { ...live.now, meter: live.now.meter && (() => gone) } : live.now), [live.now, trouble, silent]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);

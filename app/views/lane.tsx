@@ -25,7 +25,7 @@ export function Lane({ part, over, picked }: { part: LanePart; over: Slots["over
   const label = useMemo(() => placed.map((p) => [p.clip.name, says(p.clip), p.waiting && "waiting to land"].filter(Boolean).join(": ")).join(", ") || "empty", [placed]);
   /** Without the notes of those being moved. Each keeps its place in the list, as that says which one is lit. */
   const here = () => { const gone = picked.lifted(t); return gone ? runs.map((r, i) => (gone.has(placed[i]!.clip.id!) ? { ...r, notes: [] } : r)) : runs; };
-  const lit = () => { const here = faded || t.hushed || t.silent ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
+  const lit = () => { const here = faded || t.hushed || t.silent || t.paused ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
   return (
     <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, colour, faded, picked.lifted(t), line.bars(), lit(), ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : here(), area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}

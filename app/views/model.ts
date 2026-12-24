@@ -49,6 +49,7 @@ export interface Track {
   soloed?: boolean;
   hushed?: boolean; // silent because another track is soloed
   silent?: boolean; // the song plays with the sound off
+  paused?: boolean; // the song doesn't play
   clipped?: boolean;
   trigger?: string; // the track its compressor listens to
   listens?: number; // which of its nodes that is. Without it, the last
@@ -200,7 +201,7 @@ export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");
 
 /** Why a track can't be heard, whatever is playing on it. */
-export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : t.silent ? "sound off" : undefined);
+export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : t.silent ? "sound off" : t.paused ? "paused" : undefined);
 
 /** The clip the timeline has at a beat, unless it's still waiting to land. */
 export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
@@ -212,7 +213,7 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
 }
 
 /** The clip that's heard. */
-export const sounding = (t: Track, beat: number) => (t.silent ? undefined : runs(t, beat));
+export const sounding = (t: Track, beat: number) => (t.silent || t.paused ? undefined : runs(t, beat));
 
 /** The clip that would be heard if the sound was on. */
 export const runs = (t: Track, beat: number) => {
