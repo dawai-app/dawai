@@ -18,7 +18,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 
-**Before merging,** ask the coordinator for the merging turn, once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
+**Before merging,** ask for the merging turn (epic-lead-1 gives it for the current goal's work, the coordinator for the rest) once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
 1. Bring the branch up to date with main.
 2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
 3. Check it has the yes it needs.
@@ -46,7 +46,7 @@ It's for when the Mac is busy: when it's free, run the check there, which takes 
 
 **Tickets** are GitHub issues in this repository, and [the board](https://github.com/orgs/dawai-app/projects/1) shows them all.
 - Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves. Add a ticket with no epic by hand: `gh project item-add 1 --owner dawai-app --url <the ticket>`.
-- Put `Closes #<ticket>` in the pull request. Its card then moves to In Progress, and to Done when that merges.
+- Put `Closes #<ticket>` in the pull request. Its card then moves to In Progress, and to Done when that merges. GitHub also closes a ticket when the text only says it doesn't close or fix #N.
 - Leads can move any card of their epic by hand, and keep the epic's own card true.
 
 **When a rule is wrong** or slows you down, tell your parent which one, what it cost and what you'd do instead. Keep to it until it changes.

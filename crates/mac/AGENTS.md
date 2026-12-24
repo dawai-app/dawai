@@ -1,0 +1,5 @@
+# Mac sound
+
+- **From Docker, check Mac-only code** with `rustup target add aarch64-apple-darwin`, then `cargo clippy -p mac --all-targets --target aarch64-apple-darwin`. It doesn't link or run.
+- **Whatever newly reaches a device or a file** is held to -1..1 before it's turned down: the engine lets a node give up to 120 dB. Test it with a node that gives 1,000.
+- **Read an outside crate's own source:** a pretend device can't show what it does by itself.
