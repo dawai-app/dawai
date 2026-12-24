@@ -24,6 +24,7 @@ fn bars(from: i64, to: i64, tracks: &[Id], only_these: bool) -> What {
         to: Ticks(to * BAR),
         tracks: tracks.to_vec(),
         only_these,
+        launched: vec![],
     }
 }
 
@@ -233,4 +234,92 @@ fn renders_are_done_one_at_a_time_in_order_and_a_fault_stops_none_of_the_others(
     go.send(()).unwrap();
     let next = || told.recv_timeout(Duration::from_secs(20)).unwrap();
     assert_eq!([next(), next()], [1, 2]);
+}
+
+/// A row or clips of the grid, once round.
+fn round(tracks: &[Id], launched: &[Id], long: i64) -> What {
+    What::Bars {
+        from: Ticks(0),
+        to: Ticks(long),
+        tracks: tracks.to_vec(),
+        only_these: false,
+        launched: launched.to_vec(),
+    }
+}
+
+/// A new clip on this track with one note at its start, in the grid or on the timeline from bar 1.
+fn clip(open: &mut OpenSong, track: Id, row: Option<Id>, lasts: i64, long: i64) -> Id {
+    let (clip, note) = open.make_steps(|song| (song.new_id(Kind::Clip), song.new_id(Kind::Note)));
+    let mut fields = vec![
+        ("in", Value::from(track)),
+        ("loop", Ticks(lasts).into()),
+        ("from", Ticks(0).into()),
+    ];
+    match row {
+        Some(row) => fields.push(("row", row.into())),
+        None => fields.extend([("at", Ticks(0).into()), ("for", Ticks(long).into())]),
+    }
+    let note_is = [
+        ("in", clip.into()),
+        ("at", Ticks(0).into()),
+        ("pitch", 36i64.into()),
+        ("len", Ticks(480).into()),
+        ("vel", 96i64.into()),
+    ];
+    let steps = vec![Step::make(clip, fields), Step::make(note, note_is)];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(steps, Ask::person(by)).unwrap();
+    clip
+}
+
+#[test]
+fn clips_of_the_grid_sound_as_the_same_clips_on_the_timeline_do() {
+    let mut open = open();
+    let (bass, tune) = (track(&open, "Bass"), track(&open, "Tune"));
+    // Nothing of the song's own clips is left on the timeline.
+    let records = open.stage().song().records();
+    let old: Vec<Step> = (records.of(Kind::Clip))
+        .map(|(id, _)| Step::set(id, "at", Ticks(100 * BAR)))
+        .collect();
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(old, Ask::person(by)).unwrap();
+    let row = open.make_steps(|song| song.new_id(Kind::Row));
+    let by = By::new(&Who::new("p1"), 0, 2);
+    let named = [("name", Value::from("Loops")), ("order", 9.0.into())];
+    open.edit(vec![Step::make(row, named)], Ask::person(by))
+        .unwrap();
+    let grid = [
+        clip(&mut open, bass, Some(row), 4 * BAR, 0),
+        clip(&mut open, tune, Some(row), 3 * 960, 0),
+    ];
+    let launched = all(open.to_hear(round(&[bass, tune], &grid, 4 * BAR)));
+    // Those of the timeline aren't in it yet. Now they are, and the same is heard.
+    clip(&mut open, bass, None, 4 * BAR, 4 * BAR);
+    clip(&mut open, tune, None, 3 * 960, 4 * BAR);
+    let timeline = all(open.to_hear(bars(1, 4, &[bass, tune], false)));
+    assert!(!is_silent(&launched[1]) && !is_silent(&launched[2]));
+    assert!(launched == timeline);
+    // A track with a clip on the timeline and none that's launched isn't heard.
+    let only_bass = all(open.to_hear(round(&[tune], &grid[..1], 4 * BAR)));
+    assert!(is_silent(&only_bass[1]));
+
+    // What can't be right is refused by the render itself.
+    let two = clip(&mut open, bass, Some(row), BAR, 0);
+    let records = open.stage().song().records();
+    let mut clips = records.of(Kind::Clip);
+    let timeline = clips.find(|(_, clip)| clip.get("at").is_some()).unwrap().0;
+    let mut later = round(&[], &grid, 4 * BAR);
+    if let What::Bars { from, .. } = &mut later {
+        *from = Ticks(BAR);
+    }
+    for (what, says) in [
+        (later, "from the start"),
+        (round(&[], &[grid[0], two], 4 * BAR), "one clip at a time"),
+        (round(&[], &[timeline], 4 * BAR), "isn't a clip in the grid"),
+    ] {
+        let Err(why) = open.to_hear(what).begin() else {
+            panic!("it's refused");
+        };
+        assert!(why.contains(says), "{why}");
+    }
 }

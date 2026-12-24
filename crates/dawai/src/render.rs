@@ -15,7 +15,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
-use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
+use translator::{Playing, Plays, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
 mod push;
@@ -54,6 +54,9 @@ pub enum What {
         /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them. It's
         /// refused if there are none.
         only_these: bool,
+        /// Clips of the grid. If there are any, each plays as if launched at the song's start, `from` is 0, and no other
+        /// track plays anything. If there are none, it's the timeline.
+        launched: Vec<Id>,
     },
     /// The same stretch, with only these tracks heard. After each of them it also hands over what arrives at Master, before
     /// anything on it: what's recorded from there can go back into the song, and then passes Master once.
@@ -71,6 +74,37 @@ pub enum What {
         velocity: i64,
         long: Ticks,
     },
+}
+
+/// What each track plays. With clips of the grid, each goes round on its track as if launched at the song's start, and
+/// the other tracks play nothing.
+fn played(song: &Records, from: Ticks, launched: &[Id]) -> Result<Playing, String> {
+    let mut playing = Playing::new();
+    if launched.is_empty() {
+        return Ok(playing);
+    }
+    if from != Ticks(0) {
+        return Err("clips of the grid are heard from the start".into());
+    }
+    for &clip in launched {
+        let record = song
+            .get(clip)
+            .filter(|record| clip.kind() == Kind::Clip && record.get("row").is_some());
+        let Some(track) = record.and_then(|record| record.owner()) else {
+            return Err("that isn't a clip in the grid".into());
+        };
+        let plays = Plays::Clip {
+            clip,
+            since: Ticks(0),
+        };
+        if playing.insert(track, plays).is_some() {
+            return Err("a track plays one clip at a time".into());
+        }
+    }
+    for (track, _) in song.of(Kind::Track) {
+        playing.entry(track).or_insert(Plays::Nothing);
+    }
+    Ok(playing)
 }
 
 /// A render that's going on. It's asked for each next piece, so it can wait between two, or be dropped.
@@ -126,10 +160,17 @@ impl Render {
                 to,
                 tracks,
                 only_these: true,
+                launched: vec![],
             };
         }
         let rate = self.rate;
-        let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
+        let playing = match self.what {
+            What::Bars {
+                from, ref launched, ..
+            } => played(&self.song, from, launched)?,
+            _ => Playing::new(),
+        };
+        let plan = Translator::default().plan(&self.song, &playing, &self.recordings)?;
         let time = plan.time.clone();
         let sample = |at: Ticks| time.seconds(at).nearest_sample(rate.into());
         let (begins, from, ends, tracks, only) = match self.what {
@@ -148,6 +189,7 @@ impl Render {
                 to,
                 ref tracks,
                 only_these,
+                ..
             } => {
                 if only_these && tracks.is_empty() {
                     return Err("it isn't said which tracks to hear".into());

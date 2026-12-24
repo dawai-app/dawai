@@ -11,6 +11,7 @@ use song::{Id, Records};
 use stage::{Act, Refused};
 
 mod launching;
+pub(crate) use launching::nothing_in;
 #[cfg(test)]
 mod tests;
 

@@ -189,6 +189,7 @@ fn the_whole_mix_and_every_track() {
         to,
         tracks,
         only_these,
+        ..
     }) = dawai.was_asked
     else {
         panic!("it's bars");
@@ -444,4 +445,59 @@ fn what_is_only_tried_is_said_after_what_waits() {
         assert_eq!(said.lines().next(), Some(&first[..]));
         assert_eq!(last(&dawai), one);
     }
+}
+
+#[test]
+fn a_row_or_a_clip_of_the_grid_is_heard_once_round() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![36]]);
+    let (bass, idea) = (dawai.song.bass, dawai.song.idea);
+    for (what, first) in [
+        ("Row 1", "Row 1, once round from silence: 1 bar, after #"),
+        (
+            "bass/idea",
+            "Bass/Idea, once round from silence: 1 bar, after #",
+        ),
+    ] {
+        let said = hears(&mut dawai, json!({"what": [what]})).unwrap();
+        assert!(said.starts_with(first), "{said}");
+        let only = match what {
+            "Row 1" => ". Only its clips play.",
+            _ => ". Only it plays.",
+        };
+        assert!(said.lines().next().unwrap().ends_with(only), "{said}");
+        assert!(!said.contains("timeline's automation"), "{said}");
+        let Some(ToHear::Bars {
+            from,
+            to,
+            ref tracks,
+            only_these,
+            ref launched,
+        }) = dawai.was_asked
+        else {
+            panic!("it's bars");
+        };
+        assert_eq!((from, to), (Ticks(0), Ticks::from_quarters(4.0)));
+        assert_eq!((&tracks[..], only_these), (&[bass][..], false));
+        assert_eq!(launched[..], [idea]);
+    }
+    // A step that makes the loop longer counts.
+    let longer = json!({"set": {"bass/idea.loop": "2 bars"}});
+    let said = hears(&mut dawai, json!({"what": ["Row 1"], "steps": [longer]})).unwrap();
+    assert!(said.contains("from silence: 2 bars, after #"), "{said}");
+}
+
+#[test]
+fn a_row_says_that_the_timelines_automation_is_in_it() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![36]]);
+    // Pads isn't heard, so what moves it says nothing.
+    let pads = json!({"curve": "pads.level", "are": "1|1 -9 dB"});
+    let said = hears(&mut dawai, json!({"what": ["Row 1"], "steps": [pads]})).unwrap();
+    assert!(!said.contains("timeline's automation"), "{said}");
+    // Its first point comes after the bars that are played.
+    let bass = json!({"curve": "bass.level", "are": "9|1 -9 dB"});
+    let said = hears(&mut dawai, json!({"what": ["Row 1"], "steps": [bass]})).unwrap();
+    let line = "The timeline's automation is in it, as at bar 1: it sets Bass.level there. Launched at another place in the song, this can sound different.";
+    assert!(said.lines().any(|one| one == line), "{said}");
 }
