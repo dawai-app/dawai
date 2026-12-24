@@ -73,6 +73,8 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
     let holds = nodes.iter().find(|node| node.holds_nodes);
     let holds = holds.map_or((String::new(), ""), |node| (node.name.to_string(), node.id));
     let mut not_found: Vec<&str> = vec![];
+    // In full, each once. A node and a note tool can have one name, and then both are there.
+    let mut given: Vec<&Item> = vec![];
     let mut parts: Vec<Part> = vec![];
     let mut last_by_words = None;
     for (n, asked) in searches.iter().enumerate() {
@@ -84,9 +86,10 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
             not_found.push(asked);
         } else if found.is_exact {
             for item in found.items {
-                if parts.iter().any(|part| part.ask == item.id) {
+                if given.contains(&item) {
                     continue;
                 }
+                given.push(item);
                 let node = || nodes.iter().find(|node| node.id == item.id);
                 let tool = || tools.iter().find(|tool| tool.id == item.id);
                 let text = match (item.is, item.record) {

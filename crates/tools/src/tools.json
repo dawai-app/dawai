@@ -89,7 +89,7 @@
     },
     {
       "name": "find",
-      "description": "Look up the parts sounds are made of (nodes), what changes the notes of a clip (note tools), and the recordings in this song (samples). Search in any words, several searches at once. A node's exact name gives its settings, with ranges and starting values. Without \"for\" it lists everything.",
+      "description": "Look up the parts sounds are made of (nodes), note tools, which change the notes of a clip, and the recordings in this song (samples). Search in any words, several searches at once. A node's exact name gives its settings, with ranges and starting values. Without \"for\" it lists everything.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
