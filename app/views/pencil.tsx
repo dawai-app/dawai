@@ -29,6 +29,8 @@ interface Dragged { clip: string; name: string; held?: string; ids: readonly str
 export function usePencil(given: Given) {
   const latest = useRef(given), drag = useRef<Dragged>(undefined), presses = useRef<[string?, string?]>([]);
   const changes = useRef<Promise<unknown>>(Promise.resolve()), asking = useRef(0);
+  /** Calls off a box that's being dragged, and says which clip it's on. */
+  const boxing = useRef<{ clip: string; stop: () => void }>(undefined);
   latest.current = given;
   const { part, box } = given, inClip = part.inClip, id = inClip?.id, clip = inClip?.clip, line = inClip?.line;
   const all = () => kept(latest.current.part.kept), act = () => latest.current.part.act;
@@ -124,13 +126,15 @@ export function usePencil(given: Given) {
 
   /* ---- Drums: a step grid. Nothing is selected, moved or lengthened here ---- */
 
-  /** The boxes along the line, the same as are drawn, and why there are none if there are none. */
-  const cells = (c: Now): { cells: readonly Cell[]; why?: string } => {
+  /** The boxes along the line, the same as are drawn, and why there are none if there are none. They're those on screen, and
+   *  those out to \`reach\`, which a drag or the keys may have left behind: \`view\` is both together. */
+  const cells = (c: Now, reach: readonly [number, number] = c.line.view): { cells: readonly Cell[]; view: readonly [number, number]; why?: string } => {
     const { grid: by, song, openTrack } = latest.current.part, step = boxOf(by);
-    if (!step) return { cells: [], why: "Turn the Grid on to change hits." };
-    const [left, right] = c.line.view, bars = barsIn(openTrack ? song : ownBars(song, c.clip), [left - 8, right + 8]);
+    const view = [Math.min(c.line.view[0], reach[0]), Math.max(c.line.view[1], reach[1])] as const, [left, right] = view;
+    if (!step) return { cells: [], view, why: "Turn the Grid on to change hits." };
+    const bars = barsIn(openTrack ? song : ownBars(song, c.clip), [left - 8, right + 8]);
     const all = boxes(bars, step, c.from, c.until, c.line.beat);
-    return all.length || bars.some((b) => (step === "bar" ? b.length : step) * c.line.beat >= BOX) ? { cells: all } : { cells: all, why: "Zoom in to change hits." };
+    return all.length || bars.some((b) => (step === "bar" ? b.length : step) * c.line.beat >= BOX) ? { cells: all, view } : { cells: all, view, why: "Zoom in to change hits." };
   };
   /** A row by its place from the top: the note that plays it, and nothing for "Other notes", which has none of its own. */
   const rowOf = (index: number) => latest.current.part.track.rows![index]?.note;
@@ -140,26 +144,28 @@ export function usePencil(given: Given) {
   };
   /** How many rows there are on screen. */
   const rowCount = (c: Now) => latest.current.part.track.rows!.length + (onRow(c.clip.notes, undefined).length ? 1 : 0);
-  const hits = (c: Now, row: readonly Note[], box: Cell, all: readonly Cell[]) => hitsOf(row, box, all, c.loop, c.until, c.line.view);
+  const hits = (c: Now, row: readonly Note[], box: Cell, { cells, view }: { cells: readonly Cell[]; view: readonly [number, number] }) => hitsOf(row, box, cells, c.loop, c.until, view);
 
   /** The press decides: if its box has hits the drag clears, and otherwise it paints. It stays on its row, and every box it
    *  passes is done. */
   function paint(e: Press<HTMLElement>, c: Now, beat: number, index: number) {
-    const all = cells(c).cells, first = boxUnder(all, beat);
+    const shownNow = cells(c), first = boxUnder(shownNow.cells, beat);
     if (!first || index < 0 || index >= rowCount(c)) return;
-    const note = rowOf(index), clearing = hits(c, onRow(c.notes, note), first, all).length > 0;
+    const note = rowOf(index), clearing = hits(c, onRow(c.notes, note), first, shownNow).length > 0;
     if (!clearing && note === undefined) return;
     set({ clip: c.id, ids: new Set(), place: { at: inLoop(first.at, c.loop), pitch: note ?? -1 } }); // the velocity strip shows its row
     const passed = new Set<number>(); // where the boxes start that it has been over
-    let last = beat;
+    let last = beat, lowest = beat, highest = beat;
     const work = (to: number, c: Now) => {
-      const all = cells(c).cells, at = Math.max(c.from, Math.min(c.until - 1e-4, to)), [low, high] = [Math.min(last, at), Math.max(last, at)];
+      const at = Math.max(c.from, Math.min(c.until - 1e-4, to)), [low, high] = [Math.min(last, at), Math.max(last, at)];
+      [lowest, highest] = [Math.min(lowest, at), Math.max(highest, at)];
+      const on = cells(c, [lowest, highest]), all = on.cells;
       for (const b of all) if (b.at + b.long > low && b.at <= high) passed.add(b.at);
       last = at;
       const row = onRow(still(c), note), done = all.filter((b) => passed.has(b.at));
-      if (clearing) return { lifted: new Set(done.flatMap((b) => hits(c, row, b, all).flatMap((n) => n.id ?? []))), notes: [] };
+      if (clearing) return { lifted: new Set(done.flatMap((b) => hits(c, row, b, on).flatMap((n) => n.id ?? []))), notes: [] };
       const added = new Map<number, Note>(); // one for each place in the loop, however often it's passed
-      for (const b of done) if (!hits(c, row, b, all).length) { const n = newHit(b, c.loop, note!, LOUD); if (n.at < c.loop.every) added.set(n.at, n); }
+      for (const b of done) if (!hits(c, row, b, on).length) { const n = newHit(b, c.loop, note!, LOUD); if (n.at < c.loop.every) added.set(n.at, n); }
       return { lifted: NONE, notes: [...added.values()] };
     };
     start(e, c, { ids: [], doing: "changed", draft: { clip: c.id, ...work(beat, c) } }, (m, c) => work(under(m).beat, c), (how, d) => {
@@ -171,7 +177,7 @@ export function usePencil(given: Given) {
 
   /** Clears the box, or with `add` also puts a hit in one that has none. */
   function switchBox(c: Now, box: Cell, note: number | undefined, add: boolean) {
-    const all = cells(c).cells, there = hits(c, onRow(c.notes, note), box, all), ids = there.flatMap((n) => n.id ?? []);
+    const there = hits(c, onRow(c.notes, note), box, cells(c, [box.at, box.at + box.long])), ids = there.flatMap((n) => n.id ?? []);
     if (ids.length) {
       const draft: Draft = { clip: c.id, lifted: new Set(ids), notes: [] };
       shows(draft);
@@ -257,7 +263,8 @@ export function usePencil(given: Given) {
       const c = now(), { draft } = d;
       if (how === "click" && was && c) return choose(c.id, [id]);
       if (how !== "done" || !draft || !c) return drop(draft);
-      if (draft.notes.some((n) => n.id === undefined)) return void copies(c, draft);
+      // Copies that land just where their notes are would only take their place.
+      if (draft.notes.some((n) => n.id === undefined)) return same(draft.notes, taken(c)) ? drop(draft) : void copies(c, draft);
       const there = byId(shown(c.clip.notes, c.sel.drafts.filter((x) => x !== draft)));
       const to = draft.notes.filter((n) => there.has(n.id!)); // those that are gone are left out
       if (same(to, to.map((n) => there.get(n.id!)!))) return drop(draft);
@@ -270,15 +277,19 @@ export function usePencil(given: Given) {
    *  selected. A Shift-click on a note adds it or takes it out. */
   function around(e: Press<HTMLElement>, c: Now, beat: number, pitch: number, on?: string) {
     const before = [...c.sel.ids], origin = beat - inLoop(beat, c.loop);
-    follow(e, { move: (m) => {
+    if (c.line instanceof Zooming) c.line.held = true;
+    const stop = follow(e, { move: (m) => {
       const c = now(), to = under(m);
       if (!c) return;
       const area = { from: Math.min(beat, to.beat), to: Math.max(beat, to.beat), low: Math.min(pitch, to.pitch), high: Math.max(pitch, to.pitch) };
       set({ clip: c.id, box: area, place: undefined, ids: new Set([...before, ...inBox(c.notes, area, origin, c.from, c.until)]) });
     }, over: (how) => {
+      boxing.current = undefined;
+      if (c.line instanceof Zooming) c.line.held = false;
       if (how === "click") { if (on !== undefined) choose(c.id, before.includes(on) ? before.filter((x) => x !== on) : [...before, on]); }
       else set({ box: undefined, ...(how === "dropped" && { ids: new Set(before) }) });
     } });
+    boxing.current = { clip: c.id, stop };
   }
 
   /** In an open track, outside the clip that's shown: another clip there is shown, and where there's none a click makes
@@ -408,7 +419,7 @@ export function usePencil(given: Given) {
   const oneStep = (c: Now, at: number) => { const { timed, step } = grid(c, false); return step ? stepLong(timed, origin(c) + at, step) : 0.25; };
   /** Where the keys go on from. */
   const keysFrom = (c: Now): Spot => {
-    if (c.sel.place) return c.sel.place;
+    if (c.sel.place && c.sel.place.at < c.loop.every) return c.sel.place; // the loop may be shorter now
     const [first] = mine(c).toSorted((a, b) => a.at - b.at || b.pitch - a.pitch);
     if (first) return { at: first.at, pitch: first.pitch };
     const { high, row, top } = latest.current.rows(), middle = high - Math.floor((top + (box.current?.clientHeight ?? 0) / 2) / row);
@@ -510,6 +521,7 @@ export function usePencil(given: Given) {
   // The song may have changed. Other notes coming and going end neither the drag nor the selection.
   useLayoutEffect(() => {
     const d = drag.current, c = now();
+    if (boxing.current && boxing.current.clip !== c?.id) boxing.current.stop();
     if (d && d.clip !== c?.id) return lost();
     if (!c) return;
     const there = new Set(c.clip.notes.map((n) => n.id));
@@ -522,7 +534,7 @@ export function usePencil(given: Given) {
     e?.addEventListener("scroll", again);
     return () => { off?.(); e?.removeEventListener("scroll", again); };
   }, [line]);
-  useEffect(() => () => { lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
+  useEffect(() => () => { boxing.current?.stop(); lost(); if (all().drafts.length) put({ drafts: [] }); }, []);
 
   return { press, twice, key, point, louder };
 }
