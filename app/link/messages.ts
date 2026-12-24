@@ -82,9 +82,22 @@ export interface Asks {
   /** In quarter notes, out to whole bars. It starts at once if the song is in them, and otherwise on the next bar line, or at once
    *  while nothing plays. `off` keeps the bars, for `on`. */
   loop: { from: number; to: number } | { set: "on" | "off" | "remove" };
+  /** A clip of the grid plays round and round on its track, in place of what the track played, or every clip of a row does.
+   *  While the song plays it begins on the next bar line, unless `when` says another moment. While nothing plays it starts the
+   *  music, from the start of the bar the song stands in, or of the bars that go round if that's later. That counts as the
+   *  person's Play, so it's heard. If the song plays with the sound off, the sound comes on at once. */
+  launch: ({ clip: Id } | { row: Id }) & { when?: Moment };
+  /** A track plays nothing, neither its timeline nor a clip, or `all` of them do. On the next bar line while the song plays,
+   *  unless `when` says another moment, and at once while nothing plays. The music goes on: `pause` stops that. */
+  stop: ({ track: Id } | { all: true }) & { when?: Moment };
+  /** "Back to the song": a track follows its timeline again, or `all` that don't. Its moment is as for `stop`. */
+  back: ({ track: Id } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
+/** When a launch, a stop or a way back happens, counted from when it's asked. `loop`: when the longest thing that goes round
+ *  begins again. */
+export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
 export interface Turned { set: Id; field: string; group: string }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
@@ -152,7 +165,17 @@ export interface Waiting {
   loading: string[]; // the recordings it waits for
   worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
   makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
+  does?: Does[]; // only a cue has it: what it will still do to what tracks play, one for each track. `who` asked for all of them
 }
+/** A clip that will be launched, on the track it's in. A track that will play nothing. Or one that will follow its timeline
+ *  again, or `all` that don't. */
+export type Does = { launch: Id } | { stop: Id } | { back: Id | "all" };
+
+/** What a track plays in place of its timeline: a clip of the grid, round and round, or nothing. A track that isn't in the
+ *  list follows its timeline. `by` asked for it. `at`: where the song was when it began. `since`: how much had been played in
+ *  all when the clip began. So where the clip is now is its `from`, plus the `running` of now less `since`, round its `loop`.
+ *  `gone`: the clip isn't on that track any more, so the track is silent. If that's undone, it plays on in step. */
+export type Plays = { track: Id; by: string; at: number } & ({ clip: Id; since: number; gone?: true } | { nothing: true });
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
@@ -182,7 +205,7 @@ export interface Playback { playing: boolean; turn: number; place: Playing; unhe
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
@@ -216,6 +239,8 @@ export interface Moved { set: Id; field: string; now: Value; by: string; does: "
 export interface MovedNow { is: "moved"; moved: Moved[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
+/** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
+export interface PlaysNow { is: "plays"; plays: Plays[] }
 export interface LoopNow { is: "loop"; loop: Looping }
 export interface BarsNow { is: "bars"; bars: NextBar[] }
 export interface PlaybackNow { is: "playback"; playback: Playback }
@@ -242,7 +267,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

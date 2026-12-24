@@ -1464,3 +1464,115 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
     );
     assert!((third - fourth).abs() < 0.01, "{third}, {fourth}");
 }
+
+/// The test song with a clip of one note for its bass in a row of the grid.
+fn with_a_clip_to_launch() -> (Song, song::Id) {
+    let mut song = test_song(1).unwrap();
+    let records = song.records();
+    let is_bass = |id: &song::Id| records.name(*id) == Some("Bass");
+    let track = records.of(Kind::Track).map(|(id, _)| id).find(is_bass);
+    let track = track.unwrap();
+    let note = song::NewNote {
+        at: Ticks(0),
+        pitch: 52,
+        len: Ticks(900),
+        vel: 110,
+    };
+    let clip = song::NewClip {
+        name: "Idea".into(),
+        repeats: Ticks(960),
+        from: Ticks(0),
+        notes: vec![note],
+        curves: vec![],
+        signature: None,
+        to: song::ClipAt::Grid {
+            track,
+            row: song::RowAt::New("Row 1".into()),
+        },
+    };
+    let mut draft = song.draft();
+    let clip = draft.put_clip(clip).unwrap().clip;
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    song.edit(steps, by()).unwrap();
+    (song, clip)
+}
+
+fn open_to_launch() -> (Pretend, OpenSong, Vec<Act>) {
+    let (song, clip) = with_a_clip_to_launch();
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let open = OpenSong::new(song, speakers(&device, LOUD));
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
+    (device, open, vec![Act::Launch { clip }])
+}
+
+/// The owner presses a clip in a song that stands still, and hears it.
+#[test]
+fn a_persons_launch_while_nothing_plays_is_heard() {
+    let (device, mut open, launch) = open_to_launch();
+    open.jump(Ticks(4_500)).unwrap();
+    let asked = open.performs("launch Bass/Idea", launch.clone(), None, by());
+    assert!(asked.unwrap().waiting.is_none());
+    let now = open.sounding();
+    assert!(now.is_playing && now.is_heard, "{now:?}");
+    let Act::Launch { clip } = launch[0] else {
+        panic!()
+    };
+    assert!(now.clips.contains(&clip));
+    assert!(!silent(&ask(&device, 20_000)));
+    // It's their Play, so it stays heard after an agent's stop and play, as any Play of theirs does.
+    open.cue("stop", vec![Act::Stop], Ask::agent(agent()))
+        .unwrap();
+    ask(&device, RATE as usize * 10);
+    open.play().unwrap();
+    assert!(open.sounding().is_heard);
+}
+
+/// An agent plays the song with the sound off. A person who launches a clip wants to hear it: the sound comes on at once, and
+/// the clip on its bar.
+#[test]
+fn a_persons_launch_turns_the_sound_on_for_what_an_agent_plays() {
+    let (device, mut open, launch) = open_to_launch();
+    open.play().unwrap();
+    assert!(silent(&ask(&device, 20_000)));
+    // It's their Play: a stop the agent has waiting would end what they've begun to listen to.
+    let stop = Ask::agent(agent()).at(When::FourBars);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
+    let asked = open.performs("launch Bass/Idea", launch, None, by());
+    assert!(asked.unwrap().landed.is_none());
+    assert!(open.sounding().is_heard);
+    assert!(!silent(&ask(&device, 20_000)));
+    let waiting = open.stage().waiting();
+    assert_eq!(waiting.len(), 1, "only the launch: {waiting:?}");
+    // A stop doesn't turn anything on.
+    let (device, mut open, _) = open_to_launch();
+    open.play().unwrap();
+    let track = open.stage().tracks()[0].track;
+    let stop = vec![Act::Silence { track }];
+    open.performs("stop", stop, None, by()).unwrap();
+    assert!(!open.sounding().is_heard);
+    assert!(silent(&ask(&device, 20_000)));
+}
+
+/// Without a sound device nothing is launched, and nothing waits to be by whoever plays next.
+#[test]
+fn a_persons_launch_is_refused_whole_if_the_song_cant_play() {
+    let (device, mut open, launch) = open_to_launch();
+    open.jump(Ticks(4_500)).unwrap();
+    device.world().device = None;
+    until("it says so", || {
+        open.wake();
+        open.how_are_you().device == Some(State::NoDevice)
+    });
+    let refused = open.performs("launch Bass/Idea", launch, None, by());
+    let stage::Refused::Stage { wrong, .. } = refused.unwrap_err() else {
+        panic!("it says why in words");
+    };
+    assert!(wrong.contains("no sound device"), "{wrong}");
+    assert!(!open.sounding().is_playing);
+    assert_eq!(open.sounding().at, Ticks(4_500));
+    assert!(open.stage().waiting().is_empty());
+}

@@ -44,6 +44,7 @@ export class Pretend {
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
   waiting: Whole["waiting"] = [];
+  plays: Whole["plays"] = [];
   loop: Looping = {};
   bars: NextBar[] = [];
   saving: Whole["saving"] = { saving: "never" };
@@ -115,8 +116,8 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, loop, bars, saving, next, moved } = this;
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, loop, bars, playback, saving, next, moved, answers });
+    const { number, playback, people, waiting, plays, loop, bars, saving, next, moved } = this;
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, bars, playback, saving, next, moved, answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
