@@ -237,11 +237,11 @@ fn the_window_hears_of_an_agent_that_joins() {
 #[test]
 fn an_agent_from_an_earlier_time_is_here_only_once_it_calls() {
     let place = Place::new();
-    let mut dawai = Dawai::keeps(&place, "data", &["--first-song"]);
+    let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
     Agent::joins(&place, &dawai);
     dawai.stops("TERM");
 
-    let dawai = Dawai::keeps(&place, "data", &["--first-song"]);
+    let dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
     let mut window = Window::at(dawai.window, None).expect("it's let in");
     let (_, whole) = window.greet(&secret(&place), None);
     let id = &list(&place)["agents"][0]["id"];
