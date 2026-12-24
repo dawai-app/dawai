@@ -1,5 +1,5 @@
 //! What people and agents ask the stage, and what it says back.
-use crate::{Place, When};
+use crate::{Loops, Place, When};
 use song::{By, Fact, Id, Who};
 use std::sync::Arc;
 use time::Ticks;
@@ -89,6 +89,8 @@ pub enum Act {
     },
     /// The ramp on this setting ends where it is now.
     EndRamp { node: Id, setting: String },
+    /// Some bars go round, or no more. If the song isn't in them then, it goes to the first.
+    Loop(Loops),
 }
 
 /// The song started, stopped or went elsewhere at this moment, and this is how it is since. What plays it has to follow.
@@ -110,10 +112,28 @@ pub struct Landed {
     pub facts: Vec<Fact>,
     /// If a cue changed the song's course. Everything else here landed before that.
     pub turn: Option<Turn>,
+    /// What goes round is another from here on, or nothing. If the song stays where it is, there's no `turn`. What plays it
+    /// has to follow this too.
+    pub goes_round: bool,
     /// The tracks that play something else from here on. They begin afresh: nothing of what they played before goes on.
     pub afresh: Vec<Id>,
     /// The settings that something else sets from here on: given back to the song, or on a ramp that begins or ends here.
     pub settings: Vec<(Id, String)>,
+}
+
+impl Landed {
+    pub(crate) fn nothing(at: Place) -> Landed {
+        Landed {
+            at,
+            edits: vec![],
+            cues: vec![],
+            facts: vec![],
+            turn: None,
+            goes_round: false,
+            afresh: vec![],
+            settings: vec![],
+        }
+    }
 }
 
 /// What became of something that was asked for.
@@ -180,6 +200,10 @@ pub enum Told {
     Cancelled { by: Who },
     /// It would have started, stopped or moved the song, and a person did that first.
     PersonFirst,
+    /// It was for a bar inside the loop that had gone by, and that doesn't come round any more. So it lands on the next bar line.
+    WentBy { bar: i64, to: Option<Place> },
+    /// It would have started a loop or turned it off, and someone else did that instead: which bars they chose, or none.
+    OtherLoop { by: Who, bars: Option<String> },
     /// It would have launched this clip, but that's not in the song any more.
     ClipIsGone { clip: Id },
     /// It would have done something to this setting, and someone took hold of it first. The rest of it still happens.

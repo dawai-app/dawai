@@ -35,6 +35,7 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
             return Err(why);
         }
         Err(Refused::Stage { wrong, fix }) => return Err(Refusal { wrong, fix }),
+        Err(no @ Refused::PersonsLoop { .. }) => return Err(edit::only_a_loop(&no)),
     };
     let first = heard::first_line(call.dawai, &asked);
     let mut lines = vec![];

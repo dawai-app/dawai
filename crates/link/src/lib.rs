@@ -19,7 +19,7 @@ pub use messages::{Someone, node_list};
 pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Kind, Step};
-use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use stage::{Act, Ask, Asked, Cancelled, Refused, Stage};
 use time::Ticks;
 
 /// Of the messages, as in messages.ts.
@@ -67,6 +67,8 @@ pub trait Dawai {
     fn play(&mut self) -> Result<(), String>;
     fn pause(&mut self) -> Result<(), String>;
     fn jump(&mut self, to: Ticks) -> Result<(), String>;
+    /// At a moment, as the stage does.
+    fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused>;
     fn playback(&self) -> Playback;
     /// How far from 0 the sound of each track has been at most, left and right, since this was last asked. Nothing is missed in
     /// between, so only one may ask.

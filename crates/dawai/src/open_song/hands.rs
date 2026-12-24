@@ -94,7 +94,10 @@ impl OpenSong {
     /// The hand of this drag is off. Says whether the setting was its own, or nobody's.
     fn takes_off(&mut self, node: Id, setting: &str, ask: &Ask) -> bool {
         let key = (node, setting.to_string());
-        let is_lost = ask.group.as_ref().is_some_and(|g| self.hands.lost.remove(g));
+        let is_lost = ask
+            .group
+            .as_ref()
+            .is_some_and(|g| self.hands.lost.remove(g));
         if let Some((_, by)) = self.hands.on.get(&key) {
             if by.group != ask.group {
                 return false;

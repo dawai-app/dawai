@@ -7,6 +7,8 @@ cue {"me": "your name", "do": [{"ramp": "bass/filter.cutoff", "to": "2 kHz", "ov
 
 After that the setting stays there. A ramp is for playing live, and nothing of it is saved in the song. To have the change in the song, at bars of its own, draw it with a `curve` in `edit` instead.
 
+While some bars of the song go round, it counts bars as they're heard: 16 bars over a loop of four is four times round.
+
 Several can run at once. A new one on the same setting takes over from where the setting is then. `{"stop": "bass/filter.cutoff"}` ends one on the way, and the setting stays where it is.
 
 Once a ramp or somebody's hand has moved a setting, its automation is off. This turns all automation back on:

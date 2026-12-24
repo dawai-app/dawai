@@ -6,6 +6,8 @@ use song::{By, Id, Kind, Song, Step, Who};
 use stage::{Ask, Asked, Cancelled, OnTrack, Stage, Taker, When};
 use time::Ticks;
 
+mod looping;
+
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
 struct Pretend {
     song: Small,
@@ -85,6 +87,12 @@ impl Dawai for Pretend {
     }
 
     fn keep_seen(&mut self, _: &Who, _: Seen) {}
+
+    fn told(&mut self, who: &Who) -> Vec<(u64, Told)> {
+        let news = self.song.made.stage.take_news().into_iter();
+        let mine = news.filter(|news| news.to == *who);
+        mine.map(|news| (news.number, news.what)).collect()
+    }
 }
 
 impl Pretend {

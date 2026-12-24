@@ -135,9 +135,7 @@ impl Stage {
             Taker::Hand { on: Some(on), .. } => &on.0,
             Taker::Hand { on: None, edits } => {
                 let mut edits = edits.iter().rev();
-                &edits
-                    .find(|(edit, _)| self.counts(*edit))?
-                    .1
+                &edits.find(|(edit, _)| self.counts(*edit))?.1
             }
             Taker::Ramp { from, to, .. } => {
                 return Some(IsSet::Line {

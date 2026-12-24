@@ -113,7 +113,10 @@ impl Stage {
 
     /// A line that was only there until its edit landed.
     fn is_over(&self, key: &(Id, String)) -> bool {
-        self.taken.0.get(key).is_some_and(|line| self.has_ended(line))
+        self.taken
+            .0
+            .get(key)
+            .is_some_and(|line| self.has_ended(line))
     }
 
     /// The same line, but a ramp that hasn't arrived stands still where it is now.

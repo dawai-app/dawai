@@ -415,7 +415,8 @@ fn with_a_filter(cutoff: f64, moved: bool) -> (OpenSong, Id) {
 
 fn plays(open: &mut OpenSong, samples: usize) -> Vec<[f32; 2]> {
     let mut heard = vec![];
-    open.go_on(samples, |piece| heard.extend_from_slice(piece)).unwrap();
+    open.go_on(samples, |piece| heard.extend_from_slice(piece))
+        .unwrap();
     heard
 }
 
@@ -432,7 +433,9 @@ fn a_knob_that_a_curve_moves_is_heard_where_the_hand_has_it() {
     let (mut curve, _) = with_a_filter(1_000.0, true);
     let drag = || Ask::person(by()).in_group("drag");
     let to = |x: f64| Step::set(filter, "set.cutoff", x);
-    let all = |[a, b, c]: [&mut OpenSong; 3], samples| [plays(a, samples), plays(b, samples), plays(c, samples)];
+    let all = |[a, b, c]: [&mut OpenSong; 3], samples| {
+        [plays(a, samples), plays(b, samples), plays(c, samples)]
+    };
 
     let [a, _, c] = all([&mut open, &mut still, &mut curve], 9_600);
     assert_eq!(apart(&a, &c), 0.0);
