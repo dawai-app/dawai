@@ -298,7 +298,9 @@ fn a_row_with_a_clip_for_each_track_is_one_edit() {
         {"add": "row"},
         {"add": "row", "name": "Verse"},
         {"add": "track", "name": "Low"},
+        {"add": "node", "is": "notes", "to": "low", "inside": [{"is": "saw"}]},
         {"add": "track", "name": "High"},
+        {"add": "node", "is": "notes", "to": "high", "inside": [{"is": "saw"}]},
         {"add": "clip", "to": "low", "name": "Round", "row": "Row 1", "loop": "4 bars", "notes": "1|1 C2 1\n4|4 G1 1"},
         {"add": "clip", "to": "high", "name": "Seven", "row": "row 1", "loop": "2 bars", "signature": "7/8",
          "notes": "2|1 C5 .5"},
@@ -354,7 +356,9 @@ fn a_clip_goes_in_the_first_row_where_its_track_has_none() {
     let in_any = |to: &str, name: &str| json!({"add": "clip", "to": to, "name": name, "row": true, "loop": "1 bar"});
     let says = desk.does(json!([
         {"add": "track", "name": "Low"},
+        {"add": "node", "is": "notes", "to": "low", "inside": [{"is": "saw"}]},
         {"add": "track", "name": "High"},
+        {"add": "node", "is": "notes", "to": "high", "inside": [{"is": "saw"}]},
         in_any("low", "A"),
         in_any("high", "B"),
         in_any("low", "C"),
