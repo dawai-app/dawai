@@ -1,6 +1,7 @@
 // What the window says when the connection breaks, and when dawai stops or can't start. Saving is in saving.test.ts.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import { theGallery } from "./open.ts";
 import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
