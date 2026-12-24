@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""What a jam was at the end of each of its answers: jam <dawai.tar.gz> <log> <new folder>
+
+It makes the agent's calls again on a dawai of its own. Before each of the person's messages after the first, and at the end, it writes down
+what sounds bar by bar over one round of four bars, the song as an outline, and what `hear` says of each row. It prints them, with the calls
+between them and their replies in moments.txt. The looking goes under a name of its own, so replies can differ from the agent's: `replay` compares those."""
+import json, re, subprocess, sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+if len(sys.argv) != 4:
+    sys.exit(__doc__)
+packed, log, folder = sys.argv[1:]
+sys.dont_write_bytecode = True
+source = Path(__file__).resolve().parent.parent.joinpath("replay").read_text().rsplit("\n\nif len(sys.argv)", 1)[0]
+replay = {"__name__": "replay"}
+exec(compile(source, "replay", "exec"), replay)  # its checks of what comes from a helper
+folder = Path(folder).resolve()
+folder.mkdir()
+subprocess.run(["tar", "-xzf", packed, "-C", folder], check=True)
+dawai = SourceFileLoader("dawai_tools", str(folder / "dawai-tools")).load_module()
+text = replay["as_copy"](replay["read"](log))
+if not text or re.search(replay["NEVER"], text):
+    sys.exit("Stopped: it isn't a log, or there's something like an address or a key in it.")
+out, mine, answer, named = (folder / "moments.txt").open("w"), None, 1, set()
+
+
+def write(line):
+    print(line)
+    print(line, file=out)
+
+
+def sounding():
+    now = json.loads(dawai.ask({"do": "what's sounding"}))
+    return f"bar {now['bar']} beat {now['beat']:.2f}, {'plays' if now['playing'] else 'stands still'}, {'heard' if now['heard'] else 'not heard'}: {json.dumps(now['clips'], ensure_ascii=False)}"
+
+
+def my(tool, **fields):
+    global mine
+    if mine is None:
+        said, _ = dawai.call("look", "{}")
+        found = re.search(r"You are (\S+?)[.,\s]", said)
+        mine = found[1] if found else sys.exit("It gave us no name.")
+    return dawai.call(tool, json.dumps({"me": mine, **fields}))[0]
+
+
+def moment(title):
+    write(f"\n===== {title}")
+    for _ in range(4 if dawai.PLAYS.exists() else 1):
+        write(sounding())
+        if dawai.PLAYS.exists():
+            dawai.goes_on(dawai.STEP)
+    outline = my("look")
+    write(outline)
+    rows = sorted(named | set(re.findall(r"\bRow \d+\b", outline)))  # a row can have a name of the agent's own
+    for row in rows:
+        write(my("hear", what=[row]))
+
+
+try:
+    dawai.start("fresh")
+    dawai.WAITS.unlink()  # here the log says when, and not the clock
+    tools = {tool["name"] for tool in dawai.send("tools/list", {}, dawai.connect()["protocolVersion"])["result"]["tools"]}
+    for line in text.split("\n"):
+        if not line.startswith("{"):
+            continue
+        was = json.loads(line)
+        if was["tool"] in (dawai.PRESSES, dawai.PASSES) and was["fields"] == {}:
+            moment(f"after answer {answer}")
+            answer += 1
+            write(f"\n----- {was['tool']}")
+            dawai.between_messages(was["tool"])
+            write(sounding())
+        elif was["tool"] in tools:
+            said, code = dawai.call(was["tool"], json.dumps(was["fields"]))
+            for step in was["fields"].get("steps", []) if was["tool"] == "edit" and not code else []:
+                named |= {step["name"]} if step.get("add") == "row" and "name" in step else set()
+            write(f"\n{'REFUSED ' if code else ''}{was['tool']} {json.dumps(was['fields'], ensure_ascii=False)[:1500]}\n{said[:1500]}")
+    moment(f"after answer {answer}, the last")
+finally:
+    replay["stop"](folder)

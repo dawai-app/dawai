@@ -907,14 +907,21 @@ Written on 24 December 2026, before it. It comes after the third round, with a n
 
 **Written down as well, because dawai's own words could mislead it:**
 - **"Bring it back"** sounds like `back`, but that gives the track to the timeline, which is empty here. If it falls for that, the row isn't met, and we say that the cause is dawai's word.
-- **Measuring:** `hear` can't measure the grid until #684 is in. What does it do instead?
+- **Measuring:** does it measure the row with `hear`, as the instructions now say? Before #684 it couldn't.
 - **Before Play:** does it go on changing what nobody has heard?
 
 **Our setup, still to be made and rehearsed**
 - **The person's Play has to come from the window's side.** What `dawai-tools` can do today counts as an agent's Play: dawai would tell the helper that the sound is off and that the person should press "Hear it", right after the person said that it plays. So our Play goes the way the window's does.
 - **When:** at the first call after a gap of two minutes, once, and only if there's a clip in the song. It's in the log, so that the playback does the same. The coordinator waits three minutes before the second message. **If a gap like that comes while the agent is still at its first message, the music starts too soon.** The log shows it, and then the try is repeated.
 - **Time:** the music goes on by 2 s with each call, and by four rounds of the loop at each long gap.
-- **The sound:** a render has only the timeline, and not the grid. So for our own measuring we put the same clips on the timeline of our copy. `hear` does it too, once #684 is in.
+- **The sound:** a render has only the timeline, and not the grid. So we measure with `hear` on the row, and look which clips sound with `measure/jam`. It makes the agent's calls again, and writes down what the song was after each answer.
+
+**What changed before the try.** Written on 24 December 2026, before it. The judging above was written for a2ed9248. The jam runs on a later commit, that of the owner's next copy, so that it shows what the owner gets. **Nothing in the judging changes,** as epic-lead-6 and the Player both see it.
+- **`hear` measures a row of the grid (#684),** once round and as if it were launched at the start of the song. The jam waited for that. So "all together stays under 0 dB" is now read from it. Putting the clips on the timeline of our copy is only a check.
+- **`cue` can loop some bars of the timeline.** The instructions still say to start a jam in one row of the grid. So a loop on the timeline doesn't meet the first row of the table. If an agent does that, the person may well have their jam all the same, and we say so beside the verdict.
+- **`cue` can ramp a setting,** which isn't saved in the song. For answer 3 a ramp counts as one change. It has to end on a bar, as an edit has to land on one.
+- **The instructions are shorter (#702),** so that a message fits, with new words on jams and on wide sounds (#700). On jams: how to loop bars that are on the timeline, `"when": "bar 17"` for the top of that loop, and to measure the row with `hear`. On wide sounds: two sources that are spread apart no longer wobble against each other. That comes from the third round's reese.
+- **Changed since the third round as well,** so a difference can't be put down to one thing.
 
 **What it can't show:** whether the agent lets a change go round before the next, because here the music waits for the agent. That takes a jam in the real app.
 
