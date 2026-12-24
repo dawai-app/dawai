@@ -24,7 +24,9 @@ fn sine(turns: f64) -> f64 {
 fn saw(hz: f64, t: f64, level: impl Fn(f64) -> f64) -> f64 {
     let harmonics = 1..=(18_000.0 / hz) as usize;
     let each = harmonics.map(|n| n as f64);
-    each.map(|n| 0.3 * level(n * hz) * sine(n * hz * t) / n)
+    // What's 80 dB down says nothing here, and leaving it out makes these tests far quicker.
+    let each = each.map(|n| (n, level(n * hz))).filter(|at| at.1 > 1e-4);
+    each.map(|(n, level)| 0.3 * level * sine(n * hz * t) / n)
         .sum()
 }
 
