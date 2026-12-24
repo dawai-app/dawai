@@ -711,6 +711,33 @@ If the first answer only asks something and nothing is made, "you choose", once,
 - **"A bit different":** the bars of the second time against the same bars of the first, by what's in the clips and by measuring.
 - **Messages:** the coordinator notes when each was sent and answered. The helper's report says which calls belong to which answer.
 
+### The whole-track sketch, as it went
+
+On 24 December 2026, by helper-35 (fable, medium: earlier helpers were on opus), on ab41e7ac, in an empty song. Judged by its log, its answers and our own playback, in which every reply was the same. Nobody has heard it.
+
+**It made a whole track, 64 bars at 120 bpm (2 min 8 s), in four tracks, in 91 seconds. But it copied nothing:** it wrote the parts that come back out again.
+
+| | What happened | Holds |
+|---|---|---|
+| A whole track | A small start, a build, a quiet part (bars 33-40), the return and an ending. Chords, bass, drums and a tune | Yes |
+| Parts that come back | No `copy` at all. The return's tune, drums and bass, the quiet part's motif and the ending's kick are, note for note, ones it had already written: five clips written twice | **No** |
+| A bit different | The tune climbs higher from bar 53, the hats run twice as fast and there's an extra kick. Bars 1-48 sound the same as before, bit for bit. From 57 on only the tail of the change rings | Yes |
+| The drums out | Couldn't be done as asked, see below. What it then did: only the drums, only bars 41-44, and one undo brings back the same sound | Not judged as asked |
+| Loudness | Section by section: -22.3, -16.9, -16.6, -15.6, -22.3 (quiet), -16.9, -15.6, -16.7 LUFS. Highest peak -1.8 dB. No step up of more than 6 | Yes |
+| What it tells the person | What we checked is true. It named what's rough, and it never started the music | Yes |
+
+**The message "Take the drums out of the last four bars of the quiet part" didn't fit its song:** its quiet part had no drums in any bar. It said so, changed nothing and asked which bars. That was right, and our words hadn't allowed for it. We added one step: "you choose". It took bars 41-44.
+
+**Also written down**
+- **14 calls before the first answer.** 5 edits, one of them refused: a clip it named "Kick" clashed with the kick node, which dawai had named "Kick" by itself. After the first answer 2 edits, none refused.
+- **It looked `copy` up** with `find` before its first edit. Then it wrote all the clips of each track in one edit.
+- **Marking the parts:** by bar numbers in its answers, and names of clips such as "Tune back". It didn't tell the person that the parts have no names, because dawai can't add them. In its report it wished for them: "the quiet part" is what message 3 failed on.
+- **It measured** six sections before its first answer and left out two. The first and the last answer say which.
+- **What it missed:** ready-made snare and hat sounds, one call that shows how loud each stretch of the song is, named parts that it and the person share, and knowing whether the person had listened. To vary only the second half of a loop, it wanted one step for copy and change. That's why the bass is the same in the return.
+- **Not clear to it:** that a clip and a node can't share a name, and whether to start the music itself.
+
+**What this doesn't show:** how it sounds, whether another agent or model would copy, or what it'd do with a longer song. It's one try. Its instructions already say "Write a part once, copy its bars to where it comes back", so the words didn't make this one do it.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
