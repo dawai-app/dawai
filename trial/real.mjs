@@ -85,6 +85,23 @@ try {
   const first = await done("look", { me: b }, 4); must("First song is as it was", first.includes("Mine") && !first.includes("Found") && !first.includes("Lost"));
   await done("undo", { me: b }); must("an edit from before can still be undone", !(await done("look", { me: b }, 3)).includes("Mine"));
   console.log("LEVELS OF EACH", history("First song").length, history("Try").length, history("Rain").length);
+  // A large song: how long the window is without one, and whether it says that it lost dawai.
+  await done("project", { me: b, do: "new", name: "Large", anyway: true });
+  for (let i = 0; i < 12; i++) {
+    const steps = [];
+    for (let t = 0; t < 8; t++) {
+      const n = `T${i}x${t}`; steps.push({ add: "track", name: n }, { add: "node", is: "notes", to: n, inside: [{ is: "saw" }] });
+      for (let c = 0; c < 4; c++) steps.push({ add: "clip", to: n, name: `C${c}`, at: `${1 + c * 16}|1`, loop: "8 bars", for: "16 bars", notes: Array.from({ length: 128 }, (_, k) => `${1 + (k >> 4)}|${1 + (k % 16) / 4} C2 .25 v90`).join("\n") });
+    }
+    await done("edit", { me: b, steps }, 1);
+  }
+  await done("project", { me: b, do: "open", name: "Rain", anyway: true }, 1); await said("opened “Rain”"); await wait(500);
+  for (let i = 0; i < 3; i++) {
+    const t = Date.now(); await done("project", { me: b, do: "open", name: "Large", anyway: true }, 1); const answered = Date.now() - t; await said("opened “Large”");
+    console.log("LARGE: answered after", answered, "ms, the window has it after", Date.now() - t, "ms, 'Reconnecting' seen", await page.evaluate(() => window.lost), "times"); await wait(700);
+    await done("project", { me: b, do: "open", name: "Rain", anyway: true }, 1); await said("opened “Rain”"); await wait(700);
+  }
+  rmSync(R + "/songs/Large.dawai", { recursive: true });
   must("three songs and nothing else", readdirSync(R + "/songs").sort().join() === "First song.dawai,Rain.dawai,Try.dawai");
   const how = await out({ do: "how are you" }); must("dawai has nothing to say", JSON.stringify(how.notes) === "[]");
   console.log("HOW", JSON.stringify(how).slice(0, 600)); console.log("SEEN AS LOST", await page.evaluate(() => window.lost), "times");
