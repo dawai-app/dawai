@@ -214,9 +214,8 @@ fn ends(stage: &Stage) -> [(Ticks, f64); 2] {
     }
 }
 
-/// The song with a clip in the grid that has a curve for the cutoff.
-fn with_a_clip() -> (Stage, Id, Id) {
-    let (mut stage, filter) = tried("filter");
+/// A clip in the grid that has a curve for the cutoff, and the steps that make it.
+fn a_clip(stage: &mut Stage, filter: Id) -> (Id, Vec<Step>) {
     let track = stage.sound().track_of(filter).unwrap();
     let points = vec![Timed {
         at: Ticks(0),
@@ -238,11 +237,17 @@ fn with_a_clip() -> (Stage, Id, Id) {
         signature: None,
         to: ClipAt::Grid { track, row },
     };
-    let (clip, steps) = stage.make_steps(|song| {
+    stage.make_steps(|song| {
         let mut draft = song.draft();
         let clip = draft.put_clip(clip).unwrap().clip;
         (clip, draft.steps().to_vec())
-    });
+    })
+}
+
+/// The song with that clip.
+fn with_a_clip() -> (Stage, Id, Id) {
+    let (mut stage, filter) = tried("filter");
+    let (clip, steps) = a_clip(&mut stage, filter);
     stage.edit(steps, Ask::person(by("p1"))).unwrap();
     (stage, filter, clip)
 }
@@ -389,6 +394,60 @@ fn a_launch_gives_back_what_its_clip_moves_but_not_from_a_ramp_beside_it() {
     cue(&mut stage, vec![Act::Back { track: None }]);
     stage.play_to(stage.played() + SAMPLES);
     assert_eq!(stage.settings().len(), 1);
+}
+
+/// The clip comes with a recording that isn't loaded, so its launch is late. The ramp from the same cue is on its way by then.
+#[test]
+fn a_launch_that_comes_late_leaves_the_ramp_of_its_own_cue_alone() {
+    let (mut stage, filter) = tried("filter");
+    stage.play_to(100);
+    let (clip, mut steps) = a_clip(&mut stage, filter);
+    let sample = stage.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Kick".into()),
+        ("file", "kick.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    steps.insert(0, Step::make(sample, fields));
+    stage.edit(steps, Ask::agent(by("a1"))).unwrap();
+    cue(
+        &mut stage,
+        vec![Act::Launch { clip }, ramp(filter, 4_000.0, 8)],
+    );
+    stage.play_to(2 * SAMPLES + 100);
+    assert_eq!(ends(&stage)[0].0, Ticks(BAR));
+    assert_eq!(stage.waiting().len(), 2);
+    stage.loaded(&["kick.wav"]);
+    stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(stage.waiting(), []);
+    assert_eq!(ends(&stage)[0].0, Ticks(BAR));
+    assert!(stage.settings()[0].has_curve);
+}
+
+/// Whatever it is that would give it back, and also if the hand came later than the cue.
+#[test]
+fn a_knob_that_someone_holds_is_not_given_back() {
+    let on = || Taker::Hand {
+        on: Some((2_000.0.into(), None)),
+        edits: vec![],
+    };
+    for is_first in [true, false] {
+        let (mut stage, filter, clip) = with_a_clip();
+        stage.play_to(100);
+        let value = 300.0.into();
+        stage.takes(filter, "cutoff", Taker::Left { value }, &hand());
+        if is_first {
+            stage.takes(filter, "cutoff", on(), &hand());
+        }
+        let all = vec![Act::AutomationOn { track: None }, Act::Launch { clip }];
+        cue(&mut stage, all);
+        stage.takes(filter, "cutoff", on(), &hand());
+        stage.play_to(SAMPLES + 100);
+        assert_eq!(stage.waiting(), []);
+        assert_eq!(list(&stage), still("cutoff", 2_000.0));
+    }
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! What `cue` does to settings: `ramp`, `stop` for a ramp, `automation_on`, and `back` for one that was moved and has no automation. How they're read, and what a reply says besides when it lands.
-use super::{Action, Does};
+use super::{Action, Does, looping};
 use crate::about::{info, listed, shown_name};
 use crate::names::{Names, Of};
+use crate::performed::on_the_way;
 use crate::places::{Bars, plain};
 use crate::{Call, Refusal};
 use serde_json::{Map, Value as Json, json};
@@ -174,7 +175,8 @@ pub fn arrives(call: &Call, acts: &[Act], asked: &Asked) -> Option<String> {
     let stage = call.dawai.stage();
     // A song that goes round, or elsewhere, is on another bar then.
     let goes_on = stage.course().round().is_none()
-        && !acts.iter().any(|act| matches!(act, Act::Play { .. }))
+        && !looping::turns(acts)
+        && !stage.waiting().iter().any(|one| looping::turns(&one.acts))
         && over.iter().all(|one| *one == over[0]);
     let begins = match (&asked.waiting, &asked.landed) {
         (Some(waiting), _) => waiting.lands?.song,
@@ -444,8 +446,8 @@ pub fn told(call: &Call, number: u64, what: &Told) -> Option<String> {
         } => {
             let (name, by) = (name(*node, setting), call.name_of(by));
             let of = info(records, *node).and_then(|info| info.setting(setting));
-            let [here, there] =
-                [here, there].map(|x| of.map_or(x.to_string(), |of| of.write(*x, names.notes)));
+            let [here, there] = [on_the_way(*here), *there]
+                .map(|x| of.map_or(x.to_string(), |of| of.write(x, names.notes)));
             Some(format!(
                 "Your ramp on {name} (#{number}) has ended at {here}, on its way to {there}: {by} took hold of it. Leave it to them, unless they ask."
             ))

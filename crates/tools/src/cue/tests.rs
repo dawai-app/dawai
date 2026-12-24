@@ -470,6 +470,11 @@ fn a_ramp_says_when_it_begins_and_where_it_arrives() {
         format!("The ramp on Energy hasn't begun yet. Take it back: {{\"cancel\": {number}}}.");
     assert_eq!(said, says);
 
+    // Once something that waits can take the song elsewhere, nobody knows which bar that will be.
+    song.cues(json!({"do": [{"loop": "bars 1-4"}]}));
+    let said = song.cues(json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}));
+    assert!(said.ends_with("over 16 bars."), "{said}");
+
     // What it takes the setting from, and what's off from then on.
     song.is_automated();
     song.moves(on_its_way(), "Fern");
@@ -561,4 +566,10 @@ fn an_edit_of_a_moved_setting_says_it_is_not_heard() {
     song.cues(json!({"do": [{"back": "bass/filter.cutoff"}]}));
     let lines = crate::performed::moved(song.stage(), number, &who("me"), &|who| who.to_string());
     assert!(lines.is_empty(), "{lines:?}");
+}
+
+#[test]
+fn where_a_ramp_is_has_no_more_digits_than_say_something() {
+    let is = [606.146, 46.2524, -28.4961, 0.0, 15_234.0].map(crate::performed::on_the_way);
+    assert_eq!(is, [606.0, 46.3, -28.5, 0.0, 15_200.0]);
 }

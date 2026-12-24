@@ -276,18 +276,14 @@ impl Stage {
     }
 
     /// Takes these out of the list, also one that sets nothing just now, or it would come back with a Redo. Leaves out those
-    /// it's told to, and what someone else is holding. Gives the ones that were in it.
+    /// it's told to: a cue's `spares` has every knob that someone else held when it was asked for, or took since. Gives the ones that were in it.
     pub(crate) fn gives_back(
         &mut self,
         settings: Vec<(Id, String)>,
-        who: &Who,
         spares: &BTreeSet<(Id, String)>,
     ) -> Vec<(Id, String)> {
-        let held = self.hands_of_others(who);
         let mut settings = settings;
-        settings.retain(|one| {
-            !spares.contains(one) && !held.contains(one) && self.taken.0.remove(one).is_some()
-        });
+        settings.retain(|one| !spares.contains(one) && self.taken.0.remove(one).is_some());
         settings
     }
 }
