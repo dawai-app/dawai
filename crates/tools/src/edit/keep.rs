@@ -139,7 +139,7 @@ pub fn says(before: &Reading, Asked { keep, fewer_than }: &Asked) -> Vec<String>
     };
     let tracks: Vec<String> = keep.tracks().map(|id| before.names.name(id)).collect();
     let mut lines = vec![format!(
-        "What was heard in {} is in the song now: {place} of {}.",
+        "Kept {} of what was heard, as {place} of {}.",
         so_many(keep.bars),
         few(&tracks)
     )];

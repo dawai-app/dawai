@@ -50,7 +50,7 @@ fn an_agent_keeps_what_was_heard_and_can_undo_it() {
     let before = desk.records().clone();
     let says = desk.does(json!([{"keep": "last 2 bars"}]));
     for part in [
-        "What was heard in 2 bars is in the song now: bars 5-6 of Bass.",
+        "Kept 2 bars of what was heard, as bars 5-6 of Bass.",
         "It cut a part out of Bass/Line.",
         "Bass plays Idea from the grid now, so this isn't heard until it's given back",
     ] {
@@ -73,7 +73,7 @@ fn it_goes_to_another_place_and_says_if_there_were_fewer_bars() {
     let mut desk = a_jam();
     let says = desk.does(json!([{"keep": "last 8 bars", "at": "33|1"}]));
     for part in [
-        "What was heard in 6 bars is in the song now: bars 33-38 of Bass.",
+        "Kept 6 bars of what was heard, as bars 33-38 of Bass.",
         "You asked for 8, but only 6 bars had been heard to the end.",
     ] {
         assert!(says.contains(part), "no \"{part}\" in:\n{says}");
@@ -86,7 +86,7 @@ fn it_goes_to_another_place_and_says_if_there_were_fewer_bars() {
     assert_eq!(desk.timeline(), all);
     let says = desk.does(json!([{"keep": "Bar 3", "at": "41|1"}]));
     assert!(
-        says.contains("What was heard in 1 bar is in the song now: bar 41 of Bass."),
+        says.contains("Kept 1 bar of what was heard, as bar 41 of Bass."),
         "{says}"
     );
 }
