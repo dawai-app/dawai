@@ -1266,9 +1266,9 @@ fn is_told(open: &mut OpenSong) -> Vec<tools::Tried> {
 fn a_failed_node_is_started_again_once_and_it_is_said_how_that_went() {
     let mut open = open(1);
     let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
-    open.play().unwrap();
     let no = starts_again(&mut open, "bass/broken", None).unwrap_err();
     assert!(no.contains("hasn't failed"), "{no}");
+    open.play().unwrap();
     played(&mut open, 10_000);
 
     // It fails again at once.

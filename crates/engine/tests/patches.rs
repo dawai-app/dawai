@@ -269,8 +269,8 @@ fn a_node_that_failed_begins_anew_when_a_plan_names_it() {
     let peak = |sound: &[f32]| sound.iter().fold(0.0, |most: f32, x| most.max(x.abs()));
     assert!((0.99..=1.001).contains(&peak(&sound)), "{}", peak(&sound));
     // At 50 Hz it never goes further than this in a sample, unless something clicks or begins again.
-    let step = sound.windows(2).map(|w| (w[1] - w[0]).abs());
-    assert!(step.fold(0.0, f32::max) < 0.02);
+    let step = sound.windows(2).position(|w| (w[1] - w[0]).abs() > 0.02);
+    assert_eq!(step.map(|i| (i, &sound[i - 3..i + 5])), None);
     assert_eq!(remote.off(), []);
 }
 
