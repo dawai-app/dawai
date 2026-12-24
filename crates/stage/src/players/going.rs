@@ -1,0 +1,633 @@
+//! What happens to players: a loop begins, its notes come, one starts, stops or fails.
+use super::{Asked, EARLY, Ended, Is, Now, Round, Runs, Starts, Turned};
+use crate::log::What;
+use crate::stage::Item;
+use crate::{Landed, Place, Stage, Told};
+use players::{Gave, Stopped};
+use song::{Id, Who};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use time::Ticks;
+use translator::Note;
+
+/// So many loops in a row that count as late, and it's stopped.
+const IN_A_ROW: usize = 3;
+
+/// Why a loop that begins has none of its player's notes.
+enum Lacks {
+    /// It counts as late, and whether that's for running out of its own time.
+    Late { out_of_time: bool },
+    /// The player did something wrong, in code that wasn't heard before this loop.
+    Failed(String),
+}
+
+const LATE: Lacks = Lacks::Late { out_of_time: false };
+
+/// The notes as a clip has them, in order.
+fn in_ticks(gave: &Gave, long: Ticks) -> Vec<Note> {
+    let notes = gave.notes.iter().flatten().map(|note| Note {
+        // One that's right before the end can be rounded onto it.
+        at: Ticks::from_quarters(note.at).min(Ticks(long.0 - 1)),
+        long: Ticks::from_quarters(note.length).max(Ticks(1)),
+        key: note.pitch as u8,
+        velocity: note.velocity as u8,
+    });
+    let mut notes: Vec<Note> = notes.collect();
+    notes.sort_by_key(|note| (note.at, note.key));
+    notes
+}
+
+/// Until #142 a player only gives notes, and one that also sets something would do that silently.
+fn only_notes(gave: Gave) -> Result<Arc<Gave>, Stopped> {
+    if gave.set.is_empty() && gave.notes.is_some() {
+        return Ok(Arc::new(gave));
+    }
+    Err(Stopped::Failed {
+        message: "it gave a set, and a player can't move settings yet".into(),
+        line: None,
+    })
+}
+
+impl Stage {
+    /// A cue starts it. What its first run gives decides that, so what plays goes on until then.
+    /// Says whether it's there.
+    pub(crate) fn starts_player(&mut self, player: Id, item: &Item, number: u64) -> bool {
+        if self.clip_of(player).is_none() {
+            return false;
+        }
+        let starts = Starts {
+            by: item.who.clone(),
+            number,
+            since: self.now().running,
+            waits: None,
+        };
+        // Started twice before the first is decided, it's the newer that counts.
+        self.players.starting.insert(player, starts);
+        true
+    }
+
+    /// A cue stops it. Says whether there was anything to stop.
+    pub(crate) fn stops_player(&mut self, player: Id, by: &Who, turned: &mut Turned) -> bool {
+        let has = self.players.has(player);
+        if has {
+            let runs = self.players.runs.get(&player);
+            let runs = runs.map(|runs| (runs.by.clone(), runs.number));
+            let starts = self.players.starting.get(&player);
+            let starts = starts.map(|starts| (starts.by.clone(), starts.number));
+            // Whoever started it, and whoever is starting it again, once each.
+            let all: BTreeMap<Who, u64> = runs.into_iter().chain(starts).collect();
+            for (who, number) in all.into_iter().filter(|(who, _)| who != by) {
+                let how = Ended::By(by.clone());
+                self.tell(&who, number, Told::PlayerEnded { player, how });
+            }
+            self.ends(player, Ended::By(by.clone()), turned);
+        }
+        has
+    }
+
+    /// It doesn't run any more. What it has sounding is let go, and what's written there plays the rest.
+    fn ends(&mut self, player: Id, how: Ended, turned: &mut Turned) {
+        let track = self.track_of_player(player);
+        self.players.starting.remove(&player);
+        self.players.forgets(player);
+        if let Some(runs) = self.players.runs.remove(&player)
+            && runs.now.is_some_and(|now| now.is.is_given())
+        {
+            self.begins_afresh(track, turned);
+        }
+        self.players.ended.insert(player, (how, self.now()));
+    }
+
+    /// What sounds on this track is let go here, and what's held plays the rest. Whoever makes the plans has to know, and so does
+    /// the log.
+    fn begins_afresh(&mut self, track: Option<Id>, turned: &mut Turned) {
+        turned.afresh.extend(track);
+        if let Some(track) = track {
+            self.notes_afresh(track);
+        }
+    }
+
+    /// Nobody stopped it, so whoever started it is told.
+    fn ends_by_itself(&mut self, player: Id, how: Ended, turned: &mut Turned) {
+        if let Some(runs) = self.players.runs.get(&player) {
+            let (who, number) = (runs.by.clone(), runs.number);
+            let how = how.clone();
+            self.tell(&who, number, Told::PlayerEnded { player, how });
+        }
+        self.ends(player, how, turned);
+    }
+
+    /// Goes by what's there now: which loops have begun, which starts are decided, and which players are gone. It comes after
+    /// everything that can change one of these, and right where each loop begins.
+    pub(crate) fn players_go_on(&mut self, turned: &mut Turned) {
+        let at = self.now();
+        self.players.seen = at.running;
+        // Where the clock went back, everything was let go.
+        for over in self.players.over.values_mut() {
+            *over = (*over).min(at.running);
+        }
+        if self.players.is_idle() && self.players.sounding.is_empty() {
+            return;
+        }
+        // One that was taken out, or whose clip was, is only gone: its undo doesn't start it again.
+        let all = self.players.runs.keys().chain(self.players.starting.keys());
+        let gone = all.copied().filter(|id| self.clip_of(*id).is_none());
+        for player in gone.collect::<Vec<_>>() {
+            self.players.runs.remove(&player);
+            self.players.starting.remove(&player);
+            self.players.forgets(player);
+        }
+        self.one_runs_on_each_clip(turned);
+        for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
+            self.loop_goes_on(player, at, turned);
+        }
+        // While it's paused it waits for Play, as the cue does.
+        if self.is_playing() {
+            for player in self.players.starting.keys().copied().collect::<Vec<_>>() {
+                self.start_goes_on(player, at, turned);
+            }
+        }
+        self.compares_loops(turned);
+    }
+
+    /// An edit can put a player that runs on a clip where another does. The one that was started last goes on.
+    fn one_runs_on_each_clip(&mut self, turned: &mut Turned) {
+        let runs = self.players.runs.iter();
+        let mut all: Vec<(u64, Id)> = runs.map(|(id, runs)| (runs.number, *id)).collect();
+        all.sort_unstable();
+        let mut taken = BTreeMap::new();
+        for (_, player) in all.into_iter().rev() {
+            let Some(clip) = self.clip_of(player) else {
+                continue;
+            };
+            let first = *taken.entry(clip).or_insert(player);
+            if first != player {
+                self.ends(player, Ended::TookOver(first), turned);
+            }
+        }
+    }
+
+    /// Which tracks play another loop than before, or none any more.
+    fn compares_loops(&mut self, turned: &mut Turned) {
+        let (had, has) = (&self.players.sounding, self.loops_now());
+        for track in had.keys().chain(has.keys()) {
+            if had.get(track) != has.get(track) {
+                turned.loops.insert(*track);
+            }
+        }
+        // Without a player there, what it had sounding ends, also if it was taken out.
+        let runs = self.players.runs.keys();
+        let played: Vec<Id> = runs.filter_map(|id| self.track_of_player(*id)).collect();
+        let left = had.keys().filter(|track| !played.contains(track));
+        let left: Vec<Id> = left.copied().collect();
+        self.players.sounding = has;
+        for track in left {
+            self.begins_afresh(Some(track), turned);
+        }
+    }
+
+    /// If another of its loops plays now, that has just begun.
+    fn loop_goes_on(&mut self, player: Id, at: Place, turned: &mut Turned) {
+        let round = self.clip_of(player);
+        let round = round.and_then(|clip| self.round_at(clip, at.running));
+        let track = self.track_of_player(player);
+        let Some(mut runs) = self.players.runs.remove(&player) else {
+            return;
+        };
+        if runs.now.as_ref().map(|now| now.round) == round {
+            self.players.runs.insert(player, runs);
+            return;
+        }
+        // Nobody heard anything of the one that plays: the clock went back over where it began, or it's paused there. So it's
+        // still to come, or never was, and keeps its number.
+        if let Some(now) = (runs.now).take_if(|now| now.began.running >= at.running) {
+            runs.n = now.n - 1;
+            self.comes_again(player, now);
+            if let Some(before) = runs.before.take_if(|before| Some(before.round) == round) {
+                if let Some(track) = track {
+                    self.players.over.insert(track, before.over);
+                }
+                runs.now = Some(before);
+                self.players.runs.insert(player, runs);
+                return;
+            }
+        }
+        // The same for the end of its last one: that still plays.
+        if runs.ended.take().is_some_and(|ended| ended > at.running)
+            && let Some(before) = runs.before.take_if(|before| Some(before.round) == round)
+        {
+            if let Some(track) = track {
+                self.players.over.insert(track, before.over);
+            }
+            runs.now = Some(before);
+            self.players.runs.insert(player, runs);
+            return;
+        }
+        runs.before = runs.now.take();
+        let was_given = (runs.before.as_ref()).is_some_and(|before| before.is.is_given());
+        let Some(round) = round else {
+            // What it gave ends with its loop. What's written goes on into the next clip, as it does without a player.
+            // Only on the track where it sounded: an edit can have put the clip on another.
+            let was = runs.before.as_ref().map(|before| before.round);
+            if let Some(track) = track
+                && let Some(sounded) = self.players.sounding.get(&track)
+                && Some(sounded.round) == was
+            {
+                self.players.over.insert(track, at.running);
+            }
+            runs.ended = runs.before.as_ref().map(|_| at.running);
+            self.players.runs.insert(player, runs);
+            return;
+        };
+        runs.n += 1;
+        let (is, lacks) = match self.log.is_looking {
+            true => {
+                self.expects(player, runs.n, Some(round), at);
+                (Is::Written, None)
+            }
+            false => self.begins(player, &mut runs, round, at),
+        };
+        // From one loop with what's written to the next, nothing is another note than it was.
+        let is_over = was_given || is.is_given();
+        let over = self.over_on(track, is_over.then_some(at.running));
+        runs.now = Some(Now {
+            round,
+            n: runs.n,
+            began: at,
+            over,
+            is,
+        });
+        self.players.runs.insert(player, runs);
+        match lacks {
+            None => {}
+            Some(Lacks::Late { out_of_time }) => self.is_late(player, out_of_time, turned),
+            Some(Lacks::Failed(why)) => {
+                let n = self.players.runs[&player].n;
+                self.ends_by_itself(player, Ended::Failed { n, why }, turned);
+            }
+        }
+    }
+
+    /// What's over on this track, which is now what began before this running tick if there's one.
+    fn over_on(&mut self, track: Option<Id>, now: Option<Ticks>) -> Ticks {
+        let never = Ticks(i64::MIN / 2);
+        let Some(track) = track else {
+            return never;
+        };
+        let over = self.players.over.entry(track).or_insert(never);
+        *over = now.unwrap_or(*over);
+        *over
+    }
+
+    /// What it gave is kept for when that loop begins after all.
+    fn comes_again(&mut self, player: Id, now: Now) {
+        let Is::Given { gave, .. } = now.is else {
+            return;
+        };
+        self.players.last_id += 1;
+        let asked = Asked {
+            id: self.players.last_id,
+            player,
+            n: now.n,
+            round: Some(now.round),
+            code: self.code_of(player),
+            early: true,
+            went: Some(Ok(gave)),
+        };
+        self.players.asked.push(asked);
+    }
+
+    /// What a loop plays that begins here, and what's wrong if that counts.
+    ///
+    /// **Only a loop that was asked for early enough counts,** and had that long without another player before it. One that
+    /// doesn't leaves the row as it is. Running out of its own time always counts.
+    fn begins(
+        &mut self,
+        player: Id,
+        runs: &mut Runs,
+        round: Round,
+        at: Place,
+    ) -> (Is, Option<Lacks>) {
+        let id = self.asked_for(player, runs.n, Some(round));
+        let Some(asked) = id.and_then(|id| self.players.take(id)) else {
+            let id = self.asks(player, runs.n, Some(round), at);
+            return (Is::Waits { id, behind: false }, None);
+        };
+        let early = asked.early;
+        let own = EARLY * self.clock.rate();
+        let behind = early && self.players.line.was_held_up(asked.id, at.sample, own);
+        match &asked.went {
+            Some(Ok(gave)) => {
+                if early {
+                    runs.row.clear();
+                }
+                (Is::given(gave.clone(), in_ticks(gave, round.long)), None)
+            }
+            Some(Err(Stopped::OutOfTime { .. })) => {
+                (Is::Written, Some(Lacks::Late { out_of_time: true }))
+            }
+            Some(Err(Stopped::Late(_))) => (Is::Written, early.then_some(LATE)),
+            Some(Err(why)) => (Is::Written, Some(Lacks::Failed(why.to_string()))),
+            None if early && !behind => {
+                self.players.line.settles(asked.id);
+                (Is::Written, Some(LATE))
+            }
+            // It comes, and the track goes over to it then.
+            None => {
+                let id = asked.id;
+                self.players.asked.push(asked);
+                (Is::Waits { id, behind }, None)
+            }
+        }
+    }
+
+    /// One more loop in a row. The third is the last.
+    fn is_late(&mut self, player: Id, out_of_time: bool, turned: &mut Turned) {
+        let Some(runs) = self.players.runs.get_mut(&player) else {
+            return;
+        };
+        runs.row.push(out_of_time);
+        if runs.row.len() >= IN_A_ROW {
+            let how = match runs.row.iter().all(|out_of_time| *out_of_time) {
+                true => Ended::OutOfTime,
+                false => Ended::Late,
+            };
+            self.ends_by_itself(player, how, turned);
+        }
+    }
+
+    /// Whether its first run is there, and what comes of that.
+    fn start_goes_on(&mut self, player: Id, at: Place, turned: &mut Turned) {
+        let round = self.clip_of(player);
+        let round = round.and_then(|clip| self.round_at(clip, at.running));
+        let Some(mut starts) = self.players.starting.remove(&player) else {
+            return;
+        };
+        if self.log.is_looking {
+            // As if that will work, so that the loops after it are known too.
+            self.expects(player, 1, round, at);
+            return self.has_started(player, starts, round, None, turned);
+        }
+        // If its code is new since then, that's what has to work.
+        let code = self.code_of(player);
+        let mut asked = self.players.asked.iter();
+        let waits = asked.find(|one| Some(one.id) == starts.waits && one.code == code);
+        let id = (waits.map(|one| one.id)).or_else(|| self.asked_for(player, 1, round));
+        let id = id.unwrap_or_else(|| self.asks(player, 1, round, at));
+        let asked = self.players.asked.iter().find(|asked| asked.id == id);
+        if asked.is_none_or(|asked| asked.went.is_none()) {
+            starts.waits = Some(id);
+            self.players.starting.insert(player, starts);
+            return;
+        }
+        let asked = self.players.take(id);
+        let Some((was_for, went)) = asked.and_then(|one| Some((one.round, one.went?))) else {
+            return;
+        };
+        match went {
+            // If its loop is over by now, the next one is its second.
+            Ok(gave) => {
+                let gave = (was_for == round).then_some(gave);
+                self.has_started(player, starts, round, gave, turned);
+            }
+            Err(why) => {
+                let why = why.to_string();
+                let told = Told::PlayerDidntStart {
+                    player,
+                    why: why.clone(),
+                    goes_on: self.on_the_clip_of(player),
+                };
+                self.tell(&starts.by, starts.number, told);
+                // One that was running already goes on.
+                if !self.players.runs.contains_key(&player) {
+                    let how = Ended::DidntStart(why);
+                    self.players.ended.insert(player, (how, at));
+                }
+            }
+        }
+    }
+
+    /// The one that runs on the same clip, which can be this one.
+    pub fn on_the_clip_of(&self, player: Id) -> Option<Id> {
+        let clip = self.clip_of(player)?;
+        let mut all = self.players.runs.keys().copied();
+        all.find(|other| self.clip_of(*other) == Some(clip))
+    }
+
+    /// It runs from here on, in the place of whichever ran on its clip.
+    fn has_started(
+        &mut self,
+        player: Id,
+        starts: Starts,
+        round: Option<Round>,
+        gave: Option<Arc<Gave>>,
+        turned: &mut Turned,
+    ) {
+        let (at, track) = (self.now(), self.track_of_player(player));
+        let mut old = None;
+        if let Some(other) = self.on_the_clip_of(player) {
+            let was = self.players.runs.remove(&other);
+            self.players.forgets(other);
+            if other != player {
+                let how = Ended::TookOver(player);
+                if let Some(was) = was.as_ref().filter(|was| was.by != starts.by) {
+                    let (player, how) = (other, how.clone());
+                    self.tell(&was.by, was.number, Told::PlayerEnded { player, how });
+                }
+                self.players.ended.insert(other, (how, at));
+            }
+            old = was.and_then(|was| was.now);
+        }
+        self.players.ended.remove(&player);
+        let old = old.filter(|old| Some(old.round) == round);
+        let old = old.and_then(|old| match old.is {
+            Is::Given { notes, .. } => Some(notes),
+            Is::Waits { .. } | Is::Written => None,
+        });
+        let is = match (round, gave) {
+            (Some(round), Some(gave)) => {
+                let (notes, afresh) = self.goes_over(player, round, &gave, starts.since, old);
+                self.begins_afresh(track.filter(|_| afresh), turned);
+                Is::given(gave, notes)
+            }
+            // The other one's notes don't play on without it.
+            _ => {
+                self.begins_afresh(track.filter(|_| old.is_some()), turned);
+                Is::Written
+            }
+        };
+        // What sounds now may belong to a loop that isn't over, so nothing more is than was before.
+        let over = self.over_on(track, None);
+        let now = round.map(|round| Now {
+            round,
+            n: 1,
+            began: at,
+            over,
+            is,
+        });
+        let runs = Runs {
+            by: starts.by,
+            number: starts.number,
+            // While its clip doesn't play, its first loop is still to come.
+            n: u64::from(now.is_some()),
+            now,
+            before: None,
+            ended: None,
+            row: vec![],
+        };
+        self.players.runs.insert(player, runs);
+    }
+
+    /// The notes with which this loop goes on from here, and whether its track begins afresh for that.
+    ///
+    /// If nothing has begun on the track since then, which is where the song came here or the player was started, it does, and
+    /// what's held here plays the rest. Otherwise what has begun plays to its written end, and the player's count from here on.
+    /// So nothing is hit twice.
+    fn goes_over(
+        &self,
+        player: Id,
+        round: Round,
+        gave: &Gave,
+        since: Ticks,
+        old: Option<Arc<[Note]>>,
+    ) -> (Vec<Note>, bool) {
+        let its = in_ticks(gave, round.long);
+        let into = |running: Ticks| Ticks(running.0 - round.apart - round.from.0);
+        let (now, since) = (into(self.now().running), into(since));
+        if now <= Ticks(0) {
+            return (its, false); // it begins right here
+        }
+        let written = || translator::notes(self.sound(), self.clip_of(player)?);
+        let before = old.or_else(written).unwrap_or_default();
+        if !before.iter().any(|note| (since..now).contains(&note.at)) {
+            return (its, true);
+        }
+        let played = before.iter().filter(|note| note.at < now);
+        let rest = its.iter().filter(|note| note.at >= now);
+        (played.chain(rest).copied().collect(), false)
+    }
+
+    /// What a loop gave that was asked for. If its place in the song is here, the track goes over to it. If its player did
+    /// something wrong, that's stopped at once. Says what sounds otherwise by it.
+    pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {
+        let played = self.played();
+        let was = self.players.line.leaves(id, played);
+        let is_late = was.and_then(|was| Some((was.player, was.is_late(&went)?)));
+        if self.players.is_stale {
+            self.looks_ahead(); // so that it's known what's still wanted
+        }
+        let Some(place) = self.players.asked.iter().position(|asked| asked.id == id) else {
+            // Nobody wants it any more: the song went elsewhere, its loop is over, or its player is gone. But it can have held up
+            // the others.
+            let (player, out_of_time) = is_late?;
+            self.step_begins();
+            let mut turned = Turned::default();
+            self.is_late(player, out_of_time, &mut turned);
+            self.players_go_on(&mut turned);
+            self.notes(None, None, What::Itself);
+            return self.lands_loops(turned);
+        };
+        self.step_begins();
+        let went = went.and_then(only_notes);
+        let asked = &mut self.players.asked[place];
+        asked.went = Some(went.clone());
+        let (player, n, code) = (asked.player, asked.n, asked.code.clone());
+        // New code can still wait for its moment. Until then the player plays what it had.
+        let is_heard = code == self.code_of(player);
+        let mut turned = Turned::default();
+        let is_first = self.players.starting.contains_key(&player) && n == 1;
+        let now = self
+            .players
+            .runs
+            .get(&player)
+            .and_then(|runs| runs.now.clone());
+        let now = now.filter(|now| matches!(now.is, Is::Waits { id: of, .. } if of == id));
+        match went {
+            _ if is_first => {}
+            Err(why @ (Stopped::Failed { .. } | Stopped::TooManyNotes(_)))
+                if is_heard
+                    && self.players.runs.contains_key(&player)
+                    && (now.is_some() || !self.is_to_start_again(player)) =>
+            {
+                let why = why.to_string();
+                self.ends_by_itself(player, Ended::Failed { n, why }, &mut turned);
+            }
+            // The rest is looked at when its loop begins, and this one has.
+            went => {
+                if let Some(now) = now {
+                    self.players.take(id);
+                    self.comes_late(player, now, went, &mut turned);
+                    if let Some((_, out_of_time)) = is_late {
+                        self.is_late(player, out_of_time, &mut turned);
+                    }
+                }
+            }
+        }
+        self.players_go_on(&mut turned);
+        self.notes(None, None, What::Itself);
+        self.lands_loops(turned)
+    }
+
+    /// Whether somebody has it start once more. Then what comes can be a loop of that, and says nothing about the one that runs,
+    /// unless the track waits for it already. If it's wrong, that's looked at when it's decided or begins.
+    fn is_to_start_again(&self, player: Id) -> bool {
+        let mut cues = self.queue.values();
+        self.players.starting.contains_key(&player) || cues.any(|cue| cue.starts_player(player))
+    }
+
+    fn lands_loops(&self, turned: Turned) -> Option<Landed> {
+        (!turned.is_nothing()).then(|| Landed {
+            loops: turned.loops.into_iter().collect(),
+            afresh: turned.afresh.into_iter().collect(),
+            ..Landed::nothing(self.now())
+        })
+    }
+
+    /// The song was started, stopped or moved by hand, and that began or ended loops.
+    pub(crate) fn players_were_moved(&mut self) {
+        self.players.is_stale = true;
+        let mut turned = std::mem::take(&mut self.players.by_hand);
+        self.players_go_on(&mut turned);
+        self.players.by_hand = turned;
+    }
+
+    /// What sounds otherwise because the song was started, stopped or moved by hand since this was last asked.
+    pub fn loops_moved(&mut self) -> Option<Landed> {
+        let turned = std::mem::take(&mut self.players.by_hand);
+        self.lands_loops(turned)
+    }
+
+    /// The loop that plays couldn't be asked for in time, and here it is.
+    fn comes_late(
+        &mut self,
+        player: Id,
+        mut now: Now,
+        went: Result<Arc<Gave>, Stopped>,
+        turned: &mut Turned,
+    ) {
+        now.is = match went {
+            Ok(gave) => {
+                let since = now.began.running;
+                let (notes, afresh) = self.goes_over(player, now.round, &gave, since, None);
+                let track = self.track_of_player(player).filter(|_| afresh);
+                self.begins_afresh(track, turned);
+                Is::given(gave, notes)
+            }
+            Err(_) => Is::Written,
+        };
+        if let Some(runs) = self.players.runs.get_mut(&player) {
+            runs.now = Some(now);
+        }
+    }
+}
+
+impl Is {
+    fn given(gave: Arc<Gave>, notes: Vec<Note>) -> Is {
+        let notes = notes.into();
+        Is::Given { gave, notes }
+    }
+
+    fn is_given(&self) -> bool {
+        matches!(self, Is::Given { .. })
+    }
+}

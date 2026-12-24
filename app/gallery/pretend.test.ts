@@ -626,3 +626,23 @@ test("a setting that holds a recording or words says what's in it, and is nothin
   assert.deepEqual(await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === "Cloud").map((x) => { const { set } = x as unknown as { set: Record<string, unknown> }; return [Object.keys(set).sort(), Number(set.size) > 80]; })), [[["remark", "sample", "size"], true]]);
   assert.deepEqual(faults, []);
 });
+
+test("what was done before the window opened is listed by day, under the names of who did it, and isn't news", async () => {
+  const { page, faults } = await open(), list = page.getByRole("list", { name: "What’s happened" });
+  await pretend(page, (p) => {
+    p.people = [...p.people, { id: "a9", name: "Juniper", person: false }]; // not here any more
+    const day = (n: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12).getTime(); };
+    p.happened = ([[1, "a9", 40, "wrote the drums"], [2, "p1", 1, "turned the bass down"], [3, "a9", 1, "opened the filter"], [4, "p1", 0, "named the song"]] as const).map(([edit, who, ago, title]) => ({ change: { edit, who, date: day(ago), bar: 9, title, undoes: [] } }));
+    p.whole();
+  });
+  await list.getByText("named the song").waitFor();
+  await settled(page);
+  const rows = await list.getByRole("listitem").allInnerTexts();
+  assert.equal(rows.length, 6);
+  for (const [i, says] of [/^You\s[^]*named the song/, /^Yesterday$/, /^Juniper\s[^]*opened the filter/, /^You\s[^]*turned the bass down/, /^\w+day \d+ \w+( \d{4})?$/, /^Juniper\s[^]*wrote the drums/].entries()) assert.match(rows[i]!, says);
+  assert.equal(await list.getByRole("button", { name: /^Undo/ }).count(), 4);
+  assert.deepEqual([await page.locator(".notice").count(), await page.getByRole("button", { name: /new in What/ }).count()], [0, 0], "it isn't news");
+  assert.equal(await page.locator(".topbar").getByText("Juniper").count(), 0, "who isn't here isn't at the top");
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});

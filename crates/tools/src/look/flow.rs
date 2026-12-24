@@ -2,7 +2,7 @@
 use super::values::Reading;
 use crate::about::{info, inside, shown_name};
 use song::{Id, Kind, Part, Record, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 /// What a track sends to another one.
 pub struct Send {
@@ -31,7 +31,11 @@ impl Reading<'_> {
         let own = |part| self.song.own_node(holder, part);
         let arrives = self.arrives(holder);
         let mut left = vec![];
-        for (_, cable) in self.song.of(Kind::Cable) {
+        // Only those of its own nodes: going through all of the song's for each track takes long in a large song. In order.
+        let cables = nodes.iter();
+        let cables = cables.flat_map(|node| self.song.naming_of(*node, Kind::Cable));
+        let cables: BTreeSet<Id> = cables.collect();
+        for cable in cables.into_iter().filter_map(|id| self.song.get(id)) {
             let id = |field| cable.get(field).and_then(Value::id);
             let (Some(from), Some(to)) = (id("from"), id("to")) else {
                 continue;

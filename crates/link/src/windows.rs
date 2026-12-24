@@ -364,7 +364,7 @@ impl Windows {
             .filter(|(number, now, _)| *number == self.number && *now == self.now);
         let shared = match made {
             Some((_, _, shared)) => shared,
-            None => Arc::new(messages::whole(self.number, song, &self.now)),
+            None => Arc::new(messages::whole(self.number, song, &self.now, &self.you)),
         };
         self.whole = Some((self.number, self.now.clone(), shared.clone()));
         let window = &self.windows[window];

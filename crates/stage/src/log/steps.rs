@@ -1,10 +1,10 @@
 //! Writing the log, one step of the stage at a time. **What's different is found by comparing,** once a step is over, with how it was
 //! when the last one was. So whatever changes what a track plays or where the song is can't be left out.
-use super::{Did, Facts, Known, Log, Moves, Noted, Press, Pressed, Together, What};
+use super::{Did, Facts, Known, Log, Moves, Noted, Press, Pressed, Ran, Together, What};
 use crate::stage::KEPT;
 use crate::{OnTrack, Stage};
 use song::{By, Fact, Id, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::Ticks;
 
 /// How many entries stay besides edits, once they're older than that.
@@ -143,6 +143,7 @@ impl Stage {
 
     /// A step begins that has an entry of its own.
     pub(crate) fn step_begins(&mut self) {
+        self.players.is_stale = true;
         if !self.log.is_looking {
             self.notes_the_press(false);
         }
@@ -150,6 +151,7 @@ impl Stage {
 
     /// The song was started, stopped or moved, by whoever is pressing something now, or else by dawai itself.
     pub(crate) fn was_moved(&mut self) {
+        self.players_were_moved();
         if self.log.pressed.is_none() {
             self.notes(None, None, What::Itself);
         }
@@ -229,6 +231,7 @@ impl Stage {
         let at = self.now();
         let now = self.moves();
         let looping = self.looping();
+        let ran = self.players_ran();
         let known: &mut Known = &mut self.log.known;
         // The clock going back counts too, also when the song goes back with it: what landed there stays landed.
         if at.running < known.running || !now.is_like(&known.course, at.running) {
@@ -253,6 +256,15 @@ impl Stage {
                 did.push(Did::Track { track, was, now });
             }
         }
+        let all: BTreeSet<Id> = known.players.keys().chain(ran.keys()).copied().collect();
+        for player in all {
+            let of = |all: &BTreeMap<Id, Ran>| all.get(&player).cloned().unwrap_or_default();
+            let (was, now) = (of(&known.players), of(&ran));
+            if was != now {
+                did.push(Did::Player { player, was, now });
+            }
+        }
+        known.players = ran;
         if self.soloed != known.soloed {
             let was = std::mem::replace(&mut known.soloed, self.soloed.clone());
             let now = self.soloed.clone();
@@ -279,6 +291,7 @@ impl Stage {
                 took_out: vec![],
             });
         }
+        self.notes_loops();
         (did, gone)
     }
 
@@ -306,12 +319,13 @@ impl Stage {
         log.since_tidied = 0;
         let others = log.all.iter().filter(|noted| noted.what != What::Edit);
         let mut over = others.count().saturating_sub(MOST);
-        let (mut dropped, mut from) = (log.dropped, log.from);
+        let (mut dropped, mut gone, mut from) = (log.dropped, log.gone, log.from);
         log.all.retain(|noted| {
             let is_edit = noted.what == What::Edit;
             let goes = is_old(noted) && (is_edit || over > 0);
             if goes {
                 from = from.max(noted.at.running);
+                gone = gone.max(noted.number);
             }
             if goes && !is_edit {
                 over -= 1;
@@ -319,7 +333,7 @@ impl Stage {
             }
             !goes
         });
-        (log.dropped, log.from) = (dropped, from);
+        (log.dropped, log.gone, log.from) = (dropped, gone, from);
     }
 
     /// Notes about once a second which running tick it is, to know how far back ten minutes are.
@@ -380,6 +394,14 @@ impl Noted {
                         ..
                     },
                 ) if track == of => now.clone_from(newer),
+                (
+                    Did::Player { player, now, .. },
+                    Did::Player {
+                        player: of,
+                        now: newer,
+                        ..
+                    },
+                ) if player == of => now.clone_from(newer),
                 _ => continue,
             }
             return;

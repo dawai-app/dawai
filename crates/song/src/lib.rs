@@ -38,7 +38,7 @@ pub use actions::{
     AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, ClipAt, CopyBars, CopyNode,
     CopyTrack, CurveOf, Deed, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip,
     NewCurve, NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes, ReplaceStretch, RowAt,
-    SongDraft, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
+    SecondStays, SongDraft, Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
 };
 pub use few::{Timed, few_points};
 pub use id::Id;
@@ -47,6 +47,8 @@ pub use nodes::{List, NodeInfo, Nodes, Part, Scale, Setting, TrackNodes, Written
 pub use odd::{Odd, What};
 pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
+#[cfg(debug_assertions)]
+pub use records::reads;
 pub use records::{Fact, Record, Records, Step, numbered};
 pub use refusal::{Cause, Refusal, Why};
 pub use sentence::{

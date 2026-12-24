@@ -220,7 +220,7 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const more = comingOf([waiting, { ...waiting, number: 8, title: "b" }, { ...waiting, number: 9, title: "c", needs: [7, 8], loading: ["9f.wav", "a.wav", "b.wav"] }, { ...waiting, number: 10, lands: undefined, held: true }], who, music!, 9, 101, [], (file) => (file === "9f.wav" ? "rain.wav" : file));
   assert.deepEqual([more.map((c) => c.id), more.at(-1)!.waits], [["10", "7", "8", "9"], "“added 3 notes”, by Moss and “b”, by Moss, and rain.wav and 2 more to load"], "any moment is the soonest");
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
-  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, date: 0, undone: "you", refused: "No." }]);
   const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
   assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
 });

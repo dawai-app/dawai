@@ -11,6 +11,7 @@ use stage::{
     Act, IsSet, Looping, Loops, NextBar, NoteTool, OnTrack, Refused, SettingTaken, Taker,
     ToolSetting, TrackPlays, Waiting, note_tools,
 };
+use std::collections::HashSet;
 use time::Ticks;
 
 /// Someone who works on the song. `id` is permanent, and is who a change is by.
@@ -88,8 +89,69 @@ pub fn fault(now: &Fault) -> Vec<u8> {
     text(&fault)
 }
 
-/// All of it but the answers, which are different for each window: see [`whole_ends`].
-pub fn whole(number: u64, song: &Song, now: &Now) -> Vec<u8> {
+/// A window keeps so many lines of what happened.
+const MOST_LINES: usize = 200;
+
+/// What was done before takes no more than this, so that a window needn't wait for it.
+const MOST_BYTES: usize = 1_000_000;
+
+/// The newest changes up to this one, oldest first, so that a window can list them as if it had been there: only what its list
+/// shows, and not what each did. An undo is no line of its own. Of a group there's only the last change, also in what an undo
+/// undoes.
+fn happened(until: u64, song: &Song, you: &Who) -> Vec<String> {
+    let (mut all, mut lines, mut bytes) = (vec![], 0, 0);
+    let mut newer = HashSet::new();
+    let group = |change: &Change| change.group.as_ref().map(|group| group.first);
+    let changes = song.since(0).rev().skip_while(|c| c.number > until);
+    for change in changes {
+        if group(change).is_some_and(|first| !newer.insert(first)) {
+            continue;
+        }
+        let mut seen = HashSet::new();
+        let mut undoes = change.undoes.clone();
+        undoes.sort_by(|a, b| b.cmp(a));
+        undoes.retain(|n| {
+            let first = song.change(*n).and_then(group);
+            first.is_none_or(|first| !newer.contains(&first) && seen.insert(first))
+        });
+        if undoes.is_empty() && !change.undoes.is_empty() {
+            continue; // it cancelled a step, and the group went on after that
+        }
+        let by = &change.by;
+        // In a song from before the person had an id of their own, they have another.
+        let who = if by.who.counts_as(you) { you } else { &by.who };
+        let mut line = json!({
+            "edit": change.number,
+            "who": who.id(),
+            "date": by.date,
+            "bar": by.bar,
+            "title": change.title,
+            "undoes": undoes,
+        });
+        if let Some(title) = &by.title {
+            line["called"] = title.as_str().into();
+        }
+        if let Some(first) = group(change) {
+            line["group"] = json!({ "first": first });
+        }
+        let mut said = json!({ "change": line });
+        if let Some(together) = song.group_in_words_then(change) {
+            said["together"] = together.into();
+        }
+        let said = said.to_string();
+        lines += usize::from(change.undoes.is_empty());
+        bytes += said.len() + 1;
+        if lines > MOST_LINES || bytes > MOST_BYTES {
+            break;
+        }
+        all.push(said);
+    }
+    all.reverse();
+    all
+}
+
+/// All of it but the answers, which are different for each window: see [`whole_ends`]. `you` is the person at this Mac.
+pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
     let records = song.records();
     let mut out = format!(r#"{{"is":"whole","number":{number},"song":["#).into_bytes();
     let mut between = "";
@@ -114,7 +176,8 @@ pub fn whole(number: u64, song: &Song, now: &Now) -> Vec<u8> {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
     }
-    out.extend(b",\"answers\":[");
+    let happened = happened(number, song, you).join(",");
+    out.extend(format!(",\"happened\":[{happened}],\"answers\":[").as_bytes());
     out
 }
 
@@ -1455,6 +1518,59 @@ mod tests {
         assert_eq!(nothing.by_itself.get("outcome"), None);
     }
 
+    /// Someone who undid and redid for days doesn't make every window wait.
+    #[test]
+    fn what_was_done_before_is_never_too_much() {
+        let you = Who::new("p1");
+        let by = || By::new(&you, 1_798_000_000_000, 1);
+        let mut song = Song::new(nodes());
+        let mut last = 0;
+        for line in 0..100 {
+            let named = Step::set(Id::SONG, "name", format!("Song {line}"));
+            last = song.edit(vec![named], by()).unwrap().unwrap();
+            for _ in 0..100 {
+                last = song.undo(last, by()).unwrap();
+            }
+        }
+        let told = happened(last, &song, &you);
+        let long = told.iter().map(|one| one.len() + 1).sum::<usize>();
+        assert!((MOST_BYTES * 9 / 10..=MOST_BYTES).contains(&long), "{long}");
+        // The newest are there, up to the change that the rest of the message is about.
+        let newest = |until| {
+            json(happened(until, &song, &you).pop().unwrap().into())["change"]["edit"].clone()
+        };
+        assert_eq!(
+            (newest(last), newest(last - 1)),
+            (json!(last), json!(last - 1))
+        );
+        // What the example has is what there is.
+        let example = example("dawai-whole-back");
+        let all = example["happened"].as_array().unwrap();
+        let fields = |one: &Json| -> Vec<String> {
+            one["change"].as_object().unwrap().keys().cloned().collect()
+        };
+        let mut agents = by();
+        (agents.who, agents.title) = (Who::new("a2"), Some("named it".into()));
+        let mut song = Song::new(nodes());
+        song.edit(vec![Step::set(Id::SONG, "name", "Rain")], agents)
+            .unwrap();
+        for bpm in [130.0, 140.0] {
+            let step = Step::set(Id::new(Kind::Tempo, 1), "bpm", bpm);
+            song.edit_group("drag", vec![step], by()).unwrap();
+        }
+        song.undo(3, by()).unwrap();
+        let told = happened(4, &song, &you);
+        assert_eq!((told.len(), all.len()), (3, 3));
+        for (told, example) in told.into_iter().zip(all) {
+            let told = json(told.into());
+            assert_eq!(fields(&told), fields(example));
+            assert_eq!(
+                told.get("together").is_some(),
+                example.get("together").is_some()
+            );
+        }
+    }
+
     #[test]
     fn a_whole_song_has_what_the_example_has() {
         let example = example("dawai-whole-back");
@@ -1482,10 +1598,13 @@ mod tests {
                 plain(7, "There's nothing to cancel", Some("Undo it instead")),
             ),
         ];
-        let mut out = whole(416, &Song::new(nodes()), &now);
+        let mut out = whole(416, &Song::new(nodes()), &now, &Who::new("p1"));
         out.extend(whole_ends(answers.iter()));
         let mut written = json(out);
-        written["song"] = example["song"].clone(); // the records have a test of their own
+        // The records and what happened have tests of their own.
+        for name in ["song", "happened"] {
+            written[name] = example[name].clone();
+        }
         assert_eq!(written, example);
     }
 

@@ -12,7 +12,7 @@ use time::*;
 const ALL: usize = 60_000;
 const CHANGES: usize = 30_000;
 const SETTLED: usize = 3_000;
-/// How much longer if something late has come or gone: what has to be in time with it slides there that slowly.
+/// How much longer if what's heard has got later or earlier: what has to be in time with it slides there that slowly.
 const SLIDES: usize = 4 * RATE as usize;
 /// How far along the song something is set, in ticks.
 const SPAN: i64 = 1_400;
@@ -76,6 +76,11 @@ impl Song {
         }
     }
 
+    /// Which late node is heard, if one is. Without its cable nothing has to wait for it.
+    fn heard_late(&self) -> i64 {
+        if self.cables > 0 { self.delays } else { 0 }
+    }
+
     /// It gives the node with the knob too.
     fn plan(&self) -> (Plan, NodeId) {
         let mut w = Write::default();
@@ -132,13 +137,60 @@ fn after_random_changes_it_sounds_like_the_last_plan_in_full() {
     compares(get("ENGINE_SEED", 0), get("ENGINE_SESSIONS", 300));
 }
 
-fn compares(from: u64, count: u64) {
-    for seed in from..from + count {
-        session(seed);
+/// It's as far out of time as the slide has left to go, wherever something changes, and in the end not at all.
+#[test]
+fn when_the_cable_of_something_late_comes_or_goes_a_switch_slides_into_time() {
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(200), Ticks(511))),
+    };
+    // 3 ms at 1.2 ms a second.
+    let (at, late, slides) = (28_416, 144.0, 120_000);
+    let all = at + 2 * slides;
+    for (from, to) in [(0, 1), (1, 0)] {
+        let plan = |cables| {
+            let mut song = Song::new();
+            (song.delays, song.cables) = (1, cables);
+            song.plan().0
+        };
+        let heard = play_on(plan(from), start, &[change(at, plan(to), When::Now)], all);
+        let whole = play_on(plan(to), start, &[], all);
+        let changes = |sound: &[[f32; 2]]| -> Vec<usize> {
+            let is_on = |i: usize| sound[i][1] > 0.5;
+            (at..all).filter(|&i| is_on(i) != is_on(i - 1)).collect()
+        };
+        let (heard_on, whole_on) = (changes(&heard), changes(&whole));
+        assert_eq!(heard_on.len(), whole_on.len());
+        assert!(heard_on[0] < at + 5_000, "nothing changes early on");
+        for (i, was) in heard_on.iter().zip(whole_on) {
+            let off = i.abs_diff(was) as f64;
+            let left = (late - (i - at) as f64 * late / slides as f64).max(0.0);
+            assert!(
+                (off - left).abs() < 3.0,
+                "{from} to {to}, {i}: {off}, not {left}"
+            );
+        }
+        for i in at + slides + SETTLED..all {
+            let [left, right] = [0, 1].map(|side| (heard[i][side] - whole[i][side]).abs());
+            assert!(left.max(right) < 0.02, "{from} to {to}, {i}");
+        }
     }
 }
 
-fn session(seed: u64) {
+/// Goes through all of them, and then names every one that failed.
+fn compares(from: u64, count: u64) {
+    let failed: Vec<_> = (from..from + count)
+        .filter_map(|seed| session(seed).err().map(|why| format!("seed {seed}: {why}")))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "{} of {count} sessions failed.\n{}",
+        failed.len(),
+        failed.join("\n")
+    );
+}
+
+fn session(seed: u64) -> Result<(), String> {
     let mut luck = Luck::of(seed + 1);
     let from = luck.below(3) * 100;
     let long = 150 + luck.below(700);
@@ -177,7 +229,7 @@ fn session(seed: u64) {
                 let (plan, _) = next.plan();
                 // It's refused when too many are on their way. Then nothing has changed.
                 if remote.change(plan.clone(), when, &[]).is_ok() {
-                    if next.delays != song.delays {
+                    if next.heard_late() != song.heard_late() {
                         (all, settled) = (ALL + SLIDES, SETTLED + SLIDES);
                     }
                     (song, last, turned) = (next, plan, None);
@@ -188,13 +240,17 @@ fn session(seed: u64) {
         let before = kit::CountMemory::uses();
         player.fill(&mut sound[played..played + much]);
         let after = kit::CountMemory::uses();
-        assert_eq!(before, after, "seed {seed}: it reserves or frees");
+        if before != after {
+            return Err("it reserves or frees".into());
+        }
         played += much;
         while let Some((_, at)) = remote.landed() {
             changed = changed.max(at as usize);
         }
     }
-    assert_eq!(remote.failed(), None, "seed {seed}");
+    if let Some(failed) = remote.failed() {
+        return Err(format!("{failed:?}"));
+    }
 
     let turn = |remote: &mut Remote| {
         if let Some(x) = turned {
@@ -208,9 +264,10 @@ fn session(seed: u64) {
         left.max(right)
     };
     if let Some(i) = (changed + settled..all).find(|&i| apart(i) > 0.02) {
-        panic!(
-            "seed {seed}, sample {i}, last changed on {changed}: {:?}, not {:?}. The knob: {turned:?}. {round:?}, {song:?}",
+        return Err(format!(
+            "sample {i}, last changed on {changed}: {:?}, not {:?}. The knob: {turned:?}. {round:?}, {song:?}",
             sound[i], whole[i]
-        );
+        ));
     }
+    Ok(())
 }

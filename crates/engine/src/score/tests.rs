@@ -370,9 +370,13 @@ fn a_note_goes_on_through_a_cut_beside_a_shorter_one_with_its_key() {
         };
         let score = Score::new(vec![piece(0, 200), piece(200, 300), piece(300, 1_000)]).unwrap();
         let mut ends = vec![];
-        score.begin((Ticks(0), Ticks(1_000)), true, &mut |played| {
-            ends.push((played.note.key, played.written.0, played.ends.0));
-        });
+        score.begin(
+            (Ticks(0), Ticks(1_000)),
+            [Some(Ticks(0)), None],
+            &mut |played| {
+                ends.push((played.note.key, played.written.0, played.ends.0));
+            },
+        );
         ends.sort();
         assert_eq!(ends, [(60, 0, 1_000), (62, 50, 150), (62, 50, 350)]);
     }

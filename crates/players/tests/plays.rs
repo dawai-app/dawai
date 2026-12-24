@@ -6,6 +6,7 @@ use common::{LONG, ask, helper, number, run, text, went, why};
 use players::{
     Ask, Change, Gave, Moves, Note, Point, Runner, Setting, Stopped, Then, To, in_words,
 };
+use std::sync::Arc;
 
 fn note(at: f64, pitch: f64, length: f64, velocity: f64) -> Note {
     Note {
@@ -40,7 +41,7 @@ fn song(inside: &str) -> Ask {
     tracks.push(("Chords".into(), vec![]));
     Ask {
         to: To::Song,
-        tracks,
+        tracks: tracks.into(),
         ..ask(inside)
     }
 }
@@ -94,8 +95,7 @@ fn a_clips_player_plays_notes() {
 #[test]
 fn everything_is_given() {
     let runner = runner();
-    let all =
-        "return [n, beats, key, notes === undefined, pitch('Ab1'), Object.keys(tracks)].join('|')";
+    let all = "return [n, bar, beats, key, notes === undefined, pitch('Ab1'), Object.keys(tracks)].join('|')";
     assert_eq!(
         text(run(
             &runner,
@@ -104,7 +104,7 @@ fn everything_is_given() {
                 ..song(all)
             }
         )),
-        "7|4|C major|true|32|Drums,Sub Bass,Chords"
+        "7|25|4|C major|true|32|Drums,Sub Bass,Chords"
     );
     assert_eq!(
         why(went(&runner, "return pitch('H2')")).0,
@@ -184,6 +184,7 @@ fn a_track_that_isnt_there_is_an_error_that_lists_them() {
     let names = ["__proto__", "Constructor"];
     odd.tracks = names
         .map(|name| (name.to_string(), vec![note(0.0, 60.0, 1.0, 1.0)]))
+        .to_vec()
         .into();
     let gave = run(&runner, odd).expect("it runs").tracks;
     assert_eq!(
@@ -449,7 +450,7 @@ fn a_track_can_be_called_set() {
     let runner = runner();
     let named = |inside: &str| {
         let mut ask = song(inside);
-        ask.tracks[2].0 = "set".into();
+        Arc::make_mut(&mut ask.tracks)[2].0 = "set".into();
         run(&runner, ask).expect("it runs")
     };
     let tracks = |gave: &Gave| {
@@ -473,7 +474,7 @@ fn a_track_can_be_called_set() {
 fn a_big_song_never_stops_a_small_player() {
     let runner = runner();
     let mut ask = song("return {drums: tracks.drums.slice(0, 3)}");
-    ask.tracks[0].1 = (0..20_000)
+    Arc::make_mut(&mut ask.tracks)[0].1 = (0..20_000)
         .map(|i| note(i as f64 / 5000.0, 42.0, 0.1, 90.0))
         .collect();
     for _ in 0..2 {
@@ -518,6 +519,31 @@ fn a_big_song_never_stops_a_small_player() {
     );
 }
 
+#[test]
+fn a_loop_gives_5000_notes_at_most() {
+    let runner = runner();
+    let many = |notes: usize| format!("Array.from({{length: {notes}}}, () => note)");
+    let note = "const note = {at: 0, pitch: 60, length: 1, velocity: 90};";
+    let (most, more) = (many(5_000), many(5_001));
+    let went = run(&runner, clip(&format!("{note} return {most}")));
+    assert_eq!(went.expect("it runs").notes.map(|x| x.len()), Some(5_000));
+    // All tracks together, and settings aren't notes.
+    let (half, set) = (many(2_500), "set: {'a/b.c': [{at: 0, value: 1}]}");
+    let both = format!("{note} return {{drums: {half}, chords: {half}, {set}}}");
+    assert!(run(&runner, song(&both)).is_ok());
+    let over = format!("{note} return {{drums: {half}, chords: {half}, 'sub bass': [note]}}");
+    for ask in [
+        clip(&format!("{note} return {more}")),
+        clip(&format!("{note} return {{notes: {more}}}")),
+        song(&over),
+    ] {
+        let went = run(&runner, ask);
+        assert_eq!(went, Err(Stopped::TooManyNotes(5_001)));
+        let says = went.expect_err("too many").to_string();
+        assert_eq!(says, "It gave 5,001 notes, and 5,000 is the most.");
+    }
+}
+
 /// Somebody can add a second "Drums" in the middle of a performance.
 #[test]
 fn a_name_two_tracks_have_is_refused_only_when_its_used() {
@@ -525,7 +551,7 @@ fn a_name_two_tracks_have_is_refused_only_when_its_used() {
     for second in ["Drums", "DRUMS"] {
         let went = |inside: &str| {
             let mut ask = song(inside);
-            ask.tracks[2].0 = second.into();
+            Arc::make_mut(&mut ask.tracks)[2].0 = second.into();
             run(&runner, ask)
         };
         let says =

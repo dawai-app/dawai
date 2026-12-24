@@ -1,7 +1,7 @@
 //! When something should land and whether it can be heard before then, worked out a second time: by walking through the
 //! song from one beat line to the next, as "When changes land" in plan/core.md says.
 use song::{Fact, Id, Kind, Record, Records, Song, Value};
-use stage::{OnTrack, Stage, When};
+use stage::{OnTrack, PlayerIs, Stage, When};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, SignatureChange, TempoChange, Ticks, TimeMap};
@@ -43,6 +43,8 @@ pub struct Course {
     song: i64,
     round: Option<(i64, i64)>,
     map: TimeMap,
+    /// The players that run or are about to.
+    players: BTreeSet<Id>,
 }
 
 /// A stretch played without going back: from a running tick, and between two places in the song.
@@ -56,7 +58,12 @@ impl Course {
     pub fn new(stage: &Stage) -> Course {
         let (now, round) = (stage.now(), stage.course().goes_round());
         let round = round.map(|(from, to)| (from.0, to.0));
+        let runs =
+            |is: &PlayerIs| matches!(is, PlayerIs::Running { .. } | PlayerIs::Starting { .. });
+        let players = stage.players().into_iter();
+        let players = players.filter(|(_, is)| runs(is)).map(|(id, _)| id);
         Course {
+            players: players.collect(),
             running: now.running.0,
             song: now.song.0,
             round,
@@ -264,7 +271,9 @@ pub fn is_silent(
             Kind::Track => &["name", "colour", "order"],
             Kind::Node => &["name", "x", "y"],
             Kind::Sample if matches!(fact, Fact::Made(..)) => return true,
-            Kind::Sample | Kind::Clip => &["name"],
+            // One that doesn't run plays nothing.
+            Kind::Player if !course.players.contains(&id) && !cued.contains(&id) => return true,
+            Kind::Sample | Kind::Clip | Kind::Player => &["name"],
             _ => &[],
         };
         if quiet.contains(&field.as_str()) {

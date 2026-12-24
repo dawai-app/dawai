@@ -27,6 +27,8 @@ pub(crate) struct Score {
     /// How long the longest note of each pattern is, so that one that's already sounding is found without going back to
     /// the start.
     longest: Vec<Ticks>,
+    /// As in [`Track`](crate::Track).
+    over: Option<Ticks>,
 }
 
 /// What happens to notes in a block, in order.
@@ -138,7 +140,8 @@ impl Scores<'_> {
             if afresh {
                 score.sounding(from, &mut begins);
             }
-            score.begin((from, to), afresh, &mut begins);
+            let fresh = [afresh.then_some(from), score.over_in(s)];
+            score.begin((from, to), fresh, &mut begins);
         }
         if let Some(sample) = place.stops {
             take(Event::Back(sample));
@@ -163,11 +166,17 @@ impl Scores<'_> {
         if since >= until {
             return;
         }
-        score.begin((since, until), false, &mut |played| {
+        let over = score.over_in(s);
+        score.begin((since, until), [None, over], &mut |played| {
             let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
             let began = (played.written, played.from);
             // One that goes by the other clock has none of these: then the track begins afresh.
-            let has = |before: &Score| before.ends(key, began, right_after).is_some();
+            // Where all before is over, the plan before can have had it go on, and that has just been let go.
+            let is_the_rest = played.written < played.from && Some(played.from) == over;
+            let has = |before: &Score| match is_the_rest {
+                true => before.plays_the_rest(key, began),
+                false => before.ends(key, began, right_after).is_some(),
+            };
             // One that the song leaves out was never played, also if the plan before had it.
             if played.from < heard && self.before.is_some_and(has) {
                 return;
@@ -196,7 +205,7 @@ pub(crate) enum Ends {
 impl Turned {
     /// Also for a note that's over, or that was played before the song last went back. That one is still there, so it isn't
     /// gone, but when it ends is no use. Once the song goes round something else, nobody can tell what was played before it last
-    /// went back, so that's still there too.
+    /// went back, so that's still there too. And so is what the plan says is over.
     ///
     /// **This is the one place where it's worked out again when a sounding note ends.** While the song is still to go back,
     /// the end of one that plays on over that isn't right yet. But it's never before that, and there it's asked again.
@@ -205,6 +214,9 @@ impl Turned {
         let Some(score) = (if s.new { Some(scores.now) } else { scores.was }) else {
             return Ends::Gone;
         };
+        if score.over.is_some_and(|over| note.from < over) {
+            return Ends::At(i64::MIN / 2);
+        }
         let running = match score.counts {
             // Every running tick is only there once, however often the song went back.
             Clock::Running => 0,
@@ -295,7 +307,28 @@ impl Score {
             counts,
             longest: patterns.iter().map(longest).collect(),
             patterns,
+            over: None,
         })
+    }
+
+    /// What began before this running tick is over.
+    pub fn over_before(self, over: Option<Ticks>) -> Score {
+        Score { over, ..self }
+    }
+
+    /// The tick from which on nothing before it is still sounding, as its notes count it.
+    fn over_in(&self, s: &Stretch) -> Option<Ticks> {
+        let over = self.over?;
+        Some(self.count(Ticks(over.0.saturating_sub(s.running)), s))
+    }
+
+    /// Whether the rest of a note begins on the second of these ticks that's written on the first.
+    fn plays_the_rest(&self, key: u8, (written, from): (Ticks, Ticks)) -> bool {
+        let mut plays = false;
+        self.begin((from, Ticks(from.0 + 1)), [None; 2], &mut |played| {
+            plays |= (played.note.key, played.written) == (key, written);
+        });
+        plays
     }
 
     /// What its notes go by. One without any goes by neither.
@@ -320,7 +353,7 @@ impl Score {
         };
         if from < to {
             self.sounding(from, &mut take);
-            self.begin((from, to), true, &mut take);
+            self.begin((from, to), [Some(from), None], &mut take);
         }
         notes
     }
@@ -403,8 +436,13 @@ impl Score {
         }
     }
 
-    /// The notes that begin from one tick to before another. `afresh`: nothing from before the first is still held.
-    fn begin(&self, (start, end): (Ticks, Ticks), afresh: bool, take: &mut impl FnMut(Played)) {
+    /// The notes that begin from one tick to before another. `fresh`: where nothing from before is still held.
+    fn begin(
+        &self,
+        (start, end): (Ticks, Ticks),
+        fresh: [Option<Ticks>; 2],
+        take: &mut impl FnMut(Played),
+    ) {
         let first = self.patterns.partition_point(|p| p.to_or_never() <= start);
         for (i, pattern) in self.patterns.iter().enumerate().skip(first) {
             if pattern.from >= end {
@@ -412,7 +450,7 @@ impl Score {
             }
             if pattern.from >= start {
                 // One that the pattern before held right up to here is still sounding.
-                let goes_on = self.follows(i) && !(afresh && pattern.from == start);
+                let goes_on = self.follows(i) && !fresh.contains(&Some(pattern.from));
                 let last = Ticks(pattern.from.0 - 1);
                 self.held(i, pattern.from, &mut |played| {
                     if !goes_on || self.same(i - 1, last, &played).is_none() {

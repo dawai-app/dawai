@@ -18,16 +18,18 @@ pub fn helper() -> Helper {
 
 /// A player on a setting, which can give back one number or text. `inside` starts on line 2.
 pub fn ask(inside: &str) -> Ask {
-    let code =
-        format!("function loop({{n, random, notes, beats, key, tracks, pitch}}) {{\n{inside}\n}}");
+    let code = format!(
+        "function loop({{n, random, notes, bar, beats, key, tracks, pitch}}) {{\n{inside}\n}}"
+    );
     Ask {
         to: To::Setting,
         code,
         seed: 1,
         n: 7,
+        bar: 25,
         beats: 4.0,
         key: "C major".into(),
-        tracks: vec![],
+        tracks: Default::default(),
     }
 }
 
@@ -62,5 +64,13 @@ pub fn why(went: Result<Gave, Stopped>) -> (String, Option<u32>) {
     match went {
         Err(Stopped::Failed { message, line }) => (message, line),
         other => panic!("it didn't fail: {other:?}"),
+    }
+}
+
+/// What a player that used up its time was told.
+pub fn out_of_time(went: Result<Gave, Stopped>) -> (String, Option<u32>) {
+    match went {
+        Err(Stopped::OutOfTime { message, line }) => (message, line),
+        other => panic!("it didn't run out of time: {other:?}"),
     }
 }

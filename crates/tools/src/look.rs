@@ -16,6 +16,8 @@ pub(crate) mod full;
 mod others;
 pub(crate) mod outline;
 pub(crate) mod page;
+mod played;
+mod players;
 pub(crate) mod ramps;
 #[cfg(test)]
 mod tests;
@@ -35,6 +37,10 @@ pub struct Room<'a> {
     /// Nothing plays, and if an agent starts it the person hears it.
     pub would_be_heard: bool,
     pub at: Ticks,
+    /// The running tick that's heard now.
+    pub heard_up_to: Ticks,
+    /// The agent's own edits that landed and that the player couldn't take.
+    pub unheard: &'a [u64],
     /// Why the song can't be saved right now, if it can't.
     pub cant_save: Option<String>,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
@@ -104,12 +110,42 @@ fn unheard(numbers: &[u64]) -> Option<String> {
     ))
 }
 
-/// The same question [`news`] answers, and the agent's own ramps, or the refusal that `look` would give. Nothing counts as seen.
-pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, ramps::Ramps), Refusal> {
+/// What an agent has going itself. When one of these ends, a `look` that waits is over.
+#[derive(Default)]
+pub(crate) struct Own {
+    ramps: ramps::Ramps,
+    players: players::Players,
+}
+
+impl Own {
+    fn under_way(call: &Call) -> Own {
+        let stage = call.dawai.stage();
+        Own {
+            ramps: ramps::under_way(stage, call.by),
+            players: players::under_way(stage, call.by),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ramps.is_empty() && self.players.is_empty()
+    }
+
+    /// What became of the first of these to end, or nothing while all of them go on. And what's under way now.
+    pub fn ended(&self, call: &Call) -> (Option<String>, Own) {
+        let (player, players) = players::ended(call, &self.players);
+        let (ramp, ramps) = ramps::ended(call, &self.ramps);
+        let said = Vec::from_iter(player.into_iter().chain(ramp));
+        let said = (!said.is_empty()).then(|| said.join(" and "));
+        (said, Own { ramps, players })
+    }
+}
+
+/// The same question [`news`] answers, and what the agent has going itself, or the refusal that `look` would give. Nothing counts as seen.
+pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Own), Refusal> {
     let found = news(call);
     let mut seen = Seen::from_now(call.dawai.stage().song());
     read_with(call, &mut seen, false)?;
-    Ok((found, ramps::under_way(call.dawai.stage(), call.by)))
+    Ok((found, Own::under_way(call)))
 }
 
 pub(crate) fn news(call: &mut Call) -> News {
@@ -140,6 +176,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         with_news,
     };
     let playback = call.dawai.playback();
+    let unheard = call.dawai.unheard(call.by);
     let room = Room {
         cant_save: call.dawai.cant_save(),
         stage: call.dawai.stage(),
@@ -147,6 +184,8 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),
         would_be_heard: call.would_be_heard(),
         at: playback.at,
+        heard_up_to: call.dawai.heard_up_to(),
+        unheard: &unheard,
         while_playing: WHILE_PLAYING,
         failed: &failed,
         here: call.here,
@@ -163,7 +202,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     if asked.at.is_empty() {
         let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
-        let news = outline::news(room, seen, me);
+        let news = outline::news(room, &reading.names, seen, me);
         let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
         has_listed(&news, song, seen);
         return Ok(plain_spaces(&text));
@@ -181,7 +220,9 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             }
         }
     }
-    let news = asked.with_news.then(|| outline::news(room, seen, me));
+    let news = asked
+        .with_news
+        .then(|| outline::news(room, &reading.names, seen, me));
     let first = news.as_ref().and_then(|news| news.said());
     let first = first.map_or(String::new(), |said| format!("{said}\n\n"));
     let room_for = page::LONGEST - first.chars().count();

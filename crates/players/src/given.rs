@@ -1,6 +1,7 @@
 //! What a player is given. To give it one more thing, add it to [`Ask`], [`Ask::lines`] and [`MAKE_GIVEN`].
 
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 use crate::Note;
 
@@ -13,12 +14,14 @@ pub struct Ask {
     pub seed: u64,
     /// Which loop, from 1.
     pub n: u64,
+    /// The bar of the song in which this loop begins, from 1.
+    pub bar: i64,
     /// How long the loop is, in quarter notes.
     pub beats: f64,
     /// Such as "F minor".
     pub key: String,
     /// Every track's name, and the notes it has for this loop.
-    pub tracks: Vec<(String, Vec<Note>)>,
+    pub tracks: Arc<Vec<(String, Vec<Note>)>>,
 }
 
 /// What the player plays.
@@ -40,6 +43,7 @@ impl Ask {
         };
         let mut given = json!({
             "n": self.n,
+            "bar": self.bar,
             "beats": self.beats,
             "key": self.key,
             // In the song's order, which names alone wouldn't keep.

@@ -45,11 +45,34 @@ pub fn is_or_will_be(stage: &Stage, clip: Id) -> bool {
     is_playing(stage, clip).is_some() || stage.waiting().iter().any(launches)
 }
 
+/// What there is to know once to say of every track what it does.
+pub struct Playing {
+    away: Vec<TrackPlays>,
+    waiting: Vec<Waiting>,
+    /// The bars that are heard.
+    bars: Bars,
+}
+
+impl Playing {
+    pub fn of(stage: &Stage) -> Playing {
+        Playing {
+            away: away(stage),
+            waiting: stage.waiting(),
+            bars: Bars::of_song(stage.sound()),
+        }
+    }
+}
+
 /// What a track does instead of playing the timeline, for its line in `look`: `plays Answer from the grid since bar 13, by
 /// Juniper`. Nothing if it plays the timeline and waits for nothing.
-pub fn on_track(stage: &Stage, track: Id, name_of: &dyn Fn(&Who) -> String) -> Option<String> {
-    let bars = Bars::of_song(stage.sound());
-    let line = away(stage).into_iter().find(|line| line.track == track);
+pub fn on_track(
+    stage: &Stage,
+    playing: &Playing,
+    track: Id,
+    name_of: &dyn Fn(&Who) -> String,
+) -> Option<String> {
+    let bars = &playing.bars;
+    let line = playing.away.iter().find(|line| line.track == track);
     let plays = line.map(|line| {
         let since = bars.bar(line.told_at.unwrap_or_default());
         match &line.plays {
@@ -63,9 +86,9 @@ pub fn on_track(stage: &Stage, track: Id, name_of: &dyn Fn(&Who) -> String) -> O
             OnTrack::Timeline => String::new(),
         }
     });
-    let waits = stage.waiting().into_iter();
+    let waits = playing.waiting.iter();
     let waits = waits.filter(|one| one.held && one.tracks.contains(&track));
-    let files = waits.flat_map(|one| files_of(stage, &one, track));
+    let files = waits.flat_map(|one| files_of(stage, one, track));
     let waits = files.map(|file| format!("waits for {}", recording(stage.song().records(), &file)));
     let all: Vec<String> = plays.into_iter().chain(waits.take(1)).collect();
     (!all.is_empty()).then(|| all.join(", "))
