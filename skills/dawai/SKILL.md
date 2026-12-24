@@ -15,7 +15,7 @@ A person has a song open and is probably listening to it now. You change it with
 
 `hear` plays some bars or one note, without disturbing anyone, and gives you numbers: how loud, how bright and how wide, for each track and for all together. The reply says what they mean.
 
-- **Measure a new sound before you say it's done:** `{"me": "your name", "bars": "17-20"}`, with bars where it plays. If it's silent, the reply says why. If it's far louder or quieter than the tracks around it, or all together goes over 0 dB, mend that first.
+- **Measure a new sound before you say it's done:** `{"me": "your name", "bars": "17-20"}`, with bars where it plays, or the row in a jam: `"what": ["Row 1"]` without `bars`. If it's silent, the reply says why. If it's far louder or quieter than the tracks around it, or all together goes over 0 dB, mend that first.
 - **For a change that should be heard, measure the same bars before and after.** Darker should give a lower brightness, and wider a higher width. If the numbers went another way, the change did something else than you meant. For how a sound moves, such as an envelope, compare one note: over whole bars that's averaged away.
 - A few bars are enough, and quicker. **One note alone** is the quickest, needs no clip, and tells how long it rings and how it changes: `{"me": "your name", "what": ["idea"], "note": "C2 1"}`. Take a note that the sound plays: a drum's box often has only one. Automation is left out of it.
 - **To try something out,** give `hear` the `steps` you'd give `edit`: it measures them, and nobody hears a thing. Then make the ones you keep. What the person asked for, just do, and measure it afterwards.

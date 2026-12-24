@@ -661,6 +661,26 @@ fn cut_again_what_played_goes_on_and_the_reply_has_the_line() {
 }
 
 #[test]
+fn the_line_is_left_out_if_it_would_be_refused_or_undo_something() {
+    for (also, to) in [
+        (json!({}), json!([])),
+        (json!({"trim": "-6 dB"}), json!("16 equal")),
+        (json!({"follow": "on"}), json!("16 equal")),
+    ] {
+        let mut desk = desk(Some(8.0));
+        let mut line = json!({"slices": "break", "from": "C2"});
+        line.as_object_mut()
+            .unwrap()
+            .extend(also.as_object().unwrap().clone());
+        desk.does(
+            json!([{"set": {"break.slices": "8 equal"}}, {"set": {"kit/sampler.samples": [line]}}]),
+        );
+        let says = desk.does(cut(to));
+        assert!(!says.contains("To have that again"), "{says}");
+    }
+}
+
+#[test]
 fn a_line_for_all_slices_that_cant_be_is_refused() {
     let mut desk = desk(Some(8.0));
     let not_cut = desk.refuses(json!([all_from("C2")]));

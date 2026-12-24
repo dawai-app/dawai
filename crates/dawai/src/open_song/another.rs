@@ -42,6 +42,7 @@ impl OpenSong {
             to,
             tracks: vec![],
             only_these: false,
+            launched: vec![],
         });
         Ok(Box::new(FromSong {
             render: self.to_hear(what),

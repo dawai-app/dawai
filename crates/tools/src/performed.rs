@@ -10,7 +10,7 @@ use song::{Fact, Id, Kind, Records, Setting, Value, Who};
 use stage::{Act, IsSet, OnTrack, SettingTaken, Stage, Taker, TrackPlays, Waiting};
 
 /// How many names one sentence has before it says how many more there are.
-const MOST_NAMES: usize = 3;
+pub(crate) const MOST_NAMES: usize = 3;
 
 /// `Bass`, `Bass and Pads`, or `Bass, Pads, Drums and 2 more`.
 pub fn together(names: &[String]) -> String {
