@@ -1,7 +1,7 @@
 // What a person does in the views, as requests to dawai, and what to say when one didn't happen.
 import type { Act, Said } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
-import type { Ref, Step } from "./messages.ts";
+import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { nameOf } from "./shown.ts";
 import { atPlace } from "./units.ts";
@@ -89,9 +89,10 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const o = await request;
     if (o.is === "refused") refuse(id, reason(o.why)); else tell(o, what);
   };
+  const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
   const cannot = new Set(NOT_YET);
-  for (const [one, does] of [["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
+  for (const [one, does] of [["loop", ["loop"]], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(one)) for (const d of does) cannot.add(d);
   return {
     cannot,
     play: () => {
@@ -105,6 +106,9 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
         if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${heard ? "pause" : "play"}. ${reason(o.why)}` });
       });
     },
+    loop: (from, to) => loops({ from, to }),
+    switchLoop: (on) => loops({ set: on ? "on" : "off" }),
+    removeLoop: () => loops({ set: "remove" }),
     seek: (beat) => void ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
     level: (track, value) => { const n = own(track, "level"); if (n) turn(n.id, "level", value, `${song.is(track as Ref, "track")?.name} level`); },
     mute: (track) => { const n = own(track, "mute"); if (n) edit(changed(`${song.is(track as Ref, "track")?.name} mute`), [{ set: n.id, field: "set.mute", now: n.set?.mute !== true }]); },

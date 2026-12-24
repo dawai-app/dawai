@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
-import { barAt, position, through } from "./bars.ts";
+import { barAt, position } from "./bars.ts";
 import { Connect, ConnectAgent } from "./connect.tsx";
+import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
 import { LAST_LOST, LOST, MAYBE, closes, kept, notYet, type Act, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -31,6 +32,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
+      {!off && <LoopButton song={song} now={now} act={act} />}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
       {unheard && !off && <NotHeard playing={now.playing} />}
       <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
@@ -42,6 +44,14 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       </PanelUnder>}
     </header>
   );
+}
+
+/** There for as long as there's a band. With little room it only says "Looping" or "Loop", and never goes away. */
+function LoopButton({ song, now, act }: { song: Song; now: Now; act: Act }) {
+  const { now: there, waiting } = song.loop ?? {}, band = waiting ?? there;
+  if (!band) return null;
+  const on = !waiting && !!there?.on, bars = inWords(song, band), who = band.by?.name, title = waiting ? `${who ? `${who} is about` : "About"} to loop ${bars}. Cancel (L)` : on ? `${who ? `${who} is looping` : "Looping"} ${bars}. Stop looping (L)` : `Loop ${bars} (L)`;
+  return <span className="loops"><Button hollow on={on} waiting={!!waiting} label={`Loop ${aloud(song, band)}${waiting ? ", waiting. Cancel" : ""}`} title={title} onPress={() => pressLoop(song, act, now.beat())}>{on ? "Looping" : "Loop"}<span className="which">{"\u00a0"}{inNumbers(song, band)}</span></Button></span>;
 }
 
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";
@@ -138,28 +148,35 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   if (shown.some((c) => c.line < 0)) shown = place([4, 76]);
   const hidden = shown.filter((c) => c.line < 0);
   useFrame(() => {
-    const text = String(through(song, now.beat())), style = strip.current?.style;
+    const text = String(nextBars(song, now, AHEAD).into), style = strip.current?.style;
     if (style && style.getPropertyValue("--into") !== text) style.setProperty("--into", text);
   });
   return (
     <div className="road" ref={strip}>
-      <Drawing moves={() => [now.beat()]} draw={(c, w, h) => {
-        const beat = now.beat(), bar = barAt(song, beat) - 1 + through(song, beat), wide = w / AHEAD;
+      <Drawing moves={() => [now.beat(), nextBars(song, now, AHEAD).into]} draw={(c, w, h) => {
+        const { into, bars } = nextBars(song, now, AHEAD), wide = w / AHEAD;
+        let before = barAt(song, now.beat());
         c.font = `${letters.normal} 12px ${letters.font}`;
-        for (let b = Math.floor(bar); b <= bar + AHEAD; b++) {
-          const x = (b - bar) * wide, section = song.sections.find((s) => s.bar === b);
-          c.fillStyle = colours.ink;
-          c.globalAlpha = section ? 0.5 : 0.14;
-          c.fillRect(x, 0, 1, h);
+        bars.forEach(({ bar, goes, waits }, i) => {
+          const x = (i + 1 - into) * wide, section = song.sections.find((s) => s.bar + 1 === bar);
+          c.strokeStyle = c.fillStyle = colours.ink;
+          c.globalAlpha = goes || section ? 0.5 : 0.14; // no brighter where it goes back: the bright line at the left means now
+          c.setLineDash(waits ? [4, 3] : []);
+          c.beginPath();
+          c.moveTo(x + 0.5, 0);
+          c.lineTo(x + 0.5, h);
+          c.stroke();
           c.globalAlpha = 1;
-          if (x < 3) continue;
-          c.fillStyle = colours.dim;
-          c.fillText(String(b + 1), x + 6, 13);
-          if (section) {
+          if (goes) c.fillText(`${bar > before ? "On" : "Back"} to ${bar}`, x + 6, 13);
+          else {
+            c.fillStyle = colours.dim;
+            c.fillText(String(bar), x + 6, 13);
             c.fillStyle = colours.ink;
-            c.fillText(section.name, x + 28, 13);
+            if (section) c.fillText(section.name, x + 28, 13);
           }
-        }
+          before = bar;
+        });
+        c.setLineDash([]);
         c.fillStyle = now.silent === undefined ? colours.ink : colours.dim;
         c.fillRect(0, 0, 2, h);
       }} />
