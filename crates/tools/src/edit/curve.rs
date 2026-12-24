@@ -377,13 +377,7 @@ fn curve_in(reading: &Reading, node: Id, setting: &str, clip: Option<Id>) -> Opt
 }
 
 /// What's said when there's no curve there after the edit. `had` is whether there was one.
-fn without(
-    reading: &Reading,
-    node: Id,
-    setting: &Setting,
-    clip: Option<Id>,
-    had: bool,
-) -> String {
+fn without(reading: &Reading, node: Id, setting: &Setting, clip: Option<Id>, had: bool) -> String {
     let name = reading.names.setting(node, setting.id);
     let here = clip.map_or("the song".into(), |id| reading.names.name(id));
     let did = match had {

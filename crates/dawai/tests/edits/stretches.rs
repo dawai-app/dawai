@@ -65,7 +65,9 @@ fn some_bars_are_written_and_the_rest_stays() {
         "{says}"
     );
     assert!(
-        says.ends_with(" → 0. Right before them it's 500 Hz, and at 25|1 it goes on from 2 kHz, as before"),
+        says.ends_with(
+            " → 0. Right before them it's 500 Hz, and at 25|1 it goes on from 2 kHz, as before"
+        ),
         "{says}"
     );
     assert!(!shown(&mut desk).iter().any(|line| line.starts_with("17|")));
@@ -126,7 +128,11 @@ fn a_point_outside_the_bars_is_refused() {
             "17|1 500 Hz\n26|1 3 kHz",
             "\"26|1 3 kHz\" isn't in bars 17-24. Change \"bars\", or leave it out to write the whole curve",
         ),
-        ("17-24", "16|4 500 Hz", "\"16|4 500 Hz\" isn't in bars 17-24"),
+        (
+            "17-24",
+            "16|4 500 Hz",
+            "\"16|4 500 Hz\" isn't in bars 17-24",
+        ),
         ("17-", "17|1 500 Hz", "\"17-\" isn't a stretch of bars"),
     ] {
         let no = desk.refuses(json!([part(bars, are)]));
