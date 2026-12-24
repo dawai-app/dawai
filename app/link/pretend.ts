@@ -138,7 +138,7 @@ export class Pretend {
     }
     if (m.is === "let_go") this.moved = this.moved.filter((x) => x.set !== m.set || x.field !== m.field);
     if (m.is === "let_go" && "back" in m) this.say({ is: "moved", moved: this.moved });
-    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask);
+    if (m.is === "edit" && m.steps.some((s) => "do" in s)) return this.#act(m.ask, m.group);
     if (m.is === "edit" || (m.is === "let_go" && "now" in m)) {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.is === "edit" ? m.steps : [{ set: m.set, field: m.field, now: m.now }], ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
@@ -178,12 +178,12 @@ export class Pretend {
 
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */
   acts: { did: Fact[]; ids?: Record<MadeUp, Id>; outcome?: WhatItDid } | undefined;
-  #act(ask: number) {
+  #act(ask: number, group?: string) {
     if (!this.acts) throw new Error("the test has to say in `acts` what this action comes to");
     const { did, ids, outcome } = this.acts;
     this.acts = undefined;
     for (const fact of did) this.#apply(fact);
-    const change = this.#log("p1", did, `changed ${did.length} things`, []), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
+    const change = this.#log("p1", did, `changed ${did.length} things`, [], group ? { first: this.number + 1, name: group, place: 1 } : undefined), answer = { ask, ...(ids && { ids }), ...(outcome && { outcome }) };
     this.#sent.push({ is: "answer", number: change.edit, ...answer });
     this.say({ is: "change", change, answer });
   }
