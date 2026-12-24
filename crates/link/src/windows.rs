@@ -667,6 +667,7 @@ impl Windows {
                 if let Some(group) = &group {
                     asks = asks.in_group(group);
                 }
+                asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {
                         let told = edit.told.unwrap_or_default();

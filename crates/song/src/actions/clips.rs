@@ -3,7 +3,7 @@
 //! All of these go the same way: first the clips get their new places, and then whatever else is there makes way. So clips that
 //! move or are copied together are never in each other's way.
 use super::copy::belonging;
-use super::{CurveOf, NewNote, PutPoints, SongDraft, refuse};
+use super::{CurveOf, Deed, NewNote, PutPoints, SongDraft, refuse};
 use crate::{Id, Kind, LONGEST, Record, Records, Refusal, Step, Timed, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
@@ -181,7 +181,7 @@ fn is_a_stretch(from: Ticks, until: Ticks, on: Id) -> Result<(), Refusal> {
 impl SongDraft<'_> {
     /// Puts a new clip somewhere, with its notes and curves.
     pub fn put_clip(&mut self, new: NewClip) -> Result<Put, Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let clip = draft.new_id(Kind::Clip);
             let mut fields = vec![
                 ("name", new.name.as_str().into()),
@@ -215,13 +215,13 @@ impl SongDraft<'_> {
                 }
             }
             draft.others_make_way(&BTreeSet::from([clip]))?;
-            Ok(Put { clip, left_out })
+            Ok((Put { clip, left_out }, Deed::Put(clip)))
         })
     }
 
     /// Moves clips, all at once. On another track a clip keeps the curves that have a place there. The others go.
     pub fn move_clips(&mut self, moves: &[(Id, ClipAt)]) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             for (clip, to) in moves {
                 let repeats = draft.repeats(*clip)?;
                 let place = draft.place(Some(*clip), to, repeats)?;
@@ -244,14 +244,16 @@ impl SongDraft<'_> {
                     }
                 }
             }
-            draft.others_make_way(&moves.iter().map(|(clip, _)| *clip).collect())
+            let clips: Vec<Id> = moves.iter().map(|(clip, _)| *clip).collect();
+            draft.others_make_way(&clips.iter().copied().collect())?;
+            Ok(((), Deed::Moved(clips)))
         })
     }
 
     /// Copies clips with everything in them, all at once, and gives the copies in the same order. Players stay with the first, and
     /// so do curves that have no place on another track: [`crate::Outcome::left_out`].
     pub fn copy_clips(&mut self, copies: &[(Id, ClipAt)]) -> Result<Vec<Id>, Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let mut new = vec![];
             for (clip, to) in copies {
                 let repeats = draft.repeats(*clip)?;
@@ -261,24 +263,27 @@ impl SongDraft<'_> {
                 new.push(copy);
             }
             draft.others_make_way(&new.iter().copied().collect())?;
-            Ok(new)
+            let old = copies.iter().map(|(clip, _)| *clip);
+            let deed = Deed::Copied(old.zip(new.iter().copied()).collect());
+            Ok((new, deed))
         })
     }
 
     /// Makes a clip on the timeline start or end somewhere else. Its notes stay where they are in the song, and none is lost: what
     /// was cut off is there again when it's made longer.
     pub fn trim_clip(&mut self, clip: Id, at: Ticks, until: Ticks) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             draft.on_the_timeline(clip)?;
             is_a_stretch(at, until, clip)?;
             draft.trim(clip, at.0, until.0)?;
-            draft.others_make_way(&BTreeSet::from([clip]))
+            draft.others_make_way(&BTreeSet::from([clip]))?;
+            Ok(((), Deed::Trimmed(clip)))
         })
     }
 
     /// Makes two of a clip on the timeline. The first part is the clip itself, and keeps its players. Gives the second.
     pub fn split_clip(&mut self, clip: Id, at: Ticks) -> Result<Id, Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let span = draft.on_the_timeline(clip)?;
             if at.0 <= span.at || span.until <= at.0 {
                 return refuse(
@@ -290,28 +295,34 @@ impl SongDraft<'_> {
             }
             let second = draft.piece(clip, at.0, span.until, at.0)?;
             draft.trim(clip, span.at, at.0)?;
-            Ok(second)
+            Ok((second, Deed::Split(clip, second)))
         })
     }
 
     /// Takes away the clips on these timelines from here until just before there. One that goes past an end is trimmed, and one
     /// that goes past both is split. The song's automation stays.
     pub fn clear(&mut self, tracks: &[Id], from: Ticks, until: Ticks) -> Result<(), Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             for track in tracks {
                 draft.is_a_track(*track)?;
                 is_a_stretch(from, until, *track)?;
                 let (at, until) = (from.0, until.0);
                 draft.make_way(*track, Span { at, until }, &BTreeSet::new())?;
             }
-            Ok(())
+            let tracks = tracks.to_vec();
+            let deed = Deed::Cleared {
+                tracks,
+                from,
+                until,
+            };
+            Ok(((), deed))
         })
     }
 
     /// Gives the copies. Of a clip that goes past an end, only the part inside is copied. Where there was nothing to copy, what's
     /// there stays.
     pub fn copy_bars(&mut self, copy: CopyBars) -> Result<Vec<Id>, Refusal> {
-        self.whole(|draft| {
+        self.larger(|draft| {
             let bars = Span {
                 at: copy.from.0,
                 until: copy.until.0,
@@ -329,7 +340,14 @@ impl SongDraft<'_> {
                 }
             }
             draft.others_make_way(&new)?;
-            Ok(new.into_iter().collect())
+            let new: Vec<Id> = new.into_iter().collect();
+            let deed = Deed::CopiedBars {
+                from: copy.from,
+                until: copy.until,
+                to: copy.to,
+                copies: new.clone(),
+            };
+            Ok((new, deed))
         })
     }
 

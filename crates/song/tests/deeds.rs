@@ -1,0 +1,234 @@
+//! The titles of larger actions: what was done, and not what else it cost.
+use common::{all_nodes, by};
+use song::*;
+use time::Ticks;
+
+mod common;
+
+/// Bars are in 4/4, and counted from 1.
+fn bar(n: f64) -> Ticks {
+    Ticks::from_quarters((n - 1.0) * 4.0)
+}
+
+fn on(track: Id, from: f64, until: f64) -> ClipAt {
+    let (at, long) = (bar(from), Some(Ticks(bar(until).0 - bar(from).0)));
+    ClipAt::Song { track, at, long }
+}
+
+struct Desk {
+    song: Song,
+    chord: Id,
+    bass: Id,
+    /// On Chord, in bars 1 to 4.
+    struck: Id,
+    /// After it, in bars 5 to 12.
+    held: Id,
+}
+
+fn new(name: &str, to: ClipAt) -> NewClip {
+    NewClip {
+        name: name.into(),
+        repeats: Ticks::from_quarters(4.0),
+        from: Ticks(0),
+        notes: vec![],
+        curves: vec![],
+        signature: None,
+        to,
+    }
+}
+
+fn desk() -> Desk {
+    let mut song = Song::new(all_nodes());
+    let mut draft = song.draft();
+    let mut track = |name: &str| {
+        let name = name.into();
+        let add = AddTrack {
+            name,
+            ..AddTrack::default()
+        };
+        draft.add_track(add).unwrap()
+    };
+    let (chord, bass) = (track("Chord"), track("Bass"));
+    let mut clip = |name, to| draft.put_clip(new(name, to)).unwrap().clip;
+    let struck = clip("Struck", on(chord, 1.0, 5.0));
+    let held = clip("Held", on(chord, 5.0, 13.0));
+    let steps = draft.done().0;
+    song.edit(steps, by("anna")).unwrap();
+    Desk {
+        song,
+        chord,
+        bass,
+        struck,
+        held,
+    }
+}
+
+type Act<'a> = &'a dyn Fn(&mut SongDraft, &Desk) -> Result<(), Refusal>;
+
+/// Its title and its lines, on a new desk.
+fn told(act: Act) -> (String, Vec<String>) {
+    let desk = desk();
+    let mut song = desk.song.clone();
+    let mut draft = song.draft();
+    act(&mut draft, &desk).unwrap();
+    let (steps, outcome) = draft.done();
+    let number = song.edit_as(outcome.deed.as_ref(), None, steps, by("anna"));
+    let change = song.change(number.unwrap().unwrap()).unwrap();
+    let plain = |text: &String| text.replace('\u{a0}', " ");
+    (
+        plain(&change.title),
+        change.lines.iter().map(plain).collect(),
+    )
+}
+
+#[test]
+fn a_larger_action_is_told_as_what_was_done() {
+    let all: [(&str, Act); 13] = [
+        (
+            r#"moved "Struck" on Chord from bar 1 to bar 7"#,
+            &|draft, desk| draft.move_clips(&[(desk.struck, on(desk.chord, 7.0, 9.0))]),
+        ),
+        (
+            r#"moved "Held" from bar 5 on Chord to bar 9 on Bass"#,
+            &|draft, desk| draft.move_clips(&[(desk.held, on(desk.bass, 9.0, 17.0))]),
+        ),
+        ("moved 2 clips on Chord to bar 9", &|draft, desk| {
+            let to = |from, until| on(desk.chord, from, until);
+            draft.move_clips(&[(desk.held, to(13.0, 21.0)), (desk.struck, to(9.0, 13.0))])
+        }),
+        (
+            "moved 2 clips from Chord to bar 1 on Bass",
+            &|draft, desk| {
+                let to = |from, until| on(desk.bass, from, until);
+                draft.move_clips(&[(desk.struck, to(1.0, 5.0)), (desk.held, to(5.0, 13.0))])
+            },
+        ),
+        ("moved 2 clips on 2 tracks to bar 2", &|draft, desk| {
+            let (one, two) = (on(desk.chord, 2.0, 6.0), on(desk.bass, 5.0, 13.0));
+            draft.move_clips(&[(desk.struck, one), (desk.held, two)])
+        }),
+        (r#"copied "Struck" on Chord to bar 7"#, &|draft, desk| {
+            let to = on(desk.chord, 7.0, 9.0);
+            draft.copy_clips(&[(desk.struck, to)]).map(drop)
+        }),
+        (
+            r#"copied "Struck" on Chord to bar 7 on Bass"#,
+            &|draft, desk| {
+                let to = on(desk.bass, 7.0, 9.0);
+                draft.copy_clips(&[(desk.struck, to)]).map(drop)
+            },
+        ),
+        (
+            "copied 2 clips on Chord to bar 1 on Bass",
+            &|draft, desk| {
+                let to = |from, until| on(desk.bass, from, until);
+                let copies = [(desk.struck, to(1.0, 5.0)), (desk.held, to(5.0, 13.0))];
+                draft.copy_clips(&copies).map(drop)
+            },
+        ),
+        (r#"added the clip "Reply" to Chord"#, &|draft, desk| {
+            let put = draft.put_clip(new("Reply", on(desk.chord, 7.0, 9.0)));
+            put.map(drop)
+        }),
+        (
+            r#"made "Struck" on Chord longer, from 4 bars to 6 bars"#,
+            &|draft, desk| draft.trim_clip(desk.struck, bar(1.0), bar(7.0)),
+        ),
+        (
+            r#"split "Held" on Chord at bar 7, beat 3"#,
+            &|draft, desk| draft.split_clip(desk.held, bar(7.5)).map(drop),
+        ),
+        ("cleared bars 4–6 of Chord", &|draft, desk| {
+            draft.clear(&[desk.bass, desk.chord], bar(4.0), bar(7.0))
+        }),
+        (
+            "copied bar 4, beat 3 to bar 6 of Chord to bar 20",
+            &|draft, desk| {
+                let copy = CopyBars {
+                    tracks: vec![desk.bass, desk.chord],
+                    from: bar(4.5),
+                    until: bar(6.0),
+                    to: bar(20.0),
+                };
+                draft.copy_bars(copy).map(drop)
+            },
+        ),
+    ];
+    for (title, act) in all {
+        let told = told(act);
+        assert_eq!(told.0, title, "{:?}", told.1);
+    }
+    let copied = told(&|draft, desk| {
+        let copy = CopyTrack {
+            track: desk.chord,
+            name: "Chord 2".into(),
+            colour: None,
+        };
+        draft.copy_track(copy).map(drop)
+    });
+    assert_eq!(copied.0, "copied the track Chord as Chord 2");
+}
+
+/// The lines are the only place that says what became of a clip that was in the way.
+#[test]
+fn what_was_in_the_way_is_in_the_lines() {
+    let (_, lines) = told(&|draft, desk| {
+        let to = on(desk.chord, 7.0, 9.0);
+        draft.move_clips(&[(desk.struck, to)])
+    });
+    let about = |name: &str| lines.iter().filter(|line| line.contains(name)).count();
+    assert!(about("Struck") > 0 && about("Held") > 1, "{lines:?}");
+}
+
+/// One change with one line is shown by its title alone, so that has to say which clip it was.
+#[test]
+fn a_title_never_says_less_than_its_only_line() {
+    let (title, lines) = told(&|draft, desk| draft.clear(&[desk.chord], bar(5.0), bar(13.0)));
+    assert_eq!(title, r#"deleted the clip "Held" from Chord"#);
+    assert_eq!(lines.len(), 1);
+}
+
+#[test]
+fn a_title_never_says_what_didnt_happen() {
+    let mut desk = desk();
+    let rename = vec![
+        Step::set(desk.struck, "name", "Hit"),
+        Step::set(desk.held, "name", "Long"),
+    ];
+    let mut plain = desk.song.clone();
+    let as_ever = plain.edit(rename.clone(), by("anna")).unwrap().unwrap();
+    let as_ever = plain.change(as_ever).unwrap().title.clone();
+    let cleared = |from, until| Deed::Cleared {
+        tracks: vec![desk.chord],
+        from: bar(from),
+        until: bar(until),
+    };
+    let copies = vec![desk.held];
+    let wrong = [
+        Deed::Moved(vec![desk.struck]),
+        Deed::Copied(vec![(desk.struck, desk.held)]),
+        Deed::Put(desk.struck),
+        Deed::Trimmed(desk.struck),
+        Deed::Split(desk.struck, desk.held),
+        cleared(1.0, 5.0),
+        Deed::CopiedBars {
+            from: bar(1.0),
+            until: bar(5.0),
+            to: bar(5.0),
+            copies,
+        },
+        Deed::CopiedTrack(desk.chord, desk.bass),
+    ];
+    for deed in wrong {
+        let mut song = desk.song.clone();
+        let number = song.edit_as(Some(&deed), None, rename.clone(), by("anna"));
+        let change = song.change(number.unwrap().unwrap()).unwrap();
+        assert_eq!(change.title, as_ever, "{deed:?}");
+    }
+    // Nor is an edit with something beside the action only that action.
+    let (struck, to) = (desk.struck, on(desk.chord, 20.0, 24.0));
+    let mut draft = desk.song.draft();
+    draft.move_clips(&[(struck, to)]).unwrap();
+    draft.step(Step::set(struck, "name", "Hit")).unwrap();
+    assert_eq!(draft.done().1.deed, None);
+}

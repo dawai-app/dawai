@@ -1183,6 +1183,7 @@ mod tests {
             // These are in the change already.
             made: vec![id("t70")],
             gone: vec![id("x1")],
+            deed: None,
         };
         let no_place = vec![(id("n21"), "cutoff".to_string())];
         let told = Told {

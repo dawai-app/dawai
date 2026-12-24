@@ -172,7 +172,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - Each value says whether it holds or goes in a line to the next. So a jump is only ever where the values say so.
 - A switch, a choice and a whole number are always exact, and only get `hold` points.
 
-**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too.
+**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too. If an edit was one larger action, such as moving a clip, the maker is told which, and uses it only for the title and only if what changed agrees. Only the words are kept.
 
 **Writing notes back as text keeps ids.** A note with the same start and pitch is the same note.
 
