@@ -33,8 +33,9 @@ mod value;
 mod words;
 
 pub use actions::{
-    AddNode, AddSample, AddSend, AddTrack, Added, Cleared, CopyNode, CopyTrack, Order, Outcome,
-    Place, SongDraft, Swap, SwapInstrument, Swapped,
+    AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, CopyNode, CopyTrack, CurveOf,
+    Ends, MoveNote, MovePoint, MoveRow, NewNote, Order, Outcome, Place, PutPoints, ReplaceNotes,
+    ReplaceStretch, SongDraft, Stretched, Swap, SwapInstrument, Swapped, Unautomated,
 };
 pub use few::{Timed, few_points};
 pub use id::Id;
@@ -44,7 +45,9 @@ pub use odd::{Odd, What};
 pub use pitch::{NoteNames, read_note_name};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
-pub use sentence::{Words, name_of_setting, what_an_undo_changed_but_cables, what_changed};
+pub use sentence::{
+    FromTo, Words, from_to_lines, name_of_setting, what_an_undo_changed_but_cables, what_changed,
+};
 pub use slices::Recording;
 pub use song::{By, Change, Group, Song, Undid, Who};
 pub use value::{Field, Value};
