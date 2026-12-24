@@ -76,10 +76,10 @@ impl Plays {
 
 /// Ten notes between E1 and E3, `step` semitones apart, or mixed if it's 0. `gap` is the seconds between them, or how long
 /// both sound if it's less than 0. The first isn't counted: something does get louder there.
-fn line(plays: Plays, step: i32, gap: f64, long: f64, seed: u32) -> Made {
+fn line(rate: u32, plays: Plays, step: i32, gap: f64, long: f64, seed: u32) -> Made {
     // Other notes and waves for each kind of line.
     let mut dice = Dice(seed * 31 + step as u32 * 1_009 + (long * 8_000.0) as u32);
-    let mut made = Made::new(RATE, 0.2 + 10.0 * long);
+    let mut made = Made::new(rate, 0.2 + 10.0 * long);
     let mut note = 28 + (dice.roll() * 24.0) as i32;
     for i in 0..10 {
         let start = 0.1 + f64::from(i) * long;
@@ -147,7 +147,7 @@ fn lines(seeds: u32) {
                     .into_iter()
                     .flat_map(|long| (1..=seeds).map(move |seed| (long, seed)))
                 {
-                    let made = line(plays, step, gap, long, seed);
+                    let made = line(RATE, plays, step, gap, long, seed);
                     here.add(&made);
                     all.add(&made);
                 }
@@ -176,6 +176,20 @@ fn a_change_of_note_is_a_hit_though_nothing_gets_louder() {
 #[ignore = "checks/full/tests-in-full runs it"]
 fn a_change_of_note_is_a_hit_though_nothing_gets_louder_in_full() {
     lines(5);
+}
+
+#[test]
+fn a_change_of_note_is_a_hit_at_other_rates() {
+    for rate in [22_050, 44_100, 96_000] {
+        let mut count = Count::default();
+        for (plays, seed) in ALL.into_iter().zip(1..) {
+            count.add(&line(rate, plays, 0, 0.0, 0.25, seed));
+            count.add(&line(rate, plays, 7, 0.004, 0.125, seed));
+        }
+        println!("{rate}: {count:?}");
+        assert!(10 * count.within_15 >= 9 * count.notes, "{rate}: {count:?}");
+        assert!(count.extra <= 1, "{rate}: {count:?}");
+    }
 }
 
 /// Sometimes the wave happens to begin again where it was, and there's nothing to hear.
