@@ -114,7 +114,9 @@ impl Tries {
                     continue;
                 }
             } else if given - since < long && !went.iter().all(has_failed) {
-                let taken = went.into_iter().filter(|(id, _)| !one.nodes.iter().any(|node| song_id(*node) == *id));
+                let taken = went
+                    .into_iter()
+                    .filter(|(id, _)| !one.nodes.iter().any(|node| song_id(*node) == *id));
                 one.failed = taken.filter_map(|(id, why)| Some((id, why?))).collect();
                 continue;
             }
@@ -129,7 +131,8 @@ impl Tries {
             };
             tell.push((one.who.clone(), tried));
         }
-        self.all.retain(|one| !one.nodes.is_empty() || !one.failed.is_empty());
+        self.all
+            .retain(|one| !one.nodes.is_empty() || !one.failed.is_empty());
         for (who, what) in tell {
             self.tell(who, what, you);
         }

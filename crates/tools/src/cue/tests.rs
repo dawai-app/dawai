@@ -747,3 +747,26 @@ fn an_agent_is_told_that_a_person_went_first_on_a_track() {
         assert!(said.ends_with(&ends), "{said}");
     }
 }
+
+/// A track never fails itself, only what's on it.
+#[test]
+fn a_restart_with_nothing_left_to_do_says_what_was_running() {
+    let song = small();
+    let records = song.made.stage.song().records();
+    let node = song.filter;
+    let track = records.track_of(node).unwrap();
+    let names = crate::names::Names::new(records);
+    let told = |node| {
+        let tried = crate::Tried {
+            number: 207,
+            node,
+            at: time::Ticks(0),
+            went: vec![],
+        };
+        super::restarting::told(records, &tried)
+    };
+    let (on, one) = (names.name(track), names.name(node));
+    let of_track = format!("#207 did nothing: what had failed on {on} was running again already.");
+    let of_node = format!("#207 did nothing: {one} was running again already.");
+    assert_eq!([told(track), told(node)], [[of_track], [of_node]]);
+}

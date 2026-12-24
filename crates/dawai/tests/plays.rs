@@ -1344,23 +1344,6 @@ fn a_node_that_runs_again_by_then_is_left_alone() {
     assert_eq!(went, [vec![(broken, None)], vec![]]);
 }
 
-/// A track never fails itself, only what's on it (#794).
-#[test]
-fn a_restart_of_a_track_with_nothing_left_to_do_says_what_was_running() {
-    let mut open = open(1);
-    let (broken, _) = with_a_broken_node(&mut open, "test_fragile");
-    open.play().unwrap();
-    played(&mut open, 10_000);
-    let well = Step::set(broken, "set.bad", false);
-    open.edit(vec![well], person()).unwrap();
-    starts_again(&mut open, "bass", Some("bar")).unwrap();
-    starts_again(&mut open, "bass/broken", None).unwrap();
-    played(&mut open, 200_000);
-    let says = looks(&mut open, serde_json::json!({}));
-    let words = " did nothing: what had failed on Bass was running again already.";
-    assert!(says.contains(words), "{says}");
-}
-
 #[test]
 fn after_a_pause_play_gives_a_failed_node_another_try() {
     let mut open = open(1);
