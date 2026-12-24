@@ -19,7 +19,7 @@ Instruments lead: an echo in time with the song, for dub chords and for space ar
 | `motion` | Choice: Slide, Fade | Slide | What happens when the time is turned. Slide bends the pitch, as tape does. Fade keeps it. When the tempo moves, both bend a little, to stay on the beat. |
 | `mix` | Percent, 0 to 100 | 30 | How much of the echo is heard, against the sound as it came. |
 
-- About, for `find` and the panel: "A delay in time with the song: the sound comes back again and again."
+- About, for `find` and the panel: "Repeats the sound again and again, in time with the song. A delay counted in beats."
 - **Every repeat comes exactly `time` beats after what it repeats,** also while the tempo glides or steps.
 - **It may grow and howl, in time with the song, and nothing turns it down or warns about it.** The owner wants that to be possible ("you might want this"). Turn `feedback` down, and it comes back. The help says what happens as a plain fact.
 - It rings on after the sound stops, and when the song jumps or stops.
