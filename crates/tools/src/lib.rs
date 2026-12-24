@@ -128,6 +128,11 @@ pub trait Dawai {
     fn told(&mut self, _who: &Who) -> Vec<(u64, stage::Told)> {
         vec![]
     }
+    /// This agent's edits that landed and can't be heard, because what plays the song couldn't take them. None once it's
+    /// played again, or once a later one gets through and brings them along.
+    fn unheard(&self, _who: &Who) -> Vec<u64> {
+        vec![]
+    }
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
     /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.

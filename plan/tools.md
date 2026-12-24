@@ -87,6 +87,8 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 **Something an agent wasn't told in time** comes first in its next reply, from any tool: its change moved or came forward, a cue lost to someone else's, a ramp ended, or a person renamed it. It also ends a `wait`.
 
+**An edit that landed and that the player couldn't take** comes first in every `look` of the agent that made it: its number, that it isn't heard yet, and that it is the next time Play is pressed. It's gone then, or once a later change gets through.
+
 ## `find`
 
 | Accepts | |

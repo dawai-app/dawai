@@ -189,6 +189,9 @@ pub struct OpenSong {
     knows: HashMap<Who, String>,
     /// Whether there's a window.
     is_seen: bool,
+    /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
+    #[cfg(test)]
+    refuses: Option<&'static str>,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -224,6 +227,8 @@ struct Heard {
     was_free: i64,
     /// Why what landed last can't be played.
     refused: Option<String>,
+    /// The edits that can be heard and that no plan has brought to the player yet.
+    landed: Vec<u64>,
 }
 
 /// A person's jump while it plays.
@@ -364,6 +369,8 @@ impl OpenSong {
             opened_by: None,
             knows: HashMap::new(),
             is_seen: false,
+            #[cfg(test)]
+            refuses: None,
         }
         .with(People::default())
     }
@@ -898,6 +905,14 @@ impl OpenSong {
         if self.paused.is_some() || self.heard.is_none() {
             return;
         }
+        if let Some(heard) = &mut self.heard {
+            let song = self.stage.song();
+            let audible = |number: &&u64| {
+                let facts = song.change(**number).map(|change| &change.facts);
+                facts.is_some_and(|facts| facts.iter().any(can_be_heard))
+            };
+            heard.landed.extend(landed.edits.iter().filter(audible));
+        }
         if let Some(heard) = self.heard.as_mut().filter(|_| !landed.afresh.is_empty()) {
             // Edits from just before it that aren't handed over yet come along. They can be a little late, but this can't be
             // early: what played before would be cut.
@@ -1026,6 +1041,8 @@ impl OpenSong {
         }
         let began = heard.since.1;
         let (plan, clips) = (self.plan(began), self.clips());
+        #[cfg(test)]
+        let plan = plan.and_then(|plan| self.refuses.map_or(Ok(plan), |why| Err(why.into())));
         let sound = self.stage.sound();
         let Some(heard) = &mut self.heard else {
             return news;
@@ -1043,6 +1060,8 @@ impl OpenSong {
                 let last = heard.away.back().map_or(&heard.time, |last| &last.time);
                 let tempo = !time.has_the_tempo_of(last);
                 (heard.missing, heard.refused) = (None, None);
+                // The plan is of everything that has landed, also what was refused before.
+                heard.landed.clear();
                 heard.afresh.clear();
                 heard.goes_round = false;
                 let goes = std::mem::take(&mut heard.went);
@@ -1079,6 +1098,15 @@ impl OpenSong {
     fn cant_be_heard(&self) -> bool {
         let heard = self.heard.as_ref().filter(|_| self.stage.is_playing());
         heard.is_some_and(|heard| heard.refused.is_some())
+    }
+
+    /// The edits of this one that can't be heard because of that. Those of others aren't theirs to hear of.
+    pub(crate) fn unheard(&self, who: &Who) -> Vec<u64> {
+        let heard = self.heard.as_ref().filter(|_| self.cant_be_heard());
+        let landed = heard.into_iter().flat_map(|heard| &heard.landed);
+        let song = self.stage.song();
+        let is_theirs = |number: &&u64| song.change(**number).is_some_and(|c| c.by.who == *who);
+        landed.filter(is_theirs).copied().collect()
     }
 
     /// Something has landed, and what plays was made before that.
@@ -1472,6 +1500,7 @@ impl OpenSong {
             free: 0,
             was_free: 0,
             refused: None,
+            landed: vec![],
         });
         let started = self.started(course);
         if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {

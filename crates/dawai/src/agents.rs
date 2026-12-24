@@ -141,6 +141,10 @@ impl tools::Dawai for OpenSong {
         self.called(who);
     }
 
+    fn unheard(&self, who: &Who) -> Vec<u64> {
+        self.unheard(who)
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.undo(number, ask)
     }
