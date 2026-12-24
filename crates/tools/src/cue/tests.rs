@@ -257,7 +257,7 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         ),
         (
             json!({"do": [{"back": "main"}]}),
-            "Main is all tracks together. Use {\"back\": true} for every track",
+            "Master is all tracks together. Use {\"back\": true} for every track",
         ),
         (
             json!({"do": [{"launch": 1}]}),

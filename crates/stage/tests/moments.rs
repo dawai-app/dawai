@@ -1865,10 +1865,11 @@ fn makes_a_clip(t: &mut Tried, file: Option<&str>) -> (Id, Asked) {
             ("channels", 2i64.into()),
         ];
         steps.push(Step::make(sample, fields));
-        let fields: [(&str, Value); 4] = [
+        let fields: [(&str, Value); 5] = [
             ("in", t.track.into()),
             ("is", "tape".into()),
             ("name", "Tape".into()),
+            ("on", true.into()),
             ("set.reel", sample.into()),
         ];
         steps.push(Step::make(tape, fields));
