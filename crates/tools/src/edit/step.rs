@@ -470,7 +470,14 @@ fn in_the_grid(reading: &Reading, fields: &Fields, track: Id) -> Result<NewPlace
 /// The row of this name, if the track has no clip there. One that isn't there isn't made, or a slip would make another.
 fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
     let names = &reading.names;
-    let row = match names.find(name) {
+    let found = match names.row_called(name) {
+        Some(row) => Ok(Thing {
+            id: row,
+            part: None,
+        }),
+        None => names.find(name),
+    };
+    let row = match found {
         Ok(thing) if thing.part.is_none() && thing.id.kind() == Kind::Row => thing.id,
         Ok(thing) => {
             let kind = match thing.id.kind() {
@@ -491,7 +498,7 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
             let name: String = name.trim().chars().take(40).collect();
             let add = json!({"add": "row", "name": name});
             let rows = in_order(reading.song, Kind::Row).into_iter();
-            let rows: Vec<String> = rows.map(|row| names.name(row)).collect();
+            let rows: Vec<String> = rows.map(|row| names.row(row)).collect();
             let or = match rows.is_empty() {
                 true => String::new(),
                 false => format!(". Or use one there is: {}", few(&rows)),
@@ -512,7 +519,7 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
             format!(
                 "{} already has a clip in {}: {}",
                 names.name(track),
-                names.name(row),
+                names.row(row),
                 names.with_id(clip)
             ),
             "Use another row, or \"row\": true for the first one that's free",

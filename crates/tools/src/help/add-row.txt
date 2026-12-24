@@ -7,6 +7,10 @@ A row holds one clip for each track, and they can all be launched together. Thes
 {"add": "clip", "to": "bass", "name": "Round", "row": "Row 1", "loop": "1 bar", "notes": "1|1 C2 1 v100\n1|3 G1 .5 v90"}
 {"add": "clip", "to": "drums", "name": "Beat", "row": "Row 1", "loop": "1 bar", "notes": "1|1 C2 .25 v110\n1|3 C2 .25 v110"}
 
+This launches the whole row:
+
+cue {"me": "your name", "do": [{"launch": "Row 1"}]}
+
 With `"row": true`, a clip goes in the first row where its track has none, or in a new one. The reply says which:
 
 {"add": "clip", "to": "bass", "name": "Round 2", "row": true, "loop": "1 bar", "notes": "1|2 C2 1 v100"}

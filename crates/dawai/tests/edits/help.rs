@@ -110,6 +110,11 @@ fn every_example_works(has_calls: bool, listens: bool) {
             false => (None, Desk::new()),
         };
         desk.does(song());
+        // The page `cue` launches this row.
+        desk.does(json!([
+            {"add": "row", "name": "Loops"},
+            {"add": "clip", "to": "bass", "name": "Idea", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 1 v100"}
+        ]));
         for example in page.examples() {
             if !listens && matches!(example, Example::Call { tool: "hear", .. }) {
                 continue;

@@ -85,6 +85,21 @@ pub(crate) struct Cue {
 }
 
 impl Item {
+    /// The clips it launches.
+    pub fn launches(&self) -> impl Iterator<Item = Id> {
+        let acts = self.cue.iter().flat_map(|cue| &cue.acts);
+        acts.filter_map(|act| match act {
+            Act::Launch { clip } => Some(*clip),
+            _ => None,
+        })
+    }
+
+    /// Whether it changes what a track plays, and so where its loops end.
+    pub fn changes_loops(&self) -> bool {
+        let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
+        acts.any(|act| !matches!(act, Act::Play { .. } | Act::Stop))
+    }
+
     /// Whether it goes to another place in the song.
     pub fn jumps(&self) -> bool {
         let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
@@ -178,6 +193,19 @@ impl Stage {
         self.work_out_again(&before, self.now().running);
     }
 
+    /// Lands what's due before anything more is played, because its moment is right here. It's for whoever starts to play, and
+    /// is asked until it says nothing.
+    pub fn land_whats_due_here(&mut self) -> Option<Landed> {
+        let now = self.now();
+        if !self.is_playing() {
+            return None;
+        }
+        for item in self.queue.values_mut() {
+            item.due |= item.moment.is_some_and(|moment| moment <= now.running);
+        }
+        self.settle_what_is_due(false)
+    }
+
     /// What's waiting goes on waiting.
     pub fn pause(&mut self) {
         self.clock.playing = false;
@@ -236,11 +264,12 @@ impl Stage {
         let news = std::mem::take(&mut self.news);
         let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
         let begun_again = self.begun_again;
+        let on_tracks = self.on_tracks.clone();
         let (landed, done) = self.run(sample, usize::MAX);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
-        (self.queue, self.clock) = (queue, clock);
+        (self.queue, self.clock, self.on_tracks) = (queue, clock, on_tracks);
         (self.recent, self.news) = (recent, news);
         self.landing.put_looks_back(looks);
         (self.unlisted, self.begun_again) = (unlisted, begun_again);
@@ -298,6 +327,7 @@ impl Stage {
                 self.landing.forget_old(*number);
                 lacks = self.landing.lacks(*number).files;
             }
+            // A launch waits for what makes its clip, and gets its moment by its own `when`.
             let waited = item.due && !lacks.is_empty();
             for file in files {
                 lacks.remove(*file);
@@ -329,7 +359,9 @@ impl Stage {
     /// A recording can't be heard any more, or has to be loaded again.
     pub fn not_loaded(&mut self, file: &str) {
         self.landing.loaded.remove(file);
-        let held = self.queue.iter().filter(|(_, item)| item.due);
+        // A cue that's held is asked again whenever anything lands.
+        let held = self.queue.iter();
+        let held = held.filter(|(_, item)| item.due && item.cue.is_none());
         for number in held.map(|(number, _)| *number).collect::<Vec<_>>() {
             self.ask_what_it_lacks(number, false);
         }
@@ -397,6 +429,7 @@ impl Stage {
             title,
             tracks: item.tracks.clone(),
             is_cue: item.cue.is_some(),
+            acts: item.cue.as_ref().map_or(vec![], |cue| cue.acts.clone()),
             asked: item.asked,
             lands: moment.map(|at| self.clock.place(at)),
             held: item.due,
@@ -428,6 +461,19 @@ impl Stage {
         }
         let played = self.clock.played();
         self.recent.extend(numbers.into_iter().map(|n| (played, n)));
+    }
+
+    /// The waiting change that makes this clip, if it isn't there yet.
+    pub fn maker(&self, clip: Id) -> Option<u64> {
+        if self.sound().get(clip).is_some() || self.song.records().get(clip).is_none() {
+            return None;
+        }
+        // Undoing its removal makes it too, so the newest is what it is now.
+        let waiting = self.queue.iter().rev();
+        let mut edits = waiting.filter(|(_, item)| item.cue.is_none());
+        let makes = |fact: &song::Fact| matches!(fact, song::Fact::Made(made, _) if *made == clip);
+        let maker = edits.find(|(number, _)| self.change(**number).facts.iter().any(makes));
+        maker.map(|(number, _)| *number)
     }
 
     pub(crate) fn tell(&mut self, to: &Who, number: u64, what: Told) {

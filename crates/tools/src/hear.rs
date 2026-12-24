@@ -10,6 +10,7 @@ use crate::about::{few, in_order, info, inside, plain_spaces, shown_name, track_
 use crate::edit::{self, Tried};
 use crate::look::values::Reading;
 use crate::names::Names;
+use crate::performed::away;
 use crate::places::Bars;
 use crate::{Call, Dawai, GoesOn, Later, Refusal};
 use asked::Asked;
@@ -199,7 +200,10 @@ fn some_bars(
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = first_line(stage, bars, &heard) + &song.tried;
+    let mut first = first_line(stage, bars, &heard) + &song.tried;
+    if !away(stage).is_empty() {
+        first += "\nThis is the song's timeline. What's launched or stopped now isn't in it.";
+    }
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     let map = stage::time_map(records);

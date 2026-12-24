@@ -324,7 +324,7 @@ fn a_row_with_a_clip_for_each_track_is_one_edit() {
         {"set": {"low/round.loop": "2 bars"}},
     ]));
     let says = no_ids(&says);
-    let unheard = "It isn't heard until clips can be launched";
+    let unheard = "It isn't heard until it's launched";
     for line in [
         "Added the row Row 1".into(),
         "Added the row Verse".into(),
@@ -364,6 +364,27 @@ fn a_row_with_a_clip_for_each_track_is_one_edit() {
     assert_eq!(
         records.of(Kind::Row).count() + records.of(Kind::Clip).count(),
         0
+    );
+}
+
+/// In First song a section, a row and the final mix are called Main.
+#[test]
+fn a_rows_name_means_the_row_where_only_a_row_is_asked_for() {
+    let mut desk = desk();
+    let records = desk.song.made.song().records();
+    let row = records.of(Kind::Row).next().unwrap().0;
+    desk.song
+        .made
+        .edit(vec![Step::set(row, "name", "Main")], "Robin");
+    let clip = |to: &str, row: &str| json!([{"add": "clip", "to": to, "name": "Round", "row": row, "loop": "1 bar"}]);
+    let no = desk.refuses(clip("pads", "Verse"));
+    assert!(no.contains("Or use one there is: Main. "), "{no}");
+    let no = desk.refuses(clip("bass", "Main"));
+    assert!(no.contains("already has a clip in Main: "), "{no}");
+    let says = no_ids(&desk.does(clip("pads", "main")));
+    assert!(
+        says.contains("Added Pads/Round in Main. It goes round every bar, and"),
+        "{says}"
     );
 }
 
@@ -841,7 +862,7 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
         {"notes": "bass/idea", "also": "1|2 C2 .5"},
         {"set": {"bass/idea.loop": "2 bars", "bass.level": -3}},
     ]));
-    let silent = ". It's in Row 1, so it isn't heard until clips can be launched";
+    let silent = ". It's in Row 1, so it isn't heard until it's launched";
     assert_eq!(said.matches(silent).count(), 1, "{said}");
     let first = said.lines().next().unwrap();
     assert!(
@@ -857,6 +878,43 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
     ] {
         let said = desk.does(steps);
         assert!(!said.contains("launched"), "{said}");
+    }
+}
+
+/// Nobody hears the timeline's clip while its track plays something else.
+#[test]
+fn a_change_to_what_a_launched_clip_covers_says_that_nobody_hears_it() {
+    let mut desk = desk();
+    let (bass, idea) = (desk.song.bass, desk.song.idea);
+    let edits = |desk: &mut Pretend, beat: &str| {
+        let more = format!("{beat} C2 .5");
+        desk.does(json!([{"notes": "bass/answer", "also": more}]))
+    };
+    let by = crate::test_song::who("Fern");
+    for (beat, plays, says) in [
+        (
+            "1|2",
+            stage::OnTrack::Clip {
+                clip: idea,
+                since: time::Ticks(0),
+                by: by.clone(),
+            },
+            Some("Bass plays Idea from the grid now"),
+        ),
+        (
+            "1|3",
+            stage::OnTrack::Nothing { by },
+            Some("Bass is stopped now"),
+        ),
+        ("1|4", stage::OnTrack::Timeline, None),
+    ] {
+        desk.song.made.stage.plays_on(bass, plays);
+        let said = edits(&mut desk, beat);
+        let ends = ", so this isn't heard until it's given back: cue {\"back\": \"Bass\"}";
+        match says {
+            Some(says) => assert!(said.contains(&format!("{says}{ends}")), "{said}"),
+            None => assert!(!said.contains("isn't heard"), "{said}"),
+        }
     }
 }
 
