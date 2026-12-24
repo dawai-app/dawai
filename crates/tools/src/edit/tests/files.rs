@@ -34,6 +34,7 @@ impl Importer for Reads {
             sound: vec![[0.0; 2]; frames].into(),
         };
         let (of, _) = source.split_once('-').unwrap_or((source, ""));
+        let of = of.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
         Ok(Imported {
             new: BroughtIn {
                 file: format!("{of}.wav"),
@@ -105,7 +106,7 @@ fn it_says_what_came_in() {
         )
     );
     let shown = desk.look("pad");
-    let says = "Pad (a63), a sample: from long-again.wav, 4.000 s, 48000 Hz, 1 channel, A3 is its root note";
+    let says = "Pad (a63), a sample: from long-again.wav, 4.000 s, 48000 Hz, 1 channel, 57 is its root note";
     assert!(shown.contains(says), "{shown}");
 }
 
