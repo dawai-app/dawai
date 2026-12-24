@@ -28,7 +28,7 @@ const MISSED: &str = "a person's could have landed with a few others";
 /// Sessions that once found a fault the others hadn't. A new rule in `song`, or a new random edit, changes what a seed gives, and
 /// nobody is told. So these may no longer try what they once found, most of all since #61's actions are among the random edits:
 /// #469 looks at them one by one. What a session finds needs a small test of its own. 4197, 8287 and 16220 have one in moments.rs.
-const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 82, 100_142, 102_808];
+const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 573, 100_142, 102_808];
 
 fn from_outside(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
@@ -49,7 +49,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 82, in `FOUND`, has them.
+    // Two edits that each need the other are rare. 573, in `FOUND`, has them.
     let total = run(FOUND.into_iter().chain(seeds(15)));
     for what in [
         "a person's brought forward 1",
