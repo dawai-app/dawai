@@ -249,7 +249,10 @@ fn an_edit_just_before_a_launch_comes_on_its_own_moment() {
         sound.extend(played(each, 20_000));
         sound
     });
-    same(&heard, &should, "an edit and then a launch");
+    // They're one plan, so the level is there just before the bar, and the last of its way there is rounded. That's far below
+    // anything that can be heard. A sample early or late would be a thousand times as much and more.
+    let much = apart(&heard, &should);
+    assert!(much < 1e-6, "an edit and then a launch: {much}");
     // And a second one after it, while the clip plays.
     for (each, sound) in [(&mut open, &mut heard), (&mut twin, &mut should)] {
         let louder = Step::set(level, "set.level", -3.0);

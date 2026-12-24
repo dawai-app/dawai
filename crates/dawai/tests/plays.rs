@@ -196,8 +196,19 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
         played(&mut new, 20_000)
     };
 
+    // A jump is on a tick, which can be between two samples. Here it's one that's nearly on a sample, so that both sound alike.
+    let mut pulled = 10_000;
+    let begins = loop {
+        let tick = open.stage().now().running;
+        let at = open.stage().time_map().seconds(tick).0 * f64::from(RATE);
+        if (at - at.round()).abs() < 0.02 {
+            break at.round() as usize;
+        }
+        played(&mut open, 32);
+        pulled += 32;
+    };
     open.jump(BEAT).unwrap();
-    played(&mut open, AHEAD);
+    played(&mut open, begins - pulled);
     // What sounded before rings on over it, so it's only the same once that has faded.
     let [heard, should] = [played(&mut open, 20_000), from(BEAT)];
     let much = |by: usize| {
@@ -460,7 +471,7 @@ fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
                 let quieter = Step::set(tune, "set.level", -9.0);
                 open.edit(vec![quieter], person()).unwrap();
             }
-            let more = 30_000 - sound.len();
+            let more = 40_000 - sound.len();
             sound.extend(played(&mut open, more));
             assert_eq!(open.how_are_you().late, Default::default(), "{left:?}");
             assert!(open.has_everything_landed());
