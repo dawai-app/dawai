@@ -90,8 +90,8 @@ export interface Asks {
   /** A track plays nothing, neither its timeline nor a clip, or `all` of them do. On the next bar line while the song plays,
    *  unless `when` says another moment, and at once while nothing plays. The music goes on: `pause` stops that. */
   stop: ({ track: Id } | { all: true }) & { when?: Moment };
-  /** "Back to the song": a track follows its timeline again, or every track that doesn't. Its moment is as for `stop`. */
-  back: { track?: Id; when?: Moment };
+  /** "Back to the song": a track follows its timeline again, or `all` that don't. Its moment is as for `stop`. */
+  back: ({ track: Id } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
