@@ -124,9 +124,11 @@ fn no_limiter(records: &Records, master: &str) -> Refusal {
     if has_one {
         return Refusal::new(
             format!(
-                "Not all of {master}'s sound goes through one limiter, so no push sets its loudness"
+                "{master} has a limiter, but not where it decides how loud the song is, so there's no push to find"
             ),
-            format!(r#"Look at "{master}", and put a limiter where all of it goes through"#),
+            format!(
+                r#"Look at "{master}": it has to come after the level, with all of the sound going through it"#
+            ),
         );
     }
     Refusal::new(

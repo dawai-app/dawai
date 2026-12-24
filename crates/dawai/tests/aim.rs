@@ -197,7 +197,7 @@ fn a_way_round_the_limiter_means_no_number() {
     desk.does(json!([{"connect": level.to_string(), "to": out.to_string()}]));
     let no = desk.refused(json!({"bars": "1", "aim": "-20"}));
     assert!(
-        no.starts_with("Not all of Master's sound goes through one limiter"),
+        no.starts_with("Master has a limiter, but not where it decides how loud the song is"),
         "{no}"
     );
 }
