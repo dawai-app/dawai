@@ -248,6 +248,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
     const target = e.target as HTMLElement, id = target.matches(".node > [data-item]") ? target.closest<HTMLElement>("[data-place]")?.dataset.place : undefined;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey, arrow = e.key.startsWith("Arrow");
     if (e.key === "Escape" && nudged.current) {
+      e.preventDefault(); // nothing round it takes it too
       nudged.current = false;
       setDrag(undefined);
     } else if (target.closest("input, textarea, select, .popover")) return;

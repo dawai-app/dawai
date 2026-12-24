@@ -33,6 +33,8 @@ export interface Tab extends Listed {
   /** It's about the clip, so the editor says which one. */
   ofClip?: boolean;
   Show: (p: TabPart) => ReactNode;
+  /** In an open track, in place of `Show`: any number of `LaneRow`s, from row.tsx, each with what's beside it. */
+  Rows?: (p: TabPart) => ReactNode;
   /** Its tools: under its name in an open track, and above it below Clips and Sound. */
   Tools?: (p: TabPart) => ReactNode;
 }
@@ -52,6 +54,8 @@ export interface TabPart extends Part {
     heard: () => boolean; // it's what sounds on the track now. The playhead goes over it either way. Read it while drawing
   };
   openTrack: boolean; // it's a row of an open track, not below Clips or Sound
+  /** In an open track: the rows show the clip that starts there on the song. */
+  showClip?: (from: number) => void;
   /** What it was opened at, once: use `useOpened`. */
   opened?: Opened;
 }
@@ -98,7 +102,8 @@ export interface ToolButton {
 }
 export interface ToolPart extends Part {
   clip?: Clip; // the one being looked at
-  stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins. None until #161
+  stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins
+  notes?: readonly string[]; // the selected notes' ids
   bars?: readonly [from: number, to: number]; // what's selected on the timeline, in the song's beats, if this track is among them
 }
 export const tools = (tools: Tools) => tools;

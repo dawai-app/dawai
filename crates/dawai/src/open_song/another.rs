@@ -33,18 +33,23 @@ impl OpenSong {
     pub(crate) fn exporter(
         &mut self,
         bars: Option<(Ticks, Ticks)>,
+        stems: bool,
     ) -> Result<Box<dyn Exporter>, String> {
         let songs = self.shelf.as_ref().and_then(Shelf::songs_folder);
         let songs =
             songs.ok_or("This song isn't kept in a folder, so there's nowhere to export it to")?;
         let songs = songs.to_path_buf();
-        let what = bars.map_or(What::Song, |(from, to)| What::Bars {
-            from,
-            to,
-            tracks: vec![],
-            only_these: false,
-            launched: vec![],
-        });
+        let what = match bars {
+            _ if stems => What::Stems { bars },
+            None => What::Song,
+            Some((from, to)) => What::Bars {
+                from,
+                to,
+                tracks: vec![],
+                only_these: false,
+                launched: vec![],
+            },
+        };
         Ok(Box::new(FromSong {
             render: self.to_hear(what),
             songs,

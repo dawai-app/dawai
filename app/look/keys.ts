@@ -37,7 +37,7 @@ export const keys: Record<string, Key[]> = {
   "Grids, lists and tabs": [
     { keys: "Arrows", does: "Move to the next one. In a list, right goes to a row's buttons" },
     { keys: "Home, End", does: "The first, the last. In a grid, of that row" },
-    { keys: "Enter", does: "Launch a clip, open a row" },
+    { keys: "Enter", does: "Launch a clip, add one to an empty slot, open a row" },
     { keys: "Option Enter", does: "Open a clip without launching it. Option-click does the same" },
     { keys: "T", does: "Try the sound, in the list of sounds" },
   ],
@@ -47,6 +47,13 @@ export const keys: Record<string, Key[]> = {
     { keys: "Home, End", does: "The first bar, the last" },
     { keys: "Option Left, Right", does: "Move the loop a bar" },
     { keys: "Shift Option Left, Right", does: "Move its end" },
+    { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
+  ],
+  "Tempo and signature changes, in the ruler": [
+    { keys: "Left, Right", does: "Go to the one before or after" },
+    { keys: "Option Left, Right", does: "Move it a bar" },
+    { keys: "Enter", does: "Open its panel. A click does the same" },
+    { keys: "Delete", does: "Remove it" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
   "Clips, notes, points, fills and sections": [

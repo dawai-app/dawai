@@ -10,6 +10,7 @@ use crate::door::wants_quiet;
 use crate::edits::{self, Not};
 use crate::line::Text;
 use crate::messages::{self, Answer, Fault, Now};
+use crate::performs;
 use crate::steps::{self, MadeUp};
 use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json, json};
@@ -32,8 +33,9 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 10] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "save",
+const TAKES: [&str; 13] = [
+    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "launch", "stop",
+    "back", "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -405,6 +407,7 @@ impl Windows {
             loops: messages::loops(stage.looping().as_ref(), &waiting, |loops| {
                 stage.band_of(loops)
             }),
+            plays: messages::plays(&stage.tracks()),
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&stage.settings()),
             ..self.now.clone()
@@ -646,10 +649,14 @@ impl Windows {
                 let Some(Json::Array(steps)) = ask.remove("steps") else {
                     return Answer::cannot(number, "an edit needs its steps");
                 };
+                let group = ask.get("group").and_then(Json::as_str);
+                // Two windows can call theirs the same.
+                let group = group.map(|name| format!("{} {name}", self.windows[window].name));
                 let (mut steps, mut edit) = (Some(steps), None);
                 dawai.draft(&mut |song| {
                     if let Some(steps) = steps.take() {
-                        edit = Some(edits::put_together(song, steps));
+                        let first = group.as_ref().and_then(|name| song.group(&by.who, name));
+                        edit = Some(edits::put_together(song, steps, first));
                     }
                 });
                 let mut edit = match edit.expect("a draft is made at once") {
@@ -662,10 +669,10 @@ impl Windows {
                     }
                 };
                 let mut asks = Ask::person(by);
-                if let Some(group) = ask.get("group").and_then(Json::as_str) {
-                    // Two windows can call theirs the same.
-                    asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
+                if let Some(group) = &group {
+                    asks = asks.in_group(group);
                 }
+                asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 match dawai.edit(edit.steps.clone(), asks) {
                     Ok(Some(asked)) => {
                         let told = edit.told.unwrap_or_default();
@@ -698,11 +705,11 @@ impl Windows {
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
             }
-            ("play", _) => plain(dawai.play()),
-            ("pause", _) => plain(dawai.pause()),
-            ("silence", _) => plain(dawai.silence()),
+            ("play", _) => plain(dawai.play(by)),
+            ("pause", _) => plain(dawai.pause(by)),
+            ("silence", _) => plain(dawai.silence(by)),
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
-                Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
+                Some(at) => plain(dawai.jump(Ticks::from_quarters(at), by)),
                 None => Answer::cannot(number, "it doesn't say where to"),
             },
             ("loop", _) => {
@@ -725,6 +732,17 @@ impl Windows {
                 };
                 let title = dawai.stage().title_of(loops);
                 match dawai.cue(&title, vec![Act::Loop(loops)], Ask::person(by)) {
+                    Ok(_) => Answer::done(number, None, &nothing_new),
+                    Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
+                }
+            }
+            ("launch" | "stop" | "back", _) => {
+                let records = dawai.stage().song().records();
+                let asked = match performs::read(what, |name| ask.get(name), records) {
+                    Ok(asked) => asked,
+                    Err(why) => return Answer::cannot(number, &why),
+                };
+                match dawai.performs(&asked.title, asked.acts, asked.when, by) {
                     Ok(_) => Answer::done(number, None, &nothing_new),
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }

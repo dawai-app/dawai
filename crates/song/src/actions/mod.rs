@@ -6,6 +6,7 @@
 mod clips;
 mod copy;
 mod curves;
+mod deed;
 mod held;
 mod joining;
 mod marks;
@@ -18,6 +19,8 @@ pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
 };
+pub use deed::Deed;
+pub(crate) use held::is_held;
 pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};
@@ -40,6 +43,8 @@ pub struct SongDraft<'a> {
     /// Each thing that was copied, and its copy.
     copied: Vec<(Id, Id)>,
     left_out: Vec<Id>,
+    /// The first larger action, if it came before anything else, and how many steps there were after it.
+    deed: Option<(Deed, usize)>,
 }
 
 /// A new track. It's silent until something on it makes a sound.
@@ -102,6 +107,7 @@ impl Song {
             cleared: vec![],
             copied: vec![],
             left_out: vec![],
+            deed: None,
         }
     }
 }
@@ -195,6 +201,7 @@ impl SongDraft<'_> {
         cleared.retain(|c| c.is_in(self.records()));
         outcome.lost(&outcome::Has::new(self.records(), &touched), &after);
         (outcome.cleared, outcome.copied, outcome.left_out) = (cleared, copied, left_out);
+        outcome.deed = self.only_deed();
         (std::mem::take(&mut self.steps), outcome)
     }
 

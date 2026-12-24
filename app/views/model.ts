@@ -2,6 +2,7 @@
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
+import type { NoteActs } from "./notes.ts";
 import type { ClipActs } from "./picked.ts";
 
 export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
@@ -23,6 +24,13 @@ export interface Control extends Node { moves: { node: number; setting: number }
 export interface DrumRow { name: string; note: number }
 
 export type Curved = "level" | "pan" | "mute";
+/** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
+export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
+/** The group of what no track owns: macros and Master. */
+export const SHARED = "Shared by the whole song";
+/** A setting a line can move. `id`: the node's and the setting's. `steps`: it can only be set, so every line of it holds.
+ *  `clips`: by the clip's id. */
+export interface Automates { id: string; name: string; group: string; steps?: true; song?: readonly Point[]; clips?: ReadonlyMap<string, readonly Point[]> }
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelBy">;
 
@@ -57,7 +65,7 @@ export interface Track {
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
-  automation?: { name: string; points: [beat: number, value: number][] };
+  automation?: readonly Automates[]; // every setting of its own that can be automated, with a line or not
   fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
 }
 
@@ -105,7 +113,9 @@ export interface Song {
   tracks: Track[];
   master?: Master;
   macros: Macro[];
+  shared?: readonly Automates[]; // what every track can show: macros, then Master
   loop?: Looping;
+  back?: string; // on "Back to the song" while that waits, such as "Back next bar"
   coming: Change[];
   happened: Event[];
   players: Player[];
@@ -113,8 +123,8 @@ export interface Song {
 }
 
 /** A notice at the bottom of the window. `kept`: it's about a Keep that can be changed, and this is its line in What's
- *  happened. */
-export interface Said extends Message { kept?: string }
+ *  happened. `clip`: it's about a clip that was put in the grid, and can be shown there. */
+export interface Said extends Message { kept?: string; clip?: string; change?: number }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -152,7 +162,7 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, TrackActs {
+export interface Act extends ClipActs, NoteActs, TrackActs {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again
@@ -184,6 +194,8 @@ export interface Act extends ClipActs, TrackActs {
   setSignature: (id: string, to: { top: number } | { bottom: number }) => Wrong | Promise<Wrong>;
   addSignature: (at: number, top: number, bottom: number) => Wrong | Promise<Wrong>;
   removeMark: (id: string) => Wrong | Promise<Wrong>; // a tempo or signature, but never the first
+  moveMarks: (ids: string[], at: number) => void | Promise<unknown>; // those of one mark in the ruler, to the bar line at `at`
+  removeMarks: (ids: string[]) => void | Promise<unknown>;
   setKey: (key?: string) => Wrong | Promise<Wrong>; // none for no key
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
   renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
