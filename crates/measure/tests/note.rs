@@ -110,7 +110,10 @@ fn a_high_plain_tone_with_vibrato_has_its_pitch() {
             let ahead = hz(note) * (2f64.powf(semitones / 12.0) - 1.0) / (TAU * 11.0);
             let voice = |t: f64| 0.5 * sine(hz(note) * t + ahead * sine(11.0 * t));
             let off = off(&measured(48_000, &sound(48_000, 0.5, voice)), note);
-            assert!(off.abs() < 5.0, "{note} with {semitones}: {off:.2} cents off");
+            assert!(
+                off.abs() < 5.0,
+                "{note} with {semitones}: {off:.2} cents off"
+            );
         }
     }
 }
