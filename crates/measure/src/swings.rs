@@ -223,7 +223,8 @@ impl Windows {
         for held in held {
             let found = || self.found.iter().filter(|at| self.lies_in(at.0, held));
             let energies: Vec<f64> = found().map(|at| at.1[band]).collect();
-            let (here, whole) = (energies.iter().sum::<f64>(), found().map(|at| at.2).sum());
+            let here: f64 = energies.iter().sum();
+            let whole: f64 = found().map(|at| at.2).sum();
             heard += here;
             all += whole;
             // In a tune, a range can be loud in one note and only hold the edge of another's lowest tone, which flickers.
