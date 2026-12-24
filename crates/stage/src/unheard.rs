@@ -1,8 +1,8 @@
 //! Which lines of the list nobody has to wait for, because nothing will be heard of them.
-use crate::Stage;
 use crate::landing::ByRecord;
 use crate::moments::{can_move, moves_moments};
 use crate::stage::Item;
+use crate::{Stage, When};
 use song::{Fact, Field, Id};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::Ticks;
@@ -120,11 +120,13 @@ impl Stage {
             clips.any(|clip| self.maker(clip).is_some())
         });
         let brought = launches.filter_map(|item| self.own_moment(item)).min();
+        let other_loops = self.queue.values().filter(|item| item.changes_loops());
+        let other_loops = other_loops.filter_map(|item| self.own_moment(item)).min();
         // Each only counts on older ones.
         for number in self.queue.keys() {
             let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
-            let own = self.own_moments(*number, &moving, brought);
+            let own = self.own_moments(*number, &moving, brought, other_loops);
             let lands = own.and_then(|own| {
                 self.when_it_lands(*number, own, &after, waits, &all, &coming.lands)
             });
@@ -168,12 +170,13 @@ impl Stage {
 
     /// The same, but as early and as late as it can become. When a new signature or tempo lands first, or the song jumps,
     /// it's worked out again.
-    /// `brought`: when something can be brought forward to.
+    /// `brought`: when something can be brought forward to. `other_loops`: when a track can come to play something else.
     fn own_moments(
         &self,
         number: u64,
         moving: &[(Ticks, u64, Option<Id>)],
         brought: Option<Ticks>,
+        other_loops: Option<Ticks>,
     ) -> Option<Lands> {
         let item = &self.queue[&number];
         let own = self.own_moment(item);
@@ -181,6 +184,11 @@ impl Stage {
             *other != number && !item.due && id.is_none_or(|id| can_move(item.asked, id))
         };
         let first = moving.iter().find(can_move).map(|(at, ..)| *at);
+        let by_loop = !item.due && item.asked == When::Loop;
+        let first = first
+            .into_iter()
+            .chain(other_loops.filter(|_| by_loop))
+            .min();
         let lands = match first {
             Some(first) if own.is_none_or(|own| own > first) => Some(Lands {
                 from: first,

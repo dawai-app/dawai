@@ -127,6 +127,7 @@ impl Stage {
 
     /// A person presses Play or Pause, or goes to another place. What agents have waiting that would do such a thing
     /// too is taken out, and they're told. Or the music would stop or jump a bar later, because of something asked before.
+    /// One that also launches something goes as a whole: a cue is done in full or not at all.
     pub fn a_person_went_first(&mut self) {
         let agents = self.queue.iter().filter(|(_, item)| !item.person);
         let would = agents.filter(|(_, item)| {

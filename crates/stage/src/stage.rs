@@ -92,6 +92,12 @@ impl Item {
         })
     }
 
+    /// Whether it changes what a track plays, and so where its loops end.
+    pub fn changes_loops(&self) -> bool {
+        let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
+        acts.any(|act| !matches!(act, Act::Play { .. } | Act::Stop))
+    }
+
     /// Whether it goes to another place in the song.
     pub fn jumps(&self) -> bool {
         let mut acts = self.cue.iter().flat_map(|cue| &cue.acts);
@@ -301,7 +307,9 @@ impl Stage {
     /// A recording can't be heard any more, or has to be loaded again.
     pub fn not_loaded(&mut self, file: &str) {
         self.landing.loaded.remove(file);
-        let held = self.queue.iter().filter(|(_, item)| item.due);
+        // A cue that's held is asked again whenever anything lands.
+        let held = self.queue.iter();
+        let held = held.filter(|(_, item)| item.due && item.cue.is_none());
         for number in held.map(|(number, _)| *number).collect::<Vec<_>>() {
             self.ask_what_it_lacks(number, false);
         }

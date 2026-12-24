@@ -2,7 +2,8 @@
 use crate::clock::time_map;
 use crate::landing::{Done, Lacks};
 use crate::moments::moves_moments;
-use crate::{Act, Landed, Place, Stage, Told, Turn};
+use crate::stage::Item;
+use crate::{Act, Landed, Place, Stage, Told, Turn, When};
 use song::{Fact, Id, Who};
 use std::collections::BTreeSet;
 
@@ -85,6 +86,12 @@ impl Stage {
             is_playing: self.is_playing(),
             at: self.now().song,
         });
+        // Whatever waits for the end of a loop goes by what plays now.
+        let by_loop = |item: &Item| !item.due && item.asked == When::Loop;
+        if !did.afresh.is_empty() && self.queue.values().any(by_loop) {
+            let same = self.clock.clone();
+            self.work_out_again(&same, at.running);
+        }
         let nothing = landed.is_empty() && cues.is_empty() && did.afresh.is_empty();
         let landed = (!nothing).then(|| Landed {
             at,

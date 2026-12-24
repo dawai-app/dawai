@@ -51,7 +51,7 @@ impl Dawai for Pretend {
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
-        self.song.made.stage.cue(title, &[], acts, ask)
+        self.song.made.stage.cue(title, acts, ask)
     }
 
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {

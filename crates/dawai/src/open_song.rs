@@ -309,7 +309,7 @@ impl OpenSong {
         if !was_playing && acts.iter().any(|act| matches!(act, Act::Play { .. })) {
             self.can_play().map_err(cant)?;
         }
-        let asked = self.stage.cue(title, &[], acts, ask)?;
+        let asked = self.stage.cue(title, acts, ask)?;
         self.has_landed(asked.landed.as_ref());
         if let Some(turn) = asked.landed.as_ref().and_then(|landed| landed.turn) {
             if let Err(why) = self.follow(turn) {
