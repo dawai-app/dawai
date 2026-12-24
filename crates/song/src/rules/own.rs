@@ -58,7 +58,9 @@ pub(super) fn check(records: &Records, fact: &Fact) -> Result<(), Refusal> {
                 None => Ok(()),
             }
         }
-        Fact::Gone(id, record) if record.get("own").is_some() => {
+        // Unless something later in the same change brought it back, as when a group that removed the track and one that
+        // started that group again are undone together.
+        Fact::Gone(id, record) if record.get("own").is_some() && records.get(*id).is_none() => {
             let track = record.owner().filter(|track| records.get(*track).is_some());
             track.map_or(Ok(()), |track| Err(stays(*id, track)))
         }

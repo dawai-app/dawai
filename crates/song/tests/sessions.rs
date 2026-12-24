@@ -730,12 +730,15 @@ impl Session {
         for old in undone {
             let spots = self.spots(*old);
             // Being removed and brought back leaves a record's fields as they were, so for a field
-            // that only matters if it's gone now.
+            // that only matters if it's gone now. Unless a group that was started again brought it back otherwise.
             let gone = |id: Id| self.song.records().get(id).is_none();
             let same = |number: u64| {
                 self.spots(number).iter().any(|(id, field)| {
                     let same = |f: &Option<String>| match (f, field) {
-                        (Some(_), None) => gone(*id) && !removed.contains(id),
+                        (Some(ours), None) => {
+                            gone(*id) && !removed.contains(id)
+                                || self.came_back_other(number, *id, ours)
+                        }
                         (Some(ours), Some(theirs)) => ours == theirs,
                         (None, _) => true,
                     };
@@ -768,6 +771,25 @@ impl Session {
         all
     }
 
+    /// Whether this change brought a record back with something else in this field than it had when it went. Only a group
+    /// that's started again does that.
+    fn came_back_other(&self, number: u64, id: Id, field: &str) -> bool {
+        let made = self.song.change(number).unwrap().facts.iter();
+        let made = made.rev().find_map(|fact| match fact {
+            Fact::Made(made, record) if *made == id => Some(record),
+            _ => None,
+        });
+        let older = self.song.since(0).filter(|c| c.number < number);
+        let went = older.flat_map(|c| &c.facts).filter_map(|fact| match fact {
+            Fact::Gone(gone, record) if *gone == id => Some(record),
+            _ => None,
+        });
+        match (made, went.last()) {
+            (Some(made), Some(went)) => made.get(field) != went.get(field),
+            _ => false,
+        }
+    }
+
     /// The song now, with everything these changes touched as it was before the first of them.
     fn without(&self, undone: &BTreeSet<u64>) -> Plain {
         let mut first: BTreeMap<Spot, u64> = BTreeMap::new();
@@ -785,6 +807,8 @@ impl Session {
                     Some(record) => drop(song.insert(*id, fields(record))),
                     None => drop(song.remove(id)),
                 },
+                // If it went and was brought back otherwise in between, as it was before it went is what counts.
+                Some(_) if first.get(&(*id, None)).is_some_and(|whole| whole < number) => {}
                 Some(field) => {
                     let was = before(*number).get(*id).and_then(|r| r.get(field));
                     match (song.get_mut(id), was) {
