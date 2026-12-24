@@ -10,7 +10,7 @@ node! {
         level: Level(-60.0..6.0) fast = -6.0, "How loud it is.";
         copies: Count(1.0..7.0)       = 1.0,   "How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.";
         detune: Semitones(0.0..1.0)   = 0.2,   "How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more.";
-        spread: Percent(0.0..100.0)   = 100.0, "How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more.";
+        spread: Percent(0.0..100.0)   = 70.0, "How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other.";
     }
     // With one copy `detune` and `spread` do nothing.
     test_with: { copies: 3 }
@@ -172,6 +172,7 @@ fn one_copy_is_the_saw_as_it_was() {
 #[test]
 fn two_copies_are_apart_in_pitch_and_from_left_to_right() {
     let two = Try::node("saw").set("copies", 2.0).set("detune", 0.5);
+    let two = two.set("spread", 100.0);
     let heard = two.note(69.0, 8.0).play(4.0);
     let left = heard.hz(0.0, 4.0);
     assert!((left - 427.5).abs() < 1.0, "{left} on the left");

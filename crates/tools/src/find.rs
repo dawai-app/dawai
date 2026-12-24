@@ -473,7 +473,7 @@ It plays notes, so it goes in a Notes box (notes).
   level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
   copies: 1 to 7. Starts at 1. How many saws play at once, slightly apart, for a thicker sound. It's also called unison, or a supersaw. Together they're about as loud as one.
   detune: 0 st to +1 st. Starts at +0.2 st. How far apart the copies are in pitch: the outermost are this far below and above the note. It needs 2 copies or more.
-  spread: 0 % to 100 %. Starts at 100 %. How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more.";
+  spread: 0 % to 100 %. Starts at 70 %. How far the copies go to the left and right. At 0 % they're all in the middle. It needs 2 copies or more. With just 2, the further apart they go, the less they wobble against each other.";
         let also = "Also found for \"filter\": follow.";
         assert_eq!(
             said(&["filter", "saw"]),
