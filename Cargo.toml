@@ -4,6 +4,7 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
+license = "GPL-3.0-only"
 
 # Every working copy has a build folder of its own, so it's kept small: a failure still says its file and line, but a
 # debugger can't show values. Incremental data stays on: without it, checking one changed node takes twice as long. And don't

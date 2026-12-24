@@ -1,6 +1,6 @@
 # How the work runs in aaw
 
-One private repository, [dawai-app/dawai](https://github.com/dawai-app/dawai). One new aaw workspace. This describes how the work should flow. **The new workspace's assistant sets it up,** using aaw's setup guide.
+One public repository, [dawai-app/dawai](https://github.com/dawai-app/dawai). One new aaw workspace. This describes how the work should flow. **The new workspace's assistant sets it up,** using aaw's setup guide.
 
 ## Who does what
 
