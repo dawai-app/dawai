@@ -2,6 +2,7 @@
 import { colours, drawWho, type Person } from "../../look/index.ts";
 import { startOf } from "../bars.ts";
 import { barAfter } from "../loop.ts";
+import { landsAt } from "../model.ts";
 import { over, type LanePart } from "../slot.ts";
 
 /** By the beat it lands on. Several in one place become a number. */
@@ -9,7 +10,7 @@ function landings({ song, track, now, line }: LanePart) {
   const [from, to] = line.view, all = new Map<number, Person[]>();
   for (const change of song.coming) {
     if (change.track !== track.id || change.when !== undefined) continue; // nobody knows yet where, or it doesn't as things are
-    const at = startOf(song, barAfter(song, now, Math.ceil(change.bar)));
+    const at = startOf(song, barAfter(song, now, Math.ceil(landsAt(change))));
     if (at >= from && at <= to) all.set(at, [...(all.get(at) ?? []), change.who]);
   }
   return all;

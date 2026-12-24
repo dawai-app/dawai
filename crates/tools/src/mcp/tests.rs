@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 mod copies;
+mod saving;
+mod slices;
 mod slow;
 
 /// A program with an empty song.
@@ -27,6 +29,8 @@ struct Stand {
     songs: Option<Box<dyn Fn() -> Box<dyn crate::Songs> + Send>>,
     /// What it says each time it's asked whether everything is saved. After the last of these, everything is.
     saves: VecDeque<crate::Saved>,
+    /// Why the song can't be saved, while it can't.
+    unsaved: Option<String>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -122,6 +126,10 @@ impl Dawai for Stand {
         Ok(songs())
     }
 
+    fn cant_save(&self) -> Option<String> {
+        self.unsaved.clone()
+    }
+
     fn saved(&mut self) -> crate::Saved {
         self.saves.pop_front().unwrap_or(crate::Saved::All)
     }
@@ -144,6 +152,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         other: None,
         songs: None,
         saves: VecDeque::new(),
+        unsaved: None,
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -445,7 +454,10 @@ fn it_only_says_when_a_name_was_used_after_a_minute() {
     };
     let begins = |seconds| begins(&asker, &Came::Back(Some(Duration::from_secs(seconds))));
     assert_eq!(begins(59), "You are Moss, as before.\n\n");
-    assert!(begins(60).starts_with("You are Moss. That name was last used 1 minute ago. If you"));
+    assert!(
+        begins(60)
+            .starts_with("You are Moss, as before. That name was last used 1 minute ago. If this")
+    );
     assert!(begins(599).contains("last used 9 minutes ago"));
 }
 

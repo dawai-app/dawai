@@ -5,7 +5,7 @@ import { side } from "../link/shown.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { barAt, startOf, through } from "../views/bars.ts";
 import { bandOf } from "../views/loop.ts";
-import type { Act, Ahead, Clip, Looping, Node, Now, Said, Song, Track, View } from "../views/model.ts";
+import type { Act, Ahead, Change, Clip, Looping, Node, Now, Said, Song, Track, View } from "../views/model.ts";
 import { placedAt, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
@@ -93,6 +93,54 @@ const launched: Record<string, Partial<Track>> = {
 };
 const change = (list: Track[], by: Record<string, Partial<Track>>) => list.map((t) => ({ ...t, ...by[t.id] }));
 
+const later = (id: string, who: Change["who"], text: string, bar: number, more: Partial<Change> = {}): Change => ({ id, who, text, bar, ...more });
+const agent = (who: Change["who"], words: string) => ({ who, text: words });
+/** Twelve clips on Bass, with names that come again, and two clips on Lead with empty slots between them. */
+const many = () => {
+  const names = ["Answer", "Rolling", "Long notes", "Late night", "Answer", "Sparse", "Busy", "Late night", "Late night", "Walking", "Held", "Last one"];
+  return change(usual, { bass: { clips: names.map((name) => ({ ...usual[3]!.clips[0]!, name })), launched: 8 }, lead: { clips: [usual[5]!.clips[0], undefined, undefined, undefined, usual[5]!.clips[1]] } });
+};
+/** Live playing: launching and what's waiting. */
+const LIVE: Record<string, () => Partial<Song>> = {
+  // A person's own, what some wait for, and clips that wait in the grid. Perc alone goes back to the song.
+  waiting: () => ({
+    tracks: change(usual, { perc: { launched: 1 }, bass: { waiting: { slot: 0, ...agent(moss, ask.has("paused") ? "On Play" : "In 2 bars") } }, hats: { waiting: { slot: 1, ...agent(pico, "When loaded") } }, chords: { waiting: { slot: 1, ...agent(you, ask.has("paused") ? "On Play" : "Next bar") } } }),
+    coming: [
+      later("r1", you, "Space to 90 %", 0, { long: 3 }),
+      later("w1", you, "Launch “Stabs” on Chords", 1, { track: "chords" }),
+      later("w2", you, "Launch row 2", 1),
+      later("w3", you, "Jump to Drop 2", 1),
+      later("w4", you, "Stop Lead", 1, { track: "lead" }),
+      later("w5", you, "Energy to 90 %, over 4 bars", 1, { long: 4 }),
+      later("w6", you, "Back to the song", 1),
+      later("w7", pico, "Start Hat variations on Hats", 4, { track: "hats" }),
+      later("w8", moss, "Drive: listen to Echo", 2, { track: "bass", waits: "“Remove the echo”, by Pico" }),
+      later("w9", pico, "Remove the echo", 2, { track: "bass" }),
+      later("w10", pico, "Perc: add a rain loop", 3, { track: "perc", waits: "rain.wav to load", loading: true }),
+    ],
+  }),
+  // A Cancel that's refused: one change needs the first, and seven need the second.
+  refused: () => ({ coming: [
+    later("one", moss, "Drive: add an echo", 2, { track: "bass", refused: "Not cancelled. “Echo on Drive”, by Pico, needs it.", needs: ["n0"] }),
+    later("n0", pico, "Echo on Drive", 2, { track: "bass" }),
+    later("seven", you, "Perc: a new sampler", 3, { track: "perc", refused: "Not cancelled. 7 later changes need it.", needs: ["n1", "n2", "n3", "n4", "n5", "n6", "n7"] }),
+    ...["Tune it down", "Shorter hits", "More room", "A second take", "Quieter claps", "Toms to the left", "Shaker off"].map((what, i) => later(`n${i + 1}`, i % 2 ? moss : pico, what, 4 + i, { track: "perc" })),
+  ] }),
+  clips12: () => ({ tracks: many() }),
+  // Seven tracks to take back.
+  away: () => ({ tracks: change(usual, { kick: { launched: 0 }, hats: { launched: 1 }, perc: { launched: "stopped" }, bass: { launched: 1 }, chords: { launched: 0 }, lead: { launched: 1 }, dust: { launched: 0 } }) }),
+  // Knobs held and ramping, and every track on the song.
+  knobs: () => ({ macros: base.macros.map((m) => (m.id === "energy" ? { ...m, value: 0.7, held: "35 %" } : m.id === "space" ? { ...m, ramp: { to: 0.9, text: "to 90 %, 6 bars left" } } : m)) }),
+  // Twenty on one bar, two of them yours.
+  twenty: () => ({ coming: Array.from({ length: 20 }, (_, i) => later(`t${i}`, i === 7 || i === 15 ? you : i % 2 ? pico : moss, i === 7 ? "Stop Lead" : i === 15 ? "Launch row 2" : `Change number ${i + 1}`, 3)) }),
+  // Two long labels of agents' fill both lines of the bar before yours.
+  crowd: () => ({ coming: [
+    later("a", moss, "Chords: thin out the low notes and hold the top one", 1, { track: "chords" }),
+    later("b", pico, "Hats: open the filter a little more every other bar", 1, { track: "hats" }),
+    later("mine", you, "Launch “Rolling” on Bass", 2, { track: "bass" }),
+  ] }),
+};
+
 function make(): Song {
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
@@ -148,6 +196,7 @@ function make(): Song {
     return { ...base, tracks: change(usual, { perc: { nodes: [box("Clap"), inside("Clap", sampler, "Sample missing"), inside("Clap", filter), box("Tom"), inside("Tom", sampler), inside("Tom", filter, "Off"), box("Shaker"), inside("Shaker", sampler), usual[2]!.nodes[1]!], controls: [{ ...n("Envelope", s("Decay", 0.4, "325 ms")), moves: { node: 2, setting: 0 } }] } }),
       macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [{ track: "perc", node: 4 }, { track: "perc", node: 5 }, { track: "perc", node: 8 }] } : m)) };
   }
+  if (Object.hasOwn(LIVE, state)) return { ...base, ...LIVE[state]!() };
   if (state === "big") return { ...base, ...big() };
   if (state === "long") return { ...base, tracks: long(), macros: [], coming: [] };
   return base;
@@ -185,11 +234,12 @@ function roundAhead(song: Song, beat: number): ReturnType<NonNullable<Now["ahead
 const kept = (bars: number): Said => ({ id: `kept ${bars}`, kept: true, text: `Put the last ${bars} bars in the song, bars ${22 - bars} to 21`, actions: [{ name: "Undo", onPress() {} }] });
 const SAID: Record<string, Said> = {
   kept: kept(8),
+  late: { id: "late", stays: true, text: "Too late to cancel “Swap to Rolling”. It landed at bar 23.", actions: [{ name: "Undo", onPress() {} }] },
   failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
 };
 
 export function Views() {
-  const [song, set] = useState(() => looping(moved(make()))), [playing, play] = useState(true), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
+  const [song, set] = useState(() => looping(moved(make()))), [playing, play] = useState(!ask.has("paused")), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
   const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
   // With &move, Song is zoomed and scrolled from here.
   const [line] = useState(() => {
@@ -251,6 +301,7 @@ export function Views() {
       macro: (id, value) => (reached.current++, set)((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value } : m)) })),
       setting: (id, i, k, value, control) => trackMoved(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: reads(v.name, value) } : v)) } : x)) }; }),
       cancel: (id) => set((o) => ({ ...o, ...(o.loop?.waiting?.id === id && { loop: { now: o.loop.now } }), coming: o.coming.filter((c) => c.id !== id) })),
+      closeRefusal: (id) => set((o) => ({ ...o, coming: o.coming.map((c) => (c.id === id ? { ...c, refused: undefined, needs: undefined } : c)) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
