@@ -237,7 +237,7 @@ fn an_undo_stays_in_the_list_if_some_of_what_it_takes_back_was_heard() {
         asked.unwrap().unwrap().number
     });
     assert_eq!(listed(&desk), [heard, waits]);
-    desk.does(|dawai| drop(dawai.stage.play_to(200_000)));
+    desk.does(|dawai| drop(dawai.stage.play_to(100_000)));
     assert_eq!(listed(&desk), [waits]);
     let undo = agent_undoes(&desk, waits, 4);
     assert_eq!(listed(&desk), [undo]);

@@ -14,11 +14,7 @@ use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-<<<<<<< HEAD
 use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn, When};
-=======
-use stage::{Act, Ask, Asked, Cancelled, Landed, Press, Refused, Stage, Told, Turn};
->>>>>>> origin/main
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -656,7 +652,7 @@ impl OpenSong {
     /// A person launches clips, stops tracks or gives them back to the song, in the window. This is the one way in for that.
     ///
     /// While the song plays it's on the next bar line, unless they say another moment. If it plays with the sound off, a launch
-    /// turns the sound on at once, as "Hear it" does, and the clip still waits for its moment.
+    /// turns the sound on at once and is their press of Play, as "Hear it" is, and the clip still waits for its moment.
     ///
     /// While nothing plays, a stop or a way back happens at once. A launch starts the
     /// music from the start of the bar the song stands in, or of the bars that go round if that's later. That's a press of
@@ -676,11 +672,12 @@ impl OpenSong {
         let launches = acts.iter().any(|act| matches!(act, Act::Launch { .. }));
         let ask = Ask::person(by.clone());
         if self.stage.is_playing() {
-            let asked = self.cue(title, acts, ask.at(when.unwrap_or(When::Bar)))?;
+            // The sound first, so that nothing waits if it can't come on. It's their Play, as "Hear it" is.
             if launches && !self.is_wanted() {
-                self.play_aloud().map_err(cant)?;
+                let heard = self.pressed(by.clone(), Press::Play, Self::play_aloud);
+                heard.map_err(cant)?;
             }
-            return Ok(asked);
+            return self.cue(title, acts, ask.at(when.unwrap_or(When::Bar)));
         }
         if !launches {
             return self.cue(title, acts, ask.at(When::Now));
@@ -2217,7 +2214,6 @@ impl link::Dawai for OpenSong {
 
     fn jump(&mut self, to: Ticks, by: By) -> Result<(), String> {
         self.pressed(by, Press::Jump, |open| open.jump(to))
-<<<<<<< HEAD
     }
 
     fn performs(
@@ -2228,8 +2224,6 @@ impl link::Dawai for OpenSong {
         by: By,
     ) -> Result<Asked, Refused> {
         self.performs(title, acts, when, by)
-=======
->>>>>>> origin/main
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {

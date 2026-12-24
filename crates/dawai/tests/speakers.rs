@@ -1398,11 +1398,15 @@ fn a_persons_launch_turns_the_sound_on_for_what_an_agent_plays() {
     let (device, mut open, launch) = open_to_launch();
     open.play().unwrap();
     assert!(silent(&ask(&device, 20_000)));
+    // It's their Play: a stop the agent has waiting would end what they've begun to listen to.
+    let stop = Ask::agent(agent()).at(When::FourBars);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
     let asked = open.performs("launch Bass/Idea", launch, None, by());
     assert!(asked.unwrap().landed.is_none());
     assert!(open.sounding().is_heard);
     assert!(!silent(&ask(&device, 20_000)));
-    assert_eq!(open.stage().waiting().len(), 1);
+    let waiting = open.stage().waiting();
+    assert_eq!(waiting.len(), 1, "only the launch: {waiting:?}");
     // A stop doesn't turn anything on.
     let (device, mut open, _) = open_to_launch();
     open.play().unwrap();
