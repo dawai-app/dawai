@@ -562,3 +562,120 @@ fn a_ramp_never_jumps_where_the_song_does() {
         a_ramp_to_where_it_is_is_silent(&[], None, When::Now, at);
     }
 }
+
+fn someone() -> By {
+    person().by
+}
+
+/// A person presses a clip while nothing plays: the music starts from the line of the bar the song stands in, with the clip
+/// from its first sample, and it's their press of Play.
+#[test]
+fn a_persons_launch_starts_the_music_on_the_bar_line() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let mut open = open(&grid);
+    let line = bar(&song, 2);
+    open.jump(Ticks(line.0 + 700)).unwrap();
+    let acts = launch(&clips[..1]);
+    let asked = open.performs("launch Bass/Idea", acts, None, someone());
+    assert!(asked.unwrap().waiting.is_none());
+    assert!(open.sounding().is_playing && open.has_everything_landed());
+    assert_eq!(open.sounding().at, line);
+    assert!(open.sounding().clips.contains(&clips[0]));
+    // It was told on the line, which is where it's kept from.
+    let bass = track(&song, "Bass");
+    let plays = open.stage().tracks();
+    let told = plays.iter().find(|one| one.track == bass).unwrap();
+    assert_eq!(told.told_at, Some(line));
+    // They went to the line and pressed Play.
+    let noted = open.stage().log_since(0).filter_map(|entry| entry.noted);
+    let presses = noted.filter_map(|noted| match noted.what {
+        stage::What::Press(press) => Some((press, noted.by.clone().unwrap().who)),
+        _ => None,
+    });
+    let presses: Vec<_> = presses.collect();
+    let p1 = || Who::new("p1");
+    let both = [(stage::Press::Jump, p1()), (stage::Press::Play, p1())];
+    assert_eq!(presses, both);
+
+    let mut twin = self::open(&written(&song, 0, line, Ticks(0)));
+    twin.jump(line).unwrap();
+    twin.play().unwrap();
+    let long = 3 * RATE as usize;
+    same(&played(&mut open, long), &played(&mut twin, long), "Play");
+}
+
+/// While it goes round some bars, the music starts inside them.
+#[test]
+fn a_persons_launch_before_the_bars_that_go_round_starts_with_them() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let mut open = open(&grid);
+    let (from, to) = (bar(&song, 2), bar(&song, 3));
+    let round = Loops::These { from, to };
+    open.jump(Ticks(300)).unwrap();
+    open.cue("loop", vec![Act::Loop(round)], person()).unwrap();
+    let acts = launch(&clips[..1]);
+    open.performs("launch", acts, None, someone()).unwrap();
+    assert_eq!(open.sounding().at, from);
+}
+
+/// While the song plays it's the next bar line, or the moment they say. A stop and the way back are the same acts.
+#[test]
+fn a_persons_launch_while_it_plays_comes_on_the_next_bar() {
+    let song = a_song(8);
+    let (grid, clips) = with_a_row(&song);
+    let mut open = open(&grid);
+    let mut twin = self::open(&written(&song, 0, bar(&song, 2), Ticks(0)));
+    for each in [&mut open, &mut twin] {
+        each.play().unwrap();
+    }
+    let mut heard = played(&mut open, 1_000);
+    let acts = launch(&clips[..1]);
+    let asked = open.performs("launch", acts, None, someone()).unwrap();
+    assert!(asked.landed.is_none());
+    assert_eq!(open.stage().waiting()[0].asked, When::Bar);
+    let long = 3 * RATE as usize;
+    heard.extend(played(&mut open, long - 1_000));
+    same(&heard, &played(&mut twin, long), "on the bar");
+    assert!(open.sounding().clips.contains(&clips[0]));
+
+    let bass = track(&song, "Bass");
+    let stop = vec![Act::Silence { track: bass }];
+    let asked = open.performs("stop Bass", stop, Some(When::Now), someone());
+    assert!(asked.unwrap().landed.is_some());
+    played(&mut open, 2_000);
+    assert!(!open.sounding().clips.contains(&clips[0]));
+    let plays = open.stage().tracks();
+    let stopped = plays.iter().find(|one| one.track == bass).unwrap();
+    assert!(matches!(stopped.plays, stage::OnTrack::Nothing { .. }));
+    let back = vec![Act::Back { track: None }];
+    open.performs("back", back, Some(When::Now), someone())
+        .unwrap();
+    let plays = open.stage().tracks();
+    let follows = |one: &stage::TrackPlays| matches!(one.plays, stage::OnTrack::Timeline);
+    assert!(plays.iter().all(follows));
+}
+
+/// It doesn't start the music, and it's there when someone does.
+#[test]
+fn a_persons_stop_while_nothing_plays_happens_at_once() {
+    let song = a_song(8);
+    let mut open = open(&song);
+    let tracks = ["Bass", "Tune"].map(|name| track(&song, name));
+    let stop = tracks.map(|track| Act::Silence { track });
+    let asked = open.performs("stop every track", stop.into(), None, someone());
+    assert!(asked.unwrap().landed.is_some());
+    assert!(!open.sounding().is_playing && open.has_everything_landed());
+    let stopped = |one: &stage::TrackPlays| matches!(one.plays, stage::OnTrack::Nothing { .. });
+    assert_eq!(
+        open.stage()
+            .tracks()
+            .iter()
+            .filter(|one| stopped(one))
+            .count(),
+        2
+    );
+    open.play().unwrap();
+    assert_eq!(played(&mut open, 20_000), vec![[0.0; 2]; 20_000]);
+}

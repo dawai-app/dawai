@@ -6,6 +6,7 @@ import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
 import { mostRows, openHigh, rowsOf } from "../rows.ts";
 import { tab, type TabPart } from "../slot.ts";
+import { LoopLength } from "../typed.tsx";
 
 export default tab({
   order: 10,
@@ -13,10 +14,17 @@ export default tab({
   ofClip: true,
   Show: (p) => (p.openTrack ? <InOpenTrack {...p} /> : p.track.noNotes || !p.inClip ? <None {...p} /> : <Roll {...p} />),
   Tools: (p) => (<>
+    {p.openTrack && <div className="loop">{p.inClip && <Loop {...p} />}</div>}
     <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>
     {p.openTrack && <CopyToClips {...p} />}
   </>),
 });
+
+/** Above the tools of an open track. The bar is the song's where the clip starts, and a clip from the grid has its own. */
+function Loop({ song, track, inClip, act }: TabPart) {
+  const { clip, id, from } = inClip!;
+  return <LoopLength key={id} song={song} clip={clip} at={track.placed.some((p) => p.clip === clip) ? from : undefined} act={act} />;
+}
 
 /** Under the tools of an open track. The clip there can be one from the grid, playing over the song. */
 function CopyToClips({ track, inClip, act }: TabPart) {

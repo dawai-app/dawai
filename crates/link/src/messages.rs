@@ -7,7 +7,9 @@ use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
-use stage::{Act, IsSet, Looping, Loops, NextBar, Refused, SettingTaken, Taker, Waiting};
+use stage::{
+    Act, IsSet, Looping, Loops, NextBar, OnTrack, Refused, SettingTaken, Taker, TrackPlays, Waiting,
+};
 use time::Ticks;
 
 /// Someone who works on the song. `id` is permanent, and is who a change is by.
@@ -99,6 +101,7 @@ pub fn whole(number: u64, song: &Song, now: &Now) -> Vec<u8> {
     for (name, what) in [
         ("people", &now.people),
         ("waiting", &now.waiting),
+        ("plays", &now.plays),
         ("loop", &now.loops),
         ("bars", &now.bars),
         ("playback", &now.playback),
@@ -147,6 +150,7 @@ pub fn change_ends(answer: Option<&Answer>) -> Vec<u8> {
 pub struct Now {
     pub people: Json,
     pub waiting: Json,
+    pub plays: Json,
     pub loops: Json,
     pub bars: Json,
     pub playback: Json,
@@ -168,6 +172,7 @@ impl Now {
         let all = [
             ("people", &self.people, &before.people),
             ("waiting", &self.waiting, &before.waiting),
+            ("plays", &self.plays, &before.plays),
             ("loop", &self.loops, &before.loops),
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
@@ -271,7 +276,48 @@ pub fn waiting(all: &[Waiting], goes_round: bool) -> Json {
         if !one.worked_out {
             line["worked_out"] = false.into();
         }
+        if one.is_cue {
+            let does = one.acts.iter().filter_map(|act| match act {
+                Act::Launch { clip } => Some(json!({"launch": clip.to_string()})),
+                Act::Silence { track } => Some(json!({"stop": track.to_string()})),
+                Act::Back { track: Some(track) } => Some(json!({"back": track.to_string()})),
+                Act::Back { track: None } => Some(json!({"back": "all"})),
+                _ => None,
+            });
+            let does: Vec<Json> = does.collect();
+            if !does.is_empty() {
+                line["does"] = does.into();
+            }
+        }
         line
+    });
+    each.collect()
+}
+
+/// What each track plays in place of its timeline. One that follows it isn't in the list.
+pub fn plays(all: &[TrackPlays]) -> Json {
+    let each = all.iter().filter_map(|one| {
+        let at = one.told_at?.quarters();
+        let track = one.track.to_string();
+        Some(match &one.plays {
+            OnTrack::Timeline => return None,
+            OnTrack::Nothing { by } => {
+                json!({"track": track, "by": by.id(), "at": at, "nothing": true})
+            }
+            OnTrack::Clip { clip, since, by } => {
+                let mut line = json!({
+                    "track": track,
+                    "by": by.id(),
+                    "at": at,
+                    "clip": clip.to_string(),
+                    "since": since.quarters(),
+                });
+                if one.is_gone {
+                    line["gone"] = true.into();
+                }
+                line
+            }
+        })
     });
     each.collect()
 }
@@ -1131,6 +1177,105 @@ mod tests {
     }
 
     #[test]
+    fn a_cue_that_waits_says_what_it_does_to_each_track() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let line =
+            |number, who, title: &str, tracks: &[&str], asked, lands: (f64, f64), acts| Waiting {
+                worked_out: true,
+                number,
+                who: Who::new(who),
+                title: title.into(),
+                tracks: tracks.iter().map(|track| id(track)).collect(),
+                is_cue: true,
+                acts,
+                asked,
+                lands: Some(Place {
+                    song: Ticks::from_quarters(lands.0),
+                    running: Ticks::from_quarters(lands.1),
+                    sample: 0,
+                }),
+                held: false,
+                needs: vec![],
+                loading: vec![],
+            };
+        let launches = vec![
+            Act::Launch { clip: id("c31") },
+            Act::Silence { track: id("t11") },
+            // What a cue does besides isn't about what tracks play.
+            Act::Stop,
+        ];
+        let back = vec![
+            Act::Back {
+                track: Some(id("t10")),
+            },
+            Act::Back { track: None },
+        ];
+        let all = [
+            line(
+                417,
+                "p1",
+                "launch Loops, stop Bass",
+                &["t10", "t11"],
+                When::Bar,
+                (96.0, 136.5),
+                launches,
+            ),
+            line(
+                418,
+                "a2",
+                "back to the song",
+                &[],
+                When::FourBars,
+                (112.0, 152.5),
+                back,
+            ),
+        ];
+        let written = numbers(&waiting(&all, false));
+        assert_eq!(written, numbers(&example("dawai-waiting-cue")["waiting"]));
+    }
+
+    #[test]
+    fn what_tracks_play_is_the_example() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let quarters = Ticks::from_quarters;
+        let line = |track, plays, at, is_gone| TrackPlays {
+            track: id(track),
+            plays,
+            told_at: Some(quarters(at)),
+            is_gone,
+        };
+        let clip = |clip, since, by| OnTrack::Clip {
+            clip: id(clip),
+            since: quarters(since),
+            by: Who::new(by),
+        };
+        let nothing = OnTrack::Nothing { by: Who::new("a2") };
+        let follows = TrackPlays {
+            track: id("t13"),
+            plays: OnTrack::Timeline,
+            told_at: None,
+            is_gone: false,
+        };
+        let all = [
+            line("t10", clip("c31", 104.5, "p1"), 64.0, false),
+            line("t11", nothing, 80.0, false),
+            line("t12", clip("c33", 120.5, "a2"), 80.0, true),
+            follows,
+        ];
+        let now = Now {
+            plays: plays(&all),
+            ..Now::default()
+        };
+        let [written] = &now.since(&Now::default())[..] else {
+            panic!("one message");
+        };
+        assert_eq!(
+            numbers(&json(written.clone())),
+            numbers(&example("dawai-plays"))
+        );
+    }
+
+    #[test]
     fn a_refusal_has_what_the_example_has() {
         let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
         let by = || By::new(&Who::new("p1"), 0, 1);
@@ -1236,6 +1381,7 @@ mod tests {
         let now = Now {
             people: example["people"].clone(),
             waiting: example["waiting"].clone(),
+            plays: example["plays"].clone(),
             loops: example["loop"].clone(),
             bars: example["bars"].clone(),
             playback: example["playback"].clone(),

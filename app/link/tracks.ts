@@ -62,7 +62,7 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       const { happened, people, you } = dawai.known(), by = removedBy(happened, id);
       // Your own, or nobody knows: nothing to say.
       if (!by || by.who === you) return;
-      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”.`), by.number, "Undo theirs");
+      notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”.`), by.number, { back: "Undo theirs" });
     },
   };
 }
