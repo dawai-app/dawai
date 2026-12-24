@@ -55,14 +55,15 @@ function turns(rate, L, R, why) {
     if (now > P.breaks) continue;
     // It has to have been the same for a while, not sliding.
     const was = at.slice(Math.max(0, i - 4), i - 1).filter((p) => p.w);
-    if (was.length < 2 || was.some((p) => semis(p.w.lag, a.w.lag) > P.still)) continue;
+    if (was.length < (P.was ?? 2) || was.some((p) => semis(p.w.lag, a.w.lag) > P.still)) continue;
     // Then something repeats again soon, and goes on so.
     let then = null;
     const lastEnd = a.e + ms(10 + P.gap + P.after + P.high);
     for (let j = i; j < at.length && at[j].e <= lastEnd; j++) {
       const from = at[j].e - W;
       if (!at[j].w || from < a.e) continue;
-      if (at[j + 1]?.w && semis(at[j + 1].w.lag, at[j].w.lag) < P.still) { then = at[j]; break; }
+      let goes = true; for (let k = 1; k <= (P.next ?? 1); k++) if (!at[j + k]?.w || semis(at[j + k].w.lag, at[j].w.lag) >= (P.stays ?? P.still)) goes = false;
+      if (goes) { then = at[j]; break; }
     }
     if (!then) { why?.({ at: a.e / r, no: 'nothing repeats after' }); continue; }
     const apart = semis(then.w.lag, a.w.lag);
