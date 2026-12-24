@@ -1026,6 +1026,21 @@ fn a_persons_keep_brings_the_change_along_that_waits_on_a_clip_it_cuts() {
     assert!(jam.open.stage().sound() == jam.song().records());
 }
 
+/// Bars go round over the part before the cut, and it still lands at once: bringing the change along would only let it be heard
+/// sooner. An agent's waits (`behind_the_song_it_waits_if_the_song_can_go_back_before_the_cut`).
+#[test]
+fn a_persons_keep_behind_the_song_brings_nothing_along() {
+    let (mut jam, waits) = a_keep_ahead_in_a_clip_that_waits(|_, _| vec![]);
+    let (from, to) = (Ticks(0), Ticks(16 * BAR));
+    jam.cue(Act::Loop(Loops::These { from, to }), When::Now);
+    assert!(jam.open.stage().course().goes_round().is_some());
+    let keep = jam.would(1, Some(BAR)).unwrap();
+    let (_, made) = jam.open.keep(&press_for(&keep), person()).unwrap();
+    assert_eq!(made.landed.unwrap().edits, [made.number]);
+    let waiting = jam.open.stage().waiting();
+    assert!(waiting.iter().any(|one| one.number == waits));
+}
+
 /// What gives a track a sampler with a recording that isn't there, so the change can't come yet.
 fn loads(song: &mut Song, track: Id) -> Vec<Step> {
     let has = |id: &Id| song.records().value(*id, "is") == Some("notes".into());

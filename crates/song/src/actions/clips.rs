@@ -63,6 +63,15 @@ pub struct Put {
     pub left_out: Vec<(Id, String)>,
 }
 
+/// If this clip is split, the second part is the clip itself, with its players and whatever still waits for it, and the first is
+/// the new one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecondStays {
+    pub clip: Id,
+    /// The first part is in [`Outcome::cut`](crate::Outcome::cut) then, so that it isn't there before what waits for the clip.
+    pub first_waits: bool,
+}
+
 /// The clips on the timelines of some tracks from here until just before there, again from `to` on.
 #[derive(Clone, Debug)]
 pub struct CopyBars {
@@ -324,14 +333,13 @@ impl SongDraft<'_> {
         })
     }
 
-    /// The same, but if this clip is split, the second part is the clip itself, with its players and whatever still waits for
-    /// it, and the first is the new one.
+    /// The same, but of this clip the second part can stay the clip itself.
     pub fn clear_around(
         &mut self,
         tracks: &[Id],
         from: Ticks,
         until: Ticks,
-        second_stays: Option<Id>,
+        second_stays: Option<SecondStays>,
     ) -> Result<(), Refusal> {
         self.whole(|draft| {
             for track in tracks {
@@ -581,18 +589,22 @@ impl SongDraft<'_> {
         track: Id,
         bars: Span,
         but: &BTreeSet<Id>,
-        second_stays: Option<Id>,
+        second_stays: Option<SecondStays>,
     ) -> Result<(), Refusal> {
         for (clip, span) in self.clips_in(track, bars) {
             if but.contains(&clip) {
                 continue;
             }
+            let stays = second_stays.filter(|stays| stays.clip == clip);
             match (span.at < bars.at, bars.until < span.until) {
                 (false, false) => self.step(Step::Remove(clip))?,
                 (true, false) => self.trim(clip, span.at, bars.at)?,
                 (false, true) => self.trim(clip, bars.until, span.until)?,
-                (true, true) if second_stays == Some(clip) => {
-                    self.piece(clip, span.at, bars.at, span.at)?;
+                (true, true) if stays.is_some() => {
+                    let first = self.piece(clip, span.at, bars.at, span.at)?;
+                    if stays.is_some_and(|stays| stays.first_waits) {
+                        self.cut.push((clip, first));
+                    }
                     self.trim(clip, bars.until, span.until)?;
                 }
                 (true, true) => {

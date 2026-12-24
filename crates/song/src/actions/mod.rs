@@ -14,7 +14,7 @@ mod notes;
 mod outcome;
 mod swap;
 
-pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt};
+pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt, SecondStays};
 pub use copy::{CopyNode, CopyTrack};
 pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
