@@ -7,17 +7,26 @@
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use std::io::Write;
+use std::process::Command;
 use time::Ticks;
 
 const TRACKS: usize = 120;
 const RATE: usize = 48_000;
 /// Every track of First song but the pad plays from here.
 const BAR: f64 = 25.0;
-const TURNS: usize = 10;
+/// So many times this program is started at most, and so often the song is played in each: so many pieces, each so many samples long.
+const STARTS: usize = 12;
+const TIMES: usize = 3;
+const PIECES: usize = 16;
+const LONG: usize = 256;
+/// Tells a start of this program that it's one of those.
+const ONE: &str = "DAWAI_STAYS_FAST_ONE";
 
-/// The song may take this many of our sums, and no more. NOT MEASURED YET.
-/// Only the chief architect raises it. Lower it when something got faster.
-const MOST: f64 = f64::INFINITY;
+/// A quarter of a second of the song may take this many of our sums, and no more. On 24 December 2026, in Docker on an M4 Pro,
+/// it took 47.0 to 47.9, and up to 48.9 with builds beside it. With the saw's short way for one copy taken out it took 55.7 or
+/// more. So there's over 5 % on both sides.
+/// Only the chief architect raises it, with a reason here. Lower it when something got faster.
+const MOST: f64 = 52.0;
 
 /// First song and more tracks, each with one saw through a filter and two notes a bar that leave no gap, as the Tester has
 /// them on the Mac. They're too quiet to hear, which costs the same.
@@ -146,39 +155,70 @@ fn takes(what: impl FnOnce()) -> f64 {
     worked() - from
 }
 
+/// How many of our sums the song takes, in this start of the program.
+fn sums_it_takes() -> f64 {
+    let many = many_tracks();
+    let mut sum = Sum::new();
+    let mut took = [const { vec![] }; PIECES];
+    for _ in 0..TIMES {
+        let mut open = OpenSong::new(many.clone(), Moves::Steps);
+        open.jump(Ticks::from_quarters((BAR - 1.0) * 4.0)).unwrap();
+        open.play().unwrap();
+        let mut loudest = 0.0f32;
+        let mut play = |samples| {
+            let heard = |piece: &[[f32; 2]]| {
+                let all = piece.as_flattened().iter();
+                loudest = all.fold(loudest, |most, x| x.abs().max(most));
+            };
+            open.go_on(samples, heard).unwrap();
+        };
+        play(LONG * 8); // until every voice has begun
+        // Each piece is as short as our sum and right beside it, so whatever else runs slows both.
+        for took in &mut took {
+            let piece = takes(|| play(LONG));
+            took.push(piece / takes(|| sum.run()));
+        }
+        assert!(loudest > 0.01, "nothing played");
+        let how = open.how_are_you();
+        assert!(how.refused.is_none(), "{:?}", how.refused);
+    }
+    // The middle one of each piece, for a quarter of a second of the song.
+    let middles = took.iter_mut().map(|took| {
+        took.sort_by(f64::total_cmp);
+        took[TIMES / 2]
+    });
+    middles.sum::<f64>() * (RATE / 4) as f64 / (PIECES * LONG) as f64
+}
+
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn many_tracks_take_no_longer_to_play_in_full() {
-    let mut open = OpenSong::new(many_tracks(), Moves::Steps);
-    let to = Ticks::from_quarters((BAR - 1.0) * 4.0);
-    open.jump(to).unwrap();
-    open.play().unwrap();
-    let mut loudest = 0.0f32;
-    let mut play = |samples| {
-        let heard = |piece: &[[f32; 2]]| {
-            let all = piece.as_flattened().iter();
-            loudest = all.fold(loudest, |most, x| x.abs().max(most));
-        };
-        open.go_on(samples, heard).unwrap();
-    };
-    play(RATE / 4); // until every voice has begun
-
-    let mut sum = Sum::new();
-    sum.run(); // so its memory is there
-    let (mut song, mut sums) = (f64::INFINITY, f64::INFINITY);
-    for _ in 0..TURNS {
-        song = song.min(takes(|| play(RATE / 10)));
-        sums = sums.min(takes(|| sum.run()));
+    if std::env::var_os(ONE).is_some() {
+        return writeln!(std::io::stdout(), "\nSums: {}", sums_it_takes()).unwrap();
     }
-    assert!(loudest > 0.01, "nothing played");
-    let how = open.how_are_you();
-    assert!(how.refused.is_none(), "{:?}", how.refused);
-
-    let is = song / sums;
+    // About one start in three is slow from beginning to end, by up to a third, and the next one isn't: it's chance, and
+    // nobody knows of what yet. So the best start counts.
+    let start = || -> f64 {
+        let mut one = Command::new(std::env::current_exe().unwrap());
+        let one = one.args([
+            "--ignored",
+            "--exact",
+            "many_tracks_take_no_longer_to_play_in_full",
+        ]);
+        let went = one.env(ONE, "1").output().unwrap();
+        let said = String::from_utf8_lossy(&went.stdout);
+        let sums = said.lines().find_map(|line| line.strip_prefix("Sums: "));
+        sums.unwrap_or_else(|| panic!("{said}")).parse().unwrap()
+    };
+    let mut best = f64::INFINITY;
+    let mut starts = 0;
+    // One that's clearly good enough will do, so it only takes long before it fails.
+    while starts < STARTS && best > 0.95 * MOST {
+        best = best.min(start());
+        starts += 1;
+    }
     let said = format!(
-        "{TRACKS} tracks: a tenth of a second takes {:.1} ms, our sum {:.1} ms: {is:.3} sums, at most {MOST}",
-        song * 1e3,
-        sums * 1e3
+        "a quarter of a second of {TRACKS} tracks takes {best:.1} of our sums, at most {MOST}: the best of {starts} starts."
     );
     // Not by println, which a test that passes keeps to itself: checks/full/tests-in-full shows it.
     writeln!(std::io::stdout(), "\nNote: {said}").unwrap();
@@ -187,9 +227,9 @@ fn many_tracks_take_no_longer_to_play_in_full() {
         return;
     }
     assert!(
-        is <= MOST,
+        best <= MOST,
         "First song with {TRACKS} tracks takes {:.0} % longer to play than it may. A node or the engine got slower: look at \
-         what changed in crates/nodes, crates/kit and crates/engine, and measure the nodes that did. {said}",
-        (is / MOST - 1.0) * 100.0
+         what changed in crates/nodes, crates/kit and crates/engine, and measure the nodes that did. Now {said}",
+        (best / MOST - 1.0) * 100.0
     );
 }
