@@ -5,6 +5,7 @@ import { clipActs } from "./clips.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Asks, Ref, Step } from "./messages.ts";
 import type { Id } from "./records.ts";
+import { byName, peopleOf, Shapes } from "./now.ts";
 import { nameOf, side } from "./shown.ts";
 import { asNumber, atPlace, signs, written } from "./units.ts";
 
@@ -13,7 +14,7 @@ import { asNumber, atPlace, signs, written } from "./units.ts";
  *  go, or nothing if nothing is. It says `back` if the person gave up, with Escape. `elsewhere`: the person has gone
  *  on to something else than the name they typed. `panelOpen`: the panel for tempo, signature and key is still there to say what went
  *  wrong. `before`: what's down now went down in the song before this one. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void }
+export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string, needs?: string[]) => void; gesture: () => number; letGo: () => Promise<"back" | undefined> | undefined; elsewhere: () => boolean; before: () => boolean; panelOpen?: () => boolean; unsay?: (id: string) => void }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
@@ -136,6 +137,27 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     const o = await request;
     if (o.is === "refused") refuse(id, reason(o.why)); else tell(o, what);
   };
+  /** Refused, the row says why, and which waiting changes need it. If it came too late the row has gone, so that's a notice. */
+  const cancel = async (id: string) => {
+    const key = `cancel ${id}`, was = dawai.known().waiting.find((w) => String(w.number) === id), name = was ? signs(was.title) : "The change";
+    refuse(key);
+    const o = await ask("cancel", { number: Number(id) });
+    if (o.is !== "refused") return tell(o, { name, done: "cancelled", doing: "cancelling" });
+    const { waiting, people, you, happened } = dawai.known();
+    if (was && !waiting.some((w) => w.number === was.number)) {
+      // It landed if its moment has passed, and nobody undid it first. A beat's slack: where the song is here is worked out.
+      const undone = happened.some((h) => h.change.edit === was.number && h.undone);
+      const at = !undone && was.lands && dawai.running() >= was.lands.running - 1 ? was.lands.at : undefined, music = dawai.known().music;
+      const landed = at === undefined || !music ? "It’s no longer waiting." : `It landed at bar ${barAt(music, at)}.`;
+      const undo = at !== undefined && !was.cue && takes.has("undo") ? [{ name: "Undo", onPress: () => { unsay?.("too late"); void ask("undo", { number: was.number }).then((u) => tell(u, { name, done: "undone", doing: "undoing" })); } }] : [];
+      return say({ id: "too late", stays: true, text: `Too late to cancel “${name}”. ${landed}`, actions: undo });
+    }
+    const causes = new Set(o.why.causes?.map((c) => c.number)), needing = waiting.filter((w) => causes.has(w.number) && String(w.number) !== id);
+    if (!needing.length) return refuse(key, reason(o.why));
+    const many = Math.max(needing.length, (o.why.causes_in_all ?? 0) > (o.why.causes?.length ?? 0) ? o.why.causes_in_all! : 0);
+    const who = peopleOf({ people, you }, new Shapes()); // only for the names
+    refuse(key, `Not cancelled. ${many === 1 ? `${byName(needing[0]!, who.get(needing[0]!.who))}, needs it.` : `${many} later changes need it.`}`, needing.map((w) => String(w.number)));
+  };
   const loops = (what: Asks["loop"]) => void ask("loop", what).then((o) => { if (o.is === "refused") say({ id: "no loop", stays: true, text: `${"from" in what ? "Those bars don’t loop" : "The loop is as it was"}. ${reason(o.why)}` }); });
   const nothing = () => {};
   const cannot = new Set(NOT_YET);
@@ -184,7 +206,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
       const n = song.is(box as Ref, "node");
       if (does === "switch" && n) void edit({ name: named(box)!, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
     },
-    cancel: (id) => void row(`cancel ${id}`, ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
+    cancel: (id) => void cancel(id),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
       if (h) void row(`undo ${id}`, ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: signs(h.together ?? h.change.called ?? h.change.title), done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
