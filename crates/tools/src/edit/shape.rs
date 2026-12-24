@@ -86,15 +86,9 @@ pub fn shape(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
         let fix = format!("Shape {MOST_SHAPED} at most: fewer bars, or the rest in another edit");
         return Err(Refusal::new(wrong, fix));
     }
-    // Its main setting is always said, also when it was left where it starts.
-    let amount = tool.amount.and_then(|id| tool.setting(id)).map(|main| {
-        let given = settings.iter().find(|(id, _)| *id == main.id);
-        let value = given.map_or(&main.start, |(_, value)| value);
-        format!(" {}", main.written(value))
-    });
     Ok(Act::Shape(Shape {
         clip,
-        with: format!("{}{}", tool.name, amount.unwrap_or_default()),
+        with: tool.with(&settings),
         changed,
         went: went.len(),
     }))

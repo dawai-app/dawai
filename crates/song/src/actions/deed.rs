@@ -1,5 +1,5 @@
-use super::SongDraft;
-use crate::{Id, Refusal};
+use super::{SongDraft, Switched};
+use crate::{Id, Refusal, Step};
 use time::Ticks;
 
 /// The one larger action that an edit was, for its title: what changed doesn't say which clip was moved, and which were only in
@@ -29,6 +29,36 @@ pub enum Deed {
     },
     /// A track, and its copy.
     CopiedTrack(Id, Id),
+    /// Everything that says which note a drum is on, or several drums, and the notes.
+    MovedDrums {
+        settings: Vec<(Id, String)>,
+        from: i64,
+        to: i64,
+    },
+    /// The clip, and the note tool with its main setting, in words.
+    Shaped(Id, String),
+    Held {
+        of: Switched,
+        from: Ticks,
+        until: Ticks,
+    },
+    LetGo {
+        of: Switched,
+        from: Ticks,
+        until: Ticks,
+    },
+    MovedHeld {
+        of: Switched,
+        from: Ticks,
+        to: Ticks,
+    },
+    /// From when until when it was, and is.
+    ResizedHeld {
+        of: Switched,
+        was: (Ticks, Ticks),
+        is: (Ticks, Ticks),
+    },
+    SplitHeld(Switched, Ticks),
 }
 
 impl SongDraft<'_> {
@@ -43,6 +73,16 @@ impl SongDraft<'_> {
             self.deed = Some((deed, self.steps.len()));
         }
         Ok(done)
+    }
+
+    /// What a note tool made of a clip's notes. `with` is the tool with its main setting, such as `Transpose +12 st`.
+    pub fn shaped(&mut self, clip: Id, with: String, steps: Vec<Step>) -> Result<(), Refusal> {
+        self.larger(|draft| {
+            for step in steps {
+                draft.step(step)?;
+            }
+            Ok(((), Deed::Shaped(clip, with)))
+        })
     }
 
     /// The action, if the whole edit is that and nothing else.

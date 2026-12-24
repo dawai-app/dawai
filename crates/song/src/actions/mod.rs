@@ -20,6 +20,7 @@ pub use curves::{
     Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
 };
 pub use deed::Deed;
+pub(crate) use held::is_held;
 pub use held::{Held, HoldSwitch, Switched};
 pub use joining::{AddNode, Added, Place};
 pub use notes::{MoveNote, MoveRow, NewNote, ReplaceNotes};

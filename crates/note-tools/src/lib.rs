@@ -45,6 +45,16 @@ impl Tool {
         self.name.to_lowercase()
     }
 
+    /// With its main setting, also when that's left where it starts: `Transpose +12 st`.
+    pub fn with(&self, settings: &[(&str, Value)]) -> String {
+        let Some(main) = self.amount.and_then(|id| self.setting(id)) else {
+            return self.name.into();
+        };
+        let given = settings.iter().find(|(id, _)| *id == main.id);
+        let value = given.map_or(&main.start, |(_, value)| value);
+        format!("{} {}", self.name, main.written(value))
+    }
+
     /// By its id or its name, in full. Capitals don't matter.
     pub fn find(name: &str) -> Option<&'static Tool> {
         let name = name.trim().to_lowercase();

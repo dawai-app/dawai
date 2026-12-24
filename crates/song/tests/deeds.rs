@@ -232,3 +232,155 @@ fn a_title_never_says_what_didnt_happen() {
     draft.step(Step::set(struck, "name", "Hit")).unwrap();
     assert_eq!(draft.done().1.deed, None);
 }
+
+/// A desk with a wobbler on Bass that's held in bar 8.
+fn held() -> (Desk, Switched) {
+    let mut desk = desk();
+    let mut draft = desk.song.draft();
+    let hold = hold(desk.bass, 8.0, 9.0);
+    let node = draft.hold_switch(hold).unwrap().node;
+    let steps = draft.done().0;
+    desk.song.edit(steps, by("anna")).unwrap();
+    let of = Switched {
+        node,
+        switch: "hold".into(),
+        with: vec!["count".into()],
+    };
+    (desk, of)
+}
+
+fn hold(track: Id, from: f64, until: f64) -> HoldSwitch {
+    HoldSwitch {
+        track,
+        node: None,
+        is: "wobbler".into(),
+        name: "Stutter".into(),
+        switch: "hold".into(),
+        with: vec![("count".into(), 5i64.into())],
+        from: bar(from),
+        until: bar(until),
+    }
+}
+
+/// What an edit is called, on this song.
+fn title(song: &Song, act: impl FnOnce(&mut SongDraft) -> Result<(), Refusal>) -> String {
+    let mut song = song.clone();
+    let mut draft = song.draft();
+    act(&mut draft).unwrap();
+    let (steps, outcome) = draft.done();
+    let number = song.edit_as(outcome.deed.as_ref(), None, steps, by("anna"));
+    let change = song.change(number.unwrap().unwrap()).unwrap();
+    change.title.replace('\u{a0}', " ")
+}
+
+#[test]
+fn a_held_switch_is_told_as_what_was_done() {
+    let (desk, of) = held();
+    let (song, bass) = (&desk.song, desk.bass);
+    let holds = |from, until| title(song, |d| d.hold_switch(hold(bass, from, until)).map(drop));
+    assert_eq!(holds(3.0, 4.0), "held Stutter on Bass in bar 3");
+    assert_eq!(holds(3.0, 5.0), "held Stutter on Bass in bars 3–4");
+    let part = "held Stutter on Bass from bar 3, beat 3 to bar 4";
+    assert_eq!(holds(3.5, 4.0), part);
+    // Also when the node had to be added.
+    let new = title(song, |d| {
+        d.hold_switch(hold(desk.chord, 3.0, 4.0)).map(drop)
+    });
+    assert_eq!(new, "held Stutter on Chord in bar 3");
+
+    let (from, until) = (bar(8.0), bar(9.0));
+    let gone = title(song, |d| d.let_go(&of, from, until));
+    assert_eq!(gone, "cleared the held Stutter on Bass in bar 8");
+    let moved = title(song, |d| d.move_held(&of, from, until, bar(12.0)));
+    assert_eq!(moved, "moved the held Stutter on Bass from bar 8 to bar 12");
+    let resized = |to| title(song, |d| d.resize_held(&of, (from, until), to));
+    assert_eq!(
+        resized((from, bar(10.0))),
+        "made the held Stutter on Bass longer, from 1 bar to 2 bars"
+    );
+    assert_eq!(
+        resized((from, bar(8.5))),
+        "made the held Stutter on Bass shorter, from 1 bar to 2 beats"
+    );
+    let split = title(song, |d| d.cut_held(&of, bar(8.5)));
+    assert_eq!(split, "split the held Stutter on Bass at bar 8, beat 3");
+}
+
+/// A row and its Notes box are one drum.
+#[test]
+fn a_drum_is_told_once_however_many_things_have_its_note() {
+    let mut desk = desk();
+    let mut draft = desk.song.draft();
+    let mut row = |name: &str| {
+        let add = AddNode {
+            place: Place::In(desk.bass),
+            is: "crate".into(),
+            name: format!("{name} box"),
+            box_name: String::new(),
+            set: vec![],
+        };
+        let node = draft.add_node(add).unwrap().node;
+        let row = draft.new_id(Kind::Entry);
+        let fields = [
+            ("in", node.into()),
+            ("list", "rows".into()),
+            ("order", 1.0.into()),
+            ("set.name", name.into()),
+            ("set.note", 36i64.into()),
+        ];
+        draft.step(Step::make(row, fields)).unwrap();
+        (node, row)
+    };
+    let ((kick_box, kick), (_, snare)) = (row("Kick"), row("Snare"));
+    draft
+        .step(Step::set(kick_box, "set.voices", 36i64))
+        .unwrap();
+    let steps = draft.done().0;
+    desk.song.edit(steps, by("anna")).unwrap();
+    let note = || String::from("set.note");
+    let moved = |settings: Vec<(Id, String)>| {
+        title(&desk.song, |d| d.move_row(MoveRow { settings, to: 38 }))
+    };
+    // Any whole number will do for a box's note here.
+    let both = vec![
+        (kick, note()),
+        (kick_box, "set.voices".into()),
+        (snare, note()),
+    ];
+    assert_eq!(moved(both), "moved 2 drums on Bass from C2 to D2");
+    let mut alone = desk.song.clone();
+    let away = vec![Step::set(snare, "set.note", 50i64)];
+    alone.edit(away, by("anna")).unwrap();
+    let settings = vec![(kick, note()), (kick_box, "set.voices".into())];
+    let one = title(&alone, |d| d.move_row(MoveRow { settings, to: 38 }));
+    assert_eq!(one, "moved the drum Kick on Bass from C2 to D2");
+}
+
+#[test]
+fn a_note_tool_is_told_with_how_many_notes_changed() {
+    let desk = desk();
+    let mut song = desk.song.clone();
+    let note = |at, pitch| NewNote {
+        at: Ticks(at),
+        pitch,
+        len: Ticks(10),
+        vel: 90,
+    };
+    let mut draft = song.draft();
+    draft
+        .put_notes(desk.struck, vec![note(0, 40), note(100, 41)])
+        .unwrap();
+    let steps = draft.done().0;
+    song.edit(steps, by("anna")).unwrap();
+    let mut notes = song.records().naming_of(desk.struck, Kind::Note);
+    let first = notes.next().unwrap();
+    drop(notes);
+    let said = title(&song, |d| {
+        let steps = vec![Step::set(first, "pitch", 52i64)];
+        d.shaped(desk.struck, "Transpose +12 st".into(), steps)
+    });
+    assert_eq!(
+        said,
+        r#"used Transpose +12 st on 1 note in "Struck" on Chord"#
+    );
+}

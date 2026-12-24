@@ -2,8 +2,9 @@
 //! say that.
 use super::items::{Item, Items};
 use super::names::Side::{self, After, Before};
-use super::{counted, listed};
-use crate::{Deed, Id, Kind};
+use super::{counted, listed, short};
+use crate::actions::is_held;
+use crate::{Deed, Id, Kind, Switched, Value};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -69,7 +70,128 @@ impl Items<'_> {
                 let [track, copy] = [track, copy].map(|id| sides.name(sides.there(*id), *id));
                 format!("copied the track {track} as {copy}")
             }),
+            Deed::MovedDrums { settings, from, to } => self.drums_moved(settings, *from, *to),
+            Deed::Shaped(clip, with) => {
+                let notes = self.all.iter().find_map(|item| match item {
+                    Item::Small(small) if small.of == *clip && small.kind == Kind::Note => {
+                        // Those that made way for another only count if that's all it did.
+                        Some(small.changed)
+                            .filter(|n| *n > 0)
+                            .or(Some(small.weight()))
+                    }
+                    _ => None,
+                })?;
+                let clip = sides.subject(After, *clip);
+                Some(format!(
+                    "used {with} on {} in {clip}",
+                    counted(notes, "note")
+                ))
+            }
+            Deed::Held { of, from, until } => {
+                let agrees = self.is(of, *from) && self.is(of, Ticks(until.0 - 1));
+                agrees.then(|| format!("held {} {}", self.held(of), self.in_bars(*from, *until)))
+            }
+            Deed::LetGo { of, from, until } => {
+                let agrees = !self.is(of, *from) && !self.is(of, Ticks(until.0 - 1));
+                (agrees && self.touches(of)).then(|| {
+                    let bars = self.in_bars(*from, *until);
+                    format!("cleared the held {} {bars}", self.held(of))
+                })
+            }
+            Deed::MovedHeld { of, from, to } => self.is(of, *to).then(|| {
+                let [from, to] = [from, to].map(|at| sides.bar(After, *at));
+                format!("moved the held {} from {from} to {to}", self.held(of))
+            }),
+            Deed::ResizedHeld { of, was, is } => {
+                let long = |(from, until): &(Ticks, Ticks)| until.0 - from.0;
+                let how = match long(is).cmp(&long(was)) {
+                    Ordering::Less => "shorter",
+                    Ordering::Greater => "longer",
+                    Ordering::Equal => return None,
+                };
+                let agrees = self.is(of, is.0) && self.is(of, Ticks(is.1.0 - 1));
+                agrees.then(|| {
+                    let [was, is] =
+                        [was, is].map(|(from, until)| sides.length(After, *from, *until));
+                    format!("made the held {} {how}, from {was} to {is}", self.held(of))
+                })
+            }
+            Deed::SplitHeld(of, at) => {
+                let agrees = self.is(of, *at) && !is_held(sides.now(), of, at.0 - 1);
+                agrees.then(|| {
+                    format!(
+                        "split the held {} at {}",
+                        self.held(of),
+                        sides.bar(After, *at)
+                    )
+                })
+            }
         }
+    }
+
+    /// `moved the drum Kick on Drums from C2 to D2`. Several things can say which note one drum is on: its row, the lowest and
+    /// highest note of its Notes box, and its sample. The rows have the names. Without one, it's called what it's in.
+    fn drums_moved(&self, settings: &[(Id, String)], from: i64, to: i64) -> Option<String> {
+        let sides = &self.sides;
+        let is_there = |(id, field): &(Id, String)| {
+            let differs = sides.get(Before, *id) != sides.get(After, *id);
+            differs && sides.now().value(*id, field) == Some(Value::Whole(to))
+        };
+        if !settings.iter().all(is_there) {
+            return None;
+        }
+        let track = sides.track(After, settings.first()?.0)?;
+        let row = |id: Id| {
+            let name = sides.get(After, id)?.get("set.name")?.text()?;
+            Some(short(name)).filter(|name| !name.trim().is_empty())
+        };
+        let rows: BTreeSet<String> = settings.iter().filter_map(|(id, _)| row(*id)).collect();
+        let holder = |id: Id| match id.kind() {
+            Kind::Entry => sides.owner(After, id).unwrap_or(id),
+            _ => id,
+        };
+        let names = match rows.is_empty() {
+            true => {
+                let holders = settings
+                    .iter()
+                    .map(|(id, _)| sides.name(After, holder(*id)));
+                holders.collect()
+            }
+            false => rows,
+        };
+        let drums = match names.first() {
+            Some(name) if names.len() == 1 => format!("the drum {name}"),
+            _ => counted(names.len(), "drum"),
+        };
+        let [from, to] = [from, to].map(|pitch| sides.note(pitch));
+        let track = sides.name(After, track);
+        Some(format!("moved {drums} on {track} from {from} to {to}"))
+    }
+
+    /// Whether this edit changed something of it, and it's held at this moment now.
+    fn is(&self, of: &Switched, at: Ticks) -> bool {
+        self.touches(of) && is_held(self.sides.now(), of, at.0)
+    }
+
+    fn touches(&self, of: &Switched) -> bool {
+        let mut within = self.all.iter().flat_map(|item| self.within(item));
+        within.any(|id| id == of.node)
+    }
+
+    /// `Stutter on Hats`.
+    fn held(&self, of: &Switched) -> String {
+        let sides = &self.sides;
+        let name = sides.name(After, of.node);
+        match sides.track(After, of.node) {
+            Some(track) => format!("{name} on {}", sides.name(After, track)),
+            None => name,
+        }
+    }
+
+    /// `in bars 7–8`, or `from bar 8, beat 3 to bar 9`.
+    fn in_bars(&self, from: Ticks, until: Ticks) -> String {
+        let (bars, is_whole) = self.sides.bars(After, from, until);
+        format!("{} {bars}", if is_whole { "in" } else { "from" })
     }
 
     fn clips_moved(&self, clips: &[Id]) -> Option<String> {
