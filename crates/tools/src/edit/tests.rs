@@ -838,6 +838,43 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
     }
 }
 
+/// Nobody hears the timeline's clip while its track plays something else.
+#[test]
+fn a_change_to_what_a_launched_clip_covers_says_that_nobody_hears_it() {
+    let mut desk = desk();
+    let (bass, idea) = (desk.song.bass, desk.song.idea);
+    let edits = |desk: &mut Pretend, beat: &str| {
+        let more = format!("{beat} C2 .5");
+        desk.does(json!([{"notes": "bass/answer", "also": more}]))
+    };
+    let by = crate::test_song::who("Fern");
+    for (beat, plays, says) in [
+        (
+            "1|2",
+            stage::OnTrack::Clip {
+                clip: idea,
+                since: time::Ticks(0),
+                by: by.clone(),
+            },
+            Some("Bass plays Idea from the grid now"),
+        ),
+        (
+            "1|3",
+            stage::OnTrack::Nothing { by },
+            Some("Bass is stopped now"),
+        ),
+        ("1|4", stage::OnTrack::Timeline, None),
+    ] {
+        desk.song.made.stage.plays_on(bass, plays);
+        let said = edits(&mut desk, beat);
+        let ends = ", so this isn't heard until it's given back: cue {\"back\": \"Bass\"}";
+        match says {
+            Some(says) => assert!(said.contains(&format!("{says}{ends}")), "{said}"),
+            None => assert!(!said.contains("isn't heard"), "{said}"),
+        }
+    }
+}
+
 /// A person can call anything Main, and `main` is also what dawai calls the final mix.
 #[test]
 fn main_is_refused_while_something_else_is_called_that() {

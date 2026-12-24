@@ -232,15 +232,35 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         (json!({"do": []}), "`do` is empty. "),
         (
             json!({"do": [{"stop": true}, {"launch": "bass@1"}]}),
-            "Bass/Answer is on the timeline, and only a clip in the grid can be launched. ",
+            "Bass/Answer is on the song's timeline, and only clips in the grid can be launched. To hear it, go there: {\"play\": \"1|1\"}",
         ),
         (
             json!({"do": [{"launch": "bass"}]}),
-            "Only a clip in the grid or a row can be launched. ",
+            "Bass is a track. Launch one of its clips in the grid: Bass/Idea",
         ),
         (
             json!({"do": [{"back": "bass/filter.cutoff"}]}),
-            "`back` only gives a track back to the song so far. ",
+            "bass/filter.cutoff is a setting, and only tracks can be given back so far. ",
+        ),
+        (
+            json!({"do": [{"launch": "pads"}]}),
+            "Pads has no clips in the grid. ",
+        ),
+        (
+            json!({"do": [{"stop": "bass/idea"}]}),
+            "Bass/Idea is a clip, and only a whole track can be stopped. Use {\"stop\": \"bass\"}",
+        ),
+        (
+            json!({"do": [{"back": "row 1"}]}),
+            "Row 1 is a row, and only tracks can be given back. ",
+        ),
+        (
+            json!({"do": [{"back": "main"}]}),
+            "Main is all tracks together. Use {\"back\": true} for every track",
+        ),
+        (
+            json!({"do": [{"launch": 1}]}),
+            "`launch` takes the name of a clip or a row. ",
         ),
         (
             json!({"do": [{"ramp": "energy", "to": "90 %", "over": "16 bars"}]}),
@@ -248,7 +268,7 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         ),
         (
             json!({"do": [{"stop": "bass/filter"}]}),
-            "`stop` only stops a track ",
+            "`stop` takes a track or true. ",
         ),
         (
             json!({"do": [{"play": 17}]}),
@@ -306,26 +326,41 @@ fn a_clip_and_a_row_are_launched_and_tracks_stopped_and_given_back() {
     song.song.made.stage.play_to(96_001);
     assert!(matches!(plays(&song), OnTrack::Clip { clip, .. } if clip == idea));
     let said = song.cues(json!({"do": [{"launch": "row 1"}], "when": "now"}));
-    let says = "is done: launch Row 1: Bass/Idea.";
-    assert!(after_number(&said).starts_with(says), "{said}");
+    let says = "is done: launch Row 1. Pads and Reverb have no clip in Row 1, so they go on as they were. Bass/Idea was playing already, so it begins again.";
+    assert_eq!(after_number(&said), says);
     song.cues(json!({"do": [{"stop": "bass"}], "when": "now"}));
     assert!(matches!(plays(&song), OnTrack::Nothing { .. }));
     let again = song.cues(json!({"do": [{"stop": "bass"}]}));
-    assert_eq!(
-        again,
-        "It's like that already, so nothing was done: stop Bass."
-    );
+    assert_eq!(again, "Bass is stopped already, so nothing was done.");
     let said = song.cues(json!({"do": [{"back": true}], "when": "now"}));
     let says = "is done: give every track back to the song.";
     assert_eq!(after_number(&said), says);
     assert_eq!(plays(&song), OnTrack::Timeline);
+    let again = song.cues(json!({"do": [{"back": true}]}));
+    let says = "Every track plays the song already, so nothing was done.";
+    assert_eq!(again, says);
+    let both = song.cues(json!({"do": [{"back": "pads"}, {"stop": "bass"}], "when": "now"}));
+    assert!(both.ends_with(". Pads played the song already."), "{both}");
+}
+
+/// The last one counts, whoever asked for it.
+#[test]
+fn who_launches_last_is_told_whose_launch_goes() {
+    let mut song = playing();
+    let idea = song.song.idea;
+    let launch = vec![Act::Launch { clip: idea }];
+    let ferns = Ask::agent(by("Fern"));
+    song.cue("launch Bass/Idea", launch, ferns).unwrap();
+    let said = song.cues(json!({"do": [{"launch": "bass/idea"}]}));
+    let ends = " Fern's launch of Bass/Idea for the same moment won't happen.";
+    assert!(said.ends_with(ends), "{said}");
 }
 
 #[test]
 fn a_launch_while_nothing_plays_waits_for_play() {
     let mut song = paused();
     let said = song.cues(json!({"do": [{"launch": "bass/idea"}]}));
-    let says = format!("waits for Play: launch Bass/Idea. {WAITS_FOR_PLAY}");
+    let says = format!("is waiting: launch Bass/Idea. {WAITS_FOR_PLAY}");
     assert_eq!(after_number(&said), says);
     let said = song.cues(json!({"do": [{"launch": "bass/idea"}, {"play": true}]}));
     let says = format!("is done. It plays from 1|1. {SILENT}");

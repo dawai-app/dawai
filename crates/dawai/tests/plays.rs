@@ -199,7 +199,7 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
 }
 
 /// What an agent asked for on a bar: the sound is the old song up to that exact sample, and from there it's the song from the
-/// other place, with the edit that landed on the same bar.
+/// other place, with the edit that landed on the same bar. What rang at the jump rings on for a moment.
 #[test]
 fn a_cue_jumps_and_stops_on_the_exact_sample() {
     let [mut open, mut same] = [1, 1].map(open);
@@ -230,8 +230,15 @@ fn a_cue_jumps_and_stops_on_the_exact_sample() {
     let mut new = a_new_one_with(&song);
     new.jump(to).unwrap();
     new.play().unwrap();
-    assert!(after == played(&mut new, 20_000));
-    assert_eq!(open.sounding().at, open.stage().now().song);
+    let new_sound = played(&mut new, 20_000);
+    let apart = |samples: std::ops::Range<usize>| {
+        let both = after[samples.clone()].iter().zip(&new_sound[samples]);
+        let each = both.map(|(a, b)| [a[0] - b[0], a[1] - b[1]]);
+        loudest(&each.collect::<Vec<_>>())
+    };
+    assert!(apart(0..1_000) > 0.0, "it rings on");
+    assert!(apart(18_000..20_000) < 0.001, "{}", apart(18_000..20_000));
+    is_in_step(&open);
     assert_eq!(open.sounding().at, new.sounding().at);
 
     // On the next beat, because by the next bar the song is over.

@@ -101,7 +101,7 @@ pub fn track_for(word: &str, name: &str, records: &Records, names: &Names) -> Re
     let is_whole = thing.part.is_none();
     let such = |track: Option<Id>| {
         let track = track.map_or("bass".into(), |track| plain(&shown_name(records, track)));
-        serde_json::json!({ word: track })
+        format!("{{\"{word}\": {}}}", serde_json::json!(track))
     };
     let can = if word == "stop" {
         "stopped"

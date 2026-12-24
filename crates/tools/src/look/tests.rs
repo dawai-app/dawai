@@ -867,16 +867,20 @@ fn a_track_says_what_it_plays_instead_of_the_timeline() {
     let mut looks = |song: &Small, at: &[&str]| {
         read_song(&song.made, &mut Seen::default(), true, at, None).unwrap()
     };
-    let says = "Plays the grid clip Idea instead of the timeline, launched by Marlow 2 bars ago";
+    let says = "): plays Idea from the grid since bar 1, by Marlow. ";
     let outline = looks(&song, &[]);
     assert!(
         outline.contains(says) && !outline.contains("Nothing in the grid"),
         "{outline}"
     );
+    assert!(
+        outline.contains("Bass doesn't play the timeline now."),
+        "{outline}"
+    );
     assert!(looks(&song, &["bass"]).contains(says));
-    assert!(looks(&song, &["bass/idea"]).contains("in Row 1, playing now"));
+    assert!(looks(&song, &["bass/idea"]).contains("in Row 1, playing since bar 1"));
     song.made
         .stage
         .plays_on(bass, stage::OnTrack::Nothing { by });
-    assert!(looks(&song, &["bass"]).contains("Stopped by Marlow, so it's silent"));
+    assert!(looks(&song, &["bass"]).contains("stopped since bar 3, by Marlow"));
 }

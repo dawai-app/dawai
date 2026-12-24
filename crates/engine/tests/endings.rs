@@ -261,6 +261,31 @@ fn a_stop_and_a_jump_end_it_all_the_same() {
     assert!(last(&sound) < 4_000);
 }
 
+/// Notes begin on samples 0, 6,000 and so on. The one that begins where the song stops isn't heard, however shortly before that
+/// it's asked for, and the one before it is.
+#[test]
+fn a_stop_on_a_sample_is_right_there() {
+    let plan = || {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[]);
+        let ping = w.inside(notes, "test_ping", &[]);
+        w.chain(&[ping, notes]);
+        w.plays(once((0..10).map(|i| note(i * 240, 50, 60, 100))));
+        w.plan(tempo(120.0), notes)
+    };
+    for stops in [12_000, 18_000] {
+        for asked in [stops - 6_000, stops - 100, stops - 40] {
+            let ask = move |remote: &mut Remote| remote.stop_at(stops as i64).unwrap();
+            let asks: [Ask; 1] = [(asked, Box::new(ask))];
+            let heard = play_on(plan(), START, &asks, 40_000);
+            let should = play_on(plan(), START, &[], stops);
+            assert!(heard[..stops - 32] == should[..stops - 32]);
+            let last = *clicks(&heard).last().unwrap();
+            assert_eq!(last, stops - 6_000 + 10, "asked for on {asked}");
+        }
+    }
+}
+
 /// A row for this key, in this choke group.
 fn row(w: &mut Write, notes: NodeId, id: u32, key: f32, choke: f32) {
     let values = vec![

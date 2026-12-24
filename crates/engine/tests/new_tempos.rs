@@ -277,6 +277,49 @@ fn what_sounds_is_never_cut_by_a_new_tempo() {
     assert!(play_on(plan(120.0), start, &asks, 50_000) == whole);
 }
 
+/// A jump is a course too: the same plan, with the song somewhere else from that sample on. `late`: how much later it comes.
+#[test]
+fn a_jump_lands_on_its_sample_and_then_it_is_the_song_from_there() {
+    let time = tempo(120.0);
+    // One note is held across where the song goes back, and the others are clicks.
+    let plan = || {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[]);
+        let count = w.inside(notes, "test_count_up", &[("on", Set::Still(1.0))]);
+        w.chain(&[count, notes]);
+        w.plays(once([note(100, 300, 60, 100), note(900, 500, 62, 100)]));
+        w.plan(time.clone(), notes)
+    };
+    let round = Some((Ticks(200), Ticks(1_200)));
+    let start = Start {
+        at: Ticks(0),
+        round,
+    };
+    let clock = course(start, &time);
+    for (at, to) in [(12_007, 850), (40_000, 0), (55_555, 1_199)] {
+        let running = clock.running_tick(at, &time);
+        let now = Course::begin(Ticks(to), round, (at, running), &time, PER_SECOND);
+        let heard = play_on(
+            plan(),
+            start,
+            &[follow(at as usize - 300, plan(), at, now)],
+            120_000,
+        );
+        let at = at as usize;
+        let before = play_on(plan(), start, &[], at);
+        assert!(heard[..at] == before, "to {to}: before it");
+        let there = Start {
+            at: Ticks(to),
+            round,
+        };
+        let new = play_on(plan(), there, &[], 120_000 - at);
+        // A note that's let go rings for a moment.
+        let after = 2_000;
+        let differs = (after..new.len()).find(|i| heard[at + i] != new[*i]);
+        assert_eq!(differs, None, "to {to}: after it");
+    }
+}
+
 /// How many clicks there are. Two on the same sample are one that's twice as high.
 fn how_many(heard: &[[f32; 2]], one: f32) -> i64 {
     (heard.iter().map(|x| x[0]).sum::<f32>() / one).round() as i64

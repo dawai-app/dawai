@@ -144,8 +144,10 @@ pub fn covered(stage: &Stage, number: u64) -> Vec<String> {
             }
             _ => "is stopped now".to_string(),
         };
-        let back = json!({ "back": track });
-        format!("{track} {does}, so this isn't heard until it's given back: cue {back}")
+        let name = json!(track);
+        format!(
+            "{track} {does}, so this isn't heard until it's given back: cue {{\"back\": {name}}}"
+        )
     });
     lines.collect()
 }
