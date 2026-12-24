@@ -252,7 +252,7 @@ fn a_name_thats_taken_or_goes_elsewhere_is_refused() {
 #[test]
 fn a_song_that_cant_be_saved_stays_open() {
     let place = Place::new();
-    let dawai = Dawai::keeps(&place, "data", &SONGS);
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
     let fern = Agent::joins(&place, &dawai);
     fern.does("project", json!({"do": "new", "name": "Rain"}));
     fern.does("project", opens("First song"));
@@ -271,10 +271,12 @@ fn a_song_that_cant_be_saved_stays_open() {
     // Once that's put right it goes on, with nothing lost.
     fs::rename(&aside, &history).unwrap();
     fern.does("edit", adds("Bells"));
+    // The edit is in the file a little before the disk says that it's safe there. Until then dawai says no.
     super::until("it's saved again", || {
-        fs::read_to_string(&history).is_ok_and(|text| text.contains("Bells"))
+        let how = dawai.does(r#"{"do":"how are you"}"#);
+        (&how["saved"], &how["saving"]) == (&json!(true), &json!("yes"))
     });
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(fs::read_to_string(&history).unwrap().contains("Bells"));
     fern.does("project", opens("Rain"));
     fern.does("project", opens("First song"));
     let first = song(&dawai, &place);

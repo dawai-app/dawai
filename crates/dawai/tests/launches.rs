@@ -151,13 +151,25 @@ fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
 /// Round and round with every note, and on past the end of the song, which is eight beats long.
 #[test]
 fn a_clip_and_a_row_start_on_the_exact_sample() {
-    for eighths in [8, 7] {
+    start_exactly(&[8], &[2]);
+}
+
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn a_clip_and_a_row_start_on_the_exact_sample_in_full() {
+    start_exactly(&[8, 7], &[1, 2]);
+}
+
+/// In songs with so many eighths in a bar, with so many clips started at once.
+fn start_exactly(eighths: &[i64], at_once: &[usize]) {
+    for &eighths in eighths {
         let song = a_song(eighths);
         let (grid, clips) = with_a_row(&song);
         let at = bar(&song, 2);
         let bass = written(&song, 0, at, Ticks(0));
         let both = written(&bass, 1, at, Ticks(0));
-        for (clips, written) in [(&clips[..1], &bass), (&clips[..], &both)] {
+        for &many in at_once {
+            let (clips, written) = (&clips[..many], [&bass, &both][many - 1]);
             let [mut open, mut twin] = [&grid, written].map(open);
             for each in [&mut open, &mut twin] {
                 each.play().unwrap();
@@ -225,6 +237,42 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
         )
     };
     assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
+}
+
+/// Clips of three beats, and of two and a half, while a bar goes round: every note is heard when it is without that. The sound
+/// itself isn't the same, because a note's luck goes by where in the song it is.
+#[test]
+fn what_is_launched_plays_on_evenly_while_the_song_goes_round() {
+    let mut song = a_song(8);
+    // So that the bars are a whole number of samples.
+    let tempo = song.records().of(Kind::Tempo).next().unwrap().0;
+    edit(&mut song, vec![Step::set(tempo, "bpm", 120.0)]);
+    let (grid, clips) = with_a_row(&song);
+    let round = (Ticks(0), bar(&song, 2));
+    let back = sample(&song, round.1);
+    for (clip, other) in clips.into_iter().zip(["Tune", "Bass"]) {
+        let silence = Act::Silence {
+            track: track(&grid, other),
+        };
+        // Whether it sounds, for every hundredth of a second.
+        let play = |round| {
+            let mut open = open(&grid);
+            open.play().unwrap();
+            let acts = vec![silence.clone(), Act::Launch { clip }];
+            open.cue("launch", acts, agent()).unwrap();
+            played(&mut open, 5_000);
+            open.go_round(round);
+            let heard = played(&mut open, 4 * back);
+            let sounds = |part: &[[f32; 2]]| part.iter().any(|x| x[0].abs() > 0.01);
+            heard.chunks(480).map(sounds).collect::<Vec<_>>()
+        };
+        let (round, evenly) = (play(Some(round)), play(None));
+        let on = evenly.iter().filter(|on| **on).count();
+        assert!((evenly.len() / 4..evenly.len() * 3 / 4).contains(&on));
+        // Where a note begins or ends, luck can put it in the hundredth beside it.
+        let differ = round.iter().zip(&evenly).filter(|(a, b)| a != b).count();
+        assert!(differ < evenly.len() / 50, "{differ} of {}", evenly.len());
+    }
 }
 
 /// The edit comes so shortly before that both are on their way to the player at once.

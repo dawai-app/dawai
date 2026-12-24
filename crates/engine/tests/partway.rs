@@ -144,6 +144,7 @@ fn a_clip_that_is_trimmed_into_a_note_plays_the_rest_of_it() {
     let notes = sampler(&mut w, true);
     // The clip begins at 960 with what was written 700 ticks into it. One note is over by then, and one is still held.
     w.plays(vec![Pattern {
+        counts: Clock::Song,
         from: Ticks(960),
         to: Some(Ticks(1_960)),
         round: Ticks(5_000),

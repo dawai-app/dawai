@@ -132,7 +132,12 @@ impl TimeMap {
     /// The sample a tick is heard on, for a song that's this `part` of a sample further than its samples say. Without one it's
     /// [`Seconds::nearest_sample`].
     pub fn sample_of(&self, position: Ticks, samples_a_second: f64, part: f64) -> i64 {
-        (self.seconds(position).0 * samples_a_second - part).round() as i64
+        Self::sample_at(self.seconds(position), samples_a_second, part)
+    }
+
+    /// The same for a tick whose time is known already.
+    pub fn sample_at(time: Seconds, samples_a_second: f64, part: f64) -> i64 {
+        (time.0 * samples_a_second - part).round() as i64
     }
 
     pub fn bar_beat(&self, position: Ticks) -> BarBeat {

@@ -277,6 +277,7 @@ fn luck_belongs_to_the_note_and_the_box_and_random_numbers_to_the_node() {
         let nodes = ["test_lucky"; 2].map(|is| w.inside(notes, is, &[]));
         w.chain(&[nodes[which % 2], notes]);
         w.plays(vec![Pattern {
+            counts: Clock::Song,
             from: Ticks(0),
             to: None,
             round: Ticks(200),
@@ -561,6 +562,7 @@ fn a_fast_control_in_a_box_is_exact_for_every_sample() {
 /// A clip from one tick to another, that begins this far into its notes.
 fn clip(from: i64, to: i64, into: i64, notes: &[Note]) -> Pattern {
     Pattern {
+        counts: Clock::Song,
         from: Ticks(from),
         to: Some(Ticks(to)),
         round: Ticks(2_000),
