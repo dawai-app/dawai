@@ -69,6 +69,7 @@ pub fn set(draft: &mut Making, sample: Id, to: &Json) -> Result<Cut, Refusal> {
         &how;
     let (mut says, emptied) = lost(&draft.reading(), sample, places);
     from_draft(draft, |draft| draft.cut(sample, places))?;
+    draft.cut.insert(sample);
 
     let reading = draft.reading();
     let after = slices(reading.song, sample);
