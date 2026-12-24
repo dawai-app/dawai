@@ -476,6 +476,8 @@ fn random_takes_numbers_and_text_and_nothing_else() {
         ("1, notes", "undefined"),
         ("null", "null"),
         ("0 / 0", "NaN"),
+        ("1 / 0", "Infinity"),
+        ("-1 / 0", "Infinity"),
         ("[1]", "a list"),
         ("{}", "an object"),
         ("true", "true or false"),
