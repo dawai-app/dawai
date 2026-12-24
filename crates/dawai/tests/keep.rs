@@ -397,9 +397,9 @@ fn goes_on_until_whats_kept(jam: &mut Jam, keep: &Keep) -> i64 {
     end
 }
 
-/// How many were kept, and how many ticks of them were compared.
-fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize) {
-    let (mut kept, mut long, mut ticks) = (0, 0, 0);
+/// How many were kept, how many ticks of them were compared, and how many ticks after the press.
+fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize, usize) {
+    let (mut kept, mut long, mut ticks, mut after) = (0, 0, 0, 0);
     for seed in seeds {
         let (mut jam, tracks, mut dice) = a_jam(seed, length);
         let bars = dice.whole(1, 8) as usize;
@@ -426,6 +426,8 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize) {
             "{what}: a jam isn't the same twice"
         );
         let until = [&mut jam, &mut other].map(|jam| goes_on_until_whats_kept(jam, &keep))[0];
+        let pressed = jam.heard.range(keep.moment.0..until);
+        after += pressed.count();
         let both = jam.heard.range(..until).zip(other.heard.range(..until));
         let differs = both.into_iter().find(|(a, b)| a != b);
         assert_eq!(differs, None, "{what}: the press is heard");
@@ -434,21 +436,23 @@ fn jams(seeds: impl Iterator<Item = u64>, length: Length) -> (usize, usize) {
         let is_as_before = jam.song().records() == before.records();
         assert!(is_as_before, "{what}: it isn't undone");
     }
-    println!("{kept} kept, {long} of them more than a bar, {ticks} ticks compared");
-    (kept, ticks)
+    println!(
+        "{kept} kept, {long} of them more than a bar, {ticks} ticks compared, and {after} after the press"
+    );
+    (kept, ticks, after)
 }
 
 #[test]
 fn what_was_heard_is_what_is_kept() {
-    let (kept, ticks) = jams(1..=3, SHORT);
-    assert!(kept > 0 && ticks > 1_000 * kept);
+    let (kept, ticks, after) = jams(1..=3, SHORT);
+    assert!(kept > 0 && ticks > 1_000 * kept && after > 1_000 * kept);
 }
 
 #[test]
 #[ignore = "./check full runs it"]
 fn what_was_heard_is_what_is_kept_in_full() {
-    let (kept, ticks) = jams(1..=12, LONG);
-    assert!(kept > 0 && ticks > 2_500 * kept);
+    let (kept, ticks, after) = jams(1..=12, LONG);
+    assert!(kept > 0 && ticks > 2_500 * kept && after > 2_500 * kept);
 }
 
 #[test]
@@ -550,8 +554,10 @@ fn a_clip_thats_edited_since_is_kept_as_it_was() {
         let song = jam.song();
         let note = song.records().naming_of(clip, Kind::Note).next().unwrap();
         let heard = running(&jam.open);
-        let step = Step::set(note, "pitch", 80);
-        jam.open.edit(vec![step], person().at(When::Now)).unwrap();
+        // Louder too: every jam has a pitch as loud in all its clips.
+        let louder = Step::set(note, "vel", 127);
+        let steps = vec![Step::set(note, "pitch", 80), louder];
+        jam.open.edit(steps, person().at(When::Now)).unwrap();
         jam.goes(if in_the_middle { BAR } else { 0 });
         let wish = ToKeep {
             bars: WhichBars::Last(2),
@@ -871,4 +877,41 @@ fn a_keep_that_writes_too_much_is_refused() {
     let keep = jam.would(1, None).unwrap();
     assert_eq!((keep.at, keep.until), (Ticks(2 * BAR), Ticks(3 * BAR)));
     jam.keeps(&keep);
+}
+
+/// Fewer bars can write more. A clip that was edited after it was launched is written out with the few notes that were heard, but
+/// kept from the next bar on it's one that only went round, so it's written whole. So the number that's said was tried first.
+#[test]
+fn it_never_says_a_number_of_bars_that_doesnt_go() {
+    let (mut song, [track, _]) = two_tracks();
+    let mut clip = |repeats: i64, inside: &[(i64, i64, i64)]| {
+        let row = RowAt::Free("Row".into());
+        let to = ClipAt::Grid { track, row };
+        put(&mut song, to, (repeats, 0), notes(inside))
+    };
+    let full: Vec<_> = (0..2_600).map(|n| (n, 1, 60)).collect();
+    let full = clip(BAR, &full);
+    // Two notes that are heard, and then many that aren't reached.
+    let mut few = vec![(0, 100, 50), (2 * BAR, 100, 50)];
+    few.extend((0..3_000).map(|n| (5 * BAR + n * 2, 1, 60)));
+    let few = clip(8 * BAR, &few);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(BAR - 200);
+    jam.cue(Act::Launch { clip: full }, When::Bar);
+    jam.goes(BAR / 2);
+    jam.cue(Act::Launch { clip: few }, When::Now);
+    jam.goes(200);
+    let song = jam.song();
+    let mut inside = song.records().naming_of(few, Kind::Note);
+    let second = Value::Time(Ticks(2 * BAR));
+    let is_second = |note: &Id| song.records().value(*note, "at").as_ref() == Some(&second);
+    let step = Step::set(inside.find(is_second).unwrap(), "pitch", 70);
+    jam.open.edit(vec![step], person().at(When::Now)).unwrap();
+    jam.goes(4 * BAR - BAR / 2 + 400);
+    // Without its first bar there's less to hear, but more to write.
+    for bars in [3, 4] {
+        let no = jam.would(bars, None);
+        assert_eq!(no, Err(CantKeep::TooMuch { bars: 0 }), "{bars}");
+    }
 }

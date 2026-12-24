@@ -175,8 +175,8 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
 }
 
 /// Plays for this many bars and launches a row every four, first one and then the other. So every four bars of every track are
-/// a clip of their own. At 400 beats a minute, so that it's soon played: a keep takes as long at any tempo.
-fn a_jam(song: &Song, bars: i64) -> Result<OpenSong, String> {
+/// a clip of their own. Each clip of the timeline gets `more` notes besides. At 400 beats a minute, so that it's soon played: a keep takes as long at any tempo.
+fn a_jam(song: &Song, bars: i64, more: i64) -> Result<OpenSong, String> {
     let mut song = song.clone();
     let tempo = song.records().of(Kind::Tempo).next();
     let tempo = tempo.ok_or("it has a tempo")?.0;
@@ -203,6 +203,9 @@ fn a_jam(song: &Song, bars: i64) -> Result<OpenSong, String> {
     let steps = draft.steps().to_vec();
     drop(draft);
     edit(&mut song, steps)?;
+    if more > 0 {
+        fills_the_timeline(&mut song, more)?;
+    }
     let mut open = OpenSong::new(song, Moves::Steps);
     open.play()?;
     for four in 0..bars / 4 {
@@ -289,9 +292,40 @@ fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
     ))
 }
 
+/// Makes the clip on each track's timeline one that never goes round, with so many notes more. A keep that cuts it copies those
+/// after the cut.
+fn fills_the_timeline(song: &mut Song, many: i64) -> Result<(), String> {
+    let clips = song.records().of(Kind::Clip);
+    let clips: Vec<_> = clips
+        .filter_map(|(id, clip)| Some((id, clip.get("for")?.time()?)))
+        .collect();
+    let mut steps = vec![];
+    for (clip, long) in clips {
+        if many > 0 {
+            steps.push(Step::set(clip, "loop", long));
+        }
+        for n in 0..many {
+            let fields: [(&'static str, Value); 5] = [
+                ("in", clip.into()),
+                ("at", Ticks(long.0 / many * n).into()),
+                ("pitch", 60.into()),
+                ("len", Ticks(60).into()),
+                ("vel", 100.into()),
+            ];
+            steps.push(Step::make(song.new_id(Kind::Note), fields));
+        }
+    }
+    edit(song, steps).map(|_| ())
+}
+
 /// A jam of so many bars: how long it takes to ask for each of these, and to do the longest that fits, nine times.
-fn says_keeps(what: &str, song: &Song, played: i64, all: &[usize]) -> Result<(), String> {
-    let (open, long) = took(|| a_jam(song, played));
+fn says_keeps(
+    what: &str,
+    song: &Song,
+    (played, more): (i64, i64),
+    all: &[usize],
+) -> Result<(), String> {
+    let (open, long) = took(|| a_jam(song, played, more));
     let mut open = open?;
     println!(
         "{what}, {played} bars played, which took {:.0} s",
@@ -718,10 +752,14 @@ fn main() -> Result<(), String> {
     }
     if std::env::args().any(|word| word == "keep") {
         let all = [8, 12, 16, 32, 64, 128, 296];
+        says_keeps("20 tracks of 2,000 notes", &large(20)?, (16, 2_000), &[8])?;
         for (what, tracks) in [("10 tracks", 10), ("50 tracks", 50), ("200 tracks", 200)] {
             let song = large(tracks)?;
-            says_keeps(what, &song, 16, &[8])?;
-            says_keeps(what, &song, 304, &all)?;
+            says_keeps(what, &song, (16, 0), &[8])?;
+            // At 200 tracks it takes three and a half minutes, and only 7 bars fit.
+            if tracks < 200 {
+                says_keeps(what, &song, (304, 0), &all)?;
+            }
         }
         return Ok(());
     }
@@ -826,7 +864,7 @@ fn main() -> Result<(), String> {
         }
         says_moving(what, &song)?;
         if what == "200 tracks" {
-            says_keeps(what, &song, 16, &[8])?;
+            says_keeps(what, &song, (16, 0), &[8])?;
         }
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.

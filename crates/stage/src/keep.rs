@@ -17,7 +17,17 @@ use bars::Bars;
 pub use change::{First, Stays};
 use heard::{Placed, listen, timeline};
 
-/// So many notes, clips and points one keep writes at most, so that doing it never holds up the song for long.
+/// So many notes, clips and points one keep writes at most, so that doing it doesn't hold up the song for long. Timed right at it,
+/// in milliseconds (24 December 2026, `cargo run --release -p dawai --example edit_speed -- keep`, in Docker):
+///
+/// | Song | To ask | To do | To change it |
+/// |---|---|---|---|
+/// | 200 tracks, 7 bars | 4 | 24 | 38 |
+/// | 50 tracks, 39 bars | 2 | 17 | 33 |
+/// | 10 tracks, 199 bars | 1 | 13 | 28 |
+///
+/// After nine of those, each changed and undone, asking takes 41 to 49 (#930). What a cut copies doesn't count: with 2,000 notes
+/// in each clip that's cut, on 20 tracks, doing it takes 262 (#931).
 pub const MOST_WRITTEN: usize = 2_500;
 
 /// Which bars of what was heard.
@@ -105,8 +115,8 @@ pub enum CantKeep {
         most: usize,
         left_out: Vec<(Id, Id, String)>,
     },
-    /// It would write more than [`MOST_WRITTEN`]. So many of those bars would fit: the last ones if it was the last bars, and
-    /// otherwise the first.
+    /// It would write more than [`MOST_WRITTEN`]. So many of those bars can be kept: the last ones if it was the last bars, and
+    /// otherwise the first. With 0 it's not known that fewer can.
     TooMuch { bars: usize },
     /// The keep that this would be instead of is undone, or too long ago.
     CantChange,
@@ -220,8 +230,33 @@ impl Stage {
         }
         if keep.puts.iter().map(written).sum::<usize>() > MOST_WRITTEN {
             let from_the_end = matches!(wish.bars, WhichBars::Last(_));
-            let lines = lines.iter().map(|line| line + at.0 - from);
-            let bars = keep.fits(&lines.collect::<Vec<_>>(), from_the_end);
+            let in_song = lines.iter().map(|line| line + at.0 - from);
+            let bars = keep.fits(&in_song.collect::<Vec<_>>(), from_the_end);
+            let fewer = match wish.bars {
+                WhichBars::Last(_) => WhichBars::Last(bars),
+                WhichBars::OfTheSong { from: first, .. } => WhichBars::OfTheSong {
+                    from: first,
+                    until: Ticks(
+                        first.0 + bars.checked_sub(1).map_or(0, |last| lines[last] - from),
+                    ),
+                },
+            };
+            let bars = match bars {
+                0 => 0,
+                // Fewer bars can write more, such as a whole clip of which only some was heard, or they're in the song already. So
+                // what's said was tried first. Each try is of fewer bars.
+                bars => match self.would_keep_in(
+                    song,
+                    &ToKeep {
+                        bars: fewer,
+                        ..*wish
+                    },
+                ) {
+                    Ok(_) => bars,
+                    Err(CantKeep::TooMuch { bars }) => bars,
+                    Err(_) => 0,
+                },
+            };
             return Err(CantKeep::TooMuch { bars });
         }
         keep.says_what_it_replaces(song);
@@ -236,7 +271,7 @@ fn written(clip: &NewClip) -> usize {
 }
 
 impl Keep {
-    /// How many of its bars could be written, counted from one end. These are the bar lines inside it, in the song.
+    /// About how many of its bars could be written, counted from one end. These are the bar lines inside it, in the song.
     fn fits(&self, lines: &[i64], from_the_end: bool) -> usize {
         let bars = lines.len() + 1;
         // For each number of bars, what's written more than with one fewer. A clip over a line counts for both bars.

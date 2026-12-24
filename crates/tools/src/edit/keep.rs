@@ -135,7 +135,8 @@ fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
         ),
         CantKeep::TooMuch { bars: 0 } => Refusal::new(
             format!(
-                "Even one of those bars has more in it than one keep can write, which is {MOST_WRITTEN} notes, clips and points"
+                "Those bars have more in them than one keep can write, which is {MOST_WRITTEN} notes, clips and points, and with fewer \
+                 bars it doesn't fit either"
             ),
             "Tell the person that this can't be kept yet",
         ),
