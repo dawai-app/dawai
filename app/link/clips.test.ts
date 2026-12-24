@@ -1,0 +1,90 @@
+// Where clips land, and what a person does to them: as requests, and what's said of it.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Said } from "../views/model.ts";
+import { clipsOf, landing, pasting, roomAt } from "../views/picked.ts";
+import { nextLine, snapTo } from "../views/snap.ts";
+import { TimeMap } from "../time/map.ts";
+import { acting } from "./act.ts";
+import { Dawai } from "./dawai.ts";
+import type { Ask } from "./messages.ts";
+import { Pretend } from "./pretend.ts";
+import { NODES, Writing } from "./songs.ts";
+
+const settled = () => new Promise<void>((r) => setImmediate(r));
+
+/** Bass has a filter that the song automates in bars 1 and 9, and Lead a stutter with a fill in bar 9. */
+async function start() {
+  const w = new Writing(), bass = w.track("Bass", 1), lead = w.track("Lead", 2), filter = w.node(bass.track, "filter"), stutter = w.node(lead.track, "stutter");
+  const curve = (node: string, setting: string, at: number[], more: object = {}) => { const c = w.add("curve", "v", { node, setting, ...more }); for (const x of at) w.add("point", "p", { in: c, at: x, value: 1, then: "line" }); return c; };
+  curve(filter, "cutoff", [0, 32]); curve(stutter, "hold", [33]);
+  const { clip } = w.clip(bass.track, "Rolling", { loop: 8, from: 6, at: 4, for: 16 }, [[1, 40]]), other = w.clip(lead.track, "Tune", { at: 32, for: 8 }).clip, own = curve(filter, "cutoff", [0, 2], { in: clip });
+  w.clip(bass.track, "Later", { at: 32, for: 8 });
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
+  await settled();
+  const act = acting(dawai, { say: (m) => said.push(m), unsay: (id) => { const i = said.findIndex((m) => m.id === id); if (i >= 0) said.splice(i, 1); }, refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false, before: () => false });
+  const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
+  return { pretend, dawai, act, said, asked, bass: bass.track, lead: lead.track, filter, clip, other, own, tracks: () => dawai.known().music!.tracks };
+}
+
+test("clips land together: none before the start, or past the first or last track", async () => {
+  const { tracks, bass, lead, clip, other } = await start(), both = clipsOf(tracks()).filter((c) => c.id === clip || c.id === other); // at 4 and 32
+  const to = (by: number, down: number) => landing(["above", bass, lead, "below"], both, by, down).map((l) => [l.track, l.at]);
+  assert.deepEqual(to(-10, 0), [[bass, 0], [lead, 28]]);
+  assert.deepEqual(to(8, -9), [["above", 12], [bass, 40]]);
+  assert.deepEqual(to(0, 9), [[lead, 4], ["below", 32]]);
+});
+
+test("the Grid's lines begin afresh at each bar, and an arrow goes to the next one", () => {
+  const song = { time: new TimeMap([{ at: 0, top: 7, bottom: 8 }, { at: 3.5 * 960, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]) };
+  assert.deepEqual([snapTo(song, 3.2, 1), snapTo(song, 4.4, 1), snapTo(song, 5.3, "bar"), snapTo(song, 5.6, "bar"), snapTo(song, 2.2, 0)].map((x) => Math.round(x * 100) / 100), [3, 4.5, 3.5, 7.5, 2.2]);
+  assert.deepEqual([nextLine(song, 3, 1, 1), nextLine(song, 3.5, 1, -1), nextLine(song, 0, 1, -1), nextLine(song, 4, "bar", -1)], [3.5, 3, 0, 3.5]);
+});
+
+test("an empty clip gets the room there is in its bar", async () => {
+  const { tracks, bass } = await start(), song = { time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]) }, t = tracks().find((x) => x.id === bass)!;
+  const [first] = t.placed, two = { ...t, placed: [{ ...first!, from: 1, beats: 1 }, { ...first!, from: 3, beats: 4 }] };
+  assert.deepEqual([roomAt(song, two, 2.5), roomAt(song, two, 0), roomAt(song, two, 1.5), roomAt(song, two, 9)], [{ at: 2, long: 1, loop: 4 }, { at: 0, long: 1, loop: 4 }, undefined, { at: 8, long: 4, loop: 4 }]);
+});
+
+test("bars that are copied have the part of a clip that's in them, also once it's gone. In another song its curves stay behind", async () => {
+  const { act, asked, bass, clip, filter, tracks, pretend, dawai } = await start(), copied = act.takeClips({ tracks: [bass], from: 8, to: 16 })!;
+  assert.deepEqual([copied.long, copied.clips.map((c) => [c.name, c.after, c.from, c.long, c.notes.length, c.curves[0]!.points.length])], [8, [["Rolling", 0, 2, 8, 1, 2]]]); // 6 + 4 beats, round a loop of 8
+  await act.removeClips([clip]);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ remove: clip }] });
+  const all = pasting(copied, tracks().map((t) => t.id), undefined, 40), paste = async (from: number) => {
+    pretend.acts = { did: [], ids: { "?clip0": "c9000" } };
+    const made = await act.pasteClips(all, from), last = asked().at(-1) as Extract<Ask, { is: "edit" }>;
+    return { made, step: last.steps[0] as Record<string, unknown> };
+  };
+  const { made, step } = await paste(dawai.songs);
+  assert.deepEqual([made, step.do, step.name, step.loop, step.from, step.to], [["c9000"], "put_clip", "Rolling", 8, 2, { in: bass, at: 40, for: 8 }]);
+  assert.deepEqual((step.curves as { node: string }[]).map((c) => c.node), [filter]);
+  assert.equal((await paste(dawai.songs - 1)).step.curves, undefined);
+});
+
+test("deleting bars says what of the song's own stays there, and only what there is", async () => {
+  const { act, said, bass, lead, pretend, asked } = await start(), clear = async (tracks: string[], bar: number, cut?: boolean) => {
+    said.length = 0;
+    pretend.acts = { did: [] };
+    await act.clearBars({ tracks, from: (bar - 1) * 4, to: bar * 4 }, cut);
+    return said.map((m) => m.text);
+  };
+  assert.deepEqual(await clear([bass, lead], 9), ["Deleted the clips in bar 9 on 2 tracks. The song’s automation and fills there stay."]);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "clear", tracks: [bass, lead], from: 32, until: 36 }] });
+  assert.deepEqual(await clear([bass], 9, true), ["Cut the clips in bar 9 on Bass. The song’s automation there stays."]);
+  assert.deepEqual(await clear([lead], 9), ["Deleted the clips in bar 9 on Lead. The fills there stay."]);
+  assert.deepEqual(await clear([bass], 3), []);
+});
+
+test("a move says which automation it left out, though that's gone by then, and Undo takes back that change", async () => {
+  const { act, said, asked, lead, clip, own, pretend, dawai } = await start();
+  pretend.acts = { did: [{ gone: { id: own, kind: "curve", node: "n1", setting: "cutoff", in: clip } } as never, { set: clip, field: "in", now: lead } as never], outcome: { left_out: [own] } };
+  await act.moveClips([{ id: clip, track: lead, at: 8 }]);
+  assert.equal(dawai.song.is(own, "curve"), undefined);
+  assert.deepEqual(asked().at(-1), { is: "edit", steps: [{ do: "move_clips", moves: [{ id: clip, to: { in: lead, at: 8 } }] }] });
+  assert.deepEqual(said.map((m) => m.text), ["Moved to Lead. Its Filter: Cutoff automation didn’t fit and was left out."]);
+  said[0]!.actions![0]!.onPress();
+  await settled();
+  assert.deepEqual([asked().at(-1), said.length], [{ is: "undo", number: pretend.number - 1 }, 0]);
+});

@@ -185,12 +185,12 @@ fn each_note_of_a_low_line_is_a_hit_in_full() {
     assert!(wrong <= 1, "{wrong}");
 }
 
-/// Nothing gets louder where one note takes over from another, so most of them can't be found by that.
-/// This keeps what there is: how many of 7 notes in each line, without the first.
+/// Nothing gets louder where one note takes over from another: `touch` has more of these. How many of 7 notes in each
+/// line, without the first.
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn notes_that_touch_are_found_as_often_as_before_in_full() {
-    for (plays, least) in [(Plays::One, 47), (Plays::Pair, 62)] {
+    for (plays, least) in [(Plays::One, 120), (Plays::Pair, 129)] {
         let found: usize = (1..=20)
             .map(|seed| {
                 let mut line = line(plays, 0.004, seed);

@@ -155,6 +155,15 @@ struct Asked {
     went: Option<Result<Arc<Gave>, Stopped>>,
 }
 
+/// A loop the runner has.
+#[derive(Clone, Debug)]
+struct Away {
+    id: u64,
+    player: Id,
+    /// One before it was stopped for taking too long, while this one waited.
+    was_held_up: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Players {
     runs: BTreeMap<Id, Runs>,
@@ -162,6 +171,8 @@ pub(crate) struct Players {
     ended: BTreeMap<Id, (Ended, Place)>,
     asked: Vec<Asked>,
     to_run: Vec<(u64, Ask)>,
+    /// Those the runner has, or is about to get, and hasn't answered, in its order, also if nobody wants them any more.
+    away: Vec<Away>,
     last_id: u64,
     /// By track, where the loop began that plays: what began before that is over. It only goes back with the clock.
     over: BTreeMap<Id, Ticks>,
@@ -215,6 +226,28 @@ impl Players {
     fn take(&mut self, id: u64) -> Option<Asked> {
         let at = self.asked.iter().position(|asked| asked.id == id)?;
         Some(self.asked.remove(at))
+    }
+
+    /// The runner is done with this one. It takes one at a time, so if this took too long, all after it had to wait for that.
+    fn came(&mut self, id: u64, went: &Result<Gave, Stopped>) {
+        let Some(at) = self.away.iter().position(|one| one.id == id) else {
+            return;
+        };
+        let player = self.away.remove(at).player;
+        if matches!(went, Err(Stopped::OutOfTime { .. } | Stopped::Late(_))) {
+            for one in self.away.iter_mut().filter(|one| one.player != player) {
+                one.was_held_up |= one.id > id;
+            }
+        }
+    }
+
+    /// Whether this one isn't there because of another player: that's still before it, or was stopped while it waited.
+    fn is_held_up(&self, id: u64) -> bool {
+        let one = self.away.iter().find(|one| one.id == id);
+        one.is_some_and(|one| {
+            let mut all = self.away.iter();
+            one.was_held_up || all.any(|other| other.id < id && other.player != one.player)
+        })
     }
 
     /// Nobody waits for its loops any more.
