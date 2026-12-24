@@ -1,7 +1,7 @@
 //! Agents that try anything: edits of several steps, right, wrong and half wrong, and undos, on one song. Whatever they
 //! send, the song goes on, and a refusal changes nothing.
 use crate::names::Names;
-use crate::test_song::{Small, by, small, who};
+use crate::test_song::{Small, by, from_outside, small, who};
 use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
 use serde_json::{Map, Value, json};
 use song::random::Dice;
@@ -362,11 +362,31 @@ fn slicing(hand: &mut Hand, records: &Records) -> Value {
     json!({"set": {sample + ".slices": to.unwrap()}})
 }
 
+/// Makes a new clip one in the grid, or now and then something in between.
+fn in_the_grid(hand: &mut Hand, records: &Records, step: &mut Value) {
+    step["row"] = match hand.dice.one_in(3) {
+        true => thing(hand, records, &[Kind::Row]).into(),
+        false => true.into(),
+    };
+    if hand.dice.one_in(3) {
+        let signature = text(hand, &["7/8", "3/4", "4/4"], &["7/5", "0/4", "/", ""]);
+        step["signature"] = signature.into();
+    }
+    if hand.is_careful || !hand.dice.one_in(6) {
+        let step = step.as_object_mut().expect("it's one");
+        step.remove("at");
+        step.remove("for");
+    }
+}
+
 fn step(hand: &mut Hand, records: &Records) -> Value {
+    if hand.dice.one_in(20) {
+        return json!({"add": "row"});
+    }
     if hand.dice.one_in(10) {
         return slicing(hand, records);
     }
-    let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note];
+    let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note, Kind::Row];
     let one = hand.dice.whole(1, if hand.is_careful { 8 } else { 12 });
     match one {
         1..=6 => {
@@ -393,6 +413,9 @@ fn step(hand: &mut Hand, records: &Records) -> Value {
                 if !hand.dice.one_in(4) {
                     step[part] = length(hand).into();
                 }
+            }
+            if hand.dice.one_in(3) {
+                in_the_grid(hand, records, &mut step);
             }
             step
         }
@@ -723,9 +746,13 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
     (went, refused)
 }
 
-fn try_songs(songs: u64, calls: usize) {
+/// checks/deep/agents-random-songs asks for more. The last "this song" line of a failure says how to try that song alone.
+fn try_songs(usual: u64, calls: usize) {
     let (mut went, mut refused) = (0, 0);
-    for seed in 0..songs {
+    let first = from_outside("AGENTS_SEED", 0);
+    let songs = from_outside("AGENTS_SONGS", usual);
+    for seed in first..first + songs {
+        println!("this song: AGENTS_SEED={seed} AGENTS_SONGS=1");
         let (some, others) = try_all(seed, calls);
         went += some;
         refused += others;
@@ -733,7 +760,7 @@ fn try_songs(songs: u64, calls: usize) {
     // Or it would only try one of the two.
     let all = went + refused;
     assert!(
-        went * 10 > all && refused * 5 > all,
+        songs == 1 || went * 10 > all && refused * 5 > all,
         "{went} went in, and {refused} were refused"
     );
 }
@@ -746,5 +773,5 @@ fn whatever_agents_send_the_song_goes_on() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn whatever_agents_send_the_song_goes_on_in_full() {
-    try_songs(150, 120);
+    try_songs(40, 120);
 }

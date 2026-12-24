@@ -12,6 +12,8 @@ use time::*;
 const ALL: usize = 60_000;
 const CHANGES: usize = 30_000;
 const SETTLED: usize = 3_000;
+/// How much longer if something late has come or gone: what has to be in time with it slides there that slowly.
+const SLIDES: usize = 4 * RATE as usize;
 /// How far along the song something is set, in ticks.
 const SPAN: i64 = 1_400;
 
@@ -150,11 +152,12 @@ fn session(seed: u64) {
     let (mut last, knob) = song.plan();
     let ready = Ready::new(last.clone(), RATE).unwrap();
     let (mut player, mut remote) = Player::new(ready, start).unwrap();
-    let mut sound = vec![[0.0; 2]; ALL];
+    let mut sound = vec![[0.0; 2]; ALL + SLIDES];
     let (mut played, mut changed) = (0, 0);
+    let (mut all, mut settled) = (ALL, SETTLED);
     // Where the knob is, if it was turned since the last plan was asked for.
     let mut turned = None;
-    while played < ALL {
+    while played < all {
         if played < CHANGES {
             for _ in 0..1 + luck.below(3) {
                 if luck.below(3) == 0 {
@@ -174,11 +177,14 @@ fn session(seed: u64) {
                 let (plan, _) = next.plan();
                 // It's refused when too many are on their way. Then nothing has changed.
                 if remote.change(plan.clone(), when, &[]).is_ok() {
+                    if next.delays != song.delays {
+                        (all, settled) = (ALL + SLIDES, SETTLED + SLIDES);
+                    }
                     (song, last, turned) = (next, plan, None);
                 }
             }
         }
-        let much = (1 + luck.below(5_000) as usize).min(ALL - played);
+        let much = (1 + luck.below(5_000) as usize).min(all - played);
         let before = kit::CountMemory::uses();
         player.fill(&mut sound[played..played + much]);
         let after = kit::CountMemory::uses();
@@ -196,12 +202,12 @@ fn session(seed: u64) {
         }
     };
     let asks: [Ask; 1] = [(0, Box::new(turn))];
-    let whole = play_on(last, start, &asks, ALL);
+    let whole = play_on(last, start, &asks, all);
     let apart = |i: usize| {
         let [left, right] = [0, 1].map(|side| (sound[i][side] - whole[i][side]).abs());
         left.max(right)
     };
-    if let Some(i) = (changed + SETTLED..ALL).find(|&i| apart(i) > 0.02) {
+    if let Some(i) = (changed + settled..all).find(|&i| apart(i) > 0.02) {
         panic!(
             "seed {seed}, sample {i}, last changed on {changed}: {:?}, not {:?}. The knob: {turned:?}. {round:?}, {song:?}",
             sound[i], whole[i]

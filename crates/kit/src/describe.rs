@@ -28,6 +28,10 @@ pub struct Def {
     pub runs: Runs,
     /// How late its sound comes out, in ms. Everything else is kept in time with it.
     pub delays: f32,
+    /// Being late is what it's for, so nothing else is kept in time with it. It's a promise: whatever its numbers are set to,
+    /// nothing that comes into its sound input leaves again before 1 ms, but for a trace up to 6 samples sooner, from reading
+    /// between samples. Only following the note, in a Notes box, may make it shorter.
+    pub late_on_purpose: bool,
     /// It only sends sound on, so it's no use once it goes nowhere.
     pub only_sends: bool,
     /// Other nodes go inside it, and the engine does its work: what `one` makes does nothing. Only the Notes box.

@@ -199,6 +199,30 @@ fn another_count_is_the_same_place() {
     }
 }
 
+/// It's a whole time round back, and before what goes round. So the running ticks alone don't tell the two apart.
+#[test]
+fn a_jump_back_by_as_much_as_goes_round_is_another_place() {
+    let map = TimeMap::new(
+        &[SignatureChange {
+            at: Ticks(0),
+            top: 4,
+            bottom: 4,
+        }],
+        &[TempoChange {
+            at: Ticks(0),
+            bpm: 120.0,
+            glides: false,
+        }],
+    )
+    .unwrap();
+    let round = Some((Ticks(3_840), Ticks(7_680)));
+    let course = Course::begin(Ticks(4_000), round, (0, Ticks(0)), &map, 48_000.0);
+    let there = |at| Course::begin(Ticks(at), round, (20_000, Ticks(800)), &map, 48_000.0);
+    assert!(course.agrees(&there(4_800), 20_000, &map));
+    assert!(!course.agrees(&there(960), 20_000, &map));
+    assert!(!there(960).agrees(&course, 20_000, &map));
+}
+
 #[test]
 fn whether_something_is_too_short_to_go_round_is_the_same_at_every_rate() {
     // 5 ms is 10 ticks at 125.
@@ -222,4 +246,44 @@ fn whether_something_is_too_short_to_go_round_is_the_same_at_every_rate() {
             );
         }
     }
+}
+
+#[test]
+fn turning_a_loop_on_and_off_leaves_the_song_where_it_is() {
+    // A tick is 7.6 samples, so it soon shows if a part of a sample is lost at each change.
+    let map = steady(397.0);
+    let alone = begin(0, None, &map);
+    let mut course = begin(0, None, &map);
+    let (mut r, mut played, mut went) = (Random(3), 0, 0);
+    for i in 0..5_000 {
+        played += r.below(5_000);
+        let before = course.next(played, &map);
+        let from = (before.tick.0 - r.below(500)).max(0);
+        let to = before.tick.0 + 1 + r.below(300);
+        let round = (i % 3 > 0).then_some((Ticks(from), Ticks(to)));
+        course = course.go_round(round, played, &map);
+        assert_eq!(course.next(played, &map), before, "change {i}");
+        assert_eq!(course.round(), round);
+        // Going back a sample early or late never adds up.
+        let apart = before.running.0 - alone.next(played, &map).running.0;
+        assert!(apart.abs() <= 1, "{apart} ticks out after {i} changes");
+        went = went.max(before.running.0 - before.tick.0);
+    }
+    assert!(went > 100_000, "{went}");
+}
+
+#[test]
+fn right_at_its_end_the_song_goes_round_the_same_end_and_not_an_earlier_one() {
+    // A tick is 25 samples, and the last one before the end is being played.
+    let map = steady(120.0);
+    let course = begin(0, Some((0, 100)), &map);
+    let at = 99 * 25 + 10;
+    let later = |round: Option<(i64, i64)>| {
+        let round = round.map(|(from, to)| (Ticks(from), Ticks(to)));
+        let running = Ticks(103);
+        course.go_round(round, at, &map).place_of(running, &map).1
+    };
+    assert_eq!(later(Some((50, 100))), Ticks(53));
+    assert_eq!(later(Some((0, 90))), Ticks(103));
+    assert_eq!(later(None), Ticks(103));
 }

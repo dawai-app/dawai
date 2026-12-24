@@ -26,10 +26,23 @@ pub struct Track {
     pub loud: Option<NodeId>,
 }
 
+/// What the places of a [`Pattern`] or a [`CurvePattern`] count.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Clock {
+    /// The song's ticks. Where the song goes back or elsewhere, notes are let go and a curve steps.
+    #[default]
+    Song,
+    /// The running ticks since the player began, which only go on. So it plays on evenly, whatever the song does. The song's
+    /// tempo still counts, and when the song stands still it's silent.
+    Running,
+}
+
 /// Notes that go round in one stretch of the song.
 #[derive(Clone, Debug)]
 pub struct Pattern {
-    /// Where in the song it begins, and where it ends if it does. Notes still held there are let go.
+    /// All of a track's have the same. A plan in which a track goes over to the other one has it begin afresh.
+    pub counts: Clock,
+    /// Where it begins, and where it ends if it does. Notes still held there are let go.
     pub from: Ticks,
     pub to: Option<Ticks>,
     /// How long it is before the notes come again. A note still held then is let go.
@@ -107,13 +120,16 @@ pub struct Curve {
     pub points: Arc<[Point]>,
     /// Curves that go round in one stretch of the song each, and are heard there instead of `points`. In order, and none
     /// starts before the last one has ended.
+    ///
+    /// `points` always count the song's ticks. These may not, but then all of them.
     pub patterns: Vec<CurvePattern>,
 }
 
 /// A curve that goes round, as the notes of a [`Pattern`] do.
 #[derive(Clone, Debug)]
 pub struct CurvePattern {
-    /// Where in the song it begins, and where it ends if it does.
+    pub counts: Clock,
+    /// Where it begins, and where it ends if it does.
     pub from: Ticks,
     pub to: Option<Ticks>,
     /// How long it is before the curve comes again.

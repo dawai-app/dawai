@@ -3,7 +3,8 @@
 //! - [`KINDS`] is the one table of what a song can hold. A new kind or field is one entry there.
 //! - [`Records`] is what's in a song, and always valid. The sounding copy is one of these too.
 //! - [`Song`] is that and its history: [`Song::edit`], [`Song::undo`], and who changed what.
-//! - [`saving`] keeps a song in a folder, with its history, and opens it again.
+//! - [`People`] is who has worked on a song, and what they're called.
+//! - [`saving`] keeps a song in a folder, with its history, its people and its recordings, and opens it again.
 //! - [`folders`] says which folders dawai may use at all, for songs and for its own files.
 //! - [`random`] makes edits from the table alone, for tests here and in the crates above.
 //!
@@ -19,6 +20,7 @@ mod kinds;
 mod lookup;
 mod nodes;
 mod odd;
+mod people;
 mod pitch;
 mod places;
 pub mod random;
@@ -33,15 +35,17 @@ mod value;
 mod words;
 
 pub use actions::{
-    AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, CopyNode, CopyTrack, CurveOf,
-    Ends, MoveNote, MovePoint, MoveRow, NewNote, Order, Outcome, Place, PutPoints, ReplaceNotes,
-    ReplaceStretch, SongDraft, Stretched, Swap, SwapInstrument, Swapped, Unautomated,
+    AddNode, AddSample, AddSend, AddTrack, Added, Automated, Cleared, ClipAt, CopyBars, CopyNode,
+    CopyTrack, CurveOf, Ends, Held, HoldSwitch, MoveNote, MovePoint, MoveRow, NewClip, NewCurve,
+    NewNote, Order, Outcome, Place, Put, PutPoints, ReplaceNotes, ReplaceStretch, RowAt, SongDraft,
+    Stretched, Swap, SwapInstrument, Swapped, Switched, Unautomated,
 };
 pub use few::{Timed, few_points};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Scale, Setting, TrackNodes, Written};
 pub use odd::{Odd, What};
+pub use people::{People, Person};
 pub use pitch::{NoteNames, read_note_name};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};

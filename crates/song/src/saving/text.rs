@@ -7,8 +7,13 @@
 //! an edit needs that sets a field to something that isn't allowed, and then to something that is: the change has both.
 //!
 //! The window's connection writes with the same [`put_record`] and [`put_change`], and reads with [`read_field`].
+use super::VERSION;
+use super::{Because, CantOpen};
 use crate::value::Field;
-use crate::{By, Change, Fact, Group, Hold, Id, Kind, Nodes, Record, SAMPLE_LISTS, Value, Who};
+use crate::{
+    By, Change, Fact, Group, Hold, Id, Kind, Nodes, People, Person, Record, SAMPLE_LISTS, Value,
+    Who,
+};
 use serde_json::{Map, Value as Json};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -34,6 +39,15 @@ impl NotRead {
 impl From<String> for NotRead {
     fn from(why: String) -> NotRead {
         NotRead::Damaged(why)
+    }
+}
+
+impl From<NotRead> for CantOpen {
+    fn from(not: NotRead) -> CantOpen {
+        match not {
+            NotRead::Newer(why) => CantOpen::new(Because::Newer, why),
+            NotRead::Damaged(why) => CantOpen::damaged(why),
+        }
     }
 }
 
@@ -457,6 +471,53 @@ fn put_fact(out: &mut Vec<u8>, fact: &Fact) {
     out.push(b'}');
 }
 
+/// Everyone, one a line.
+pub(super) fn put_people(out: &mut Vec<u8>, people: &People) {
+    put!(
+        out,
+        "{{\"dawai\":\"people\",\"version\":{VERSION},\"people\":"
+    );
+    put_each(out, people.all(), |out, person| {
+        out.extend(b"\n{\"id\":");
+        put_text(out, person.who.id());
+        out.extend(b",\"name\":");
+        put_text(out, &person.name);
+        out.extend(b",\"before\":");
+        put_each(out, &person.before, |out, name| put_text(out, name));
+        match person.who.is_person() {
+            true => out.extend(b",\"is\":\"person\"}"),
+            false => put!(
+                out,
+                ",\"is\":\"agent\",\"not_seen\":{},\"unknown_up_to\":{}}}",
+                person.not_seen,
+                person.unknown_up_to
+            ),
+        }
+    });
+    out.extend(b"}\n");
+}
+
+pub(super) fn read_person(json: Json) -> Result<Person, NotRead> {
+    let mut json = Line::new(json)?;
+    let who = Who::new(&json.text("id")?);
+    let is = json.text("is")?;
+    let (not_seen, unknown_up_to) = match (&*is, who.is_person()) {
+        ("person", true) => (0, 0),
+        ("agent", false) => (json.number("not_seen")?, json.number("unknown_up_to")?),
+        ("person" | "agent", _) => return Err(format!("{who} isn't a {is}'s id").into()),
+        _ => return Err(unknown(&format!("someone who is a {is:?}"))),
+    };
+    let person = Person {
+        name: json.text("name")?,
+        before: json.each("before", as_text)?,
+        not_seen,
+        unknown_up_to,
+        who,
+    };
+    json.is_done()?;
+    Ok(person)
+}
+
 /// What's left to read of one line. Everything in it has to be read: what isn't known isn't passed over.
 pub(super) struct Line(Map<String, Json>);
 
@@ -496,7 +557,7 @@ impl Line {
         read_id(&self.text(name)?)
     }
 
-    fn each<T, E: From<String>>(
+    pub fn each<T, E: From<String>>(
         &mut self,
         name: &str,
         read: impl FnMut(Json) -> Result<T, E>,

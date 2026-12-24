@@ -7,6 +7,7 @@
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
+//! - `files` brings sound files in as new samples, and `from_file` is what a file's name says.
 //! - `record` turns some bars of the song into a new sample.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `shape` uses a note tool on the notes of a clip.
@@ -16,9 +17,10 @@
 use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
-use crate::names::Known;
+use crate::names::{Known, Numbered, Of, Thing};
+use crate::performed::covered;
 use crate::slow::{self, Turn};
-use crate::{Call, Refusal, heard};
+use crate::{BroughtIn, Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step};
@@ -32,6 +34,8 @@ mod add;
 mod connect;
 mod curve;
 mod ends;
+mod files;
+mod from_file;
 mod hits;
 mod lists;
 mod notes;
@@ -52,12 +56,14 @@ mod values;
 pub(crate) enum Found {
     Hits(hits::Found),
     Recorded(record::Recorded),
+    Files(files::Files),
 }
 
 /// What a step needs before it can be done.
 pub(crate) enum Wanted {
     Hits(hits::Wanted),
     Recording(record::ToRecord),
+    Files(files::ToRead),
 }
 
 impl Wanted {
@@ -66,6 +72,7 @@ impl Wanted {
         match self {
             Wanted::Hits(wanted) => wanted.step,
             Wanted::Recording(asked) => asked.step,
+            Wanted::Files(wanted) => wanted.step,
         }
     }
 }
@@ -74,7 +81,16 @@ impl Found {
     fn recorded(&self) -> Option<&record::Recorded> {
         match self {
             Found::Recorded(one) => Some(one),
-            Found::Hits(_) => None,
+            Found::Hits(_) | Found::Files(_) => None,
+        }
+    }
+
+    /// The recordings that come in with it.
+    fn new(&self) -> Vec<&BroughtIn> {
+        match self {
+            Found::Hits(_) => vec![],
+            Found::Recorded(one) => vec![&one.new],
+            Found::Files(files) => files.all().map(|one| &one.new).collect(),
         }
     }
 }
@@ -143,6 +159,10 @@ struct Whole {
     /// Which of the agent's steps each of those is part of.
     of: Vec<usize>,
     outcome: Outcome,
+    /// The slices it names by a number that isn't of its own making.
+    numbers: Vec<Numbered>,
+    /// The samples it cuts, whose new slices the reply names.
+    cut: HashSet<Id>,
 }
 
 /// The song as an edit with these steps would leave it, for whoever wants to know before it's made.
@@ -157,7 +177,7 @@ pub(crate) struct Tried {
 /// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
 pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     let steps = steps_of(call)?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &[]))? {
+    let whole = match in_song(call, |song| put_together(song, &steps, &[], true))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -210,34 +230,33 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = steps_of(call)?;
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &found))? {
+    let whole = match in_song(call, |song| put_together(song, &steps, &found, false))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let all = steps.len();
             let waits = match wanted {
                 Wanted::Hits(wanted) => hits::look_for(call, found, wanted, all, &ask),
                 Wanted::Recording(asked) => record::record(call, found, asked, all, &ask),
+                Wanted::Files(wanted) => files::bring_in(call, found, wanted, &steps, &ask),
             };
             return Ok(Turn::Waits(waits?));
         }
     };
-    unseen::check(call, &whole.steps)?;
+    unseen::check(call, &whole.steps, &whole.numbers)?;
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
     if let Some(late) = gone_by(call, &ask).and_then(|bar| too_late(&found, bar)) {
         return Err(late);
     }
-    let new: Vec<_> = found.iter().filter_map(Found::recorded).collect();
+    let new: Vec<_> = found.iter().flat_map(Found::new).collect();
     let asked = match &new[..] {
         [] => call.dawai.edit(whole.steps.clone(), ask),
-        new => {
-            let new: Vec<_> = new.iter().map(|one| &one.new).collect();
-            call.dawai.edit_with(whole.steps.clone(), ask, &new)
-        }
+        new => call.dawai.edit_with(whole.steps.clone(), ask, new),
     };
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
         Refused::Song(no) => why_not(call, &whole, steps.len(), &no),
     })?;
+    unseen::has_cut(call, &whole.cut);
     let first = match &asked {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
@@ -250,6 +269,8 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
             .flat_map(|act| act.lines(reading, &mut told))
             .collect();
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
+        let stage = call.dawai.stage();
+        lines.extend(asked.iter().flat_map(|asked| covered(stage, asked.number)));
         lines
     });
     Ok(Turn::Done(plain_spaces(&short(first, &lines))))
@@ -273,6 +294,7 @@ fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
     let what = match found.last()? {
         Found::Hits(one) => format!("the hits of {} were being found", one.name),
         Found::Recorded(one) => format!("{} was being recorded", one.name),
+        Found::Files(files) => files.meanwhile(),
     };
     let wrong = format!("Bar {bar} went by while {what}");
     let fix = "Ask for a later bar, or leave `when` out";
@@ -291,9 +313,17 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
 }
 
 /// Every step after the other, up to one that needs something first. The song is as it was afterwards.
-fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put, Refusal> {
-    let mut making = Making::new(song, found);
-    let (mut acts, mut of) = (vec![], vec![]);
+fn put_together(
+    song: &mut Song,
+    steps: &[Json],
+    found: &[Found],
+    is_tried: bool,
+) -> Result<Put, Refusal> {
+    let mut making = Making {
+        is_tried,
+        ..Making::new(song, found)
+    };
+    let (mut acts, mut of, mut numbers) = (vec![], vec![], vec![]);
     let all = steps.len();
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
@@ -303,8 +333,12 @@ fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put,
         if let Some(wanted) = wants.map_err(|no| in_step(n, all, no))? {
             return Ok(Put::Wants(wanted));
         }
+        // From the step after a cut on, a number means one of the new slices.
+        let cut = making.cut.clone();
         let done = step::step(&mut making, step);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
+        let used = making.known.take_numbers().into_iter();
+        numbers.extend(used.filter(|one| !cut.contains(&one.sample)));
         let draft = &making.draft;
         for made in &draft.steps()[of.len()..] {
             if let Step::Make { id, .. } = made
@@ -316,6 +350,7 @@ fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put,
         }
         of.resize(draft.steps().len(), n);
     }
+    let cut = making.cut;
     let (steps, outcome) = making.draft.done();
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
     let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
@@ -333,10 +368,22 @@ fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put,
         steps,
         of,
         outcome,
+        numbers,
+        cut,
     }))
 }
 
 /// How a reply to an undo goes on, if it changed any nodes or cables: as one to an edit would.
+/// What `edit` says to `{"set": {"song.aim": text}}`, if it can't take it.
+pub(crate) fn aim_refused(records: &Records, text: &str) -> Option<Refusal> {
+    let reading = Reading::of(records);
+    let thing = Thing {
+        id: Id::SONG,
+        part: Some(Of::Field("aim")),
+    };
+    values::read(&reading, thing, &Json::String(text.into())).err()
+}
+
 pub(crate) fn after_undoing(call: &Call, facts: &[Fact]) -> Option<Vec<String>> {
     with_reading(call, |reading| now::after_undoing(reading, facts))
 }
@@ -361,6 +408,10 @@ pub(crate) struct Making<'a> {
     step: usize,
     /// What was worked out for them.
     found: &'a [Found],
+    /// Nothing will be done: `hear` only wants to know what the song would be.
+    is_tried: bool,
+    /// The samples that the steps so far have cut.
+    cut: HashSet<Id>,
 }
 
 impl<'a> Making<'a> {
@@ -369,7 +420,9 @@ impl<'a> Making<'a> {
             draft: song.draft(),
             known: Known::default(),
             step: 0,
+            is_tried: false,
             found,
+            cut: HashSet::new(),
         }
     }
 
@@ -405,7 +458,7 @@ fn from_draft<T>(
     let done = act(&mut making.draft);
     let new = &making.draft.steps()[before..];
     if done.is_err() || !new.iter().all(keeps_names_and_bars) {
-        making.known = Known::default();
+        making.known = making.known.renewed();
         can_be_counted(making.records())?;
     }
     done.map_err(|no| act::why(&making.reading(), &no))
@@ -486,6 +539,7 @@ fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let room = Room {
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
+        is_silent: playback.is_playing && !call.dawai.is_wanted(),
         at: playback.at,
         while_playing: heard::WHILE_PLAYING,
         here: call.here,

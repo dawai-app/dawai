@@ -2,7 +2,7 @@
 use crate::gate::Gates;
 use crate::loudness::Shape;
 use crate::out::Out;
-use crate::place::{Both, Place};
+use crate::place::{Both, Coming, Place};
 use crate::plan::{Entry, NodeId};
 use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
@@ -254,6 +254,18 @@ impl NotesBox {
         }
     }
 
+    /// The settings of the nodes in it will be as in `parts`, from a moment that's still to come.
+    pub fn sees(&mut self, parts: &Parts, coming: &Coming) {
+        for (node, next) in self.inside.iter_mut().zip(&parts.inside) {
+            let Some(at) = coming.at(node.place) else {
+                continue;
+            };
+            for (setting, next) in node.settings.iter_mut().zip(&next.settings) {
+                setting.moving.sees(&next.moving, at, coming);
+            }
+        }
+    }
+
     /// The settings and lists of the nodes in it are as in `parts` from the next block on, for those that `turns` picks by
     /// which of the places they run in. So many samples have been `played` before it. `skips` is as in [`Moving::turn`].
     pub fn turn(
@@ -338,9 +350,8 @@ impl NotesBox {
                 }
             }
             if let Event::Turns(turned) = &event {
-                let time = around.time.now;
                 voices.end_by(turned.sample, |note| {
-                    turned.ends(scores.now, note, time, rate)
+                    turned.ends(&scores, note, around.time, rate)
                 });
             }
             match &event {

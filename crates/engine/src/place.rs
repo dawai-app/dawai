@@ -1,5 +1,6 @@
 //! Where in the song a block is. It's always worked out from how many samples have been played, and never added up, so a
 //! loop is as exact after ten hours as at the start.
+use crate::plan::Clock;
 use kit::BLOCK;
 use time::{Next, Pass, Seconds, Ticks, TimeMap};
 
@@ -29,6 +30,8 @@ pub(crate) struct Course {
     goes_on: bool,
     /// How the running ticks before it went round.
     rounds: Option<Rounds>,
+    /// The first running tick of which `rounds` can tell where in the song it was. It has another way of going round since.
+    known: Ticks,
 }
 
 /// Which running ticks were played in which time round. It stays the same when another tempo takes over, and when the song
@@ -40,6 +43,29 @@ struct Rounds {
     long: i64,
     /// What was added to a tick to get the running one, before it first went back.
     running: i64,
+}
+
+/// A tick of the song, and what to add to it to get the running one. The song can be on a tick many times, and each time the
+/// running one is another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Spot {
+    pub song: Ticks,
+    pub running: i64,
+}
+
+impl Clock {
+    /// How much more it counts than the song's tick, where that's what to add to get the running one.
+    pub(crate) fn more(self, running: i64) -> i64 {
+        match self {
+            Clock::Song => 0,
+            Clock::Running => running,
+        }
+    }
+
+    /// Where this is, as the clock counts.
+    pub(crate) fn count(self, at: Spot) -> Ticks {
+        Ticks(at.song.0 + self.more(at.running))
+    }
 }
 
 /// One block, for the nodes that are equally late.
@@ -58,8 +84,12 @@ pub(crate) struct Place {
     pub each: f64,
     /// The song's sample at the start of the block, by the same rule.
     pub sample: i64,
+    /// What to add to a tick of the song to get the running one, also while the song stands still. By the same rule too.
+    pub running: i64,
     /// Another plan takes over somewhere in this block.
     pub turns: Option<Turns>,
+    /// The song stops on this sample of the block, and stands still from the next block on.
+    pub stops: Option<usize>,
     stretches: [Stretch; 3],
     count: usize,
 }
@@ -69,12 +99,41 @@ pub(crate) struct Place {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turns {
     pub sample: usize,
-    pub tick: Ticks,
+    pub tick: Spot,
     /// The plan was meant for this tick, and came late if it's before `tick`. It's never from before a jump.
     pub since: Ticks,
+    /// The same as a running tick, and that can be from before a jump.
+    pub running_since: Ticks,
     /// Everything before this tick was played by the plan before. It's before `tick` if a new tempo that came late has put
     /// the song forward.
     pub heard: Ticks,
+    /// The song's tick there by the course before. It's another one if the song goes somewhere else.
+    pub until: Spot,
+    /// The song has gone to a place that it doesn't get to by itself. What sounds is let go, and rings out whatever plan
+    /// comes: from there on nobody can tell which note it was.
+    pub elsewhere: bool,
+}
+
+/// A moment that's still to come when the plan for it is taken. So what slides or fades can be over by then.
+#[derive(Clone, Copy)]
+pub(crate) struct Coming<'a> {
+    /// The sample it's on, and how many have been played.
+    pub at: i64,
+    pub played: i64,
+    /// The song's tick from there on.
+    pub tick: Spot,
+    /// As [`Way::skips`].
+    pub skips: bool,
+    /// How many samples late each of the places runs.
+    pub late: &'a [usize],
+}
+
+impl Coming<'_> {
+    /// The sample it's on for what runs in this place. Nothing, if it's in the next block already.
+    pub fn at(&self, place: usize) -> Option<i64> {
+        let at = self.at + self.late[place] as i64;
+        (at >= self.played + BLOCK as i64).then_some(at)
+    }
 }
 
 /// Two things of which the first belongs to the plan that played before, and the second to the one that plays now.
@@ -110,6 +169,8 @@ pub(crate) struct Stretch {
     /// It belongs to the plan that plays now. If not, to the one before it, whose last samples these are.
     pub new: bool,
     rounds: Option<Rounds>,
+    /// As in [`Course`].
+    pub known: Ticks,
 }
 
 impl Place {
@@ -121,7 +182,9 @@ impl Place {
         beat: 0.0,
         each: 0.0,
         sample: 0,
+        running: 0,
         turns: None,
+        stops: None,
         stretches: [Stretch {
             first: 0,
             end: 0,
@@ -133,6 +196,7 @@ impl Place {
             running: 0,
             new: false,
             rounds: None,
+            known: Ticks(0),
         }; 3],
         count: 0,
     };
@@ -157,6 +221,7 @@ impl Place {
             beat: self.beat + self.each * long,
             sample: self.sample + BLOCK as i64,
             turns: None,
+            stops: None,
             count: 0,
             ..*self
         }
@@ -164,10 +229,22 @@ impl Place {
 }
 
 impl Stretch {
+    pub fn spot(&self, tick: Ticks) -> Spot {
+        Spot {
+            song: tick,
+            running: self.running,
+        }
+    }
+
     /// Which sample of the block a tick in this stretch is heard on.
     pub fn sample_of(&self, tick: Ticks, time: &TimeMap, rate: f64) -> usize {
+        self.sample_at(time.seconds(tick), rate)
+    }
+
+    /// The same for a tick whose time is known already.
+    pub fn sample_at(&self, time: Seconds, rate: f64) -> usize {
         // A time round that's a sample short plays its last tick on its last sample.
-        let at = self.sample_past(tick, time, rate);
+        let at = self.first as i64 + TimeMap::sample_at(time, rate, self.part) - self.sample;
         at.clamp(self.first as i64, self.end as i64 - 1) as usize
     }
 
@@ -211,6 +288,7 @@ impl Course {
             of,
             goes_on: false,
             rounds: Rounds::of(&of),
+            known: Ticks(i64::MIN),
         })
     }
 
@@ -246,7 +324,9 @@ impl Course {
             beat: start,
             each: (beat(after) - start) / BLOCK as f64,
             sample,
+            running: pass.running,
             turns: None,
+            stops: None,
             stretches,
             count,
         }
@@ -291,6 +371,7 @@ impl Course {
             running: pass.running,
             new: false,
             rounds: self.rounds,
+            known: self.known,
         }
     }
 }
@@ -331,7 +412,7 @@ pub(crate) struct Way {
 struct Turn {
     /// How many samples have been played by then, and the song's tick there, by the course before.
     at: i64,
-    tick: Ticks,
+    tick: Spot,
     /// The map until then.
     was: TimeMap,
     /// The course from there on, if it's another one.
@@ -339,8 +420,10 @@ struct Turn {
     /// The song isn't in the time round any more that it was in, and that ended here.
     jumps: Option<Ticks>,
     /// As in [`Turns`].
-    begins: Ticks,
+    elsewhere: bool,
+    begins: Spot,
     since: Ticks,
+    running_since: Ticks,
     heard: Ticks,
 }
 
@@ -384,8 +467,15 @@ impl Way {
         let pass = follows.pass(at);
         let begins = follows.tick_in(&pass, at, map);
         // A course that begins here is still in the time round that the song was in.
-        let before = own.pass_of(Ticks(begins.0 + pass.running));
-        let first = if pass.number > 0 || before.running != pass.running {
+        let begins_on = Ticks(begins.0 + pass.running);
+        let mut before = own.pass_of(begins_on);
+        if before.running != pass.running {
+            // After its last tick only the way back is left, and that's still to come.
+            before = own.pass_of(Ticks(begins_on.0 - 1));
+        }
+        // It isn't in any time round that the course before gets to.
+        let elsewhere = before.running != pass.running;
+        let first = if pass.number > 0 || elsewhere {
             Ticks(pass.ticks.0.0 + pass.running)
         } else if before.number > 0 {
             Ticks(before.ticks.0.0 + before.running)
@@ -399,34 +489,51 @@ impl Way {
             _ => own.running_tick_back(played, &was),
         };
         let new = timing.since.map_or(on(asked), |since| since.min(on(asked)));
-        let since = new.min(heard).max(on(oldest)).max(first);
+        let running_since = new.min(heard).max(on(oldest));
+        let since = running_since.max(first);
         // How much more has been played than the song's place says. It's another number in every time round.
         let more = |next: Next| next.running.0 - next.tick.0;
         let in_song = |running: Ticks| Ticks(running.0 - pass.running);
+        let same = of.is_none_or(|of| of.round() == own.round()) && !elsewhere;
         self.turn = Some(Turn {
             at,
-            tick: self.now.tick_in_pass(at, &was),
+            tick: Spot {
+                song: self.now.tick_in_pass(at, &was),
+                running: own.pass(at.max(own.began())).running,
+            },
             jumps: (more(follows.next(at, map)) != more(next)).then_some(next.tick),
-            begins,
+            elsewhere,
+            begins: Spot {
+                song: begins,
+                running: pass.running,
+            },
             since: in_song(since).min(begins),
+            running_since,
             heard: in_song(heard),
             then: of.map(|of| Course {
                 of,
                 goes_on: true,
-                rounds: match of.round() == own.round() {
+                rounds: match same {
                     true => self.now.rounds,
                     false => Rounds::of(&of),
                 },
+                known: if same { self.now.known } else { first },
             }),
             was,
         });
         self.turn.as_ref().is_some_and(|turn| turn.then.is_some())
     }
 
+    /// The song's tick from which the next plan counts, if one is about to.
+    pub fn begins(&self) -> Option<Spot> {
+        self.turn.as_ref().map(|turn| turn.begins)
+    }
+
     /// Where the plan takes over, the song leaves something out or isn't in the time round any more that it was in. Nobody could
     /// see that coming.
     pub fn skips(&self) -> bool {
-        (self.turn.as_ref()).is_some_and(|turn| turn.heard != turn.begins || turn.jumps.is_some())
+        (self.turn.as_ref())
+            .is_some_and(|turn| turn.heard != turn.begins.song || turn.jumps.is_some())
     }
 
     /// The plan before is heard nowhere any more. It gives back the map of that.
@@ -457,7 +564,10 @@ impl Way {
                 sample,
                 tick: turn.begins,
                 since: turn.since,
+                running_since: turn.running_since,
                 heard: turn.heard,
+                until: turn.tick,
+                elsewhere: turn.elsewhere,
             }),
             count: 0,
             jumped: false,
@@ -466,13 +576,13 @@ impl Way {
         let was = self.now.block(played, &turn.was);
         for s in was.stretches() {
             if s.first < sample {
-                place.add(s.until(sample, turn.tick, &self.now, played, &turn.was));
+                place.add(s.until(sample, turn.tick.song, &self.now, played, &turn.was));
             }
         }
         let mut jumps = turn.jumps;
         for s in then.stretches() {
             if s.end > sample {
-                let s = s.from(sample, turn.begins);
+                let s = s.from(sample, turn.begins.song);
                 place.add(Stretch {
                     new: true,
                     jumped_from: s.jumped_from.or(jumps.take()),
@@ -483,6 +593,36 @@ impl Way {
         place.jumped =
             then.starts.is_some() || (place.stretches().iter()).any(|s| s.jumped_from.is_some());
         place
+    }
+
+    /// The same for a song that stops once this many have been played: it has nothing from there on. Nothing, if that's before
+    /// the block.
+    pub fn block_until(&self, played: i64, stops: i64) -> Option<Place> {
+        if played >= stops {
+            return None;
+        }
+        let whole = self.block(played);
+        if stops >= played + BLOCK as i64 {
+            return Some(whole);
+        }
+        let sample = (stops - played) as usize;
+        let (course, map) = match &self.turn {
+            Some(turn) if stops <= turn.at => (&self.now, &turn.was),
+            Some(turn) => (turn.then.as_ref().unwrap_or(&self.now), &self.map),
+            None => (&self.now, &self.map),
+        };
+        let tick = course.tick_in_pass(stops, map);
+        let mut place = Place {
+            stops: Some(sample),
+            count: 0,
+            ..whole
+        };
+        for s in whole.stretches().iter().filter(|s| s.first < sample) {
+            place.add(s.until(sample, tick, course, played, map));
+        }
+        place.jumped =
+            whole.starts.is_some() || (place.stretches().iter()).any(|s| s.jumped_from.is_some());
+        Some(place)
     }
 
     /// As [`Course::next`].

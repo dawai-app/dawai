@@ -5,9 +5,10 @@ mod filter;
 mod line;
 mod recording;
 mod saw;
+mod shares;
 mod waves;
 
-pub use between::Peaks;
+pub use between::{Peaks, smooth};
 pub use clip::Clip;
 pub use filter::{Bands, Edge, Filter};
 pub use line::Line;

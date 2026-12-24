@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
+import { problems } from "../look/check-screen.ts";
 import { theGallery } from "./open.ts";
 import { frames, knob, pretend, says, turn, type Its } from "./pretending.ts";
 
@@ -97,6 +98,45 @@ test("dawai stopped: it says what's gone, and only once", async () => {
   // Too quick to have been seen: then it's said afterwards.
   await pretend(page, (p) => p.restart([...p.song.values()]));
   await says(page, "dawai stopped and started again. Everything you and agents did before that wasn’t saved, and is gone.");
+});
+
+test("an agent opens another song: the window begins afresh, and nothing of the last one is left", async () => {
+  const { page } = await open();
+  // An agent comes, which is an ordinary notice about the last song. And another view is chosen.
+  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false }]; p.say({ is: "people", people: p.people }); });
+  await says(page, "Juno is here.");
+  const view = (name: string) => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name });
+  await view("Clips").click();
+  await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.saving = { saving: "yes" }; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
+  await says(page, "Moss opened “Rain”. The song before it is saved.");
+  assert.equal(await page.locator(".notice").count(), 1, "only the new one");
+  assert.equal(await page.title(), "Rain");
+  assert.equal(await view("Song").getAttribute("aria-selected"), "true");
+});
+
+test("a drag that's held while another song opens changes nothing in it, and nothing is selected there", async () => {
+  const { page } = await open(), clips = () => page.getByRole("tablist", { name: "View" }).getByRole("tab", { name: "Clips" }).click(), chosen = page.locator(".track-name[aria-pressed=true]");
+  await clips();
+  await page.locator(".track-name[aria-pressed]").first().click();
+  assert.equal(await chosen.count(), 1);
+  await turn(page, 20);
+  const edits = () => pretend(page, (p) => p.heard.filter((m) => m.is === "edit").length), at = (await knob(page).boundingBox())!;
+  assert.ok(await edits() > 0);
+  await pretend(page, (p) => { p.started = p.run; p.openedBy = "Moss"; p.song.set("song", { ...p.song.get("song")!, name: "Rain" } as never); p.restart([...p.song.values()]); });
+  await says(page, "Moss opened “Rain”.");
+  const before = await edits();
+  await page.mouse.move(at.x + 10, at.y - 60, { steps: 5 });
+  await frames(page);
+  await page.mouse.up();
+  await frames(page);
+  assert.equal(await edits(), before);
+  await clips();
+  assert.equal(await chosen.count(), 0);
+  // The next press counts again.
+  await turn(page, 30);
+  await page.mouse.up();
+  await frames(page);
+  assert.ok(await edits() > before);
 });
 
 test("dawai is away for long: it says only what it knows, and takes it back when dawai is there again", async () => {
@@ -339,6 +379,13 @@ test("dawai couldn't start: why, and what to do", async () => {
   await last.getByRole("button", { name: "Open First song" }).click();
   await last.getByText("Opening your song…").waitFor();
   const { page } = await open("nostart");
-  await page.getByRole("alert").getByText("Another dawai has this song open. Quit that one first. To try again, start dawai again in Terminal.").waitFor();
+  await page.getByRole("alert").getByText("0 for any free one. To try again, start dawai again in Terminal.").waitFor();
   assert.equal(await page.getByRole("button").count(), 0);
+  // What it says about a song has what to do in it.
+  const asked = (await open("asked")).page;
+  await asked.getByRole("alert").getByText("Quit that one, then start dawai again.").waitFor();
+  assert.equal(await asked.getByText("To try again").count(), 0);
+  const longest = (await open("cant-not_allowed")).page;
+  await longest.getByRole("alert").getByText("The Mac doesn’t let dawai read “Rain song”.").waitFor();
+  assert.deepEqual(await problems(longest), []);
 });

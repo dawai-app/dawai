@@ -2,7 +2,7 @@
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::{Ask, When};
+use stage::{Act, Ask, When};
 use time::Ticks;
 
 const BEAT: Ticks = Ticks(960);
@@ -71,13 +71,25 @@ fn own(open: &OpenSong, name: &str, part: Part) -> Id {
     records.own_node(track, part).unwrap()
 }
 
-/// The stage is ahead of what's heard, by no more than it has to be: a block, and what the nodes delay.
+/// The stage is ahead of what's heard, by no more than it has to be: a block, what the nodes delay, and the 6 ms
+/// that a plan is taken before its moment.
 #[track_caller]
 fn is_in_step(open: &OpenSong) {
-    let ahead = open.stage().now().song.0 - open.sounding().at.0;
-    let most = if open.sounding().is_playing { 20 } else { 0 };
-    assert!((0..=most).contains(&ahead), "{ahead} ticks ahead");
+    let map = open.stage().time_map();
+    let samples = |at: Ticks| map.seconds(at).0 * f64::from(RATE);
+    let ahead = samples(open.stage().now().song) - samples(open.sounding().at);
+    // Each says the next tick, so they can be one further apart.
+    let tick = samples(Ticks(1));
+    let most = match open.sounding().is_playing {
+        true => (32 + 288 + 144) as f64 + tick + 1.0,
+        false => 0.0,
+    };
+    assert!((0.0..=most).contains(&ahead), "{ahead} samples ahead");
 }
+
+/// How far the stage is ahead of the sound, in samples: a block, the 6 ms that a plan is taken before its moment, and what the
+/// limiter on the final mix delays. An edit or a jump by hand is heard so much later.
+const AHEAD: usize = 32 + 288 + 144;
 
 #[test]
 fn rendering_is_the_same_as_playing_sample_for_sample() {
@@ -184,9 +196,17 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
         played(&mut new, 20_000)
     };
 
+    // Right after the edit the jump would have to wait for that, and its notes would begin a little late.
+    played(&mut open, 2_000);
     open.jump(BEAT).unwrap();
-    assert_eq!(open.sounding().at, BEAT);
-    assert!(played(&mut open, 20_000) == from(BEAT));
+    played(&mut open, AHEAD);
+    // What sounded before rings on over it, so it's only the same once that has faded.
+    let [heard, should] = [played(&mut open, 20_000), from(BEAT)];
+    let much = |by: usize| {
+        let pairs = heard[10_000 + by..].iter().zip(&should[10_000..]);
+        pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()))
+    };
+    assert!(much(0) < much(1) / 10.0, "{} {}", much(0), much(1));
 
     open.pause().unwrap();
     let at = open.sounding().at;
@@ -196,6 +216,102 @@ fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
         assert!(open.jump(nowhere).is_err());
         is_in_step(&open);
     }
+}
+
+/// What an agent asked for on a bar: the sound is the old song up to that exact sample, and from there it's the song from the
+/// other place, with the edit that landed on the same bar.
+#[test]
+fn a_cue_jumps_and_stops_on_the_exact_sample() {
+    let [mut open, mut same] = [1, 1].map(open);
+    let bar = open
+        .stage()
+        .time_map()
+        .ticks_at_bar_beat(time::BarBeat { bar: 2, beat: 1.0 });
+    let bar = bar.unwrap();
+    let to_bar = open
+        .stage()
+        .time_map()
+        .seconds(bar)
+        .nearest_sample(RATE.into()) as usize;
+    for each in [&mut open, &mut same] {
+        each.play().unwrap();
+        played(each, 1_000);
+    }
+    let level = own(&open, "Bass", Part::Level);
+    let quieter = vec![Step::set(level, "set.level", -30.0)];
+    let to = Ticks(5 * 960);
+    let jump = vec![Act::Play { from: Some(to) }];
+    open.cue("play from there", jump, agent()).unwrap();
+    open.edit(quieter, agent()).unwrap();
+    let song = open.stage().song().clone();
+    let heard = played(&mut open, to_bar - 1_000 + 20_000);
+    let (before, after) = heard.split_at(to_bar - 1_000);
+    // The level is there by the bar, so it slides just before that.
+    let left = played(&mut same, to_bar - 1_000);
+    let slides = before.len() - 320;
+    assert!(before[..slides] == left[..slides]);
+    let mut new = a_new_one_with(&song);
+    new.jump(to).unwrap();
+    new.play().unwrap();
+    // What sounded before the bar rings on over it, so it's only the same once that has faded. A sample early or late is much
+    // further from it.
+    let new_sound = played(&mut new, 20_000);
+    let apart = |by: usize| {
+        let pairs = after[10_000 + by..].iter().zip(&new_sound[10_000..]);
+        let most = pairs.map(|(a, b)| (a[0] - b[0]).abs().max((a[1] - b[1]).abs()));
+        most.fold(0.0, f32::max)
+    };
+    assert!(apart(0) < apart(1) / 10.0, "{} {}", apart(0), apart(1));
+    is_in_step(&open);
+    assert_eq!(open.sounding().at, new.sounding().at);
+
+    // On the next beat, because by the next bar the song is over.
+    let stop = agent().at(When::Beat);
+    open.cue("stop", vec![Act::Stop], stop).unwrap();
+    let at = open.stage().waiting()[0].lands.unwrap();
+    played(&mut open, 5 * RATE as usize);
+    assert!(!open.sounding().is_playing);
+    assert_eq!(open.sounding().at, at.song);
+    assert!(loudest(&played(&mut open, 1_000)) < 0.001);
+    // And it goes on from there. The bass is turned down by now, so it's not loud.
+    open.cue("play", vec![Act::Play { from: None }], agent())
+        .unwrap();
+    let mut new = a_new_one_with(&song);
+    new.jump(at.song).unwrap();
+    new.play().unwrap();
+    let heard = played(&mut open, RATE as usize);
+    assert!(heard == played(&mut new, RATE as usize));
+    assert!(loudest(&heard) > 0.001, "{}", loudest(&heard));
+}
+
+/// Someone pauses and plays again, and nothing stops it later because of what was asked before.
+#[test]
+fn a_persons_hand_takes_out_what_an_agent_would_do() {
+    let mut open = open(1);
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 1_000);
+    let stop = open.cue("stop", vec![Act::Stop], agent().at(When::Bar));
+    let stop = stop.unwrap().number;
+    link::Dawai::pause(&mut open).unwrap();
+    assert!(open.stage().waiting().is_empty());
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 3 * RATE as usize);
+    assert!(open.sounding().is_playing);
+    let who = Who::new("a1");
+    assert_eq!(tools::Dawai::taken_out(&mut open, &who), [stop]);
+    assert_eq!(tools::Dawai::taken_out(&mut open, &who), Vec::<u64>::new());
+}
+
+/// The bar line is right where the stop would land.
+#[test]
+fn a_person_who_jumps_onto_a_bar_isnt_stopped_there() {
+    let mut open = open(1);
+    link::Dawai::play(&mut open).unwrap();
+    played(&mut open, 1_000);
+    open.cue("stop", vec![Act::Stop], agent()).unwrap();
+    link::Dawai::jump(&mut open, Ticks(2 * 3840)).unwrap();
+    played(&mut open, 3 * RATE as usize);
+    assert!(open.sounding().is_playing && open.sounding().at > Ticks(2 * 3840));
 }
 
 #[test]
@@ -258,12 +374,17 @@ fn many_pauses_and_new_tempos_never_put_the_running_clock_out_of_step() {
         assert_eq!(open.stage().now().song, open.sounding().at);
         assert_eq!(apart(&open), before);
     }
-    // A jump while it plays starts another player too. What was ahead isn't counted.
+    // A jump while it plays leaves out nothing, and the same player goes on.
     open.play().unwrap();
     played(&mut open, 5_000);
     let heard = link::Dawai::playback(&open).running;
     open.jump(Ticks(9_600)).unwrap();
     assert_eq!(link::Dawai::playback(&open).running, heard);
+    played(&mut open, 5_000);
+    let gone = link::Dawai::playback(&open).running.0 - heard.0;
+    let at = open.sounding().at.0 - 9_600;
+    assert!(at > 0 && at < gone, "{at} {gone}");
+    is_in_step(&open);
 }
 
 /// With a limiter on the final mix, so plans have to wait for each other and some tempos share one.
@@ -308,6 +429,177 @@ fn each_moment_gets_its_own_plan() {
     }
     assert_eq!(landed.len(), 3);
     assert_eq!(open.how_are_you().late, Default::default());
+}
+
+/// An edit for now lands at each distance before a bar on which a note begins that an edit there lets be heard. The note is
+/// just as it would have been, and nothing is late but what was for now.
+#[test]
+fn an_edit_right_before_a_bar_leaves_what_lands_on_the_bar_whole() {
+    // Not long before the bar.
+    let from = Ticks(3 * 960 + 800);
+    for limited in [true, false] {
+        let play = |left: Option<i64>| {
+            let mut open = open(1);
+            let (limiter, _) = open.stage().song().records().final_mix_louder().unwrap();
+            let bass = own(&open, "Bass", Part::Level);
+            let [mute, tune] = [Part::Mute, Part::Level].map(|part| own(&open, "Tune", part));
+            let steps = vec![
+                Step::set(limiter, "on", limited),
+                Step::set(bass, "set.level", -60.0),
+                Step::set(mute, "set.mute", true),
+            ];
+            open.edit(steps, person()).unwrap();
+            open.jump(from).unwrap();
+            open.play().unwrap();
+            let mut sound = played(&mut open, 1_000);
+            let louder = Step::set(bass, "set.level", 0.0);
+            open.edit(vec![louder], agent().at(When::Bar)).unwrap();
+            let map = open.stage().time_map();
+            let [from, bar] =
+                [from, Ticks(3_840)].map(|at| map.seconds(at).nearest_sample(RATE.into()));
+            let bar = bar - from;
+            // Nobody hears this one, because its track is muted.
+            if let Some(left) = left {
+                let ahead = open.stage().played() - 1_000;
+                sound.extend(played(&mut open, (bar - left - ahead - 1_000) as usize));
+                let quieter = Step::set(tune, "set.level", -9.0);
+                open.edit(vec![quieter], person()).unwrap();
+            }
+            let more = 12_000 - sound.len();
+            sound.extend(played(&mut open, more));
+            assert_eq!(open.how_are_you().late, Default::default(), "{left:?}");
+            assert!(open.has_everything_landed());
+            (sound, bar as usize)
+        };
+        let (whole, bar) = play(None);
+        assert!(loudest(&whole[..bar - 320]) == 0.0);
+        assert!(loudest(&whole[bar..bar + 4_000]) > 0.05);
+        for left in (0..1_440)
+            .step_by(96)
+            .chain([1, 351, 352, 353, 495, 496, 497])
+        {
+            assert!(play(Some(left)).0 == whole, "{left} samples before the bar");
+        }
+    }
+}
+
+/// Up to where the jump is heard nothing changes. From there on what sounded is let go and rings, and the new place begins.
+#[test]
+fn a_jump_by_hand_cuts_nothing() {
+    let [mut open, mut same] = [1, 1].map(open);
+    for each in [&mut open, &mut same] {
+        each.play().unwrap();
+        played(each, 30_000);
+    }
+    open.jump(Ticks(5 * 960 + 100)).unwrap();
+    assert!(played(&mut open, AHEAD - 32) == played(&mut same, AHEAD - 32));
+    let heard = played(&mut open, 2_000);
+    let step = |sound: &[[f32; 2]]| {
+        let steps = sound.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+        steps.fold(0.0, f32::max)
+    };
+    // A saw has steps of its own.
+    assert!(step(&heard[..300]) < 2.0 * step(&played(&mut same, 20_000)));
+    // Two in a row, and both before the first is heard: it's the last that counts.
+    for to in [Ticks(960), Ticks(3 * 960)] {
+        open.jump(to).unwrap();
+    }
+    played(&mut open, 4_000);
+    is_in_step(&open);
+    let at = open.sounding().at.0 - 3 * 960;
+    assert!((0..200).contains(&at), "{at}");
+}
+
+/// It's heard some 10 ms after it's asked for here, so the first two pauses come before that.
+#[test]
+fn a_pause_right_after_a_jump_by_hand_stands_where_the_person_went() {
+    let to = Ticks(5 * 960);
+    for (ms, heard) in [(0, false), (5, false), (60, true)] {
+        let mut open = open(1);
+        open.play().unwrap();
+        played(&mut open, 30_000);
+        open.jump(to).unwrap();
+        played(&mut open, ms * RATE as usize / 1_000);
+        open.pause().unwrap();
+        let at = open.sounding().at;
+        let map = open.stage().time_map();
+        let past = (map.seconds(at).0 - map.seconds(to).0) * f64::from(RATE);
+        // Of the 60 ms it has played what's left after it was heard.
+        let should = if heard { (2_880 - AHEAD) as f64 } else { 0.0 };
+        assert!((past - should).abs() < 70.0, "{ms} ms: {past}");
+        assert!(heard || at == to);
+        // And Play goes on from there.
+        open.play().unwrap();
+        played(&mut open, 5_000);
+        is_in_step(&open);
+        assert!(open.sounding().at > at);
+    }
+}
+
+/// The jump has to wait for the edit's plan, so it's heard later than it was meant for.
+#[test]
+fn a_jump_by_hand_that_comes_late_isnt_lost_by_a_pause_either() {
+    let to = Ticks(5 * 960);
+    let mut came = false;
+    for ms in 0..=40 {
+        let mut open = open(1);
+        let level = own(&open, "Bass", Part::Level);
+        open.play().unwrap();
+        played(&mut open, 5_000);
+        let quieter = Step::set(level, "set.level", -9.0);
+        open.edit(vec![quieter], person()).unwrap();
+        open.jump(to).unwrap();
+        played(&mut open, ms * RATE as usize / 1_000);
+        open.pause().unwrap();
+        let at = open.sounding().at;
+        assert!(
+            (to..Ticks(to.0 + 60)).contains(&at),
+            "after {ms} ms: {at:?}"
+        );
+        came |= at > to;
+    }
+    assert!(came, "it was heard in the end");
+}
+
+/// What waits for a bar is there when someone jumps right onto one.
+#[test]
+fn what_waits_for_a_bar_comes_with_a_jump_onto_one() {
+    let mut open = open(1);
+    let level = own(&open, "Bass", Part::Level);
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let quieter = Step::set(level, "set.level", -30.0);
+    open.edit(vec![quieter], agent()).unwrap();
+    open.jump(Ticks(3_840)).unwrap();
+    assert!(open.has_everything_landed());
+    played(&mut open, 5_000);
+    assert_eq!(open.how_are_you().late, Default::default());
+}
+
+/// The loop is turned on and off, and its ends move, many times while it plays.
+#[test]
+fn however_often_another_stretch_goes_round_the_stage_and_the_sound_agree() {
+    let mut open = open_short(1);
+    open.play().unwrap();
+    let mut dice = Dice::new(5);
+    let mut back = 0;
+    for i in 0..150 {
+        let here = open.stage().now().song.0;
+        let from = (here - dice.whole(0, 900)).max(0);
+        let round = (Ticks(from), Ticks(here + dice.whole(1, 600)));
+        open.go_round(Some(round).filter(|_| i % 3 > 0));
+        // Long enough for that to be heard.
+        played(&mut open, dice.whole(1_500, 9_000) as usize);
+        let heard = link::Dawai::playback(&open);
+        let (now, course) = (open.stage().now(), open.stage().course());
+        let ahead = now.running.0 - heard.running.0;
+        assert!((0..=56).contains(&ahead), "{ahead} ticks ahead after {i}");
+        let should = course.place_of(heard.running, open.stage().time_map()).1;
+        assert_eq!(heard.at, should, "after {i}");
+        back = back.max(heard.running.0 - heard.at.0);
+    }
+    assert!(back > 5_000, "it hardly ever went round");
+    assert_eq!(open.how_are_you().refused, None);
 }
 
 /// The bars and the sound change together, and the same player goes on.
@@ -357,6 +649,7 @@ fn a_new_signature_while_it_plays_moves_the_bars() {
     let signature = records.of(Kind::Signature).next().unwrap().0;
     open.play().unwrap();
     open.jump(Ticks(3 * 960)).unwrap();
+    played(&mut open, 2 * AHEAD);
     let place = |open: &OpenSong| {
         (
             open.sounding().place.bar,
@@ -567,8 +860,10 @@ fn it_says_what_is_sounding() {
         (Ticks(12 * 960), 4, 1.0, &[]),
     ] {
         open.jump(at).unwrap();
+        played(&mut open, 2 * AHEAD);
         let now = open.sounding();
-        assert_eq!((now.place.bar, now.place.beat), (bar, beat));
+        assert_eq!(now.place.bar, bar);
+        assert!((beat..beat + 0.1).contains(&now.place.beat), "{now:?}");
         assert_eq!(now.clips, playing);
     }
 }
@@ -688,14 +983,12 @@ fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
 #[test]
 fn whoever_joins_is_on_the_list_once() {
     let mut open = open(1);
-    let agent = |name: &str| link::Someone {
-        id: "a1".into(),
-        name: name.into(),
-        is_person: false,
-    };
-    open.joins(agent("Moss"));
-    open.joins(agent("Pico"));
-    let all = link::Dawai::people(&open).to_vec();
-    assert_eq!((all.len(), all[0].is_person), (2, true));
-    assert_eq!(all[1], agent("Pico"));
+    let one = Who::new("a1");
+    open.joins(&one, "Moss");
+    open.joins(&one, "Pico");
+    // Someone else can't have a name that's taken.
+    open.joins(&Who::new("a2"), "Moss");
+    let all = link::Dawai::people(&open);
+    let all: Vec<_> = all.iter().map(|one| (&*one.name, one.is_person)).collect();
+    assert_eq!(all, [("You", true), ("Pico", false), ("Moss 2", false)]);
 }

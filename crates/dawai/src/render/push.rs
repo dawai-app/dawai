@@ -1,59 +1,32 @@
 //! How far to turn up the limiter on the final mix to reach a loudness. **Every number it gives has been rendered:** it
 //! guesses, plays the bars with that push, measures them and guesses again.
 use super::{Render, What};
-use crate::{Off, RATE};
-use measure::Meter;
-use song::{Hold, Id, Records, Step};
+use crate::Off;
+use song::{Hold, Records, Step};
 use std::time::Instant;
+use time::Ticks;
+use tools::{Find, Push, Reach};
 
 /// How near counts as reached.
 const NEAR: f64 = 0.1; // LUFS
 /// How many tries it gets.
 const RENDERS: usize = 8;
 
-/// Whether the loudness was reached.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reach {
-    Reached,
-    /// No push reaches it: the range ends before it, or it falls between two tenths.
-    CantReach,
-    /// The tries ran out first. It might be reachable.
-    NotFound,
-}
-
-/// What [`Render::find_push`] found.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Push {
-    /// This push, and what the bars measured with it. If it didn't get there, it's the closest that was tried.
-    Found {
-        push: f64,
-        loudness: f64,
-        how: Reach,
-    },
-    /// There's no loudness to start from, such as when it's silent.
-    Nothing,
-    /// There was no time for another try. That says nothing about whether the loudness can be reached.
-    OutOfTime,
-    /// These nodes went wrong on the way, so what was measured isn't the song.
-    Broke(Vec<Off>),
-}
-
 impl Render {
-    /// How far to turn `limiter` up or down for these bars to measure `aim`. `limiter` is what
-    /// [`Records::final_mix_louder`] gives, `now` is how loud the bars are as the song is, and it takes no longer than
-    /// until `done_by`, as far as it can tell from the last try. The song isn't changed.
+    /// How far to turn the limiter up or down for these bars to measure the aim. The song isn't changed.
     ///
     /// A push is rounded to 0.1 dB before it's tried, and stays in the setting's own range.
     ///
     /// Whoever calls this first refuses a limiter that's off, or whose push something moves: every try
     /// would sound the same then, and the answer would mean nothing.
-    pub fn find_push(
-        &self,
-        (limiter, setting): (Id, &str),
-        aim: f64,
-        now: Option<f64>,
-        done_by: Instant,
-    ) -> Result<Push, String> {
+    pub fn find_push(&self, find: &Find) -> Result<Push, String> {
+        let &Find {
+            limiter: (limiter, setting),
+            aim,
+            now,
+            done_by,
+            is_wanted,
+        } = find;
         let Some(now) = now else {
             return Ok(Push::Nothing);
         };
@@ -67,6 +40,14 @@ impl Render {
         };
         let stored = self.song.value(limiter, &field);
         let stored = stored.and_then(|x| x.number()).ok_or_else(gone)?;
+        // What's set was heard just now. If that's near enough, there's nothing to change.
+        if (now - aim).abs() <= NEAR {
+            return Ok(Push::Found {
+                push: stored,
+                loudness: now,
+                how: Reach::Reached,
+            });
+        }
         // The ends of the range, in tenths.
         let (low, high) = ((low * 10.0).ceil() / 10.0, (high * 10.0).floor() / 10.0);
 
@@ -93,7 +74,7 @@ impl Render {
                 push = left;
             }
             let started = Instant::now();
-            if started + took >= done_by {
+            if !is_wanted() || started + took >= done_by {
                 return Ok(Push::OutOfTime);
             }
             let song = self.song.clone();
@@ -101,7 +82,7 @@ impl Render {
             let (loudness, off) = self.loudness_of(song.map_err(|no| no.to_string())?)?;
             took = started.elapsed();
             if !off.is_empty() {
-                return Ok(Push::Broke(off));
+                return Ok(Push::Broke(off.iter().map(|off| off.node).collect()));
             }
             tried.push(push);
 
@@ -177,13 +158,16 @@ impl Render {
             song,
             recordings: self.recordings.clone(),
             what,
+            rate: crate::RATE,
+        };
+        let from = match render.what {
+            What::Bars { from, .. } => from,
+            _ => Ticks(0),
         };
         let mut rendering = render.begin()?;
-        let mut meter = Meter::new(RATE).map_err(|e| e.to_string())?;
-        while let Some([mix, ..]) = rendering.next() {
-            meter.add(mix);
-        }
-        Ok((meter.finish().loudness, rendering.finish().off))
+        // As `hear` measures it, so that this and what's said of the song as it is differ only by the push.
+        let loudness = tools::loudness(&mut rendering, from)?;
+        Ok((loudness, rendering.finish().off))
     }
 }
 

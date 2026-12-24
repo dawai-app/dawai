@@ -9,6 +9,10 @@ use serde_json::{Value, json};
 
 #[path = "common/agent.rs"]
 mod agent;
+#[path = "together/exports.rs"]
+mod exports;
+#[path = "together/songs.rs"]
+mod songs;
 #[path = "../../link/tests/common/window.rs"]
 mod window;
 use agent::{Agent, number, person, song};
@@ -185,14 +189,22 @@ fn an_agent_records_the_tune_chops_it_and_plays_it_with_a_kick_in_full() {
         assert!(loudness > -40.0, "{track} is heard: {loudness}");
     }
 
-    let render = |dawai: &mut Dawai, name: &str| {
-        let to = place.at(name);
-        let said = dawai.does(&json!({"do": "render", "to": to}).to_string());
-        assert_eq!(said["without"].as_array().map_or(0, Vec::len), 0, "{said}");
-        std::fs::read(to).expect("it was rendered")
+    // Only the bars where the recording plays, whole and in slices.
+    let sounds = |agent: &Agent| {
+        let what = ["slab", "boom", "chops"];
+        let said = agent.does("hear", json!({"what": what, "bars": "65-68"}));
+        let lines = said.lines().filter(|line| line.contains("loudness "));
+        let lines: Vec<String> = lines.map(String::from).collect();
+        println!("{}\n", lines.join("\n"));
+        assert_eq!(
+            lines.len(),
+            1 + what.len(),
+            "each, and all together: {said}"
+        );
+        lines
     };
     assert_eq!(loaded(&mut dawai), 1);
-    let before = render(&mut dawai, "before.wav");
+    let before = sounds(&juniper);
     dawai.stops("TERM");
     drop(dawai);
     let samples = std::fs::read_dir(song_folder.join("samples")).expect("they're there");
@@ -201,9 +213,9 @@ fn an_agent_records_the_tune_chops_it_and_plays_it_with_a_kick_in_full() {
     let mut dawai = Dawai::keeps(&place, "data", &["--songs", "songs"]);
     assert_eq!(dawai.song(), song_folder);
     assert_eq!(loaded(&mut dawai), 1);
-    let after = render(&mut dawai, "after.wav");
-    assert!(
-        before == after,
+    let after = sounds(&Agent::joins(&place, &dawai));
+    assert_eq!(
+        before, after,
         "it doesn't sound the same after opening it again"
     );
 }

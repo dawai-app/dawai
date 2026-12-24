@@ -217,8 +217,8 @@ impl Session {
             (1, _) => Plays::Nothing,
             (2, _) | (_, None) => Plays::Timeline,
             (_, Some(clip)) => {
-                let began = Ticks(self.dice.whole(0, 20_000));
-                Plays::Clip { clip, began }
+                let since = Ticks(self.dice.whole(0, 20_000));
+                Plays::Clip { clip, since }
             }
         };
         self.playing.insert(track, plays);

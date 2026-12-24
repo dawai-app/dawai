@@ -1,15 +1,120 @@
-//! What's saved beside the song: its recordings.
+//! What's saved beside the song: its people, and its recordings.
 use crate::common::by;
 use crate::common::disk::{Left, Pretend};
-use crate::open;
+use crate::{lines, open, rename, spoil};
 use song::saving::Ending;
 use song::saving::testing::Steps;
 use song::*;
+
+const PEOPLE: &str = "people.json";
 
 fn new_song() -> (Song, Steps<Pretend>) {
     let song = Song::new(crate::common::all_nodes());
     let steps = Steps::make(Pretend::default(), &song).unwrap();
     (song, steps)
+}
+
+/// A song that three have worked on, closed.
+fn with_people() -> (Song, People, Pretend) {
+    let (mut song, mut steps) = new_song();
+    let [anna, one, two] = ["person", "agent 1", "agent 2"].map(Who::new);
+    let people = &mut steps.people;
+    people.person(&anna, "Anna \"A\" \\ é\n").unwrap();
+    people.agent(&one, "Juniper").unwrap();
+    people.rename_agent(&one, "Moss").unwrap();
+    people.rename_agent(&one, "Bassist").unwrap();
+    people.agent(&two, "Fern").unwrap();
+    rename(&mut song, "One");
+    let step = Step::set(Id::SONG, "name", "Two");
+    song.edit(vec![step], by("agent 1")).unwrap();
+    people.has_seen(&two, 3, 1);
+    let people = people.clone();
+    (song.clone(), people, steps.close(&song).unwrap())
+}
+
+#[test]
+fn everyone_is_there_again() {
+    let (_, people, disk) = with_people();
+    let (_, steps, notes) = open(disk).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(steps.people, people);
+    let one = steps.people.agent_called("Juniper").unwrap();
+    assert_eq!((&*one.name, one.not_seen), ("Bassist", 0));
+    assert_eq!(one.before, ["Juniper", "Moss"]);
+    let two = steps.people.agent_called("Fern").unwrap();
+    assert_eq!((two.not_seen, two.unknown_up_to), (3, 1));
+}
+
+/// The song opens all the same. Whoever changed it is there by their id, and what they had seen isn't known.
+#[test]
+fn lost_people_dont_stop_the_song() {
+    let (song, _, disk) = with_people();
+    let spoils: [fn(&mut Pretend); 4] = [
+        |disk| disk.remove(PEOPLE),
+        |disk| disk.file(PEOPLE).clear(),
+        |disk| disk.file(PEOPLE).truncate(60),
+        // Someone is in it twice.
+        |disk| {
+            let mut all = lines(disk, PEOPLE);
+            all[2] = [&all[1][..], &all[1]].concat();
+            *disk.file(PEOPLE) = all.concat();
+        },
+    ];
+    for spoil in spoils {
+        let mut disk = disk.clone();
+        spoil(&mut disk);
+        let old = disk.has(PEOPLE).then(|| disk.file(PEOPLE).clone());
+        let (opened, mut steps, notes) = open(disk).unwrap();
+        crate::is_same(&song, &opened);
+        // A song from before there were people has no such file, and nothing is wrong with it.
+        assert_eq!(notes.len(), usize::from(old.is_some()), "{notes:?}");
+        assert!(notes.iter().all(|note| note.contains("who worked on")));
+        assert_eq!(steps.people.unnamed().count(), 2);
+        let kept = "people-unread-1.json";
+        assert_eq!(steps.disk().has(kept), old.is_some());
+        if let Some(old) = old {
+            assert_eq!(*steps.disk().file(kept), old);
+        }
+        let [anna, one] = ["person", "agent 1"].map(Who::new);
+        assert_eq!(steps.people.all().len(), 2);
+        assert_eq!(steps.people.get(&anna).unwrap().name, "person");
+        // It comes back, and isn't taken for someone who has seen everything.
+        steps.people.agent(&one, "Bassist").unwrap();
+        let back = steps.people.get(&one).unwrap();
+        assert_eq!((back.not_seen, back.before.len()), (0, 0));
+        let people = steps.people.clone();
+        let (_, steps, notes) = open(steps.close(&opened).unwrap()).unwrap();
+        assert_eq!(notes, Vec::<String>::new());
+        assert_eq!(steps.people, people);
+    }
+}
+
+/// Whoever is only in a part of the history that can't be kept is still known, so nobody gets their id.
+#[test]
+fn whoever_was_in_a_lost_part_is_still_there() {
+    let (_, _, mut disk) = with_people();
+    spoil(&mut disk, 2);
+    disk.remove(PEOPLE);
+    let (song, steps, notes) = open(disk).unwrap();
+    assert_eq!((song.since(0).count(), notes.len()), (0, 1), "{notes:?}");
+    assert!(steps.people.get(&Who::new("person")).is_some());
+}
+
+#[test]
+fn newer_people_are_refused() {
+    let (_, _, disk) = with_people();
+    for (from, to) in [
+        ("\"version\":1", "\"version\":2"),
+        ("\"is\":\"person\"", "\"is\":\"choir\""),
+        ("\"before\":", "\"plays\":\"bass\",\"before\":"),
+    ] {
+        let mut disk = disk.clone();
+        let text = String::from_utf8(disk.file(PEOPLE).clone()).unwrap();
+        assert!(text.contains(from), "{text}");
+        *disk.file(PEOPLE) = text.replacen(from, to, 1).into_bytes();
+        let why = open(disk).err().expect("it's refused");
+        assert!(why.contains("newer"), "{why}");
+    }
 }
 
 /// Every way a crash can leave the disk, from the first moment that's been kept.
@@ -28,6 +133,25 @@ fn crashes(steps: &mut Steps<Pretend>, mut look: impl FnMut(usize, Pretend)) {
 /// How many moments have been kept.
 fn moments(steps: &mut Steps<Pretend>) -> usize {
     steps.disk().moments.as_ref().unwrap().len()
+}
+
+#[test]
+fn someone_new_is_there_before_their_first_change() {
+    let (mut song, mut steps) = new_song();
+    steps.disk().moments = Some(vec![]);
+    let anna = Who::new("person");
+    steps.people.person(&anna, "Anna").unwrap();
+    steps.write_people().unwrap();
+    let written = moments(&mut steps);
+    rename(&mut song, "One");
+    steps.add(&song).unwrap();
+    crashes(&mut steps, |n, disk| {
+        let (song, steps, notes) = open(disk).unwrap();
+        assert_eq!(notes, Vec::<String>::new());
+        let name = steps.people.get(&anna).map(|anna| &*anna.name);
+        assert!(name == Some("Anna") || (name.is_none() && n + 1 < written));
+        assert!(name.is_some() || song.since(0).count() == 0);
+    });
 }
 
 /// The edit that puts a recording in the song.
@@ -111,6 +235,29 @@ fn a_crash_leaves_a_whole_recording_or_none() {
         // It can be put in again after any of these.
         assert_eq!(steps.add_sample(&take, Ending::Wav).unwrap(), file);
     });
+}
+
+/// The last thing done is to have its name on disk. If that fails nobody is told the name, so it goes again.
+#[test]
+fn a_recording_whose_name_isnt_sure_leaves_nothing() {
+    let (_, mut steps) = new_song();
+    let before = steps.disk().steps();
+    steps.add_sample(b"a take", Ending::Wav).unwrap();
+    let last = steps.disk().steps() - before - 1;
+    let (_, mut steps) = new_song();
+    let last = steps.disk().steps() + last;
+    steps.disk().fails = last..last + 1;
+    steps.add_sample(b"a take", Ending::Wav).unwrap_err();
+    assert_eq!(samples(steps.disk()), [""; 0]);
+    // One that was there before stays.
+    steps.add_sample(b"a take", Ending::Wav).unwrap();
+    let before = steps.disk().steps();
+    steps.add_sample(b"a take", Ending::Wav).unwrap();
+    let after = steps.disk().steps();
+    let last = after + (after - before) - 1;
+    steps.disk().fails = last..last + 1;
+    steps.add_sample(b"a take", Ending::Wav).unwrap_err();
+    assert_eq!(samples(steps.disk()).len(), 1);
 }
 
 #[test]

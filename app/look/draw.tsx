@@ -145,11 +145,12 @@ export function drawPoint(c: CanvasRenderingContext2D, x: number, y: number, sel
   dot(3.5, colours.ink);
 }
 
-/** The playhead: pale, with a dark edge so it shows on a sounding clip as well. */
-export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number) {
+/** The playhead: pale, with a dark edge so it shows on a sounding clip as well.
+ *  `dim`: the song plays with the sound off. */
+export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number, dim = false) {
   c.fillStyle = colours.dark;
   c.fillRect(x - 1, y, 4, h);
-  c.fillStyle = colours.ink;
+  c.fillStyle = dim ? colours.dim : colours.ink;
   c.fillRect(x, y, 2, h);
 }
 

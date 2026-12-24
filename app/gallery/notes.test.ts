@@ -62,6 +62,21 @@ test("up and down goes through the pitches and then the page, each clip keeps it
   assert.deepEqual(faults, []);
 });
 
+test("below Clips and Sound, a scroll that turns round at the last pitch moves the notes at once", async () => {
+  for (const view of ["Clips", "Sound"]) {
+    const { page, faults } = await gallery.open(`view=${view}&selected=bass&tab=notes`), rows = page.locator(".notes .rows");
+    const box = (await rows.boundingBox())!;
+    const end = await rows.evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; });
+    await settled(page);
+    await page.mouse.move(box.x + 300, box.y + 60);
+    // No pause between them, so it's all one scroll.
+    await page.mouse.wheel(0, 40);
+    await page.mouse.wheel(0, -40);
+    await page.waitForFunction((end) => document.querySelector(".notes .rows")!.scrollTop < end, end, { timeout: 5000 });
+    assert.deepEqual(faults, []);
+  }
+});
+
 test("drum boxes stay sixteenths while the Grid follows the zoom, and follow it otherwise", async () => {
   const { page, faults } = await gallery.open("view=Song&open=kick"), roll = page.locator(".notes .area canvas"), look = async () => { await settled(page); return roll.evaluate((e: HTMLCanvasElement) => e.toDataURL()); };
   const choose = async (name: string) => { await page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }).click(); await page.getByRole("menuitemcheckbox", { name, exact: true }).click(); };

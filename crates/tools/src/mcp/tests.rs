@@ -2,12 +2,13 @@ use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Id, Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+mod copies;
 mod slow;
 
 /// A program with an empty song.
@@ -20,6 +21,12 @@ struct Stand {
     slow: Option<Sender<Slow>>,
     /// How many recordings that were made are still held.
     holds: Arc<AtomicUsize>,
+    run: u64,
+    other: Option<crate::OtherSong>,
+    /// Hands out the songs there are, for tests that go to another.
+    songs: Option<Box<dyn Fn() -> Box<dyn crate::Songs> + Send>>,
+    /// What it says each time it's asked whether everything is saved. After the last of these, everything is.
+    saves: VecDeque<crate::Saved>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -90,12 +97,38 @@ impl Dawai for Stand {
         Ok(Box::new(slow::Counts(self.holds.clone())))
     }
 
+    fn importer(&mut self) -> Result<Box<dyn crate::Importer>, crate::NoImporter> {
+        Ok(Box::new(slow::Counts(self.holds.clone())))
+    }
+
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
+    }
+
+    fn run(&self) -> u64 {
+        self.run
+    }
+
+    fn other_song(&mut self, _: &Who) -> Option<crate::OtherSong> {
+        self.other.take()
+    }
+
+    fn songs(&self, _: bool) -> Result<Box<dyn crate::Songs>, String> {
+        let songs = self.songs.as_ref().ok_or("there's only this song")?;
+        Ok(songs())
+    }
+
+    fn saved(&mut self) -> crate::Saved {
+        self.saves.pop_front().unwrap_or(crate::Saved::All)
+    }
+
+    fn opens(&mut self, _: crate::Other, _: &Who, _: &str) -> crate::Closing {
+        self.run += 1;
+        Box::new(Vec::new)
     }
 }
 
@@ -107,6 +140,10 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         recordings: HashMap::new(),
         slow: None,
         holds: Arc::default(),
+        run: 0,
+        other: None,
+        songs: None,
+        saves: VecDeque::new(),
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -115,7 +152,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         let mut song = song.lock().unwrap();
         job(&mut *song);
         let newest = song.stage.song().since(0).next_back();
-        rings.rings(newest.map_or(0, |change| change.number));
+        rings.rings(song.run << 40 | newest.map_or(0, |change| change.number));
         Ok(())
     };
     let desk = Desk {
@@ -445,22 +482,18 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
 fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
     let (desk, _) = desk();
     for (fields, begins, refused) in [
-        (
-            json!({"for": []}),
-            "Give a name to see its settings.",
-            false,
-        ),
+        (json!({"for": []}), "Give a name to read it in full.", false),
         (
             json!({"for": ["zzz"]}),
-            "Nothing found for \"zzz\". This is all there is. Give a name to see its settings.",
+            "Nothing found for \"zzz\". This is all there is. If you do without it, tell the person that dawai doesn't have it. Give a name to read it in full.",
             false,
         ),
         (
             json!({"for": [], "me": "Fern"}),
-            "Give a name to see its settings.",
+            "Give a name to read it in full.",
             false,
         ),
-        (json!({}), "Give a name to see its settings.", false),
+        (json!({}), "Give a name to read it in full.", false),
         (
             json!({"for": null, "kind": "sample"}),
             "The song has no samples.",
@@ -468,7 +501,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"kind": "sound"}),
-            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"sample\".",
+            "`kind` can't be \"sound\". Pass one of \"node\", \"note tool\", \"help\", \"sample\".",
             true,
         ),
         (
@@ -545,7 +578,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     let steps = json!([{"add": "section", "name": "Drop"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
     let says = "dawai can't add a section yet. An edit can set, write notes, use a note tool, draw a curve, connect, disconnect, swap, add or remove \
-                a track, a node, a macro or a clip, and add a sample. Nothing was changed.";
+                a track, a node, a macro, a clip or a row, and add a sample. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
@@ -750,12 +783,14 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     let (desk, stand) = desk();
     // Someone new isn't told of any of this.
     let (text, _) = look(&desk, json!({}));
+    let lost = "dawai doesn't know what you've seen";
     assert!(!text.contains("since you last looked"), "{text}");
+    assert!(!text.contains(lost), "{text}");
     stand.lock().unwrap().seen.clear();
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let edit = || call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai has been started again, and no longer knows what you have seen. Look at what you want to change, \
-                then send this again. Nothing was changed.";
+    let says = "dawai doesn't know what you've seen of this song. Look at what you want to change, then \
+                 send this again. Nothing was changed.";
     // Trying again is no way round it.
     for _ in 0..2 {
         assert_eq!(edit(), (says.into(), true));
@@ -765,11 +800,11 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     assert!(!is_error, "{text}");
     assert_eq!(edit(), (says.into(), true));
     // It can't be told what others changed, and is told that once.
-    let forgotten = "\n\ndawai has been started again since you last looked, and can't say what others changed before that. \
+    let forgotten = "\n\ndawai doesn't know what you've seen of this song, so it can't say what others changed before now. \
                      Look at what you'll change in full before you change it.\n\n";
     // Also if it looks at one thing first, which says nothing of the rest.
     let (text, is_error) = look(&desk, json!({"me": "Juniper", "at": ["song"]}));
-    assert!(!is_error && !text.contains("started again"), "{text}");
+    assert!(!is_error && !text.contains(lost), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(
         text.contains(forgotten) && !text.contains("Nobody else"),
@@ -777,10 +812,7 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     );
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     let nobody = "Nobody else has changed anything since you last looked.";
-    assert!(
-        text.contains(nobody) && !text.contains("started again"),
-        "{text}"
-    );
+    assert!(text.contains(nobody) && !text.contains(lost), "{text}");
     let (text, is_error) = edit();
     assert!(!is_error, "{text}");
 }
@@ -800,7 +832,10 @@ fn the_first_look_after_a_restart_never_waits() {
         let (text, is_error) = look(&desk, fields);
         assert!(began.elapsed() < Duration::from_secs(25));
         assert!(!is_error && !text.to_lowercase().contains("wait"), "{text}");
-        assert!(text.contains("dawai has been started again"), "{text}");
+        assert!(
+            text.contains("dawai doesn't know what you've seen"),
+            "{text}"
+        );
     }
     let (text, _) = look(&desk, json!({"me": "Juniper", "wait": 0}));
     assert!(text.contains("Waited 0 s. Nobody else"), "{text}");
@@ -814,5 +849,67 @@ fn a_new_agent_whose_wait_is_refused_is_still_new() {
     assert!(is_error, "{text}");
     let (text, is_error) = look(&desk, json!({"me": "Moss", "wait": 50}));
     assert!(!is_error && text.starts_with("You are Moss. "), "{text}");
-    assert!(!text.contains("started again"), "{text}");
+    assert!(
+        !text.contains("dawai doesn't know what you've seen"),
+        "{text}"
+    );
+}
+
+impl Stand {
+    /// Someone opens another song, which is empty.
+    fn opens_another(&mut self) {
+        self.stage = Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0);
+        self.seen.clear();
+        self.run += 1;
+        self.other = Some(crate::OtherSong {
+            by: "Fern".into(),
+            before: "Rain".into(),
+            now: "Snow".into(),
+        });
+    }
+}
+
+const OPENED: &str = "Fern has opened another song, \"Snow\", for everyone. Your edits are all in \"Rain\", and any cue you had waiting there won't happen. ";
+
+/// Once, and before it can change anything there.
+#[test]
+fn an_agent_is_told_that_another_song_is_open() {
+    let (desk, stand) = desk();
+    let me = |more: Value| {
+        let mut fields = json!({"me": "Juniper"});
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        fields
+    };
+    look(&desk, me(json!({})));
+    stand.lock().unwrap().opens_another();
+    let steps = json!({"steps": [{"set": {"song.tempo": 124}}]});
+    let (text, is_error) = call(&desk, "edit", me(steps));
+    assert!(is_error && text.starts_with(OPENED), "{text}");
+    assert_eq!(stand.lock().unwrap().stage.song().since(0).count(), 0);
+    let (text, _) = look(&desk, me(json!({})));
+    assert!(!text.contains("another song"), "{text}");
+
+    stand.lock().unwrap().opens_another();
+    let (text, is_error) = look(&desk, me(json!({})));
+    assert!(!is_error && text.contains(OPENED), "{text}");
+}
+
+#[test]
+fn a_look_that_waits_ends_when_another_song_is_opened() {
+    let (desk, stand) = desk();
+    look(&desk, json!({"me": "Juniper"}));
+    let began = Instant::now();
+    let (text, is_error) = thread::scope(|scope| {
+        let waits = scope.spawn(|| look(&desk, json!({"me": "Juniper", "wait": 50})));
+        thread::sleep(Duration::from_millis(200));
+        stand.lock().unwrap().opens_another();
+        (desk.ask)(Box::new(|_| {})).unwrap(); // which rings
+        waits.join().unwrap()
+    });
+    assert!(began.elapsed() < Duration::from_secs(20));
+    // It may only have begun to wait after that. Then it's told before what it looks at.
+    assert!(text.contains(OPENED), "{is_error}: {text}");
 }

@@ -16,6 +16,9 @@ pub enum Format {
     Int24,
     /// Every value exactly as it is, also over 0 dB: for a sound that goes back into a song.
     Float32,
+    /// Whole numbers, with a tiny noise that hides the rounding: for a file that other programs play. What's over 0 dB
+    /// is held there.
+    Int16,
 }
 
 impl Format {
@@ -23,6 +26,7 @@ impl Format {
         let (bits, sample_format) = match self {
             Format::Int24 => (24, SampleFormat::Int),
             Format::Float32 => (32, SampleFormat::Float),
+            Format::Int16 => (16, SampleFormat::Int),
         };
         WavSpec {
             channels: 2,
@@ -92,6 +96,8 @@ impl NewWav {
     /// The next piece, left and right. What isn't a number is silent. In whole numbers what's over 0 dB is held there. In
     /// 32-bit float nothing is held, but what's infinite is silent too, as it would be when it's read.
     pub fn add(&mut self, sound: &[[f32; 2]]) -> io::Result<()> {
+        // Where this piece begins in the whole file.
+        let first = self.frames;
         self.frames += sound.len() as u64;
         let most = self.format.most_frames();
         if self.frames > most {
@@ -103,7 +109,7 @@ impl NewWav {
         let Some(wav) = &mut self.wav else {
             return Ok(());
         };
-        for frame in sound {
+        for (at, frame) in (first..).zip(sound) {
             match self.format {
                 Format::Int24 => {
                     self.over += u64::from(frame.iter().any(|x| x.abs() > 1.0));
@@ -119,6 +125,15 @@ impl NewWav {
                         wav.write_sample(x).map_err(plain)?;
                     }
                 }
+                Format::Int16 => {
+                    self.over += u64::from(frame.iter().any(|x| x.abs() > 1.0));
+                    for (side, x) in frame.iter().enumerate() {
+                        let x = (f64::from(*x) * 32_768.0 + dither(at, side)).round();
+                        // Held after the noise is added, so a loud sound never wraps round. No number becomes 0.
+                        let x = x.clamp(-32_768.0, 32_767.0);
+                        wav.write_sample(x as i32).map_err(plain)?;
+                    }
+                }
             }
         }
         Ok(())
@@ -126,15 +141,52 @@ impl NewWav {
 
     /// It's all there, so it gets its name. This gives how many samples were over 0 dB and are held there. A moment when
     /// both sides were counts once, and exactly 0 dB isn't over. In 32-bit float it's 0, because nothing is held.
-    pub fn finish(mut self) -> io::Result<u64> {
+    pub fn finish(self) -> io::Result<u64> {
+        let to = self.to.clone();
+        self.finish_as([to]).map(|(over, _)| over)
+    }
+
+    /// The same, under the first of these names that's free, and it says which that is. They have to be in the same folder
+    /// as the name it was made with. Nothing that's there is ever written over.
+    pub fn finish_as(
+        mut self,
+        names: impl IntoIterator<Item = PathBuf>,
+    ) -> io::Result<(u64, PathBuf)> {
         if let Some(wav) = self.wav.take() {
             wav.finalize().map_err(plain)?;
         }
         // On the disk before it has its name, so that's true after a power cut too.
         File::open(&self.part)?.sync_all()?;
-        is_free(&self.to)?;
-        fs::rename(&self.part, &self.to)?;
-        Ok(self.over)
+        for name in names {
+            match give(&self.part, &name) {
+                Ok(()) => {
+                    // And the name is on the disk too. The file is there and whole by now, so if only this fails it isn't
+                    // said to have failed: some disks, such as shared ones, can't do it for a folder.
+                    let folder = name
+                        .parent()
+                        .filter(|folder| !folder.as_os_str().is_empty());
+                    let folder = File::open(folder.unwrap_or(Path::new(".")));
+                    let _ = folder.and_then(|folder| folder.sync_all());
+                    return Ok((self.over, name));
+                }
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Err(taken())
+    }
+}
+
+/// Gives what's in `part` this name too, unless something has it.
+fn give(part: &Path, name: &Path) -> io::Result<()> {
+    // A second name for the same file fails if something is there, in one go. `part` is removed afterwards.
+    match fs::hard_link(part, name) {
+        Err(e) if e.kind() != ErrorKind::AlreadyExists => {
+            // A disk without that: looking and renaming is the best there is.
+            is_free(name)?;
+            fs::rename(part, name)
+        }
+        done => done,
     }
 }
 
@@ -157,21 +209,38 @@ pub fn float_wav(sound: &[[f32; 2]], rate: u32) -> io::Result<Vec<u8>> {
 
 impl Drop for NewWav {
     fn drop(&mut self) {
-        // Closed first. Once it has its own name there's nothing here to remove.
+        // Closed first. Once it's finished this takes away the other name, and what has its own name stays.
         self.wav = None;
         let _ = fs::remove_file(&self.part);
     }
+}
+
+/// The noise for one value, in steps of 16 bits: from -1 to 1, and most often near 0. Only its place decides it, so the
+/// same sound always makes the same file.
+fn dither(frame: u64, side: usize) -> f64 {
+    // SplitMix64: neighbouring places give numbers that have nothing to do with each other.
+    let mut x = (2 * frame + side as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^= x >> 31;
+    // Two numbers from 0 to 1, one less the other.
+    let part = |half: u32| f64::from(half) / 2f64.powi(32);
+    part((x >> 32) as u32) - part(x as u32)
 }
 
 fn is_free(to: &Path) -> io::Result<()> {
     match fs::symlink_metadata(to) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
-        Ok(_) => Err(io::Error::new(
-            ErrorKind::AlreadyExists,
-            "there's already something with that name",
-        )),
+        Ok(_) => Err(taken()),
     }
+}
+
+fn taken() -> io::Error {
+    io::Error::new(
+        ErrorKind::AlreadyExists,
+        "there's already something with that name",
+    )
 }
 
 /// A new file beside it that nobody else has.
@@ -210,7 +279,11 @@ mod tests {
     /// Hours of sound would take too long to write here, so it's told that it has nearly all of it.
     #[test]
     fn it_refuses_more_than_a_wav_can_say() {
-        for (format, bytes, hours) in [(Format::Int24, 6, 4), (Format::Float32, 8, 3)] {
+        for (format, bytes, hours) in [
+            (Format::Int24, 6, 4),
+            (Format::Float32, 8, 3),
+            (Format::Int16, 4, 6),
+        ] {
             let name = format!("sound-files-long-{format:?}-{}.wav", std::process::id());
             let to = std::env::temp_dir().join(name);
             let mut wav = NewWav::create_as(format, &to, 48_000).unwrap();

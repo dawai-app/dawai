@@ -118,6 +118,20 @@ impl Course {
         self.goes_from(&here, played.max(self.began), exact, now)
     }
 
+    /// The same song from the same exact place, going round another stretch from then on, or none. If it's past the end of that
+    /// it never goes round. Right at the end of the one it goes round it still goes back, if only the start is another.
+    pub fn go_round(&self, round: Option<(Ticks, Ticks)>, played: i64, map: &TimeMap) -> Course {
+        let here = self.here(played, map);
+        let course = Course {
+            round,
+            goes: self
+                .goes
+                .filter(|goes| round.is_some_and(|(_, to)| to == goes.to)),
+            ..*self
+        };
+        course.goes_from(&here, played.max(self.began), here.exact, map)
+    }
+
     /// This course for whoever takes it late, with everything before the running tick `heard` played already. No tick is
     /// played twice: if the song would have to go back, it waits until this course gets to `heard`.
     pub fn taken_at(&self, played: i64, heard: Ticks, map: &TimeMap) -> Course {
@@ -231,7 +245,10 @@ impl Course {
         // One of them can have gone back already, by a sample.
         let (rounds, long) = match self.goes {
             _ if a.running == b.running => (0, 0.0),
-            Some(round) if (a.running - b.running) % (round.to.0 - round.from.0) == 0 => {
+            Some(round)
+                if (a.running - b.running) % (round.to.0 - round.from.0) == 0
+                    && a.next.min(b.next) >= round.from =>
+            {
                 let ticks = round.to.0 - round.from.0;
                 ((a.running - b.running) / ticks, round.long)
             }

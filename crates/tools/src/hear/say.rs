@@ -1,5 +1,6 @@
 //! What was measured, in words. It never says whether that's good.
 use super::in_time::{Broken, Shape};
+use super::push::{Aimed, Push, Reach};
 use crate::MOST;
 use crate::about::{IN_TUNE, counted, few};
 use measure::{Clash, Note, Numbers};
@@ -24,6 +25,8 @@ pub struct Track {
     pub why_silent: String,
     /// How many it plays, the lowest and the highest. Nothing for one that plays none.
     pub notes: Option<(usize, i64, i64)>,
+    /// How many of those begin with a kick's note. Nothing if the song has no kick, or all it plays is the kick.
+    pub on_kick: Option<usize>,
     /// How the song's key spells them.
     pub spelled: NoteNames,
     pub goes_nowhere: bool,
@@ -89,30 +92,39 @@ pub fn shape(shape: &Shape, ends: f64, note: &Note) -> Option<String> {
     let over = shape.over?;
     let loudest = long(shape.loudest);
     let after = over - ends;
-    let mut line = if shape.still_sounds {
+    let then = if shape.still_sounds {
         let most = long(shape.all - ends);
-        format!(
-            "It's loudest {loudest} in, and still rings {most} after the note ends, where this stops."
-        )
+        format!("still rings {most} after the note ends, where this stops")
     } else if after >= 0.001 {
-        let rings = long(after);
-        format!("It's loudest {loudest} in, and rings for {rings} after the note ends.")
+        format!("rings for {} after the note ends", long(after))
     } else if after > -0.001 {
-        format!("It's loudest {loudest} in, and over as the note ends.")
+        "over as the note ends".into()
     } else {
-        let over = long(over);
-        format!("It's loudest {loudest} in, and over after {over}, before the note ends.")
+        format!("over after {}, before the note ends", long(over))
     };
-    if let Some(falls) = note.falls.filter(|_| after > -0.001) {
-        line += &match falls.by >= FALLS {
+    let held = note
+        .falls
+        .filter(|_| after > -0.001)
+        .map(|falls| match falls.by >= FALLS {
             true => format!(
-                " While it's held it settles {} dB below its loudest, and is halfway there {} in.",
+                "While it's held it settles {} dB below its loudest, and is halfway there {} in.",
                 tenths(falls.by),
                 long(falls.halfway)
             ),
-            false => " After that it stays about as loud while it's held.".into(),
-        };
-    }
+            false => "After that it stays about as loud while it's held.".into(),
+        });
+    // What happens while it's held comes before what happens once it's let go.
+    let mut line = match held {
+        None => format!("It's loudest {loudest} in, and {then}."),
+        Some(held) => {
+            let it = if then.starts_with("over") {
+                "It's"
+            } else {
+                "It"
+            };
+            format!("It's loudest {loudest} in. {held} {it} {then}.")
+        }
+    };
     if over < SHORT {
         line += " It's very short, so its brightness and balance are rough.";
     }
@@ -171,20 +183,89 @@ pub fn left_out(name: &str) -> String {
     )
 }
 
-/// The nodes that broke on the way, or nothing. Each broke by itself: the engine looks at every node before the next one gets
-/// its sound.
-pub fn broken(broken: &[Broken]) -> String {
-    let mut names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
-    let [was, it] = match names.len() {
-        0 => return String::new(),
-        1 => ["was", "it"],
-        _ => ["were", "them"],
+/// The line about the push that reaches `aim`. Nothing if there's no loudness to start from, which the reply has said.
+pub(super) fn push(
+    aimed: &Aimed,
+    now: Option<f64>,
+    found: &Push,
+    broke: &[Broken],
+) -> Option<String> {
+    let Aimed {
+        aim,
+        name,
+        set,
+        written,
+        ..
+    } = aimed;
+    // With its sign, as `edit` can be sent it.
+    let db = |push: f64| match push > 0.0 {
+        true => format!("+{}", written.write(push)),
+        false => written.write(push),
     };
+    let (push, loudness, how) = match *found {
+        Push::Found {
+            push,
+            loudness,
+            how,
+        } => (push, loudness, how),
+        Push::Broke(_) => {
+            let names = some(broke);
+            return Some(format!(
+                "No push was found, because {names} broke while it was tried. If you've just changed it, undo that. Otherwise remove it."
+            ));
+        }
+        Push::Nothing | Push::OutOfTime => return None,
+    };
+    let lufs = |x: f64| format!("{:.1}", (x * 10.0).round() / 10.0 + 0.0);
+    // What was measured is never rounded to look like the aim.
+    let exact = lufs(loudness) == lufs(*aim) && ((aim * 10.0).round() - aim * 10.0).abs() < 1e-9;
+    let is = lufs(loudness);
+    let near = match exact {
+        true => format!("{is} LUFS"),
+        false => format!("{is} LUFS, within 0.1 of {aim}"),
+    };
+    let was = |now: f64| format!("(now {}, {} LUFS)", db(*set), lufs(now));
+    let now = now.map(was)?;
+    Some(match how {
+        Reach::Reached if push == *set => {
+            format!("{name} is right as it is: {} gives {near}", db(push))
+        }
+        Reach::Reached => {
+            let verb = if exact { "reaches" } else { "gives" };
+            format!("{name} {} {verb} {near} {now}", db(push))
+        }
+        Reach::CantReach => format!(
+            "{name} can't reach {} LUFS. The closest is {}, {is} LUFS {now}",
+            lufs(*aim),
+            db(push)
+        ),
+        Reach::NotFound => format!(
+            "{name} {} gives {is} LUFS, the closest in 8 tries. Another push may still reach {} LUFS {now}",
+            db(push),
+            lufs(*aim)
+        ),
+    })
+}
+
+/// At most three names of nodes, and how many more.
+fn some(broken: &[Broken]) -> String {
+    let mut names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
     if names.len() > 3 {
         let more = names.split_off(3).len();
         names.push(format!("{more} more"));
     }
-    let names = few(&names);
+    few(&names)
+}
+
+/// The nodes that broke on the way, or nothing. Each broke by itself: the engine looks at every node before the next one gets
+/// its sound.
+pub fn broken(broken: &[Broken]) -> String {
+    let [was, it] = match broken.len() {
+        0 => return String::new(),
+        1 => ["was", "it"],
+        _ => ["were", "them"],
+    };
+    let names = some(broken);
     format!(
         "\n\n{names} broke while this played and {was} switched off, so the numbers are without {it} from there on. If you've just changed {it}, undo that. Otherwise remove {it}."
     )
@@ -211,6 +292,20 @@ pub fn together(master: &str, numbers: &Numbers) -> String {
         line += &format!(", {} over 0 dB, so it clips", samples(numbers.over));
     }
     line
+}
+
+/// The line for tracks that play notes and are left out of the clashes, or nothing.
+pub fn not_compared(names: &[&str]) -> String {
+    let it = match names.len() {
+        0 => return String::new(),
+        1 => "it",
+        _ => "them",
+    };
+    let names: Vec<String> = names.iter().map(|&name| name.into()).collect();
+    format!(
+        "\nNot compared for clashes, as other tracks go into {it}: {}.",
+        few(&names)
+    )
 }
 
 /// How many moments are told of each clash.
@@ -276,6 +371,9 @@ impl Track {
             line += &format!(", {} {}", counted(many, "note"), self.spelled.write(low));
             if high != low {
                 line += &format!(" to {}", self.spelled.write(high));
+            }
+            if let Some(on) = self.on_kick {
+                line += &format!(", {on} on a kick");
             }
         }
         if self.goes_nowhere {
@@ -367,6 +465,7 @@ mod tests {
             numbers,
             why_silent: "silent. It's muted".into(),
             notes: Some((48, 36, 42)),
+            on_kick: None,
             spelled: NoteNames::default(),
             goes_nowhere: false,
         }
@@ -379,6 +478,9 @@ mod tests {
         assert_eq!(track.line(), format!("{line}, 48 notes C2 to F#2"));
         track.notes = Some((1, 36, 36));
         assert_eq!(track.line(), format!("{line}, 1 note C2"));
+        track.on_kick = Some(0);
+        assert_eq!(track.line(), format!("{line}, 1 note C2, 0 on a kick"));
+        track.on_kick = None;
         track.notes = None;
         track.goes_nowhere = true;
         track.numbers.over = 12;
@@ -482,19 +584,28 @@ mod tests {
             };
             shape(&it, 1.0, &note).unwrap()
         };
-        let first = "It's loudest 8 ms in, and rings for 240 ms after the note ends.";
+        let rings = "rings for 240 ms after the note ends.";
         assert_eq!(
             says(Some(6.04), 1.24),
             format!(
-                "{first} While it's held it settles 6 dB below its loudest, and is halfway there 60 ms in."
+                "It's loudest 8 ms in. While it's held it settles 6 dB below its loudest, and is halfway there 60 ms in. It {rings}"
             )
         );
         assert_eq!(
             says(Some(0.9), 1.24),
-            format!("{first} After that it stays about as loud while it's held.")
+            format!(
+                "It's loudest 8 ms in. After that it stays about as loud while it's held. It {rings}"
+            )
+        );
+        assert_eq!(
+            says(Some(0.9), 1.0),
+            "It's loudest 8 ms in. After that it stays about as loud while it's held. It's over as the note ends."
         );
         // It's still rising, or it's over already.
-        assert_eq!(says(None, 1.24), first);
+        assert_eq!(
+            says(None, 1.24),
+            format!("It's loudest 8 ms in, and {rings}")
+        );
         assert!(!says(Some(60.0), 0.48).contains("While it's held"));
     }
 
@@ -530,6 +641,31 @@ mod tests {
         let some: Vec<Track> = (1..=30).map(track).collect();
         let said = reply(first, "Master", &DRUMS, &some, "", "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
+        // They still fit with all there can be said about clashes, and notes on a kick.
+        let worst = Clash {
+            tracks: [0, 1],
+            hz: (12_000.0, 16_000.0),
+            beats: [1_001.5, 2_001.5, 3_001.5, 4_001.5]
+                .map(|at| (at, at + 500.25))
+                .into(),
+            db: -12.04,
+        };
+        let names: Vec<&str> = some.iter().map(|track| track.name.as_str()).collect();
+        let place = |beat: f64| format!("2000|{beat}");
+        let all_clashes = vec![worst; 3];
+        let longest =
+            clashes(&all_clashes, &names[28..], &place, false) + &not_compared(&names[..10]);
+        let on_a_kick = |n| Track {
+            on_kick: Some(9_999),
+            ..track(n)
+        };
+        let beating: Vec<Track> = (1..=30).map(on_a_kick).collect();
+        let full = reply(first, "Master", &DRUMS, &beating, &longest, "");
+        assert!(full.chars().count() < MOST, "{}", full.chars().count());
+        assert!(
+            full.contains("\nTrack number 30: ") && !full.contains("don't fit"),
+            "{full}"
+        );
         assert!(said.starts_with(first) && said.ends_with(&means_for_bars()));
         assert!(said.contains("\nTrack number 30: ") && !said.contains("don't fit"));
 

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Links with LLD, which comes with Rust. There are over a hundred test programs, and the usual linker takes several times as
+# long. rustc puts the folder with rust-lld on the path. Without it, this links as before.
+lld=$(command -v rust-lld) && folder="${lld%/*}/gcc-ld" && [ -x "$folder/ld.lld" ] || exec cc "$@"
+# LLD leaves out what only the start and end of a section lead to, and that's how nodes are found. The usual one keeps it.
+exec cc "-B$folder" -fuse-ld=lld -Wl,-z,nostart-stop-gc "$@"

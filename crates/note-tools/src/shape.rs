@@ -4,7 +4,7 @@ use song::{Hold, Id, Kind, LONGEST, Records, Step, Value};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
-use time::Ticks;
+use time::{TICKS_PER_QUARTER, Ticks};
 
 /// One note as a tool sees it. Times are in the clip, from its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +17,14 @@ pub struct Note {
 
 /// What a tool works with, besides the notes.
 pub struct Given<'a> {
+    /// How long a bar is.
+    pub bar: Ticks,
+    /// Where the clip's loop ends.
+    pub end: Ticks,
+    /// The stretch that was asked about, never later than `end`: the whole loop, a stretch of it, or from the first
+    /// chosen note's start to the latest end.
+    pub from: Ticks,
+    pub to: Ticks,
     settings: Vec<(&'static str, &'a Value)>,
 }
 
@@ -79,9 +87,7 @@ pub fn shape(
     tool: &Tool,
     settings: &[(&str, Value)],
 ) -> Result<Shaped, Refusal> {
-    let given = Given {
-        settings: settle(tool, settings)?,
-    };
+    let settings = settle(tool, settings)?;
     let is_clip = records.get(clip).is_some() && clip.kind() == Kind::Clip;
     if !is_clip {
         return Err(Refusal::NotAClip(clip));
@@ -89,10 +95,18 @@ pub fn shape(
     let notes = notes_of(records, clip);
     let (chosen, others) = choose(notes, which)?;
     let mut after: Vec<Note> = chosen.iter().map(|(_, note)| *note).collect();
-    (tool.change)(&given, &mut after);
-
     let end = records.get(clip).and_then(|clip| clip.get("loop")?.time());
     let end = end.unwrap_or(Ticks(LONGEST));
+    let (from, to) = span(which, &chosen, end);
+    let given = Given {
+        bar: bar(records, clip),
+        end,
+        from,
+        to,
+        settings,
+    };
+    (tool.change)(&given, &mut after);
+
     for (note, (_, before)) in after.iter_mut().zip(&chosen) {
         tidy(note, before, end);
     }
@@ -121,6 +135,41 @@ pub fn shape(
     let removes = shaped.went.iter().map(|id| Step::Remove(*id));
     shaped.steps.extend(removes);
     Ok(shaped)
+}
+
+/// What `from` and `to` are.
+fn span(which: &Which, chosen: &Notes, end: Ticks) -> (Ticks, Ticks) {
+    match which {
+        Which::All => (Ticks(0), end),
+        Which::Stretch(from, to) => (*from, (*to).min(end)),
+        Which::Chosen(_) => {
+            // What starts past the loop's end isn't heard, so it doesn't count.
+            let heard = chosen.iter().map(|(_, note)| note);
+            let heard = heard.filter(|note| note.at < end);
+            let from = heard.clone().map(|note| note.at).min();
+            let to = heard.map(|note| Ticks(note.at.0 + note.len.0)).max();
+            (from.unwrap_or_default(), to.unwrap_or_default().min(end))
+        }
+    }
+}
+
+/// How long a bar of this clip is: in its own signature, or the one the song has where it starts. The same rule as
+/// `Bars::of_clip` in `tools`.
+fn bar(records: &Records, clip: Id) -> Ticks {
+    let record = records.get(clip);
+    let whole = |field| record.and_then(|clip| clip.get(field)?.whole());
+    let (top, bottom) = whole("top").zip(whole("bottom")).unwrap_or_else(|| {
+        let at = record.and_then(|clip| clip.get("at")?.time());
+        let at = at.unwrap_or_default();
+        let all = records.of(Kind::Signature).filter_map(|(_, one)| {
+            let whole = |field| one.get(field).and_then(Value::whole);
+            let from = one.get("at")?.time()?;
+            Some((from, (whole("top")?, whole("bottom")?)))
+        });
+        let last = all.filter(|(from, _)| *from <= at).max();
+        last.map_or((4, 4), |(_, signature)| signature)
+    });
+    Ticks(top * 4 * TICKS_PER_QUARTER / bottom)
 }
 
 /// Every setting with its value.
@@ -200,7 +249,8 @@ fn choose(notes: Notes, which: &Which) -> Result<(Notes, Notes), Refusal> {
 /// Holds a note to what any note can be, whatever a tool makes of it. Only a pitch isn't: a tune with one note bent to fit
 /// is another tune, so that's refused. A note that would never be heard stays where it was.
 fn tidy(note: &mut Note, before: &Note, end: Ticks) {
-    if !(Ticks(0)..end).contains(&note.at) {
+    let heard = Ticks(0)..end;
+    if !heard.contains(&note.at) || !heard.contains(&before.at) {
         note.at = before.at;
     }
     let (low, high) = range("vel");
@@ -262,6 +312,18 @@ impl Given<'_> {
     fn value(&self, id: &str) -> &Value {
         let found = self.settings.iter().find(|(setting, _)| *setting == id);
         found.unwrap_or_else(|| panic!("this tool has no {id}")).1
+    }
+
+    /// The start of the bar this place is in.
+    pub fn bar_start(&self, at: Ticks) -> Ticks {
+        Ticks(at.0.div_euclid(self.bar.0) * self.bar.0)
+    }
+
+    pub fn choice(&self, id: &str) -> &str {
+        match self.value(id) {
+            Value::Text(one) => one,
+            _ => panic!("{id} isn't a choice"),
+        }
     }
 
     pub fn whole(&self, id: &str) -> i64 {

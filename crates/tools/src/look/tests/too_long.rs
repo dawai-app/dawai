@@ -113,7 +113,7 @@ fn a_track_whose_first_part_is_too_long() {
         let saw = made.node(holder, "saw", "Saw");
         made.joined(saw, holder, "out");
     }
-    let mut seen = Seen::up_to(0);
+    let mut seen = Seen::kept(0, 0);
     let name = track.to_string();
     let first = read_song(&made, &mut seen, false, &[&name], None).unwrap();
     assert!(first.contains("\n  In Box "), "{first}");
@@ -174,7 +174,7 @@ fn an_outline_with_very_much_around_the_tracks() {
             [("name", name.into()), ("at", quarters(f64::from(n)))],
         );
     }
-    let mut seen = Seen::up_to(0);
+    let mut seen = Seen::kept(0, 0);
     for _ in 0..3 {
         let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
         assert!(outline.contains("\nMacros: Macro 0 ("), "{outline}");
@@ -245,7 +245,7 @@ fn what_a_cut_reply_left_out_is_not_seen() {
     let me = who("me");
     let song = made.song();
     for (thing, kind, field) in [(clip, Kind::Note, "pitch"), (curve, Kind::Point, "value")] {
-        let mut seen = Seen::up_to(0);
+        let mut seen = Seen::kept(0, 0);
         let reply = read_song(&made, &mut seen, false, &[&thing.to_string()], None).unwrap();
         let (text, _) = reply.split_once("\n\nCut here, ").unwrap();
         let shown = text.lines().skip(1).count();
@@ -258,7 +258,7 @@ fn what_a_cut_reply_left_out_is_not_seen() {
         follow(&made, &mut seen, &[&thing.to_string()], None);
         assert!(all.iter().all(|id| is_seen(&seen, id)));
     }
-    let mut seen = Seen::up_to(0);
+    let mut seen = Seen::kept(0, 0);
     let reply = read_song(&made, &mut seen, false, &[&player.to_string()], None).unwrap();
     assert!(reply.contains("which look can't show yet"), "{reply}");
     assert!(seen.unseen(song, &me, player, "code").is_some());

@@ -38,6 +38,7 @@ fn every_note_is_heard_once_on_its_sample_and_on_every_loop() {
         let ping = w.inside(notes, "test_ping", &[]);
         w.chain(&[ping, notes]);
         w.plays(vec![Pattern {
+            counts: Clock::Song,
             from: Ticks(from),
             to: None,
             round: Ticks(round),

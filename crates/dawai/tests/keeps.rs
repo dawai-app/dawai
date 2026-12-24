@@ -186,7 +186,7 @@ fn asked_while_it_plays_it_says_where_in_the_song_it_begins_and_when() {
     let before = now();
     muted.ask(12_345);
     let after = now();
-    // Another player later on doesn't change where it began.
+    // A jump later on doesn't change where it began.
     muted.open.jump(Ticks(0)).unwrap();
     muted.ask(5);
     let kept = muted.until("going on");
@@ -206,18 +206,23 @@ fn asked_while_it_plays_it_says_where_in_the_song_it_begins_and_when() {
     );
 }
 
-/// The second jump comes while the device still fades out what was before the first. So the file begins with the player of the
-/// first jump, though a newer one is there already.
+/// The second Play comes while the device still fades out what was before the first. So the file begins with the player of the
+/// first Play, though a newer one is there already.
 #[test]
-fn asked_between_two_jumps_it_says_where_the_one_it_begins_with_is() {
+fn asked_between_two_plays_it_says_where_the_one_it_begins_with_is() {
     let place = Place::new("jumps");
     let mut muted = Copy::new(true);
     muted.open.play_aloud().unwrap();
     muted.ask(48_000);
-    muted.open.jump(Ticks(2 * 960)).unwrap();
+    let plays = |open: &mut OpenSong, at: i64| {
+        open.pause().unwrap();
+        open.jump(Ticks(at)).unwrap();
+        open.play_aloud().unwrap();
+    };
+    plays(&mut muted.open, 2 * 960);
     muted.ask(128);
     assert_eq!(muted.keep(1, &place.file())["ok"], true);
-    muted.open.jump(Ticks(0)).unwrap();
+    plays(&mut muted.open, 0);
     muted.ask(128);
     let kept = muted.until("going on");
     let beat = kept["beat"].as_f64().unwrap();

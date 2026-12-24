@@ -13,6 +13,7 @@ use crate::plan::{
 use crate::round::Round;
 use crate::score::Score;
 use crate::settings::{Mover, Moving};
+use crate::shift::Shift;
 use crate::voices::room_for;
 use crate::wiring::{Comes, Nodes, Wire, Wiring};
 use kit::describe::{Gives, Input, Runs, Setting, Unit};
@@ -36,6 +37,9 @@ pub struct Ready {
     pub(crate) scores: Vec<Score>,
     /// Which track of the plan before each track is, if it was there.
     pub(crate) played: Vec<Option<usize>>,
+    /// The tracks whose notes went by the other clock in that. What sounds of one can't be found in the new notes, so it has to
+    /// begin afresh.
+    pub(crate) other_clock: Vec<usize>,
     /// What goes to the speakers, and how late its sound is.
     pub(crate) heard: Vec<Comes>,
     pub(crate) late: usize,
@@ -45,6 +49,8 @@ pub struct Ready {
     pub(crate) gates: Vec<(CableId, Gate)>,
     /// The cables that this plan brings to one that's playing, or takes from it.
     pub(crate) fades: Vec<Fade>,
+    /// The cables that wait longer or shorter than they did, and are on their way there.
+    pub(crate) shifts: Vec<Shift>,
     /// The fades whose cable was cut: from which node that was playing, and how long its sound waited.
     pub(crate) tails: Vec<(usize, usize, usize)>,
     /// The most settings any node has, and the most values and entries in any list.
@@ -179,11 +185,15 @@ impl Ready {
         let was = |at: usize| Some(before.each[joined.was[at]?].at);
         let was = (0..count).map(was).collect();
         let (mut fades, mut tails) = (vec![], vec![]);
-        for (i, (fade, cut)) in std::mem::take(&mut wiring.fades).into_iter().enumerate() {
-            let way = if fade.opens { Gate::opens } else { Gate::shuts };
+        for (i, (fade, late, cut)) in std::mem::take(&mut wiring.fades).into_iter().enumerate() {
+            let way = match (fade.opens, fade.at_once) {
+                (true, true) => Gate::opens_at_once,
+                (true, false) => Gate::opens,
+                (false, _) => Gate::shuts,
+            };
             fades.push(Fade {
                 serial: fade.serial,
-                gate: way(samples),
+                gate: way(samples).before(late),
                 tail: cut.map(|_| Stereo::SILENCE),
                 told: false,
             });
@@ -193,6 +203,9 @@ impl Ready {
                 tails.push((i, before.each[from].at, wait));
             }
         }
+        let shifts = std::mem::take(&mut wiring.shifts).into_iter();
+        let shifts = shifts.map(|(of, goal)| Shift::new(of.serial, of.from, goal, samples));
+        let shifts = shifts.collect();
         // What set each of them in the plan before.
         let sets = (0..count).map(|at| {
             let was = joined.was[at]?;
@@ -230,7 +243,14 @@ impl Ready {
                 places[node] = place;
             }
         }
+        let counts: Vec<_> = scores.iter().map(Score::counts).collect();
+        let other_clock = |track: &usize| {
+            let was = played[*track].and_then(|was| before.counts[was]);
+            was.is_some_and(|was| counts[*track].is_some_and(|now| now != was))
+        };
+        let other_clock = (0..played.len()).filter(other_clock).collect();
         let described = Described {
+            counts,
             places,
             nodes,
             each,
@@ -246,12 +266,14 @@ impl Ready {
             late,
             scores,
             played,
+            other_clock,
             heard: std::mem::take(&mut make.wiring.heard),
             nodes: made,
             outs: make.outs,
             latenesses: make.latenesses,
             gates,
             fades,
+            shifts,
             tails,
             most: make.most,
             count,
@@ -643,7 +665,7 @@ fn same_set(was: &Set, now: &Set) -> bool {
     match (was, now) {
         (Set::Still(was), Set::Still(now)) => was == now,
         (Set::Curve(was), Set::Curve(now)) => {
-            let place = |p: &CurvePattern| (p.from, p.to, p.round, p.into);
+            let place = |p: &CurvePattern| (p.counts, p.from, p.to, p.round, p.into);
             let same = |a: &Arc<[Point]>, b: &Arc<[Point]>| Arc::ptr_eq(a, b) || a == b;
             let mut patterns = was.patterns.iter().zip(&now.patterns);
             same(&was.points, &now.points)

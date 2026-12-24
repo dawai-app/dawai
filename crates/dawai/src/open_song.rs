@@ -1,27 +1,29 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
+use crate::bring_in::{Importer, Places};
 use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
-use crate::{MOST, Render, Renders, What};
+use crate::shelf::Shelf;
+use crate::{Exports, MOST, Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, Why};
 use kit::BLOCK;
 use link::{Saving, Someone};
 use mac::{Speakers, State};
 use song::saving::{Opened, Samples, Saver};
-use song::{By, Fact, Id, Kind, Records, Song, Step, Value, Who};
+use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
-use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
-use std::collections::{HashMap, VecDeque};
+use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
-use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
-use tools::BroughtIn;
-use translator::{Playing, Recordings, Translator, song_id};
+use tools::{BroughtIn, NoImporter};
+use translator::{Plays, Recordings, Translator, place_in_plan, song_id};
 
+mod another;
 #[cfg(test)]
 mod tests;
 
@@ -42,9 +44,6 @@ const QUEUED: usize = 2;
 
 /// After a pause, plans that were on their way still come back to be freed.
 const COME_BACK: Duration = Duration::from_secs(2);
-
-/// How long whoever asks waits for the disk. Everything else that's asked waits too, so it can't be long.
-const DISK: Duration = Duration::from_secs(1);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -105,10 +104,14 @@ pub struct OpenSong {
     renders: Option<Renders>,
     /// Does what edits wait for. Nothing until one does.
     works: Option<Renders>,
+    /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
+    exports: Option<Exports>,
     /// Where its recordings are, if it's in a folder.
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
     fresh: Option<Fresh>,
+    /// From where agents may bring files in.
+    pub(crate) places: Places,
     /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
@@ -117,8 +120,7 @@ pub struct OpenSong {
     arrived: Vec<Result<Arrived, String>>,
     pieces: usize,
     moves: Moves,
-    /// How many samples the stage's clock has gone on, ahead of what's heard. It stands still while paused.
-    played: i64,
+    /// Since when it's paused, or has stopped. Nothing while the player goes on with the song.
     paused: Option<Instant>,
     late: Late,
     /// Goes up with every play, pause and jump.
@@ -128,11 +130,25 @@ pub struct OpenSong {
     keeping: Option<Keeping>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
-    /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
-    aloud: bool,
+    /// Everyone who has worked on it, as it's saved with the song.
+    pub(crate) known: People,
+    /// Those dawai itself had a name for when this was opened, for a song that's opened later.
+    named: Vec<tools::Someone>,
+    /// Each agent's cues that a person's Play, Pause or jump took out, until it's told.
+    pub(crate) taken_out: HashMap<Who, Vec<u64>>,
+    /// Whether the person wants to hear what plays: they pressed Play or "Hear it" in the window, and it hasn't stopped since,
+    /// whoever stopped it. So it's never on while nothing plays, and what an agent starts is silent. It's the only thing that
+    /// says whether what plays is heard.
+    is_wanted: bool,
+    /// Who started what plays, or turned its sound on. Nobody, if it was started from outside.
+    started_by: Option<Who>,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
+    /// The same for the windows, without those whose name nobody knows.
     people: Vec<Someone>,
+    /// The agents that were there when this was opened in place of another song. The windows go on listing them, but the
+    /// song doesn't know them until they do something in it.
+    visitors: Vec<Someone>,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
     /// How the last save went, once it's closed.
@@ -141,6 +157,16 @@ pub struct OpenSong {
     notes: Vec<String>,
     /// Where agents connect, or why they can't.
     agents: Result<link::Address, String>,
+    /// How many songs were opened in place of another since dawai started.
+    run: u64,
+    /// For opening another one. None for a song that nobody saves.
+    shelf: Option<Shelf>,
+    /// The name of whoever opened this one in place of another.
+    opened_by: Option<String>,
+    /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
+    knows: HashMap<Who, String>,
+    /// Whether there's a window.
+    is_seen: bool,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -154,12 +180,18 @@ struct Heard {
     since: (i64, Ticks),
     /// How many samples of it were played before it was handed over, because its nodes delay the sound.
     early: usize,
-    /// The bars and tempos that are heard, and the clips on the timeline, from where to where.
+    /// The bars and tempos that are heard, and the clips that play, from where to where.
     time: TimeMap,
     clips: Vec<(Id, Ticks, Ticks)>,
     off: Vec<Off>,
-    /// The stage's running tick from which something is missing here that has landed.
-    missing: Option<Ticks>,
+    /// The stage's running ticks from which something is missing here that has landed: the first and the last.
+    missing: Option<(Ticks, Ticks)>,
+    /// The tracks that play something else by what's missing. They're kept until the player gets a plan with that in it.
+    afresh: BTreeSet<Id>,
+    /// A cue or a person has had the song go elsewhere since, and no plan has brought the player there yet.
+    went: bool,
+    /// Where a person last had the song go. It may not be heard yet.
+    by_hand: Option<ByHand>,
     /// The plans on their way to the player.
     away: VecDeque<Away>,
     /// From which of its samples on it can take another plan.
@@ -170,6 +202,15 @@ struct Heard {
     refused: Option<String>,
 }
 
+/// A person's jump while it plays.
+struct ByHand {
+    to: Ticks,
+    /// The plan that brings the player there, once there is one, and the player's sample it was taken on. That's later than it
+    /// was meant for if it had to wait for another.
+    plan: Option<u64>,
+    taken: Option<i64>,
+}
+
 /// A plan on its way to the player.
 struct Away {
     number: u64,
@@ -177,6 +218,8 @@ struct Away {
     at: i64,
     /// It has another tempo than the one before.
     tempo: bool,
+    /// It takes the player elsewhere in the song, because of a cue.
+    goes: bool,
     time: TimeMap,
     clips: Vec<(Id, Ticks, Ticks)>,
 }
@@ -212,7 +255,7 @@ pub struct Off {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sounding {
     pub is_playing: bool,
-    /// It isn't, if it's muted: only a person's Play in the window is heard. Nor while it's paused, or in steps.
+    /// It isn't, if dawai is muted or the person hasn't asked to hear it. Nor while it's paused, or in steps.
     pub is_heard: bool,
     pub at: Ticks,
     pub place: BarBeat,
@@ -260,33 +303,49 @@ impl OpenSong {
             recordings: Recordings::default(),
             renders: None,
             works: None,
+            exports: None,
             samples: None,
             fresh: None,
+            places: Places::so_far(),
             reader: None,
             looked: None,
             arrived: vec![],
             pieces: 0,
             moves,
-            played: 0,
             paused: None,
             late: Late::default(),
             turn: 1,
             heard: None,
             keeping: None,
             seen: HashMap::new(),
-            aloud: false,
+            known: People::default(),
+            named: vec![],
+            taken_out: HashMap::new(),
+            is_wanted: false,
+            started_by: None,
             cant_play: None,
-            // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
-            people: vec![Someone {
-                id: YOU.into(),
-                name: "You".into(),
-                is_person: true,
-            }],
+            people: vec![],
+            visitors: vec![],
             agents: Err("dawai is still starting. Try again in a moment.".into()),
             saver: None,
             closed: None,
             notes: vec![],
+            run: 0,
+            shelf: None,
+            opened_by: None,
+            knows: HashMap::new(),
+            is_seen: false,
         }
+        .with(People::default())
+    }
+
+    /// Whoever is at this Mac is always one of them.
+    fn with(mut self, people: People) -> OpenSong {
+        self.known = people;
+        let you = self.known.person(&Who::new(YOU), "You");
+        you.expect("it's a person's id");
+        self.tells_who_there_is();
+        self
     }
 
     /// A song from its folder. From here on everything that's done to it is saved there.
@@ -295,8 +354,17 @@ impl OpenSong {
             saver: Some(opened.saver),
             samples: Some(opened.samples),
             notes: opened.notes,
+            // An agent goes on from what it had seen. Of one that isn't here that isn't known.
+            seen: { opened.people.all().iter() }
+                .filter(|one| one.not_seen > 0)
+                .map(|one| {
+                    let seen = tools::Seen::kept(one.not_seen - 1, one.unknown_up_to);
+                    (one.who.clone(), seen)
+                })
+                .collect(),
             ..OpenSong::new(opened.song, moves)
         }
+        .with(opened.people)
     }
 
     /// From here on this reads the recordings that the song needs, now and after every change.
@@ -312,13 +380,54 @@ impl OpenSong {
         self.agents = at;
     }
 
-    /// Someone works on it from now on, such as an agent that makes its first call. With an id that's there already, it
-    /// only gives them this name.
-    pub fn joins(&mut self, who: Someone) {
-        match self.people.iter_mut().find(|one| one.id == who.id) {
-            Some(one) => *one = who,
-            None => self.people.push(who),
+    /// An agent works on it from now on, such as when it makes its first call. With an id that's there already, it only
+    /// gets this name. If someone else here has it, a number is added.
+    pub fn joins(&mut self, who: &Who, name: &str) {
+        let numbered = (2..100).map(|n| format!("{name} {n}"));
+        let mut names = std::iter::once(name.to_string()).chain(numbered);
+        names.any(|name| self.known.agent(who, &name).is_ok());
+        self.tells_who_there_is();
+    }
+
+    /// Gives a name to those of whom the song only has the id, if dawai knows one. The person hears of the others.
+    pub fn names(&mut self, known: &[tools::Someone]) {
+        let unnamed: Vec<Who> = self.known.unnamed().map(|one| one.who.clone()).collect();
+        for who in &unnamed {
+            if let Some(one) = known.iter().find(|one| one.who == *who) {
+                self.joins(who, &one.name);
+            }
         }
+        self.named = known.to_vec();
+        let left: Vec<&str> = self.known.unnamed().map(|one| one.who.id()).collect();
+        if !left.is_empty() {
+            self.notes.push(format!(
+                "Some changes in this song are by someone whose name dawai doesn't know: {}.",
+                left.join(", ")
+            ));
+        }
+    }
+
+    fn tells_who_there_is(&mut self) {
+        let unnamed: HashSet<&Who> = self.known.unnamed().map(|one| &one.who).collect();
+        let all = self.known.all().iter();
+        let named = all.filter(|one| !unnamed.contains(&one.who));
+        let people = named.map(|one| Someone {
+            id: one.who.id().into(),
+            // Someone else's song has another name for them.
+            name: match one.who.id() {
+                YOU => "You".into(),
+                _ => one.name.clone(),
+            },
+            is_person: one.who.is_person(),
+        });
+        let mut people: Vec<Someone> = people.collect();
+        for one in &self.visitors {
+            // A window tells them apart by their names.
+            if people.iter().all(|p| p.id != one.id && p.name != one.name) {
+                people.push(one.clone());
+            }
+        }
+        self.people = people;
     }
 
     /// For looking at the song, the copy that's sounding and what's waiting.
@@ -370,9 +479,12 @@ impl OpenSong {
             all.iter().for_each(|one| one.held.stays(false));
         }
         self.says_whats_named();
-        for file in files {
+        for one in new {
+            let file = &*one.file;
             // Someone else's edit can use it, and have landed with it just now.
             if asked.is_ok() || self.named().any(|named| named == file) {
+                // Its sound stays in memory, so the room it took does too.
+                one.held.stays(true);
                 if let Some(reader) = &mut self.reader {
                     reader.is_here(file);
                 }
@@ -404,10 +516,21 @@ impl OpenSong {
         let samples = self.samples.clone();
         let samples = samples.ok_or("this song isn't saved in a folder")?;
         let memory = self.reader.as_ref().map(|reader| reader.memory().clone());
-        let fresh = Fresh::new(samples, memory, self.renders()?);
+        // Not where renders are: letting go waits while a file is copied, and nobody's `hear` should.
+        let fresh = Fresh::new(samples, memory, self.works()?);
         self.fresh = Some(fresh.clone());
         self.says_whats_named();
         Ok(fresh)
+    }
+
+    /// For bringing in files that an agent names, on another thread.
+    pub(crate) fn importer(&mut self) -> Result<Importer, NoImporter> {
+        if self.places.are_none() {
+            return Err(NoImporter::NotYet);
+        }
+        let fresh = self.fresh().map_err(|_| NoImporter::NotInAFolder)?;
+        let places = self.places.clone();
+        Ok(Importer { fresh, places })
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -415,6 +538,123 @@ impl OpenSong {
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         Ok(asked)
+    }
+
+    /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's silent until the person
+    /// wants to hear it: see [`play_aloud`](Self::play_aloud). If they're hearing it already, they still do after a jump.
+    pub fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        let was_playing = self.stage.is_playing();
+        let before = self.stage.now().song;
+        let who = ask.by.who.clone();
+        let cant = |why: String| Refused::Stage {
+            wrong: why,
+            fix: "Ask the person to look at the Mac's sound, and then try again".into(),
+        };
+        if !was_playing && acts.iter().any(|act| matches!(act, Act::Play { .. })) {
+            self.can_play().map_err(cant)?;
+        }
+        let asked = self.stage.cue(title, acts, ask)?;
+        self.has_landed(asked.landed.as_ref());
+        let turn = asked.landed.as_ref().and_then(|landed| landed.turn);
+        if was_playing {
+            self.hand_over();
+            // Its player couldn't go there, so it has stopped.
+            if turn.is_some_and(|turn| turn.is_playing) && !self.stage.is_playing() {
+                let why = self.heard.as_ref().and_then(|heard| heard.refused.clone());
+                return Err(cant(why.unwrap_or_else(|| "it can't play there".into())));
+            }
+            return Ok(asked);
+        }
+        self.turn += u64::from(turn.is_some());
+        if self.stage.is_playing() {
+            self.begin(before).map_err(cant)?;
+            self.started_by = Some(who);
+            self.wake();
+        }
+        Ok(asked)
+    }
+
+    /// The song plays from where it is, with a new player. If there can't be one it stands still, at `before`.
+    fn begin(&mut self, before: Ticks) -> Result<(), String> {
+        self.stage.play();
+        // What's for this very moment is in the player from its first sample, or what it takes the place of would be heard.
+        while let Some(landed) = self.stage.land_whats_due_here() {
+            self.has_landed(Some(&landed));
+        }
+        if !self.stage.is_playing() {
+            // A cue that waited for this has stopped it right away. What an agent starts after this is silent.
+            self.is_wanted = false;
+            return Ok(());
+        }
+        let now = self.stage.now();
+        let next = Next {
+            tick: now.song,
+            running: now.running,
+        };
+        let went = self.start_from(now.song, next);
+        match went {
+            Ok(()) => self.paused = None,
+            Err(_) => {
+                self.stage.pause();
+                self.stage.jump(before);
+            }
+        }
+        went
+    }
+
+    /// A cue has done this to the song while it plays, and the player follows. It isn't there yet, because the stage is ahead
+    /// of it, so it does that right on the sample it landed on.
+    fn follow(&mut self, landed: &Landed, turn: Turn) {
+        self.turn += 1;
+        if turn.is_playing {
+            // The next plan brings it there.
+            self.sounds_different(landed.at.running);
+            if let Some(heard) = &mut self.heard {
+                heard.went = true;
+            }
+            return;
+        }
+        let map = self.stage.time_map();
+        let at = self.heard.as_ref().map(|heard| {
+            let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
+            course.sample_of(Ticks(landed.at.running.0 - heard.since.1.0), map)
+        });
+        self.stands_still(at);
+    }
+
+    /// The song has stopped, and nobody pressed Pause. The player stops on this sample of its own, or as soon as it can.
+    fn stands_still(&mut self, at: Option<i64>) {
+        self.stage.pause();
+        self.stage.is_ahead_by(0);
+        // What an agent starts after this is silent.
+        self.is_wanted = false;
+        self.paused = Some(Instant::now());
+        if let Some(heard) = &mut self.heard {
+            (heard.missing, heard.went) = (None, false);
+            heard.afresh.clear();
+            let stops = match at {
+                Some(at) => heard.remote.stop_at(at),
+                None => heard.remote.stop(),
+            };
+            if stops.is_err() {
+                self.heard = None; // it's silent without a player
+            }
+        }
+        if let Moves::Speakers(speakers) = &self.moves {
+            speakers.rest();
+        }
+    }
+
+    /// A person presses Play or Pause, or goes elsewhere: see [`Stage::a_person_went_first`]. It comes before that's done,
+    /// because each of those lands what's due first.
+    fn a_person_went_first(&mut self) {
+        self.stage.a_person_went_first();
+        // Nobody reads the rest yet. The list of what's waiting says where everything is.
+        for news in self.stage.take_news() {
+            if news.what == Told::PersonFirst {
+                self.taken_out.entry(news.to).or_default().push(news.number);
+            }
+        }
     }
 
     /// Takes back something that's still waiting.
@@ -566,6 +806,19 @@ impl OpenSong {
         if landed.facts.iter().any(can_be_heard) {
             self.sounds_different(landed.at.running);
         }
+        // If it was paused, there's no player to follow it. Then whoever made it play starts one.
+        if self.paused.is_some() || self.heard.is_none() {
+            return;
+        }
+        if let Some(heard) = self.heard.as_mut().filter(|_| !landed.afresh.is_empty()) {
+            // Edits from just before it that aren't handed over yet come along. They can be a little late, but this can't be
+            // early: what played before would be cut.
+            heard.missing = Some((landed.at.running, landed.at.running));
+            heard.afresh.extend(&landed.afresh);
+        }
+        if let Some(turn) = landed.turn {
+            self.follow(landed, turn);
+        }
     }
 
     // What saves it.
@@ -574,6 +827,8 @@ impl OpenSong {
     /// [`Owner`](crate::Owner).
     pub fn save_soon(&mut self) {
         if let Some(saver) = &mut self.saver {
+            // Someone new is on disk before their first change.
+            saver.save_people(&self.known);
             saver.save(self.stage.song());
         }
     }
@@ -594,27 +849,15 @@ impl OpenSong {
 
     fn is_saved(&self) -> bool {
         let newest = self.newest();
-        (self.saver.as_ref()).is_some_and(|saver| saver.state().saved >= newest)
+        self.saver.is_some() && self.on_disk() >= newest
     }
 
-    /// Comes back once everything that's done is on the disk, or says why it isn't.
-    pub fn save(&mut self) -> Result<(), String> {
-        self.save_soon();
-        let since = Instant::now();
-        loop {
-            match self.saving() {
-                Saving::Never => {
-                    return Err(
-                        "this song isn't kept in a folder, so it's gone when dawai stops".into(),
-                    );
-                }
-                Saving::Failing(why) => return Err(why),
-                Saving::Yes if self.is_saved() => return Ok(()),
-                Saving::Yes if since.elapsed() > DISK => {
-                    return Err("the disk is slow, so the last changes aren't on it yet. dawai is still saving them".into());
-                }
-                Saving::Yes => sleep(Duration::from_millis(1)),
-            }
+    /// The last change that's on the disk. Once it's closed and that went well, that's the newest.
+    pub fn on_disk(&self) -> u64 {
+        match (&self.saver, &self.closed) {
+            (Some(saver), _) => saver.state().saved,
+            (None, Some(Saving::Yes)) => self.newest(),
+            (None, _) => 0,
         }
     }
 
@@ -628,9 +871,10 @@ impl OpenSong {
     pub fn close(&mut self) -> Result<(), String> {
         // It stops in the middle of a file.
         (self.reader, self.arrived) = (None, vec![]);
-        let Some(saver) = self.saver.take() else {
+        let Some(mut saver) = self.saver.take() else {
             return Ok(());
         };
+        saver.save_people(&self.known);
         let went = saver.close(self.stage.song());
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);
@@ -641,7 +885,8 @@ impl OpenSong {
     fn sounds_different(&mut self, from: Ticks) {
         // Whatever lands while it's paused is in the player that the next Play makes.
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
-            heard.missing = Some(heard.missing.map_or(from, |before| before.min(from)));
+            let (first, last) = heard.missing.unwrap_or((from, from));
+            heard.missing = Some((first.min(from), last.max(from)));
         }
     }
 
@@ -656,27 +901,44 @@ impl OpenSong {
             return false;
         };
         let news = heard.follow(&mut self.late);
-        let Some(missing) = heard.missing else {
+        let Some((first, last)) = heard.missing else {
             return news;
         };
         let map = self.stage.time_map();
         let course = (self.stage.course()).counted_from(heard.since, heard.rate.into(), map);
-        // It's never taken before the last tempo in it, even if something else in it landed before that.
-        let from = Ticks(missing.0 - heard.since.1.0);
-        let at = course.sample_of(from, map);
+        let ticks = |running: Ticks| Ticks(running.0 - heard.since.1.0);
+        // It takes over where the last thing in it landed, so that this is right.
+        let (from, last) = (ticks(first), ticks(last));
+        let at = course.sample_of(last, map);
+        // A plan is only taken once the one before is over. So what lands just before something else, or on the same tick,
+        // goes with that, a few milliseconds late, or the other would be late. That's an edit for now right before a bar, for
+        // one. A jump or a launch isn't held back: it has to be right itself.
+        let next = self.stage.next_moment();
+        let next = next.map(|next| course.sample_of(ticks(next), map));
+        let gap = heard.over_after(heard.remote.late());
+        if !heard.went
+            && heard.afresh.is_empty()
+            && next.is_some_and(|next| next >= at && next - course.sample_of(from, map) < gap)
+        {
+            return news;
+        }
         // What isn't handed over yet goes with what lands next, or once there's room.
         let most = if at < heard.free { QUEUED } else { AWAY };
         if heard.away.len() >= most || !heard.remote.has_room() {
             return news;
         }
-        let (plan, clips) = (self.plan(), self.timeline());
+        let began = heard.since.1;
+        let (plan, clips) = (self.plan(began), self.clips());
+        let sound = self.stage.sound();
         let Some(heard) = &mut self.heard else {
             return news;
         };
+        let afresh = heard.afresh.iter();
+        let afresh: Vec<usize> = afresh.filter_map(|t| place_in_plan(sound, *t)).collect();
         let told = plan.and_then(|plan| {
             let time = plan.time.clone();
             let before = heard.remote.late();
-            let number = (heard.remote).change_course(plan, from, &[], course)?;
+            let number = (heard.remote).change_course_at(plan, (from, last), &afresh, course)?;
             Ok((number, time, before.max(heard.remote.late())))
         });
         match told {
@@ -684,18 +946,30 @@ impl OpenSong {
                 let last = heard.away.back().map_or(&heard.time, |last| &last.time);
                 let tempo = !time.has_the_tempo_of(last);
                 (heard.missing, heard.refused) = (None, None);
+                heard.afresh.clear();
+                let goes = std::mem::take(&mut heard.went);
+                if let Some(by_hand) = heard.by_hand.as_mut().filter(|_| goes) {
+                    by_hand.plan.get_or_insert(number);
+                }
                 heard.away.push_back(Away {
                     number,
                     at,
                     tempo,
+                    goes,
                     time,
                     clips,
                 });
-                // It has to be over everywhere, and that's only looked at once a block.
-                heard.free = heard.free.max(at) + (late + 2 * BLOCK) as i64;
+                heard.free = heard.free.max(at) + heard.over_after(late);
             }
             // What plays goes on as it was. The next thing that lands tries again.
-            Err(why) => (heard.missing, heard.refused) = (None, Some(why)),
+            Err(why) => {
+                (heard.missing, heard.refused) = (None, Some(why));
+                // But it can't go on somewhere else than the song is.
+                if heard.went {
+                    self.turn += 1;
+                    self.stands_still(None);
+                }
+            }
         }
         true
     }
@@ -718,18 +992,23 @@ impl OpenSong {
 
     // What plays it.
 
-    /// Plays from where the song is. On a sound device it's muted: see [`play_aloud`](Self::play_aloud).
+    /// Plays from where the song is. Whether it's heard is up to the person: see [`play_aloud`](Self::play_aloud).
     pub fn play(&mut self) -> Result<(), String> {
         self.play_from_here(false)
     }
 
-    /// The same, and it's heard. Only for a person who pressed Play in the window: nothing an agent does alone is ever
-    /// heard. It lasts until the song is paused. If it plays muted already, its sound comes on and it goes on.
+    /// The same, and it's heard until it stops. Only for a person who pressed Play or "Hear it" in the window. If it plays
+    /// silently already, its sound comes on and it goes on.
     pub fn play_aloud(&mut self) -> Result<(), String> {
         self.play_from_here(true)
     }
 
-    fn play_from_here(&mut self, aloud: bool) -> Result<(), String> {
+    /// Whether the person wants to hear what plays. Never while nothing does.
+    pub(crate) fn is_wanted(&self) -> bool {
+        self.is_wanted
+    }
+
+    fn can_play(&self) -> Result<(), String> {
         let why = match &self.moves {
             Moves::Steps => None,
             Moves::Nothing => {
@@ -742,11 +1021,16 @@ impl OpenSong {
                 Some(_) => None,
             },
         };
-        if let Some(why) = why {
-            return Err(format!("it can't play: {why}"));
+        match why {
+            Some(why) => Err(format!("It can't play: {why}")),
+            None => Ok(()),
         }
-        // Whatever stopped it before, or kept it from starting, an agent's Play after that is muted.
-        self.aloud = aloud || self.aloud && self.stage.is_playing();
+    }
+
+    fn play_from_here(&mut self, aloud: bool) -> Result<(), String> {
+        self.can_play()?;
+        let was_wanted = self.is_wanted;
+        self.is_wanted |= aloud;
         if let Some(PlayedBy::Device(heard)) = self.heard.as_ref().map(|heard| &heard.by)
             && self.stage.is_playing()
             && aloud
@@ -754,26 +1038,35 @@ impl OpenSong {
             heard.let_it_be_heard();
         }
         if !self.stage.is_playing() {
-            let now = self.stage.now();
-            let next = Next {
-                tick: now.song,
-                running: now.running,
-            };
-            self.start_from(now.song, next)?;
-            self.stage.play();
-            self.paused = None;
+            let at = self.stage.now().song;
+            if let Err(why) = self.begin(at) {
+                // Or what an agent starts later would be heard.
+                self.is_wanted = was_wanted;
+                return Err(why);
+            }
             self.turn += 1;
+            self.started_by = None;
             // What's due right after the start is with the player before it gets there.
             self.wake();
+        }
+        if aloud {
+            self.started_by = Some(Who::new(YOU));
         }
         Ok(())
     }
 
-    /// The song stands still. What still rings goes on.
+    /// The person pauses, so nothing is heard until they press Play again. What still rings goes on.
     pub fn pause(&mut self) -> Result<(), String> {
         self.wake();
         if let Some(heard) = self.heard.as_mut().filter(|_| self.stage.is_playing()) {
-            let next = heard.next();
+            // Before what's next, because the device goes on meanwhile.
+            let to = heard.goes_by_hand();
+            let mut next = heard.next();
+            if let Some(to) = to {
+                // They went there and paused before it was heard. It stands where they want it, and what was launched stays
+                // in step, because the running clock is still what was heard.
+                next.tick = to;
+            }
             heard.remote.stop()?;
             self.stage.pause();
             self.stage.was_heard_to(next);
@@ -784,10 +1077,12 @@ impl OpenSong {
                 speakers.rest();
             }
         }
+        self.is_wanted = false;
         Ok(())
     }
 
-    /// Goes to another place in the song. What was playing stops at once.
+    /// Goes to another place in the song. While it plays, the same player goes there, as with a cue's jump: what sounds is let
+    /// go, and echoes ring on over it. It's heard as soon as an edit by hand is.
     pub fn jump(&mut self, to: Ticks) -> Result<(), String> {
         if to < Ticks(0) {
             return Err("the song has nothing before its start".into());
@@ -796,16 +1091,65 @@ impl OpenSong {
             return Err("no song is that long".into());
         }
         self.wake();
-        match self.heard.as_ref().filter(|_| self.stage.is_playing()) {
-            Some(heard) => {
-                let next = heard.next();
-                self.start_from(to, next)?;
-                self.wake();
-            }
-            None => self.stage.jump(to),
+        if !self.stage.is_playing() {
+            self.stage.jump(to);
+            self.turn += 1;
+            return Ok(());
+        }
+        if !self.follows_at_once()
+            && let Some(heard) = &self.heard
+        {
+            let next = heard.next();
+            self.start_from(to, next)?;
+            self.turn += 1;
+            self.wake();
+            return Ok(());
         }
         self.turn += 1;
-        Ok(())
+        let now = self.stage.now().running;
+        self.stage.jump(to);
+        self.sounds_different(now);
+        if let Some(heard) = &mut self.heard {
+            heard.went = true;
+            heard.by_hand = Some(ByHand {
+                to,
+                plan: None,
+                taken: None,
+            });
+        }
+        // What's for this very place comes with it, such as what waits for a bar when someone jumps onto one.
+        while let Some(landed) = self.stage.land_whats_due_here() {
+            self.has_landed(Some(&landed));
+        }
+        self.hand_over();
+        match self.heard.as_ref().and_then(|heard| heard.refused.clone()) {
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
+    }
+
+    /// Goes round from the first to the second again and again, or no more. The song stays where it is, and nothing is let go:
+    /// a note that sounds plays on, until it's written to end or the song goes back. Past the end it never goes round.
+    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
+        self.wake();
+        let now = self.stage.now().running;
+        self.stage.go_round(round);
+        self.sounds_different(now);
+        self.hand_over();
+    }
+
+    /// Whether what plays takes a plan within a few hundredths of a second. It doesn't without a sound device, on one that
+    /// doesn't run yet or has another rate, or once it has refused a plan. Then a jump makes another player.
+    fn follows_at_once(&self) -> bool {
+        let Some(heard) = self.heard.as_ref().filter(|heard| heard.refused.is_none()) else {
+            return false;
+        };
+        match &self.moves {
+            Moves::Speakers(speakers) => {
+                matches!(speakers.state(), Some(State::Playing(device)) if device.rate == heard.rate)
+            }
+            _ => true,
+        }
     }
 
     /// Plays on by so many samples and hands over the sound in pieces, or what still rings while it's paused. Says what
@@ -844,9 +1188,9 @@ impl OpenSong {
     /// most that's asked of the player at once, in its own samples. Also says whether there's anything new.
     ///
     /// **It runs ahead of the sound,** because a plan has to be there before its moment is played. So it's ahead of what the
-    /// player has been asked for by the next piece, and by the time it takes to make a plan. What nodes delay is played that
-    /// much earlier, so the player is ahead of what's heard by that already. It never goes back: if it's further ahead than it
-    /// has to be, it waits.
+    /// player has been asked for by the next piece, by the time it takes to make a plan, and by what a slide needs to be over in
+    /// time. What nodes delay is played that much earlier, so the player is ahead of what's heard by that already. It never
+    /// goes back: if it's further ahead than it has to be, it waits.
     fn run_ahead(&mut self, piece: usize) -> (Vec<Landed>, bool) {
         let Some(heard) = self.heard.as_ref().filter(|_| self.stage.is_playing()) else {
             return (vec![], false);
@@ -856,11 +1200,12 @@ impl OpenSong {
             PlayedBy::Steps(..) => 0.0,
             PlayedBy::Device(_) => READY.as_secs_f64() * f64::from(heard.rate),
         };
-        // It plays whole blocks, and can be up to one further than it was asked for.
-        let next = heard.given() + heard.early as i64 + (piece + BLOCK) as i64 + ready as i64;
-        self.played = self.played.max(heard.in_stage(next));
+        // It plays whole blocks, and can be up to one further than it was asked for. And it takes a plan before its moment.
+        let more = piece + BLOCK + heard.remote.early();
+        let next = heard.given() + heard.early as i64 + more as i64 + ready as i64;
+        let to = self.stage.played().max(heard.in_stage(next));
         let (mut all, mut news) = (vec![], false);
-        while let Some(landed) = self.stage.play_to_next(self.played) {
+        while let Some(landed) = self.stage.play_to_next(to) {
             self.has_landed(Some(&landed));
             self.hand_over();
             all.push(landed);
@@ -874,7 +1219,8 @@ impl OpenSong {
     fn say_how_far_ahead(&mut self) {
         if let Some(heard) = self.heard.as_ref().filter(|_| self.stage.is_playing()) {
             let now = heard.given() + heard.early as i64 - heard.remote.late() as i64;
-            (self.stage).is_ahead_by(self.played - heard.in_stage(now));
+            let ahead = self.stage.played() - heard.in_stage(now);
+            self.stage.is_ahead_by(ahead);
         }
     }
 
@@ -917,6 +1263,10 @@ impl OpenSong {
         };
         let (_, mut news) = self.run_ahead(piece as usize);
         self.say_how_far_ahead();
+        if !self.stage.is_playing() {
+            // A cue has just stopped it, so nothing may begin below.
+            return news;
+        }
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
             return news;
         };
@@ -927,7 +1277,15 @@ impl OpenSong {
             && device.rate != heard.rate
             && self.cant_play != Some(device.rate)
         {
-            let next = heard.next();
+            // If the song has gone elsewhere and that isn't heard yet, it begins there.
+            let now = self.stage.now();
+            let next = match heard.goes_elsewhere() {
+                true => Next {
+                    tick: now.song,
+                    running: now.running,
+                },
+                false => heard.next(),
+            };
             self.cant_play = match self.start_from(next.tick, next) {
                 Ok(()) => None,
                 // Making a plan takes a while, so it isn't tried again and again.
@@ -963,11 +1321,11 @@ impl OpenSong {
     /// A new player, with everything that has landed so far. It begins right with the song: what nodes delay is left off,
     /// as in a render. `running` is what the stage's running clock says then. The stage isn't there yet.
     fn start(&mut self, at: Ticks, running: Ticks) -> Result<(), String> {
-        let plan = self.plan()?;
+        let (plan, clips) = (self.plan(running)?, self.clips());
         let time = plan.time.clone();
         let rate = self.rate();
         // As the stage will have it once it's there too.
-        let since = (self.played, running);
+        let since = (self.stage.played(), running);
         let round = self.stage.course().round();
         let course = Course::begin(at, round, since, self.stage.time_map(), RATE.into());
         // The player refuses what the song never goes round, such as what's too short.
@@ -976,7 +1334,9 @@ impl OpenSong {
         let early = player.late();
         player.fill(&mut vec![[0.0; 2]; early]);
         let by = match &mut self.moves {
-            Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, self.aloud)?),
+            Moves::Speakers(speakers) => {
+                PlayedBy::Device(speakers.play(player, rate, self.is_wanted)?)
+            }
             _ => PlayedBy::Steps(Box::new(player), 0),
         };
         self.heard = Some(Heard {
@@ -987,9 +1347,12 @@ impl OpenSong {
             since,
             early,
             time,
-            clips: self.timeline(),
+            clips,
             off: vec![],
             missing: None,
+            afresh: BTreeSet::new(),
+            went: false,
+            by_hand: None,
             away: VecDeque::new(),
             free: 0,
             was_free: 0,
@@ -1024,6 +1387,7 @@ impl OpenSong {
             song: self.stage.sound().clone(),
             recordings: self.recordings.clone(),
             what: What::Song,
+            rate: RATE,
         }
     }
 
@@ -1038,6 +1402,7 @@ impl OpenSong {
             song,
             recordings: self.recordings.clone(),
             what,
+            rate: RATE,
         }
     }
 
@@ -1049,6 +1414,23 @@ impl OpenSong {
         let renders = Renders::start("renders")?;
         self.renders = Some(renders.clone());
         Ok(renders)
+    }
+
+    /// Where files are made of songs. It's started for the first one, and lets them wait for this song's renders.
+    pub fn exports(&mut self) -> Result<Exports, String> {
+        if let Some(exports) = &self.exports {
+            return Ok(exports.clone());
+        }
+        let exports = Exports::start(self.renders()?)?;
+        self.exports = Some(exports.clone());
+        Ok(exports)
+    }
+
+    /// Before dawai ends: what isn't finished leaves no file.
+    pub(crate) fn stop_exports(&mut self) {
+        if let Some(exports) = &self.exports {
+            exports.stop();
+        }
     }
 
     pub(crate) fn works(&mut self) -> Result<Renders, String> {
@@ -1082,19 +1464,29 @@ impl OpenSong {
         file.is_some_and(|file| self.recordings.has(file))
     }
 
-    fn plan(&mut self) -> Result<engine::Plan, String> {
-        // Every track plays the timeline until clips of the grid can be launched.
-        let playing = Playing::new();
+    /// What plays from here on, for a player that began when the stage's running clock said `began`.
+    fn plan(&mut self, began: Ticks) -> Result<engine::Plan, String> {
+        let playing = self.stage.playing(began);
         (self.translator).plan(self.stage.sound(), &playing, &self.recordings)
     }
 
-    /// The clips that have a place on the timeline, and from where to where.
-    fn timeline(&self) -> Vec<(Id, Ticks, Ticks)> {
+    /// The clips that play, and from where in the song to where. One that was launched plays wherever the song is.
+    fn clips(&self) -> Vec<(Id, Ticks, Ticks)> {
+        let playing = self.stage.playing(Ticks(0));
         let clips = self.stage.sound().of(Kind::Clip);
         let place = clips.filter_map(|(id, clip)| {
             let time = |field| clip.get(field).and_then(Value::time);
-            let from = time("at")?;
-            Some((id, from, Ticks(from.0 + time("for")?.0)))
+            let plays = playing.get(&clip.owner()?).copied().unwrap_or_default();
+            match plays {
+                Plays::Timeline => {
+                    let from = time("at")?;
+                    Some((id, from, Ticks(from.0 + time("for")?.0)))
+                }
+                Plays::Clip { clip, .. } if clip == id => {
+                    Some((id, Ticks(i64::MIN), Ticks(i64::MAX)))
+                }
+                Plays::Clip { .. } | Plays::Nothing => None,
+            }
         });
         place.collect()
     }
@@ -1235,11 +1627,37 @@ impl Heard {
                         late.most = late.most.max(by);
                     }
                 }
-                self.was_free = at + (self.remote.late() + 2 * BLOCK) as i64;
+                if let Some(by_hand) = self
+                    .by_hand
+                    .as_mut()
+                    .filter(|b| b.plan == Some(plan.number))
+                {
+                    by_hand.taken = Some(at);
+                }
+                self.was_free = at + self.over_after(self.remote.late());
                 (self.time, self.clips) = (plan.time, plan.clips);
             }
         }
         self.away.len() < away
+    }
+
+    /// The song has gone elsewhere, and the player isn't there yet.
+    fn goes_elsewhere(&self) -> bool {
+        self.went || self.away.iter().any(|plan| plan.goes)
+    }
+
+    /// Where a person had the song go, if that isn't heard yet.
+    fn goes_by_hand(&self) -> Option<Ticks> {
+        let by_hand = self.by_hand.as_ref()?;
+        let heard = self.given() + self.early as i64 - self.remote.late() as i64;
+        let is_heard = by_hand.taken.is_some_and(|taken| heard > taken);
+        (!is_heard).then_some(by_hand.to)
+    }
+
+    /// How long after a plan's moment the next one can have its own: it's taken a little before that, and only once the one
+    /// before is over everywhere. That's looked at once a block. `late` is what the nodes delay.
+    fn over_after(&self, late: usize) -> i64 {
+        (late + 2 * BLOCK + self.remote.early()) as i64
     }
 
     /// How many samples of it have been asked for since it began.
@@ -1296,15 +1714,26 @@ impl link::Dawai for OpenSong {
 
     /// Only a person's window says this, so it's heard.
     fn play(&mut self) -> Result<(), String> {
+        self.a_person_went_first();
         self.play_aloud()
     }
 
     fn pause(&mut self) -> Result<(), String> {
+        self.a_person_went_first();
         self.pause()
     }
 
     fn jump(&mut self, to: Ticks) -> Result<(), String> {
+        self.a_person_went_first();
         self.jump(to)
+    }
+
+    fn run(&self) -> u64 {
+        self.run
+    }
+
+    fn opened_by(&self) -> Option<&str> {
+        self.opened_by.as_deref()
     }
 
     fn playback(&self) -> link::Playback {
@@ -1320,6 +1749,8 @@ impl link::Dawai for OpenSong {
             },
             unheard: self.cant_be_heard(),
             is_heard: now.is_heard,
+            silent: now.is_playing && !self.is_wanted,
+            by: self.started_by.clone().filter(|_| now.is_playing),
         }
     }
 
@@ -1339,8 +1770,8 @@ impl link::Dawai for OpenSong {
         self.saving()
     }
 
-    fn save(&mut self) -> Result<(), String> {
-        self.save()
+    fn saved(&self) -> u64 {
+        self.on_disk()
     }
 
     fn people(&self) -> &[Someone] {

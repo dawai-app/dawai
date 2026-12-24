@@ -88,7 +88,7 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
             to.clip(*track, plays, &place)?;
         }
     }
-    // Clips can't be launched yet, but there's something to see there.
+    // So that there's something to launch.
     let rows: [(f64, &str, &[usize]); 3] = [
         (1.0, "Start", &[0, 2]),
         (2.0, "Main", &[0, 1, 2, 3, 4, 5]),

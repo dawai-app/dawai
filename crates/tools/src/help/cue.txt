@@ -1,0 +1,24 @@
+Play the song, stop it, go to another place in it, launch clips, or take back what's waiting
+also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live
+
+Music that you start is always silent, also if the person pressed Play before. Only they can turn the sound on, so if they should hear it, ask them to press "Hear it" in dawai's window. While they hear the song, a jump goes on being heard. After a stop, your next play is silent again.
+
+cue {"me": "your name", "do": [{"play": "2|1"}]}
+cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
+
+An `edit` and a `cue` with the same `when` happen together, the edit first. So something new can be there just as the song gets to it.
+
+A clip in the grid is launched by its name, or a whole row at once. This starts a row called Loops, and four bars later silences one track:
+
+cue {"me": "your name", "do": [{"launch": "Loops"}]}
+cue {"me": "your name", "do": [{"stop": "bass"}], "when": "4 bars"}
+
+What's launched goes on until something else is launched on its track. This lets every track play the song again:
+
+cue {"me": "your name", "do": [{"back": true}]}
+
+`{"cancel": 415}` takes back an edit or a cue of yours that's still waiting. The first line of its reply has the number.
+
+Stopping a track is for playing live, and isn't saved in the song. To silence it in the song itself, turn on its mute:
+
+{"set": {"bass.mute": "on"}}

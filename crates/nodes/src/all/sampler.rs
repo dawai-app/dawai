@@ -2,16 +2,16 @@ use kit::*;
 
 node! {
     id: "sampler", name: "Sampler",
-    about: "Plays recordings at the pitch of the note.",
+    about: "Plays recordings, whole or chopped into slices, at the pitch of the note.",
     takes: [notes],
     gives: Sound,
     settings: {
-        tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note.";
+        tune:  Semitones(-48.0..48.0) fast = 0.0, "Moves the pitch away from the note. Parts of a semitone work too, for a fine detune: 0.1 st is 10 cents.";
         start: Percent(0.0..100.0) = 0.0, "How far into the recording each note begins.";
         level: Level(-60.0..12.0) fast = 0.0, "How loud it is.";
     }
     list samples: "Which recording plays for which notes. The first that fits a note plays it. For two at once, use two samplers side by side." {
-        sample:  Sample = (), "The recording.";
+        sample:  Sample = (), "The recording. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump.";
         lowest:  Pitch(0.0..127.0) = 0.0, "The lowest note that plays it.";
         highest: Pitch(0.0..127.0) = 127.0, "The highest note that plays it.";
         follow:  Switch = true, "Whether the note changes its pitch.";

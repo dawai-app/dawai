@@ -1,8 +1,8 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
-use song::{Id, Kind, Step};
-use stage::{Ask, When};
+use song::{Id, Kind, Song, Step};
+use stage::{Ask, Stage, When};
 
 mod common;
 
@@ -537,6 +537,111 @@ fn everyone_hears_that_saving_fails_and_works_again() {
     assert_eq!(window.hears("saving")["saving"], json!({"saving": "yes"}));
 }
 
+/// Two windows each ask for everything to be saved, at different moments. Neither holds up what's asked after it, and each hears
+/// that it's saved once the disk has what was there when it asked.
+#[test]
+fn a_slow_disk_only_holds_up_the_answer_to_save() {
+    let desk = Desk::new();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    desk.does(|dawai| dawai.saved = 0);
+    let first = one.asks(adds(4));
+    one.until(first);
+    let saved = one.asks(json!({"is": "save"}));
+    // It was asked later and is answered first.
+    let second = one.asks(adds(8));
+    assert_eq!(one.until(second).pop().unwrap()["answer"]["ask"], second);
+    let theirs = two.asks(json!({"is": "save"}));
+    let played = two.asks(json!({"is": "play"}));
+    two.until(played);
+
+    let number = desk.does(|dawai| {
+        let all: Vec<u64> = dawai.stage.song().since(0).map(|c| c.number).collect();
+        dawai.saved = all[0];
+        all[1]
+    });
+    let is = |all: Vec<serde_json::Value>| all.last().unwrap()["is"].clone();
+    assert_eq!(is(one.until(saved)), "answer");
+    // The other's isn't there yet: what it asks now is answered before it.
+    let paused = two.asks(json!({"is": "pause"}));
+    let before = two.until(paused);
+    assert!(before.iter().all(|m| m["ask"] != theirs), "{before:?}");
+    desk.does(move |dawai| dawai.saved = number);
+    assert_eq!(is(two.until(theirs)), "answer");
+}
+
+/// The answer that came late isn't lost with the connection, and nor is one that's still to come.
+#[test]
+fn a_window_that_comes_back_hears_whether_it_was_saved() {
+    for saved_while_away in [true, false] {
+        let desk = Desk::new();
+        let mut window = desk.window();
+        let (hello, _) = window.greet(SECRET, None);
+        desk.does(|dawai| dawai.saved = 0);
+        let first = window.asks(adds(4));
+        window.until(first);
+        let saved = window.asks(json!({"is": "save"}));
+        let last = window.asks(adds(8));
+        window.until(last);
+        drop(window);
+        let is_there = |dawai: &mut common::Program| dawai.saved = u64::MAX;
+        if saved_while_away {
+            desk.does(is_there);
+        }
+        let mut window = desk.window();
+        let back = json!({"run": hello["run"], "window": hello["window"], "answered": last});
+        let (hello, whole) = window.greet(SECRET, Some(back));
+        assert_eq!(hello["back"]["until"], last);
+        let mut answers = whole["answers"].as_array().unwrap().clone();
+        assert_eq!(answers.len(), usize::from(saved_while_away));
+        if !saved_while_away {
+            desk.does(is_there);
+            answers.push(window.hears("answer"));
+        }
+        assert_eq!(answers[0]["ask"], saved);
+    }
+}
+
+/// Nothing happens to anyone else.
+#[test]
+fn a_window_can_go_before_its_saved() {
+    let desk = Desk::new();
+    let [mut goes, mut stays] = [desk.window(), desk.window()];
+    goes.greet(SECRET, None);
+    stays.greet(SECRET, None);
+    desk.does(|dawai| dawai.saved = 0);
+    let ask = goes.asks(adds(4));
+    goes.until(ask);
+    goes.asks(json!({"is": "save"}));
+    goes.ping();
+    drop(goes);
+    desk.does(|dawai| dawai.saved = u64::MAX);
+    let ask = stays.asks(json!({"is": "save"}));
+    assert_eq!(are(&stays.until(ask)).pop(), Some("answer"));
+}
+
+#[test]
+#[ignore]
+fn after_a_second_it_says_that_the_disk_is_slow_in_full() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    desk.does(|dawai| dawai.saved = 0);
+    let ask = window.asks(adds(4));
+    window.until(ask);
+    let since = std::time::Instant::now();
+    let ask = window.asks(json!({"is": "save"}));
+    // Here it only looks when something is asked of it.
+    while since.elapsed().as_millis() < 1_100 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        desk.does(|_| ());
+    }
+    let refused = window.until(ask).pop().unwrap();
+    let said = refused["wrong"].as_str().unwrap();
+    assert!(said.starts_with("The disk is slow"), "{said}");
+}
+
 /// What was done before anyone was there is in the whole song, and nowhere else.
 #[test]
 fn a_window_that_comes_late_is_told_only_what_comes_after() {
@@ -609,4 +714,32 @@ fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
     one.until(ask);
     two.hears("next");
     two.hears("change");
+}
+
+/// Whatever a window asked for was about the last one, also if it only gets here now.
+#[test]
+fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
+    let desk = Desk::new();
+    let mut one = desk.window();
+    let (hello, _) = one.greet(SECRET, None);
+    let ask = one.asks(adds(16));
+    one.until(ask);
+    // It asks for something just as another song is opened.
+    desk.does(|program| {
+        program.stage = Stage::new(Song::new(common::song_tests::nodes()), 48_000.0);
+        program.run = 1;
+    });
+    one.asks(adds(32));
+    while one.hear().is_some() {}
+
+    let back = json!({"run": hello["run"], "window": hello["window"], "answered": 1});
+    let (again, whole) = desk.window().greet(SECRET, Some(back));
+    assert_eq!(again["started"], hello["started"]);
+    assert_ne!(again["run"], hello["run"]);
+    let by = |hello: &Value| hello.get("opened_by").cloned();
+    assert_eq!((by(&hello), by(&again)), (None, Some(json!("Moss"))));
+    assert_eq!((again.get("back"), &whole["number"]), (None, &json!(0)));
+    assert_eq!(whole["answers"], json!([]));
+    let tempos = whole["song"].as_array().unwrap().iter();
+    assert_eq!(tempos.filter(|one| one.get("bpm").is_some()).count(), 1);
 }

@@ -1,36 +1,60 @@
 //! Whether someone else changed what an edit changes, and the agent doesn't know. Then the edit is refused, with who did
 //! what and the thing as it is now, so that the agent can fit its edit to that without asking anything more.
 use super::with_reading;
-use crate::about::{counted, info, title_of};
+use crate::about::{counted, few, info, title_of};
 use crate::look::full::in_full;
 use crate::look::page::fit_in;
 use crate::look::values::Reading;
-use crate::names::{Of, Thing};
+use crate::names::{Numbered, Of, Thing};
+use crate::seen::SLICES;
 use crate::{Call, Refusal, Seen, Shown};
 use song::{Change, Id, Kind, Song, Step};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// The most changes a refusal lists.
 const MOST_CHANGES: usize = 10;
 /// The most characters for the things as they are now.
 const FOR_THE_THINGS: usize = 5_500;
+/// The most slices named one by one.
+const MOST_NUMBERS: usize = 3;
 /// The most characters for one change.
 const ONE_CHANGE: usize = 150;
 
-pub fn check(call: &mut Call, steps: &[Step]) -> Result<(), Refusal> {
-    // An agent gets its name from a look. So one that hasn't looked was here before dawai was started again.
+/// `numbers` are the slices it names by their number: someone may have cut the sample again, and then that's another slice.
+pub fn check(call: &mut Call, steps: &[Step], numbers: &[Numbered]) -> Result<(), Refusal> {
+    // An agent gets its name from a look. So one that hasn't looked was here before, and what it had seen is lost.
     let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
         Refusal::new(
-            "dawai has been started again, and no longer knows what you have seen",
+            "dawai doesn't know what you've seen of this song",
             "Look at what you want to change, then send this again",
         )
     })?;
-    let answer = check_with(call, steps, &mut seen);
+    let answer = check_with(call, steps, numbers, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
 }
 
-fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusal> {
+/// The reply names every slice of a sample that the edit cut, so whatever others did to them before is known now.
+pub fn has_cut(call: &mut Call, samples: &HashSet<Id>) {
+    if samples.is_empty() {
+        return;
+    }
+    if let Some(mut seen) = call.dawai.take_seen(call.by) {
+        let shown = Shown {
+            records: vec![],
+            fields: samples.iter().map(|id| (*id, SLICES.into())).collect(),
+        };
+        seen.has_shown(call.dawai.stage().song(), shown);
+        call.dawai.keep_seen(call.by, seen);
+    }
+}
+
+fn check_with(
+    call: &Call,
+    steps: &[Step],
+    numbers: &[Numbered],
+    seen: &mut Seen,
+) -> Result<(), Refusal> {
     let song = call.dawai.stage().song();
     let mut all: Vec<((Id, String), &Change)> = vec![];
     for step in steps {
@@ -48,6 +72,16 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
         for field in ["beats", "rate", "frames"] {
             let change = seen.unseen(song, call.by, sample, field);
             all.extend(change.map(|change| ((sample, field.to_string()), change)));
+        }
+    }
+    let replaces = who(call, all.iter().map(|(_, change)| *change));
+    let mut others: Vec<Numbered> = vec![];
+    for one in numbers {
+        let changes = seen.renumbered(song, call.by, *one);
+        if !changes.is_empty() && !others.contains(one) {
+            others.push(*one);
+            let changes = changes.into_iter();
+            all.extend(changes.map(|change| ((one.sample, SLICES.into()), change)));
         }
     }
     if all.is_empty() {
@@ -86,17 +120,13 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
         let blocks: Vec<_> = blocks.flatten().collect();
         fit_in(&blocks, FOR_THE_THINGS)
     });
-    let mut names: Vec<String> = vec![];
-    for change in changes.values() {
-        let name = call.name_of(&change.by.who);
-        if !names.contains(&name) {
-            names.push(name);
-        }
-    }
-    let who = match &names[..] {
-        [one] => format!("{one}'s work"),
-        _ => "their work".into(),
-    };
+    let another = (!others.is_empty()).then(|| with_reading(call, |r| means_another(r, &others)));
+    let replaces = replaces.map(|whose| {
+        format!(
+            "Fit your edit to that and send it again. Sending the same edit again replaces {whose}"
+        )
+    });
+    let fix: Vec<String> = another.into_iter().chain(replaces).collect();
     seen.has_shown(song, shown);
     // What the list names is known now too, even if the thing itself is too long to be shown whole.
     let told = all
@@ -114,10 +144,55 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
             "Someone else changed this, and you hadn't seen it yet:\n{}\nHow it is now:\n{things}",
             lines.join("\n")
         ),
-        format!(
-            "Fit your edit to that and send it again. Sending the same edit again replaces {who}"
-        ),
+        fix.join(". "),
     ))
+}
+
+/// `Robin's work`, if there's any.
+fn who<'a>(call: &Call, changes: impl Iterator<Item = &'a Change>) -> Option<String> {
+    let mut names: Vec<String> = vec![];
+    for change in changes {
+        let name = call.name_of(&change.by.who);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    match &names[..] {
+        [] => None,
+        [one] => Some(format!("{one}'s work")),
+        _ => Some("their work".into()),
+    }
+}
+
+/// For numbers that each mean another slice now.
+fn means_another(reading: &Reading, all: &[Numbered]) -> String {
+    let mut samples: Vec<String> = vec![];
+    let mut names: Vec<String> = vec![];
+    for one in all {
+        let sample = reading.names.name(one.sample);
+        names.push(format!("{sample}/{}", one.number));
+        if !samples.contains(&sample) {
+            samples.push(sample);
+        }
+    }
+    let saw = format!("when you last saw {}", few(&samples));
+    if let [one] = &names[..] {
+        return format!(
+            "{one} doesn't mean what it did {saw}. Take the number or id you mean from the list above and send your edit \
+             again. The same edit again uses {one} as it is now"
+        );
+    }
+    let which = match names.len() > MOST_NUMBERS {
+        true => {
+            let (some, more) = names.split_at(MOST_NUMBERS);
+            format!("{} and {} more", some.join(", "), more.len())
+        }
+        false => few(&names),
+    };
+    format!(
+        "{which} don't mean what they did {saw}. Take the numbers or ids you mean from the list above and send your edit \
+         again. The same edit again uses them as they are now"
+    )
 }
 
 /// The samples that lose or get slices.
