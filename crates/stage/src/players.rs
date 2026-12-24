@@ -22,9 +22,11 @@ mod ahead;
 mod going;
 mod line;
 mod rounds;
+
 pub(crate) use ahead::Expected;
 use line::Line;
 use rounds::Round;
+pub use rounds::is_too_short;
 
 /// A loop only counts as late if it was asked for this long before it began, in seconds.
 const EARLY: f64 = 0.5;

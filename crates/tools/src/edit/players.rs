@@ -119,7 +119,7 @@ fn code_of(records: &Records, player: Id) -> String {
 
 /// The first code of this edit that nobody has tried yet, if there is any. What's wrong with the edit as a whole is said when it's
 /// done.
-pub(crate) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<ToTry> {
+pub(super) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<ToTry> {
     let players = with_new_code(whole);
     if players.is_empty() {
         return None;
@@ -201,6 +201,8 @@ fn refused(name: &str, n: u64, why: &Stopped) -> Refusal {
             ),
             "Let it give fewer",
         ),
+        // Nobody lets go of a try.
+        Stopped::LetGo => ("couldn't be tried".into(), "Send the edit again"),
         Stopped::Late(why) => (
             format!("couldn't be tried: {}", why.trim_end_matches('.')),
             "Send the edit again",
@@ -240,7 +242,7 @@ pub fn new_code(reading: &Reading, player: Id) -> String {
 }
 
 /// What the loops gave that were tried, in the song as it is after the edit.
-pub(crate) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<String> {
+pub(super) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<String> {
     let players = with_new_code(whole);
     let mut lines = vec![];
     for tried in found.iter().filter_map(Found::tried) {

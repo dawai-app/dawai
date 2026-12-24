@@ -100,6 +100,7 @@ pub fn how_it_is(stage: &Stage, player: Id, name_of: &dyn Fn(&Who) -> String) ->
             "not running. {} in cue starts it",
             starts_it(stage.song().records(), player)
         ),
+        PlayerIs::Starting { .. } if !stage.is_playing() => "starts when the music plays".into(),
         PlayerIs::Starting { .. } => "starts as soon as its first loop is ready".into(),
         PlayerIs::Running {
             too_short: true, ..
@@ -234,8 +235,13 @@ pub fn told(stage: &Stage, what: &Told, name_of: &dyn Fn(&Who) -> String) -> Opt
                 _ => stage.now().song,
             };
             let bar = Bars::of_song(stage.sound()).bar(bar);
+            let was = if matches!(how, Ended::By(_)) {
+                "was "
+            } else {
+                ""
+            };
             Some(format!(
-                "Your player {name} {}.",
+                "Your player {name} {was}{}.",
                 ended(records, how, bar, name_of)
             ))
         }

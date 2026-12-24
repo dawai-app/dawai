@@ -61,12 +61,13 @@ pub fn whole_song(reading: &Reading) -> Block {
 /// `gaps (y7), a player on Drums/Four, by Juniper: running, in loop 12, at bar 17`, the notes of that loop, and its code.
 pub fn a_player(reading: &Reading, id: Id) -> Block {
     let song = reading.song;
-    let text = |field| song.value(id, field).and_then(|value| value.text());
+    let [by, code] = ["by", "code"].map(|field| song.value(id, field));
+    let text = |value: &Option<song::Value>| Some(value.as_ref()?.text()?.to_string());
     let mut head = format!(
         "{}, a player on {}, by {}",
         reading.short(id),
         players::clip_called(song, id),
-        text("by").unwrap_or("someone")
+        text(&by).unwrap_or("someone".into())
     );
     let mut lines = vec![];
     let mut says = |text: String| {
@@ -90,7 +91,7 @@ pub fn a_player(reading: &Reading, id: Id) -> Block {
         }
     }
     says("Its code:".into());
-    let code = text("code").unwrap_or_default();
+    let code = text(&code).unwrap_or_default();
     code.lines().for_each(|line| says(line.into()));
     // It only counts as seen if the code is there to its end.
     if let Some(last) = lines.last_mut() {

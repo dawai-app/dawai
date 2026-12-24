@@ -15,7 +15,7 @@ fn add(code: &str) -> Json {
 
 impl Desk {
     #[track_caller]
-    fn cues(&mut self, who: &str, act: Json) -> String {
+    fn cue_as(&mut self, who: &str, act: Json) -> String {
         let said = self.call(who, cue, json!({"do": [act], "when": "now"}));
         no_ids(&said.unwrap_or_else(|no| panic!("{no}")))
     }
@@ -92,12 +92,13 @@ fn its_started_looked_at_and_stopped_by_name() {
         desk.looks("gaps")
             .contains(": not running. {\"start\": \"gaps\"} in cue starts it")
     );
-    let waits = desk.cues("Juniper", json!({"start": "gaps"}));
+    let waits = desk.cue_as("Juniper", json!({"start": "gaps"}));
     assert!(
         waits.contains("Nothing is playing, so it waits for that"),
         "{waits}"
     );
-    desk.cues("Juniper", json!({"play": true}));
+    assert!(desk.looks("gaps").contains(": starts when the music plays"));
+    desk.cue_as("Juniper", json!({"play": true}));
     desk.plays_on(0.5);
     let full = desk.looks("gaps");
     let says = "gaps, a player on Drums/Four, by Juniper: running, in loop 1, at bar 1\n\
@@ -108,19 +109,22 @@ fn its_started_looked_at_and_stopped_by_name() {
         outline.contains("gaps, a player on Drums/Four: running"),
         "{outline}"
     );
-    let again = desk.cues("Juniper", json!({"start": "gaps"}));
+    let again = desk.cue_as("Juniper", json!({"start": "gaps"}));
     assert!(again.contains("gaps plays on Drums/Four from "), "{again}");
     assert!(
         again.contains("It was running, so it starts again, with n from 1."),
         "{again}"
     );
-    desk.cues("Robin", json!({"stop": "gaps"}));
+    desk.cue_as("Robin", json!({"stop": "gaps"}));
     let full = desk.looks("gaps");
     assert!(full.contains(": stopped by "), "{full}");
-    let same = desk.cues("Robin", json!({"stop": "gaps"}));
+    let same = desk.cue_as("Robin", json!({"stop": "gaps"}));
     assert_eq!(same, "gaps isn't running, so nothing was done.");
     let told = told(&mut desk, "Juniper");
-    assert!(told.starts_with("Your player gaps stopped by "), "{told}");
+    assert!(
+        told.starts_with("Your player gaps was stopped by "),
+        "{told}"
+    );
 }
 
 /// What stands before this agent's next reply.
@@ -142,8 +146,8 @@ fn whoever_started_one_is_told_when_it_fails() {
     let mut desk = desk();
     let later = "function loop({n, notes}) { return n < 3 ? notes : nots }";
     desk.does(add(later));
-    desk.cues("Juniper", json!({"play": true}));
-    desk.cues("Juniper", json!({"start": "gaps"}));
+    desk.cue_as("Juniper", json!({"play": true}));
+    desk.cue_as("Juniper", json!({"start": "gaps"}));
     desk.plays_on(6.0);
     let full = desk.looks("gaps");
     assert!(

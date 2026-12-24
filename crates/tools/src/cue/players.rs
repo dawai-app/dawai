@@ -40,7 +40,10 @@ pub fn start(name: &str, records: &Records, names: &Names) -> Result<Action, Ref
 
 /// Nothing if this name is something else's.
 pub fn stop(name: &str, names: &Names) -> Result<Option<Action>, Refusal> {
-    let thing = names.find(name)?;
+    // What else it can be called is for whoever reads it next, and so is saying that it's nothing.
+    let Ok(thing) = names.find(name) else {
+        return Ok(None);
+    };
     if thing.part.is_some() || thing.id.kind() != Kind::Player {
         return Ok(None);
     }

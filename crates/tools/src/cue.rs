@@ -171,23 +171,28 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     })?;
     let is_wanted = call.dawai.is_wanted();
     let no_sound = call.dawai.no_sound();
+    let for_play = match is_wanted && no_sound.is_none() {
+        true => WAITS_AND_IS_HEARD,
+        false => WAITS_FOR_PLAY,
+    };
+    // With `now` its first loop is made at once, but it still plays only when the song does.
+    let starts_with_play = waits_for_play
+        && asked.waiting.is_none()
+        && acts
+            .iter()
+            .any(|act| matches!(act, Act::StartPlayer { .. }));
     let mut said = match &asked.waiting {
         Some(_) => {
             let lands = heard::landing(call.dawai, &asked);
             let lands = lands.trim_end_matches('.');
             match waits_for_play {
                 true => {
-                    let would_be_heard = is_wanted && no_sound.is_none();
-                    let waits = if would_be_heard {
-                        WAITS_AND_IS_HEARD
-                    } else {
-                        WAITS_FOR_PLAY
-                    };
-                    format!("#{} is waiting: {titles}. {waits}", asked.number)
+                    format!("#{} is waiting: {titles}. {for_play}", asked.number)
                 }
                 false => format!("{lands}: {titles}."),
             }
         }
+        None if starts_with_play => format!("#{} is done: {titles}. {for_play}", asked.number),
         None if !turns => format!("#{} is done: {titles}.", asked.number),
         None => {
             let at = bars.place(call.dawai.stage().now().song);
@@ -224,7 +229,11 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     if stops_again && call.dawai.lets_go() {
         said += &format!(" {CUT}");
     }
-    if asked.waiting.is_none() && !was_playing && call.fields.contains_key("when") {
+    if asked.waiting.is_none()
+        && !starts_with_play
+        && !was_playing
+        && call.fields.contains_key("when")
+    {
         said += " Nothing was playing, so it didn't wait.";
     }
     // A launch that waits for Play neither starts nor stops anything.

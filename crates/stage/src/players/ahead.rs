@@ -200,7 +200,13 @@ impl Stage {
         let long = long_of(song, player);
         let clip = song.value(player, "on").and_then(|on| on.id());
         let now = self.now();
+        let runs = self.players.runs.get(&player);
         let begins = match clip.and_then(|clip| self.round_at(clip, now.running)) {
+            // It would begin in the loop that plays now.
+            Some(round) if runs.is_none() => {
+                let gone = now.running.0 - round.apart - round.from.0;
+                (now.running.0 - gone, Ticks((now.song.0 - gone).max(0)))
+            }
             Some(round) => {
                 let next = Ticks(round.apart + round.from.0 + round.long.0);
                 (next.0, self.clock.place(next).song)
@@ -211,7 +217,7 @@ impl Stage {
                 (now.running.0 - now.song.0 + at.0, at)
             }
         };
-        let n = self.players.runs.get(&player).map_or(0, |runs| runs.n);
+        let n = runs.map_or(0, |runs| runs.n);
         let each = [0, 1].map(|more| {
             let begins = (begins.0 + more * long.0, Ticks(begins.1.0 + more * long.0));
             self.ask_in(song, player, n + 1 + more as u64, begins)

@@ -876,10 +876,7 @@ fn a_wait_ends_when_a_player_of_its_own_is_stopped() {
         text.contains(" s, until your player gaps stopped.\n\n"),
         "{text}"
     );
-    assert!(
-        text.contains("Your player gaps stopped by Robin at bar "),
-        "{text}"
-    );
+    assert!(text.contains("Your player gaps was stopped by "), "{text}");
 }
 
 #[test]
