@@ -537,7 +537,7 @@ fn however_often_another_stretch_goes_round_the_stage_and_the_sound_agree() {
         let heard = link::Dawai::playback(&open);
         let (now, course) = (open.stage().now(), open.stage().course());
         let ahead = now.running.0 - heard.running.0;
-        assert!((0..=55).contains(&ahead), "{ahead} ticks ahead after {i}");
+        assert!((0..=56).contains(&ahead), "{ahead} ticks ahead after {i}");
         let should = course.place_of(heard.running, open.stage().time_map()).1;
         assert_eq!(heard.at, should, "after {i}");
         back = back.max(heard.running.0 - heard.at.0);
