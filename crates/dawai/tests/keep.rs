@@ -378,7 +378,7 @@ fn jams(seeds: impl Iterator<Item = u64>) -> (usize, usize) {
             other.heard == jam.heard,
             "{what}: a jam isn't the same twice"
         );
-        [&mut jam, &mut other].map(|jam| jam.goes(BAR + BAR / 2));
+        let _ = [&mut jam, &mut other].map(|jam| jam.goes(BAR + BAR / 2));
         let differs = jam.heard.iter().zip(&other.heard).find(|(a, b)| a != b);
         assert_eq!(differs, None, "{what}: the press is heard");
 
@@ -609,7 +609,7 @@ fn a_keep_that_someone_changed_stays() {
     let records = song.records();
     let mut clips = records.naming_of(tracks[0], Kind::Clip);
     let kept = clips.find(|clip| {
-        let at = records.value(*clip, "at").and_then(Value::time);
+        let at = records.value(*clip, "at").and_then(|at| at.time());
         at == Some(Ticks(3 * BAR))
     });
     let fern = Ask::agent(By::new(&Who::new("Fern"), 0, 1)).at(When::Now);

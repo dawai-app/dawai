@@ -1,10 +1,10 @@
 //! `keep`: the last bars, as they were heard, become clips on the timeline. `stage` works out what that is.
 use super::step::{maybe, only};
+use crate::Call;
 use crate::Refusal;
 use crate::about::few;
 use crate::look::values::Reading;
 use crate::places::{Bars, plain};
-use crate::{Call, heard};
 use serde_json::Value as Json;
 use stage::{CantKeep, Keep, ToKeep, WhichBars};
 use time::Ticks;
