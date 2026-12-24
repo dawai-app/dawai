@@ -520,7 +520,8 @@ fn row_called(reading: &Reading, track: Id, name: &str) -> Result<Id, Refusal> {
     }
 }
 
-/// The song has this rule too, but it only looks once all steps are done. This says which clip, and where it is.
+/// A new clip needs this check: `put_clip` makes room for it, and would cut or remove what's there. For any other the song
+/// has the rule too, but it only looks once all steps are done. This says which clip, and where it is.
 fn in_the_way(reading: &Reading, track: Id, at: Ticks, long: Ticks) -> Result<(), Refusal> {
     let end = Ticks(at.0.saturating_add(long.0));
     let clips = timeline(reading.song, track).into_iter();
