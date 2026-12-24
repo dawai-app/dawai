@@ -1,7 +1,7 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use crate::bring_in::{Importer, Places};
+use crate::bring_in::Importer;
 use crate::fresh::Fresh;
 use crate::keeping::{Is, Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
@@ -16,11 +16,11 @@ use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, Turn};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
-use tools::{BroughtIn, NoImporter};
+use tools::BroughtIn;
 use translator::{Plays, Recordings, Translator, place_in_plan, song_id};
 
 mod another;
@@ -121,8 +121,10 @@ pub struct OpenSong {
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
     fresh: Option<Fresh>,
-    /// From where agents may bring files in.
-    pub(crate) places: Places,
+    /// Reads the files that agents bring in. The Mac can ask the person first, and then this waits until they answer.
+    reads_files: Option<Renders>,
+    /// The person's home folder, for a file that begins with `~/`.
+    pub(crate) home: Option<PathBuf>,
     /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
@@ -158,6 +160,8 @@ pub struct OpenSong {
     wanted: Wanted,
     /// Who started what plays, or turned its sound on. Nobody, if it was started from outside.
     started_by: Option<Who>,
+    /// The agent whose cue stopped it last.
+    stopped_by: Option<Who>,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     /// The same for the windows, without those whose name nobody knows.
@@ -332,7 +336,8 @@ impl OpenSong {
             exports: None,
             samples: None,
             fresh: None,
-            places: Places::so_far(),
+            reads_files: None,
+            home: std::env::home_dir(),
             reader: None,
             looked: None,
             arrived: vec![],
@@ -351,6 +356,7 @@ impl OpenSong {
             next_bar: None,
             wanted: Wanted::No,
             started_by: None,
+            stopped_by: None,
             cant_play: None,
             people: vec![],
             visitors: vec![],
@@ -485,7 +491,13 @@ impl OpenSong {
 
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         let is_person = ask.person;
+        let under = if is_person {
+            self.hands.under(&steps)
+        } else {
+            vec![]
+        };
         let asked = self.stage.edit(steps, ask)?;
+        self.hands.lose(&under);
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
         if is_person {
@@ -572,14 +584,11 @@ impl OpenSong {
         Ok(fresh)
     }
 
-    /// For bringing in files that an agent names, on another thread.
-    pub(crate) fn importer(&mut self) -> Result<Importer, NoImporter> {
-        if self.places.are_none() {
-            return Err(NoImporter::NotYet);
-        }
-        let fresh = self.fresh().map_err(|_| NoImporter::NotInAFolder)?;
-        let places = self.places.clone();
-        Ok(Importer { fresh, places })
+    /// For bringing in files that an agent names, on another thread. Not for a song that's in no folder.
+    pub(crate) fn importer(&mut self) -> Option<Importer> {
+        let fresh = self.fresh().ok()?;
+        let home = self.home.clone();
+        Some(Importer { fresh, home })
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -779,6 +788,7 @@ impl OpenSong {
                     | Told::WentBy { .. }
                     | Told::KnobTaken { .. }
                     | Told::RampTaken { .. }
+                    | Told::RampDoesntFit { .. }
             );
             if is_told && news.to != Who::new(YOU) {
                 let all = self.news.entry(news.to).or_default();
@@ -939,6 +949,9 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         let Some(landed) = landed else { return };
         self.translator.changed(self.stage.sound(), &landed.facts);
+        if landed.stopped_by.is_some() {
+            self.stopped_by = landed.stopped_by.clone();
+        }
         if landed.facts.iter().any(can_be_heard) || !landed.settings.is_empty() {
             self.sounds_different(landed.at.running);
         }
@@ -1627,6 +1640,16 @@ impl OpenSong {
         Ok(works)
     }
 
+    /// Nothing ever waits for this one: not hits, not another song, and not quitting.
+    pub(crate) fn reads_files(&mut self) -> Result<Renders, String> {
+        if let Some(reads) = &self.reads_files {
+            return Ok(reads.clone());
+        }
+        let reads = Renders::start("files for edits")?;
+        self.reads_files = Some(reads.clone());
+        Ok(reads)
+    }
+
     /// The sound of a recording, by its file, or how far it is with it.
     pub(crate) fn sound_of(&self, file: &str) -> Result<(u32, Arc<[[f32; 2]]>), recordings::State> {
         use recordings::State;
@@ -1984,6 +2007,7 @@ impl link::Dawai for OpenSong {
 
     fn playback(&self) -> link::Playback {
         let now = self.sounding();
+        let would_be_heard = !now.is_playing && self.is_wanted() && self.no_sound().is_none();
         // As it's heard, like the place.
         let running = match self.heard.as_ref().filter(|_| now.is_playing) {
             Some(heard) => heard.next().running,
@@ -1999,6 +2023,8 @@ impl link::Dawai for OpenSong {
             is_heard: now.is_heard,
             silent: now.is_playing && !self.is_wanted(),
             by: self.started_by.clone().filter(|_| now.is_playing),
+            would_be_heard,
+            stopped_by: self.stopped_by.clone().filter(|_| would_be_heard),
         }
     }
 

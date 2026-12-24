@@ -62,7 +62,7 @@ function Strip({ song, now, act, track: t }: { song: Song; now: Now; act: Act; t
   const trigger = song.tracks.find((o) => o.id === t.trigger);
   return (
     <div className="strip" style={trackVars(t.colour)}>
-      <Level name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+      <Level name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       <div>
         <Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} />
         <Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} />
@@ -112,7 +112,7 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
           onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
            name={n.name} track={t.colour} state={n.state ?? failedIn(inside)} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === i))} onPress={() => onSelect(n.id)} /></div>)}
       </div>
-      <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
+      <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
     </div>
   );
 }

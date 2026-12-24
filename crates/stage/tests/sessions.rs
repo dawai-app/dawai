@@ -5,7 +5,7 @@
 //! 10 in the quick check, 23 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
-use common::moments::{Course, Launched, clips, is_silent, time_map};
+use common::moments::{Course, Launched, is_silent, time_map};
 use common::{On, Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
@@ -199,8 +199,8 @@ struct Session {
     /// Tracks are stopped too, and cues play and stop the song. Not in the sessions that are kept, so that they stay what they
     /// were.
     performs: bool,
-    /// The clips each edit is about.
-    clips: BTreeMap<u64, Vec<Id>>,
+    /// The edits and cues whose moments are worked out here too.
+    asked: BTreeSet<u64>,
     /// How many samples had been played when each change landed or was cancelled.
     when: Vec<(i64, u64)>,
 }
@@ -232,7 +232,7 @@ impl Session {
             did: BTreeSet::new(),
             launched: Launched::new(),
             performs: !FOUND.contains(&seed),
-            clips: BTreeMap::new(),
+            asked: BTreeSet::new(),
             when: vec![],
         }
     }
@@ -352,16 +352,12 @@ impl Session {
     fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {
         let before = self.stage.song().since(0).count();
         let course = self.course();
-        let (song, sound) = (
-            self.stage.song().records().clone(),
-            self.stage.sound().clone(),
-        );
-        let result = self.stage.edit(steps.clone(), ask.clone());
+        let sound = self.stage.sound().clone();
+        let result = self.stage.edit(steps, ask.clone());
         match result {
             Ok(Some(asked)) => {
-                let about = clips(&steps, &self.change(asked.number).facts, &song);
-                self.lands_when_it_should(&asked, &ask, &course, &sound, &about);
-                self.clips.insert(asked.number, about);
+                self.lands_when_it_should(&asked, &ask, &course, &sound);
+                self.asked.insert(asked.number);
                 self.is_for_the_next_time(asked.number, ask.when, &course);
                 self.check_asked(&asked, &ask, counts);
                 Some(asked.number)
@@ -393,23 +389,15 @@ impl Session {
     }
 
     /// An edit waits for its moment, unless that's here already, playback is paused, or nobody can hear it before then.
-    fn lands_when_it_should(
-        &self,
-        asked: &Asked,
-        ask: &Ask,
-        course: &Course,
-        sound: &Records,
-        about: &[Id],
-    ) {
+    fn lands_when_it_should(&self, asked: &Asked, ask: &Ask, course: &Course, sound: &Records) {
         let when = ask.when;
         let when = when.unwrap_or(if ask.person { When::Now } else { When::Bar });
-        let moment = course.moment(when, None, about, sound, &self.launched);
+        let moment = course.moment(when, None, sound, &self.launched);
         let cued = self.cued.values().copied().collect();
         let facts = &self.change(asked.number).facts;
         let due = !self.stage.is_playing() || {
-            let at = moment.unwrap_or_else(|()| {
-                panic!("{when} should have been refused, about {about:?}: {facts:?}")
-            });
+            let at =
+                moment.unwrap_or_else(|()| panic!("{when} should have been refused: {facts:?}"));
             let before = (course, at);
             let silent = is_silent(
                 facts,
@@ -453,8 +441,7 @@ impl Session {
         let after = self.course();
         for line in self.stage.waiting().iter().filter(|w| !w.held) {
             let old = lines.iter().find(|w| w.number == line.number && !w.held);
-            let about = self.clips.get(&line.number);
-            let (Some(old), Some(about)) = (old, about) else {
+            let Some(old) = old.filter(|_| self.asked.contains(&line.number)) else {
                 continue;
             };
             let bars = old.lands.map_or(1, |at| before.bars_to_go(at.running));
@@ -464,10 +451,10 @@ impl Session {
             let asked = if missed { When::Bar } else { line.asked };
             let moment = match asked {
                 When::AtBar(bar) if self.again.contains(&line.number) => {
-                    let next = || after.moment(When::Bar, Some(1), about, sound, &self.launched);
+                    let next = || after.moment(When::Bar, Some(1), sound, &self.launched);
                     after.comes_round(bar).map_or_else(next, |at| Ok(Some(at)))
                 }
-                _ => after.moment(asked, Some(bars), about, sound, &self.launched),
+                _ => after.moment(asked, Some(bars), sound, &self.launched),
             };
             let lands = line.lands.map(|at| at.running);
             assert_eq!(Ok(lands), moment, "{old:?}\nnow {line:?}");
@@ -1022,33 +1009,12 @@ impl Session {
 
     /// `about`: what it launches, or the track it's for, if it can be.
     fn cues_it(&mut self, acts: Vec<Act>, ask: Ask, about: Option<Id>) {
-        let sound = self.stage.sound();
         let now = ask.when == Some(When::Now) || (ask.person && ask.when.is_none());
         let when = ask.when;
         let about = about.unwrap_or(Id::MAIN);
         let launches = matches!(acts[..], [Act::Launch { .. }]);
         let at_once = now || !launches;
         let who = ask.by.who.clone();
-        let track = match about.kind() {
-            Kind::Clip => sound.get(about).unwrap().owner().unwrap(),
-            _ => about,
-        };
-        let clips = match self.launched.get(&track) {
-            _ if !matches!(
-                acts[..],
-                [Act::Launch { .. } | Act::Silence { .. } | Act::Back { .. }]
-            ) =>
-            {
-                vec![]
-            }
-            Some(OnTrack::Clip { clip, .. }) => vec![*clip],
-            Some(_) => vec![],
-            None => {
-                let clips = self.stage.sound().of(Kind::Clip);
-                let its = clips.filter(|(_, r)| r.owner() == Some(track));
-                its.map(|(id, _)| id).collect()
-            }
-        };
         let was = self.was();
         let Ok(asked) = self.stage.cue("launch", acts.clone(), ask) else {
             return;
@@ -1083,6 +1049,10 @@ impl Session {
             Some(landed) if asked.waiting.is_none() => {
                 assert!(at_once || self.stage.is_playing());
                 self.does(&who, &acts, landed.at.running);
+                // What else goes round now, so what waits for `loop` can have another moment.
+                if !landed.afresh.is_empty() && landed.edits.is_empty() {
+                    self.moved_right(&was);
+                }
                 self.landed_now(
                     Some(&Landed {
                         cues: vec![],
@@ -1097,7 +1067,7 @@ impl Session {
                     self.cued.insert(asked.number, about);
                 }
                 self.acts.insert(asked.number, (who, acts));
-                self.clips.insert(asked.number, clips);
+                self.asked.insert(asked.number);
                 // What it brought forward, when it has to wait itself.
                 self.landed_now(landed.as_ref(), &mut Counts::new());
             }
@@ -1221,10 +1191,10 @@ impl Session {
         for line in mine.filter(|w| w.asked != When::Now && self.stage.is_playing()) {
             let lands = landed.iter().any(|l| l.edits.contains(&line.number));
             let came = news.iter().any(|n| n.number == line.number && forward(n));
-            let Some(about) = self.clips.get(&line.number).filter(|_| lands && !came) else {
+            if !lands || came || !self.asked.contains(&line.number) {
                 continue;
-            };
-            let next = |when| course.moment(when, None, about, &sound, &self.launched);
+            }
+            let next = |when| course.moment(when, None, &sound, &self.launched);
             let moment = next(line.asked).or(next(When::Bar)).unwrap();
             assert_eq!(moment.map(|at| at.0), Some(course.running), "{line:?}");
         }
@@ -1233,9 +1203,8 @@ impl Session {
             .filter(|n| matches!(n.what, Told::Moved { from: None, .. }))
         {
             let line = waiting.iter().find(|w| w.number == late.number);
-            let about = self.clips.get(&late.number);
-            if let (Some(line), Some(about)) = (line, about) {
-                let own = course.moment(line.asked, None, about, &sound, &self.launched);
+            if let Some(line) = line.filter(|line| self.asked.contains(&line.number)) {
+                let own = course.moment(line.asked, None, &sound, &self.launched);
                 match own {
                     Ok(_) => self.missed.remove(&line.number),
                     Err(()) => self.missed.insert(line.number),
@@ -1249,10 +1218,10 @@ impl Session {
             if let Told::Moved { from: None, to } = news.what {
                 let lines = self.stage.waiting();
                 let line = lines.iter().find(|w| w.number == news.number);
-                let about = self.clips.get(&news.number);
-                if let (Some(line), Some(about), None) = (line, about, &landed) {
+                let line = line.filter(|line| self.asked.contains(&line.number));
+                if let (Some(line), None) = (line, &landed) {
                     let (course, sound) = (self.course(), self.stage.sound());
-                    let next = |when| course.moment(when, None, about, sound, &self.launched);
+                    let next = |when| course.moment(when, None, sound, &self.launched);
                     let own = next(line.asked);
                     let expected = own.or(next(When::Bar));
                     assert_eq!(Ok(to.map(|at| at.running)), expected, "{line:?}");

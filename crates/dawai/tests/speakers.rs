@@ -202,6 +202,14 @@ fn whether_its_heard_is_only_up_to_the_person() {
             );
             assert_eq!(now.is_heard, is_playing && wants, "{walk}: {what}");
             assert_eq!(now.silent, is_playing && !wants, "{walk}: {what}");
+            // What the window's notice goes by.
+            assert_eq!(now.would_be_heard, !is_playing && wants, "{walk}: {what}");
+            let stopped_by = now.stopped_by.as_ref().map(Who::id);
+            assert_eq!(
+                stopped_by,
+                now.would_be_heard.then_some("agent"),
+                "{walk}: {what}"
+            );
             let says = now.by.as_ref().map(Who::id);
             assert_eq!(says, by.filter(|_| is_playing), "{walk}: {what}");
         }

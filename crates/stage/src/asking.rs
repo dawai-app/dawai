@@ -1,10 +1,10 @@
 //! What a person or an agent can ask for: an edit, an undo, a cue, or taking back one that's waiting.
-use crate::about::{About, Heard, clip_of, clips_in};
+use crate::about::{About, Heard};
 use crate::landing::Lacks;
 use crate::stage::{Cue, Item};
-use crate::taken::{can_ramp, set_by};
-use crate::{Act, Ask, Asked, Cancelled, Landed, OnTrack, Refused, Stage, Told, When};
-use song::{By, Change, Fact, Id, Kind, LONGEST, Records, Step, Who};
+use crate::taken::{can_ramp, set_by, units};
+use crate::{Act, Ask, Asked, Cancelled, Landed, Refused, Stage, Told, When};
+use song::{By, Id, Kind, LONGEST, Records, Step, Who};
 use std::collections::BTreeSet;
 use time::Ticks;
 
@@ -16,24 +16,22 @@ impl Stage {
     /// Changes the song, and lands that at its moment. `None` if everything was already as asked. A person's hand that was on what
     /// it sets is off after this.
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
-        let clips = clips_in(self.song.records(), &steps);
-        let moment = self.moment_of_edit(ask.moment(), &clips)?;
+        let moment = self.moment_of_edit(ask.moment())?;
         let set = if ask.person { set_by(&steps) } else { vec![] };
         let number = match &ask.group {
             Some(group) => self.song.edit_group(group, steps, ask.by.clone())?,
             None => self.song.edit(steps, ask.by.clone())?,
         };
-        let asked = number.map(|number| self.add_edit(number, &ask, clips, moment));
+        let asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
         Ok(asked)
     }
 
     /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
-        let clips = self.clips_of_change(number);
-        let moment = self.moment_of_edit(ask.moment(), &clips)?;
+        let moment = self.moment_of_edit(ask.moment())?;
         let undo = self.song.undo(number, ask.by.clone())?;
-        Ok(self.add_edit(undo, &ask, clips, moment))
+        Ok(self.add_edit(undo, &ask, moment))
     }
 
     /// Puts a cue in the queue: something to do that isn't an edit. At its moment all of it is done, after the edits that land
@@ -46,8 +44,6 @@ impl Stage {
             self.can_be(act, &ask.by.who)?;
         }
         let tracks = self.tracks_of(&acts);
-        // A loop's end is that of what these tracks play until then.
-        let clips: Vec<Id> = tracks.iter().flat_map(|id| self.plays_now(*id)).collect();
         self.can_loop(&acts)?;
         let asked = match ask.person {
             true => ask.when.unwrap_or(self.usual_for_a_person(&acts)),
@@ -59,10 +55,11 @@ impl Stage {
         let at_once = !self.is_playing() && (plays || !waits);
         let moment = match at_once {
             true => Some(self.now().running),
-            false => self.work_out(asked, &clips)?,
+            false => self.work_out(asked)?,
         };
         self.takes_the_place(&acts, (&ask.by.who, ask.person), moment)?;
         let spares = self.hands_of_others(&ask.by.who);
+        let units = units(self.song.records(), &acts);
         let come = self.is_playing() && moment.is_some_and(|at| at <= self.now().running);
         let item = Item {
             person: ask.person,
@@ -72,9 +69,9 @@ impl Stage {
                 title: title.into(),
                 acts,
                 spares,
+                units,
             }),
             tracks,
-            clips,
             moment,
             due: asked == When::Now || come || at_once,
             ..Item::new(ask.by.who)
@@ -153,18 +150,6 @@ impl Stage {
         tracks.into_iter().collect()
     }
 
-    /// The clips a track plays now or may come to: the one it was told to, or those on the timeline.
-    fn plays_now(&self, track: Id) -> Vec<Id> {
-        match self.on_tracks.of(track) {
-            OnTrack::Clip { clip, .. } => vec![*clip],
-            OnTrack::Nothing { .. } => vec![],
-            OnTrack::Timeline => {
-                let clips = self.sound().naming_of(track, Kind::Clip);
-                clips.collect()
-            }
-        }
-    }
-
     /// A person presses Play or Pause, or goes to another place. What agents have waiting that would do such a thing
     /// too is taken out, and they're told. Or the music would stop or jump a bar later, because of something asked before.
     /// One that also launches something goes as a whole: a cue is done in full or not at all.
@@ -237,33 +222,16 @@ impl Stage {
         Ok(Cancelled { undo, landed })
     }
 
-    fn clips_of_change(&self, number: u64) -> Vec<Id> {
-        let Some(change) = self.song.change(number) else {
-            return vec![];
-        };
-        let all: Vec<&Change> = match &change.group {
-            Some(group) => {
-                let since = self.song.since(group.first - 1);
-                let first = |c: &Change| c.group.as_ref().map(|g| g.first);
-                since.filter(|c| first(c) == Some(group.first)).collect()
-            }
-            None => vec![change],
-        };
-        let ids = all.iter().flat_map(|c| &c.facts).map(Fact::id);
-        let clips = ids.filter_map(|id| clip_of(self.song.records(), id));
-        clips.collect::<BTreeSet<_>>().into_iter().collect()
-    }
-
     /// While playback is paused, an edit lands at once.
-    fn moment_of_edit(&self, asked: When, clips: &[Id]) -> Result<Option<Ticks>, Refused> {
+    fn moment_of_edit(&self, asked: When) -> Result<Option<Ticks>, Refused> {
         if self.is_playing() {
-            self.work_out(asked, clips)
+            self.work_out(asked)
         } else {
             Ok(Some(self.now().running))
         }
     }
 
-    fn add_edit(&mut self, number: u64, ask: &Ask, clips: Vec<Id>, moment: Option<Ticks>) -> Asked {
+    fn add_edit(&mut self, number: u64, ask: &Ask, moment: Option<Ticks>) -> Asked {
         let now = self.now().running;
         let change = self.song.change(number).expect("it was just made");
         let about = About::new(self.song.records(), self.landing.sound(), &change.facts);
@@ -282,7 +250,6 @@ impl Stage {
             asked: ask.moment(),
             next_time: self.has_gone_by(ask.moment()),
             tracks: about.tracks(),
-            clips,
             moment: if due { Some(now) } else { moment },
             due,
             ..Item::new(ask.by.who.clone())
