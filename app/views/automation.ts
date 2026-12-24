@@ -147,3 +147,7 @@ export function stroked(stroke: ReadonlyMap<number, number>, from: number | unde
   const out = new Map([...stroke].filter(([at]) => at === from || at < low || at > high));
   return out.set(to.at, to.value);
 }
+
+/** Whether a point put at `at` lands on another, at another height: the two then make a jump. `not`: the one that's put. */
+export const onto = (points: readonly Point[], at: number, value: number | undefined, not: string) =>
+  points.some((p) => p.id !== not && Math.abs(p.at - at) < TICK / 2 && (value === undefined || Math.abs(p.value - value) > 1e-6));

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type RefObject } from "react";
 import { ActionsAt, keyName, type MenuItem } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import { PAD, inLoop, partner, room, stroked, under, type Repeats } from "./automation.ts";
+import { PAD, inLoop, onto, partner, room, stroked, under, type Repeats } from "./automation.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { clipBars } from "./kept.ts";
@@ -92,8 +92,7 @@ export function usePoints(given: Given) {
     const { part, clip } = latest.current;
     return snapTo(part.openTrack || !clip ? part.song : ownBars(part.song, clip.of), beat, free ? 0 : stepOf(part.grid, per));
   };
-  /** The one that's put at `at` lands on another, at another height. */
-  const jumps = (at: number, value: number | undefined, not: string) => points().some((p) => p.id !== not && Math.abs(p.at - at) < TICK / 2 && (value === undefined || Math.abs(p.value - value) > 1e-6));
+  const jumps = (at: number, value: number | undefined, not: string) => onto(points(), at, value, not);
 
   /** Follows the pointer for one drag, which `move` turns into the draft. */
   function follows(e: Press<HTMLElement>, move: (m: PointerEvent) => Draft, over: (how: "done" | "dropped" | "click", shown: Draft | undefined) => void) {
@@ -136,7 +135,8 @@ export function usePoints(given: Given) {
     const origin = clip ? start.beat - inLoop(start.beat, clip) : 0;
     let drawn = new Map<number, number>(), was: number | undefined;
     const to = (m: { clientX: number; clientY: number }): Draft => {
-      const w = where(m), at = near(Math.max(0, clip ? Math.min(w.beat - origin, clip.every) : w.beat));
+      // Not past the clip's ends, where its loop's other beats are not what's under the pointer.
+      const w = where(m), at = near(Math.max(0, clip ? Math.max(clip.from - origin, Math.min(w.beat - origin, clip.every, clip.until - origin)) : w.beat));
       drawn = stroked(drawn, was, { at, value: heightAt(w.y, w.h) });
       was = at;
       const points = [...drawn].map(([at, value]) => ({ at, value })).sort((a, b) => a.at - b.at);
@@ -221,7 +221,8 @@ export function usePoints(given: Given) {
   const reveal = (at: number) => { const { line, clip } = latest.current; if (line instanceof Zooming) line.reveal(at + (clip ? clip.from - clip.into : 0)); };
   /** To the point before or after. With nothing selected, the one nearest the playhead. */
   function go(way: 1 | -1, more: boolean) {
-    const all = seen(), was = picked(), chosen = all.filter((p) => was.has(p.id)), { part, line, clip } = latest.current;
+    const { part, line, clip } = latest.current, all = seen().filter((p) => !clip || p.at < clip.every); // past the loop's end none is drawn
+    const was = picked(), chosen = all.filter((p) => was.has(p.id));
     if (!all.length) return;
     let to: Point | undefined;
     if (chosen.length) to = all[all.indexOf(chosen.at(way)!) + way] ?? chosen.at(way)!;
@@ -241,7 +242,9 @@ export function usePoints(given: Given) {
     let by = 0;
     if (along) {
       const first = chosen[0]!, origin = clip ? clip.from - clip.into : 0, timed = part.openTrack || !clip ? part.song : ownBars(part.song, clip.of);
-      const [down, most] = room(all, moving, clip?.every), step = stepOf(part.grid, line.beat);
+      // Pixels to a beat, as `where` has it: below Clips the lane is its own width.
+      const [from, to] = line.view, per = part.openTrack ? line.beat : latest.current.box.current!.clientWidth / (to - from);
+      const [down, most] = room(all, moving, clip?.every), step = stepOf(part.grid, per);
       by = Math.max(down, Math.min(most, near(nextLine(timed, origin + first.at, step, along as 1 | -1) - origin - first.at)));
     }
     /** A small step, or for what has fewer values, as far as the next. */
@@ -258,8 +261,10 @@ export function usePoints(given: Given) {
     });
     if (!moves.length) return;
     reveal(moves[0]!.at);
+    // One that's moved by itself onto another makes a jump with it, as a dragged one does.
+    const [one] = moves, jump = moves.length === 1 && !partner(all, one!.id) && jumps(one!.at, one!.value, one!.id);
     const shown: Draft = { moved: new Map([...(draft()?.moved ?? []), ...moves.map((m) => [m.id, { at: m.at, value: m.value }] as const)]) };
-    void land(shown, () => latest.current.part.act.movePoints(of, moves));
+    void land(shown, () => latest.current.part.act.movePoints(of, moves, jump));
   }
   function keys(e: KeyboardEvent) {
     const name = keyName(e), arrow = /^([⌥⇧]?)([←→↑↓])$/.exec(name);
