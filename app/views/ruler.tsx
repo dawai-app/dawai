@@ -65,12 +65,12 @@ function Strip({ song, now, act, line, strip, covers }: { song: Song; now: Now; 
         act.seek(there);
         line.reveal(there);
       }}>
-      <Drawing moves={() => [now.beat(), covers.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current)} />
+      <Drawing moves={() => [now.beat(), covers.current, ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat(), covers.current, now.silent !== undefined)} />
     </div>
   );
 }
 
-function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number) {
+function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song, line: Timeline, beat: number, covers: number, dim: boolean) {
   c.font = `${letters.strong} 12px ${letters.font}`;
   song.sections.forEach((s, i) => {
     const l = line.x(startOf(song, s.bar + 1)), r = line.x(startOf(song, s.bar + s.bars + 1));
@@ -96,5 +96,5 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
     room = x + 30;
   });
   // Out of view, it waits at the edge.
-  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h);
+  drawPlayhead(c, covers > 0 ? 0 : covers < 0 ? w - 2 : line.x(beat), 0, h, dim);
 }

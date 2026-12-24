@@ -6,8 +6,9 @@
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
 
 .topbar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.topbar .button.main { min-width: 84px; }
+.topbar .button.main { min-width: 92px; } /* as wide as "Hear it" */
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
+.position.silent { color: var(--dim); }
 .facts { display: flex; gap: 12px; }
 .button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
 .facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }

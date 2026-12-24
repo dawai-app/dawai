@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipId, type Keeping } from "./kept.ts";
-import { notYet, sounding, type Clip, type Tall, type Track } from "./model.ts";
+import { notYet, runs, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard } from "./row.tsx";
 import { forTrack, type Opened, type Part, type Slots, type TabPart } from "./slot.ts";
 import { useWide } from "./timeline.ts";
@@ -19,7 +19,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
     watch.observe(around);
     return () => watch.disconnect();
   }, []);
-  const shown = track && (clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c));
+  const shown = track && (clip ?? runs(track, now.beat()) ?? track.clips.find((c) => c));
   const whole = keeping.clip(song, track, shown), near = keeping.near(song, now.beat());
   const step = () => keeping.step(song, now.beat());
   useLayoutEffect(step, []); // the playhead may have gone on while this was away

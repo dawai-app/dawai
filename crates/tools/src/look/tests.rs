@@ -60,6 +60,7 @@ fn read_with(
     let room = Room {
         stage: &made.stage,
         is_playing,
+        is_silent: false,
         while_playing,
         at: made.stage.now().song,
         here: &["me".into(), "Marlow".into()],
@@ -316,6 +317,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
         let room = Room {
             stage: &desk.song.made.stage,
             is_playing: false,
+            is_silent: false,
             while_playing: true,
             at: desk.song.made.stage.now().song,
             here: &[],
@@ -356,6 +358,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
     let room = Room {
         stage: &made.stage,
         is_playing: false,
+        is_silent: false,
         while_playing: true,
         at: made.stage.now().song,
         here: &[],

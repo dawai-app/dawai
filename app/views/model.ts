@@ -36,6 +36,7 @@ export interface Track {
   muted?: boolean;
   soloed?: boolean;
   hushed?: boolean; // silent because another track is soloed
+  silent?: boolean; // the song plays with the sound off
   clipped?: boolean;
   trigger?: string; // the track its compressor listens to
   listens?: number; // which of its nodes that is. Without it, the last
@@ -74,6 +75,7 @@ export interface Said extends Message { kept?: boolean }
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
   playing: boolean;
+  silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
   beat: () => number; // in the song
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
@@ -157,7 +159,7 @@ export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");
 
 /** Why a track can't be heard, whatever is playing on it. */
-export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
+export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : t.silent ? "the sound is off" : undefined);
 
 /** The clip the timeline has at a beat, unless it's still waiting to land. */
 export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
@@ -168,7 +170,11 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
   return seen.reduce<Placed | undefined>((best, p) => (!best || far(p) < far(best) || (far(p) === far(best) && p.from > best.from) ? p : best), undefined);
 }
 
-export const sounding = (t: Track, beat: number) => {
+/** The clip that's heard. */
+export const sounding = (t: Track, beat: number) => (t.silent ? undefined : runs(t, beat));
+
+/** The clip that would be heard if the sound was on. */
+export const runs = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
   return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
 };

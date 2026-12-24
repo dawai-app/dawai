@@ -78,7 +78,7 @@ impl Dawai for Program {
             is_playing: self.stage.is_playing(),
             at: now.song,
             running: now.running,
-            ..self.playback
+            ..self.playback.clone()
         }
     }
     fn saving(&self) -> Saving {
