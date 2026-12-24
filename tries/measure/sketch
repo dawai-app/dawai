@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""What a whole-track sketch was after each of the agent's answers: sketch <dawai.tar.gz> <log> <new folder> <last call of answer 1>,<of 2>,...
+
+It makes the agent's calls again on a dawai of its own, from an empty song. After each answer it keeps the song as an outline (answer-1.txt)
+and as sound (answer-1.wav), and says which bars sound different from the answer before. With UNDO=1 it then undoes once, in the agent's name,
+after the last number given, and says which bars differ from the answer before that. The looking goes under a name of its own.
+Bars are counted at the song's tempo at the end of answer 1, in 4/4. For loudness, give lufs.py a sound file and the seconds."""
+import json, os, re, subprocess, sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+if len(sys.argv) != 5:
+    sys.exit(__doc__)
+packed, log, folder, ends = sys.argv[1:]
+ends = [int(n) for n in ends.split(",")]
+sys.dont_write_bytecode = True
+here = Path(__file__).resolve().parent
+sys.path.insert(0, str(here))
+from traits import RATE, sides
+
+replay = {"__name__": "replay"}
+exec(compile(here.parent.joinpath("replay").read_text().rsplit("\n\nif len(sys.argv)", 1)[0], "replay", "exec"), replay)  # its checks of what comes from a helper
+folder = Path(folder).resolve()
+folder.mkdir()
+subprocess.run(["tar", "-xzf", packed, "-C", folder], check=True)
+dawai = SourceFileLoader("dawai_tools", str(folder / "dawai-tools")).load_module()
+text = replay["as_copy"](replay["read"](log))
+if not text or re.search(replay["NEVER"], text):
+    sys.exit("Stopped: it isn't a log, or there's something like an address or a key in it.")
+mine, bpm, sounds = None, None, []
+
+
+def different(a, b):
+    """The bars in which two sound files aren't the same."""
+    bar = round(RATE * 240 / bpm)
+    a, b = sides(str(a)), sides(str(b))
+    long = max(len(a[0]), len(b[0]))
+    pad = lambda s: list(s) + [0.0] * (long - len(s))
+    a, b = [pad(s) for s in a], [pad(s) for s in b]
+    bars = [i + 1 for i in range((long + bar - 1) // bar) if any(x[i * bar:(i + 1) * bar] != y[i * bar:(i + 1) * bar] for x, y in zip(a, b))]
+    runs = []
+    for n in bars:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return ", ".join(f"{x}" if x == y else f"{x}-{y}" for x, y in runs) or "none"
+
+
+def keep(name):
+    global mine, bpm
+    if mine is None:
+        said, _ = dawai.call("look", "{}")
+        found = re.search(r"You are (\S+?)[.,\s]", said)
+        mine = found[1] if found else sys.exit("It gave us no name.")
+    outline = dawai.call("look", json.dumps({"me": mine}))[0]
+    (folder / f"{name}.txt").write_text(outline + "\n")
+    bpm = bpm or float(re.search(r"([\d.]+) bpm", outline)[1])
+    print(f"{name}: {dawai.ask({'do': 'render', 'to': str(folder / f'{name}.wav')})}")
+    sounds.append(folder / f"{name}.wav")
+    if len(sounds) > 1:
+        print(f"  bars that differ from {sounds[-2].stem}: {different(sounds[-2], sounds[-1])}")
+
+
+try:
+    dawai.start("new")
+    tools = {tool["name"] for tool in dawai.send("tools/list", {}, dawai.connect()["protocolVersion"])["result"]["tools"]}
+    number, answer, me = 0, 1, {}
+    for line in text.split("\n"):
+        if not line.startswith("{"):
+            continue
+        number += 1
+        was = json.loads(line)
+        if was["tool"] in tools and type(was["fields"]) is dict:
+            said, code = dawai.call(was["tool"], json.dumps(was["fields"]))
+            me = {"me": was["fields"]["me"]} if "me" in was["fields"] else me
+            print(f"{number} {'REFUSED ' if code else ''}{was['tool']} {json.dumps(was['fields'], ensure_ascii=False)[:200]}")
+        if number in ends:
+            keep(f"answer-{answer}")
+            answer += 1
+    if os.environ.get("UNDO") and number >= ends[-1]:
+        if number != ends[-1]:
+            print("Calls came after the last number, so the undo would take those back. Not done.")
+        else:
+            print(dawai.call("undo", json.dumps(me))[0])
+            keep("undone")
+            print(f"  bars that differ from {sounds[-3].stem}: {different(sounds[-3], sounds[-1])}")
+finally:
+    replay["stop"](folder)

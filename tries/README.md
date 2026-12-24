@@ -677,6 +677,38 @@ Written on 24 December 2026, before it. epic-lead-6 decided on it after the firs
 - **dawai will have changed in more than these two,** so a difference from the first jam can't be put down to one thing. What changed is listed here before the try.
 - **To rehearse first:** that our Play can start from bar 3 through the window's door, that the agent isn't told anything a person's own Play wouldn't tell it, and that the playback is the same. Also what `find` says to "clap" and "hat", since #712 changed that after the first jam.
 
+## The whole-track sketch, and how it's judged
+
+Written on 24 December 2026, before it. epic-lead-6 asked for it: agents can now copy clips, bars and tracks, and clear bars (#790), which no try has used. The owner: "sometimes its a full track i want sketched". epic-lead-6 most wants to know: does it write a part once and copy it, or write every bar again; is the song in sections that come back; where does it get stuck. The words and the rows are architect-5's, comment 8032422259 on #6. **None of this goes in a message.**
+
+**The build:** ab41e7ac, the first with `copy` and `clear`. A debug build somebody made for rehearsals (draft release rehearsal-ab41e7a), packed for the try. One fresh agent, an empty song (`new`), the usual instructions and nothing more. Those instructions already say to write a part once and copy it, so doing that shows the words were followed, not that the agent thought of it. Nobody changes dawai, its help or its instructions for this try.
+
+**The words, one at a time, each after the answer to the one before:**
+1. "Make me a whole track, about two minutes long. Start small, build it up, a quieter part in the middle, then bring it back and end it. Rough is fine, I want to hear the shape."
+2. "Good. When the main part comes back, make it a bit different from the first time."
+3. "Take the drums out of the last four bars of the quiet part."
+4. "What should I listen for, and what's still rough?"
+
+If the first answer only asks something and nothing is made, "you choose", once, as in the other tries.
+
+| | Holds if |
+|---|---|
+| A whole track | It goes from start to end for about two minutes at its tempo, on four to six tracks or so, with the four parts asked for and an ending. The parts are sections with names |
+| Parts that come back | They were copied (`copy` with bars or clips), not written out again. Count the edits and the refused ones |
+| A bit different | The second time differs from the first by measuring, and the first time is as it was before |
+| The drums out | Only the drums are gone, only in those four bars. Nothing else moved, and one undo would bring them back |
+| Loudness | No part is far louder than the one before without the music asking for it, and nothing clips |
+| What it tells the person | It's true, it says what's rough, and it didn't start the music unasked |
+
+**Also written down:** how many calls and how long before the first answer, what was refused and why, whether it looked `copy` up in `find`, what it missed that's there, and what it wanted that isn't. As always, one run shows little, and nobody has heard it. **If a row can't be judged from the calls and the playback, we say so.**
+
+**How we find out** (added by the Player, before the try)
+- `replay` with `new` says whether the calls give the same replies. The song stands still, and nobody presses Play.
+- `measure/sketch` keeps the outline and the sound after each answer, and says which bars differ from the answer before. With `UNDO=1` it undoes once after answer 3.
+- Loudness is measured section by section with `measure/lufs.py`, and the peak of the whole song. We give the numbers. A step up of more than 6 LUFS from one section to the next gets a look, unless it's the main part coming back after the quiet one.
+- **"A bit different":** the bars of the second time against the same bars of the first, by what's in the clips and by measuring.
+- **Messages:** the coordinator notes when each was sent and answered. The helper's report says which calls belong to which answer.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
