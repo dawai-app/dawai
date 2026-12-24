@@ -3,6 +3,7 @@
 //! - [`OpenSong`] is the song, the sound of it, and everything that can be asked of them.
 //! - [`Render`] is all of it played from the start, on whichever thread.
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
+//! - [`Exports`] are the files that are being made of songs.
 //! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
 //! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
@@ -12,6 +13,7 @@
 use nodes as _;
 
 pub mod agents;
+mod exports;
 mod first_song;
 pub mod folder;
 mod fresh;
@@ -28,6 +30,7 @@ mod render;
 pub mod songs;
 mod test_song;
 
+pub use exports::{Export, Exported, Exports, HowItIs, ToExport};
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;

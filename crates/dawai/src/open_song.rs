@@ -4,7 +4,7 @@
 use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
-use crate::{MOST, Render, Renders, What};
+use crate::{Exports, MOST, Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
@@ -96,6 +96,8 @@ pub struct OpenSong {
     renders: Option<Renders>,
     /// Does what edits wait for. Nothing until one does.
     works: Option<Renders>,
+    /// The files being made. They're the program's, not this song's. Nothing until one is asked for.
+    exports: Option<Exports>,
     /// Where its recordings are, if it's in a folder.
     samples: Option<Samples>,
     /// Recordings that come in with an edit. Nothing until one does.
@@ -223,6 +225,7 @@ impl OpenSong {
             recordings: Recordings::default(),
             renders: None,
             works: None,
+            exports: None,
             samples: None,
             fresh: None,
             reader: None,
@@ -961,6 +964,23 @@ impl OpenSong {
         let renders = Renders::start("renders")?;
         self.renders = Some(renders.clone());
         Ok(renders)
+    }
+
+    /// Where files are made of songs. It's started for the first one, and lets them wait for this song's renders.
+    pub fn exports(&mut self) -> Result<Exports, String> {
+        if let Some(exports) = &self.exports {
+            return Ok(exports.clone());
+        }
+        let exports = Exports::start(self.renders()?)?;
+        self.exports = Some(exports.clone());
+        Ok(exports)
+    }
+
+    /// Before dawai ends: what isn't finished leaves no file.
+    pub(crate) fn stop_exports(&mut self) {
+        if let Some(exports) = &self.exports {
+            exports.stop();
+        }
     }
 
     pub(crate) fn works(&mut self) -> Result<Renders, String> {

@@ -141,15 +141,50 @@ impl NewWav {
 
     /// It's all there, so it gets its name. This gives how many samples were over 0 dB and are held there. A moment when
     /// both sides were counts once, and exactly 0 dB isn't over. In 32-bit float it's 0, because nothing is held.
-    pub fn finish(mut self) -> io::Result<u64> {
+    pub fn finish(self) -> io::Result<u64> {
+        let to = self.to.clone();
+        self.finish_as([to]).map(|(over, _)| over)
+    }
+
+    /// The same, under the first of these names that's free, and it says which that is. They have to be in the same folder
+    /// as the name it was made with. Nothing that's there is ever written over.
+    pub fn finish_as(
+        mut self,
+        names: impl IntoIterator<Item = PathBuf>,
+    ) -> io::Result<(u64, PathBuf)> {
         if let Some(wav) = self.wav.take() {
             wav.finalize().map_err(plain)?;
         }
         // On the disk before it has its name, so that's true after a power cut too.
         File::open(&self.part)?.sync_all()?;
-        is_free(&self.to)?;
-        fs::rename(&self.part, &self.to)?;
-        Ok(self.over)
+        for name in names {
+            match give(&self.part, &name) {
+                Ok(()) => {
+                    // And the name is on the disk too.
+                    let folder = name
+                        .parent()
+                        .filter(|folder| !folder.as_os_str().is_empty());
+                    File::open(folder.unwrap_or(Path::new(".")))?.sync_all()?;
+                    return Ok((self.over, name));
+                }
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Err(taken())
+    }
+}
+
+/// Gives what's in `part` this name too, unless something has it.
+fn give(part: &Path, name: &Path) -> io::Result<()> {
+    // A second name for the same file fails if something is there, in one go. `part` is removed afterwards.
+    match fs::hard_link(part, name) {
+        Err(e) if e.kind() != ErrorKind::AlreadyExists => {
+            // A disk without that: looking and renaming is the best there is.
+            is_free(name)?;
+            fs::rename(part, name)
+        }
+        done => done,
     }
 }
 
@@ -172,7 +207,7 @@ pub fn float_wav(sound: &[[f32; 2]], rate: u32) -> io::Result<Vec<u8>> {
 
 impl Drop for NewWav {
     fn drop(&mut self) {
-        // Closed first. Once it has its own name there's nothing here to remove.
+        // Closed first. Once it's finished this takes away the other name, and what has its own name stays.
         self.wav = None;
         let _ = fs::remove_file(&self.part);
     }
@@ -195,11 +230,15 @@ fn is_free(to: &Path) -> io::Result<()> {
     match fs::symlink_metadata(to) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
-        Ok(_) => Err(io::Error::new(
-            ErrorKind::AlreadyExists,
-            "there's already something with that name",
-        )),
+        Ok(_) => Err(taken()),
     }
+}
+
+fn taken() -> io::Error {
+    io::Error::new(
+        ErrorKind::AlreadyExists,
+        "there's already something with that name",
+    )
 }
 
 /// A new file beside it that nobody else has.

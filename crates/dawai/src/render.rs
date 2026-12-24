@@ -9,9 +9,12 @@ use engine::{Note, Ready, Start};
 pub use push::{Push, Reach};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
@@ -183,13 +186,33 @@ impl Render {
     /// Plays all of it and hands over the final mix in pieces. A song is played on for a while after it ends, in case a slow echo
     /// comes, and that part is only handed over if one does.
     pub fn run(self, mut take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
+        let rendered = self.run_while(|piece, _| {
+            take(piece);
+            ControlFlow::Continue(())
+        })?;
+        Ok(rendered.expect("nothing stopped it"))
+    }
+
+    /// The same, but it can be stopped after any piece, and then this gives nothing. With each piece comes
+    /// [how far](Rendering::how_far) it is. A piece is empty while it isn't known yet whether that part is handed over.
+    pub fn run_while(
+        self,
+        mut take: impl FnMut(&[[f32; 2]], (usize, usize)) -> ControlFlow<()>,
+    ) -> Result<Option<Rendered>, String> {
         let mut rendering = self.begin()?;
         let mut held = HeldBack::default();
         while let Some([mix, ..]) = rendering.next() {
             let mix = mix.clone();
-            held.add(&mix, rendering.past_the_end(), &mut take);
+            let far = rendering.how_far();
+            let mut goes_on = None;
+            held.add(&mix, rendering.past_the_end(), &mut |piece| {
+                goes_on = Some(take(piece, far));
+            });
+            if goes_on.unwrap_or_else(|| take(&[], far)).is_break() {
+                return Ok(None);
+            }
         }
-        Ok(rendering.finish())
+        Ok(Some(rendering.finish()))
     }
 
     /// The same, as a WAV. It refuses a file that's already there. `to` must be known to be ours: see
@@ -340,26 +363,72 @@ type Job = Box<dyn FnOnce() + Send>;
 /// A thread for slow work: one thing at a time, in the order they were asked for. It gives way to the sound. One of these
 /// renders, and another does what an edit waits for, such as finding hits. A clone asks the same one.
 #[derive(Clone)]
-pub struct Renders(Sender<Job>);
+pub struct Renders {
+    ask: Sender<Job>,
+    left: Arc<Left>,
+}
+
+/// How many jobs were asked for and aren't done, and a bell for when that's none.
+#[derive(Default)]
+struct Left {
+    jobs: Mutex<usize>,
+    none: Condvar,
+}
+
+impl Left {
+    fn jobs(&self) -> MutexGuard<'_, usize> {
+        self.jobs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn one_less(&self) {
+        let mut jobs = self.jobs();
+        *jobs -= 1;
+        if *jobs == 0 {
+            self.none.notify_all();
+        }
+    }
+}
 
 impl Renders {
     /// With what it does as its name.
     pub fn start(name: &str) -> Result<Renders, String> {
         let (ask, asked) = channel::<Job>();
+        let left = Arc::new(Left::default());
+        let counts = left.clone();
         let work = move || {
             let _ = mac::gives_way(); // if it's refused it only gives way less
             for job in asked {
                 // A fault in one is told to whoever asked for it, by nothing coming, and the next one goes on.
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                counts.one_less();
             }
         };
         let started = thread::Builder::new().name(name.into()).spawn(work);
         started.map_err(|e| format!("it couldn't start the thread for {name}: {e}"))?;
-        Ok(Renders(ask))
+        Ok(Renders { ask, left })
     }
 
     /// Does this once everything asked before is done. It doesn't wait for it.
     pub fn ask(&self, job: impl FnOnce() + Send + 'static) {
-        let _ = self.0.send(Box::new(job)); // it only ends with the last of these
+        *self.left.jobs() += 1;
+        // The thread only ends with the last of these, so this never fails. If it did, nothing would be left to wait for.
+        if self.ask.send(Box::new(job)).is_err() {
+            self.left.one_less();
+        }
+    }
+
+    /// Waits until everything asked is done. It looks at `goes_on` four times a second, and once that's false it stops
+    /// waiting and gives false.
+    pub fn when_free(&self, goes_on: impl Fn() -> bool) -> bool {
+        let mut jobs = self.left.jobs();
+        while *jobs > 0 {
+            if !goes_on() {
+                return false;
+            }
+            let look = Duration::from_millis(250);
+            let waited = self.left.none.wait_timeout(jobs, look);
+            jobs = waited.unwrap_or_else(PoisonError::into_inner).0;
+        }
+        true
     }
 }
