@@ -645,7 +645,7 @@ On 24 December 2026, by helper-34, on 51f9d745, in an empty song. Judged by its 
 | All | What it said matches its calls and what we measured. Two things it described from the settings, without measuring: how the bass dips under the kick, and how the chords get brighter and darker | Yes |
 
 **Counted apart**
-- **16 calls before it asked for Play,** two of them refused. After that 16, none refused.
+- **16 calls before it asked for Play,** two of them refused. After that 14, none refused.
 - **The first edit was refused:** `A node in "inside" has no "after".` It had put a level after each of two sources in the list of what's in the box. For a wide sound the instructions say to "add both first, then a `level` `after` each", but not that this takes steps of their own. The next edit did that and went in.
 - **The `hear` sent together with that edit was refused too,** because the row wasn't there. In the third round the radio's agent also sent `hear`s with an edit that was refused.
 
