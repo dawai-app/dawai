@@ -482,9 +482,8 @@ fn says_moving(what: &str, song: &Song) -> Result<(), String> {
 fn longest_try(song: &Song) -> Result<[f64; 2], String> {
     let mut song = song.clone();
     let mut tracks = song.records().of(Kind::Track);
-    let (gone, _) = tracks.next().ok_or("it has a track")?;
-    let track = tracks.find(|(id, _)| *id != Id::MAIN && *id != gone);
-    let track = track.ok_or("it has two")?.0;
+    let track = tracks.find(|(id, _)| *id != Id::MAIN);
+    let track = track.ok_or("it has a track")?.0;
     let beats = Ticks::from_quarters;
     let clip = song.new_id(Kind::Clip);
     let fields = [
@@ -509,6 +508,7 @@ fn longest_try(song: &Song) -> Result<[f64; 2], String> {
     let mut edits: Vec<&[Step]> = steps.chunks(25).collect();
     let (whole, fits) = took(|| song.together(&edits));
     let left_out = whole.map_err(|no| no.to_string())?.left_out.len();
+    // There is none with this id.
     let lost = [Step::set(Id::new(Kind::Note, 1), "vel", 1i64)];
     edits.insert(0, &lost);
     let (some, one_by_one) = took(|| song.together(&edits));
