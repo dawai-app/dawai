@@ -215,7 +215,7 @@ fn any_moment_is_found_again_as_it_was() {
 }
 
 #[test]
-#[ignore = "takes long"]
+#[ignore = "checks/full/tests-in-full runs it"]
 fn any_moment_is_found_again_as_it_was_in_full() {
     let first = first_seed();
     jams(first..first + 300);
