@@ -268,12 +268,13 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `note` | One note through one track: `C2 2 v100` |
 | `aim` | A loudness, such as `-9 LUFS`, or `song` for `song.aim`. One more line gives the Push on Master's limiter that reaches it. The song isn't changed. For the whole mix only, with `bars` |
 | `try` | A private try, instead of the song |
-| `against` | `song`, or a change's number, for the song just before it |
 | `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
 
-**It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. With `against`, each line is `before → after`, or `(same)`.
+**It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. **To compare before and after,** ask twice, once with `steps`: the lines and their order are the same.
 
-**The first version takes `bars` or `note`, and `what` with whole tracks.** One of the two has to be given. Clips, rows, nodes, `try` and `against` come later.
+**So far it takes `bars`, `note`, or `what` with a row or clips of the grid.** One of the three has to be given. With `bars` or `note`, `what` takes whole tracks. What's playing now, clips on the timeline, nodes and `try` come later.
+
+- **A row or clips of the grid are played once round,** from silence, as if they had been launched at the song's start, for as long as the longest loop. No other track plays. Without `bars` a name means a row or a clip first, because tracks need bars.
 
 | | The first version | Added later |
 |---|---|---|

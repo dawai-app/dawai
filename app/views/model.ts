@@ -49,8 +49,16 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which. `refused`: why it couldn't be cancelled
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which, or when the song doesn't get there. `refused`: why it couldn't be cancelled
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
+/** Bars that go round, in beats: from the start of the first to the end of the last. */
+export interface Band { from: number; to: number }
+/** There's one loop for everyone, and it isn't in the song. `now`: it stays while it's off. `by`: whoever turned it on, if it's
+ *  on and that wasn't you. `waiting`: another one that starts soon. Cancelled by its `id`, as any change that waits. */
+export interface Looping { now?: Band & { on: boolean; by?: Person }; waiting?: Band & { id: string; by?: Person } }
+/** A bar as it'll be heard. `goes`: it doesn't follow the one before, because the song goes back there. `waits`: and that only
+ *  happens if what's waiting lands. */
+export interface Ahead { bar: number; goes?: boolean; waits?: boolean }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
@@ -63,6 +71,7 @@ export interface Song {
   sections: { name: string; bar: number; bars: number }[];
   tracks: Track[];
   macros: Macro[];
+  loop?: Looping;
   coming: Change[];
   happened: Event[];
   players: Player[];
@@ -77,6 +86,7 @@ export interface Now {
   playing: boolean;
   silent?: string; // it plays with the sound off, and this is who started it, such as "Moss". Only while it plays
   beat: () => number; // in the song
+  ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
 }
@@ -99,6 +109,9 @@ export interface Act {
   cannot?: ReadonlySet<string>;
   play: () => void;
   seek: (beat: number) => void;
+  loop: (from: number, to: number) => void; // these bars go round, by where they start and end
+  switchLoop: (on: boolean) => void;
+  removeLoop: () => void;
   launch: (track: string, slot: number | "stop") => void;
   launchRow: (row: number | "stop") => void;
   backToSong: () => void;

@@ -16,6 +16,8 @@ pub struct Someone {
     pub id: String,
     pub name: String,
     pub is_person: bool,
+    /// An agent that has used dawai since dawai was started.
+    pub has_called: bool,
 }
 
 pub fn no(other_version: bool) -> Vec<u8> {
@@ -166,9 +168,14 @@ impl Now {
 }
 
 pub fn people(all: &[Someone]) -> Json {
-    let each = all
-        .iter()
-        .map(|one| json!({"id": one.id, "name": one.name, "person": one.is_person}));
+    let each = all.iter().map(|one| {
+        let mut line = json!({"id": one.id, "name": one.name, "person": one.is_person});
+        // "working" and "quiet" can join later. Without it, the agent is from an earlier time.
+        if one.has_called {
+            line["is"] = "here".into();
+        }
+        line
+    });
     each.collect()
 }
 
@@ -785,6 +792,7 @@ mod tests {
             id: id.into(),
             name: name.into(),
             is_person,
+            has_called: id == "a2",
         });
         let place = Playback {
             is_playing: true,

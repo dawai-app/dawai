@@ -12,6 +12,7 @@ use song::Id;
 use stage::{Act, Refused, Stage, Told};
 
 mod launching;
+pub(crate) use launching::nothing_in;
 mod looping;
 mod settings;
 #[cfg(test)]

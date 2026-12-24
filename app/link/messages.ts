@@ -131,7 +131,9 @@ export interface NodeInfo {
 }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
 
-export interface Someone { id: string; name: string; person: boolean }
+/** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
+ *  in what's happened, and isn't shown as here. */
+export interface Someone { id: string; name: string; person: boolean; is?: "here" }
 
 /** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
  *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */

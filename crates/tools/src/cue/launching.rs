@@ -85,7 +85,7 @@ pub fn launch(name: &str, records: &Records, names: &Names) -> Result<Action, Re
     }
 }
 
-fn nothing_in(row: Id, records: &Records, names: &Names) -> Refusal {
+pub(crate) fn nothing_in(row: Id, records: &Records, names: &Names) -> Refusal {
     let has_some = |row: &Id| {
         let mut clips = records.of(Kind::Clip);
         clips.any(|(clip, _)| row_of(records, clip) == Some(*row))

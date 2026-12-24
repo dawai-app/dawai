@@ -14,7 +14,7 @@ const steps = (page: Page, another = false) => page.getByRole("dialog", { name: 
 /** Out of the page, and not only out of sight: only then does the window know that they're closed. */
 const gone = (page: Page) => page.locator(".steps").waitFor({ state: "detached" });
 const framed = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
-const comes = (page: Page) => pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Moss", person: false }]; p.say({ is: "people", people: p.people }); });
+const comes = (page: Page) => pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Moss", person: false, is: "here" as const }]; p.say({ is: "people", people: p.people }); });
 const KEY = "k3y-nobody-sees", ADDRESS = `http://127.0.0.1:7373/mcp/${KEY}`, DOTS = ADDRESS.replace(KEY, "••••••••");
 
 test("both buttons open the steps. What's shown has dots, and what's copied is the real thing", async () => {
@@ -125,6 +125,21 @@ test("an agent comes while the steps are open: they stay, and all the rest is as
   await page.locator(".people").getByRole("button", { name: "Moss" }).click();
   await page.getByText("Moss has used dawai since you opened it. dawai can’t say yet what it’s doing.").waitFor();
   assert.equal(await page.locator(".people button .mark.working").count(), 1, "only you");
+});
+
+test("an agent from an earlier time isn't shown as here until it calls", async () => {
+  const { page } = await open("&agents=1");
+  await page.locator(".people").getByRole("button", { name: "Moss" }).waitFor();
+  await pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Juno", person: false }]; p.say({ is: "people", people: p.people }); });
+  await settled(page);
+  assert.equal(await page.locator(".people").getByRole("button", { name: "Juno" }).count() + await page.locator(".notice", { hasText: "Juno is here." }).count(), 0);
+  await pretend(page, (p) => { p.people = p.people.map((one) => ({ ...one, is: undefined })); p.say({ is: "people", people: p.people }); });
+  await page.locator(".side").getByText("No agent has used dawai since you opened it.").waitFor();
+  assert.equal(await button(page).innerText(), "Connect an agent");
+  await pretend(page, (p) => { p.people = p.people.map((one) => (one.id === "a9" ? { ...one, is: "here" as const } : one)); p.say({ is: "people", people: p.people }); });
+  await page.locator(".notice", { hasText: "Juno is here." }).waitFor();
+  await page.locator(".people").getByRole("button", { name: "Juno" }).waitFor();
+  assert.equal(await page.locator(".people").getByRole("button", { name: "Moss" }).count(), 0);
 });
 
 test("those who were here already aren't said to come, not after a break either", async () => {
