@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Button, trackVars } from "../look/index.ts";
 import { ClipLane, Spoken, useClips, type Lanes } from "./clips.tsx";
+import { useBusy } from "./editor.tsx";
 import { clipId } from "./kept.ts";
 import { nearest, notYet, placedAt, unheard } from "./model.ts";
 import { Head, type HeadOf } from "./head.tsx";
@@ -102,8 +103,13 @@ function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string
   // one in sight that's nearest the playhead.
   const asked = t.placed.find((p) => p.from === at), seen = useSeen(line, () => !!asked && asked.from < line.view[1] && asked.from + asked.beats > line.view[0]);
   const launched = !seen && typeof t.launched === "number" ? t.clips[t.launched] : undefined; // it goes on for as long as there's song
-  const near = useSeen(line, () => nearest(t, now.beat(), line.view)?.from ?? -1), here = seen ? asked : launched ? undefined : t.placed.find((p) => p.from === near && !p.waiting);
-  const clip = launched ?? here?.clip;
+  const near = useSeen(line, () => nearest(t, now.beat(), line.view)?.from ?? -1), found = seen ? asked : launched ? undefined : t.placed.find((p) => p.from === near && !p.waiting);
+  // While something is dragged in these rows, they stay on the clip they're on.
+  const busy = useBusy(box, false), last = useRef<string>(undefined);
+  const held = busy() ? last.current : undefined, stays = held === undefined ? undefined : t.placed.find((p) => clipId(t, p.clip) === held);
+  const grid = held === undefined || stays ? undefined : t.clips.find((c) => c && clipId(t, c) === held);
+  const here = stays ?? (grid ? undefined : found), clip = here?.clip ?? grid ?? launched;
+  last.current = clip && clipId(t, clip);
   useLayoutEffect(() => { if (opened) box.current!.querySelector(`[data-tab="${opened.tab}"]`)?.scrollIntoView({ block: "nearest" }); }, [opened]);
   const along = { line, at: now.beat };
   const rows = [

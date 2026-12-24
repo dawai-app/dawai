@@ -100,7 +100,8 @@ export interface ToolButton {
 }
 export interface ToolPart extends Part {
   clip?: Clip; // the one being looked at
-  stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins. None until #161
+  stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins
+  notes?: readonly string[]; // the selected notes' ids
   bars?: readonly [from: number, to: number]; // what's selected on the timeline, in the song's beats, if this track is among them
 }
 export const tools = (tools: Tools) => tools;
