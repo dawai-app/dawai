@@ -19,7 +19,7 @@ fn pieces(rate: u32, sound: &[[f32; 2]], long: usize) -> Vec<(f64, f64)> {
 
 /// Three tones of 0.2 s with 0.2 s between them, where it's this loud.
 fn three(t: f64, between: f64) -> f64 {
-    let is_tone = (t / 0.2) as usize % 2 == 0;
+    let is_tone = ((t / 0.2) as usize).is_multiple_of(2);
     0.5 * (TAU * 440.0 * t).sin() * if is_tone { 1.0 } else { between }
 }
 

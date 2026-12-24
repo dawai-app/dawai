@@ -432,6 +432,13 @@ mod tests {
     fn only_a_single_track_over_some_bars_falls_into_pieces() {
         let mut sound = tone(48_000);
         sound[20_000..30_000].fill([0.0; 2]);
+        let (at, bpm) = (Ticks(0), 120.0);
+        let (top, bottom, glides) = (4, 4, false);
+        let map = TimeMap::new(
+            &[time::SignatureChange { at, top, bottom }],
+            &[time::TempoChange { at, bpm, glides }],
+        )
+        .unwrap();
         let heard = |sounds: usize, is_bars: bool| {
             let mut sound = Pretend {
                 sound: sound.clone(),
@@ -441,7 +448,7 @@ mod tests {
             };
             let among = is_bars.then(|| Among {
                 tracks: vec![],
-                map: crate::places::Bars::counted(4, 4).map().clone(),
+                map: map.clone(),
                 from: Ticks(0),
                 to: Ticks(1),
             });
