@@ -5,7 +5,7 @@ import type { Ask, FromDawai, FromWindow, HelloAgain, Looping, MadeUp, NextBar, 
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
 const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address"];
-const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g" };
+const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
   readonly heard: FromWindow[] = []; // on the first connection
@@ -37,7 +37,7 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "why"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "why" | "causes" | "causes_in_all"> | undefined;
   number = 500;
   playback: Playback = { playing: false, turn: 1, place: { at: 0, running: 0 }, unheard: false };
   people = [{ id: "p1", name: "Anna", person: true }, { id: "a2", name: "Moss", person: false, is: "here" as const }];
