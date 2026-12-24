@@ -1,0 +1,18 @@
+Move a setting slowly while the music plays, and turn its automation back on
+also: ramp slowly gradually open close fade sweep rise build automation on off hand knob moved live return
+
+A ramp moves a setting from where it is now to another value, and arrives right on the bar line. It can move a track's level or a macro too:
+
+cue {"me": "your name", "do": [{"ramp": "bass/filter.cutoff", "to": "2 kHz", "over": "16 bars"}]}
+
+After that the setting stays there. A ramp is for playing live, and nothing of it is saved in the song. To have the change in the song, at bars of its own, draw it with a `curve` in `edit` instead.
+
+Several can run at once. A new one on the same setting takes over from where the setting is then. `{"stop": "bass/filter.cutoff"}` ends one on the way, and the setting stays where it is.
+
+Once a ramp or somebody's hand has moved a setting, its automation is off. This turns all automation back on:
+
+cue {"me": "your name", "do": [{"automation_on": true}]}
+
+With the name of a track or a setting instead of `true`, it's only for that. A setting that has no automation goes back to its value in the song with `{"back": "bass/filter.cutoff"}`, one at a time.
+
+If the person takes a knob that a ramp is moving, the ramp ends there and the setting stays where they leave it. Don't move it again unless they ask.
