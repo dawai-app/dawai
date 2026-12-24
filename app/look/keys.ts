@@ -17,7 +17,7 @@ export const keys: Record<string, Key[]> = {
     { keys: "/", does: "Find a sound" },
     { keys: "Tab", does: "Next group of controls" },
     { keys: "Enter", does: "Press what's focused" },
-    { keys: "Escape", does: "Leave a menu, a mode or a drag. Otherwise, take away a notice" },
+    { keys: "Escape", does: "Leave a menu, a mode or a drag, or close an open track. Otherwise, take away a notice" },
   ],
   "Knobs, levels and amounts": [
     { keys: "Arrows", does: "A small step" },

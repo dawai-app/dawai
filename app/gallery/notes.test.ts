@@ -801,7 +801,15 @@ test("a typed loop asks once, on Enter, and Escape asks nothing. It fits beside 
   await loop.blur();
   await answered();
   assert.deepEqual([await asked(), await loop.inputValue()], [[], was]);
-  await loop.fill("2");
+  // Words that are no number of bars say so, and ask nothing: the old length comes back on leaving.
+  await loop.fill("x");
+  await loop.press("Enter");
+  await page.getByText("Type a number of bars, such as 4").waitFor();
+  await loop.blur();
+  await answered();
+  assert.deepEqual([await asked(), await loop.inputValue()], [[], was]);
+  assert.deepEqual(await problems(page), []);
+  await loop.fill("2 bars");
   await loop.press("Enter");
   await answered();
   await loop.blur();
