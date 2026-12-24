@@ -830,7 +830,7 @@ fn silence_works_while_the_songs_thread_hangs() {
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
     let make = || OpenSong::new(test_song(1).unwrap(), moves);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let (mut window, _) = window_to(&owner);
     ask(&device, 24_000);
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
@@ -856,7 +856,7 @@ fn after_a_silence_that_was_dropped_play_is_still_heard() {
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
     let make = || OpenSong::new(test_song(1).unwrap(), moves);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let (mut window, _) = window_to(&owner);
     ask(&device, 24_000);
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
@@ -879,7 +879,7 @@ fn silence_after_the_device_has_changed_and_play_on_the_new_one() {
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
     let make = || OpenSong::new(test_song(1).unwrap(), moves);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     let (mut window, _) = window_to(&owner);
     ask(&device, 24_000);
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
@@ -909,8 +909,8 @@ fn quitting_is_quiet_after_a_second_while_the_songs_thread_hangs() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let make = || OpenSong::opened(opened, moves);
-    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let make = || OpenSong::opened(opened, moves, dawai::You::nobody());
+    let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
     ask(&device, 24_000);
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     assert!(!silent(&ask(&device, 24_000)));
@@ -948,7 +948,7 @@ fn after_a_fault_pause_and_silence_cut_the_music_in_5_ms() {
         device.world().settles = true;
         let moves = speakers(&device, LOUD);
         let make = || OpenSong::new(test_song(1).unwrap(), moves);
-        let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+        let owner = Owner::start(dawai::windows("run".into(), &dawai::You::nobody()), make).unwrap();
         let (mut window, port) = window_to(&owner);
         ask(&device, 24_000);
         owner.ask(OpenSong::play_aloud).unwrap().unwrap();
