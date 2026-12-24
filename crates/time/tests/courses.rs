@@ -250,7 +250,8 @@ fn whether_something_is_too_short_to_go_round_is_the_same_at_every_rate() {
 
 #[test]
 fn turning_a_loop_on_and_off_leaves_the_song_where_it_is() {
-    let map = steady(97.0);
+    // A tick is 7.6 samples, so it soon shows if a part of a sample is lost at each change.
+    let map = steady(397.0);
     let alone = begin(0, None, &map);
     let mut course = begin(0, None, &map);
     let (mut r, mut played, mut went) = (Random(3), 0, 0);
