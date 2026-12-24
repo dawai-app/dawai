@@ -266,12 +266,13 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
         None => "It was all like that already, so nothing was changed.".into(),
     };
     let lines = with_reading(call, |reading| {
-        let mut told = HashSet::new();
+        let mut told = act::Told::default();
         let mut lines: Vec<String> = whole
             .acts
             .iter()
             .flat_map(|act| act.lines(reading, &whole.outcome, &mut told))
             .collect();
+        lines.extend(told.more());
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         let stage = call.dawai.stage();
         if let Some(asked) = &asked {
