@@ -181,6 +181,32 @@ fn one_that_is_let_go_fades_without_a_step_and_the_next_play_is_whole() {
     assert!(it.ask(1_000) == rendered(8, 1_000));
 }
 
+/// This song never falls silent. Whoever let it go may have nothing of it any more, as after another song was opened.
+#[test]
+fn one_that_is_let_go_isnt_worked_out_any_more_and_the_device_is_closed() {
+    let mut it = open(LOUD);
+    it.song.keeper.rests = SOON;
+    it.play(0, true);
+    it.ask(5_000);
+    let heard = it.song.now.take().unwrap().heard;
+    it.song.hands.rest();
+    it.song.look_after();
+    it.song.hands.let_go();
+    it.ask(1_000);
+    let samples = heard.samples();
+    it.ask(1_000);
+    assert_eq!(heard.samples(), samples, "it still plays");
+    for _ in 0..3 {
+        assert!(it.device.is_playing());
+        it.ask(RATE as usize);
+        it.song.look_after();
+        if !it.device.is_playing() {
+            return;
+        }
+    }
+    panic!("the device is still open");
+}
+
 #[test]
 fn a_muted_device_never_gives_anything_however_its_played() {
     let mut it = open(Out::MUTED);
