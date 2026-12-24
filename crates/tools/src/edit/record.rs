@@ -82,7 +82,8 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
             "\"render\" needs \"bars\": which bars of the timeline to record, such as \"17-18\"";
         return Err(Refusal::new(wrong, format!("Use {EXAMPLE}")));
     };
-    if making.step > 0 {
+    // One that's only tried is refused for what it would take, wherever it stands.
+    if making.step > 0 && !making.is_tried {
         let earlier = making.found.iter();
         let earlier = earlier.filter_map(Found::recorded).next().is_some();
         return Err(match earlier {

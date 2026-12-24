@@ -2,7 +2,8 @@
 //! to the thing, and back to a name that finds it again.
 use crate::Refusal;
 use crate::about::{
-    counted, few, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
+    counted, few, in_order, info, listed, no_such_setting, shown_name, slices, time_in, timeline,
+    track_of,
 };
 use crate::places::{Bars, plain};
 use song::{Id, Kind, NoteNames, Part, Record, Records};
@@ -483,7 +484,9 @@ impl<'a> Names<'a> {
         let found = parts.iter().find(|(name, _)| *name == wanted);
         found.map(|(_, thing)| *thing).ok_or_else(|| {
             let wrong = format!("{} has no \"{name}\"", self.name(id));
-            Refusal::new(wrong, format!("It has {}", self.all_of(id).join(", ")))
+            let has = format!("It has {}", self.all_of(id).join(", "));
+            let kind = info(self.records, id).map_or("", |info| info.id);
+            Refusal::new(wrong, no_such_setting(kind, name, has))
         })
     }
 

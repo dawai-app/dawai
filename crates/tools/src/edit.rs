@@ -157,7 +157,7 @@ pub(crate) struct Tried {
 /// words, except that what others changed in the meantime doesn't matter, because nothing of theirs is written over.
 pub(crate) fn as_if(call: &mut Call) -> Result<Tried, Refusal> {
     let steps = steps_of(call)?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &[]))? {
+    let whole = match in_song(call, |song| put_together(song, &steps, &[], true))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let wrong = "hear can't try that yet, because it takes work of its own first";
@@ -210,7 +210,7 @@ fn why_not(call: &mut Call, whole: &Whole, all: usize, no: &song::Refusal) -> Re
 fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = steps_of(call)?;
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let whole = match in_song(call, |song| put_together(song, &steps, &found))? {
+    let whole = match in_song(call, |song| put_together(song, &steps, &found, false))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
             let all = steps.len();
@@ -291,8 +291,16 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
 }
 
 /// Every step after the other, up to one that needs something first. The song is as it was afterwards.
-fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put, Refusal> {
-    let mut making = Making::new(song, found);
+fn put_together(
+    song: &mut Song,
+    steps: &[Json],
+    found: &[Found],
+    is_tried: bool,
+) -> Result<Put, Refusal> {
+    let mut making = Making {
+        is_tried,
+        ..Making::new(song, found)
+    };
     let (mut acts, mut of) = (vec![], vec![]);
     let all = steps.len();
     // Each new track, what it's called and which step made it.
@@ -361,6 +369,8 @@ pub(crate) struct Making<'a> {
     step: usize,
     /// What was worked out for them.
     found: &'a [Found],
+    /// Nothing will be done: `hear` only wants to know what the song would be.
+    is_tried: bool,
 }
 
 impl<'a> Making<'a> {
@@ -369,6 +379,7 @@ impl<'a> Making<'a> {
             draft: song.draft(),
             known: Known::default(),
             step: 0,
+            is_tried: false,
             found,
         }
     }

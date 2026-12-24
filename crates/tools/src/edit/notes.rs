@@ -61,8 +61,11 @@ fn read(text: &str, how: How, bars: &Bars, rows: &Rows) -> Result<Vec<Written>, 
         };
         let (Note { at, pitch, .. }, note) = note;
         if !places.insert((at, pitch)) {
-            let wrong = format!("\"{line}\": there's already a note with that start and pitch");
-            return Err(Refusal::new(wrong, "Write each note once"));
+            let wrong = format!(
+                "\"{line}\": there's already a note with that start and pitch, and a clip can only have one"
+            );
+            let fix = "Write it once, with the longer length. If both should be heard, put one part on another track";
+            return Err(Refusal::new(wrong, fix));
         }
         all.push(Written {
             at,
