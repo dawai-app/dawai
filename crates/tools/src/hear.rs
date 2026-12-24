@@ -544,6 +544,11 @@ fn with_push(
     Ok(heard)
 }
 
+/// The nodes that broke, in the words `hear` has for that.
+pub(crate) fn broken_words(records: &Records, broken: Vec<Id>) -> String {
+    say::broken(&in_time::named(records, broken))
+}
+
 /// For how many bars it's worked out where they end. More never fit.
 pub(crate) const MOST_BARS: i64 = 2_000;
 
@@ -675,7 +680,7 @@ pub(crate) fn numbers_waiting(stage: &Stage) -> Vec<String> {
 }
 
 /// ` #417 hasn't landed yet, and is in it.`, or nothing.
-fn waiting(stage: &Stage) -> String {
+pub(crate) fn waiting(stage: &Stage) -> String {
     match &numbers_waiting(stage)[..] {
         [] => String::new(),
         [one] => format!(" {one} hasn't landed yet, and is in it."),

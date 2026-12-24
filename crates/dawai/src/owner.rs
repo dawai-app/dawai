@@ -209,6 +209,7 @@ fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), Str
     song.save_soon();
     song.close_speakers();
     let went = song.close();
+    song.stop_exports();
     windows.look(song);
     windows.tell_who_waits(song);
     windows.stop(GOODBYE);
@@ -224,6 +225,7 @@ fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Wo
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
             Work::Stop(told) => {
                 song.close_speakers();
+                song.stop_exports();
                 windows.stop(GOODBYE);
                 let _ = told.send(Ok(())); // whoever asked can have given up
                 return;

@@ -3,6 +3,7 @@
 //! - [`OpenSong`] is the song, the sound of it, and everything that can be asked of them.
 //! - [`Render`] is all of it played from the start, on whichever thread.
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
+//! - [`Exports`] are the files that are being made of songs.
 //! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
 //! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`Shelf`] is for opening another one while it runs.
@@ -14,6 +15,7 @@ use nodes as _;
 
 pub mod agents;
 mod bring_in;
+mod exports;
 mod first_song;
 pub mod folder;
 mod fresh;
@@ -31,6 +33,7 @@ mod shelf;
 pub mod songs;
 mod test_song;
 
+pub use exports::{Export, Exports, ToExport};
 pub use first_song::{FIRST, first_song};
 pub use keeping::{First, Is, MOST, WhatsKept};
 pub use kept::Kept;
@@ -39,7 +42,7 @@ pub use owner::Owner;
 pub use render::{Render, Rendered, Rendering, Renders, What};
 pub use shelf::Shelf;
 pub use test_song::test_song;
-pub use tools::{Find, Push, Reach};
+pub use tools::{Exported, Find, HowItIs, Push, Reach};
 
 /// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
 pub fn windows(run: String) -> link::Windows {
