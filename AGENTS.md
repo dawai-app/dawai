@@ -33,6 +33,7 @@ It's for when the Mac is busy: when it's free, run the check there, which takes 
 - **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .display_title, .status, .conclusion] | @tsv'`. Only `check full`, `completed`, `success` is a pass. `gh run watch` and `gh pr checks` don't work with our key.
 - **What it said:** `gh api repos/dawai-app/dawai/actions/runs/<id>/jobs` gives the job's id, and `gh api --allow-escape-sequences repos/dawai-app/dawai/actions/jobs/<job>/logs` its output.
 - **Stop:** `gh api -X POST repos/dawai-app/dawai/actions/runs/<id>/cancel`. A newer run for the same branch stops the older one by itself.
+- **A first build, when there's no room on the Mac:** a builder starts it on their own pushed branch, with `first-build` for `full`. It compiles everything, goes on past a crate that fails, and shows all errors at once. If it all compiles, it runs the quick checks, without time limits. It's never enough to merge: only `check full` is.
 - **When GitHub is down, or the month's free minutes (about 2,000) are used up,** run `./check full` on the Mac. Nobody switches on paying for more.
 
 **A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It lasts until the files it was for change again.
