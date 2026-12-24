@@ -7,7 +7,7 @@ import { bandOf, barsOf, nearestLine } from "./loop.ts";
 import { notYet, type Act, type Band, type Song } from "./model.ts";
 import type { Timeline } from "./timeline.ts";
 
-export const SECTIONS = 19; // pixels. The bar numbers are below it, and the band is only there
+export const SECTIONS = 24; // pixels, for the sections' own row. The bar numbers are below it, and the band is only there
 const GRAB = 24, OUTSIDE = 18; // how much of an end can be grabbed, and how much of that is outside the band
 const ANSWER = 500; // milliseconds until what was asked for isn't shown any more, if dawai says nothing
 

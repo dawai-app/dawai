@@ -57,11 +57,19 @@ impl Speakers {
             let (mut keeper, hands) = Keeper::new(devices, out, its_counts);
             keeper.rests = rests.unwrap_or(keeper.rests);
             let _ = gives.send(hands);
+            let mut next = Instant::now();
             loop {
-                let now = keeper.look();
+                // Each Play asks for a look at once. Many of them can come together, and that's not a second without sound.
+                let now = if Instant::now() < next {
+                    keeper.look_early()
+                } else {
+                    next = Instant::now() + LOOK;
+                    keeper.look()
+                };
                 *lock(&its_state) = Some(now);
                 let _ = looked.send(()); // only the first is waited for
-                if asked.recv_timeout(LOOK) == Err(RecvTimeoutError::Disconnected) {
+                let left = next.saturating_duration_since(Instant::now());
+                if asked.recv_timeout(left) == Err(RecvTimeoutError::Disconnected) {
                     break;
                 }
             }
