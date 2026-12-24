@@ -10,8 +10,9 @@ use time::{BarBeat, Ticks};
 /// turning automation on, is a ramp. Of two for one setting the last one asked for counts.
 #[derive(Default)]
 pub(crate) struct Ramps {
-    /// Where each setting was heard just before this moment. What lands here, or takes the song elsewhere, doesn't count.
-    was: BTreeMap<(Id, String), f32>,
+    /// Where each setting was heard just before this moment, and in which unit. What lands here, or takes the song elsewhere,
+    /// doesn't count.
+    was: BTreeMap<(Id, String), (&'static str, f32)>,
     begin: BTreeMap<(Id, String), Ramp>,
 }
 
@@ -70,7 +71,7 @@ impl Stage {
         let was = acts.filter_map(|act| match act {
             Act::Ramp { node, setting, .. } => {
                 let is = self.is_at(*node, setting)?;
-                Some(((*node, setting.clone()), is))
+                Some(((*node, setting.clone()), (self.unit(*node, setting)?, is)))
             }
             _ => None,
         });
@@ -91,9 +92,11 @@ impl Stage {
             if is_held || !can_ramp(self.sound(), *node, id, ramp.to) {
                 continue;
             }
-            // What has only just come into the song was nowhere before.
-            let was = ramps.was.get(&which).copied();
-            let Some(from) = was.or_else(|| self.is_at(*node, id)) else {
+            // What has only just come into the song was nowhere before, nor was a setting whose node was swapped here for one that
+            // has it in another unit.
+            let was = ramps.was.get(&which);
+            let was = was.filter(|(unit, _)| Some(*unit) == self.unit(*node, id));
+            let Some(from) = was.map(|(_, was)| *was).or_else(|| self.is_at(*node, id)) else {
                 continue;
             };
             let long = self.long(ramp.over, now.song);
@@ -126,17 +129,19 @@ impl Stage {
         }
     }
 
-    /// Ends a ramp that's still on its way, right where it is. Says whether there was one.
+    /// Ends a ramp that's still on its way, right where it is. Says whether there was one. While its node is swapped for one that
+    /// has the setting in another unit, there's none: it's not in the list either, and is back once the swap is undone.
     pub(crate) fn ends_ramp(&mut self, node: Id, id: &str) -> bool {
         let now = self.now().running;
-        let Some(is) = self.is_at(node, id) else {
+        let (Some(is), Some(now_in)) = (self.is_at(node, id), self.unit(node, id)) else {
             return false;
         };
         match self.taken.0.get_mut(&(node, id.to_string())) {
             Some(Line {
                 by: Taker::Ramp { from, to, .. },
+                unit,
                 ..
-            }) if now < to.0 => {
+            }) if *unit == now_in && now < to.0 => {
                 (*from, *to) = ((now, is.into()), (now, is.into()));
                 true
             }

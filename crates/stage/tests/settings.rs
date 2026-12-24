@@ -351,6 +351,50 @@ fn gives_back(node: Id) -> Act {
     Act::GiveBack { node, setting }
 }
 
+fn ramp_time(node: Id, to: f64, bars: u32) -> Act {
+    Act::Ramp {
+        node,
+        setting: "time".into(),
+        to,
+        over: Long::Bars(bars),
+    }
+}
+
+/// A delay's time is in milliseconds, and an echo's in beats.
+#[test]
+fn a_ramp_that_begins_as_its_node_is_swapped_starts_from_the_new_ones_setting() {
+    let (mut stage, node) = tried("delay");
+    stage.play_to(100);
+    let left = Taker::Left {
+        value: 300.0.into(),
+    };
+    stage.takes(node, "time", left, &hand());
+    let swap = vec![Step::set(node, "is", "echo")];
+    stage.edit(swap, Ask::agent(by("a1"))).unwrap();
+    cue(&mut stage, vec![ramp_time(node, 2.0, 1)]);
+    stage.play_to(SAMPLES + 1);
+    let (echo, new) = tried("echo");
+    let start = f64::from(echo.is_at(new, "time").unwrap());
+    let [from, to] = ends(&stage);
+    assert_eq!((from.1, to.1), (start, 2.0));
+}
+
+#[test]
+fn stopping_a_ramp_whose_node_is_swapped_leaves_no_number_of_the_new_one() {
+    let (mut stage, node) = tried("delay");
+    stage.play_to(100);
+    cue(&mut stage, vec![ramp_time(node, 400.0, 4)]);
+    stage.play_to(2 * SAMPLES);
+    let before = ends(&stage);
+    let swap = does(&mut stage, Step::set(node, "is", "echo"));
+    let setting = "time".into();
+    let ask = Ask::agent(by("a1")).at(When::Now);
+    let end = Act::EndRamp { node, setting };
+    stage.cue("it", vec![end], ask).unwrap();
+    stage.undo(swap, Ask::person(by("p1"))).unwrap();
+    assert_eq!(ends(&stage), before);
+}
+
 /// Where the cutoff is, by the sum the sound is made with.
 fn is(stage: &Stage, filter: Id) -> f64 {
     stage.is_at(filter, "cutoff").unwrap().into()
