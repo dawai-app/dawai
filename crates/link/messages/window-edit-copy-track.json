@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "copy_track", "as": "?track", "id": "t1"}]
+}

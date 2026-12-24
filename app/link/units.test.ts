@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { asNumber, atPlace, place, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
+import { asNumber, atPlace, noteNames, place, signs, written, MODES, keyName, keyNotes, noteMenu, pitchClass } from "./units.ts";
 import type { SettingInfo } from "./messages.ts";
 
 type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
@@ -37,6 +37,13 @@ test("choices, switches and values of another sort", () => {
   const on: Scale = { unit: "switch", moves: "never" };
   assert.deepEqual([atPlace(on, 0.2), atPlace(on, 0.9), asNumber(on, true), written(on, 1)], [false, true, 1, "on"]);
   assert.deepEqual([asNumber({ unit: "beats", moves: "times" }, { ticks: 320 }), asNumber(HZ, { whole: 3 }), asNumber(HZ, { id: "a4" })], [1 / 3, 3, undefined]);
+});
+
+test("notes are named by the song's key, with ♭ and ♯, as dawai spells them for agents", () => {
+  const blacks = (key: string) => [61, 63, 66, 68, 70].map((pitch) => written({ unit: "pitch" } as Scale, pitch, noteNames(key))).join(" ");
+  const sharps = "C♯4 D♯4 F♯4 G♯4 A♯4", flats = "D♭4 E♭4 G♭4 A♭4 B♭4";
+  for (const [key, says] of [["F minor", flats], ["E minor", sharps], ["D minor", "C♯4 E♭4 G♭4 A♭4 B♭4"], ["A minor", sharps], ["Bb lydian", flats], ["F# major", sharps], ["No key", sharps]] as const) assert.equal(blacks(key), says, key);
+  assert.equal(signs("Bass/Answer: Ab1 to G#-1, not Ab, C4 or Cab1"), "Bass/Answer: A♭1 to G♯-1, not Ab, C4 or Cab1");
 });
 
 test("a key is written with ♭ and ♯, and each mode's menu has its own names", () => {
