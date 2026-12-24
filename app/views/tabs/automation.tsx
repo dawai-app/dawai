@@ -1,13 +1,11 @@
 // How settings change along the song and in a clip: a row for each lane in an open track, and one lane below Clips and Sound.
 // Nothing can be drawn here yet: that's #167.
-import { useRef } from "react";
 import { Actions, Button, Choices, Drawing, colours, drawGrid, drawLine, drawPlayhead, drawPoint, letters, mix, trackPaint, type MenuItem } from "../../look/index.ts";
 import { corners, places, repeated, said, type Corner, type Repeats } from "../automation.ts";
 import { useKept, useOpened } from "../kept.ts";
 import { SHARED, type Automates, type Point } from "../model.ts";
 import { LaneRow } from "../row.tsx";
 import { tab, type Open, type TabPart } from "../slot.ts";
-import { useWide } from "../timeline.ts";
 
 /** A setting, by `Automates.id`. */
 export interface AtLane { id: string }
@@ -114,16 +112,15 @@ function Head({ p, a, items, onClose }: { p: TabPart; a: Automates; items: MenuI
 }
 
 function Lane({ p, a }: { p: TabPart; a: Automates }) {
-  const ref = useRef<HTMLDivElement>(null), { openTrack, inSong, inClip, track } = p, { clip, onClip } = useWhich(p, a);
+  const { openTrack, inSong, inClip, track } = p, { clip, onClip } = useWhich(p, a);
   const { line, at } = onClip ? inClip! : inSong;
-  useWide(ref, ...(!openTrack && onClip ? [line] : [])); // in an open track it's the song's, which the ruler measures
   const grey = a.group === SHARED, paint = grey ? { colour: colours.dim, tint: mix(colours.dim, colours.ground, 0.16) } : trackPaint(track.colour); // a shared one belongs to no track
   const shape: Repeats | undefined = inClip && { from: inClip.from, until: inClip.until, into: inClip.into, every: inClip.clip.beats };
   const points = onClip ? clip : a.song;
   // The other one is faint behind. Below Clips and Sound the two don't share their beats, so there it can't be.
   const behind = openTrack && clip ? (onClip ? a.song : clip) : undefined;
   return (
-    <div ref={ref} className="lane auto">
+    <div className="lane auto">
       <Drawing label={said(a.name, points)}
         when={() => [points, behind, a.steps, paint.colour, openTrack, shape?.from, shape?.until, shape?.into, shape?.every, line.bars(), ...line.view]}
         draw={(c, w, h) => {
