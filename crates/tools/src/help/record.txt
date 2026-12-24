@@ -9,6 +9,8 @@ In one edit, this records two bars of the bass, cuts them into eight equal slice
 {"add": "node", "is": "notes", "name": "Cuts", "to": "pieces", "set": {"until": "The end"}, "inside": [{"is": "sampler", "set": {"samples": [{"sample": "chop/3", "lowest": "C2", "highest": "C2", "follow": "off"}, {"sample": "chop/6", "lowest": "D2", "highest": "D2", "follow": "off"}]}}]}
 {"add": "clip", "to": "pieces", "name": "New order", "at": "9|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 D2 1\n1|2.5 C2 1"}
 
+`"render": "main"` records the whole song, as it leaves Master. Only what you name is in it, and the song itself goes on undisturbed.
+
 A track is recorded with its effects, and with its part of an effect it's sent to. What still rings after the last bar isn't in it: to keep that, take in one bar more.
 
 With `"hits"`, only the reply says how many slices there are. So play them in a second edit.
