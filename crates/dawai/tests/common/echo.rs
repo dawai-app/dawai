@@ -6,8 +6,8 @@ use stage::Ask;
 /// The tune goes through it from now on. `feedback` is in percent.
 pub fn add(open: &mut OpenSong, feedback: f64) {
     let records = open.stage().song().records();
-    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
-    let track = tracks.find(|id| records.name(*id) == Some("Tune")).unwrap();
+    let is_tune = |(id, _): &(song::Id, &song::Record)| records.name(*id) == Some("Tune");
+    let track = records.of(Kind::Track).find(is_tune).unwrap().0;
     let mute = records.own_node(track, Part::Mute).unwrap();
     let is_box =
         |r: &song::Record| r.owner() == Some(track) && r.get("is") == Some(&"notes".into());

@@ -503,6 +503,13 @@ fn an_echo_goes_on_on_another_device_and_so_does_the_player() {
     is_no_louder(&rings, before);
     assert!(loudest(&rings[48_000..]) > 0.001, "the echo is gone");
 
+    until("it says that it plays", || {
+        open.wake();
+        matches!(open.how_are_you().device, Some(State::Playing(_)))
+    });
+    // In the middle of one of its repeats.
+    let sounds = |_: &i32| loudest(&ask_often(&device, 480)) > 0.01;
+    assert!((0..100).find(sounds).is_some(), "it's too quiet to tell");
     open.play_aloud().unwrap();
     // Another player would have begun by now, and it would have cut the echo in 5 ms.
     let next = ask_often(&device, 960);
@@ -533,7 +540,11 @@ fn an_echo_is_over_at_another_rate_and_play_begins_whole() {
     new.jump(at).unwrap();
     new.play_aloud().unwrap();
     let should = goes_on(&other, &mut new);
-    let first = heard.iter().zip(&should).position(|(a, b)| a != b);
+    // The one before waited here in silence, so the device still fades in what comes: 5 ms, which are softer and never louder.
+    let fades = 44_100 / 200 + 1;
+    let softer = |(is, new): (&[f32; 2], &[f32; 2])| is[0].abs() <= new[0].abs();
+    assert!(heard[..fades].iter().zip(&should).all(softer));
+    let first = (fades..heard.len()).find(|&i| heard[i] != should[i]);
     assert_eq!(first, None, "it isn't what a new one plays");
     assert_eq!(open.sounding().at, new.sounding().at);
     assert!(!silent(&heard[..4_800]), "it begins at once");
