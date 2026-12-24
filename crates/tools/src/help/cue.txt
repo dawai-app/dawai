@@ -1,10 +1,12 @@
 Play the song, stop it, go to another place in it, loop bars, launch clips, or take back what's waiting
-also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live repeat round bars restart failed broken
+also: start pause jump position playback cancel silent transport launch clip row grid loop scene trigger session live repeat round bars restart failed broken ring rings echo howl quiet panic
 
 Music that you start is silent until the person has pressed Play in dawai's window, and again after they pause. Then only they can turn the sound on, so if they should hear it, ask them to press Play. While it plays silently, that button says "Hear it": then the sound lasts until the music stops, whoever stops it, and what you start after that is silent again. From their Play until their pause, what you start is heard at once, also after a stop of your own. So `hear` what's new before you start the music with it. When another song is opened, by anyone, it's silent there until the person presses Play. The reply to `play` says each time whether it's heard.
 
 cue {"me": "your name", "do": [{"play": "2|1"}]}
 cue {"me": "your name", "do": [{"stop": true}], "when": "4 bars"}
+
+After a stop, echoes ring on. If one doesn't fade, or gets louder, send `{"stop": true}` once more when the song stands still. That cuts everything that rings, and the next play has none of it. The song stays as it is, so if the sound shouldn't grow like that again, turn down that echo's `feedback` before you play.
 
 An `edit` and a `cue` with the same `when` happen together, the edit first. So something new can be there just as the song gets to it.
 

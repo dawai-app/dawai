@@ -119,6 +119,11 @@ pub trait Dawai {
     fn is_wanted_after_a_stop(&self) -> bool {
         self.is_wanted()
     }
+    /// Cuts whatever still rings after the song has stopped, whichever node makes it, and leaves the song as it is. The next
+    /// play has none of it. It does nothing while the song plays. Says whether there was anything that could ring.
+    fn lets_go(&mut self) -> bool {
+        false
+    }
     /// Why nothing comes out of the speakers, even if the person wants to hear it.
     fn no_sound(&self) -> Option<String> {
         None

@@ -142,6 +142,10 @@ fn same(a: &[[f32; 2]], b: &[[f32; 2]], what: &str) {
     assert_eq!(differs, None, "{what}");
 }
 
+/// So much later than it's asked for a jump or a Play after a pause is heard: a block, the 6 ms that a plan is taken before its
+/// moment, and what the limiter delays.
+const AHEAD: usize = 32 + 288 + 144;
+
 /// How far apart they are at most.
 fn apart(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
     let each = a.as_flattened().iter().zip(b.as_flattened());
@@ -211,20 +215,23 @@ fn it_stays_in_step_through_pauses_and_a_jump() {
         played(&mut open, samples);
         open.pause().unwrap();
         let from = open.sounding().at;
+        played(&mut open, 4 * RATE as usize); // what still rings
         open.play().unwrap();
+        played(&mut open, AHEAD);
         let mut twin = self::open(&twin);
         twin.jump(from).unwrap();
         twin.play().unwrap();
-        let what = format!("from {from:?}");
-        same(&played(&mut open, 5_000), &played(&mut twin, 5_000), &what);
+        let [heard, should] = [&mut open, &mut twin].map(|each| played(each, 5_000));
+        // The very last of what rang is still there.
+        let much = apart(&heard, &should);
+        assert!(much < 0.001, "from {from:?}: {much}");
     }
     // The song goes elsewhere, and the clip goes on from where it was in its loop.
     let running = open.stage().now().running;
     let into = Ticks((running.0 - at.0).rem_euclid(ROUND[0].0));
     let to = Ticks(960);
     open.jump(to).unwrap();
-    // A block, the 6 ms that a plan is taken before its moment, and what the limiter delays.
-    played(&mut open, 32 + 288 + 144);
+    played(&mut open, AHEAD);
     let mut twin = self::open(&written(&song, 0, to, into));
     twin.jump(to).unwrap();
     twin.play().unwrap();
