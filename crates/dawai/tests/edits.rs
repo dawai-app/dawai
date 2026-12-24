@@ -812,6 +812,11 @@ fn what_is_refused_says_what_to_do() {
             "A filter has no \"freq\". It has kind, cutoff and resonance",
         ),
         (
+            node(json!({"is": "notes", "inside": [{"is": "saw", "after": "filter"}]})),
+            "A node in \"inside\" has no \"after\". They work in the order you list them. To put one after a single source, \
+             leave it out here and add it in a later step, with the box as \"to\" and that source as \"after\"",
+        ),
+        (
             node(json!({"set": {"cutoff": "30 khz"}})),
             "\"30 khz\" can't be Bass/Filter 2.cutoff. It can be from 20 Hz to 20",
         ),
