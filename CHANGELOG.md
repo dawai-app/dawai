@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Drag along the bar numbers in the window to loop those bars. A light band marks the loop, and the top bar button or L turns it off and on. ([#710](https://github.com/dawai-app/dawai/pull/710))
 - Some bars of the song can loop while people and agents work on them, and agents can ask for it. A knob you drag is heard at once and becomes one change when you let go. Agents can move a setting slowly while the music plays, and the top bar shows only agents that have used dawai since it started. ([#703](https://github.com/dawai-app/dawai/pull/703))
 - After a new cut, the reply no longer suggests a line to send again when that line would undo trim or follow, or when no slices are left. ([#696](https://github.com/dawai-app/dawai/pull/696))
 - In a sampler, one line gives every slice of a recording its own note, going up from the note you name. ([#682](https://github.com/dawai-app/dawai/pull/682))
