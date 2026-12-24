@@ -100,11 +100,7 @@ Add the track, something that makes sound, and its notes in one edit.
 - **Start quiet:** -18 to -12 dB for a sound that plays chords. Sources add up, and so do notes.
 - **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle, where they wobble against each other. To spread them, put both in the box first. Then each gets a `level`, in a step of its own: `{"add": "node", "is": "level", "to": "idea/voice", "after": "saw", "set": {"pan": "-50 %"}}`. At 50 % most of the wobble is left, at 100 % none. To have both in full, put two on each side, all four tuned a little differently.
 - The reply gives the order sound goes in. Read it: is that what you meant?
-<<<<<<< HEAD
 - **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
-=======
-- **Use the names the reply gives.** A new node or clip can't take a name that a node or a clip on its track has already. Only a copied clip keeps its name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
->>>>>>> 49ed80fa (SKILL.md: say the naming rule as it is)
 - If the wrong thing was built, `undo` it, or `swap` the part for another of the same sort.
 - **A sampler or grains needs a recording:** one the song has, bars of the song itself, or a sound file on the Mac: read `sound file` in `find`. Bring in only a file that the person asked for or pointed to, and tell them which one it was. To resample and chop, read `record` in `find`. The tracks you recorded go on playing too, unless you mute them.
 
