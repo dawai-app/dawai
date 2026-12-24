@@ -219,6 +219,18 @@ impl Records {
         }
     }
 
+    /// Only its tempos and signatures, which name nothing else. For going back through how the bars were, without a copy of the
+    /// whole song.
+    pub fn only_the_bars(&self) -> Records {
+        let mut records = Records::empty(self.nodes.clone());
+        for kind in [Kind::Tempo, Kind::Signature] {
+            for (id, record) in self.of(kind) {
+                records.insert(id, record.clone());
+            }
+        }
+        records
+    }
+
     /// An opened song: exactly these records, if they're valid together. Nothing is added.
     pub(crate) fn from_saved(
         nodes: Arc<Nodes>,

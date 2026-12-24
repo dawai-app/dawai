@@ -4,8 +4,8 @@
 //! what's asked first and what's then done are the same.
 //!
 //! So far it's clips and their notes. Settings that were moved come once the log has them.
-use crate::{OnTrack, Stage, time_map};
-use song::{Id, Kind, NewClip, Records, Refusal, SongDraft, Step};
+use crate::{OnTrack, Refused, Stage, time_map};
+use song::{Id, Kind, NewClip, Records, Refusal, SongDraft};
 use std::collections::{BTreeMap, BTreeSet};
 use time::{Line, Ticks, TimeMap};
 
@@ -35,6 +35,18 @@ pub struct ToKeep {
     pub at: Option<Ticks>,
 }
 
+/// What someone wants when they press Keep, or Change on a keep that's just been made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    New(ToKeep),
+    /// Other bars or another place, from the same moment, instead of the keep with this number.
+    Instead {
+        of: u64,
+        bars: WhichBars,
+        at: Option<Ticks>,
+    },
+}
+
 /// What a keep does, or would do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Keep {
@@ -52,7 +64,8 @@ pub struct Keep {
     pub until: Ticks,
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
-    /// Automation of clips that isn't kept, because the clip was written out: the track, the node and its setting.
+    /// Automation of clips that isn't kept, because the clip is written out or the node is gone: the track, the node and its
+    /// setting.
     pub left_out: Vec<(Id, Id, String)>,
     /// For each track that's written: from and until.
     over: BTreeMap<Id, Vec<(Ticks, Ticks)>>,
@@ -84,12 +97,40 @@ pub enum CantKeep {
     NeedsAPlace { most: usize },
     /// It has to begin on a bar line, and end on one.
     NotOnABar,
-    /// Nothing differed from the song.
-    NothingNew { most: usize },
+    /// Nothing differed from the song, but for automation of clips that can't be kept: see [`Keep::left_out`].
+    NothingNew {
+        most: usize,
+        left_out: Vec<(Id, Id, String)>,
+    },
     /// The keep that this would be instead of is undone, or too long ago.
     CantChange,
     /// It would go where the first keep is, and that can't be taken away.
     InTheWay(Stays),
+}
+
+/// Why a press did nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotKept {
+    Cant(CantKeep),
+    Refused(Refused),
+}
+
+impl From<CantKeep> for NotKept {
+    fn from(cant: CantKeep) -> NotKept {
+        NotKept::Cant(cant)
+    }
+}
+
+impl From<Refused> for NotKept {
+    fn from(no: Refused) -> NotKept {
+        NotKept::Refused(no)
+    }
+}
+
+impl From<Refusal> for NotKept {
+    fn from(no: Refusal) -> NotKept {
+        NotKept::Refused(no.into())
+    }
 }
 
 fn is_line(map: &TimeMap, at: Ticks) -> bool {
@@ -97,6 +138,14 @@ fn is_line(map: &TimeMap, at: Ticks) -> bool {
 }
 
 impl Stage {
+    /// What this press would do, as things are now: see [`Stage::would_keep`] and [`Stage::would_change`].
+    pub fn would_press(&mut self, press: &Press) -> Result<Keep, CantKeep> {
+        match press {
+            Press::New(wish) => self.would_keep(wish),
+            Press::Instead { of, bars, at } => self.would_change(*of, *bars, *at),
+        }
+    }
+
     /// What keeping this would do. Nothing changes, and no number is used.
     pub fn would_keep(&self, wish: &ToKeep) -> Result<Keep, CantKeep> {
         self.would_keep_in(self.song.records(), wish)
@@ -159,7 +208,8 @@ impl Stage {
             keep.writes(track, &spans, place != Some(at), song);
         }
         if keep.over.is_empty() {
-            return Err(CantKeep::NothingNew { most });
+            let left_out = keep.left_out;
+            return Err(CantKeep::NothingNew { most, left_out });
         }
         keep.says_what_it_replaces(song);
         Ok(keep)
@@ -177,6 +227,7 @@ impl Keep {
             }
         }
         for clip in &self.puts {
+            // What has no place there was taken out and named when it was worked out.
             draft.put_clip(clip.clone())?;
         }
         Ok(())
@@ -197,8 +248,8 @@ fn players_on(song: &Records, clip: Id) -> Vec<Id> {
     song.naming_of(clip, Kind::Player).collect()
 }
 
-/// Makes room on a track. If that cuts a clip in two and the song is in the second part, the clip's players go on there. If it's
-/// in neither, or the track plays something else, they stay with the first.
+/// Makes room on a track. If that cuts a clip in two, the part that plays stays that clip, with its players and whatever waits for
+/// it, so nothing sounds different. If neither plays, or the track plays something else, the first part does.
 fn clears(
     draft: &mut SongDraft<'_>,
     track: Id,
@@ -206,21 +257,8 @@ fn clears(
     here: Option<Ticks>,
 ) -> Result<(), Refusal> {
     let clips = timeline(draft.records(), track);
-    let goes_on = |clip: &&Placed| {
-        let is_cut_in_two = clip.at < from.0 && clip.until > until.0;
-        is_cut_in_two && here.is_some_and(|here| until <= here && here.0 < clip.until)
-    };
-    let players = match clips.iter().find(goes_on) {
-        Some(clip) => players_on(draft.records(), clip.id),
-        None => vec![],
-    };
-    draft.clear(&[track], from, until)?;
-    let after = timeline(draft.records(), track);
-    let second = after.iter().find(|clip| clip.at == until.0);
-    for player in players {
-        if let Some(second) = second {
-            draft.step(Step::set(player, "on", second.id))?;
-        }
-    }
-    Ok(())
+    let plays = |clip: &&Placed| here.is_some_and(|at| (clip.at..clip.until).contains(&at.0));
+    let plays = clips.iter().find(plays).map(|clip| clip.id);
+    let second_stays = plays.filter(|_| here >= Some(until));
+    draft.clear_around(&[track], from, until, second_stays)
 }

@@ -17,7 +17,7 @@ What was in that place before goes, and the reply names it. `undo` brings it bac
 
 It has to be the only step in its edit, and it lands at once. It reaches back ten minutes of playing. If fewer bars were heard than you ask for, it keeps those, and says so.
 
-So far it keeps clips, their notes and their silence. Settings that were moved aren't in it yet. Solo never is.
+So far it keeps clips with their notes and automation, and silence. Settings that were moved aren't in it yet. Solo never is.
 
 A clip that was launched goes on playing from the grid afterwards. To hear what was kept, give the tracks back to the song and go there:
 

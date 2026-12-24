@@ -4,8 +4,10 @@ use crate::Call;
 use crate::Refusal;
 use crate::about::few;
 use crate::look::values::Reading;
+use crate::names::Names;
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
+use song::{Id, Records};
 use stage::{CantKeep, Keep, ToKeep, WhichBars};
 use time::Ticks;
 
@@ -39,8 +41,10 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
     only(fields, "keep", &["keep", "at"])?;
     let when = call.fields.get("when").and_then(Json::as_str);
     if when.is_some_and(|when| plain(when) != "now") {
-        let wrong = "`keep` lands at once, because it changes nothing that's heard";
-        return Err(Refusal::new(wrong, "Leave `when` out"));
+        return Err(Refusal::new(
+            "`keep` always lands at once",
+            "Leave `when` out",
+        ));
     }
     let stage = call.dawai.stage();
     let bars = Bars::of_song(stage.song().records());
@@ -52,7 +56,7 @@ pub fn read(call: &Call, steps: &[Json]) -> Result<Option<Asked>, Refusal> {
         at: at.transpose()?,
     };
     let keep = stage.would_keep(&wish);
-    let keep = keep.map_err(|cant| why_not(cant, text))?;
+    let keep = keep.map_err(|cant| why_not(cant, text, stage.song().records()))?;
     let fewer_than = match wish.bars {
         WhichBars::Last(count) => Some(count).filter(|count| *count > keep.bars),
         WhichBars::OfTheSong { .. } => None,
@@ -86,7 +90,22 @@ fn so_many(bars: usize) -> String {
     }
 }
 
-fn why_not(cant: CantKeep, text: &str) -> Refusal {
+/// The settings whose automation isn't kept, by name.
+fn settings(names: &Names, left_out: &[(Id, Id, String)]) -> String {
+    let all = left_out.iter().map(|(track, node, setting)| {
+        // A node that's gone by now has no name any more.
+        match names.records.get(*node).is_some() {
+            true => format!("{}.{setting}", names.name(*node)),
+            false => format!(
+                "{setting} of a node that's gone from {}",
+                names.name(*track)
+            ),
+        }
+    });
+    few(&all.collect::<Vec<_>>())
+}
+
+fn why_not(cant: CantKeep, text: &str, song: &Records) -> Refusal {
     let asked = plain(text);
     match cant {
         CantKeep::NothingYet => Refusal::new(
@@ -118,6 +137,13 @@ fn why_not(cant: CantKeep, text: &str) -> Refusal {
         CantKeep::CantChange | CantKeep::InTheWay(_) => Refusal::new(
             "That keep can't be changed any more",
             "Undo it, and keep the bars again",
+        ),
+        CantKeep::NothingNew { left_out, .. } if !left_out.is_empty() => Refusal::new(
+            format!(
+                "The notes of those bars are in the song already, and the automation their clips had can't be kept, for {}",
+                settings(&Reading::of(song).names, &left_out)
+            ),
+            "Write it with a `curve` step, in the clip that's there",
         ),
         CantKeep::NothingNew { .. } => Refusal::new(
             "Those bars played just what's in the song already, so there's nothing to keep",
@@ -171,14 +197,10 @@ pub fn says(before: &Reading, Asked { keep, fewer_than }: &Asked) -> Vec<String>
             few(&players)
         ));
     }
-    let left = keep.left_out.iter();
-    let left: Vec<String> = left
-        .map(|(_, node, setting)| format!("{}.{setting}", before.names.name(*node)))
-        .collect();
-    if !left.is_empty() {
+    if !keep.left_out.is_empty() {
         lines.push(format!(
             "The automation those clips had isn't kept, for {}.",
-            few(&left)
+            settings(&before.names, &keep.left_out)
         ));
     }
     lines.push("Settings that were moved while it played aren't kept yet.".into());

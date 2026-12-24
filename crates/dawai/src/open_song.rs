@@ -15,8 +15,8 @@ use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, People, Records, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{
-    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, Landed, Press, Refused, Stage, Told, Turn,
-    When, WhichBars,
+    Act, Ask, Asked, Cancelled, CantKeep, First, Keep, Landed, NotKept, Press, Refused, Stage,
+    Told, Turn, When,
 };
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -601,21 +601,19 @@ impl OpenSong {
         Ok(asked)
     }
 
-    /// What it would do to swap a keep for another, as [`Stage::would_change`].
-    pub fn would_change(
-        &mut self,
-        number: u64,
-        bars: WhichBars,
-        at: Option<Ticks>,
-    ) -> Result<Keep, CantKeep> {
-        self.stage.would_change(number, bars, at)
+    /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
+    pub fn would_press(&mut self, press: &Press) -> Result<Keep, CantKeep> {
+        self.stage.would_press(press)
     }
 
-    /// Makes clips of what was heard, as [`Stage::would_keep`] or [`Stage::would_change`] said it would. It lands at once, and
-    /// nothing sounds different. If it's instead of another keep, that one is undone in the same go, both or neither.
-    pub fn keep(&mut self, keep: &Keep, ask: Ask) -> Result<Option<Asked>, Refused> {
+    /// Makes clips of what was heard, and gives what it did. That's worked out here, right before it's done, and never handed
+    /// in: since it was asked with [`would_press`](Self::would_press), someone may have edited what's in the way.
+    ///
+    /// It lands at once. If it's instead of another keep, that one is undone in the same go, both or neither.
+    pub fn keep(&mut self, press: &Press, ask: Ask) -> Result<(Keep, Asked), NotKept> {
         let ask = ask.at(When::Now);
-        let steps = self.stage.steps_to_keep(keep)?;
+        let keep = self.stage.would_press(press)?;
+        let steps = self.stage.steps_to_keep(&keep)?;
         let mut undone = None;
         if let Some(First::Goes(first)) = keep.first {
             // Not handed over yet, so the sound only ever gets both.
@@ -623,14 +621,20 @@ impl OpenSong {
             self.has_landed(asked.landed.as_ref());
             undone = Some(asked.number);
         }
-        let asked = self.edit(steps, ask.clone());
-        match (&asked, undone) {
-            (Ok(Some(asked)), _) => self.stage.has_kept(asked.number, keep),
-            // It was tried before, so there's no way here. But then the first is still wanted.
-            (Err(_), Some(undone)) => drop(self.undo(undone, ask)?),
-            _ => {}
+        let not = match self.edit(steps, ask.clone()) {
+            Ok(Some(asked)) => {
+                self.stage.has_kept(asked.number, &keep);
+                return Ok((keep, asked));
+            }
+            not => not,
+        };
+        // It was tried before, so there's no way here. But then the first is still wanted.
+        if let Some(undone) = undone {
+            self.undo(undone, ask)?;
         }
-        asked
+        not?;
+        let (most, left_out) = (keep.most, keep.left_out);
+        Err(CantKeep::NothingNew { most, left_out }.into())
     }
 
     /// Has the song play, stop or go elsewhere at a moment, as [`Stage::cue`]. If it starts by this it's only heard if the

@@ -5,7 +5,7 @@
 use dawai::{Moves, OpenSong};
 use song::random::Dice;
 use song::{By, ClipAt, Id, Kind, NewClip, NewNote, Part, RowAt, Song, Step, Value, Who};
-use stage::{Act, Ask, CantKeep, First, Keep, Loops, ToKeep, When, WhichBars};
+use stage::{Act, Ask, CantKeep, First, Keep, Loops, NotKept, Press, ToKeep, When, WhichBars};
 use std::collections::BTreeMap;
 use time::Ticks;
 
@@ -129,6 +129,15 @@ struct Jam {
     heard: BTreeMap<i64, [f32; 2]>,
 }
 
+/// The press that this came from. Those of [`Keep::bars`] are the last ones before it.
+fn press_for(keep: &Keep) -> Press {
+    Press::New(ToKeep {
+        bars: WhichBars::Last(keep.bars),
+        moment: keep.moment,
+        at: Some(keep.at),
+    })
+}
+
 fn running(open: &OpenSong) -> i64 {
     link::Dawai::playback(open).running.0
 }
@@ -173,10 +182,15 @@ impl Jam {
         })
     }
 
-    /// Presses Keep.
+    /// Presses Keep for what was asked before, as nothing has happened since: it has to do the same.
     fn keeps(&mut self, keep: &Keep) -> u64 {
-        let asked = self.open.keep(keep, person()).unwrap();
-        asked.expect("there was something new").number
+        self.presses(&press_for(keep), keep)
+    }
+
+    fn presses(&mut self, press: &Press, asked: &Keep) -> u64 {
+        let (did, made) = self.open.keep(press, person()).unwrap();
+        assert_eq!(did, *asked, "it did something else than it said");
+        made.number
     }
 
     fn song(&self) -> Song {
@@ -535,7 +549,11 @@ fn it_says_when_theres_nothing_or_less_to_keep() {
     let keep = jam.would(8, None).unwrap();
     assert_eq!((keep.bars, keep.most, keep.at), (5, 5, Ticks(0)));
     jam.keeps(&keep);
-    assert_eq!(jam.would(8, None), Err(CantKeep::NothingNew { most: 5 }));
+    let nothing_new = |most| CantKeep::NothingNew {
+        most,
+        left_out: vec![],
+    };
+    assert_eq!(jam.would(8, None), Err(nothing_new(5)));
     assert!(matches!(jam.would(8, Some(7)), Err(CantKeep::NotOnABar)));
 
     let (song, _) = two_tracks();
@@ -555,10 +573,7 @@ fn it_says_when_theres_nothing_or_less_to_keep() {
     };
     let would = |from, until| jam.open.stage().would_keep(&wish(from, until));
     assert_eq!(would(0, BAR), Err(CantKeep::NotHeard));
-    assert_eq!(
-        would(4 * BAR, 6 * BAR),
-        Err(CantKeep::NothingNew { most: 2 })
-    );
+    assert_eq!(would(4 * BAR, 6 * BAR), Err(nothing_new(2)));
 }
 
 /// The song is in the second part, so the player goes on there.
@@ -587,7 +602,9 @@ fn a_player_goes_with_the_part_that_plays() {
         assert_eq!(keep.replaces[0].players, [player]);
         let number = jam.keeps(&keep);
         let on = |jam: &Jam| jam.song().records().value(player, "on").unwrap().id();
-        assert_eq!(on(&jam) == Some(line), !goes_back);
+        assert_eq!(on(&jam), Some(line));
+        let at = jam.song().records().value(line, "at").unwrap().time();
+        assert_eq!(at, Some(Ticks(if goes_back { 5 * BAR } else { 0 })));
         jam.open.undo(number, person()).unwrap();
         assert_eq!(on(&jam), Some(line));
     }
@@ -603,10 +620,12 @@ fn a_keep_can_be_swapped_for_another() {
     // Later, but it's still the bars before the press.
     jam.goes(2 * BAR);
     let kept = jam.song();
-    let change = |jam: &mut Jam, first, bars, at: i64| {
-        jam.open
-            .would_change(first, WhichBars::Last(bars), Some(Ticks(at)))
+    let instead = |of, bars, at: i64| Press::Instead {
+        of,
+        bars: WhichBars::Last(bars),
+        at: Some(Ticks(at)),
     };
+    let change = |jam: &mut Jam, first, bars, at| jam.open.would_press(&instead(first, bars, at));
     let other = change(&mut jam, first, 1, 8 * BAR).unwrap();
     assert!(
         kept.records() == jam.song().records(),
@@ -617,7 +636,7 @@ fn a_keep_can_be_swapped_for_another() {
     // The same again would be nothing new.
     let same = change(&mut jam, first, 2, 3 * BAR);
     assert!(matches!(same, Err(CantKeep::NothingNew { .. })), "{same:?}");
-    let second = jam.keeps(&other);
+    let second = jam.presses(&instead(first, 1, 8 * BAR), &other);
     let names = |jam: &Jam| clips_of(&jam.song(), tracks[0]);
     let places: Vec<i64> = names(&jam).iter().map(|(_, [at, ..])| at / BAR).collect();
     assert_eq!(places, [0, 8, 9], "the first place is whole again");
@@ -646,22 +665,143 @@ fn a_keep_that_someone_changed_stays() {
     let rename = Step::set(kept.unwrap(), "name", "Mine");
     jam.open.edit(vec![rename], fern).unwrap();
     // The last bar, a bar earlier than it was heard.
-    let into_it = Some(Ticks(3 * BAR));
-    let no = jam.open.would_change(first, WhichBars::Last(1), into_it);
+    let instead = |at: i64| Press::Instead {
+        of: first,
+        bars: WhichBars::Last(1),
+        at: Some(Ticks(at)),
+    };
+    let no = jam.open.would_press(&instead(3 * BAR));
     let Err(CantKeep::InTheWay(stays)) = no else {
         panic!("{no:?}");
     };
     assert_eq!(stays.who, Some(Who::new("Fern")));
     assert_eq!((stays.at, stays.until), (Ticks(3 * BAR), Ticks(5 * BAR)));
-    let there = Some(Ticks(20 * BAR));
-    let other = jam
-        .open
-        .would_change(first, WhichBars::Last(1), there)
-        .unwrap();
+    let there = instead(20 * BAR);
+    let other = jam.open.would_press(&there).unwrap();
     assert_eq!(other.first, Some(First::Stays(stays)));
     let before = jam.song().records().clone();
-    let second = jam.keeps(&other);
+    let second = jam.presses(&there, &other);
     compares(&jam, &other, tracks, true, "both");
     jam.open.undo(second, person()).unwrap();
     assert!(before == *jam.song().records());
+}
+
+/// The song may have changed since it was asked. The press goes by how it is now, and says what it did.
+#[test]
+fn a_press_goes_by_the_song_as_it_is_then() {
+    let (mut jam, [track, _], _) = with_a_launch();
+    let asked = jam.would(2, None).unwrap();
+    let line = asked.replaces[0].clip;
+    let away = vec![Step::Remove(line)];
+    jam.open.edit(away, person().at(When::Now)).unwrap();
+    let to = ClipAt::Song {
+        track,
+        at: Ticks(3 * BAR),
+        long: Some(Ticks(BAR)),
+    };
+    let new = jam.open.make_steps(|own| {
+        let mut draft = own.draft();
+        let clip = NewClip {
+            name: "New".into(),
+            repeats: Ticks(BAR),
+            from: Ticks(0),
+            notes: vec![],
+            curves: vec![],
+            signature: None,
+            to,
+        };
+        let clip = draft.put_clip(clip).unwrap().clip;
+        (draft.steps().to_vec(), clip)
+    });
+    jam.open.edit(new.0, person().at(When::Now)).unwrap();
+    let (did, _) = jam.open.keep(&press_for(&asked), person()).unwrap();
+    let gone: Vec<Id> = did.replaces.iter().map(|one| one.clip).collect();
+    assert_eq!(gone, [new.1], "and not {line}");
+    // Pressed twice, the second finds nothing new, and does nothing.
+    let song = jam.song();
+    let again = jam.open.keep(&press_for(&asked), person());
+    let nothing = matches!(again, Err(NotKept::Cant(CantKeep::NothingNew { .. })));
+    assert!(nothing, "{again:?}");
+    assert!(song.records() == jam.song().records());
+}
+
+/// Bars from before a jump that wasn't on a bar line.
+#[test]
+fn bars_from_before_a_jump_are_counted() {
+    let (song, _) = two_tracks();
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(2 * BAR + BAR / 2);
+    link::Dawai::jump(&mut jam.open, Ticks(8 * BAR), by()).unwrap();
+    jam.goes(BAR + 400);
+    let wish = ToKeep {
+        bars: WhichBars::OfTheSong {
+            from: Ticks(0),
+            until: Ticks(2 * BAR),
+        },
+        moment: Ticks(running(&jam.open)),
+        at: Some(Ticks(32 * BAR)),
+    };
+    // Nothing plays in this song, so a clip is put where they go: silence was heard, and takes its place.
+    let track = jam.song().records().of(Kind::Track).nth(1).unwrap().0;
+    let steps = jam.open.make_steps(|song| {
+        let mut draft = song.draft();
+        let clip = NewClip {
+            name: "There".into(),
+            repeats: Ticks(BAR),
+            from: Ticks(0),
+            notes: notes(&[(0, 400, 60)]),
+            curves: vec![],
+            signature: None,
+            to: ClipAt::Song {
+                track,
+                at: Ticks(32 * BAR),
+                long: Some(Ticks(4 * BAR)),
+            },
+        };
+        draft.put_clip(clip).unwrap();
+        draft.steps().to_vec()
+    });
+    jam.open.edit(steps, person().at(When::Now)).unwrap();
+    let keep = jam.open.stage().would_keep(&wish).unwrap();
+    assert_eq!((keep.bars, keep.most), (2, 1));
+    assert_eq!((keep.at, keep.until), (Ticks(32 * BAR), Ticks(34 * BAR)));
+}
+
+/// The part that plays stays the clip, so a change that waits for it is heard at its own moment, and not at the press.
+#[test]
+fn a_change_that_waits_for_the_clip_keeps_its_moment() {
+    let plays = |has_change: bool, presses: bool| {
+        let (mut jam, [track, _], _) = with_a_launch();
+        jam.cue(Act::Back { track: Some(track) }, When::Now);
+        jam.goes(100);
+        let song = jam.song();
+        let records = song.records();
+        let line = records.naming_of(track, Kind::Clip).next().unwrap();
+        let mut lands = i64::MAX;
+        if has_change {
+            let notes = records.naming_of(line, Kind::Note);
+            let up = notes.map(|note| Step::set(note, "pitch", 80)).collect();
+            let asked = jam.open.edit(up, person().at(When::FourBars)).unwrap();
+            assert!(asked.unwrap().landed.is_none(), "it waits");
+            lands = 8 * BAR;
+        }
+        if presses {
+            let keep = jam.would(2, None).unwrap();
+            assert!(!keep.replaces[0].is_whole);
+            jam.keeps(&keep);
+        }
+        let pressed = running(&jam.open);
+        jam.goes(5 * BAR);
+        (jam.heard, pressed, lands)
+    };
+    let (with, pressed, lands) = plays(true, true);
+    assert!(pressed < lands - BAR);
+    let (without, ..) = plays(true, false);
+    let differs = with.iter().zip(&without).find(|(a, b)| a != b);
+    assert_eq!(differs, None, "the press is heard");
+    let (never, ..) = plays(false, false);
+    let first = with.iter().zip(&never).find(|(a, b)| a != b);
+    let first = *first.expect("the change is heard").0.0;
+    assert!((lands..lands + BAR).contains(&first), "{first}");
 }

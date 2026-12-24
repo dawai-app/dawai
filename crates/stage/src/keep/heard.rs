@@ -54,9 +54,12 @@ impl Inside {
                 points,
             })
         });
+        // One without a point moves nothing. In order, so two clips with the same are the same.
+        let mut curves: Vec<NewCurve> = curves.filter(|curve| !curve.points.is_empty()).collect();
+        curves.sort_by(|a, b| (a.node, &a.setting).cmp(&(b.node, &b.setting)));
         Inside {
             name: sound.name(clip).unwrap_or("Kept").to_string(),
-            curves: curves.collect(),
+            curves,
             notes,
         }
     }
@@ -562,7 +565,7 @@ pub(super) fn part(all: &[Sounded], from: i64, to: i64) -> Vec<Sounded> {
 }
 
 /// What a track's timeline plays from one place to another, if playing began there.
-pub(super) fn would_sound(sound: &Records, track: Id, from: i64, to: i64) -> Vec<Sounded> {
+pub(super) fn would_play(sound: &Records, track: Id, from: i64, to: i64) -> Vec<Span> {
     let span = |from: i64, to: i64, source: Option<Source>| Span {
         from,
         to,
@@ -586,5 +589,52 @@ pub(super) fn would_sound(sound: &Records, track: Id, from: i64, to: i64) -> Vec
     if at < to {
         spans.push(span(at, to, None));
     }
-    part(&sounded(&spans).0, from, to)
+    spans
+}
+
+/// Curves in clips that move settings from one tick to another.
+#[derive(Debug, PartialEq)]
+pub(super) struct Moving {
+    pub from: i64,
+    pub to: i64,
+    /// Where in its loop tick 0 would be, and how long that is.
+    pub zero: i64,
+    pub repeats: i64,
+    pub curves: Vec<NewCurve>,
+}
+
+/// What moved settings in these stretches, this many ticks later than it did.
+pub(super) fn moving<'a>(
+    spans: impl IntoIterator<Item = &'a Span>,
+    (from, to): (i64, i64),
+    by: i64,
+) -> Vec<Moving> {
+    let mut all: Vec<Moving> = vec![];
+    for span in spans {
+        let (x, y) = (span.from.max(from) + by, span.to.min(to) + by);
+        let Some(source) = span.source.as_ref().filter(|_| x < y) else {
+            continue;
+        };
+        if source.inside.curves.is_empty() {
+            continue;
+        }
+        let zero = (source.zero + by).rem_euclid(source.repeats);
+        match all.last_mut() {
+            // It goes on, though something else landed in between.
+            Some(last)
+                if (last.to, last.zero, last.repeats) == (x, zero, source.repeats)
+                    && last.curves == source.inside.curves =>
+            {
+                last.to = y;
+            }
+            _ => all.push(Moving {
+                from: x,
+                to: y,
+                zero,
+                repeats: source.repeats,
+                curves: source.inside.curves.clone(),
+            }),
+        }
+    }
+    all
 }

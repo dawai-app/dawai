@@ -93,6 +93,11 @@ impl Stage {
         self.log.all.iter().rev()
     }
 
+    /// How the song goes now, without the copy of it that's in [`Stage::then`].
+    pub(crate) fn course_known(&self) -> Moves {
+        self.log.known.course
+    }
+
     /// What sounds now, to walk back from with [`Then::back_to`].
     pub fn then(&self) -> Then {
         Then {

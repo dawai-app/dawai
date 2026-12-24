@@ -61,7 +61,8 @@ impl Stage {
             Ok(song) => {
                 let mut keep = self.would_keep_in(&song, &wish)?;
                 if (keep.heard, keep.at) == (first.heard, first.at) {
-                    return Err(CantKeep::NothingNew { most: keep.most });
+                    let (most, left_out) = (keep.most, keep.left_out);
+                    return Err(CantKeep::NothingNew { most, left_out });
                 }
                 keep.first = Some(First::Goes(number));
                 Ok(keep)
@@ -83,18 +84,20 @@ impl Stage {
         }
     }
 
-    /// The steps of one edit that does it, once the first keep is undone if that one goes. They're tried, so the song has them.
+    /// The steps of one edit that does it, once the first keep is undone if that one goes. Those are
+    /// tried, so that undoing the first is never left without the second.
     pub fn steps_to_keep(&mut self, keep: &Keep) -> Result<Vec<Step>, Refusal> {
         let make = |song: &mut song::Song| {
             let mut draft = song.draft();
             keep.put(&mut draft)?;
-            let steps = draft.steps().to_vec();
-            drop(draft);
-            song.as_if(steps.clone())?;
-            Ok(steps)
+            Ok(draft.steps().to_vec())
         };
         self.make_steps(|song| match keep.first {
-            Some(First::Goes(first)) => song.without(first, make)?,
+            Some(First::Goes(first)) => song.without(first, |song| {
+                let steps = make(song)?;
+                song.as_if(steps.clone())?;
+                Ok(steps)
+            })?,
             _ => make(song),
         })
     }

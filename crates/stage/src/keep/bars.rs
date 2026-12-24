@@ -31,9 +31,9 @@ fn is_of_time(fact: &Fact) -> bool {
 
 /// Walks back from now. What the clock went back over wasn't heard, so a stretch never goes past where a later one begins.
 fn pieces(stage: &Stage, moment: Ticks, reach: i64) -> Vec<Piece> {
-    let then = stage.then();
-    let (mut course, mut sound) = (then.course, then.sound);
-    let mut to = moment.0.min(then.at.0);
+    // Only what bars go by: a copy of a whole song takes long.
+    let (mut course, mut sound) = (stage.course_known(), stage.sound().only_the_bars());
+    let mut to = moment.0.min(stage.now().running.0);
     let mut map = Arc::new(time_map(&sound));
     let mut pieces = vec![];
     let mut add = |course: &crate::Moves, map: &Arc<TimeMap>, from: i64, to: i64| {
@@ -141,10 +141,16 @@ impl Bars {
         None
     }
 
-    /// How many whole bars there are between these.
+    /// How many bars there are between these, by the bars they were heard in.
     pub fn count(&self, from: i64, to: i64) -> usize {
-        let inside = self.whole.iter();
-        inside.filter(|(a, b)| from <= *a && *b <= to).count()
+        let lines = self.pieces.iter().map(|piece| {
+            // Those between the two ends, which are bar lines themselves.
+            let (from, to) = (piece.from.max(from + 1), piece.to.min(to));
+            let next = |at: i64| piece.map.next(Line::Bar, Ticks(at - piece.apart)).0 + piece.apart;
+            let lines = std::iter::successors(Some(next(from)), |line| Some(next(line + 1)));
+            lines.take_while(|line| *line < to).count()
+        });
+        lines.sum::<usize>() + 1
     }
 
     /// How much further the running clock was than the song all the time between these, if that stayed the same.

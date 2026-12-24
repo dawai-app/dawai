@@ -124,6 +124,16 @@ fn signature(record: &Record) -> Option<(Value, Value)> {
     Some((record.get("top")?.clone(), record.get("bottom")?.clone()))
 }
 
+impl Records {
+    /// The node that a curve for this one and its setting is for, in a clip on this track. `None` if it has no place there, so
+    /// [`SongDraft::put_clip`] would leave it out.
+    pub fn curved_on(&self, node: Id, setting: &str, track: Id) -> Option<Id> {
+        let node = same_on(self, node, track)?;
+        let setting = crate::lookup::node(self, node)?.setting(setting)?;
+        setting.can_be_automated().then_some(node)
+    }
+}
+
 /// The same node on another track: the track's own for one of those, and otherwise the only one of that type and name.
 fn same_on(records: &Records, node: Id, track: Id) -> Option<Id> {
     if records.track_of(node) == Some(track) {
@@ -200,12 +210,12 @@ impl SongDraft<'_> {
             let (track, mut left_out) = (track_of(&new.to), vec![]);
             let mut taken = BTreeSet::new();
             for curve in new.curves {
-                let of = same_on(draft.records(), curve.node, track).map(|node| CurveOf {
+                let node = draft.records().curved_on(curve.node, &curve.setting, track);
+                let of = node.map(|node| CurveOf {
                     node,
                     setting: curve.setting.clone(),
                     clip: Some(clip),
                 });
-                let of = of.filter(|of| draft.curved(of).is_ok());
                 match of.filter(|of| taken.insert((of.node, of.setting.clone()))) {
                     Some(of) => {
                         let (points, jump) = (curve.points, false);
@@ -295,14 +305,27 @@ impl SongDraft<'_> {
     }
 
     /// Takes away the clips on these timelines from here until just before there. One that goes past an end is trimmed, and one
-    /// that goes past both is split. The song's automation stays.
+    /// that goes past both is split as in [`SongDraft::split_clip`]. The song's automation stays.
     pub fn clear(&mut self, tracks: &[Id], from: Ticks, until: Ticks) -> Result<(), Refusal> {
+        self.clear_around(tracks, from, until, None)
+    }
+
+    /// The same, but if this clip is split, the second part is the clip itself, with its players and whatever still waits for
+    /// it, and the first is the new one.
+    pub fn clear_around(
+        &mut self,
+        tracks: &[Id],
+        from: Ticks,
+        until: Ticks,
+        second_stays: Option<Id>,
+    ) -> Result<(), Refusal> {
         self.whole(|draft| {
             for track in tracks {
                 draft.is_a_track(*track)?;
                 is_a_stretch(from, until, *track)?;
                 let (at, until) = (from.0, until.0);
-                draft.make_way(*track, Span { at, until }, &BTreeSet::new())?;
+                let bars = Span { at, until };
+                draft.make_way(*track, bars, &BTreeSet::new(), second_stays)?;
             }
             Ok(())
         })
@@ -508,7 +531,7 @@ impl SongDraft<'_> {
                 Some((track, Span::of(clip), clip.get("row").cloned()))
             });
             match there {
-                Some((track, Some(span), _)) => self.make_way(track, span, for_these)?,
+                Some((track, Some(span), _)) => self.make_way(track, span, for_these, None)?,
                 Some((track, None, row @ Some(_))) => {
                     let records = self.records();
                     let others = records.naming_of(track, Kind::Clip);
@@ -525,7 +548,13 @@ impl SongDraft<'_> {
         Ok(())
     }
 
-    fn make_way(&mut self, track: Id, bars: Span, but: &BTreeSet<Id>) -> Result<(), Refusal> {
+    fn make_way(
+        &mut self,
+        track: Id,
+        bars: Span,
+        but: &BTreeSet<Id>,
+        second_stays: Option<Id>,
+    ) -> Result<(), Refusal> {
         for (clip, span) in self.clips_in(track, bars) {
             if but.contains(&clip) {
                 continue;
@@ -534,6 +563,10 @@ impl SongDraft<'_> {
                 (false, false) => self.step(Step::Remove(clip))?,
                 (true, false) => self.trim(clip, span.at, bars.at)?,
                 (false, true) => self.trim(clip, bars.until, span.until)?,
+                (true, true) if second_stays == Some(clip) => {
+                    self.piece(clip, span.at, bars.at, span.at)?;
+                    self.trim(clip, bars.until, span.until)?;
+                }
                 (true, true) => {
                     self.piece(clip, bars.until, span.until, bars.until)?;
                     self.trim(clip, span.at, bars.at)?;

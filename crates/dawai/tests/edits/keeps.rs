@@ -137,11 +137,100 @@ fn a_refusal_says_how_it_would_work() {
     }
     let later = json!({"steps": [{"keep": "last 2 bars"}], "when": "bar"});
     let no = desk.call("Juniper", edit, later).unwrap_err();
-    assert!(no.starts_with("`keep` lands at once"), "{no}");
+    assert!(no.starts_with("`keep` always lands at once"), "{no}");
     // After a jump they have no place of their own.
     let jump = json!({"do": [{"play": "3|1"}], "when": "bar"});
     desk.call("Juniper", cue, jump).unwrap();
     desk.goes_on(3);
     let no = desk.refuses(json!([{"keep": "last 3 bars"}]));
     assert!(no.contains("\"at\": \"33|1\""), "{no}");
+}
+
+/// Bass with one clip on the timeline and its copy in the grid, which has a filter sweep as well.
+fn a_jam_with_a_sweep() -> Desk {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"set": {"bass/line.for": "16 bars"}},
+        {"add": "row", "name": "Loops"},
+        {"copy": "bass/line", "to": "bass", "row": "Loops", "name": "Sweep"},
+        {"curve": "bass/filter.cutoff", "in": "bass/Sweep", "are": "1|1 300 Hz\n2|1 900 Hz"}
+    ]));
+    desk.cues(json!([{"play": true}]));
+    desk.goes_on(1);
+    desk.cues(json!([{"launch": "bass/Sweep"}]));
+    desk.goes_on(4);
+    desk
+}
+
+/// The notes are those of the song, and still something else was heard.
+#[test]
+fn a_sweep_in_a_clip_is_kept_with_the_same_notes() {
+    let mut desk = a_jam_with_a_sweep();
+    let curves = |desk: &Desk| desk.records().of(Kind::Curve).count();
+    assert_eq!(curves(&desk), 1);
+    let says = desk.does(json!([{"keep": "last 2 bars"}]));
+    assert!(
+        says.contains("Kept 2 bars of what was heard, as bars 4-5 of Bass."),
+        "{says}"
+    );
+    assert!(!says.contains("isn't kept, for"), "{says}");
+    assert_eq!(curves(&desk), 2);
+    let no = desk.refuses(json!([{"keep": "last 2 bars"}]));
+    assert!(
+        no.starts_with("Those bars played just what's in the song already"),
+        "{no}"
+    );
+    // A clip that has nothing but a curve is one too, also where there's nothing yet.
+    let clear = desk.id(Kind::Clip, "Sweep");
+    let notes = desk.records().naming_of(clear, Kind::Note);
+    let away: Vec<Step> = notes.map(Step::Remove).collect();
+    let me = By::new(&Who::new("p1"), 0, 1);
+    desk.song.edit(away, Ask::person(me)).unwrap();
+    desk.goes_on(3);
+    desk.does(json!([{"keep": "last 1 bar", "at": "33|1"}]));
+    assert_eq!(curves(&desk), 3);
+    let no = desk.refuses(json!([{"keep": "last 1 bar", "at": "33|1"}]));
+    assert!(no.starts_with("Those bars played just"), "{no}");
+}
+
+/// Whatever can't be kept is named, and the same bars again are still nothing new.
+#[test]
+fn it_names_automation_that_cant_be_kept() {
+    let mut desk = a_jam_with_a_sweep();
+    // Its first note changes while it plays, so it's written out.
+    let clip = desk.id(Kind::Clip, "Sweep");
+    let note = desk.records().naming_of(clip, Kind::Note).next().unwrap();
+    let me = || Ask::person(By::new(&Who::new("p1"), 0, 1)).at(stage::When::Now);
+    let up = vec![Step::set(note, "pitch", 60)];
+    desk.song.edit(up, me()).unwrap();
+    desk.goes_on(2);
+    let says = desk.does(json!([{"keep": "last 4 bars"}]));
+    let lost = "The automation those clips had isn't kept, for Bass/filter.cutoff.";
+    let has = |says: &str| says.to_lowercase().contains(&lost.to_lowercase());
+    assert!(has(&says), "{says}");
+    let no = desk.refuses(json!([{"keep": "last 4 bars"}]));
+    assert!(
+        no.starts_with("The notes of those bars are in the song already"),
+        "{no}"
+    );
+
+    // Its node is gone since.
+    let mut desk = a_jam_with_a_sweep();
+    desk.does(json!([{"remove": "bass/filter"}]));
+    let says = desk.does(json!([{"keep": "last 2 bars", "at": "33|1"}]));
+    let lost = "isn't kept, for cutoff of a node that's gone from Bass.";
+    assert!(says.contains(lost), "{says}");
+}
+
+#[test]
+fn it_counts_bars_from_before_a_jump() {
+    let mut desk = a_jam();
+    desk.cues(json!([{"play": "20|1"}]));
+    desk.goes_on(1);
+    let says = desk.does(json!([{"keep": "bars 1-2", "at": "33|1"}]));
+    assert!(
+        says.contains("Kept 2 bars of what was heard, as bars 33-34 of Bass."),
+        "{says}"
+    );
 }

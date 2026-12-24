@@ -1,10 +1,11 @@
 //! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
 //! `hear` takes.
-//! `cargo run --release -p dawai --example edit_speed`, and with `-- moving` only where the settings are that something moves.
+//! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves,
+//! and with `-- keep` only Keep.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
-use song::{By, CopyBars, Id, Kind, Part, Song, SongDraft, Step, Value, Who};
-use stage::{Ask, Asked, Refused, Stage};
+use song::{By, ClipAt, CopyBars, Id, Kind, Part, RowAt, Song, SongDraft, Step, Value, Who};
+use stage::{Act, Ask, Asked, Press, Refused, Stage, ToKeep, When, WhichBars};
 use std::time::Instant;
 use time::Ticks;
 use tools::Call;
@@ -166,6 +167,112 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
     }
     each.sort_by(f64::total_cmp);
     Ok((many, [each[each.len() / 2], each[each.len() - 1]]))
+}
+
+/// Plays for this many bars and launches a row every four, first one and then the other. So every four bars of every track are
+/// a clip of their own.
+fn a_jam(song: &Song, bars: i64) -> Result<OpenSong, String> {
+    let mut song = song.clone();
+    let mut draft = song.draft();
+    let tracks = draft.records().of(Kind::Track).map(|(id, _)| id);
+    let tracks: Vec<Id> = tracks.filter(|id| *id != Id::MAIN).collect();
+    let mut rows = vec![];
+    for name in ["One", "Two"] {
+        let mut row = RowAt::New(name.into());
+        let mut launches = vec![];
+        for track in tracks.iter().copied() {
+            let on = draft.records().naming_of(track, Kind::Clip).next();
+            let on = on.ok_or("each track has a clip")?;
+            let to = ClipAt::Grid { track, row };
+            let copies = draft.copy_clips(&[(on, to)]);
+            let clip = copies.map_err(|no| no.to_string())?[0];
+            let is_in = draft.records().value(clip, "row").and_then(Value::id);
+            row = RowAt::In(is_in.ok_or("it's in a row")?);
+            launches.push(Act::Launch { clip });
+        }
+        rows.push(launches);
+    }
+    let steps = draft.steps().to_vec();
+    drop(draft);
+    edit(&mut song, steps)?;
+    let mut open = OpenSong::new(song, Moves::Steps);
+    open.play()?;
+    for four in 0..bars / 4 {
+        let launch = rows[four as usize % 2].clone();
+        let ask = Ask::person(by()).at(When::Now);
+        open.cue("it", launch, ask).map_err(|no| no.to_string())?;
+        // Four bars, in small steps as a device takes them.
+        for _ in 0..80 {
+            open.go_on(4_800, |_| {})?;
+        }
+    }
+    open.go_on(4_800, |_| {})?;
+    Ok(open)
+}
+
+/// Asks for a keep of so many bars, does it, and then changes it for another place, a few times. Each is undone again.
+fn keeps(open: &mut OpenSong, bars: usize) -> Result<String, String> {
+    let words = |no: &dyn std::fmt::Debug| format!("{no:?}").chars().take(300).collect::<String>();
+    let names = ["to ask", "to do", "to ask for a change", "to change it"];
+    let mut each = names.map(|_| vec![]);
+    let (mut kept, mut notes) = (0, 0);
+    for _ in 0..5 {
+        open.go_on(480, |_| {})?;
+        let had = open.stage().song().records().of(Kind::Note).count();
+        let new = Press::New(ToKeep {
+            bars: WhichBars::Last(bars),
+            moment: open.stage().now().running,
+            at: None,
+        });
+        let (keep, ask) = took(|| open.would_press(&new));
+        let keep = keep.map_err(|no| words(&no))?;
+        let (did, does) = took(|| open.keep(&new, Ask::person(by())));
+        let number = did.map_err(|no| words(&no))?.1.number;
+        let has = open.stage().song().records().of(Kind::Note).count();
+        (kept, notes) = (keep.bars, has - had);
+        // After everything that's there.
+        let other = Press::Instead {
+            of: number,
+            bars: WhichBars::Last(bars),
+            at: Some(Ticks(keep.until.0 + 3_840 * 400)),
+        };
+        let (no, ask_other) = took(|| open.would_press(&other));
+        no.map_err(|no| words(&no))?;
+        let (did, changes) = took(|| open.keep(&other, Ask::person(by())));
+        let number = did.map_err(|no| words(&no))?.1.number;
+        for (all, one) in each.iter_mut().zip([ask, does, ask_other, changes]) {
+            all.push(one);
+        }
+        open.undo(number, Ask::person(by()))
+            .map_err(|no| no.to_string())?;
+    }
+    if let Some(why) = open.how_are_you().refused {
+        return Err(why);
+    }
+    let says = names.iter().zip(each).map(|(name, mut all)| {
+        all.sort_by(f64::total_cmp);
+        format!(
+            "{name} {:.1} ({:.1})",
+            all[all.len() / 2],
+            all[all.len() - 1]
+        )
+    });
+    let says = says.collect::<Vec<_>>().join(", ");
+    Ok(format!("{kept} bars, {notes} notes more: {says}"))
+}
+
+/// In milliseconds, the middle one and the worst. `long` is as far back as it reaches.
+fn says_keeps(what: &str, song: &Song, long: bool) -> Result<(), String> {
+    let mut open = a_jam(song, if long { 304 } else { 16 })?;
+    let all: &[usize] = if long {
+        &[8, 16, 32, 64, 128, 296]
+    } else {
+        &[8]
+    };
+    for bars in all {
+        println!("{what}, keep {}", keeps(&mut open, *bars)?);
+    }
+    Ok(())
 }
 
 /// An agent's call, and how long it took in milliseconds.
@@ -513,6 +620,10 @@ fn main() -> Result<(), String> {
         says_moving("First song", &first)?;
         return says_moving("200 tracks", &large(200)?);
     }
+    if std::env::args().any(|word| word == "keep") {
+        says_keeps("10 tracks", &large(10)?, true)?;
+        return says_keeps("200 tracks", &large(200)?, true);
+    }
     for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
         for bars in ["1-8", "1-64"] {
             let (held, took, said) = hears(song, bars)?;
@@ -557,6 +668,9 @@ fn main() -> Result<(), String> {
             );
         }
         says_moving(what, &song)?;
+        if what == "200 tracks" {
+            says_keeps(what, &song, false)?;
+        }
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         // The clip with the notes is the last step.
         let split = |whole: &Json| {
