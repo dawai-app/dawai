@@ -155,7 +155,17 @@ export interface NodeInfo {
   settings: SettingInfo[];
   list?: { id: string; help: string; each: SettingInfo[] };
 }
-export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
+/** What `shape` can use. A setting starts at its `start` each time a panel opens. */
+export interface NoteTool {
+  id: string; // what `shape` has in `tool`
+  name: string;
+  about: string;
+  pitch: boolean; // it can move notes to another pitch, which in a step grid would be another sound
+  settings: SettingInfo[];
+  main?: string; // the id of its main setting, if it has one
+  grid?: string; // the id of the one that's filled in from the Grid menu
+}
+export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
  *  in what's happened, and isn't shown as here. */
