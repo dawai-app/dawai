@@ -6,6 +6,9 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
+#[path = "hits/low.rs"]
+mod low;
+
 /// Random enough, and the same every time.
 struct Dice(u32);
 

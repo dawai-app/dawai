@@ -125,7 +125,11 @@ impl OpenSong {
         let here = tools::Dawai::people(&old);
         named.retain(|one| here.iter().all(|now| now.who != one.who));
         named.extend(here);
+        // Those of the last song, and with them whoever was only listed there.
+        self.visitors = std::mem::take(&mut old.people);
+        self.visitors.retain(|one| !one.is_person);
         self.names(&named);
+        self.tells_who_there_is();
 
         let (mut saver, stage) = (old.saver.take(), old.stage);
         if let Some(saver) = &mut saver {

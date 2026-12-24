@@ -60,6 +60,7 @@ mod remote;
 mod round;
 mod score;
 mod settings;
+mod shift;
 mod spare;
 mod voices;
 mod wiring;

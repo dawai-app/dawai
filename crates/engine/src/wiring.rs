@@ -1,7 +1,7 @@
 //! Where every cable goes, in which order nodes run, and how late each one is. A Notes box counts as one node among the
 //! others, and has an order of its own inside.
 use crate::gate::Gate;
-use crate::joined::{Described, Fades, Joined, Line};
+use crate::joined::{Described, Fades, Joined, Line, Shifts};
 use crate::order::{Knot, lateness, order};
 use crate::plan::{Cable, CableId, Goes, Node, NodeId};
 use crate::ready::name;
@@ -27,6 +27,8 @@ pub(crate) struct Comes {
     pub gate: Option<usize>,
     /// Which of the fades it goes through, if another plan has just brought it or takes it away.
     pub fade: Option<usize>,
+    /// Which of the shifts says how long it waits, if that's another time than in the plan before.
+    pub shift: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -61,8 +63,11 @@ pub(crate) struct Wiring {
     pub gates: Vec<(CableId, Gate)>,
     /// Every cable, also those that only what leaves still has.
     pub lines: Vec<Line>,
-    /// The fades, and for each one whose cable is cut, which node it came from and how long it waited.
-    pub fades: Vec<(Fades, Option<(usize, usize)>)>,
+    /// The fades, each with how late what it leads to runs. And for one whose cable is cut, which node it came from and how long
+    /// it waited.
+    pub fades: Vec<(Fades, usize, Option<(usize, usize)>)>,
+    /// The cables that are on their way to another wait, each with that.
+    pub shifts: Vec<(Shifts, usize)>,
     /// What goes to the speakers.
     pub heard: Vec<Comes>,
 }
@@ -144,6 +149,7 @@ impl Wiring {
             gates: vec![],
             lines: vec![],
             fades: vec![],
+            shifts: vec![],
             heard: vec![],
         };
         wiring.order_boxes(nodes, ends, 0..count)?;
@@ -235,6 +241,7 @@ impl Wiring {
                 wait: by - (self.late[from] + self.delays[from]),
                 old: false,
                 fade: None,
+                shift: None,
                 shuts: cable.into == Goes::Sound && nodes.tracks[from] != nodes.tracks[to],
                 cut: false,
             }
@@ -247,6 +254,7 @@ impl Wiring {
             wait: 0,
             old: false,
             fade: None,
+            shift: None,
             shuts: false,
             cut: false,
         };
@@ -285,6 +293,7 @@ impl Wiring {
                     Fades {
                         serial: *serial,
                         opens: false,
+                        at_once: false,
                     }
                 });
             }
@@ -330,7 +339,13 @@ impl Wiring {
     fn connect(&mut self, joined: &Joined, rate: SampleRate) {
         let nodes = &joined.nodes;
         let lines = std::mem::take(&mut self.lines);
-        self.gates = gates(&lines, rate);
+        let late: Vec<usize> = (lines.iter())
+            .map(|line| match line.to {
+                Some(to) => self.late[to],
+                None => self.late[line.from] + self.delays[line.from] + line.wait,
+            })
+            .collect();
+        self.gates = gates(&lines, &late, rate);
         for line in &lines {
             // Sound can only leave by the box, so this is a control.
             let leaves =
@@ -351,7 +366,7 @@ impl Wiring {
                 }
             }
         }
-        for line in &lines {
+        for (line, &late) in lines.iter().zip(&late) {
             let from = line.from;
             let sound = !matches!(line.into, Goes::Setting(..));
             if line.cut && !sound {
@@ -364,9 +379,15 @@ impl Wiring {
                 &mut self.longest_wait[from]
             };
             *longest = line.wait.max(*longest);
+            let shift = line.shift.map(|shift| {
+                // Between two samples it takes in two more.
+                *longest = (shift.reach + 2).max(*longest);
+                self.shifts.push((shift, line.wait));
+                self.shifts.len() - 1
+            });
             let fade = line.fade.map(|fade| {
                 let cut = line.cut.then_some((from, line.wait));
-                self.fades.push((fade, cut));
+                self.fades.push((fade, late, cut));
                 self.fades.len() - 1
             });
             let id = line.id.filter(|_| line.shuts);
@@ -376,6 +397,7 @@ impl Wiring {
                 wait: line.wait,
                 gate: id.and_then(gate),
                 fade,
+                shift,
             };
             let Some(to) = line.to else {
                 self.heard.push(comes);
@@ -393,10 +415,10 @@ impl Wiring {
     }
 }
 
-fn gates(lines: &[Line], rate: SampleRate) -> Vec<(CableId, Gate)> {
-    let shut = lines.iter().filter(|line| line.shuts);
+fn gates(lines: &[Line], late: &[usize], rate: SampleRate) -> Vec<(CableId, Gate)> {
+    let shut = lines.iter().zip(late).filter(|(line, _)| line.shuts);
     let mut gates: Vec<_> = shut
-        .filter_map(|line| Some((line.id?, Gate::open(rate))))
+        .filter_map(|(line, &late)| Some((line.id?, Gate::open(rate).before(late))))
         .collect();
     gates.sort_by_key(|(id, _)| *id);
     gates.dedup_by_key(|(id, _)| *id);

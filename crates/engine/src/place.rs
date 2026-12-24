@@ -29,6 +29,8 @@ pub(crate) struct Course {
     goes_on: bool,
     /// How the running ticks before it went round.
     rounds: Option<Rounds>,
+    /// The first running tick of which `rounds` can tell where in the song it was. It has another way of going round since.
+    known: Ticks,
 }
 
 /// Which running ticks were played in which time round. It stays the same when another tempo takes over, and when the song
@@ -77,9 +79,33 @@ pub(crate) struct Turns {
     /// Everything before this tick was played by the plan before. It's before `tick` if a new tempo that came late has put
     /// the song forward.
     pub heard: Ticks,
+    /// The song's tick there by the course before. It's another one if the song goes somewhere else.
+    pub until: Ticks,
     /// The song has gone to a place that it doesn't get to by itself. What sounds is let go, and rings out whatever plan
     /// comes: from there on nobody can tell which note it was.
     pub elsewhere: bool,
+}
+
+/// A moment that's still to come when the plan for it is taken. So what slides or fades can be over by then.
+#[derive(Clone, Copy)]
+pub(crate) struct Coming<'a> {
+    /// The sample it's on, and how many have been played.
+    pub at: i64,
+    pub played: i64,
+    /// The song's tick from there on.
+    pub tick: Ticks,
+    /// As [`Way::skips`].
+    pub skips: bool,
+    /// How many samples late each of the places runs.
+    pub late: &'a [usize],
+}
+
+impl Coming<'_> {
+    /// The sample it's on for what runs in this place. Nothing, if it's in the next block already.
+    pub fn at(&self, place: usize) -> Option<i64> {
+        let at = self.at + self.late[place] as i64;
+        (at >= self.played + BLOCK as i64).then_some(at)
+    }
 }
 
 /// Two things of which the first belongs to the plan that played before, and the second to the one that plays now.
@@ -115,6 +141,8 @@ pub(crate) struct Stretch {
     /// It belongs to the plan that plays now. If not, to the one before it, whose last samples these are.
     pub new: bool,
     rounds: Option<Rounds>,
+    /// As in [`Course`].
+    pub known: Ticks,
 }
 
 impl Place {
@@ -139,6 +167,7 @@ impl Place {
             running: 0,
             new: false,
             rounds: None,
+            known: Ticks(0),
         }; 3],
         count: 0,
     };
@@ -218,6 +247,7 @@ impl Course {
             of,
             goes_on: false,
             rounds: Rounds::of(&of),
+            known: Ticks(i64::MIN),
         })
     }
 
@@ -299,6 +329,7 @@ impl Course {
             running: pass.running,
             new: false,
             rounds: self.rounds,
+            known: self.known,
         }
     }
 }
@@ -393,7 +424,12 @@ impl Way {
         let pass = follows.pass(at);
         let begins = follows.tick_in(&pass, at, map);
         // A course that begins here is still in the time round that the song was in.
-        let before = own.pass_of(Ticks(begins.0 + pass.running));
+        let begins_on = Ticks(begins.0 + pass.running);
+        let mut before = own.pass_of(begins_on);
+        if before.running != pass.running {
+            // After its last tick only the way back is left, and that's still to come.
+            before = own.pass_of(Ticks(begins_on.0 - 1));
+        }
         // It isn't in any time round that the course before gets to.
         let elsewhere = before.running != pass.running;
         let first = if pass.number > 0 || elsewhere {
@@ -414,6 +450,7 @@ impl Way {
         // How much more has been played than the song's place says. It's another number in every time round.
         let more = |next: Next| next.running.0 - next.tick.0;
         let in_song = |running: Ticks| Ticks(running.0 - pass.running);
+        let same = of.is_none_or(|of| of.round() == own.round()) && !elsewhere;
         self.turn = Some(Turn {
             at,
             tick: self.now.tick_in_pass(at, &was),
@@ -425,14 +462,20 @@ impl Way {
             then: of.map(|of| Course {
                 of,
                 goes_on: true,
-                rounds: match of.round() == own.round() && !elsewhere {
+                rounds: match same {
                     true => self.now.rounds,
                     false => Rounds::of(&of),
                 },
+                known: if same { self.now.known } else { first },
             }),
             was,
         });
         self.turn.as_ref().is_some_and(|turn| turn.then.is_some())
+    }
+
+    /// The song's tick from which the next plan counts, if one is about to.
+    pub fn begins(&self) -> Option<Ticks> {
+        self.turn.as_ref().map(|turn| turn.begins)
     }
 
     /// Where the plan takes over, the song leaves something out or isn't in the time round any more that it was in. Nobody could
@@ -470,6 +513,7 @@ impl Way {
                 tick: turn.begins,
                 since: turn.since,
                 heard: turn.heard,
+                until: turn.tick,
                 elsewhere: turn.elsewhere,
             }),
             count: 0,
