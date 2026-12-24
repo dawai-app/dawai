@@ -34,7 +34,7 @@ pub enum RowAt {
 }
 
 /// A clip with everything in it, such as one that was cut and is put back somewhere.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NewClip {
     pub name: String,
     /// How long before it repeats.
@@ -48,7 +48,7 @@ pub struct NewClip {
     pub to: ClipAt,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NewCurve {
     /// Also one on another track: it's found on the clip's track then, as for a clip that's copied there.
     pub node: Id,

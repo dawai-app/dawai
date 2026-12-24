@@ -54,25 +54,45 @@ impl Then {
                 },
             }
         }
-        for together in noted.landed.iter().rev() {
-            let mut facts = vec![];
-            match &together.facts {
-                Facts::Own(own) => facts.extend(own.iter().rev().cloned()),
-                Facts::Gone => return None,
-                Facts::AsMade => {
-                    for number in together.edits.iter().rev() {
-                        facts.extend(stage.song.change(*number)?.facts.iter().rev().cloned());
-                    }
-                }
-            }
-            let facts = facts.into_iter().map(Fact::reversed).collect();
+        let facts = noted.facts(stage)?.into_iter().rev();
+        let facts: Vec<Fact> = facts.map(Fact::reversed).collect();
+        if !facts.is_empty() {
             self.sound.apply(facts).ok()?;
         }
         Some(())
     }
+
+    /// The entries that are undone here, the oldest first.
+    pub(crate) fn later<'a>(&self, stage: &'a Stage) -> impl Iterator<Item = &'a Noted> {
+        stage.log.since(self.before.saturating_sub(1))
+    }
+}
+
+impl Noted {
+    /// Everything that landed in it, in order. `None` if that isn't kept any more.
+    pub(crate) fn facts(&self, stage: &Stage) -> Option<Vec<Fact>> {
+        let mut all = vec![];
+        for together in &self.landed {
+            match &together.facts {
+                Facts::Own(own) => all.extend(own.iter().cloned()),
+                Facts::Gone => return None,
+                Facts::AsMade => {
+                    for number in &together.edits {
+                        all.extend(stage.song.change(*number)?.facts.iter().cloned());
+                    }
+                }
+            }
+        }
+        Some(all)
+    }
 }
 
 impl Stage {
+    /// Every entry but the edits that wait, the newest first.
+    pub(crate) fn log_from_the_newest(&self) -> impl Iterator<Item = &Noted> {
+        self.log.all.iter().rev()
+    }
+
     /// What sounds now, to walk back from with [`Then::back_to`].
     pub fn then(&self) -> Then {
         Then {

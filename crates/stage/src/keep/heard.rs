@@ -1,0 +1,590 @@
+//! Which notes sounded on each track, from the log. It goes by the rules that the engine plays by: "The engine" in plan/core.md.
+use crate::log::{Did, Moves, Noted, Then};
+use crate::{OnTrack, Stage};
+use song::{Fact, Id, Kind, NewCurve, Record, Records, Timed, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+use time::Ticks;
+
+/// A note as it's written in a clip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Written {
+    pub at: i64,
+    pub len: i64,
+    pub pitch: i64,
+    pub vel: i64,
+}
+
+/// What was in a clip at some time.
+#[derive(Debug)]
+pub(super) struct Inside {
+    pub name: String,
+    pub notes: Vec<Written>,
+    pub curves: Vec<NewCurve>,
+}
+
+impl Inside {
+    pub fn of(sound: &Records, clip: Id) -> Inside {
+        let notes = sound.naming_of(clip, Kind::Note).filter_map(|id| {
+            let note = sound.get(id)?;
+            Some(Written {
+                at: ticks(note, "at")?,
+                len: ticks(note, "len")?,
+                pitch: note.get("pitch")?.whole()?,
+                vel: note.get("vel")?.whole()?,
+            })
+        });
+        let mut notes: Vec<Written> = notes.collect();
+        notes.sort_by_key(|note| (note.at, note.pitch));
+        let curves = sound.naming_of(clip, Kind::Curve).filter_map(|id| {
+            let curve = sound.get(id)?;
+            let points = sound.naming_of(id, Kind::Point).filter_map(|id| {
+                let point = sound.get(id)?;
+                Some(Timed {
+                    at: Ticks(ticks(point, "at")?),
+                    value: point.get("value")?.clone(),
+                    line: point.get("then").and_then(Value::text) == Some("line"),
+                })
+            });
+            let mut points: Vec<Timed> = points.collect();
+            points.sort_by_key(|point| point.at);
+            Some(NewCurve {
+                node: curve.get("node")?.id()?,
+                setting: curve.get("setting")?.text()?.to_string(),
+                points,
+            })
+        });
+        Inside {
+            name: sound.name(clip).unwrap_or("Kept").to_string(),
+            curves: curves.collect(),
+            notes,
+        }
+    }
+}
+
+/// How a stretch begins. The later ones let go of more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Begins {
+    /// Something landed. Notes that are still written go on.
+    GoesOn,
+    /// After a pause.
+    Resumed,
+    /// The next clip of the timeline. A held note plays its rest. One that's written as the same note goes on.
+    Clip,
+    /// A launch, a jump, or going round. All that sounded is let go, and held notes play their rest.
+    Fresh,
+}
+
+/// A clip that played.
+#[derive(Clone, Debug)]
+pub(super) struct Source {
+    pub clip: Id,
+    /// A running tick on which its loop would have begun.
+    pub zero: i64,
+    pub repeats: i64,
+    pub inside: Arc<Inside>,
+}
+
+/// One track from one running tick to another, with nothing different in between.
+#[derive(Clone, Debug)]
+pub(super) struct Span {
+    pub from: i64,
+    pub to: i64,
+    pub begins: Begins,
+    pub source: Option<Source>,
+    /// It followed the timeline.
+    pub is_song: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Sounded {
+    pub start: i64,
+    pub end: i64,
+    pub pitch: i64,
+    pub vel: i64,
+    /// How far into the note it began.
+    pub since: i64,
+}
+
+fn ticks(record: &Record, field: &str) -> Option<i64> {
+    Some(record.get(field)?.time()?.0)
+}
+
+/// A clip of the timeline.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Placed {
+    pub id: Id,
+    pub at: i64,
+    pub until: i64,
+    repeats: i64,
+    into: i64,
+}
+
+impl Placed {
+    pub fn source(&self, apart: i64, inside: Arc<Inside>) -> Source {
+        Source {
+            clip: self.id,
+            zero: self.at + apart - self.into,
+            repeats: self.repeats,
+            inside,
+        }
+    }
+}
+
+/// The clips of a track's timeline, in order.
+pub(super) fn timeline(sound: &Records, track: Id) -> Vec<Placed> {
+    let clips = sound.naming_of(track, Kind::Clip).filter_map(|id| {
+        let clip = sound.get(id).filter(|clip| clip.owner() == Some(track))?;
+        let at = ticks(clip, "at")?;
+        Some(Placed {
+            id,
+            at,
+            until: at + ticks(clip, "for")?,
+            repeats: ticks(clip, "loop")?,
+            into: ticks(clip, "from")?,
+        })
+    });
+    let mut clips: Vec<Placed> = clips.collect();
+    clips.sort_by_key(|clip| clip.at);
+    clips
+}
+
+/// A track's stretches so far, and since when it has been as it is now.
+struct Track {
+    since: i64,
+    begins: Begins,
+    spans: Vec<Span>,
+    /// When it was last told what to play.
+    told: Option<i64>,
+}
+
+/// Goes forward through the log, and gives each track's stretches.
+struct Walk<'a> {
+    stage: &'a Stage,
+    then: Then,
+    tracks: BTreeMap<Id, Track>,
+    /// Each course the song had, and since when.
+    courses: Vec<(i64, Moves)>,
+    /// What's in each clip and on each timeline, until something about it lands.
+    inside: HashMap<Id, Arc<Inside>>,
+    timelines: HashMap<Id, Arc<Vec<Placed>>>,
+}
+
+/// What each of these tracks played from one running tick to another. `None` if that isn't known any more.
+pub(super) fn listen(
+    stage: &Stage,
+    tracks: &[Id],
+    from: i64,
+    to: i64,
+) -> Option<BTreeMap<Id, Vec<Span>>> {
+    let mut then = stage.then().back_to(stage, Ticks(from))?;
+    // A note that's held at the start began earlier, and whether it still sounds depends on what has landed since.
+    let look = Walk::new(stage, then.clone(), tracks, from).finish(from + 1);
+    let held = look.values().flatten().flat_map(held);
+    let began = held.map(|held| held.key.0).min().unwrap_or(from);
+    let began = began.max(stage.log_goes_back_to().0).min(from);
+    then = then.back_to(stage, Ticks(began))?;
+    // The clock can have gone back, so the last that counts is found from the end.
+    let later: Vec<&Noted> = then.later(stage).collect();
+    let count = later.iter().rposition(|noted| noted.at.running.0 < to);
+    let mut walk = Walk::new(stage, then, tracks, began);
+    for noted in &later[..count.map_or(0, |last| last + 1)] {
+        walk.goes_on(noted)?;
+    }
+    Some(walk.finish(to))
+}
+
+impl<'a> Walk<'a> {
+    fn new(stage: &'a Stage, then: Then, tracks: &[Id], from: i64) -> Walk<'a> {
+        let track = |track: &Id| {
+            let begins = Track {
+                since: from,
+                begins: Begins::GoesOn,
+                spans: vec![],
+                told: None,
+            };
+            (*track, begins)
+        };
+        Walk {
+            stage,
+            tracks: tracks.iter().map(track).collect(),
+            courses: vec![(from, then.course)],
+            then,
+            inside: HashMap::new(),
+            timelines: HashMap::new(),
+        }
+    }
+
+    fn follows(&self, track: Id) -> bool {
+        !self.then.tracks.contains_key(&track)
+    }
+
+    /// Closes what a track has played up to here, before something changes it.
+    fn cut(&mut self, track: Id, at: i64, begins: Begins) {
+        let Some(open) = self.tracks.get(&track) else {
+            return;
+        };
+        let (since, first) = (open.since, open.begins);
+        let more = match since < at {
+            true => self.stretches(track, (since, at), first),
+            false => vec![],
+        };
+        let open = self.tracks.get_mut(&track).expect("it was just there");
+        open.begins = match since < at {
+            true => begins,
+            false => first.max(begins),
+        };
+        open.since = open.since.max(at);
+        open.spans.extend(more);
+    }
+
+    fn inside(&mut self, clip: Id) -> Arc<Inside> {
+        let sound = &self.then.sound;
+        let inside = self.inside.entry(clip);
+        inside
+            .or_insert_with(|| Arc::new(Inside::of(sound, clip)))
+            .clone()
+    }
+
+    fn stretches(&mut self, track: Id, (from, to): (i64, i64), first: Begins) -> Vec<Span> {
+        let span = |from, to, begins, source, is_song| Span {
+            from,
+            to,
+            begins,
+            source,
+            is_song,
+        };
+        match self.then.tracks.get(&track).cloned() {
+            Some(OnTrack::Nothing { .. }) => vec![span(from, to, first, None, false)],
+            Some(OnTrack::Clip { clip, since, .. }) => {
+                let record = self.then.sound.get(clip);
+                // As the translator does: it plays for as long as it's on this track.
+                let record = record.filter(|record| record.owner() == Some(track));
+                let loops = record.and_then(|r| Some((ticks(r, "loop")?, ticks(r, "from")?)));
+                let source = loops.map(|(repeats, into)| Source {
+                    clip,
+                    zero: since.0 - into,
+                    repeats,
+                    inside: self.inside(clip),
+                });
+                vec![span(from, to, first, source, false)]
+            }
+            Some(OnTrack::Timeline) | None => {
+                let sound = &self.then.sound;
+                let clips = self.timelines.entry(track);
+                let clips = clips.or_insert_with(|| Arc::new(timeline(sound, track)));
+                let clips = clips.clone();
+                let (mut all, mut begins) = (vec![], first);
+                for pass in self.then.course.passes(from, to) {
+                    if pass.went_back {
+                        begins = Begins::Fresh;
+                    }
+                    let mut at = pass.from;
+                    let near = clips.partition_point(|clip| clip.until + pass.apart <= at);
+                    for clip in &clips[near..] {
+                        let (x, y) = (clip.at + pass.apart, clip.until + pass.apart);
+                        if x >= pass.to {
+                            break;
+                        }
+                        if x > at {
+                            all.push(span(at, x, begins, None, true));
+                            begins = Begins::GoesOn;
+                        }
+                        if x >= at {
+                            begins = begins.max(Begins::Clip);
+                        }
+                        let source = clip.source(pass.apart, self.inside(clip.id));
+                        let (x, y) = (x.max(at), y.min(pass.to));
+                        all.push(span(x, y, begins, Some(source), true));
+                        (at, begins) = (y, Begins::GoesOn);
+                    }
+                    if at < pass.to {
+                        all.push(span(at, pass.to, begins, None, true));
+                    }
+                    begins = Begins::GoesOn;
+                }
+                all
+            }
+        }
+    }
+
+    /// Nobody heard what was played from here on, so it's as if that hadn't been. What landed there stays.
+    fn goes_back(&mut self, at: i64) {
+        for track in self.tracks.values_mut() {
+            track.spans.retain(|span| span.from < at);
+            if let Some(last) = track.spans.last_mut() {
+                last.to = last.to.min(at);
+            }
+            if track.since > at {
+                track.since = at;
+                let was_told = track.told.is_some_and(|told| told > at);
+                track.begins = match was_told {
+                    true => Begins::Fresh,
+                    false => track.begins,
+                };
+            }
+        }
+        while self.courses.len() > 1 && self.courses.last().is_some_and(|(since, _)| *since > at) {
+            self.courses.pop();
+        }
+    }
+
+    fn goes_on(&mut self, noted: &Noted) -> Option<()> {
+        let at = noted.at.running.0;
+        let all: Vec<Id> = self.tracks.keys().copied().collect();
+        if self.courses.last().is_some_and(|(since, _)| *since > at)
+            || self.tracks.values().any(|track| track.since > at)
+        {
+            self.goes_back(at);
+        }
+        let facts = noted.facts(self.stage)?;
+        if !facts.is_empty() {
+            let touched = Touched::by(&self.then.sound, &facts);
+            for track in &touched.tracks {
+                self.cut(*track, at, Begins::GoesOn);
+                self.timelines.remove(track);
+            }
+            touched
+                .clips
+                .iter()
+                .for_each(|clip| drop(self.inside.remove(clip)));
+            self.then.sound.apply(facts).ok()?;
+        }
+        for did in &noted.did {
+            match did {
+                Did::Loop { .. } => {}
+                Did::Track { track, now, .. } => {
+                    self.cut(*track, at, Begins::Fresh);
+                    if let Some(track) = self.tracks.get_mut(track) {
+                        track.told = Some(at);
+                    }
+                    match now {
+                        OnTrack::Timeline => drop(self.then.tracks.remove(track)),
+                        now => drop(self.then.tracks.insert(*track, now.clone())),
+                    }
+                }
+                Did::Course { now, .. } => {
+                    // What was heard before, and not what the stage had done ahead of it.
+                    let was = self.courses.last().expect("there's always one").1;
+                    let is_fresh = was.at(Ticks(at)) != now.at(Ticks(at)) || was.goes_back_at(at);
+                    let resumes = !was.is_playing && now.is_playing;
+                    for track in &all {
+                        let begins = match self.follows(*track) {
+                            true if is_fresh => Begins::Fresh,
+                            _ if resumes => Begins::Resumed,
+                            true => Begins::GoesOn,
+                            false => continue,
+                        };
+                        self.cut(*track, at, begins);
+                    }
+                    self.then.course = *now;
+                    self.courses.push((at, *now));
+                }
+            }
+        }
+        Some(())
+    }
+
+    fn finish(mut self, at: i64) -> BTreeMap<Id, Vec<Span>> {
+        for track in self.tracks.keys().copied().collect::<Vec<_>>() {
+            self.cut(track, at, Begins::GoesOn);
+        }
+        let spans = self.tracks.into_iter();
+        let spans = spans.map(|(id, mut track)| {
+            track.spans.retain(|span| span.from < at);
+            if let Some(last) = track.spans.last_mut() {
+                last.to = last.to.min(at);
+            }
+            (id, track.spans)
+        });
+        spans.collect()
+    }
+}
+
+/// What some facts are about, of what tracks play.
+#[derive(Default)]
+struct Touched {
+    tracks: BTreeSet<Id>,
+    clips: BTreeSet<Id>,
+}
+
+impl Touched {
+    fn by(sound: &Records, facts: &[Fact]) -> Touched {
+        // Whatever holds something before these facts, or because of them.
+        let mut holders: HashMap<Id, Vec<Id>> = HashMap::new();
+        for fact in facts {
+            let holder = match fact {
+                Fact::Made(_, record) | Fact::Gone(_, record) => record.owner(),
+                Fact::Set { field, now, .. } if field.to_string() == "in" => {
+                    now.as_ref().and_then(Value::id)
+                }
+                Fact::Set { .. } => None,
+            };
+            let id = fact.id();
+            let all = holders.entry(id).or_default();
+            all.extend(holder);
+            all.extend(sound.get(id).and_then(Record::owner));
+        }
+        let of = |id: Id| {
+            let known = holders.get(&id).cloned();
+            known.unwrap_or_else(|| sound.get(id).and_then(Record::owner).into_iter().collect())
+        };
+        let mut touched = Touched::default();
+        for id in holders.keys() {
+            // A point is in a curve, a curve or a note is in a clip, and a clip is on a track.
+            let mut next = vec![*id];
+            while let Some(id) = next.pop() {
+                match id.kind() {
+                    Kind::Clip => {
+                        touched.clips.insert(id);
+                        touched.tracks.extend(of(id));
+                    }
+                    Kind::Note | Kind::Curve | Kind::Point => next.extend(of(id)),
+                    _ => {}
+                }
+            }
+        }
+        touched
+    }
+}
+
+/// When it began as written, and its pitch. On one track that's the same note, whichever clip it's in.
+type Key = (i64, i64);
+
+pub(super) struct Held {
+    pub key: Key,
+    end: i64,
+    vel: i64,
+}
+
+/// The notes that are held at the start of a stretch, though they began before it.
+pub(super) fn held(span: &Span) -> Vec<Held> {
+    let Some(source) = &span.source else {
+        return vec![];
+    };
+    let into = (span.from - source.zero).rem_euclid(source.repeats);
+    let before = source.inside.notes.iter().take_while(|note| note.at < into);
+    let held = before.filter_map(|note| {
+        let end = (note.at + note.len).min(source.repeats);
+        (end > into).then_some(Held {
+            key: (span.from - (into - note.at), note.pitch),
+            end: span.from + (end - into),
+            vel: note.vel,
+        })
+    });
+    held.collect()
+}
+
+/// The notes that sounded, and where all the notes of the track were cut at once and began anew.
+pub(super) fn sounded(spans: &[Span]) -> (Vec<Sounded>, Vec<i64>) {
+    let (mut all, mut breaks): (Vec<Sounded>, _) = (vec![], vec![]);
+    // Those still sounding, and where each is in `all`.
+    let mut on: Vec<(Key, usize)> = vec![];
+    for span in spans {
+        let from = span.from;
+        let held = held(span);
+        let all_sound = held.iter().all(|h| on.iter().any(|(key, _)| *key == h.key));
+        let is_fresh = span.begins == Begins::Fresh || span.begins == Begins::Resumed && !all_sound;
+        let plays_the_rest = is_fresh || span.begins == Begins::Clip;
+        if is_fresh || plays_the_rest && !all_sound {
+            breaks.push(from);
+        }
+        for (key, n) in std::mem::take(&mut on) {
+            let same = held.iter().find(|h| h.key == key && !is_fresh);
+            if let Some(same) = same {
+                all[n].end = same.end;
+                on.push((key, n));
+            } else {
+                all[n].end = all[n].end.min(from);
+            }
+        }
+        for h in held {
+            // A note that an edit puts where the song already is isn't played.
+            if plays_the_rest && !on.iter().any(|(key, _)| *key == h.key) {
+                on.push((h.key, all.len()));
+                all.push(Sounded {
+                    start: from,
+                    end: h.end,
+                    pitch: h.key.1,
+                    vel: h.vel,
+                    since: from - h.key.0,
+                });
+            }
+        }
+        if let Some(source) = &span.source {
+            let (notes, repeats) = (&source.inside.notes, source.repeats);
+            let mut zero = source.zero + (from - source.zero).div_euclid(repeats) * repeats;
+            while zero < span.to {
+                let first = notes.partition_point(|note| zero + note.at < from);
+                for note in &notes[first..] {
+                    let start = zero + note.at;
+                    if note.at >= repeats || start >= span.to {
+                        break;
+                    }
+                    let end = zero + (note.at + note.len).min(repeats);
+                    if end >= span.to {
+                        on.push(((start, note.pitch), all.len()));
+                    }
+                    all.push(Sounded {
+                        start,
+                        end,
+                        pitch: note.pitch,
+                        vel: note.vel,
+                        since: 0,
+                    });
+                }
+                zero += repeats;
+            }
+        }
+        // One that ends right here goes on if it turns out to be longer from here on.
+        on.retain(|(_, n)| all[*n].end >= span.to);
+    }
+    let last = spans.last().map_or(0, |span| span.to);
+    for (_, n) in on {
+        all[n].end = all[n].end.min(last);
+    }
+    (all, breaks)
+}
+
+/// The part of what sounded between two running ticks, as if it had begun at the first.
+pub(super) fn part(all: &[Sounded], from: i64, to: i64) -> Vec<Sounded> {
+    let part = all.iter();
+    let part = part.filter(|one| one.start < to && one.end > from && one.end > one.start);
+    let part = part.map(|one| Sounded {
+        start: one.start.max(from),
+        end: one.end.min(to),
+        since: one.since + (from - one.start).max(0),
+        ..*one
+    });
+    let mut part: Vec<Sounded> = part.collect();
+    part.sort();
+    part
+}
+
+/// What a track's timeline plays from one place to another, if playing began there.
+pub(super) fn would_sound(sound: &Records, track: Id, from: i64, to: i64) -> Vec<Sounded> {
+    let span = |from: i64, to: i64, source: Option<Source>| Span {
+        from,
+        to,
+        begins: Begins::Clip,
+        source,
+        is_song: true,
+    };
+    let (mut spans, mut at) = (vec![], from);
+    for clip in timeline(sound, track) {
+        let (x, y) = (clip.at.max(from), clip.until.min(to));
+        if x >= y {
+            continue;
+        }
+        if x > at {
+            spans.push(span(at, x, None));
+        }
+        let inside = Arc::new(Inside::of(sound, clip.id));
+        spans.push(span(x, y, Some(clip.source(0, inside))));
+        at = y;
+    }
+    if at < to {
+        spans.push(span(at, to, None));
+    }
+    part(&sounded(&spans).0, from, to)
+}
