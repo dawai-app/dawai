@@ -76,12 +76,16 @@ impl Desk {
     }
 }
 
+/// What a cut into two slices or more says last of its own.
+const HEARS: &str =
+    "\nhear with \"what\": [\"Break\"] says how loud and how bright each one is";
+
 #[test]
 fn equal_parts_say_how_long_each_is() {
     let mut desk = desk(Some(8.0));
     let says = desk.does(cut(json!("8 equal")));
     let has = "Break has 8 slices, 1 beat each: Break/1 to Break/8";
-    assert_eq!(says, format!("{has}{UNUSED}"));
+    assert_eq!(says, format!("{has}{HEARS}{UNUSED}"));
     // One is 12,000 frames and an eighth of one, and half of one is rounded up.
     let at = [0, 12_000, 24_000, 36_000, 48_001, 60_001, 72_001, 84_001];
     assert_eq!(desk.frames(), at);
@@ -90,10 +94,10 @@ fn equal_parts_say_how_long_each_is() {
     // Chopped finer, the first eight stay, and so does what plays them.
     desk.does(json!([{"set": {"kit/sampler.samples": [line("break/3", "C2")]}}]));
     let says = desk.does(cut(json!("16 equal")));
-    let has = "Break has 16 slices, 0.5 beats each: Break/1 to Break/16\n\
-               Slices are numbered by where they start, so Break/2 is another slice now. What played a slice still plays \
-               the same one";
-    assert_eq!(says, has);
+    let has = "Break has 16 slices, 0.5 beats each: Break/1 to Break/16";
+    let moved = "\nSlices are numbered by where they start, so Break/2 is another slice now. What played a slice still \
+                 plays the same one";
+    assert_eq!(says, format!("{has}{HEARS}{moved}"));
     let now = desk.slices();
     assert!(first.iter().all(|slice| now.contains(slice)));
     let kit = desk.call("Juniper", look, json!({"at": ["kit/sampler"]}));
@@ -111,14 +115,14 @@ fn places_by_hand_are_cut_on_their_own_frame() {
     let mut in_beats = desk(Some(8.0));
     let says = in_beats.does(cut(json!([2, 0.75, 0, 1.5, 0.75])));
     let has = "Break has 4 slices: Break/1 to Break/4. They start at 0, 0.75, 1.5 and 2 beats";
-    assert_eq!(says, format!("{has}{UNUSED}"));
+    assert_eq!(says, format!("{has}{HEARS}{UNUSED}"));
     assert_eq!(in_beats.frames(), [0, 9000, 18_000, 24_000]);
 
     let mut in_seconds = desk(None);
     let says = in_seconds.does(cut(json!([0.21, 1])));
     let has = "Break has 2 slices: Break/1 to Break/2. They start at 0.21 and 1 seconds\n\
                What's before 0.21 seconds is in no slice";
-    assert_eq!(says, format!("{has}{UNUSED}"));
+    assert_eq!(says, format!("{has}{HEARS}{UNUSED}"));
     assert_eq!(in_seconds.frames(), [10_080, 48_000]);
     let says = in_seconds.does(cut(json!([1])));
     let has = "Break has 1 slice: Break/1. It starts at 1 second\nWhat's before 1 second is in no slice\n\
@@ -179,6 +183,7 @@ fn it_says_what_lost_its_slice_and_one_undo_brings_it_back() {
     let says = desk.does(cut(json!([0, 0.5])));
     let expected = "\
 Break has 2 slices: Break/1 to Break/2. They start at 0 and 0.5 beats
+hear with \"what\": [\"Break\"] says how loud and how bright each one is
 Kit/Sampler lost 3 entries of its samples, because their slices are gone: the ones on D2, F2 and C3 to C4
 Slices are numbered by where they start, so Break/2 is another slice now. What played a slice still plays the same one
 Kit/Grains has no recording now, so it makes no sound";
