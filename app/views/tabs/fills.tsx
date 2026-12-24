@@ -1,14 +1,16 @@
-// Stutter fills, along the song: four rows, one for each length of slice. Painting one asks for nothing until it's let go.
+// Stutter fills, along the song: four rows, one for each length of slice. Painting one asks for nothing until it's let go. By
+// keyboard there's a place that the arrows move, and the fill there is the selected one.
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Press } from "react";
-import { Drawing, colours, drawGrid, drawPlayhead, drawSelected, keyName, letters, trackPaint } from "../../look/index.ts";
+import { Drawing, colours, drawGrid, drawPlace, drawPlayhead, drawSelected, keyName, letters, trackPaint } from "../../look/index.ts";
 import { follow } from "../drag.ts";
 import { atLeast, fillAt, joined, put } from "../fills.ts";
 import { stepOf } from "../grid.tsx";
 import { RATES, type Fill } from "../model.ts";
 import { tab, type TabPart } from "../slot.ts";
-import { near, snapTo, stepLong } from "../snap.ts";
+import { near, nextLine, snapTo, stepLong } from "../snap.ts";
 import { Zooming } from "../timeline.ts";
 
+const TICK = 1 / 960; // beats
 const STILL = 6; // pixels. Moved less than this to the side, a fill keeps its time
 
 export default tab({
@@ -20,6 +22,8 @@ export default tab({
 
 /** A place in the lane: where along the song and on which row. `per`: pixels to a beat. */
 interface Where { beat: number; rate: Fill["rate"]; per: number }
+/** Where the keys are. */
+interface Place { at: number; rate: Fill["rate"] }
 
 function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   const { line, at } = inSong, box = useRef<HTMLDivElement>(null), stop = useRef<() => void>(undefined), pointer = useRef<number>(undefined), presses = useRef<[number?, number?]>([]);
@@ -29,7 +33,13 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   /** What's shown until dawai has answered, and the start of the selected one. */
   const draft = () => kept.get<readonly Fill[] | undefined>(`${key} draft`, undefined), picked = () => kept.get<number | undefined>(`${key} picked`, undefined);
   const pick = (from: number | undefined) => kept.set(`${key} picked`, from);
-  const fills = () => latest.current.track.fills, chosen = () => fills().find((f) => f.from === picked());
+  const fills = () => latest.current.track.fills, chosen = () => shown().find((f) => f.from === picked());
+  /** As they're seen. Keys go on from these, also before dawai has answered. */
+  const shown = () => draft() ?? fills();
+  const place = () => kept.get<Place | undefined>(`${key} place`, undefined);
+  const stand = (at: Place | undefined) => kept.set(`${key} place`, at);
+  /** Changes by key are asked one after another, so each is about what the one before left. */
+  const changes = useRef<Promise<unknown>>(Promise.resolve()), asking = useRef(0);
 
   const where = (m: { clientX: number; clientY: number }): Where => {
     const r = box.current!.getBoundingClientRect(), { line } = latest.current, [from, to] = line.view;
@@ -42,12 +52,17 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
     const { line } = latest.current;
     if (line instanceof Zooming) line.following = false;
     kept.set(`${key} draft`, shown);
-    try { await what(); } finally { if (kept.get(`${key} draft`, undefined) === shown) kept.set(`${key} draft`, undefined); }
+    asking.current++;
+    try { await (changes.current = changes.current.then(what)); } finally {
+      asking.current--;
+      if (kept.get(`${key} draft`, undefined) === shown) kept.set(`${key} draft`, undefined);
+    }
   };
 
   function press(e: Press<HTMLDivElement>) {
     if (e.button || e.ctrlKey || stop.current) return;
     e.currentTarget.focus({ preventScroll: true });
+    stand(undefined);
     const start = where(e), hit = fillAt(fills(), start.beat, start.rate, start.per), had = picked();
     presses.current = [presses.current[1], hit?.fill.from];
     pick(hit?.fill.from);
@@ -88,21 +103,74 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   function remove(f: Fill | undefined) {
     if (!f) return;
     pick(undefined);
-    void land(put(fills(), f).filter((x) => x !== f), () => latest.current.act.removeFill(latest.current.track.id, f));
+    void land(put(shown(), f).filter((x) => x !== f), () => latest.current.act.removeFill(latest.current.track.id, f));
   }
   /** Removes the fill, if the first of the two presses was on it already. */
   function twice(_: MouseEvent) {
     const [first, second] = presses.current;
     if (first !== undefined && first === second) remove(chosen());
   }
+  const step = (at: number) => { const by = stepOf(grid, latest.current.line.beat); return by ? stepLong(latest.current.song, at, by) : 0.25; };
+  const lineBy = (at: number, way: 1 | -1) => nextLine(latest.current.song, at, stepOf(grid, latest.current.line.beat), way);
+  /** Where the keys go on from: the place, or the selected fill, or else the playhead, or what's first in sight. */
+  const from = (): Place => {
+    const was = place() ?? chosen();
+    if (was) return "from" in was ? { at: was.from, rate: was.rate } : was;
+    const { line } = latest.current, now = at(), [first, last] = line.view;
+    return { at: snapped(now >= first && now < last ? now : first, line.beat, false, true), rate: 2 };
+  };
+  const reveal = (beat: number) => { const { line } = latest.current; if (line instanceof Zooming) line.reveal(beat); };
+  /** The place goes there, and the fill under it is selected. */
+  const goTo = (to: Place) => {
+    stand(to);
+    pick(shown().find((f) => f.rate === to.rate && to.at >= f.from - TICK / 2 && to.at < f.from + f.beats - TICK / 2)?.from);
+    reveal(to.at);
+  };
+  function change(was: Fill, now: Fill) {
+    if (now.from === was.from && now.beats === was.beats && now.rate === was.rate) return;
+    pick(now.from);
+    if (place()) stand({ at: now.from, rate: now.rate });
+    reveal(now.from);
+    void land(put(shown(), now, was), () => latest.current.act.changeFill(latest.current.track.id, was, now));
+  }
+  function arrow(mod: string, way: string) {
+    const along = way === "←" ? -1 : way === "→" ? 1 : 0, up = way === "↑" ? -1 : way === "↓" ? 1 : 0; // the rows go down
+    const here = from(), f = chosen(), row = (rate: number) => Math.max(0, Math.min(3, rate + up)) as Fill["rate"];
+    if (mod === "⌥") {
+      if (!f) return;
+      const rate = row(f.rate);
+      change(f, { ...f, from: along ? lineBy(f.from, along) : f.from, rate, beats: rate === f.rate ? f.beats : atLeast(f.beats, rate) });
+    } else if (mod === "⌥⇧") {
+      if (f && along) change(f, { ...f, beats: atLeast(f.beats + along * step(f.from + f.beats - (along < 0 ? TICK : 0)), f.rate) });
+    } else if (mod === "⌘") { // to the next edge of a fill on this row
+      const edges = shown().filter((x) => x.rate === here.rate).flatMap((x) => [x.from, x.from + x.beats]).filter((x) => (x - here.at) * along > TICK / 2);
+      if (edges.length) goTo({ ...here, at: along > 0 ? Math.min(...edges) : Math.max(...edges) });
+    } else if (mod === "") {
+      if (!place() && !f) return goTo(here); // the first press only shows where it is
+      goTo({ at: along ? lineBy(here.at, along) : here.at, rate: row(here.rate) });
+    }
+  }
+  /** Selects the fill at the place, or puts one there. */
+  function add() {
+    const here = from();
+    goTo(here);
+    if (chosen()) return;
+    const now: Fill = { from: here.at, beats: atLeast(step(here.at), here.rate), rate: here.rate };
+    pick(now.from);
+    void land(put(shown(), now), () => latest.current.act.putFill(latest.current.track.id, now));
+  }
   function keys(e: KeyboardEvent) {
-    const name = keyName(e), f = chosen();
-    if (name === "⌫") { if (!stop.current && !e.repeat) remove(f); }
-    else if (name === "ESCAPE" && f) pick(undefined);
-    else if (name === "⌘E" && f && !stop.current) { // where the pointer is, if that's inside it, and otherwise in the middle
+    const name = keyName(e), f = chosen(), arrows = /^([⌥⇧⌘]*)([←→↑↓])$/.exec(name);
+    // A key that's held down doesn't ask again while a request has no answer.
+    const free = !stop.current && !(e.repeat && asking.current);
+    if (arrows) { if (!stop.current && (!arrows[1]!.startsWith("⌥") || free)) arrow(arrows[1]!, arrows[2]!); }
+    else if (name === "↩") { if (free && !e.repeat) add(); }
+    else if (name === "⌫") { if (free && !e.repeat) remove(f); }
+    else if (name === "ESCAPE" && (f || place())) { pick(undefined); stand(undefined); }
+    else if (name === "⌘E" && f) { // where the pointer is, if that's inside it, and otherwise in the middle
       const x = pointer.current, inside = x !== undefined && x > f.from && x < f.from + f.beats;
       const cut = inside ? x : snapTo(latest.current.song, f.from + f.beats / 2, 0);
-      void land(undefined, () => latest.current.act.cutFill(latest.current.track.id, cut));
+      if (free && !e.repeat) void land(undefined, () => latest.current.act.cutFill(latest.current.track.id, cut));
     } else return;
     e.preventDefault();
     e.stopPropagation();
@@ -116,6 +184,12 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
   useEffect(() => () => stop.current?.(), [key]);
 
   const paint = trackPaint(track.colour);
+  /** The selected fill or the place, in words for who can't see them. */
+  const said = () => {
+    const f = chosen(), here = place();
+    if (f) return `${RATES[f.rate].name} fill at beat ${+(f.from + 1).toFixed(2)}, ${+f.beats.toFixed(2)} beats`;
+    return here ? `${RATES[here.rate].name}, beat ${+(here.at + 1).toFixed(2)}` : "";
+  };
   /** Where the fill that's sounding starts. */
   const sounds = () => { const now = at(); return track.silent || track.paused ? undefined : (draft() ?? track.fills).find((f) => now >= f.from && now < f.from + f.beats)?.from; };
   return (
@@ -131,7 +205,7 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
           }
           c.globalAlpha = 1;
           drawGrid(c, { x: 0, y: 0, w, h }, view, line.bars());
-          const all = draft() ?? track.fills, chosen = picked();
+          const all = shown(), selected = picked(), here = place();
           all.forEach((f, i) => {
             const before = all[i - 1], goes = joined(before, f), on = f.from === sounding;
             const colour = on ? paint.colour : paint.editor.note, slice = RATES[f.rate].beats, top = f.rate * row + 3, left = x(f.from), right = x(f.from + f.beats);
@@ -158,8 +232,9 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
               c.fillStyle = colours.ink;
               c.fillText(f.says, left + 5, top + row / 2 + 1);
             }
-            if (f.from === chosen) drawSelected(c, { x: left - 2, y: top - 2, w: right - left + 3, h: row - 2 });
+            if (f.from === selected) drawSelected(c, { x: left - 2, y: top - 2, w: right - left + 3, h: row - 2 });
           });
+          if (here) drawPlace(c, { x: x(here.at) + 1, y: here.rate * row + 4, w: Math.max(6, step(here.at) * long - 2), h: row - 8 });
           c.font = `${letters.normal} 12px ${letters.font}`;
           RATES.forEach(({ name }, r) => {
             c.fillStyle = colours.well;
@@ -172,6 +247,7 @@ function Fills({ track, song, grid, kept, act, inSong, openTrack }: TabPart) {
           const view = line.view, now = at();
           if (now >= view[0] && now <= view[1]) drawPlayhead(c, openTrack ? line.x(now) : ((now - view[0]) * w) / (view[1] - view[0]), 0, h, track.silent);
         }} />
+      <span className="spoken" role="status">{said()}</span>
     </div>
   );
 }

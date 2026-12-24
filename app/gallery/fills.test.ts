@@ -57,3 +57,39 @@ test("a painted fill asks once when it's let go, and so do a move, a resize, a c
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults, []);
 });
+
+test("by keyboard alone a fill is added, moved, made longer and removed, one request each", async () => {
+  const { page, faults } = await gallery.open("view=Song&pretend=filled&open=bass");
+  const lane = page.getByRole("application", { name: "Stutter fills" });
+  await page.getByRole("button", { name: "Whole song" }).click(); // the grid is a bar
+  await lane.scrollIntoViewIfNeeded();
+  await settled(page);
+  const asked = () => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "edit" ? [m.steps as unknown as Record<string, unknown>[]] : [])));
+  /** The next action changes nothing, as the program knows no curves. */
+  const ask = async (key: string) => {
+    await page.evaluate(() => { (window as unknown as Its).pretend.acts = { did: [] }; });
+    await page.keyboard.press(key);
+    await frames(page);
+    await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered);
+    await settled(page);
+    return (await asked()).at(-1)!;
+  };
+  const press = async (...keys: string[]) => { for (const key of keys) await page.keyboard.press(key); await frames(page); };
+  const of = { node: "n900", switch: "hold", with: ["slice"] };
+  await lane.focus();
+
+  // The playhead is at beat 40, so that's where the place shows first. Two bars back and a row down is the 1/32 fill.
+  await press("ArrowLeft", "ArrowLeft", "ArrowDown");
+  assert.equal(await lane.getByRole("status").textContent(), "1/32 fill at beat 37, 4 beats");
+  assert.deepEqual(await asked(), []);
+  assert.deepEqual(await ask("Alt+ArrowRight"), [{ do: "move_held", ...of, from: 36, until: 40, to: 40 }]);
+  await press("ArrowLeft");
+  assert.deepEqual(await ask("Alt+Shift+ArrowRight"), [{ do: "resize_held", ...of, from: 36, until: 40, to: { from: 36, until: 44 } }]);
+  assert.deepEqual(await ask("Delete"), [{ do: "let_go", ...of, from: 36, until: 40 }]);
+  await press("ArrowRight", "ArrowRight", "ArrowRight");
+  const [added] = await ask("Enter");
+  assert.deepEqual([added!.do, added!.with, added!.from, added!.until], ["hold_switch", { slice: 0.125 }, 48, 52]);
+  assert.equal((await asked()).length, 4);
+  assert.deepEqual(await problems(page), []);
+  assert.deepEqual(faults, []);
+});
