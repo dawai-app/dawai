@@ -111,7 +111,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 - For a drum with noise on top of a tone, use two boxes on the same note, one for each.
 - For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.
 - **Every box plays every note on its track.** With several drums on one track, set `lowest` and `highest` of each box to its own note, such as both `C2` for one and both `D2` for the next.
-- **Slices of a recording work the same way.** In the sampler's `samples`, give each slice its own note as `lowest` and `highest`, with `follow` off. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap.
+- **Slices of a recording work the same way.** In the sampler's `samples`, `{"slices": "chop", "from": "C2"}` gives each slice its own note, from C2 up. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap.
 
 ## Movement
 
