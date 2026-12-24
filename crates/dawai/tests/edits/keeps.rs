@@ -274,9 +274,10 @@ fn differs(a: &[[f32; 2]], b: &[[f32; 2]]) -> Option<f64> {
 /// moment. So the keep waits with it, as any other cut does (#934).
 #[test]
 fn ahead_of_the_song_it_waits_with_a_change_on_the_clip_it_cuts() {
-    let (without, _, alone) = with_a_change_that_waits(2, None);
-    let step = json!({"keep": "last 1 bars", "at": "4|1"});
-    let (with, says, waiting) = with_a_change_that_waits(2, Some(step));
+    let (without, _, alone) = with_a_change_that_waits(3, None);
+    // It sounds the same there, so nothing but the change can make a difference.
+    let step = json!({"keep": "bar 2", "at": "4|1"});
+    let (with, says, waiting) = with_a_change_that_waits(3, Some(step));
     assert_eq!(differs(&with, &without), None, "{says}");
     let [change, keep] = waiting[..] else {
         panic!("{waiting:?}");
