@@ -187,7 +187,7 @@ test("an action's answer brings its ids and what it did, once, and nothing is sh
   const outcome = { copied: [{ id: "c32", copy: "c9000" }] } as const;
   pretend.acts = { did: [{ made: { id: "c9000", kind: "clip", in: "t10", name: "Long notes", loop: 8, from: 0, at: 128, for: 32 } }], ids: { "?1": "c9000" }, outcome: { copied: [...outcome.copied] } };
   pretend.answer(1);
-  assert.deepEqual(await copied, { is: "done", ids: { "?1": "c9000" }, outcome });
+  assert.deepEqual(await copied, { is: "done", number: 501, ids: { "?1": "c9000" }, outcome });
   assert.deepEqual([(asks()[1] as unknown as { steps: unknown[] }).steps, clips()], [[{ set: "c9000", field: "name", now: "Again" }], ["Long notes", "Again"]]);
   pretend.answer();
   assert.deepEqual([(await named).is, clips()], ["done", ["Long notes", "Again"]]);
