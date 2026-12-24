@@ -106,6 +106,10 @@ impl Stage {
 
     /// Gives everything that's waiting its moment again, after the song's course has changed at this running tick.
     pub(crate) fn work_out_again(&mut self, before: &Clock, running: Ticks) {
+        // Once the loop is off, or the song is in it, there's nowhere to take the song.
+        if !self.clock.is_outside() {
+            self.queue.retain(|_, item| !item.own);
+        }
         let mut moved = vec![];
         for (number, item) in self.queue.iter().filter(|(_, item)| !item.due) {
             let (moment, missed) = self.moment_again(item, before, &self.clock, running);

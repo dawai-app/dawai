@@ -159,6 +159,9 @@ struct Known {
     sounding: Result<Plain, String>,
 }
 
+/// The song's course, what waits, and what then already waited for the next bar instead of its own.
+type Was = (Course, Vec<Waiting>, BTreeSet<u64>);
+
 struct Session {
     known: RefCell<Option<Rc<Known>>>,
     dice: Dice,
@@ -175,6 +178,10 @@ struct Session {
     missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
     missed: BTreeSet<u64>,
+    /// How many were told since the last count that their bar doesn't come again.
+    went_by: u64,
+    /// The longest bar there has been, in ticks.
+    longest: i64,
     cues: BTreeSet<u64>,
     /// What each waiting cue is about.
     cued: BTreeMap<u64, Id>,
@@ -214,6 +221,8 @@ impl Session {
             known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
+            went_by: 0,
+            longest: 0,
             cues: BTreeSet::new(),
             cued: BTreeMap::new(),
             acts: BTreeMap::new(),
@@ -228,12 +237,34 @@ impl Session {
         }
     }
 
+    /// Whatever takes the news also keeps in mind what now waits for the next bar instead.
+    fn take_news(&mut self) -> Vec<News> {
+        let all = self.stage.take_news();
+        for news in &all {
+            if let Told::WentBy { .. } = news.what {
+                self.missed.insert(news.number);
+                self.went_by += 1;
+            }
+        }
+        all
+    }
+
     fn run(mut self, counts: &mut Counts) {
         for _ in 0..20 {
             self.edit(counts); // something to play with first
         }
         self.stage.play();
         for turn in 0..120 {
+            // Something waits for a bar to come round again. Now and then it doesn't.
+            let comes_again = |w: &Waiting| self.again.contains(&w.number) && !w.held;
+            if self.performs && self.stage.waiting().iter().any(comes_again) && self.dice.one_in(4)
+            {
+                self.loops(Loops::Off);
+            }
+            let band = self.stage.course().goes_round();
+            if let Some(band) = band.filter(|_| self.performs && self.dice.one_in(8)) {
+                self.at_the_loops_end(band, counts);
+            }
             match self.dice.whole(1, 24) {
                 1..=9 => self.edit(counts),
                 10 | 11 => self.undo(counts),
@@ -246,20 +277,24 @@ impl Session {
                 18 => self.launch(),
                 _ => self.play(counts),
             }
-            for news in self.stage.take_news() {
-                match news.what {
-                    Told::Moved { from: Some(_), .. } => {
-                        *counts.entry("moved".into()).or_default() += 1;
-                    }
-                    Told::WentBy { .. } => {
-                        self.missed.insert(news.number);
-                        *counts
-                            .entry("its bar didn't come again".into())
-                            .or_default() += 1;
-                    }
-                    _ => {}
+            for news in self.take_news() {
+                if let Told::Moved { from: Some(_), .. } = news.what {
+                    *counts.entry("moved".into()).or_default() += 1;
                 }
             }
+            if self.went_by > 0 {
+                *counts
+                    .entry("its bar didn't come again".into())
+                    .or_default() += self.went_by;
+                self.went_by = 0;
+            }
+            // Every length there has been, because the song can still be in a bar that was longer.
+            let signatures = self.stage.sound().of(Kind::Signature);
+            let long = signatures.map(|(_, r)| {
+                let part = |field| r.get(field).and_then(Value::whole).unwrap();
+                part("top") * 3_840 / part("bottom")
+            });
+            self.longest = long.max().unwrap().max(self.longest);
             self.keeps_to_the_loop(counts);
             self.the_next_bars_come(counts);
             self.plays_what_it_was_told(counts);
@@ -408,9 +443,13 @@ impl Session {
         }
     }
 
+    fn was(&self) -> Was {
+        (self.course(), self.stage.waiting(), self.missed.clone())
+    }
+
     /// After a jump, a new stretch to go round, or a new tempo or signature, everything that was waiting has the right
     /// moment.
-    fn moved_right(&self, before: &Course, lines: &[Waiting]) {
+    fn moved_right(&self, (before, lines, missed): &Was) {
         let after = self.course();
         for line in self.stage.waiting().iter().filter(|w| !w.held) {
             let old = lines.iter().find(|w| w.number == line.number && !w.held);
@@ -421,7 +460,7 @@ impl Session {
             let bars = old.lands.map_or(1, |at| before.bars_to_go(at.running));
             let sound = self.stage.sound();
             // A bar that went by while a recording loaded became the next bar, and stays that.
-            let missed = self.missed.contains(&line.number);
+            let missed = missed.contains(&line.number);
             let asked = if missed { When::Bar } else { line.asked };
             let moment = match asked {
                 When::AtBar(bar) if self.again.contains(&line.number) => {
@@ -436,10 +475,10 @@ impl Session {
     }
 
     fn goes(&mut self, to: Ticks) {
-        let (before, lines) = (self.course(), self.stage.waiting());
+        let was = self.was();
         self.stage.jump(to);
         assert_eq!(self.stage.now().song, to);
-        self.moved_right(&before, &lines);
+        self.moved_right(&was);
     }
 
     /// A person's, right now.
@@ -464,7 +503,7 @@ impl Session {
         }
     }
 
-    /// While it's on, the song is in the bars it's out to, or gets there in less than a bar. Or something waits to take it there.
+    /// While it's on, the song is in the bars it's out to, or gets there within a bar, as long as the bars were. Or something waits to take it there.
     fn keeps_to_the_loop(&self, counts: &mut Counts) {
         let (course, map) = (self.stage.course(), self.stage.time_map());
         let now = self.stage.looping();
@@ -488,7 +527,7 @@ impl Session {
         let song = self.stage.now().song;
         if course.round() == Some((now.from, now.to)) {
             assert!(song < now.to && course.goes_round().is_some());
-            assert!(song.0 >= now.from.0 - 7_680, "{song:?} {now:?}");
+            assert!(song.0 >= now.from.0 - self.longest, "{song:?} {now:?}");
             count("goes round");
         } else {
             let waiting = self.stage.waiting();
@@ -580,7 +619,7 @@ impl Session {
         let before = self.sounding(&earlier).unwrap();
         let used = files_for(&before, &plain(self.stage.sound()));
         assert!(used.is_subset(&self.loaded), "it can't be heard yet");
-        let news = self.stage.take_news();
+        let news = self.take_news();
         let mut forward: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
         for told in &news {
             // A launch brings forward what makes its clip.
@@ -1004,22 +1043,29 @@ impl Session {
                 its.map(|(id, _)| id).collect()
             }
         };
-        let (before, lines) = (self.course(), self.stage.waiting());
+        let was = self.was();
         let Ok(asked) = self.stage.cue("launch", acts.clone(), ask) else {
             return;
         };
-        self.is_for_the_next_time(asked.number, when, &before);
+        self.is_for_the_next_time(asked.number, when, &was.0);
         if let (Some(_), [Act::Play { from: Some(to) }]) = (&asked.landed, &acts[..]) {
             assert_eq!(self.stage.now().song, *to);
-            self.moved_right(&before, &lines);
+            self.moved_right(&was);
         }
         if let [Act::Loop(_)] = acts[..] {
             // It can take the place of others that waited, which nobody hears of again.
             let left = self.stage.waiting();
             self.cues
                 .retain(|n| left.iter().any(|line| line.number == *n));
-            if asked.waiting.is_none() {
-                self.moved_right(&before, &lines);
+            let changed = |l: &Landed| l.goes_round || l.turn.is_some();
+            if asked.landed.as_ref().is_some_and(changed) {
+                self.moved_right(&was);
+            } else if asked.waiting.is_none() {
+                // It was like that already, so nothing else gets another moment.
+                for line in self.stage.waiting() {
+                    let old = was.1.iter().find(|w| w.number == line.number).unwrap();
+                    assert_eq!(old.lands, line.lands);
+                }
             }
         }
         let itself = |l: &Landed| l.cues.contains(&asked.number);
@@ -1067,28 +1113,54 @@ impl Session {
             _ => {
                 // A new tempo or signature, on the way.
                 let ask = self.ask();
-                let (field, to) = match self.dice.whole(1, 2) {
-                    1 => ("bpm", Value::Number(self.dice.whole(40, 300) as f64)),
-                    _ => ("top", Value::Whole(self.dice.whole(1, 9))),
-                };
-                let kind = if field == "bpm" {
-                    Kind::Tempo
-                } else {
-                    Kind::Signature
+                let (kind, field, to) = match self.dice.whole(1, 2) {
+                    1 => {
+                        let bpm = self.dice.whole(40, 300) as f64;
+                        (Kind::Tempo, "bpm", Value::Number(bpm))
+                    }
+                    _ => {
+                        let top = self.dice.whole(1, 9);
+                        (Kind::Signature, "top", Value::Whole(top))
+                    }
                 };
                 let id = self.stage.sound().of(kind).next().unwrap().0;
-                let (before, lines) = (self.course(), self.stage.waiting());
-                let (edits, map) = (self.landed.len(), self.stage.time_map().clone());
-                self.asks(vec![Step::set(id, field, to)], ask, counts);
-                // A later one can have settled it already, and then the timing stays as it was.
-                let changed = *self.stage.time_map() != map;
-                if self.landed.len() == edits + 1 && changed {
-                    self.moved_right(&before, &lines);
-                }
+                self.new_time(Step::set(id, field, to), ask, counts);
             }
         }
         if self.dice.one_in(3) {
             self.stage.play();
+        }
+    }
+
+    fn new_time(&mut self, step: Step, ask: Ask, counts: &mut Counts) {
+        let was = self.was();
+        let (edits, map) = (self.landed.len(), self.stage.time_map().clone());
+        self.asks(vec![step], ask, counts);
+        // A later one can have settled it already, and then the timing stays as it was.
+        let changed = *self.stage.time_map() != map;
+        if self.landed.len() == edits + 1 && changed {
+            self.moved_right(&was);
+        }
+    }
+
+    /// The song is near the loop's end. An agent asks for the loop's first bar, which comes round again, or a new signature can
+    /// take the bars away from under the song.
+    fn at_the_loops_end(&mut self, (start, end): (Ticks, Ticks), counts: &mut Counts) {
+        self.goes(Ticks(end.0 - 32));
+        if self.dice.one_in(2) {
+            let bar = self.stage.time_map().bar_beat(start).bar;
+            let ask = Ask::agent(By::new(&self.people[1], 0, 1)).at(When::AtBar(bar));
+            let dice = &mut self.dice;
+            let steps = self.stage.make_steps(|song| allowed(song, dice));
+            self.asks(steps, ask, counts);
+        } else {
+            let ask = Ask::person(By::new(&self.people[0], 0, 1)).at(When::Now);
+            // The one the loop is in.
+            let at = |r: &Record| r.get("at").and_then(Value::time).filter(|at| *at <= start);
+            let all = self.stage.sound().of(Kind::Signature);
+            let its = all.filter_map(|(id, r)| Some((at(r)?, id))).max();
+            let top = self.dice.whole(1, 3);
+            self.new_time(Step::set(its.unwrap().1, "top", top), ask, counts);
         }
     }
 
@@ -1167,7 +1239,7 @@ impl Session {
             }
         }
         self.landed_now(landed.as_ref(), counts);
-        for news in self.stage.take_news() {
+        for news in self.take_news() {
             if let Told::Moved { from: None, to } = news.what {
                 let lines = self.stage.waiting();
                 let line = lines.iter().find(|w| w.number == news.number);
@@ -1243,7 +1315,7 @@ impl Session {
             _ => self.dice.whole(1, 8_000),
         };
         let (from, mut to) = (self.played, self.played + blocks * 32);
-        self.stage.take_news();
+        self.take_news();
         // Only just past where a cue starts or stops the song, or a track. What's worked out here has one course.
         let turns = self.stage.coming(to);
         if let Some(turn) = turns
@@ -1343,7 +1415,7 @@ impl Session {
             self.cued.retain(|cue, _| !now.cues.contains(cue));
             self.performed(now);
         }
-        self.stage.take_news();
+        self.take_news();
         self.sounds_right();
     }
 
