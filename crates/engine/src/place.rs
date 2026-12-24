@@ -504,8 +504,8 @@ impl Way {
         let map = &self.map;
         let own = &self.now.of;
         let begins_again = timing.begins;
-        // Where it stood still nothing was played.
-        let over = if begins_again { at.min(self.stops) } else { at };
+        // Where it stands still nothing is played, also if only the tempo changes there.
+        let over = at.min(self.stops);
         let next = own.next(over, &was);
         let heard = next.running;
         // Where the song is by the course that's given. If that's where it is already, nothing changes.
@@ -516,7 +516,7 @@ impl Way {
             // If it comes late, the song is where it would have been.
             Some(given) if begins_again => Some(*given),
             Some(given) => Some(given.taken_at(at, heard, map)),
-            None => timing.tempo.then(|| own.go_on(at, &was, map)),
+            None => timing.tempo.then(|| own.go_on(over, &was, map)),
         };
         let follows = of.as_ref().unwrap_or(own);
         let pass = follows.pass(at);
