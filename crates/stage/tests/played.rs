@@ -177,7 +177,7 @@ fn it_goes_back_to_when_the_song_was_opened_and_ten_minutes_of_playing_at_most()
     for _ in 0..350 {
         goes_on(&mut stage, 1.0);
     }
-    for (_, number) in [("a1", old), ("a2", number)] {
+    for number in [old, number] {
         let (since, bars) = since(&stage, number).unwrap();
         assert_eq!(since, Since::TooLongAgo);
         assert!((298..=301).contains(&bars.len()), "{}", bars.len());
