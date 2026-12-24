@@ -131,6 +131,7 @@
 .song-track.open .track-name::before { transform: rotate(45deg); }
 .head .launches { display: flex; gap: 3px; }
 .head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
+.head .launches:has(.launch[data-cannot]) .button { background: none; color: var(--dim); } /* it still opens the list, but it looks like the buttons beside it */
 /* "Clip" would cover the handle on a level this short, so it goes above it, at the end of the name's place. */
 .head { anchor-scope: --name; }
 .head .track-name { anchor-name: --name; }
