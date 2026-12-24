@@ -252,6 +252,7 @@ mod tests {
             node,
             at: time::Ticks(0),
             went: vec![(node, why)],
+            once_more: vec![],
         };
         tell.send(tried(Some(WhyFailed::Stopped))).unwrap();
         let says = waits(Some(told)).ends(&|| Ok(())).unwrap();
