@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-24
 
+- Each section shows how loud it is, and Keep is quicker. Typed values also work on automation lanes and points. ([#961](https://github.com/dawai-app/dawai/pull/961))
 - Typed values: a setting can be given in its own unit, and the list of units is in one place. ([#945](https://github.com/dawai-app/dawai/pull/945))
 - The note tools now have buttons in the window: transpose, octaves, swing, humanise, reverse and snap. ([#938](https://github.com/dawai-app/dawai/pull/938))
 - Keep turns the last bars, as they were heard, into clips in the song. ([#932](https://github.com/dawai-app/dawai/pull/932))
