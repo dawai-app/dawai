@@ -2,7 +2,7 @@
 use crate::look::values::Reading;
 use crate::names::{Names, Of};
 use crate::places::plain;
-use song::{Change, FromTo, Id, Kind, NodeInfo, Record, Records, Song};
+use song::{Change, FromTo, Id, Kind, NodeInfo, NoteNames, Record, Records, Song};
 use stage::Found;
 use std::sync::LazyLock;
 use time::Ticks;
@@ -12,6 +12,17 @@ pub const MOST_LISTED: usize = 20;
 
 /// The same for a refusal, which is read at a moment when little else matters.
 const MOST_IN_A_REFUSAL: usize = 10;
+
+/// This near a note it's that note, in cents.
+pub const IN_TUNE: f64 = 3.0;
+
+/// `F1` for 43.6535 Hz. Nothing if it's between two notes, or not one that a clip can have.
+pub fn note_at(hz: f64, notes: NoteNames) -> Option<String> {
+    let pitch = 69.0 + 12.0 * (hz / 440.0).log2();
+    let note = pitch.round();
+    let is_near = (pitch - note).abs() * 100.0 <= IN_TUNE;
+    (is_near && (0.0..=127.0).contains(&note)).then(|| notes.write(note as i64))
+}
 
 /// Its name on one line, even one that can't be looked up by it.
 pub fn shown_name(records: &Records, id: Id) -> String {
