@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn after_a_fault_it_still_answers_every_line() {
         let song = test_song(1).unwrap();
-        let owner = Owner::start(crate::windows(String::new()), || {
+        let owner = Owner::start(crate::windows(String::new(), &crate::You::nobody()), || {
             OpenSong::new(song, Moves::Steps)
         })
         .unwrap();
