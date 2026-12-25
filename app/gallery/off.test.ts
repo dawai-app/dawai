@@ -90,3 +90,12 @@ test("the real window shows none of it until dawai says what's off", async () =>
   assert.equal(await page.locator(".autoback, .off-mark, .turn-back").count(), 0);
   await gallery.done(page);
 });
+
+test("a level in Song says what moves it, and has no A while your ramp has it", async () => {
+  const { page } = await gallery.open("view=Song&state=off"), level = (name: string) => page.locator(".head .level", { has: page.getByRole("slider", { name: `${name} level` }) });
+  assert.match((await level("Bass").getByRole("slider").getAttribute("aria-valuetext"))!, /, moved by your ramp, automation off$/);
+  assert.equal(await level("Bass").locator(".off-mark").count(), 0);
+  assert.equal(await level("Lead").locator(".off-mark").count(), 1, "off and nothing moving it");
+  assert.match((await level("Bass").getAttribute("class"))!, /\bhollow\b/);
+  await gallery.done(page);
+});

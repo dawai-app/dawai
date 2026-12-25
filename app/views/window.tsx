@@ -321,6 +321,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       </>}
       panel={panel}
       onPanel={setPanel}
+      clipped={!none && song.master?.clipped}
+      onSeen={act.clearClipped}
       off={!!trouble}
     >
       {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} picked={picked} naming={naming} onNaming={setNaming} />}
