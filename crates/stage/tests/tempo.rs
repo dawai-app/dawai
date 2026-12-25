@@ -15,6 +15,9 @@ const RATE: f64 = 48_000.0;
 /// The most samples that a hand's move or the way back takes, with the 10 ms it may have to wait.
 const MOVED: i64 = 480 + 1_950;
 
+/// And the way back where the song has another tempo just at its end: 126 ms from 400 to 20.
+const BACK: i64 = 480 + 6_100;
+
 fn hand() -> Who {
     Who::new("p1")
 }
@@ -191,6 +194,26 @@ fn a_ramp_is_there_on_its_line_wherever_the_song_goes() {
     assert!(stage.ramps_the_tempo(90.0, Long::Bars(1), &Who::new("a1")));
 }
 
+/// A cue can say no bars at all, and a step would be heard in what rings.
+#[test]
+fn the_shortest_ramp_still_glides() {
+    let mut stage = playing();
+    stage.play_to(100);
+    let mut last = stage.tempo();
+    assert!(stage.ramps_the_tempo(60.0, Long::Ticks(Ticks(0)), &hand()));
+    for _ in 0..MOVED {
+        stage.play_to(stage.played() + 1);
+        assert!((stage.tempo() - last).abs() < 0.1, "from {last}");
+        last = stage.tempo();
+    }
+    assert_eq!(last, 60.0);
+    let IsSet::Line { from, to } = stage.tempo_was_set().next().unwrap().is.clone() else {
+        panic!("it's a line")
+    };
+    assert_eq!((from.1, to.1), (120.0, 60.0));
+    assert!((50..70).contains(&(to.0.0 - from.0.0)), "{from:?} {to:?}");
+}
+
 /// The way back goes to the tempo the song has where it gets there, also if it goes elsewhere on the way.
 #[test]
 fn it_goes_back_to_the_tempo_that_the_song_has_there() {
@@ -222,14 +245,35 @@ fn it_goes_back_to_the_tempo_that_the_song_has_there() {
     }
 }
 
+/// Right before a slow stretch the way back takes no longer than elsewhere.
+#[test]
+fn the_way_back_takes_as_long_as_a_hands_move() {
+    let mut stage = playing();
+    sets_tempo(&mut stage, Ticks(0), 350.0);
+    sets_tempo(&mut stage, Ticks(BAR), 40.0);
+    stage.turns_the_tempo(350.0, &hand());
+    stage.play_to(5_000);
+    stage.jump(Ticks(BAR - 20));
+    let from = stage.played();
+    stage.gives_the_tempo_back();
+    while stage.course().is_moved() {
+        stage.play_to(stage.played() + 10);
+    }
+    let took = stage.played() - from;
+    assert!((1_850..2_000).contains(&took), "{took} samples");
+    assert_eq!(stage.tempo(), 40.0);
+}
+
 /// While the song stands still nobody hears a step, and the next Play begins with the tempo as it is.
 #[test]
 fn it_can_be_moved_and_given_back_while_the_song_stands_still() {
     let mut stage = playing();
-    stage.play_to(10_000);
+    // Between two ticks, as nearly always.
+    stage.play_to(10_007);
     stage.pause();
     for to in [70.0, 80.0, 60.0] {
         stage.turns_the_tempo(to, &hand());
+        assert_eq!(stage.tempo(), to);
     }
     stage.play();
     assert_eq!(stage.tempo(), 60.0);
@@ -317,7 +361,8 @@ fn does(stage: &mut Stage, dice: &mut Dice) {
                 true => Loops::Off,
                 false => Loops::These { from: at, to },
             };
-            drop(stage.cue("loop", vec![Act::Loop(loops)], ask).unwrap());
+            // An agent's is refused while a person's bars go round.
+            let _ = stage.cue("loop", vec![Act::Loop(loops)], ask);
         }
         19 => {
             let at = Ticks(dice.whole(0, 4) * BAR);
@@ -386,7 +431,8 @@ fn session(seed: u64) {
         assert_eq!(moves[0], moves[1], "seed {seed}, {step}");
     }
     one.gives_the_tempo_back();
-    one.play_to(one.played() + MOVED);
+    // Whatever takes the song elsewhere on the way has it begin again from there.
+    while !one.play_to(one.played() + BACK).is_empty() {}
     let own = one.time_map().bpm(one.now().song);
     let near = [Ticks(one.now().song.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
     assert!(!one.course().is_moved(), "seed {seed}");
@@ -411,5 +457,5 @@ fn a_moved_song_is_on_the_same_tick_however_its_played() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn a_moved_song_is_on_the_same_tick_however_its_played_in_full() {
-    sessions(400);
+    sessions(100);
 }

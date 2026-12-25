@@ -113,16 +113,22 @@ impl Clock {
         }
     }
 
+    /// The running tick on which a glide to this tempo is over, if it begins here. While the song stands still it's over
+    /// already: it's the tick before, because the place is mostly between two.
+    fn glides_until(&self, to: f64) -> Ticks {
+        let now = self.now().running;
+        if !self.playing {
+            return Ticks(now.0 - 1);
+        }
+        let is = self.course().bpm(self.played(), self.map());
+        Ticks(now.0 + (between(is, to) * TICKS * GLIDE).round() as i64)
+    }
+
     fn moves_the_tempo(&mut self, goes: Goes) {
         let (now, played) = (self.now(), self.played());
-        let is = self.course().bpm(played, self.map());
-        let glide = |to: f64| match self.playing {
-            true => Ticks(now.running.0 + (between(is, to) * TICKS * GLIDE).round() as i64),
-            false => now.running,
-        };
         let (to, until, back) = match goes {
-            Goes::By(to) => (to, glide(to), None),
-            Goes::Over { to, until } => (to, until, None),
+            Goes::By(to) => (to, self.glides_until(to), None),
+            Goes::Over { to, until } => (to, until.max(self.glides_until(to)), None),
             Goes::Back => {
                 if !self.course().is_moved() {
                     return;
@@ -131,8 +137,15 @@ impl Clock {
                     return self.is_given_back();
                 }
                 // It goes to the tempo the song has where it gets there.
-                let until = glide(self.map().bpm(now.song));
-                let to = self.map().bpm(self.place(until).song);
+                let there = |until: Ticks| self.map().bpm(self.place(until).song);
+                // How long that takes depends on the tempo it ends on, and the other way round.
+                let mut until = self.glides_until(self.map().bpm(now.song));
+                for _ in 0..2 {
+                    until = self.glides_until(there(until));
+                }
+                // With another tempo just there it can go to and fro. Then it's the longer way, of 126 ms at most.
+                let until = until.max(self.glides_until(there(until)));
+                let to = there(until);
                 (to, until, Some(until))
             }
         };
@@ -186,8 +199,8 @@ impl Stage {
         }
     }
 
-    /// The tempo goes from where it is to another one, evenly by the running clock, and stays there. While the song stands still
-    /// it waits. Says no if someone else has a hand on it.
+    /// The tempo goes from where it is to another one, evenly by the running clock, and stays there. It takes at least
+    /// as long as a hand's move. While the song stands still it waits. Says no if someone else has a hand on it.
     pub fn ramps_the_tempo(&mut self, to: f64, over: Long, who: &Who) -> bool {
         let has = |taken: &TempoTaken| {
             matches!(taken.by, TempoBy::Hand { on: true, .. }) && taken.who != *who
@@ -198,6 +211,7 @@ impl Stage {
         let to = to.clamp(TEMPOS.0, TEMPOS.1);
         let now = self.now();
         let until = Ticks(now.running.0 + self.long(over, now.song).0);
+        let until = until.max(self.clock.glides_until(to));
         let by = TempoBy::Ramp {
             from: (now.running, self.tempo()),
             to: (until, to),
