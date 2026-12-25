@@ -312,7 +312,10 @@ test("a hand on a level that a curve decides says nothing, and the level then sa
   act.level(ids.track, 0.5); act.mute(ids.track);
   for (let i = 0; i < 5; i++) await settled();
   assert.deepEqual(said, []);
-  pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.level, field: "set.level", by: "p1", back: "curve", does: "hand", on: false }]) });
+  const taken = (on: boolean) => pretend.say({ is: "taken", taken: (pretend.taken = [{ set: ids.level, field: "set.level", by: "p1", back: "curve", does: "hand", on }]) });
+  taken(true);
+  assert.deepEqual([track().levelBy, track().levelBack], [undefined, undefined], "your hand is on it: the line has stopped, and there's no way back yet");
+  taken(false);
   // What's there is what's heard, so nothing else moves it, and there's a way back.
   assert.deepEqual([track().levelBy, track().levelBack], [undefined, { id: `${ids.level} level` }]);
   pretend.say({ is: "taken", taken: (pretend.taken = []) });

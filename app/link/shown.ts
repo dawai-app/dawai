@@ -39,6 +39,8 @@ export class Shown {
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
   /** By node and setting, what can be given back. `since`: whose ramp or player took it, if that was someone else's. */
   #taken = new Map<string, { node: Ref; setting: string; curve: boolean; since?: string }>();
+  /** Those of them that your own hand is on just now. There's no way back from them yet, but a line has stopped moving them. */
+  #mine = new Map<string, Ref>();
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
@@ -59,6 +61,9 @@ export class Shown {
   /** What dawai says is taken from the song. `you`: a hand of your own that's still on shows nothing until it lets go.
    *  `name`: what someone is called. */
   takes(taken: readonly Taken[], you: string, name: (who: string) => string) {
+    const mine = new Map(taken.flatMap((t): [string, Ref][] => (t.does === "hand" && t.on && t.by === you && t.back === "curve" ? [[`${t.set} ${t.field.slice("set.".length)}`, t.set]] : [])));
+    for (const [all, other] of [[this.#mine, mine], [mine, this.#mine]] as const) for (const [key, node] of all) if (!other.has(key)) this.#retaken.add(node);
+    this.#mine = mine;
     const now = new Map(taken.flatMap((t): [string, { node: Ref; setting: string; curve: boolean; since?: string }][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
@@ -205,7 +210,7 @@ export class Shown {
       const from = w.to === n.id && w.into === setting ? this.#held.is(w.from, "node") : undefined;
       return from ? [nameOf(from, this.#nodes.get(from.is))] : [];
     });
-    const off = !!now?.back && now.back.held === undefined;
+    const off = (!!now?.back && now.back.held === undefined) || this.#mine.has(`${n.id} ${setting}`);
     if (this.#curved(n, setting) && !off) by.push("automation");
     return by.length > 1 ? `${by.length} things` : by[0];
   }
