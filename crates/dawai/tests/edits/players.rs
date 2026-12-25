@@ -443,3 +443,57 @@ fn a_setting_that_isnt_there_or_a_value_it_cant_have_refuses_the_edit() {
         "{no}"
     );
 }
+
+#[test]
+fn a_cue_that_gives_a_setting_back_and_starts_its_player_needs_no_advice() {
+    let mut desk = desk();
+    desk.does(on(
+        "opens",
+        "bass/filter.cutoff",
+        "function loop() { return '2 kHz' }",
+    ));
+    desk.cue_as("Juniper", json!({"play": true}));
+    let ramp = json!({"ramp": "bass/filter.cutoff", "to": "1 kHz", "over": "1 bar"});
+    desk.cue_as("Robin", ramp);
+    desk.plays_on(0.5);
+    let (back, start) = (
+        json!({"back": "bass/filter.cutoff"}),
+        json!({"start": "opens"}),
+    );
+    // The player would be stopped by what comes after its start.
+    let wrong_way = json!({"do": [start, back], "when": "bar 9"});
+    let said = desk.call("Juniper", cue, wrong_way).unwrap();
+    assert!(said.contains(" so opens isn't heard on it. "), "{said}");
+    let both = json!({"do": [back, start], "when": "bar"});
+    let said = desk.call("Juniper", cue, both).unwrap();
+    assert!(said.contains(" lands at bar "), "{said}");
+    assert!(!said.contains("isn't heard on it"), "{said}");
+    desk.plays_on(2.5);
+    let full = desk.looks("opens");
+    assert!(
+        full.contains("It moves Bass/Filter.cutoff: 2 kHz now"),
+        "{full}"
+    );
+}
+
+#[test]
+fn one_that_only_sets_leaves_its_clips_notes_to_one_on_the_song() {
+    let mut desk = desk();
+    let sets = "function loop() { return {set: {'bass/filter.cutoff': 500}} }";
+    desk.does(on(
+        "breaks",
+        "song",
+        "function loop() { return {drums: []} }",
+    ));
+    desk.does(json!([{"add": "row", "name": "Loops"}, {"add": "clip", "to": "drums", "name": "Fill", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 .25 v90"}]));
+    desk.does(on("own", "drums/Fill", sets));
+    desk.cue_as("Juniper", json!({"play": true}));
+    for name in ["breaks", "own"] {
+        desk.cue_as("Juniper", json!({"start": name}));
+    }
+    desk.cue_as("Robin", json!({"launch": "drums/Fill"}));
+    desk.plays_on(1.0);
+    let again = desk.cue_as("Robin", json!({"launch": "drums/Fill"}));
+    let says = "Drums gets its notes from breaks, a player on the song, so its clip isn't heard as written.";
+    assert!(again.contains(says), "{again}");
+}

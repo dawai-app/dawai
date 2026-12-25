@@ -3,8 +3,9 @@
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Whole, from_draft, in_song, in_step};
 use crate::about::{counted, info, shown_name};
-use crate::cue::{setting_called, settings_called};
+use crate::cue::{setting_called, settings_in};
 use crate::look::values::Reading;
+use crate::names::Names;
 use crate::places::{Bars, plain};
 use crate::players::{LoopAt, On, clip_of, on, on_called, put_right, some_of, starts_it};
 use crate::project::another;
@@ -13,6 +14,7 @@ use crate::{Call, Refusal};
 use serde_json::json;
 use song::{Id, Kind, Records, Step};
 use stage::{Gave, PlayerIs, PlayersNote, Stopped, To, ToRun, changed_in_words, sets_tried};
+use std::cell::LazyCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use time::Ticks;
@@ -183,12 +185,13 @@ pub(super) fn to_try(
     let Ok(Some(song)) = in_song(call, |song| song.as_if(steps)) else {
         return Ok(None);
     };
+    let names = LazyCell::new(|| Names::new(&song));
     for tried in found.iter().filter_map(Found::tried) {
         let Some((player, _)) = tried.whose(&players, &song) else {
             continue;
         };
         for one in &tried.loops {
-            sets_tried(&song, player, &one.gave, &settings_called)
+            sets_tried(&song, player, &one.gave, &|_, all| settings_in(&names, all))
                 .map_err(|why| in_step(tried.step, all, refused(&tried.name, one.n, &why)))?;
         }
     }
@@ -351,7 +354,10 @@ fn one_loop(reading: &Reading, player: Id, one: &OneLoop, before: Option<&OneLoo
     let begins = Bars::of_song(song).start_of(one.bar).unwrap_or(Ticks(0));
     let at = LoopAt::new(song, player, begins);
     // It was looked at before the edit was done, so there's nothing wrong with it.
-    let sets = sets_tried(song, player, gave, &settings_called).unwrap_or_default();
+    let sets = sets_tried(song, player, gave, &|_, all| {
+        settings_in(&reading.names, all)
+    })
+    .unwrap_or_default();
     let mut values = sets.sets.iter().map(|(node, setting, points)| {
         let name = reading.names.setting(*node, setting);
         (name, at.value(reading, (*node, setting), points))

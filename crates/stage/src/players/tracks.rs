@@ -1,5 +1,5 @@
 //! Which player gives a track its notes. "Performing" in plan/core.md has the rules.
-use super::{Is, Loop, LoopHeard, Notes, Now, On, Sounding, Turned};
+use super::{Is, Loop, LoopHeard, Notes, Now, On, Runs, Sounding, Turned};
 use crate::{OnTrack, Stage};
 use song::{Id, Kind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,10 +95,14 @@ impl Stage {
     }
 
     /// The player on the song that a clip would get its notes from if its track played it now, instead of what's written in it.
-    /// Nothing if it has a running player of its own, because that comes first.
+    /// Nothing if it has a running player of its own, because that comes first, unless its loop now gives only settings.
     pub fn in_place_of(&self, clip: Id) -> Option<Id> {
-        let mut runs = self.players.runs.keys();
-        if runs.any(|player| self.clip_of(*player) == Some(clip)) {
+        let only_sets = |runs: &Runs| {
+            let is = runs.now.as_ref().map(|now| &now.is);
+            matches!(is, Some(Is::Given { notes, .. }) if notes.is_none())
+        };
+        let mut runs = self.players.runs.iter();
+        if runs.any(|(player, runs)| self.clip_of(*player) == Some(clip) && !only_sets(runs)) {
             return None;
         }
         let records = self.song().records();

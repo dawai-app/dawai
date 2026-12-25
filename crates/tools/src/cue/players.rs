@@ -162,7 +162,7 @@ impl Before {
                     ),
                 });
             }
-            says.extend(held(call, &names, player));
+            says.extend(held(call, &names, acts, player));
             if self.again.contains(&player) {
                 says.push("It was running, so it starts again, with n from 1.".into());
             }
@@ -180,8 +180,8 @@ impl Before {
 }
 
 /// Who moved the setting that this player is on. A start doesn't take it from them, and once it's given back the player has to be
-/// started again.
-fn held(call: &Call, names: &Names, player: Id) -> Option<String> {
+/// started again. Nothing if these acts give it back before they start the player.
+fn held(call: &Call, names: &Names, acts: &[Act], player: Id) -> Option<String> {
     let stage = call.dawai.stage();
     let Some(On::Setting(node, setting)) = on(stage.song().records(), player) else {
         return None;
@@ -189,6 +189,25 @@ fn held(call: &Call, names: &Names, player: Id) -> Option<String> {
     let mut taken = stage.settings().into_iter();
     let line = taken.find(|line| line.node == node && line.setting == setting)?;
     if !matches!(line.line.by, Taker::Hand { .. } | Taker::Ramp { .. }) {
+        return None;
+    }
+    let gives_back = |act: &Act| match act {
+        Act::GiveBack {
+            node: of,
+            setting: one,
+        } => *of == node && *one == setting,
+        Act::AutomationOn { track } => {
+            line.has_curve && (track.is_none() || names.records.track_of(node) == *track)
+        }
+        _ => false,
+    };
+    let start = Act::StartPlayer { player };
+    if acts
+        .iter()
+        .rev()
+        .skip_while(|act| **act != start)
+        .any(gives_back)
+    {
         return None;
     }
     let (its, name) = (
