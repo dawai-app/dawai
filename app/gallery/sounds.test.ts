@@ -25,7 +25,9 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   await page.getByText("Sounds", { exact: true }).click();
   const list = panel(page).getByRole("list", { name: "Sounds" });
   assert.equal(await goes(page), "Adds a new track", "the bass has a sound");
-  assert.equal(await list.getByRole("button", { name: /^Add / }).count(), 7);
+  assert.equal(await list.getByRole("button", { name: /^Add / }).count(), 19);
+  // In Song the bass is chosen from the start, so effects say where they would go.
+  assert.equal(await list.locator(".day .where").innerText(), "At the end of Bass");
   assert.equal(await list.getByText("In this song").count(), 0, "no recordings");
   await clean(page);
   await empty(page);
@@ -41,7 +43,7 @@ test("Add says where a sound goes: on the chosen track that has none, else on a 
   await pretend(page, (p) => { p.refusal = { wrong: "Track 3 has a sound already", fix: "Add a new track instead", why: "in_the_way" }; });
   await list.getByRole("button", { name: "Add Kick" }).click();
   await answered(page);
-  assert.match(await panel(page).getByRole("alert").innerText(), /Track 3 has a sound already\. Add a new track instead\./);
+  assert.match(await panel(page).getByRole("alert").innerText(), /Track 3 has a sound already\. Add a new track instead\. Nothing was added\./);
   await clean(page);
   assert.deepEqual(faults, []);
 });
@@ -51,9 +53,9 @@ test("many recordings with long names come after dawai's own, in the order they 
   await pretend(page, (p) => p.by("a2", ...Array.from({ length: 200 }, (_, i) => ({ make: { id: `?s${i}` as const, kind: "sample" as const, name: `Rain on a tin roof, take ${i + 1}, recorded from the kitchen window`, file: `${i}.wav`, rate: 48000, frames: 48000, channels: 2 } }))));
   await page.keyboard.press("/");
   const names = panel(page).locator(".what .name");
-  assert.equal(await names.count(), 207);
-  assert.match(await names.nth(7).innerText(), /take 1,/);
-  assert.match(await names.nth(206).innerText(), /take 200,/);
+  assert.equal(await names.count(), 219);
+  assert.match(await names.nth(19).innerText(), /take 1,/);
+  assert.match(await names.nth(218).innerText(), /take 200,/);
   await clean(page);
   const sideways = await panel(page).locator(".scrolls").evaluate((e) => e.scrollWidth - e.clientWidth);
   assert.equal(sideways, 0, "a long name is cut, not the panel widened");
@@ -86,6 +88,28 @@ test("with no tracks, Find a sound opens the list, and it can all be done and un
   await page.keyboard.press("Control+z");
   await answered(page);
   assert.deepEqual(await tracks(page), ["Master"]);
+  assert.deepEqual(faults, []);
+});
+
+test("an effect goes last on the chosen track, its box is chosen, and with no track it's off", async () => {
+  const { page, faults } = await open("Sound");
+  await page.keyboard.press("/");
+  const list = panel(page).getByRole("list", { name: "Sounds" }), where = list.locator(".day .where"), add = list.getByRole("button", { name: "Add Echo" });
+  assert.equal(await where.innerText(), "At the end of Bass");
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await answered(page);
+  await page.locator(".notice", { hasText: "Added Echo to Bass." }).waitFor();
+  const [step] = await added(page);
+  assert.ok(step && "to" in step && "sound" in step && step.sound === "echo");
+  assert.equal(await page.locator(".sound-row.selected .row-nodes button[aria-pressed=true]").filter({ hasText: "Echo" }).count(), 1, "the new box is chosen");
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute("aria-label")), "Add Echo", "the keyboard stays");
+  await clean(page);
+  // The chosen track goes, and nothing else is chosen.
+  await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((t) => (t.kind === "track" && t.name === "Bass" ? [{ remove: t.id }] : []))));
+  await where.filter({ hasText: "Select a track first." }).waitFor();
+  assert.equal(await add.getAttribute("aria-disabled"), "true");
+  await clean(page);
   assert.deepEqual(faults, []);
 });
 

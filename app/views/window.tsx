@@ -6,6 +6,7 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type
 import { Selected, Tools } from "./buttons.tsx";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel } from "./sounds.tsx";
+import { openSound } from "./tabs/sound.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
@@ -73,6 +74,11 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     find((n) => n + 1);
   }, []);
   useEffect(() => { if (finding) document.querySelector<HTMLElement>(".sounds [data-item]")?.focus({ focusVisible: true } as FocusOptions); }, [finding]);
+  // An effect's new box is the chosen one, in Sound and in the Sound tab. If the tab shows it, it's also brought into sight.
+  const effectAdded = (track: string, box: string) => {
+    if (tab === "sound" && (view !== "Song" || open?.track === track)) openSound(openTab, track, { box });
+    else keeping.of("sound", track).set("box", { box });
+  };
   const back = () => {
     const at = cameFrom.current;
     if (at?.isConnected && at !== document.body) at.focus({ focusVisible: true } as FocusOptions);
@@ -300,7 +306,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
-      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} onBack={back} onAdded={select} />}
+      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} onBack={back} onAdded={select} onEffect={effectAdded} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
         <span ref={putAt} className="put-at" />
