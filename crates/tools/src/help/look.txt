@@ -9,3 +9,7 @@ look {"me": "your name", "at": ["bass/filter.cutoff", "drums/kick"]}
 `bars` shows only some of a clip. They're the clip's own, counted from its start:
 
 look {"me": "your name", "at": ["bass/Answer"], "bars": "1"}
+
+`wait` waits up to 50 seconds, until someone else changes something, a change of yours lands, or a ramp or a player of yours ends. The first line says which. To wait for the next, ask again:
+
+look {"me": "your name", "wait": 50}

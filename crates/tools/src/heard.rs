@@ -3,7 +3,7 @@ use crate::names::{Names, grid_clip};
 use crate::performed::{covered, is_or_will_be, moved};
 use crate::{Call, Dawai, Refusal};
 use song::{By, Fact, Id, Record, Records};
-use stage::{Ask, Asked, Stage, When, bars_in_words};
+use stage::{Ask, Asked, Place, Stage, When, bars_in_words};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[cfg(test)]
@@ -98,11 +98,7 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
     };
     if let Some(place) = waiting.lands {
         let stage = dawai.stage();
-        let at = stage.time_map().bar_beat(place.song);
-        let at = match at.beat {
-            1.0 => format!("bar {}", at.bar),
-            beat => format!("{}|{}", at.bar, (beat * 1000.0).round() / 1000.0),
-        };
+        let at = place_words(stage, place);
         let seconds = stage.seconds_until(place).max(0.0);
         let seconds = (seconds * 100.0).round() / 100.0;
         // A bar that has gone by comes again while some bars go round.
@@ -132,6 +128,15 @@ pub fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
     let files = files.map(|file| format!("the recording {file} to load"));
     let all: Vec<String> = changes.chain(files).collect();
     format!("#{number} waits for {}.", all.join(" and "))
+}
+
+/// `bar 9`, or `9|3` in the middle of one.
+pub(crate) fn place_words(stage: &Stage, place: Place) -> String {
+    let at = stage.time_map().bar_beat(place.song);
+    match at.beat {
+        1.0 => format!("bar {}", at.bar),
+        beat => format!("{}|{}", at.bar, (beat * 1000.0).round() / 1000.0),
+    }
 }
 
 /// `while bars 17-20 loop`, if some bars go round.
