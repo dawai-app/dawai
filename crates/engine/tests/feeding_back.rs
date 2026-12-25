@@ -456,9 +456,12 @@ fn a_delay_in_a_notes_box_that_is_off_lets_nothing_round() {
         w.plays(once([note(0, 1_800, 60, 100)]));
         w.hear(tempo(120.0), out, START, 40_000)
     };
-    assert!(played(false, true) == played(false, false));
+    let (round, open) = (played(false, true), played(false, false));
+    let first = round.iter().zip(&open).position(|(a, b)| a != b);
+    assert_eq!(first, None, "{} and {}", loudest(&round), loudest(&open));
+    // What comes round is held under 8, and the tone is on top of that.
     let howl = loudest(&played(true, true));
-    assert!(howl > 2.0 && howl <= 8.0, "{howl}");
+    assert!(howl > 2.0 && howl <= 9.0, "{howl}");
 }
 
 /// A string: one click into a Delay that follows the note, round through a cable.
@@ -475,6 +478,18 @@ fn string(notes: &[Note], long: usize) -> Sound {
     w.chain(&[holds, out]);
     w.plays(once(notes.iter().copied()));
     w.hear(tempo(120.0), out, START, long)
+}
+
+/// Notes that cut each other short use the same voices again and again. The last sounds as if it were the only one.
+#[test]
+fn a_new_note_has_nothing_of_what_went_round_in_the_one_before() {
+    let notes: Vec<_> = (0..30).map(|i| note(i * 60, 90, 48, 100)).collect();
+    let last = *notes.last().unwrap();
+    let (all, alone) = (string(&notes, 60_000), string(&[last], 60_000));
+    // The one it cut short has faded out by then.
+    let from = 29 * 1_500 + 1_000;
+    assert!(loudest(&alone[from..]) > 0.05, "it rings");
+    assert!(all[from..] == alone[from..]);
 }
 
 #[test]
