@@ -97,6 +97,15 @@ impl Dawai for Program {
         let setting = field.strip_prefix("set.").unwrap();
         self.stage.gives_up(node, setting);
     }
+    fn turns_the_tempo(&mut self, to: f64, who: &Who) {
+        self.stage.turns_the_tempo(to, who);
+    }
+    fn lets_go_of_the_tempo(&mut self, who: &Who) {
+        self.stage.lets_go_of_the_tempo(who);
+    }
+    fn gives_the_tempo_back(&mut self, who: &Who) -> bool {
+        self.stage.gives_the_tempo_back(who)
+    }
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.stage.undo(number, ask)
     }

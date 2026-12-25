@@ -76,6 +76,12 @@ pub trait Dawai {
     fn lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused>;
     /// The hand is off, and it's to be as if this drag had never been.
     fn gives_up(&mut self, node: Id, field: &str, ask: Ask);
+    /// A person's hand has the tempo here now, in quarter notes a minute. It's no edit, also once the hand is off.
+    fn turns_the_tempo(&mut self, to: f64, who: &Who);
+    /// The hand is off, and the tempo stays. Nobody else can give it back before that, so a window that goes away lets go too.
+    fn lets_go_of_the_tempo(&mut self, who: &Who);
+    /// The song's own tempos count again. Says no if they did already, or if someone else has a hand on it.
+    fn gives_the_tempo_back(&mut self, who: &Who) -> bool;
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
     fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
     /// What pressing Keep or Change would do now, as [`Stage::would_press`]. Nothing changes.
