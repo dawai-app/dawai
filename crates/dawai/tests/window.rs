@@ -181,9 +181,9 @@ fn a_window_is_told_where_a_curve_has_a_knob_also_while_its_paused() {
     // One can be on its way from before.
     let hears = |places: &mut Window, hz: f64| {
         let is = |place: &Value| place["moving"][&node]["cutoff"].as_f64().unwrap_or(0.0);
-        let mut told = (0..100).map(|_| is(&places.hears("place")));
-        assert!(told.any(|is| (is / hz - 1.0).abs() < 0.01), "{hz}");
-        let by = &places.hears("place")["movers"][&node]["cutoff"];
+        let mut told = (0..100).map(|_| places.hears("place"));
+        let told = told.find(|place| (is(place) / hz - 1.0).abs() < 0.01);
+        let by = &told.unwrap_or_else(|| panic!("{hz}"))["movers"][&node]["cutoff"];
         assert_eq!(*by, json!({"does": "curve"}));
     };
     hears(&mut places, 200.0);
