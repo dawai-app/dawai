@@ -5,6 +5,7 @@ import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
 import type { KeepAsked } from "./keep.tsx";
+import { SoundsPanel } from "./sounds.tsx";
 import type { Grid } from "./grid.tsx";
 import { pressLoop } from "./loop.ts";
 import { Keeping } from "./kept.ts";
@@ -63,6 +64,20 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [view, open, line]);
   useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
+  // "/" and Find a sound: the Sounds tab, with the keyboard on its first row. Escape there takes it back.
+  const [finding, find] = useState(0), cameFrom = useRef<HTMLElement>(null);
+  const findSound = useCallback(() => {
+    const at = document.activeElement as HTMLElement | null;
+    if (!at?.closest(".sounds")) cameFrom.current = at;
+    setPanel("Sounds");
+    find((n) => n + 1);
+  }, []);
+  useEffect(() => { if (finding) document.querySelector<HTMLElement>(".sounds [data-item]")?.focus({ focusVisible: true } as FocusOptions); }, [finding]);
+  const back = () => {
+    const at = cameFrom.current;
+    if (at?.isConnected && at !== document.body) at.focus({ focusVisible: true } as FocusOptions);
+    else (document.activeElement as HTMLElement | null)?.blur();
+  };
   // Runs once the Agents panel is showing.
   useEffect(() => {
     if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
@@ -122,7 +137,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   }, [live.act]);
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip }), [live.act, trouble, addTrack, addClip]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, silence: live.act.silence, cannot: live.act.cannot } : { ...live.act, addTrack, addClip, findSound }), [live.act, trouble, addTrack, addClip, findSound]);
 
   // The track that's open goes, or in Clips and Sound the selected one, whose notes are below.
   const watched = view === "Song" ? open?.track : selected, there = song.tracks.find((t) => t.id === watched), had = useRef<{ id: string; name: string }>(undefined);
@@ -175,6 +190,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (key === " ") act.play();
       else if (key === "m" && selected) act.mute(selected);
       else if (key === "s" && selected) act.solo(selected);
+      else if (key === "/") findSound();
       else if (key === "l") pressLoop(song, act, now.beat(), view === "Song" ? picked.bars : undefined);
       else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
       else return;
@@ -284,6 +300,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} playing={live.now.playing} act={act} agents={agents} onConnect={() => connect(true)} onChangeKeep={trouble ? undefined : (of, bars) => openKeep({ of, bars })} />}
+      sounds={!none && <SoundsPanel song={song} selected={selected} act={act} onBack={back} onAdded={select} />}
       notices={<>
         <Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...changes(m), ...shows(m), ...inSong(m)] }))} />
         <span ref={putAt} className="put-at" />

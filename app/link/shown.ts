@@ -5,12 +5,12 @@ import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setti
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, Mover, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
 /** What's only about the song itself. The rest of `Song` is about who's here and what's waiting: see now.ts. */
-export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared">;
+export type Music = Pick<Song, "name" | "bars" | "time" | "tempos" | "signatures" | "key" | "sections" | "tracks" | "master" | "macros" | "shared" | "recordings">;
 
 const ticks = (beat: number) => Math.round(beat * TICKS_PER_QUARTER);
 export const byOrder = (a: { order: number; id: Ref }, b: { order: number; id: Ref }) => a.order - b.order || (a.id < b.id ? -1 : 1);
@@ -25,6 +25,7 @@ export class Shown {
   readonly #held: Held;
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
   readonly #moving?: (node: Ref, setting: string) => number | undefined;
+  readonly #mover?: (node: Ref, setting: string) => Mover | undefined;
   readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
@@ -34,9 +35,10 @@ export class Shown {
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
 
-  /** `moving`: where something has a setting now, if that's elsewhere than the song says. */
-  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined) {
+  /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined) {
     this.#held = held;
+    this.#mover = mover;
     this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
     this.#curves = new Curves(held, this.#nodes, (n) => nameOf(n, this.#nodes.get(n.is)));
@@ -92,18 +94,30 @@ export class Shown {
       this.#tracks.set(t.id, now);
       return now;
     }));
-    const was = this.#song, timed = first || has.has("tempo") || has.has("signature");
+    const was = this.#song, recordings = first || has.has("sample") ? this.#recordings() : was!.recordings, timed = first || has.has("tempo") || has.has("signature");
     const time = timed ? this.#time() : was!.time, song = this.#held.is("song", "song");
     const end = tracks.reduce((most, t) => t.placed.reduce((m, p) => Math.max(m, p.from + p.beats), most), 0), bars = end ? time.barAt(ticks(end) - 1) : 0;
     const tempos = timed ? this.#held.all("tempo").sort(byTime).map(({ id, at, bpm, then }) => ({ id, at, bpm, glides: then === "line" })) : was!.tempos;
     const signatures = timed ? this.#held.all("signature").sort(byTime).map(({ id, at, top, bottom }) => ({ id, at, top, bottom })) : was!.signatures;
     return (this.#song = {
       name: song?.name ?? "", ...(song?.key && { key: song.key }), tempos, signatures,
-      bars, time, tracks, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
+      bars, time, tracks, recordings, master: first || stale.has("main") ? same(was?.master, this.#master()) : was!.master,
       sections: !timed && !has.has("section") && bars === was!.bars ? was!.sections : this.#sections(time, bars),
       macros: first || has.has("node") || has.has("cable") ? this.#macros() : was!.macros,
       shared: first || renamed || has.has("curve") || has.has("point") || has.has("node") || has.has("cable") ? this.#curves.shared(was?.shared) : was!.shared,
     });
+  }
+
+  #recordings() {
+    const number = (id: string) => Number(/\d+$/.exec(id)?.[0] ?? 0);
+    return this.#held.all("sample").map(({ id, name }) => ({ id: id as string, name })).sort((a, b) => number(a.id) - number(b.id));
+  }
+
+  /** As dawai decides it for `add_sound`: nothing on it gives sound and takes none in, a Notes box counts, and nothing is sent to it. */
+  #free(t: Of<"track">, nodes: Of<"node">[]) {
+    const makes = (n: Of<"node">) => { const i = this.#nodes.get(n.is); return !n.own && !!i && (i.holds || (i.gives === "sound" && !i.inputs.includes("sound"))); };
+    const sent = this.#held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound" && !nodes.some((n) => n.id === w.from));
+    return !sent && !nodes.some(makes);
   }
 
   #time() {
@@ -126,11 +140,11 @@ export class Shown {
     const curved = ([["level", strip], ["pan", strip], ["mute", mute]] as const).flatMap(([setting, n]): Curved[] => (this.#curved(n, setting) ? [setting] : []));
     const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
     return {
-      id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }),
+      id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says }), ...(levelBy && { levelBy }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
       trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
@@ -139,7 +153,7 @@ export class Shown {
     const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
     if (!level) return undefined;
     const levelBy = this.#movers(strip, "level");
-    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says }), ...(levelBy && { levelBy }) };
+    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
@@ -298,7 +312,18 @@ export class Shown {
     return moving && {
       at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); },
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
+      mover: () => {
+        const m = this.#mover?.(node, s.id);
+        if (m?.does !== "ramp") return m && { does: m.does, on: true };
+        const by = m.by !== undefined && { by: m.by };
+        return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
+      },
     };
+  }
+
+  /** Whether it has automation, playing now or not. A line without points is none. */
+  #automated(node: Ref, setting: string) {
+    return this.#held.naming(node, "curve").some((c) => c.node === node && c.setting === setting && this.#held.naming(c.id, "point").some((p) => p.in === c.id));
   }
 
   /** What a setting that holds one says. */

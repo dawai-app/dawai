@@ -1,6 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::edits::Told;
+use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
@@ -627,6 +628,19 @@ impl Answer {
         Answer::no(ask, refusal)
     }
 
+    /// Like a refusal of the song's, for what it would take.
+    pub fn not_here(ask: u64, not: &sounds::Not, new: &MadeUp) -> Answer {
+        let mut refused = plain(ask, &not.wrong, Some(not.fix));
+        refused["why"] = why(not.why).into();
+        if let Some(id) = not.id {
+            refused["id"] = called(id, new).into();
+        }
+        if let Some(name) = &not.name {
+            refused["name"] = name.as_str().into();
+        }
+        Answer::no(ask, refused)
+    }
+
     pub fn wrong(ask: u64, Wrong { wrong, fix }: &Wrong) -> Answer {
         Answer::no(ask, plain(ask, wrong, Some(fix)))
     }
@@ -714,12 +728,14 @@ fn sentence(words: &str) -> String {
     first.into_iter().flatten().chain(letters).collect()
 }
 
+/// Something new was never there, so the window only knows its own name for it.
+fn called(id: Id, new: &MadeUp) -> String {
+    let made_up = new.iter().find(|(_, new)| **new == id);
+    made_up.map_or(id.to_string(), |(name, _)| name.clone())
+}
+
 fn whole_refusal(ask: u64, refusal: &Refusal, new: &MadeUp, you: &Who) -> Json {
-    // Something new was never there, so the window only knows its own name for it.
-    let called = |id: Id| {
-        let made_up = new.iter().find(|(_, new)| **new == id);
-        made_up.map_or(id.to_string(), |(name, _)| name.clone())
-    };
+    let called = |id| called(id, new);
     let mut refused = plain(ask, &refusal.wrong, Some(&refusal.fix));
     refused["why"] = why(refusal.why).into();
     let mut put = |name: &str, value: Option<String>| {
@@ -781,9 +797,21 @@ pub fn node_list(nodes: &Nodes) -> Vec<u8> {
         Some(about_node(node, def))
     });
     let tools = note_tools().iter().map(about_tool);
-    text(
-        &json!({"is": "nodes", "nodes": all.collect::<Json>(), "note_tools": tools.collect::<Json>()}),
-    )
+    let sounds = SOUNDS.iter().map(about_sound);
+    text(&json!({
+        "is": "nodes",
+        "nodes": all.collect::<Json>(),
+        "note_tools": tools.collect::<Json>(),
+        "sounds": sounds.collect::<Json>(),
+    }))
+}
+
+fn about_sound(sound: &Sound) -> Json {
+    let sort = match sound.sort {
+        Sort::Instrument => "instrument",
+        Sort::Drum => "drum",
+    };
+    json!({"id": sound.id, "name": sound.name, "about": sound.about, "sort": sort})
 }
 
 fn about_tool(tool: &NoteTool) -> Json {
@@ -1710,6 +1738,7 @@ mod tests {
             let ours = ours.unwrap_or_else(|| panic!("no {}", theirs["id"]));
             assert_eq!(without_words(ours.clone()), without_words(theirs.clone()));
         }
+        assert_eq!(list["sounds"], example["sounds"]);
         // A new tool can have a unit that the window can't write yet.
         for setting in note_tools().iter().flat_map(|tool| &tool.settings) {
             assert!(
