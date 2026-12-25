@@ -72,6 +72,14 @@ impl Moves {
         }
     }
 
+    /// Where the song comes to on this running tick, before it goes back there.
+    pub(crate) fn comes_to(&self, running: i64) -> Ticks {
+        match self.round {
+            Some((_, end)) if self.goes_back_at(running) => end,
+            _ => self.at(Ticks(running)),
+        }
+    }
+
     /// Whether both have the song in the same place on this running tick, and from then on.
     fn is_like(&self, other: &Moves, running: Ticks) -> bool {
         (self.is_playing, self.round) == (other.is_playing, other.round)

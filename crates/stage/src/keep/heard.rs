@@ -525,7 +525,8 @@ impl<'a> Walk<'a> {
                 Did::Course { now, .. } => {
                     // What was heard before, and not what the stage had done ahead of it.
                     let was = self.courses.last().expect("there's always one").1;
-                    let is_fresh = was.at(Ticks(at)) != now.at(Ticks(at)) || was.goes_back_at(at);
+                    // If it was to go back right here and that was called off, it went straight on.
+                    let is_fresh = was.comes_to(at) != now.at(Ticks(at));
                     let resumes = !was.is_playing && now.is_playing;
                     for track in &all {
                         let begins = match self.follows(*track) {

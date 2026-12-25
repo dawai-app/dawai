@@ -279,7 +279,7 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. `happened`: the newest
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; given?: Given[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
 /** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
@@ -314,9 +314,15 @@ export interface Moved { set: Id; field: string; now: Value; by: string; does: "
 export interface MovedNow { is: "moved"; moved: Moved[] }
 /** A setting that a hand, a ramp or a player has taken from the song, and that `give_back` gives back. `back`: what it then goes
  *  by, a curve or the value in the song. A hand's turn of a setting without a curve is in the song, so it isn't here. `on`: the
- *  hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped. */
-export type Taken = { set: Id; field: string; by: string; back: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player" });
+ *  hand is on it. `ends`: when the ramp is there, by the running clock, so one that's past has arrived or was stopped.
+ *  `player`: the one that still moves it, also while the song is paused or its loop is late. Without it, a player left it there. */
+export type Taken = { set: Id; field: string; by: string; back: "curve" | "song" } & ({ does: "hand"; on: boolean } | { does: "ramp"; ends: number } | { does: "player"; player?: Id });
 export interface TakenNow { is: "taken"; taken: Taken[] }
+/** A track whose notes a player gives, on the clip it plays or on the song. One that a player keeps silent is here too. `late`:
+ *  what's written plays, because the player's loop isn't ready yet, and it keeps its place. */
+export interface Given { track: Id; player: Id; late?: true }
+/** It comes after the changes that go with it, so the player is known by then. Empty when no player gives notes. */
+export interface GivenNow { is: "given"; given: Given[] }
 export interface PeopleNow { is: "people"; people: Someone[] }
 export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
 /** It comes with the `playback` and the `waiting` of the same moment, before the answer to whoever asked. */
@@ -353,7 +359,7 @@ export interface Fault { is: "fault"; wrong: string; fix: string; quiet?: true }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | Answer | Refused | Fault | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaysNow | LoopNow | SoloNow | BarsNow | PlaybackNow | SavingNow | NextNow | MovedNow | TakenNow | GivenNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
@@ -372,6 +378,7 @@ export interface HelloAgain { is: "hello"; version: number; secret: string; wind
 export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
- *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two. */
-export type Mover = { does: "curve" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false };
+ *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two.
+ *  `player`: which one moves it, and `by` is who started that. */
+export type Mover = { does: "curve" } | { does: "ramp"; by?: string; on: true; to: number; ends: number } | { does: "ramp"; by?: string; on: false } | { does: "player"; player: Id; by?: string };
 export type Droppable = PlaceNow;

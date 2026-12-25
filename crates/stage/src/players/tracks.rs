@@ -14,6 +14,16 @@ pub(super) struct Gives {
     pub plays: Option<Loop>,
 }
 
+/// A track whose notes a player gives, also if that's silence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrackGiven {
+    pub track: Id,
+    /// The one on the clip that the track plays, or one on the song.
+    pub player: Id,
+    /// Its loop isn't ready, so what's written plays. The player keeps its place.
+    pub is_late: bool,
+}
+
 impl Notes {
     pub fn is_none(&self) -> bool {
         matches!(self, Notes::None)
@@ -124,6 +134,20 @@ impl Stage {
             }
         }
         all
+    }
+
+    /// Which player gives each track its notes now. A track that plays what's written, and isn't waiting for a player, isn't here.
+    pub fn given(&self) -> Vec<TrackGiven> {
+        let all = self.tracks_with_players().into_iter();
+        let each = all.filter_map(|track| {
+            let gives = self.gives_notes(track)?;
+            Some(TrackGiven {
+                track,
+                player: gives.player,
+                is_late: gives.plays.is_none(),
+            })
+        });
+        each.collect()
     }
 
     /// The loop that each track plays, of those that a player gives notes for.

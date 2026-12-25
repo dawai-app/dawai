@@ -1,6 +1,6 @@
 # How the work runs in aaw
 
-One public repository, [dawai-app/dawai](https://github.com/dawai-app/dawai). One new aaw workspace. This describes how the work should flow. **The new workspace's assistant sets it up,** using aaw's setup guide.
+One public repository, [dawai-app/dawai](https://github.com/dawai-app/dawai), and one aaw workspace. This is how the work flows.
 
 ## Who does what
 
@@ -37,29 +37,13 @@ The team should fix its own rules as it learns, without waiting for the owner. T
 
 The owner still decides what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now.
 
-## The core comes first
+## Builders, models and places
 
-Until the song format, the tools and the node kit are all in main, only the core lead with its builders and reviewers, the two chiefs, the Tester and the Player work. The owner decided this.
+**Builders are limited by the Mac.** It copes with up to three builds at once. aaw has no setting for that, so the core's lead shares the places out, core first. A lead asks before it starts a builder.
 
-The other five epics each have a lead, an architect and a designer. They:
-1. Send the chief architect one list of what they need from the core, save their drafts, and stop.
-2. Start planning again when all three are in main. They check their drafts against those first.
-3. Start building once the parts they need are in main.
-
-| Who | What they do while the core is built |
-|---|---|
-| **Chief architect** | Settles the song format, the tools and the node kit first, then guides the core |
-| **Chief designer** | The look, the shared controls and all three views |
-| **Core lead** | Builds the core with its builders and reviewers |
-| **Tester** | The checks, the deep check and the first tests |
-| **Player** | Writes the fixed music briefs, then tries the tools as soon as they answer |
-
-**Builders are limited by the Mac.** It copes with about three heavy builds at once, or five or six on nodes. aaw has no setting for that, so the coordinator shares them out. The core gets them first.
-
-**Models.** Claude only. A builder runs on Opus 5.6 unless its lead picks Sonnet 5.6.
-- **Opus 5.6, always:** every builder on the core, and on setting up the project, its checks and its tools, however small the ticket. The owner decided this, to lay good foundations.
-- **Sonnet 5.6:** in the other epics, small and medium changes, and anything simple.
-- **Opus 5.6:** everything else, including both chiefs. It's the top model used.
+**Models.** Claude only, and nothing larger than Opus.
+- **Opus** builds the core, and the project's setup, checks and tools. The owner decided this, to lay good foundations.
+- **Sonnet** does everything it can do, reviews too. AGENTS.md says which reviews need Opus.
 
 **Where they run.** Everyone works in aaw's sandboxes except the Tester, who needs real sound and the real window. A worker on the Mac itself can reach all the owner's files, so it's only that one.
 
@@ -98,19 +82,10 @@ The quick check runs where the builder works. The full check runs on GitHub, in 
 - **When it's asked for,** a short note: what's newly possible, what's stuck, and how long the checks take.
 - **Real questions only:** anything that changes what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now. A lead or chief decides everything else. The assistant decides when a rule should change, and anything they can't settle. A question never stops other work.
 
-## Before building starts
+## Always
 
-1. This plan is in the repository. Workers can't message another workspace, so everything they need has to be there.
-2. Every kind of worker is set up, with a short skill and only the access it needs. The GitHub key works on this repository and its board only.
-3. Nothing runs by the clock. The owner chose that for now, so the deep check and the note to the owner run when someone starts them. When there's room at night, the coordinator asks the Tester to run the deep check on main.
-4. The checks and the setup script for new workers are in place.
-5. **A rehearsal has passed.** One tiny change goes all the way through. A failing test and a slow test are each tried once, and must be stopped.
-6. The usage reset has happened, the Mac is plugged in and kept awake, and no other workspace is building.
+- **Every kind of worker has only the access it needs.** The GitHub key works on this repository and its board only.
+- **Nothing runs by the clock.** The owner chose that for now, so the deep check and the note to the owner run when someone starts them. When there's room at night, the coordinator asks the Tester to run the deep check on main.
+- **Work carries on overnight** and never waits for approval.
 
 **Another app on this Mac must be left alone:** its data in `~/.dawai`, its ports 8787 and 4173, and the folder `dawai-safe-copies`.
-
-## How long it might take
-
-Two earlier projects run this way merged at most 55 and 62 changes in 10 hours. The whole product is a guessed 300–450, so about four to six days at that pace. The first morning should bring a working core and a good start on the rest, not a finished app.
-
-Work carries on overnight and never waits for approval.
