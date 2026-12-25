@@ -1926,7 +1926,7 @@ mod tests {
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
         let source = include_str!("messages.rs");
-        let elsewhere = ["dawai-nodes"];
+        let elsewhere = ["dawai-nodes", "dawai-taken-player"]; // the second is in tests/players.rs
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");

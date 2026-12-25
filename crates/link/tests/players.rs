@@ -2,7 +2,7 @@
 use common::{Desk, Program, SECRET, Window, agent, song_tests};
 use serde_json::{Value as Json, json};
 use song::{Id, Kind, Song, Step, Value};
-use stage::{Act, Ask, Gave, Moves, PlayersNote, PlayersValue, When};
+use stage::{Act, Ask, Gave, PlayerMoves, PlayersNote, PlayersValue, When};
 use time::Ticks;
 
 mod common;
@@ -71,7 +71,7 @@ fn gives(speed: Option<Id>) -> Gave {
         length: 0.5,
         velocity: 100.0,
     };
-    let to = Moves::To(PlayersValue::Number(200.0));
+    let to = PlayerMoves::To(PlayersValue::Number(200.0));
     Gave {
         notes: Some(vec![note]),
         set: speed
@@ -170,8 +170,8 @@ fn a_window_that_comes_during_a_late_loop_is_told_that_its_late() {
     tried.plays_on(150, Some(gives(None)));
     let line = json!({"track": track.to_string(), "player": player.to_string()});
     assert_eq!(all(&tried.told(), "given"), [&json!([line])]);
-    // The next loop has been asked for already, and the one after that isn't answered.
-    tried.plays_on(100, None);
+    // The next loop has been answered already, and the one after that isn't.
+    tried.plays_on(200, None);
     let mut late = line.clone();
     late["late"] = true.into();
     assert_eq!(all(&tried.told(), "given"), [&json!([late])]);

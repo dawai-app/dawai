@@ -41,8 +41,8 @@ mod unheard;
 mod when;
 
 pub use ::players::{
-    Ask as ToRun, Gave, Moves, Note as PlayersNote, Setting as PlayersValue, Stopped, To,
-    in_words as changed_in_words,
+    Ask as ToRun, Gave, Moves as PlayerMoves, Note as PlayersNote, Setting as PlayersValue,
+    Stopped, To, in_words as changed_in_words,
 };
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{AboutTool, Found, Is, Item, Things, meant};
