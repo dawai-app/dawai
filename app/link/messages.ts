@@ -321,7 +321,7 @@ export interface Kept {
   to: number;
   replaces: { track: Id; clips: number }[];
   players?: { id: Id; track: Id; notes_stay?: true }[];
-  left_out?: { track: Id; node: Id; setting: string }[];
+  left_out?: { track?: Id; node: Id; setting: string }[]; // a macro is on no track
   moved?: { node: Id; setting: string }[];
   still?: { node: Id; setting: string }[];
   newer?: number;

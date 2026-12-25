@@ -109,15 +109,15 @@ fn these(first: usize, bars: usize) -> String {
 }
 
 /// The settings that aren't kept, by name.
-fn settings(names: &Names, left_out: &[(Id, Id, String)]) -> String {
+fn settings(names: &Names, left_out: &[(Option<Id>, Id, String)]) -> String {
     let all = left_out.iter().map(|(track, node, setting)| {
         // A node that's gone by now has no name any more.
-        match names.records.get(*node).is_some() {
-            true => names.setting(*node, setting),
-            false => format!(
+        match (names.records.get(*node), track) {
+            (None, Some(track)) => format!(
                 "{setting} of a node that's gone from {}",
                 names.name(*track)
             ),
+            _ => names.setting(*node, setting),
         }
     });
     few(&all.collect::<Vec<_>>())

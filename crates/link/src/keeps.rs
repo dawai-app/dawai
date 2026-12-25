@@ -71,7 +71,11 @@ fn kept(keep: &Keep) -> Json {
         said["players"] = players.into();
     }
     let left_out = keep.left_out.iter().map(|(track, node, setting)| {
-        json!({"track": track.to_string(), "node": node.to_string(), "setting": setting})
+        let mut left = json!({"node": node.to_string(), "setting": setting});
+        if let Some(track) = track {
+            left["track"] = track.to_string().into();
+        }
+        left
     });
     let left_out: Vec<Json> = left_out.collect();
     if !left_out.is_empty() {
