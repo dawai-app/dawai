@@ -25,6 +25,8 @@ Or `to` is "song". Then it also runs every four bars, and returns notes by track
 
 {"add": "player", "name": "breaks", "to": "song", "code": "function loop({n}) { return n % 2 ? {} : {drums: []} }"}
 
+Several can run on the song at once. If two give notes for the same track, the one started last is heard.
+
 On a clip or the song it can move settings too, by their names: `{notes, set: {"bass/filter.cutoff": "400 Hz"}}` on a clip, and `set` beside the tracks on the song. A setting stays where the player left it until you give it back: {"back": "bass/filter.cutoff"} in `cue`, or "automation_on" if it has a curve. What a person moves by hand comes before a player.
 
 `loop` is given:
