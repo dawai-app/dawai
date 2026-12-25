@@ -547,11 +547,15 @@ impl Landing {
                 let mut waits = vec![];
                 for (id, _) in cut {
                     let on: Vec<u64> = self.waits_for(*id).collect();
-                    // It was cut after all that it waits for.
+                    // It was cut after all that it waits for, and before this removal.
                     let Some(last) = on.last() else { continue };
-                    let mut makers = self.pending.range(newest(*id).max(last + 1)..);
-                    if makers.any(|(number, _)| self.makes(*number, *id)) {
+                    let from = newest(*id).max(last + 1);
+                    let older = self.pending.range(..number).rev().map(|(n, _)| *n);
+                    let mut older = older.take_while(|n| *n >= from);
+                    if let Some(cut) = older.find(|n| self.makes(*n, *id)) {
                         waits.extend(on);
+                        // A person's removal brings that forward as well.
+                        waits.push(cut);
                     }
                 }
                 waits

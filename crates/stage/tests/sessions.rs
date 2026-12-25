@@ -1160,8 +1160,8 @@ impl Session {
         check(&song, &self.start).is_ok().then_some(song)
     }
 
-    /// Whether this removes a clip, and not a second part that was cut from it, which is still to be made and has something that
-    /// waits. `all`: `landed`, and what lands with this.
+    /// Whether this removes a clip, and not a second part that was cut from it before, which is still to be made and has something
+    /// that waits. `all`: `landed`, and what lands with this.
     fn goes_before_its_part(
         &self,
         landed: &BTreeSet<u64>,
@@ -1178,13 +1178,14 @@ impl Session {
             let mut own = self.change(number).facts.iter().filter(is);
             let goes_too = own.any(|f| matches!(f, Fact::Gone(..)));
             let mut waits = self.parts[part].iter();
-            let waits = waits.any(|n| !all.contains(n) && self.is_to_come(landed, *n));
+            let waits = waits.any(|n| self.is_to_come(landed, *n));
             let mut changes = self.stage.song().since(0);
             !goes_too
                 && waits
                 && changes.any(|c| {
                     let mut makes = c.facts.iter().filter(is);
-                    !all.contains(&c.number)
+                    c.number < number
+                        && !all.contains(&c.number)
                         && !self.gone.contains(&c.number)
                         && makes.any(|f| {
                             matches!(f, Fact::Made(..)) && !self.is_settled(all, c.number, f)
