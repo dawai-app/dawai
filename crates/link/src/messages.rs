@@ -237,10 +237,13 @@ pub fn whole_ends<'a>(answers: impl Iterator<Item = &'a Answer>) -> Vec<u8> {
     format!("{}]}}", answers.join(",")).into_bytes()
 }
 
-/// A change, without its end. `after` is the change before it.
-pub fn change(after: u64, change: &Change, together: Option<String>) -> Vec<u8> {
+/// A change, without its end. `after` is the change before it. `tracks`: what it's about. They're beside the change, because
+/// what's in it is what the song's file has.
+pub fn change(after: u64, change: &Change, tracks: &[Id], together: Option<String>) -> Vec<u8> {
     let mut out = br#"{"is":"change","change":"#.to_vec();
     put_change(&mut out, after, change);
+    out.extend(b",\"tracks\":");
+    put(&mut out, &ids(tracks));
     if let Some(together) = together {
         out.extend(b",\"together\":");
         put(&mut out, &together.into());
@@ -1359,7 +1362,11 @@ mod tests {
             let (after, read) = reader.change(line.as_bytes()).expect(name);
             let answer = ask.map(|ask| Answer::done(ask, Some(read.number), &ids));
             let together = example["together"].as_str().map(String::from);
-            let mut out = change(after, &read, together);
+            let tracks = example["tracks"].as_array().expect(name).iter();
+            let tracks: Vec<Id> = tracks
+                .map(|t| t.as_str().unwrap().parse().unwrap())
+                .collect();
+            let mut out = change(after, &read, &tracks, together);
             out.extend(change_ends(answer.as_ref()));
             assert_eq!(numbers(&json(out)), numbers(&example), "{name}");
         }

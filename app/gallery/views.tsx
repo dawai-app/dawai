@@ -236,6 +236,11 @@ function stated(): Song {
   // Automation off in every kind of place. With `off-held`, somebody has hold of one of them.
   if (state.startsWith("off")) return turnedOff(base);
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], links: [], live: undefined, movedBy: undefined })) };
+  // Two agents have just changed something, on a playing track, one at rest and one with a long name.
+  if (state === "changed") {
+    const by = (who: typeof moss, what: string) => ({ changed: { by: who, what: `${who.name}: ${what}, bar 21` } });
+    return { ...base, tracks: change(usual, { hats: by(pico, "added 4 notes to Hats"), bass: by(moss, "made the filter darker"), chords: by(moss, "changed Chords Cutoff from 400 Hz to 900 Hz"), lead: { name: "Rain on the kitchen window", ...by(moss, "added Rain") } }) };
+  }
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
   // Soloed by an agent, by two, and one with a long name, with a launch so there’s "Back to the song" too.
   if (state.startsWith("solo-")) {

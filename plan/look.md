@@ -17,6 +17,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 
 ## Everything else
 
+- **Who just changed a track:** their shape shows right after its name in Song, Clips and Sound, once the change is heard, and goes when 4 bars have been played since. Paused, it stays. It's filled, in the plain text colour, or dark on a playing track in Sound. It never moves the name, and a long name gives way to it. The latest change shows, never your own, and an undone one goes at once. Pointed at, it says what was done: "Moss: made the filter darker, bar 21". Read aloud, the name is "Bass, just changed by Moss".
 - **Ground:** dark bottle green, with clips like printed labels: flat, square, no shine or shadow. Only things that float have a shadow.
 - **Tracks** get 12 colours. A new track or a copy takes the first colour no other track has, and when all are used they repeat in turn. The first eight are the easiest to tell apart.
 - **Lettering:** Archivo, which comes with the app. 13 for most things, 12 for values and notes, 14 and wide for track names, 22 for the song's position. Nothing is smaller than 12.

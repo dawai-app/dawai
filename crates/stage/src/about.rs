@@ -53,6 +53,7 @@ impl<'a> About<'a> {
         now.into_iter().flatten().chain(had)
     }
 
+    /// The tracks it's about, Master too.
     pub fn tracks(&self) -> Vec<Id> {
         let (mut tracks, mut seen) = (BTreeSet::new(), BTreeSet::new());
         let mut next: Vec<Id> = self.facts.iter().map(Fact::id).collect();

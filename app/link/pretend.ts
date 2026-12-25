@@ -344,8 +344,10 @@ export class Pretend {
     for (const { set, field, now } of all) this.#edit("p1", [{ set, field, now }], {});
   }
 
+  /** The tracks that what someone else does is about. A test has to say. */
+  about: Id[] = [];
   /** Someone else does something. */
-  by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}) }); }
+  by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}), tracks: this.about }); }
 
   /** The one action it knows: a track with a box, or a box on the track. */
   #sound({ sound, sample, to }: { sound?: string; sample?: string; to?: string }) {

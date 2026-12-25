@@ -46,6 +46,9 @@ export function Mark({ who, presence }: { who: Person; presence?: boolean }) {
   );
 }
 
+/** Who changed something just now, right after its name. It's not read aloud, so what it's on has to say it. `what`: pointed at. */
+export const JustChanged = ({ by, what }: { by: Person; what: string }) => <span className="just-changed" title={what} aria-hidden><Mark who={by} /></span>;
+
 export function Who({ who, presence, children }: { who: Person; presence?: boolean; children?: ReactNode }) {
   return (
     <span className="who">
