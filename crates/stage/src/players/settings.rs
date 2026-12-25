@@ -2,7 +2,7 @@
 //!
 //! What a player gives is kept with its loop, and [`Stage::player_for`] works out who's heard from that. The line in `taken` only
 //! says that a player has the setting, so nothing has to be kept in step.
-use super::{Players, Turned};
+use super::{On, Players, Turned};
 use crate::Stage;
 use crate::taken::{Line, Taker, setting};
 use players::{Gave, Moves, Setting as Given, Stopped};
@@ -111,7 +111,7 @@ impl Moved {
 #[derive(Default)]
 pub(crate) struct Were(BTreeMap<Which, (&'static str, Value)>);
 
-/// The names that a player's code has used, and what each stands for. A new name for a track or a node doesn't change that.
+/// The names that some code of a player has used, and what each stands for. A new name for a track or a node doesn't change that.
 #[derive(Clone, Debug)]
 pub(super) struct Names {
     code: String,
@@ -167,17 +167,19 @@ impl Players {
         self.starts
     }
 
-    /// The names it has used, if its code is still this.
-    fn names_in(&mut self, player: Id, code: &str) -> &mut BTreeMap<String, Which> {
-        let new = || Names {
-            code: code.into(),
-            found: BTreeMap::new(),
-        };
-        let names = self.names.entry(player).or_insert_with(new);
-        if names.code != code {
-            *names = new();
-        }
-        &mut names.found
+    /// The names that this code of a player has used. Those of the code that plays are kept beside it: new code can be taken back
+    /// before it's heard, and then nothing is to be different.
+    fn names_in(&mut self, player: Id, code: &str, plays: &str) -> &mut BTreeMap<String, Which> {
+        let all = self.names.entry(player).or_default();
+        all.retain(|names| names.code == code || names.code == plays);
+        let at = all.iter().position(|names| names.code == code);
+        let at = at.unwrap_or_else(|| {
+            let code = code.into();
+            let found = BTreeMap::new();
+            all.push(Names { code, found });
+            all.len() - 1
+        });
+        &mut all[at].found
     }
 
     /// Those that run now leave this setting alone from here on.
@@ -225,36 +227,21 @@ impl Stage {
             sets: BTreeMap::new(),
             put_right: vec![],
         };
-        if came.gave.set.is_empty() {
-            return Ok(came);
-        }
-        let mut found = std::mem::take(self.players.names_in(player, code));
-        let names = came.gave.set.iter().map(|(name, _)| name.as_str());
-        let new: Vec<&str> = names.filter(|name| !found.contains_key(*name)).collect();
-        // What its new code names can land at the same moment as the code, and its first loop is asked for before that.
-        let mut wrong = vec![];
-        for (name, one) in new.iter().zip(finds(self.sound(), &new)) {
-            match one {
-                Ok(which) => drop(found.insert(name.to_string(), which)),
-                Err(_) => wrong.push(*name),
+        // What each is called in an error, which setting it is, and what it's to do.
+        let gave = came.gave.clone();
+        let mut all: Vec<(String, Which, &Moves)> = vec![];
+        if let Some(moves) = &gave.value {
+            let songs = [self.sound(), self.song.records()];
+            let on = songs.iter().find_map(|song| On::of(song, player));
+            if let Some(On::Setting(which)) = on {
+                all.push(("Its setting".into(), which, moves));
             }
         }
-        if !wrong.is_empty() {
-            for (name, one) in wrong.iter().zip(finds(self.song.records(), &wrong)) {
-                match one {
-                    Ok(which) => drop(found.insert(name.to_string(), which)),
-                    Err(why) => return failed(why),
-                }
-            }
+        if !gave.set.is_empty() {
+            let named = self.finds_names(player, code, &gave, finds)?;
+            all.extend(named);
         }
-        let mut called = BTreeMap::<&Which, &str>::new();
-        for (name, moves) in &came.gave.set {
-            let which = &found[name.as_str()];
-            if let Some(other) = called.insert(which, name) {
-                return failed(format!(
-                    "\"{other}\" and \"{name}\" are the same setting, and it can only have one value"
-                ));
-            }
+        for (called, which, moves) in &all {
             let (node, id) = which;
             let songs = [self.sound(), self.song.records()];
             // It was there once, so if it isn't now, somebody took it out. The rest plays on.
@@ -262,7 +249,7 @@ impl Stage {
                 continue;
             };
             if !of.can_be_automated() {
-                return failed(format!("\"{name}\" can't be moved while it plays"));
+                return failed(format!("{called} can't be moved while it plays"));
             }
             let mut read = |value: &Given| {
                 let (said, words) = match value {
@@ -271,7 +258,7 @@ impl Stage {
                 };
                 let (is, is_other) = of
                     .read_near(said)
-                    .map_err(|may_be| format!("\"{name}\" can't be \"{words}\". {may_be}"))?;
+                    .map_err(|may_be| format!("{called} can't be \"{words}\". {may_be}"))?;
                 // One line for each setting is enough.
                 if is_other
                     && !came
@@ -309,8 +296,50 @@ impl Stage {
                 Err(why) => return failed(why),
             }
         }
-        *self.players.names_in(player, code) = found;
         Ok(came)
+    }
+
+    /// The settings that a loop names, each once.
+    fn finds_names<'a>(
+        &mut self,
+        player: Id,
+        code: &str,
+        gave: &'a Gave,
+        finds: Finds,
+    ) -> Result<Vec<(String, Which, &'a Moves)>, Stopped> {
+        let plays = self.code_of(player);
+        let mut found = std::mem::take(self.players.names_in(player, code, &plays));
+        let names = gave.set.iter().map(|(name, _)| name.as_str());
+        let new: Vec<&str> = names.filter(|name| !found.contains_key(*name)).collect();
+        // What its new code names can land at the same moment as the code, and its first loop is asked for before that.
+        let mut wrong = vec![];
+        for (name, one) in new.iter().zip(finds(self.sound(), &new)) {
+            match one {
+                Ok(which) => drop(found.insert(name.to_string(), which)),
+                Err(_) => wrong.push(*name),
+            }
+        }
+        if !wrong.is_empty() {
+            for (name, one) in wrong.iter().zip(finds(self.song.records(), &wrong)) {
+                match one {
+                    Ok(which) => drop(found.insert(name.to_string(), which)),
+                    Err(why) => return failed(why),
+                }
+            }
+        }
+        let mut called = BTreeMap::<&Which, &str>::new();
+        let mut all = vec![];
+        for (name, moves) in &gave.set {
+            let which = &found[name.as_str()];
+            if let Some(other) = called.insert(which, name) {
+                return failed(format!(
+                    "\"{other}\" and \"{name}\" are the same setting, and it can only have one value"
+                ));
+            }
+            all.push((format!("\"{name}\""), which.clone(), moves));
+        }
+        *self.players.names_in(player, code, &plays) = found;
+        Ok(all)
     }
 
     /// Where every setting is that a player moves or is about to, just before whatever happens now. So ask before anything does.
@@ -362,7 +391,7 @@ impl Stage {
     }
 
     /// The running player that's heard on a setting, if no hand and no ramp has it. **Nothing else decides that.** Of those that give
-    /// it a value that means something there and may have it, it's the one that was started last.
+    /// it a value that means something there and may have it, it's the setting's own, and otherwise the one that was started last.
     pub(crate) fn player_for(&self, which: &Which) -> Option<Id> {
         let of = setting(self.sound(), which.0, &which.1).filter(|of| of.can_be_automated())?;
         let runs = self.players.runs.iter().filter(|(_, runs)| {
@@ -370,8 +399,20 @@ impl Stage {
             let set = moved.and_then(|moved| moved.sets.get(which));
             set.is_some_and(|set| set.read.is_for(of)) && self.players.may_have(runs.start, which)
         });
-        let newest = runs.max_by_key(|(_, runs)| runs.start);
-        newest.map(|(player, _)| *player)
+        let ranks = runs.filter_map(|(player, runs)| {
+            let is_its_own = self.may_move(*player, which)?;
+            Some(((is_its_own, runs.start), *player))
+        });
+        ranks.max().map(|(_, player)| player)
+    }
+
+    /// Whether it's the setting's own player. Nothing for one that's on another setting: an edit can have put it there since, and
+    /// what it gave for this one is over.
+    fn may_move(&self, player: Id, which: &Which) -> Option<bool> {
+        match self.on(player)? {
+            On::Clip(_) => Some(false),
+            On::Setting(own) => (own == *which).then_some(true),
+        }
     }
 
     /// Whether a hand or a ramp has it, also one that's done. A hand doesn't any more once all of its turns are undone.
@@ -478,11 +519,22 @@ impl Stage {
         }
     }
 
-    /// Some settings are given back, whether or not anything had them: the players that run leave them alone.
-    pub(crate) fn players_leave(&mut self, settings: &[Which], by: &Who) {
+    /// Some settings are given back, whether or not anything had them: the players that run leave them alone. A setting's own has
+    /// nothing else to do, so it stops. Gives the settings where one did.
+    pub(crate) fn players_leave(&mut self, settings: &[Which], by: &Who) -> BTreeSet<Which> {
+        let mut stopped = BTreeSet::new();
         for which in settings {
             self.players.leave(which, by);
+            let all = self.players.runs.keys().chain(self.players.starting.keys());
+            let is_its_own = |id: &Id| self.on(*id) == Some(On::Setting(which.clone()));
+            let own = all.copied().filter(is_its_own);
+            for player in own.collect::<BTreeSet<_>>() {
+                // It gives no notes, so no track sounds otherwise by it.
+                self.stops_player(player, by, &mut Turned::default());
+                stopped.insert(which.clone());
+            }
         }
+        stopped
     }
 
     /// Its clip was launched, so its own player counts as starting with it.
@@ -509,6 +561,7 @@ impl Stage {
         };
         let moved = runs.now.as_ref().and_then(|now| now.moved.as_ref());
         let all = moved.into_iter().flat_map(|moved| moved.sets.keys());
+        let all = all.filter(|which| self.may_move(player, which).is_some());
         let each = all.map(|which| {
             let heard = self.player_for(which);
             let of = setting(self.sound(), which.0, &which.1);

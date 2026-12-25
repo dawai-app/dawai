@@ -28,6 +28,15 @@ impl Signature {
     fn bar_length(&self) -> i64 {
         self.top as i64 * self.beat_length()
     }
+
+    /// From one line to the next.
+    fn apart(&self, line: Line) -> i64 {
+        match line {
+            Line::Beat => self.beat_length(),
+            Line::Bar => self.bar_length(),
+            Line::Bars(bars) => bars.get() as i64 * self.bar_length(),
+        }
+    }
 }
 
 /// A tempo, and when it starts.
@@ -190,14 +199,19 @@ impl TimeMap {
         Ok(Ticks(start.saturating_add(ticks.round() as i64)))
     }
 
+    /// The two lines that a position is between, or on the first of.
+    pub fn between(&self, line: Line, position: Ticks) -> (Ticks, Ticks) {
+        let (signature, _) = part(&self.signatures, |s| s.at <= position.0);
+        let into = position.0.saturating_sub(signature.at);
+        let past = into.rem_euclid(signature.apart(line));
+        let next = self.next(line, Ticks(position.0.saturating_add(1)));
+        (Ticks(position.0 - past), next)
+    }
+
     /// The next line from a position. A position exactly on a line is its own answer.
     pub fn next(&self, line: Line, position: Ticks) -> Ticks {
         let (signature, next) = part(&self.signatures, |s| s.at <= position.0);
-        let apart = match line {
-            Line::Beat => signature.beat_length(),
-            Line::Bar => signature.bar_length(),
-            Line::Bars(bars) => bars.get() as i64 * signature.bar_length(),
-        };
+        let apart = signature.apart(line);
         let past = position.0.saturating_sub(signature.at).rem_euclid(apart);
         let found = match past {
             0 => position.0,
