@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
-import { backLine, heardReads, isOff, reads, useDial, type Back, type Setting } from "../dial.ts";
+import { backLine, heardBeside, heardReads, isOff, moverLine, reads, useDial, type Back, type Mover, type Named, type Setting } from "../dial.ts";
 import { EMPTY, falls, gone } from "../falls.ts";
 import { Mark, type Person } from "../who.tsx";
 import { BackButton, Rename, useBackMenu, type MenuItem } from "./basic.tsx";
@@ -50,6 +50,27 @@ function useLive(s: Setting, turning: boolean, draw: (live: number | undefined, 
   useFrame(step);
   useLayoutEffect(step); // what a render has just put there may be another
 }
+/** Who a ramp is by, and how long it still takes. The window gives it, because the controls know neither people nor bars. */
+export const Movers = createContext<(m: Mover) => Pick<Named, "who" | "left">>(() => ({}));
+/** What has it now. That's another a few times in a ramp, not on every frame, so it can go through React. */
+function useMover(s: Setting, turning: boolean) {
+  const [now, set] = useState<Named>(), was = useRef(""), names = useContext(Movers);
+  const step = () => {
+    const m = !turning && s.at?.() !== undefined ? s.mover?.() : undefined, { ends: _, ...next } = m ? { ...m, ...names(m) } : ({} as Named), is = m ? JSON.stringify(next) : "";
+    if (is === was.current) return;
+    was.current = is;
+    set(m && next);
+  };
+  useFrame(step);
+  useLayoutEffect(step);
+  return now;
+}
+/** At a knob's top right: an agent's shape for its ramp, "A" once that has left its automation off, and otherwise the wave. */
+function Has({ m }: { m?: Named }) {
+  if (m?.does !== "ramp" || (!m.who && m.on)) return <Wave />;
+  if (!m.on && m.curved) return <span className="off-mark now" aria-hidden>A</span>;
+  return m.who ? <span className="by"><Mark who={{ ...m.who, is: "working" }} /></span> : <Wave />;
+}
 /** Without end zeros: "1.20 kHz" is "1.2 kHz", and "1.00 beats" is "1 beat". */
 const settled = (words: string) => words.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "").replace(/^1 beats$/, "1 beat");
 /** The words for where it is, as they're shown: at most 10 new ones a second, so they can be read, and once they've stood
@@ -72,22 +93,22 @@ const put = (e: Element | null, name: string, text: string) => { if (e && e.getA
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value } = p, moved = useRef<SVGPathElement>(null), hand = useRef<SVGPathElement>(null);
-  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn);
+  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn), has = useMover(p, dial.turning);
   const whole = useRef<HTMLDivElement>(null), face = useRef<HTMLDivElement>(null), number = useRef<HTMLSpanElement>(null), running = useRunning(p);
   const { props: opens, menu } = useBackMenu(p.name, p.disabled ? undefined : p.menu, p.back);
   const small = size === "small", off = isOff(p);
   // A ramp or a player that's running is what's said. Once it's done, that it's off or held.
-  const note = p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
+  const note = p.ramp?.text ?? p.waiting?.text ?? (has && size === "large" ? moverLine(has) : undefined) ?? (p.movedBy && `moved by ${p.movedBy}`) ?? (p.back && !small ? (off ? "Automation off" : "Held") : undefined);
   const mark = p.changedBy || p.waiting;
   useLive(p, dial.turning, (live = value, at) => {
     put(moved.current, "d", Math.abs(live - value) > 0.004 ? arc(37, value, live) : "");
     put(hand.current, "d", `M${point(12, live)}L${point(29, live)}`);
     // A hand that has it is what moves it, also before it has turned.
-    const away = at !== undefined && !dial.turning, title = away ? heardReads(p) : off ? reads(p) : undefined;
+    const away = at !== undefined && !dial.turning, title = away ? heardReads(p, has, true) : off ? reads(p) : undefined;
     rewrite(number.current, running(at) ?? p.text);
     flag(number.current, "data-moving", at !== undefined);
     flag(whole.current, "data-moving", away);
-    put(face.current, "aria-valuetext", away ? heardReads(p) : reads(p));
+    put(face.current, "aria-valuetext", away ? heardReads(p, has) : reads(p));
     if (title !== undefined) put(face.current, "title", title);
     else face.current?.removeAttribute("title");
   });
@@ -105,7 +126,7 @@ export function Knob(p: KnobProps) {
         </svg>
         {mark && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
         {!mark && small && off && <OffMark setting={p} />}
-        {!mark && p.at && <Wave />}
+        {!mark && p.at && <Has m={has} />}
       </div>
       {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span ref={number} className="reads" aria-hidden>{p.text}</span>}
@@ -172,13 +193,14 @@ function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) 
 /** Puts the mark for it on a level or an amount: `--live`, and `data-live` while there is one. And the number that's heard in
  *  the bubble, with where it was left. */
 function useMark(ref: RefObject<HTMLElement | null>, s: Setting, turning: boolean, bubble: RefObject<HTMLElement | null>, running: ReturnType<typeof useRunning>) {
+  const has = useMover(s, turning);
   useLive(s, turning, (live, at) => {
     const e = ref.current;
     if (!e) return;
     const away = at !== undefined && !turning, words = running(at);
     // "-12.4 dB, left at -8 dB", and then whatever else is said of it.
-    rewrite(bubble.current, words === undefined ? reads(s) : away ? `${words}, left at ${reads(s)}` : words);
-    put(e, "aria-valuetext", away ? heardReads(s) : reads(s));
+    rewrite(bubble.current, words === undefined ? reads(s) : away ? words + heardBeside(s, has) : words);
+    put(e, "aria-valuetext", away ? heardReads(s, has) : reads(s));
     if (live === undefined) { if (e.dataset.live !== undefined) delete e.dataset.live; return; }
     const text = live.toFixed(4);
     if (e.style.getPropertyValue("--live") !== text) e.style.setProperty("--live", text);

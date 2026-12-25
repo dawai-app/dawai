@@ -5,7 +5,7 @@ import type { Clip, Control, Curved, DrumRow, Macro, Master, Node, Placed, Setti
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
-import type { Moved, NodeInfo, Ref, SettingInfo } from "./messages.ts";
+import type { Moved, Mover, NodeInfo, Ref, SettingInfo } from "./messages.ts";
 import type { Kind, Settings } from "./records.ts";
 import { asNumber, atPlace, moving as words, noteNames, place, written } from "./units.ts";
 
@@ -25,6 +25,7 @@ export class Shown {
   readonly #held: Held;
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
   readonly #moving?: (node: Ref, setting: string) => number | undefined;
+  readonly #mover?: (node: Ref, setting: string) => Mover | undefined;
   readonly #curves: Curves;
   readonly #clips = new Map<Ref, Clip>();
   readonly #notes = new Map<Ref, Note[]>(); // of each clip
@@ -34,9 +35,10 @@ export class Shown {
   #names = noteNames("No key");
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
 
-  /** `moving`: where something has a setting now, if that's elsewhere than the song says. */
-  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined) {
+  /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
+  constructor(held: Held, nodes: readonly NodeInfo[], moving?: (node: Ref, setting: string) => number | undefined, mover?: (node: Ref, setting: string) => Mover | undefined) {
     this.#held = held;
+    this.#mover = mover;
     this.#moving = moving;
     this.#nodes = new Map(nodes.map((n) => [n.id, n]));
     this.#curves = new Curves(held, this.#nodes, (n) => nameOf(n, this.#nodes.get(n.is)));
@@ -141,8 +143,8 @@ export class Shown {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
-      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says }), ...(levelBy && { levelBy }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
+      level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }),
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
       trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
@@ -151,7 +153,7 @@ export class Shown {
     const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
     if (!level) return undefined;
     const levelBy = this.#movers(strip, "level");
-    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says }), ...(levelBy && { levelBy }) };
+    return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }) };
   }
 
   #curved(n: Of<"node"> | undefined, setting: string) {
@@ -310,7 +312,18 @@ export class Shown {
     return moving && {
       at: () => { const x = moving(node, s.id); return x === undefined ? undefined : place(s, x); },
       says: (at: number) => words(s, asNumber(s, atPlace(s, at)) ?? 0, this.#names),
+      mover: () => {
+        const m = this.#mover?.(node, s.id);
+        if (m?.does !== "ramp") return m && { does: m.does, on: true };
+        const by = m.by !== undefined && { by: m.by };
+        return m.on ? { does: m.does, on: true, ...by, to: written(s, m.to, this.#names), ends: m.ends } : { does: m.does, on: false, ...by, curved: this.#automated(node, s.id) };
+      },
     };
+  }
+
+  /** Whether it has automation, playing now or not. A line without points is none. */
+  #automated(node: Ref, setting: string) {
+    return this.#held.naming(node, "curve").some((c) => c.node === node && c.setting === setting && this.#held.naming(c.id, "point").some((p) => p.in === c.id));
   }
 
   /** What a setting that holds one says. */
