@@ -115,6 +115,42 @@ fn a_node_that_goes_fades_and_what_takes_its_place_too() {
     assert_eq!(leaving(&same.after(&mut now)), 0);
 }
 
+/// The nodes of a circle keep each other, so what's asked is whether they still lead to anything that stays.
+#[test]
+fn a_circle_that_goes_is_let_go_once_it_is_silent_and_one_that_stays_never_is() {
+    let mut round = song();
+    round.nodes.extend([node(5, "delay"), node(6, "level")]);
+    round.cables.extend([(3, 5), (5, 6), (6, 5), (5, 4)]);
+    let mut before = round.after(&mut Described::default());
+    let mut now = song().after(&mut before);
+    assert_eq!(leaving(&now), 2, "both still ring");
+    let mut later = song().after(&mut now);
+    assert_eq!(leaving(&later), 2, "too early");
+    let silent = |now: &Described| -> Vec<u64> {
+        let fades = now.lines.iter().filter_map(|line| line.fade);
+        fades.map(|fade| fade.serial).collect()
+    };
+    let over = silent(&later);
+    later.forget(&over);
+    assert_eq!(leaving(&song().after(&mut later)), 0, "never let go");
+
+    // One that's still in the song, but goes nowhere, is there after every plan.
+    round.cables.retain(|cable| *cable != (5, 4));
+    let mut before = round.after(&mut Described::default());
+    let mut now = round.after(&mut before);
+    let over = silent(&now);
+    now.forget(&over);
+    let then = round.after(&mut now);
+    assert_eq!(leaving(&then), 0);
+    let there = |id: u64| then.nodes.all.iter().any(|node| node.id.0 == id);
+    assert!(there(5) && there(6));
+    assert!(
+        told(&then).is_empty(),
+        "nothing begins again: {:?}",
+        told(&then)
+    );
+}
+
 #[test]
 fn what_still_fades_does_so_through_the_next_plan() {
     let mut before = song().after(&mut Described::default());

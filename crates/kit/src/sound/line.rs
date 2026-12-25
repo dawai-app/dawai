@@ -40,6 +40,14 @@ impl<const V: usize> Line<V> {
         }
     }
 
+    /// Adds to what went in this many samples before the newest. With 0 that's the newest itself.
+    pub fn add(&mut self, ago: usize, x: Stereo<V>) {
+        if ago <= self.longest && self.since.iter().any(|since| ago < *since) {
+            let place = self.place(ago);
+            self.kept[place] = self.kept[place] + x;
+        }
+    }
+
     /// Puts in the next sample.
     pub fn push(&mut self, x: Stereo<V>) {
         self.at += 1;
