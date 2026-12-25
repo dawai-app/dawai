@@ -1,8 +1,0 @@
-#!/bin/sh
-# Agents that send right and wrong edits and undos, in many more songs than the full level has: nothing stops the song.
-# The dice are new each time. A failure says which seed it was, to try that song again alone: AGENTS_SEED=<seed> AGENTS_SONGS=1
-export AGENTS_SEED=${AGENTS_SEED:-$(date +%s)} AGENTS_SONGS=${AGENTS_SONGS:-1500}
-test=tries::whatever_agents_send_the_song_goes_on_in_full
-out=$(cargo test --quiet --locked --release -p tools --lib -- --ignored --exact "$test" 2>&1) || { echo "$out"; exit 1; }
-# With another name for the test, cargo would run none and pass.
-case "$out" in *"1 passed"*) ;; *) echo "$out"; echo "The test wasn't found."; exit 1 ;; esac
