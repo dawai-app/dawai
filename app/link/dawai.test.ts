@@ -845,3 +845,34 @@ test("who loops what is known: what someone did is told once, and that it went o
   pretend.looping({ now: { from: 0, to: 4, by: "p1", on: false, switched_by: "a2" } });
   assert.deepEqual(told().slice(0, 2), [["a2", false, 0], ["a2", true, 0]]);
 });
+
+test("a clip on Master is shown until it's cleared, also when the message right after it never came", async () => {
+  const { pretend, dawai } = await start(), shows = () => dawai.known().clipped;
+  let told = 0;
+  dawai.watch(() => told++);
+  pretend.place(0, 0, 0);
+  assert.deepEqual([shows(), told], [false, 0]);
+  pretend.clipped = 2; // it clipped twice, and only a later message gets here, about the song before the last jump
+  pretend.place(1, 1, -1);
+  assert.deepEqual([shows(), told], [true, 1]);
+  dawai.clearClipped();
+  pretend.place(2);
+  assert.deepEqual([shows(), told], [false, 2], "and the screen isn't told at each message");
+  pretend.clipped = 3;
+  pretend.place(3);
+  assert.equal(shows(), true, "again after it's cleared");
+});
+
+test("a track over 0 dB has the highest it has been since the song last started", async () => {
+  const { pretend, dawai } = await start(), peaks = () => dawai.known().peaks;
+  const play = (playing: boolean) => pretend.say({ is: "playback", playback: { ...dawai.known().playback, playing } });
+  play(true);
+  pretend.place(0, 0, 0, { t1: [0.5, 1], main: [2, 2] });
+  assert.deepEqual(peaks(), {}, "0 dB itself isn't over, and Master says Clipped instead");
+  pretend.place(1, 1, 0, { t1: [1.274, 0.5] });
+  pretend.place(2, 2, 0, { t1: [1.1, 0.5] });
+  play(false);
+  assert.deepEqual(peaks(), { t1: "peaks at +2.1 dB" });
+  play(true);
+  assert.deepEqual(peaks(), {});
+});

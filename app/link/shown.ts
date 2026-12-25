@@ -1,7 +1,7 @@
 // Turns the song's records into what the views draw: app/views/model.ts. After a change it makes again only what the change
 // touched. Everything else is the very same object as before, so its picture is kept.
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
-import type { Clip, Control, Curved, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
+import type { Clip, Control, DrumRow, Macro, MacroLink, Master, Node, Placed, Setting, Song, Track } from "../views/model.ts";
 import type { Note } from "../look/index.ts";
 import { Curves } from "./curves.ts";
 import type { Held, Of } from "./held.ts";
@@ -39,6 +39,8 @@ export class Shown {
   #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
   /** By node and setting, what can be given back. `since`: whose ramp or player took it, if that was someone else's. */
   #taken = new Map<string, { node: Ref; setting: string; curve: boolean; since?: string }>();
+  /** Those of them that your own hand is on just now. There's no way back from them yet, but a line has stopped moving them. */
+  #mine = new Map<string, Ref>();
   readonly #retaken = new Set<Ref>(); // the nodes to make again because of that
 
   /** `moving`: where something has a setting now, if that's elsewhere than the song says. `mover`: what that is, if it's known. */
@@ -59,6 +61,9 @@ export class Shown {
   /** What dawai says is taken from the song. `you`: a hand of your own that's still on shows nothing until it lets go.
    *  `name`: what someone is called. */
   takes(taken: readonly Taken[], you: string, name: (who: string) => string) {
+    const mine = new Map(taken.flatMap((t): [string, Ref][] => (t.does === "hand" && t.on && t.by === you && t.back === "curve" ? [[`${t.set} ${t.field.slice("set.".length)}`, t.set]] : [])));
+    for (const [all, other] of [[this.#mine, mine], [mine, this.#mine]] as const) for (const [key, node] of all) if (!other.has(key)) this.#retaken.add(node);
+    this.#mine = mine;
     const now = new Map(taken.flatMap((t): [string, { node: Ref; setting: string; curve: boolean; since?: string }][] => {
       if (t.does === "hand" && t.on && t.by === you) return [];
       const setting = t.field.slice("set.".length);
@@ -173,16 +178,15 @@ export class Shown {
     const slots = grid.map((r) => { const c = inRow.get(r.id); return c && this.#clip(c); });
     while (slots.length && !slots.at(-1)) slots.pop();
     const strip = own("level"), [level, pan] = ["level", "pan"].map((id) => this.#settings(strip).find((s) => s.id === id)), mute = own("mute");
-    const levelBy = this.#movers(strip, "level"), panBy = this.#movers(strip, "pan");
+    const levelBy = this.#movers(strip, "level", level), panBy = this.#movers(strip, "pan", pan);
     const muteBack = this.#settings(mute).find((s) => s.id === "mute")?.back;
-    const curved = ([["level", strip], ["pan", strip], ["mute", mute]] as const).flatMap(([setting, n]): Curved[] => (this.#curved(n, setting) ? [setting] : []));
     const sound = this.#sound(t, nodes, was), drums = this.#rows(sound.nodes, was?.rows), automation = this.#curves.track(t, sound, was?.automation);
     return {
       id: t.id, name: t.name, colour: t.colour, ...(drums && { rows: drums }), ...(sound.plays ? {} : { noNotes: true }), ...(this.#free(t, nodes) && { free: true }),
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", ...(level?.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level?.back && { levelBack: level.back }),
-      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), ...(curved.length && { curved }), muted: mute?.set?.mute === true,
+      pan: pan?.value ?? 0.5, panText: side(pan?.value ?? 0.5), ...(pan?.at && { panAt: pan.at, panSays: side, panMover: pan.mover }), ...(panBy && { panBy }), ...(pan?.back && { panBack: pan.back }), ...(muteBack && { muteBack }), muted: mute?.set?.mute === true,
       mixes: sound.mixes, ...(!sound.reached && { unreached: true }), nodes: sound.nodes, controls: sound.controls, automation, fills: this.#curves.fills(t.id),
     };
   }
@@ -190,7 +194,7 @@ export class Shown {
   #master(): Master | undefined {
     const strip = this.#held.naming("main", "node").find((n) => n.in === "main" && n.own && n.is === "level"), level = this.#settings(strip).find((s) => s.id === "level");
     if (!level) return undefined;
-    const levelBy = this.#movers(strip, "level");
+    const levelBy = this.#movers(strip, "level", level);
     return { level: level.value, levelText: level.text, ...(level.at && { levelAt: level.at, levelSays: level.says, levelMover: level.mover }), ...(levelBy && { levelBy }), ...(level.back && { levelBack: level.back }) };
   }
 
@@ -198,14 +202,16 @@ export class Shown {
     return !!n && this.#held.naming(n.id, "curve").some((c) => c.node === n.id && c.setting === setting);
   }
 
-  /** What else moves a setting, by name if it's one thing. A line is "automation", wherever it is and however many there are. */
-  #movers(n: Of<"node"> | undefined, setting: string): string | undefined {
+  /** What else moves a setting, by name if it's one thing. A line is "automation", wherever it is and however many there are,
+   *  unless it's off: then what's there is what's heard. */
+  #movers(n: Of<"node"> | undefined, setting: string, now?: { back?: { held?: string } }): string | undefined {
     if (!n) return undefined;
     const by = this.#held.naming(n.id, "cable").flatMap((w) => {
       const from = w.to === n.id && w.into === setting ? this.#held.is(w.from, "node") : undefined;
       return from ? [nameOf(from, this.#nodes.get(from.is))] : [];
     });
-    if (this.#curved(n, setting)) by.push("automation");
+    const off = (!!now?.back && now.back.held === undefined) || this.#mine.has(`${n.id} ${setting}`);
+    if (this.#curved(n, setting) && !off) by.push("automation");
     return by.length > 1 ? `${by.length} things` : by[0];
   }
 

@@ -11,6 +11,8 @@ export const LIMITS = {
   "view=Song&state=big&move=scroll": 8,
   "view=Song&state=big&open=t5": 4, // with the note editor
   "view=Clips&state=long": 8,
+  "view=Song&state=full&moved": 4, // 30 levels that something moves, each with its mark
+  "view=Clips&state=full&moved": 8,
   "view=Clips&state=long&selected=t5&move=pitches": 8, // 2,000 notes, drawn again in every frame
   "view=Clips&state=long&selected=t5&move=pinch": 8, // the same, zoomed in and out
 };
