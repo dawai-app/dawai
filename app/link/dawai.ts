@@ -18,6 +18,8 @@ export interface Hears { opened: (secret: string) => void; heard: (text: string)
 export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line; file: (to: Hears) => Line }
 /** So a test can say what time it is. `later` gives back what calls it off. Both are in milliseconds. */
 export interface Clock { now: () => number; later: (run: () => void, after: number) => () => void }
+/** Most calls take a few milliseconds. An agent is shown as working for at least this long, or nobody would ever see it. */
+const SEEN = 1000;
 const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
 
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
@@ -134,6 +136,9 @@ export class Dawai {
   #number = 0; // the newest change it has been told of
   #answered = 0; // the last request it got an answer to
   #asks = 0;
+  #said: readonly Someone[] = []; // who there is, as dawai last said it
+  readonly #worked = new Map<string, number>(); // until when each agent is shown as working at least
+  #shownFor?: () => void; // calls off what's to happen when the first of those is over
   #keys = 0;
   #pending: Pending[] = []; // edits, undos and saves, in order
   #plain: Pending[] = []; // the rest: they don't wait for those
@@ -157,6 +162,17 @@ export class Dawai {
   }
   /** A setting that's moved or held, as a lane says it. */
   hand = (moved: Moved) => this.#shown?.hand(moved);
+
+  /** Who there is now, to show. */
+  #people(said: readonly Someone[]): readonly Someone[] {
+    const now = this.#clock.now(), was = new Map(this.#said.map((p) => [p.id, p.is]));
+    for (const p of said) if (p.is === "working" && was.get(p.id) !== "working") this.#worked.set(p.id, now + SEEN);
+    this.#said = said;
+    this.#shownFor?.();
+    const left = (p: Someone) => (p.is === "working" ? 0 : (this.#worked.get(p.id) ?? 0) - now), still = said.filter((p) => left(p) > 0);
+    this.#shownFor = still.length ? this.#clock.later(() => this.#tell({ people: this.#people(this.#said) }), Math.min(...still.map(left))) : undefined;
+    return still.length ? said.map((p) => (still.includes(p) ? { ...p, is: "working" } : p)) : said;
+  }
 
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
@@ -507,7 +523,7 @@ export class Dawai {
         this.#tell({ last: change, lately: this.#heard(this.#known.waiting, { change, together, tracks }), happened: listed(this.#known.happened, change, together), ...(lost.length && { lostSolo: { tracks: lost, number: change.edit } }) });
         return this.#send();
       }
-      case "people": this.#takes(undefined, m.people); return this.#tell({ people: m.people });
+      case "people": this.#takes(undefined, m.people); return this.#tell({ people: this.#people(m.people) });
       case "taken": this.#takes(m.taken); return this.#tell({ taken: m.taken });
       case "tempo_taken": return this.#tell({ tempoTaken: m.tempo_taken ?? undefined });
       case "turned_on": return this.#tell({ turnedOn: [...this.#turnedOn(m.turned_on), ...this.#known.turnedOn].slice(0, KEPT) });
@@ -557,7 +573,7 @@ export class Dawai {
     this.#next.clear();
     this.#under.clear();
     this.#held.drop(...all.map((p) => p.key));
-    this.#tell({ state, fault, music: undefined, people: [], waiting: [], plays: [], going: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
+    this.#tell({ state, fault, music: undefined, people: this.#people([]), waiting: [], plays: [], going: [], moved: [], taken: [], tempoTaken: undefined, given: [], keeps: [], exports: [], loop: undefined, solo: undefined, lostSolo: undefined, looped: [], turnedOn: [], bars: [], happened: [], last: undefined, lately: [] });
     all.forEach((p) => this.#finish(p, { is: "gone" }));
     this.#forget();
     this.#noHands();
@@ -607,7 +623,7 @@ export class Dawai {
     const { songs } = this;
     this.#moved = false;
     this.#takes(m.taken, m.people);
-    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: m.people, waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
+    this.#tell({ state: "on", fault: undefined, taken: m.taken, tempoTaken: m.tempo_taken ?? undefined, turnedOn: this.#turnedOn(m.turned_on ?? []), given: m.given ?? [], keeps: m.keeps ?? [], exports: m.exports ?? [], people: this.#people(m.people), waiting: m.waiting, lately: missed ? [] : this.#heard(m.waiting), plays: m.plays, moved: m.moved, loop: m.loop, solo: m.solo, bars: m.bars ?? [], playback: m.playback, saving: m.saving, next: m.next, songs, openedBy: this.#hello?.opened_by, songBefore: this.#hello?.before, notes: this.#hello?.notes, run: this.#hello?.run, ...(m.happened && { happened: this.#before(m.happened) }), ...lost });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

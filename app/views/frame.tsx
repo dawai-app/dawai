@@ -169,7 +169,7 @@ const NotHeard = ({ playing }: { playing: boolean }) => (
 
 /** What a name in the top bar opens. */
 function About({ who }: { who: Person }) {
-  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: `${who.name} has used dawai since you opened it. dawai can’t say yet what it’s doing.`, quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
+  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here. It used dawai in the last ten minutes, or has something waiting or running.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
   return <><Who who={who} /><span>{now}</span></>;
 }
 
