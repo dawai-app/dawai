@@ -6,7 +6,7 @@
 //! by itself: whether a ramp has arrived, whether a turn was undone, and what the setting would go back to.
 use crate::turned_on::Returned;
 use crate::{Act, EndedByIt, Stage, Told};
-use song::{Fact, Hold, Id, Kind, Records, Setting, Value, Who};
+use song::{Fact, Hold, Id, Kind, Records, Scale, Setting, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::{IsSet, Translator};
@@ -75,6 +75,8 @@ pub struct Line {
     pub told_at: Ticks,
     /// What it was then.
     pub(crate) means: Means,
+    /// How a ramp goes on it. Its node can be another by the time the ramp is stopped.
+    scale: Scale,
     /// A hand that let go, of a setting that nothing else moves. It's only here until its edit has landed, and then what's stored
     /// is the same.
     until_landed: bool,
@@ -487,7 +489,7 @@ impl Stage {
     /// such a setting, and one that can be moved.
     pub fn takes(&mut self, node: Id, id: &str, by: Taker, who: &Who) -> bool {
         let setting = setting(self.sound(), node, id).filter(|s| s.can_be_automated());
-        let Some(means) = setting.map(Means::of) else {
+        let Some((means, scale)) = setting.map(|of| (Means::of(of), of.scale)) else {
             return false;
         };
         if matches!(by, Taker::Hand { .. }) {
@@ -498,6 +500,7 @@ impl Stage {
             who: who.clone(),
             told_at: self.now().song,
             means,
+            scale,
             until_landed: false,
             kept: vec![],
         };
@@ -521,6 +524,7 @@ impl Stage {
             who: who.clone(),
             told_at: self.now().song,
             means,
+            scale: Scale::Evenly,
             until_landed: false,
             kept: vec![],
         };

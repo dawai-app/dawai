@@ -58,5 +58,5 @@ pub use sentence::{
     FromTo, Words, from_to_lines, name_of_setting, what_an_undo_changed_but_cables, what_changed,
 };
 pub use slices::Recording;
-pub use song::{By, Change, Group, Song, Undid, Who};
+pub use song::{By, CancelledAll, Change, Group, Song, Undid, Who};
 pub use value::{Field, Value};

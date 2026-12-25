@@ -156,6 +156,10 @@ pub trait Dawai {
     fn cancel(&mut self, _number: u64, _by: song::By) -> Result<stage::Cancelled, stage::Refused> {
         Err(cant("cancel"))
     }
+    /// Ends everything that agents have waiting or running, as the stage does. A song that plays with the sound off stops too.
+    fn stop_agents(&mut self, _by: song::By) -> Result<stage::StoppedAgents, stage::Refused> {
+        Err(cant("stop agents"))
+    }
     /// What became of this agent's cues and edits because of what someone else did, and that it hasn't been told of yet: a
     /// person's Play, Pause or jump, or another loop, took them out, the bar one was for doesn't come any more, or
     /// someone took hold of a knob.

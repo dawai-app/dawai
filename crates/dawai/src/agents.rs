@@ -216,6 +216,10 @@ impl tools::Dawai for OpenSong {
         self.cancel(number, by)
     }
 
+    fn stop_agents(&mut self, by: By) -> Result<stage::StoppedAgents, Refused> {
+        self.stop_agents(by)
+    }
+
     fn told(&mut self, who: &Who) -> Vec<(u64, stage::Told)> {
         self.told(who)
     }

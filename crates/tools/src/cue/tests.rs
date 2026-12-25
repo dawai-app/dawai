@@ -3,7 +3,7 @@ use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{By, Id, Kind, Song, Step, Who};
-use stage::{Ask, Asked, Cancelled, OnTrack, Stage, Taker, When};
+use stage::{Ask, Asked, Cancelled, OnTrack, Stage, StoppedAgents, Taker, When};
 use time::Ticks;
 
 mod adding;
@@ -99,6 +99,11 @@ impl Dawai for Pretend {
 
     fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         self.song.made.stage.cancel(number, by)
+    }
+
+    fn stop_agents(&mut self, by: By) -> Result<StoppedAgents, Refused> {
+        let is_silent = !self.is_wanted;
+        self.song.made.stage.stop_agents(by, is_silent)
     }
 
     fn is_loaded(&self, _: Id) -> bool {
@@ -391,8 +396,8 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
             "Energy can't be \"loud\". ",
         ),
         (
-            json!({"do": [{"stop_agents": true}]}),
-            "`stop_agents` isn't there yet. ",
+            json!({"do": [{"stop_agents": "now"}]}),
+            "`stop_agents` takes true. ",
         ),
         (
             json!({"do": [{"stop": "bass/filter"}]}),

@@ -120,6 +120,58 @@ struct Search {
 
 pub(crate) struct Looks(HashMap<u64, Look>);
 
+/// What became of changes that were cancelled together.
+#[derive(Debug)]
+pub(crate) struct Forgotten {
+    /// As if they had never been.
+    pub gone: BTreeSet<u64>,
+    /// These land together with what undid them, so that nothing is heard of either.
+    pub stay: BTreeSet<u64>,
+    /// And that can be right now.
+    pub can_land: bool,
+}
+
+/// What some changes have touched, to see whether another did anything to the same.
+#[derive(Default)]
+struct Touched {
+    any: HashSet<Id>,
+    whole: HashSet<Id>,
+    fields: HashSet<(Id, Field)>,
+    /// The nodes that were given a setting.
+    set: HashSet<Id>,
+}
+
+impl Touched {
+    fn adds(&mut self, facts: &[Fact]) {
+        for fact in facts {
+            let id = fact.id();
+            self.any.insert(id);
+            match fact {
+                Fact::Set { field, .. } => drop(self.fields.insert((id, *field))),
+                _ => drop(self.whole.insert(id)),
+            }
+            if gives_a_setting(fact) {
+                self.set.insert(id);
+            }
+        }
+    }
+
+    /// Whether they're about something that any of these is about. A node that got another type counts for its settings too.
+    fn are_in(&self, facts: &[Fact]) -> bool {
+        facts.iter().any(|fact| {
+            let id = fact.id();
+            match fact {
+                Fact::Set { field, .. } => {
+                    self.whole.contains(&id)
+                        || self.fields.contains(&(id, *field))
+                        || gives_a_type(fact).is_some() && self.set.contains(&id)
+                }
+                _ => self.any.contains(&id),
+            }
+        })
+    }
+}
+
 /// Why some changes can't land together now.
 #[derive(Clone, Debug, PartialEq)]
 enum Stop {
@@ -570,10 +622,11 @@ impl Landing {
         self.cut_waits_for(number, fact, newest)
     }
 
-    /// Whether this one waits for `on` because of a cut.
-    pub fn is_cut_that_waits(&self, number: u64, on: u64) -> bool {
-        let mut facts = self.still_to_do(number);
-        facts.any(|fact| self.cut_waits_now(number, fact).contains(&on))
+    /// Whether this one waits for any of these because of a cut.
+    pub fn is_cut_that_waits(&self, number: u64, on: &BTreeSet<u64>) -> bool {
+        let facts = self.still_to_do(number);
+        let mut waits = facts.flat_map(|fact| self.cut_waits_now(number, fact));
+        waits.any(|number| on.contains(&number))
     }
 
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
@@ -737,8 +790,16 @@ impl Landing {
             return false;
         }
         self.pass();
-        let change = self.pending.remove(&number).expect("it was looked up");
+        self.never_was(number);
         self.pending.remove(&undo);
+        true
+    }
+
+    /// It's gone, and what's made from here on is made on what there was before it.
+    fn never_was(&mut self, number: u64) {
+        let Some(change) = self.pending.remove(&number) else {
+            return;
+        };
         for (fact, on) in change.facts.iter().zip(&change.on).rev() {
             let sets = matches!(fact, Fact::Set { .. });
             if !sets {
@@ -751,7 +812,65 @@ impl Landing {
                 };
             }
         }
-        true
+    }
+
+    /// The same as [`Landing::forget`] for many that the newest change undid together, and that change is still to be added.
+    /// Those that something else has touched since stay, with the part of the undo that's about them. `since` is every change
+    /// after the first of them, and `facts_of` how many facts one has in the song.
+    pub fn forget_all<'a>(
+        &mut self,
+        numbers: &BTreeSet<u64>,
+        undo: &Change,
+        facts_of: impl Fn(u64) -> usize,
+        since: impl Iterator<Item = &'a Change>,
+    ) -> Forgotten {
+        let mut others = Touched::default();
+        for change in since.filter(|c| c.number != undo.number && !numbers.contains(&c.number)) {
+            others.adds(&change.facts);
+        }
+        let mut gone = numbers.clone();
+        gone.retain(|number| self.pending.contains_key(number));
+        let mut stay = BTreeSet::new();
+        // One that stays has touched things too.
+        loop {
+            let before = stay.len();
+            for number in &gone {
+                let facts = &self.pending[number].facts;
+                if !stay.contains(number) && others.are_in(facts) {
+                    others.adds(facts);
+                    stay.insert(*number);
+                }
+            }
+            if stay.len() == before {
+                break;
+            }
+        }
+        gone.retain(|number| !stay.contains(number));
+        // An undo has the facts of each, one change after the other.
+        let mut facts = undo.facts.iter();
+        let mut left = vec![];
+        for undone in &undo.undoes {
+            let own = facts.by_ref().take(facts_of(*undone));
+            left.extend(own.filter(|_| stay.contains(undone)).cloned());
+        }
+        self.pass();
+        for number in gone.iter().rev() {
+            self.never_was(*number);
+        }
+        let mut can_land = true;
+        if !stay.is_empty() {
+            self.add(&Change {
+                facts: left,
+                ..undo.clone()
+            });
+            let all = stay.iter().copied().chain([undo.number]).collect();
+            can_land = self.would(&all, false).is_ok();
+        }
+        Forgotten {
+            gone,
+            stay,
+            can_land,
+        }
     }
 
     fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
