@@ -1,6 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::edits::Told;
+use crate::songs::SongsWent;
 use crate::sounds::{self, SOUNDS, Sort, Sound};
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
@@ -40,11 +41,21 @@ pub fn no(other_version: bool) -> Vec<u8> {
     text(&json!({"is": "no", "version": VERSION, "wrong": wrong, "fix": fix}))
 }
 
+/// How it came that this song is open.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Opened<'a> {
+    /// The name of whoever opened it in place of the one before. The person at this Mac is "You".
+    pub by: Option<&'a str>,
+    /// The one before, as the list of songs has it.
+    pub before: Option<&'a str>,
+    /// What was wrong with it, in sentences for a person.
+    pub notes: &'a [String],
+}
+
 /// `until`: the last request that got here, for a window that was connected before.
-/// `run` is new for each song that's opened, and `started` for each time dawai starts. `opened_by`: who opened
-/// this song in place of another.
+/// `run` is new for each song that's opened, and `started` for each time dawai starts.
 pub fn hello(
-    (run, started, opened_by): (&str, &str, Option<&str>),
+    (run, started, opened): (&str, &str, Opened),
     window: &str,
     you: &str,
     takes: &[&str],
@@ -59,8 +70,14 @@ pub fn hello(
         "you": you,
         "takes": takes,
     });
-    if let Some(name) = opened_by {
+    if let Some(name) = opened.by {
         hello["opened_by"] = name.into();
+    }
+    if let Some(name) = opened.before {
+        hello["before"] = name.into();
+    }
+    if !opened.notes.is_empty() {
+        hello["notes"] = opened.notes.into();
     }
     if let Some(until) = until {
         hello["back"] = json!({ "until": until });
@@ -512,13 +529,19 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(now: &Playback, levels: &Map<String, Json>, settings: &SettingsNow) -> Vec<u8> {
+pub fn place_now(
+    now: &Playback,
+    levels: &Map<String, Json>,
+    clipped: u64,
+    settings: &SettingsNow,
+) -> Vec<u8> {
     let place = where_it_is(now);
     text(&json!({
         "is": "place",
         "turn": now.turn,
         "place": place,
         "levels": levels,
+        "clipped": clipped,
         "moving": settings.moving,
         "movers": settings.movers,
     }))
@@ -656,6 +679,26 @@ impl Answer {
         if at.is_new {
             by_itself["new_key"] = true.into();
         }
+        Answer::no(ask, by_itself)
+    }
+
+    pub fn songs(ask: u64, went: &SongsWent) -> Answer {
+        let by_itself = match went {
+            SongsWent::Listed(all) => {
+                let all = all.iter().map(|(name, is_open)| match is_open {
+                    true => json!({"name": name, "open": true}),
+                    false => json!({ "name": name }),
+                });
+                json!({"is": "answer", "ask": ask, "songs": all.collect::<Vec<_>>()})
+            }
+            SongsWent::Refused { wrong, is_name } => {
+                let mut refused = json!({"is": "refused", "ask": ask, "wrong": wrong});
+                if *is_name {
+                    refused["field"] = "name".into();
+                }
+                refused
+            }
+        };
         Answer::no(ask, by_itself)
     }
 
@@ -852,6 +895,7 @@ fn about_sound(sound: &Sound) -> Json {
     let sort = match sound.sort {
         Sort::Instrument => "instrument",
         Sort::Drum => "drum",
+        Sort::Effect => "effect",
     };
     json!({"id": sound.id, "name": sound.name, "about": sound.about, "sort": sort})
 }
@@ -1179,6 +1223,7 @@ mod tests {
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
+                2,
                 &settings
             ))),
             shape(&example("dawai-place"))
@@ -1232,11 +1277,29 @@ mod tests {
             waits: false,
         };
         let id = |id: &str| id.parse::<Id>().unwrap();
+        let missing = "The end of the song's history can't be read, so what was done after change 412 is missing.";
+        let notes = [missing.to_string()];
+        let opened = Opened {
+            by: Some("Moss"),
+            before: Some("First song"),
+            notes: &notes,
+        };
+        let songs = [("First song", true), ("Night bus", false)];
+        let songs = songs.map(|(name, is_open)| (name.into(), is_open));
+        let taken = SongsWent::Refused {
+            wrong: "There's already a song called “Rain 2”.".into(),
+            is_name: true,
+        };
         for (name, written) in [
+            (
+                "dawai-answer-songs",
+                json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
+            ),
+            ("dawai-refused-name", json(Answer::songs(16, &taken).text())),
             (
                 "dawai-hello",
                 json(hello(
-                    ("7c1f9e.1", "7c1f9e", Some("Moss")),
+                    ("7c1f9e.1", "7c1f9e", opened),
                     "w1",
                     "p1",
                     &takes,
@@ -1246,7 +1309,7 @@ mod tests {
             (
                 "dawai-hello-back",
                 json(hello(
-                    ("7c1f9e.1", "7c1f9e", None),
+                    ("7c1f9e.1", "7c1f9e", Opened::default()),
                     "w1",
                     "p1",
                     &takes,

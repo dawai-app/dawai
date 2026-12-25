@@ -1,0 +1,135 @@
+//! What the person asks for in a window about their songs: which there are, a new one, or another one. The rules are in `tools`,
+//! the same as for agents. But nobody asks a person whether they really want it.
+//!
+//! Each request has a thread, which waits for the disk and takes turns on the song's. `link` sees to it that there are few.
+use crate::OpenSong;
+use crate::owner::Back;
+use link::{OfSongs, SongsAsked, SongsWent};
+use serde_json::Map;
+use song::Who;
+use std::io::Write;
+use std::thread;
+use std::time::{Duration, Instant};
+use tools::{Asks, Call, Cant, No, Refusal, Which, list_songs, open_another};
+
+/// How long it goes on at most, where it isn't the disk that hangs. By then the window has been told.
+const MOST: Duration = Duration::from_secs(30);
+
+/// A person's request.
+struct Person<W> {
+    back: Back,
+    who: Who,
+    /// The song that was open when they asked, of those since dawai started.
+    run: u64,
+    until: Instant,
+    /// Whether their window still waits for it.
+    is_wanted: W,
+}
+
+/// On the song's thread, as soon as it's asked. `song`: the one it's about.
+pub(crate) fn begin(asked: SongsAsked, song: &OpenSong, back: Back) {
+    let person = Person {
+        back,
+        who: song.you.who.clone(),
+        run: song.run(),
+        until: Instant::now() + MOST,
+        is_wanted: asked.is_wanted(),
+    };
+    let thread = thread::Builder::new().name("songs".into());
+    // Without a thread the window hears that it took too long.
+    let _ = thread.spawn(move || {
+        let back = person.back.clone();
+        if let Some(went) = does(&person, &asked.wants) {
+            back.answers(asked.went(went));
+        }
+    });
+}
+
+/// Nothing once another song is open.
+fn does(
+    person: &Person<impl Fn() -> bool + Send + Clone + 'static>,
+    wants: &OfSongs,
+) -> Option<SongsWent> {
+    let went = match wants {
+        OfSongs::List => list_songs(person).map(|all| {
+            let all = all.into_iter().map(|one| (one.name, one.is_open));
+            Some(SongsWent::Listed(all.collect()))
+        }),
+        OfSongs::Open(name) => opens(person, Which::Open, name),
+        OfSongs::New(name) => opens(person, Which::New, name),
+    };
+    went.unwrap_or_else(|no| {
+        if let No::Cant(Cant { why, said: Some(_) }) = &no {
+            // The window's words send them here.
+            say(&format!("What's wrong exactly: {why}"));
+        }
+        Some(SongsWent::Refused {
+            wrong: no.for_a_person(),
+            is_name: no.is_about_the_name(),
+        })
+    })
+}
+
+fn opens(person: &impl Asks, which: Which, name: &str) -> Result<Option<SongsWent>, No> {
+    let went = open_another(person, which, name)?;
+    // The windows have the new song by now, with its own notes.
+    went.closing.iter().for_each(|note| say(note));
+    Ok(None)
+}
+
+/// On the error stream. Nobody has to be listening.
+fn say(line: &str) {
+    let _ = writeln!(std::io::stderr(), "dawai: {line}");
+}
+
+impl<W: Fn() -> bool + Send + Clone + 'static> Asks for Person<W> {
+    fn turn<T: Send + 'static>(
+        &self,
+        run: impl FnOnce(&mut Call) -> T + Send + 'static,
+    ) -> Result<T, Refusal> {
+        let (who, song, is_wanted) = (self.who.clone(), self.run, self.is_wanted.clone());
+        let done = self.back.ask(move |open| {
+            if open.run() != song {
+                return Err(refusal("Another song was opened meanwhile"));
+            }
+            // The window is told that it's over on this same thread, so nothing can come of it after that.
+            if !is_wanted() {
+                return Err(too_late());
+            }
+            Ok(run(&mut Call {
+                by: &who,
+                name: "the person",
+                is_new: false,
+                fields: &Map::new(),
+                here: &[],
+                dawai: open,
+            }))
+        });
+        done.map_err(refusal)?
+    }
+
+    fn goes_on(&self) -> Result<(), Refusal> {
+        match (self.is_wanted)() {
+            true => Ok(()),
+            false => Err(too_late()),
+        }
+    }
+
+    fn until(&self) -> Instant {
+        self.until
+    }
+
+    /// Always: they can see what plays and who's here, and the song before is one press away.
+    fn may(_: &Call) -> Result<Vec<String>, Refusal> {
+        Ok(vec![])
+    }
+}
+
+/// A person is only told what's wrong.
+fn refusal(wrong: impl Into<String>) -> Refusal {
+    Refusal::new(wrong, "")
+}
+
+fn too_late() -> Refusal {
+    refusal("That took too long")
+}

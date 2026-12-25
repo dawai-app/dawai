@@ -10,8 +10,8 @@
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
 // - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
 //   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
-//   Only `save` is different: its answer waits for the disk, for a second at most, and later requests are answered before it.
-//   A window that comes back can get that answer again.
+//   Only those that wait for the disk are different: `save`, for a second at most, and `songs`, `open_song` and `new_song`, for
+//   30 at most. Later requests are answered before them. A window that comes back can get such an answer again.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Kinds, Past, Settings, Thing, Value } from "./records.ts";
@@ -66,7 +66,8 @@ export type Action =
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
-  // it's refused. Without `to`, on a new track at the end. `as` is the track either way.
+  // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
+  // which has to be there, whatever that track has, and `as` is the new node.
   | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
@@ -136,6 +137,14 @@ export interface Asks {
    *  which leaves alone what a hand is on. What a ramp or a player does with it ends. It's now, unless it says another. */
   give_back: ({ set: Id; field: string } | { all: true }) & { when?: Moment };
   save: object; // dawai saves by itself. This is answered once everything is really on the disk
+  /** The names of all songs, which are in the answer. It's read from the disk each time. One at a time for each window. */
+  songs: object;
+  /** Another song in place of this one, for every window and agent: one by its name in `songs`, or a new, empty one. This one is
+   *  saved first, and the other is paused. When it works there's no answer. Every connection is cut instead, and each window
+   *  comes back to the other song, with another `run`. If it's refused, this one stays open. For all windows together only one
+   *  of these is on its way at a time. */
+  open_song: { name: string };
+  new_song: { name: string };
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
 /** When a launch, a stop, a way back or a solo happens, counted from when it's asked. `loop`: when the longest thing that goes round
@@ -150,10 +159,12 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
  *  `run` is new for each song that's opened, and so each time dawai starts too. `started` only
- *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  changes when dawai starts, and is only there for what the window says. `opened_by`: who opened this song in place of another, "You" for the
+ *  person at this Mac. `before`: that other one, by its name in `songs`. `notes`: what was wrong with this song when it was opened,
+ *  in sentences for a person. It's the same each time a window comes to this `run`. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
  *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
-export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; window: string; you: string; takes: string[]; back?: { until: number } }
+export interface Hello { is: "hello"; version: number; run: string; started: string; opened_by?: string; before?: string; notes?: string[]; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
 export interface No { is: "no"; version: number; wrong: string; fix: string }
@@ -197,7 +208,7 @@ export interface NoteTool {
   grid?: string; // the id of the one that's filled in from the Grid menu
 }
 /** One that `add_sound` takes, in the order a window lists them. */
-export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" }
+export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
@@ -318,8 +329,9 @@ export interface NextNow { is: "next"; next: Next }
  *  the change it made, and `ids` and `outcome` are as in `change`. If an edit changed nothing, `ids` can still have a name for
  *  something that was there already. `address` is where agents connect, whole, and `key` is the
  *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
- *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true }
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. `songs`: by name, and one is `open`. */
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; address?: string; key?: string; new_key?: true; songs?: SongName[] }
+export interface SongName { name: string; open?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name.
  *  `step`: which of an edit's steps it's about, counted from 0, if that's known. */
@@ -342,13 +354,15 @@ export type FromWindow = WindowHello | Ask;
 export interface HelloAgain { is: "hello"; version: number; secret: string; window: string }
 /** Where the song is heard now, about 30 times a second while it plays. The place counts only if its `turn` is the one in
  *  the last `playback`. The levels always count: how far from 0 each track's sound has been since the one before, left and
- *  right, where 1 is the most a sound device can play. A track that isn't there is silent. `moving`:
+ *  right, where 1 is the most a sound device can play. A track that isn't there is silent.
+ *  `clipped`: how many times Master has been over 0 dB since dawai opened this song. It only goes up, so if a message is lost
+ *  the next one still says it, and it starts again at 0 only with a new `run`. Count it whatever the `turn`. `moving`:
  *  each number that a ramp, a player or a curve has at another value than the song has stored, and where it is, in its own
  *  unit. One that's just at the stored value isn't there, such as a ramp's in its first moment. Those a hand has are in
  *  `moved` instead. `movers`: what has each of those numbers there. One in `moving` that isn't in `movers` isn't known, and
  *  then nothing may say what moves it. After a pause it only comes while something is heard, once each time that falls
- *  silent, and when something in `moving` or `movers` is different from what the window knows. */
-export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
+ *  silent, when something in `moving` or `movers` is different from what the window knows, and when `clipped` is. */
+export interface PlaceNow { is: "place"; turn: number; place: Playing; levels: Record<string, [number, number]>; clipped: number; moving: Record<string, Record<string, number>>; movers: Record<string, Record<string, Mover>> }
 /** `curve`: automation, in the clip that plays or in the arrangement. `ramp`: `by` is whose it is, and is only there if that
  *  one is in `people`. While it's `on` its way, `to` is where it goes, in the setting's own unit, and `ends` when it's there,
  *  by the running clock, as in `lands.running`. Once it has arrived or was stopped it stays where it is, without those two. */

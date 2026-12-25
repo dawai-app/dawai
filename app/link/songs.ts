@@ -39,7 +39,9 @@ export const NOTE_TOOLS: NoteTool[] = [
 
 /** As dawai lists them, for tests and the gallery. */
 export const SOUNDS: SoundInfo[] = ([["saw", "Saw", "Bright and buzzing"], ["tone", "Tone", "Plain and smooth"], ["fm", "FM pair", "Bells to metal"], ["pluck", "Pluck", "A plucked string"], ["kick", "Kick", "Drum"], ["metal_noise", "Metal noise", "Hi-hat"], ["noise", "Noise", "Hiss hit"]] as const)
-  .map(([id, name, about], i) => ({ id, name, about, sort: i < 4 ? "instrument" : "drum" }));
+  .map(([id, name, about], i): SoundInfo => ({ id, name, about, sort: i < 4 ? "instrument" : "drum" }))
+  .concat(([["filter", "Filter", "Darker or thinner"], ["echo", "Echo", "Repeats in time"], ["room", "Room", "Reverb, small to huge"], ["drive", "Drive", "Warm to broken"], ["compressor", "Compressor", "Evens out loudness"], ["chorus", "Chorus", "Thicker and wider"], ["phaser", "Phaser", "Sweeping swirl"], ["eq", "EQ", "Bass and treble"], ["width", "Width", "Narrower or wider"], ["gate", "Gate", "Cuts what's quiet"], ["stutter", "Stutter", "Repeats while switched on"], ["limiter", "Limiter", "Holds a ceiling"]] as const)
+    .map(([id, name, about]): SoundInfo => ({ id, name, about, sort: "effect" })));
 
 /** Makes records, with ids that go up. */
 export class Writing {

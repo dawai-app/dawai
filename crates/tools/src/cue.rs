@@ -3,6 +3,7 @@
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
 //! `settings` what's about settings, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
+use crate::look::landings;
 use crate::names::Names;
 use crate::performed::together;
 use crate::places::Bars;
@@ -57,7 +58,7 @@ struct Does {
 
 pub fn cue(call: &mut Call) -> Result<String, Refusal> {
     let mut waits = None;
-    let said = says(call, &mut waits)?;
+    let said = landings::around(call, |call| says(call, &mut waits))?;
     Ok(match waits {
         Some(waits) => format!("{said} {}", waits.now()),
         None => said,
@@ -67,7 +68,7 @@ pub fn cue(call: &mut Call) -> Result<String, Refusal> {
 /// The same, and it waits for how a restart goes that lands at once. By then it doesn't have the song any more.
 pub(crate) fn in_time(call: &mut Call) -> Result<Later, Refusal> {
     let mut waits = None;
-    let said = says(call, &mut waits)?;
+    let said = landings::around(call, |call| says(call, &mut waits))?;
     let said = news(call) + &said;
     Ok(Box::new(move |goes_on| match waits {
         Some(waits) => Ok(format!("{said} {}", waits.ends(goes_on)?)),

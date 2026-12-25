@@ -20,7 +20,7 @@ use stage::{
 };
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 use time::{BarBeat, Course, Next, Ticks, TimeMap};
 use tools::BroughtIn;
@@ -47,6 +47,8 @@ const QUEUED: usize = 2;
 
 /// After a pause, plans that were on their way still come back to be freed.
 const COME_BACK: Duration = Duration::from_secs(2);
+/// How long quitting waits at most for the song that was open before.
+const CLOSES: Duration = Duration::from_secs(5);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -140,6 +142,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// How many looks at the levels have found Master over 0 dB. It only goes up.
+    clipped: u64,
     /// Where players are run.
     runs: runs::Runs,
     /// In steps, the player that was let go, while it fades.
@@ -150,6 +154,8 @@ pub struct OpenSong {
     tries: tries::Tries,
     /// See [`keep_what_plays`](Self::keep_what_plays).
     keeping: Option<Keeping>,
+    /// Is there while the song that was open before is still being closed, which waits for the disk.
+    closing: Weak<()>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// The person at this Mac.
@@ -192,8 +198,8 @@ pub struct OpenSong {
     run: u64,
     /// For opening another one. None for a song that nobody saves.
     shelf: Option<Shelf>,
-    /// The name of whoever opened this one in place of another.
-    opened_by: Option<String>,
+    /// Who opened this one in place of another.
+    opened_by: Option<OpenedBy>,
     /// Which song each agent thinks is open, for those that were here when another was opened. Kept from song to song.
     knows: HashMap<Who, String>,
     /// Whether there's a window.
@@ -201,6 +207,13 @@ pub struct OpenSong {
     /// Why the player refuses every plan, for a test: no song that's valid is known to make it do that.
     #[cfg(test)]
     refuses: Option<&'static str>,
+}
+
+struct OpenedBy {
+    name: String,
+    is_person: bool,
+    /// The song before, as the list has it.
+    before: String,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -390,10 +403,12 @@ impl OpenSong {
             late: Late::default(),
             turn: 1,
             heard: None,
+            clipped: 0,
             runs: runs::Runs::default(),
             hands: hands::Hands::default(),
             tries: tries::Tries::default(),
             keeping: None,
+            closing: Weak::new(),
             seen: HashMap::new(),
             you: You::nobody(),
             known: People::default(),
@@ -1269,6 +1284,11 @@ impl OpenSong {
         };
         saver.save_people(&self.known);
         let went = saver.close(self.stage.song());
+        // Or dawai could stop before it's written down that this is the song that was open last. That's on another thread.
+        let until = Instant::now() + CLOSES;
+        while self.closing.strong_count() > 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);
         went
@@ -1601,6 +1621,7 @@ impl OpenSong {
     /// which has nothing in it. The song has to stand still. Says whether there was a player, also one of a song that was open
     /// before this one.
     pub(crate) fn lets_go(&mut self) -> bool {
+        link::Dawai::levels(self); // they go with it, and so would a clip
         let heard = self.heard.take();
         if let Moves::Speakers(speakers) = &mut self.moves {
             return speakers.let_go();
@@ -1903,6 +1924,8 @@ impl OpenSong {
             Moves::Speakers(speakers) => PlayedBy::Device(speakers.play(player, rate, is_wanted)?),
             _ => PlayedBy::Steps(Box::new(player), 0),
         };
+        // The player before takes its levels with it, and a clip that nobody has looked at yet.
+        link::Dawai::levels(self);
         self.heard = Some(Heard {
             by,
             remote,
@@ -2437,8 +2460,16 @@ impl link::Dawai for OpenSong {
         self.run
     }
 
-    fn opened_by(&self) -> Option<&str> {
-        self.opened_by.as_deref()
+    fn opened(&self) -> link::Opened<'_> {
+        let one = self.opened_by.as_ref();
+        link::Opened {
+            by: one.map(|one| match one.is_person {
+                true => "You",
+                false => &one.name,
+            }),
+            before: one.map(|one| one.before.as_str()),
+            notes: &self.notes,
+        }
     }
 
     fn playback(&self) -> link::Playback {
@@ -2468,9 +2499,18 @@ impl link::Dawai for OpenSong {
         let records = self.stage.sound();
         let levels = heard.remote.levels().into_iter();
         let track = |node| records.get(song_id(node))?.owner();
-        levels
+        let levels: Vec<_> = levels
             .filter_map(|(node, sides)| Some((track(node)?, sides)))
-            .collect()
+            .collect();
+        // As the engine gave it. Rounded for a message, a small one would be missed.
+        let clips =
+            |(id, sides): &(Id, [f32; 2])| *id == Id::MAIN && sides.iter().any(|x| *x > 1.0);
+        self.clipped += u64::from(levels.iter().any(clips));
+        levels
+    }
+
+    fn clipped(&self) -> u64 {
+        self.clipped
     }
 
     fn moving(&mut self) -> Vec<stage::Moving> {

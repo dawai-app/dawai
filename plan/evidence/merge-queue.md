@@ -17,4 +17,5 @@ Tried on 25 December 2026 with changes made for it, for [#998](https://github.co
 - A broken one behind good ones (#1057) fails early, but stays in until those ahead of it are in main. Here that was nine minutes.
 - Two changes can get into main one second apart, each as exactly the commit that was tested.
 - A change's branch in the queue goes when it's merged, out, or tested anew. The one that was being tested when the rule was switched off stayed for good.
+- GitHub doesn't wait for the job that writes the comment. A broken change (#1063) was out 30 seconds after its test failed, and the comment came 37 seconds later.
 - Changing the number from 1 to 3 needs no other setting. The queue was empty then, so what it does to waiting changes wasn't seen.

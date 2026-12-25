@@ -1,11 +1,14 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
+use link::{OfSongs, SongsWent};
 use serde_json::{Value, json};
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
     PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
 use stage::{Ask, Stage, When};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
 mod common;
@@ -648,6 +651,32 @@ fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
     assert_eq!(hears(), json!({}));
 }
 
+/// Also one that comes when nothing plays, and when what clipped is over already.
+#[test]
+fn a_window_always_hears_that_master_has_clipped() {
+    let desk = Desk::new();
+    desk.does(|dawai| dawai.clipped = 2);
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    // Nothing sounds, plays or moves. It's asked again and again, because it takes a moment until the window is known.
+    let (over, began) = (AtomicBool::new(false), Instant::now());
+    std::thread::scope(|threads| {
+        threads.spawn(|| {
+            while !over.load(Ordering::Relaxed) && began.elapsed().as_secs() < 10 {
+                desk.sounds(&[]);
+            }
+        });
+        let told = places.hears("place");
+        assert_eq!((&told["clipped"], &told["levels"]), (&json!(2), &json!({})));
+        desk.does(|dawai| dawai.clipped = 3);
+        assert_eq!(places.hears("place")["clipped"], 3, "once each time");
+        over.store(true, Ordering::Relaxed);
+    });
+}
+
 /// A sound device that stops while the song plays doesn't leave the last level standing.
 #[test]
 #[ignore]
@@ -959,10 +988,83 @@ fn another_song_sends_every_window_away_and_the_next_has_all_of_it() {
     assert_ne!(again["run"], hello["run"]);
     let by = |hello: &Value| hello.get("opened_by").cloned();
     assert_eq!((by(&hello), by(&again)), (None, Some(json!("Moss"))));
+    assert_eq!(again["before"], "First song");
     assert_eq!((again.get("back"), &whole["number"]), (None, &json!(0)));
     assert_eq!(whole["answers"], json!([]));
     let tempos = whole["song"].as_array().unwrap().iter();
     assert_eq!(tempos.filter(|one| one.get("bpm").is_some()).count(), 1);
+}
+
+fn a_list() -> SongsWent {
+    SongsWent::Listed(vec![("First song".into(), true), ("Rain".into(), false)])
+}
+
+#[test]
+fn what_a_window_asks_about_other_songs_holds_nothing_up() {
+    let desk = Desk::new();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    let list = one.asks(json!({"is": "songs"}));
+    let new = one.asks(json!({"is": "new_song", "name": "Rain"}));
+    let ask = one.asks(adds(16));
+    one.until(ask);
+    let asked = desk.songs();
+    let wants: Vec<OfSongs> = asked.iter().map(|one| one.wants.clone()).collect();
+    assert_eq!(wants, [OfSongs::List, OfSongs::New("Rain".into())]);
+
+    // Only one at a time: for each window, and for opening among all of them.
+    let refused = |window: &mut Window, what: Value| {
+        let ask = window.asks(what);
+        window.until(ask).pop().unwrap()["is"] == "refused"
+    };
+    assert!(refused(&mut one, json!({"is": "songs"})));
+    let ask = two.asks(json!({"is": "songs"}));
+    let another = json!({"is": "open_song", "name": "Rain"});
+    assert!(refused(&mut two, another.clone()));
+    assert!(refused(&mut two, json!({"is": "open_song"})));
+    desk.answers(desk.songs().remove(0), a_list());
+    let answer = two.until(ask).pop().unwrap();
+    let songs = json!([{"name": "First song", "open": true}, {"name": "Rain"}]);
+    assert_eq!(answer["songs"], songs);
+
+    let mut asked = asked.into_iter();
+    desk.answers(asked.next().unwrap(), a_list());
+    assert_eq!(one.until(list).pop().unwrap()["songs"], songs);
+    let wrong = "There's already a song called “Rain”.".to_string();
+    let taken = SongsWent::Refused {
+        wrong,
+        is_name: true,
+    };
+    desk.answers(asked.next().unwrap(), taken);
+    assert_eq!(one.until(new).pop().unwrap()["field"], "name");
+    // Now there's room for the next.
+    two.asks(another);
+    let ask = two.asks(json!({"is": "pause"}));
+    two.until(ask);
+    assert_eq!(desk.songs().len(), 1);
+}
+
+/// Or a song could open long after its window was told that it wouldn't.
+#[test]
+fn once_a_window_was_told_that_it_took_too_long_nothing_can_come_of_it() {
+    let desk = Desk::waiting(Song::new(common::song_tests::nodes()), Duration::ZERO);
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "new_song", "name": "Rain"}));
+    let wrong = window.until(ask).pop().unwrap()["wrong"].to_string();
+    assert!(wrong.contains("may turn up in your songs later"), "{wrong}");
+    let asked = desk.songs().remove(0);
+    assert!(!asked.is_wanted()());
+    // The disk is still busy with it, so there's no room for another.
+    let ask = window.asks(json!({"is": "new_song", "name": "Snow"}));
+    let wrong = window.until(ask).pop().unwrap()["wrong"].to_string();
+    assert!(wrong.contains("already"), "{wrong}");
+    // What it says now is for nobody.
+    desk.answers(asked, a_list());
+    let ask = window.asks(json!({"is": "pause"}));
+    let all = window.until(ask);
+    assert!(all.iter().all(|one| one.get("songs").is_none()), "{all:?}");
 }
 
 /// A song with two tracks, and an agent's clip of 8 quarters on the first: the desk, the window, both tracks and the clip.

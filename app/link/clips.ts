@@ -105,7 +105,7 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
     const made = song.is(o.ids?.["?copy0"] as Ref, "clip"), { music } = dawai.known();
     if (!made || made.at === undefined || !music) return undefined;
     const from = barAt(music, made.at), bars = barAt(music, made.at + made.for - 0.001) - from + 1;
-    sayPut({ of, id: made.id, track, name, from, bars, group, number: o.number, left: playersLeft(o) });
+    sayPut({ of, id: made.id, track, name, from, bars, long: made.for, group, number: o.number, left: playersLeft(o) });
     return { id: made.id as string };
   };
 
@@ -151,7 +151,10 @@ export function clipActs({ dawai, change, ask, tell, named, rename, window: { sa
       // Once it's undone, dawai would take this for a first edit, and put it in the song again.
       if (!song.is(put.id as Ref, "clip")) return notChanged(put), undefined;
       if (from === put.from && bars === put.bars) return sayPut(put), { id: put.id };
-      const at = startOf(music, from), o = await inTheSong(put.of, put.track, at, put.group, startOf(music, from + bars) - at, true);
+      const at = startOf(music, from);
+      // While "Bars" is as it was the copy keeps its length, which may end inside a bar.
+      const long = bars === put.bars ? put.long : startOf(music, from + bars) - at;
+      const o = await inTheSong(put.of, put.track, at, put.group, long, true);
       if (o.is === "done") return wasPut(o, put.of, put.track, put.name, put.group);
       if (o.is !== "refused") return tell(o, { name: put.name, done: "changed", doing: "changing" }), undefined;
       const { why } = o, others = !!why.causes?.length || why.why === "changed_since" || why.why === "gone_since" || why.why === "added_to_since";
