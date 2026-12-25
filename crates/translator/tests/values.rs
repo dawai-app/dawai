@@ -416,7 +416,11 @@ fn a_number_past_the_end_of_any_range_becomes_that_end_and_words_are_read_as_eve
         };
         let near = |x: f64| {
             let (is, is_other) = setting.read_near(Said::Number(x)).unwrap();
-            (is.number().unwrap(), is_other)
+            let is = match is {
+                Value::Whole(n) => n as f64,
+                other => other.number().unwrap(),
+            };
+            (is, is_other)
         };
         assert_eq!(near(high + 1.0), (high, true), "{node}.{}", setting.id);
         assert_eq!(near(low - 1.0), (low, true), "{node}.{}", setting.id);
