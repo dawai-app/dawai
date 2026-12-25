@@ -8,8 +8,9 @@ import { Connect, ConnectAgent } from "./connect.tsx";
 import { byDay } from "./days.ts";
 import { KeepBox, type KeepAsked } from "./keep.tsx";
 import { aloud, inNumbers, inWords, nextBars, pressLoop } from "./loop.ts";
+import { useConnects, type ShowLink } from "./connecting.tsx";
 import { Moves } from "./moves.tsx";
-import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
+import { LAST_LOST, LOST, MAYBE, canSilence, closes, kept, landsAt, notYet, typed, wayBack, type Act, type Change, type Fault, type NewMacro, type NotRamped, type Now, type Saved, type Song, type Track, type Trouble, type View } from "./model.ts";
 import { Songs } from "./songs.tsx";
 import { Times } from "./times.tsx";
 
@@ -143,8 +144,11 @@ function About({ who }: { who: Person }) {
   return <><Who who={who} /><span>{now}</span></>;
 }
 
-export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
-  const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
+/** `added`: a macro was just made elsewhere, so its name is ready to type. `shows`: the list to open. */
+export function Macros({ song, act, knobs, added, shows }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void; added?: NewMacro; shows?: ShowLink }) {
+  const [ramp, set] = useState({ macro: song.macros[0]?.id ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<{ id: string; group?: string }>();
+  const connects = useConnects();
+  useEffect(() => { if (added) rename(added); }, [added]);
   const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0), off = notYet(act, "ramp");
   useEffect(() => {
     if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
@@ -168,6 +172,14 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
     next.current = { gone: id, to: (song.macros[at + 1] ?? song.macros[at - 1])?.id };
     void act.removeMacro(id, m.name, m.links.length);
   };
+  // The list opens once the new row is in the song.
+  const shown = useRef(0);
+  useEffect(() => {
+    if (!shows || shown.current === shows.n || !song.macros.find((m) => m.id === shows.macro)?.links.some((l) => l.id === shows.link)) return;
+    shown.current = shows.n;
+    const button = column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(shows.macro)}"] [popovertarget]`);
+    if (button && !document.getElementById(button.getAttribute("popovertarget")!)?.matches(":popover-open")) button.click();
+  }, [shows, song.macros]);
   // In a low window the column scrolls, so it's brought into sight whole.
   useEffect(() => { if (no) box.current!.scrollIntoView({ block: "nearest" }); }, [no]);
   const start = () => {
@@ -206,17 +218,18 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
         return (
         <div key={m.id} className="macro" data-macro={m.id} ref={(e) => knobs(m.id, e)}>
           <Knob name={m.name} size="large" value={m.value} at={m.at} says={m.says} mover={m.mover} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
-            back={wayBack(act, m.back)}
-            onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } },
+            back={wayBack(act, m.back)} pick={connects.picking !== undefined && connects.picking !== m.id ? "can" : undefined}
+            onRename={renaming?.id === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name, renaming.group) : undefined, () => rename(undefined)) : undefined}
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename({ id: m.id }) }, ...connects.menu({ box: m.id, setting: "value" }), { name: "Ramp…", cannot: off, onPress: () => { change({ macro: m.id }); ask((n) => n + 1); } },
               { name: "What it moves", onPress: () => column.current!.querySelector<HTMLElement>(`[data-macro="${CSS.escape(m.id)}"] [popovertarget]`)!.click() }, { name: "Delete", onPress: () => remove(m.id) }]} />
           <Popover kind="quiet" small button={moves} hint={`${m.name}: ${moves.toLowerCase()}`} label={`What ${m.name} moves`}>
-            <Moves macro={m} macros={song.macros} act={act} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
+            <Moves macro={m} macros={song.macros} act={act} first={shows?.macro === m.id ? shows.link : undefined} onPick={() => connects.start(m.id)} onDelete={() => remove(m.id)} onOpen={(open) => { opened.current = open ? { id: m.id, name: m.name } : undefined; }} />
           </Popover>
         </div>
         );
       })}
       {!song.macros.length && <p className="none">No macros yet.</p>}
+      <Button small onPress={() => void Promise.resolve(act.addMacro()).then((made) => { if (made) rename(made); })}>+ Macro</Button>
       {tight && rest}
       </div>
       {!!song.off?.length && <AllBack off={song.off} onPress={act.allBack} />}
@@ -403,13 +416,13 @@ const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, sounds, notices, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; notices?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
+export function Frame({ top, macros, road, side, sounds, notices, bar, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; sounds?: ReactNode; notices?: ReactNode; bar?: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
   return (
-    <div className="frame">
+    <div className={"frame" + (bar ? " picking" : "")}>
       {top}
       <aside className="macros" aria-label="Macros" {...switchedOff(off)}>{macros}</aside>
       {road}
-      <main className="view" {...switchedOff(off)}>{children}</main>
+      <main className="view" {...switchedOff(off)}>{bar}{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
         <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : panel === "Sounds" ? sounds : <p className="none">Mastering isn’t built yet.</p>}</div>
