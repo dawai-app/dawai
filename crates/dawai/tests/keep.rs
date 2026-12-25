@@ -1905,6 +1905,47 @@ fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
     }
 }
 
+/// A note of two bars and more is hit again on a line. The bar before that line is kept first, then the second after it, and last the
+/// one between, where the note begins anew and goes on at the end. Both clips beside it have the note on the same tick, so its own
+/// can't do both. It's hit right at the start, and once too often at the end: "Keep" in plan/tools.md has it.
+#[test]
+fn a_note_between_two_clips_that_have_it_is_hit_once_too_often_at_the_end() {
+    let (mut song, tracks) = two_tracks();
+    let [track, _] = tracks;
+    let row = RowAt::New("Row".into());
+    let long = notes(&[(0, 2 * BAR + 1_500, 50)]);
+    let clip = put(&mut song, ClipAt::Grid { track, row }, (3 * BAR, 960), long);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    for bars in [1, 3] {
+        jam.goes(bars * BAR - 200);
+        jam.cue(Act::Launch { clip }, When::Bar);
+        jam.goes(200);
+    }
+    jam.goes(2 * BAR + 400);
+    for bar in [3, 5, 4] {
+        let wish = ToKeep {
+            bars: bar_of_the_song(bar),
+            moment: Ticks(running(&jam.open)),
+            at: None,
+        };
+        let keep = jam.open.stage().would_keep(&wish).unwrap();
+        jam.presses(&KeepPress::New(wish), &keep);
+        assert!(compares(&jam, &keep, tracks, true, "each bar") > 3_000);
+    }
+    let kept = plays_from(jam.song(), Ticks(3 * BAR), 3 * BAR);
+    // Four ticks after a line it's still rising if it was hit there.
+    let is_hit =
+        |sound: &BTreeMap<i64, [f32; 2]>, at: i64| sound[&(at + 4)][0] < sound[&(at - 4)][0] * 0.9;
+    let heard = [4, 5].map(|bar| is_hit(&jam.heard, bar * BAR));
+    let kept = [1, 2].map(|bar| is_hit(&kept, bar * BAR));
+    assert_eq!((heard, kept), ([true, false], [true, true]));
+    let first = (BAR - 960, 2 * BAR + 1_500, 50);
+    let second = (4 * BAR - 960, 2 * BAR + 1_500, 50);
+    let between = (4 * BAR - 961, BAR + 961, 50);
+    assert_eq!(written_on(&jam.song(), track), [first, between, second]);
+}
+
 /// A player on the song keeps the track silent for four bars, and then its next loop is late. The clip has the track again, but none
 /// of the long note it holds there is started partway. So that bar is silent too.
 #[test]
