@@ -5,8 +5,8 @@ import { boxMenu, useBoxActs } from "./boxmenu.ts";
 import { useConnects } from "./connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
 import type { Kept } from "./kept.ts";
-import { Goes, saidLeaving, useLeavingMenu } from "./leaving.tsx";
-import { closes, lineOf, whyLeaving, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
+import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "./leaving.tsx";
+import { closes, lineOf, whyLeaving, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track, withGone } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
 import { nameAloud, TrackName } from "./trackname.tsx";
 
@@ -32,12 +32,12 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
         }} />
       </button>
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }} title={why}>
-        {boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return (
+        {withGone(boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return { id: n.id, is: (
           <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
             <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
               name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : "can"} onPress={() => onSelect(n.id)} />
-          </div>); })}
+          </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
         {away.length > 0 && <div data-nodes={away.map((b) => b.at).join(" ")} inert={!!why}>
           <Box name={`${away.length} more`} state={wrong(away.map((b) => b.state))} track={t.colour} selected={selected && away.some((b) => b.node.id === box)} moved={away.some((b) => b.moved)}
             hint={away.map((b) => b.node.name).join(", ")} label={`${away.length} more on ${t.name}: ${away.map((b) => (failed(b.state) ? `${b.node.name}, ${b.state!.toLowerCase()}` : b.node.name)).join(", ")}`}
@@ -80,7 +80,8 @@ function useFit(row: { current: HTMLDivElement | null }, boxes: { state?: string
       state.textContent = wrong(boxes.slice(shown).map((b) => b.state)) ?? "";
       return probe.offsetWidth;
     };
-    const next = { ...fit(sizes, e.clientWidth, more), least: sizes.map((s) => s.least) };
+    const taken = [...e.querySelectorAll<HTMLElement>(":scope > .goes-box")].reduce((all, x) => all + x.offsetWidth + 14, 0); // those aren't shrunk or hidden
+    const next = { ...fit(sizes, e.clientWidth - taken, more), least: sizes.map((s) => s.least) };
     set((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
   };
   const latest = useRef(measure);

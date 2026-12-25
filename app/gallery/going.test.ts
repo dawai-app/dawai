@@ -135,3 +135,26 @@ test("in Song a clip that goes is on its lane: pointing says why, a double-click
   assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
   assert.deepEqual(faults, []);
 });
+
+test("a box that goes: it stays dashed in its place in the row and the Sound tab, pressing it asks nothing, and its menu cancels", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=goingbox&tab=sound"), row = page.locator(".sound-row .goes-box .node.going"), tab = page.locator(".editor .chain .node.going");
+  await row.waitFor();
+  await tab.waitFor();
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  for (const box of [row, tab]) {
+    assert.match(await box.innerText(), /Filter[\s\S]*Goes at bar 20/);
+    await box.getByRole("button").first().click();
+  }
+  await answered(page);
+  assert.deepEqual(await asked(page), []);
+  const number = await pretend(page, (p) => p.waiting[0]!.number);
+  await tab.getByRole("button").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cancel, so it stays" }).click();
+  await answered(page);
+  assert.deepEqual(await asked(page), [{ is: "cancel", number }]);
+  await tab.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".going").count(), 0);
+  assert.equal(await page.locator(".editor .chain", { hasText: "Filter" }).count(), 1, "back where it was");
+  assert.deepEqual(faults, []);
+});

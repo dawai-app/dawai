@@ -114,6 +114,10 @@ export interface GoesBack { id: string; from: string; to: string; delays: readon
  *  `slot`: its place in the grid. Without one it's on the timeline, at `from`. */
 export interface Lingering { clip: Clip; leaving: Leaving; slot?: number; from?: number; beats?: number; into?: number }
 
+/** A box that's removed and still heard. It isn't among the track's `nodes`, so nothing is turned, joined or placed by it.
+ *  `before`, `after`: the boxes that stood on either side of it. */
+export interface LingeringBox { node: Node; before: readonly string[]; after: readonly string[]; leaving: Leaving }
+
 export interface Track {
   id: string;
   name: string;
@@ -127,6 +131,7 @@ export interface Track {
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
   lingering?: Lingering[];
+  lingeringBoxes?: LingeringBox[];
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
@@ -523,3 +528,14 @@ export function drawn({ tracks, going }: Pick<Song, "tracks" | "going">): Track[
 export const whyLeaving = ({ name, leaving }: Pick<Track, "name" | "leaving">) => leaving && `${name} ${leaving.words[0]!.toLowerCase()}${leaving.words.slice(1)}.`;
 /** What takes the removal back. */
 export const cancelWords = ({ who, more }: Leaving) => (!more ? "Cancel, so it stays" : who.shape === 0 ? "Cancel your change" : `Cancel ${who.name}’s change`);
+
+/** A row of boxes with those that are only still heard put back where they stood: after the last of the ones that were before
+ *  each, or before the first of the ones that came after it. Each of `boxes` is newer in the row than the one after it. */
+export function withGone<T>(row: readonly { id: string; is: T }[], boxes: readonly LingeringBox[], show: (box: LingeringBox) => T): T[] {
+  const all = [...row];
+  for (const box of boxes) {
+    const before = all.findLastIndex((x) => box.before.includes(x.id)), after = all.findIndex((x) => box.after.includes(x.id));
+    all.splice(before >= 0 ? before + 1 : after >= 0 ? after : all.length, 0, { id: box.node.id, is: show(box) });
+  }
+  return all.map((x) => x.is);
+}

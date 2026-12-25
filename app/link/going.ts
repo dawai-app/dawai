@@ -1,8 +1,8 @@
 // A track or a clip that's removed for later is heard until the removal lands, and so it stays in sight. dawai takes it out of the song
 // at once, so the window keeps it, as it last drew it, beside the song and never in it: whatever asks for the song doesn't get
 // a track that isn't there. Each is kept under its change's number, for as long as that one waits.
-import type { Placed, Track } from "../views/model.ts";
-import type { Of } from "./held.ts";
+import type { Node, Placed, Track } from "../views/model.ts";
+import type { Held, Of } from "./held.ts";
 import type { Waiting } from "./messages.ts";
 import type { Edit, Fact, Id } from "./records.ts";
 
@@ -66,6 +66,47 @@ export function clipsKeptOf(change: Edit, waiting: readonly Waiting[], drawn: re
     const { clip: _, ...at } = placed ?? { clip };
     return [{ number: change.edit, id, track: on, ...(row && { row }), ...(placed && { at: at as Omit<Placed, "clip"> }), clip, more: !alone(change.did, id), asked }];
   });
+}
+
+/** A box that's kept. `before`, `after`: the track's other boxes on either side of it, by their ids, as they were drawn.
+ *  `did`: what its removal did to cables. */
+export interface GoneBox { number: number; id: string; track: string; node: Node; before: string[]; after: string[]; did: readonly Fact[]; more: boolean; asked: Waiting }
+
+/** The boxes that this change removes and that are still heard. Those of a track that goes with them are kept with it. */
+export function boxesKeptOf(change: Edit, waiting: readonly Waiting[], drawn: readonly Track[]): GoneBox[] {
+  const asked = waiting.find((w) => w.number === change.edit);
+  if (!asked) return [];
+  const tracks = new Set(change.did.flatMap((f) => ("gone" in f && f.gone.kind === "track" ? [f.gone.id as string] : [])));
+  const did = change.did.filter((f) => ("gone" in f ? f.gone.kind === "cable" : "made" in f ? f.made.kind === "cable" : true));
+  const joins = (f: Fact) => ("made" in f && f.made.kind === "cable") || ("set" in f && (f.field === "from" || f.field === "to")); // its ends, joined up
+  const rest = change.did.filter((f) => !joins(f));
+  return change.did.flatMap((f): GoneBox[] => {
+    if (!("gone" in f) || f.gone.kind !== "node") return [];
+    const id = f.gone.id as string, track = drawn.find((t) => t.nodes.some((n) => n.id === id));
+    if (!track || tracks.has(track.id) || waiting.some((w) => w.number !== change.edit && w.makes?.includes(id as Id))) return [];
+    const at = track.nodes.findIndex((n) => n.id === id), ids = track.nodes.map((n) => n.id), { order: _, ...node } = track.nodes[at]!;
+    return [{ number: change.edit, id, track: track.id, node: { ...node, settings: [] }, before: ids.slice(0, at), after: ids.slice(at + 1), did, more: !alone(rest, id as Id), asked }];
+  });
+}
+
+/** Those whose removal is all that has happened to their cables since. Where someone has rewired it, the song wins. The newest
+ *  removal is taken back first, so that an older one finds its cables as it left them. */
+export function stillGoing(boxes: readonly GoneBox[], held: Held): GoneBox[] {
+  const back = new Map<Id, Record<string, unknown> | null>(); // cables as they were, over the song of now
+  const cable = (id: Id) => (back.has(id) ? back.get(id) : (held.get(id) as unknown as Record<string, unknown> | undefined)) ?? undefined;
+  const holds = new Map<number, boolean>();
+  for (const number of [...new Set(boxes.map((b) => b.number))].sort((a, b) => b - a)) {
+    const { did } = boxes.find((b) => b.number === number)!;
+    const is = did.every((f) => ("made" in f ? !!cable(f.made.id) : "gone" in f ? true : !cable(f.set) || cable(f.set)![f.field] === f.now));
+    holds.set(number, is);
+    if (!is) continue;
+    for (const f of did) {
+      if ("gone" in f) back.set(f.gone.id, f.gone as unknown as Record<string, unknown>);
+      else if ("made" in f) back.set(f.made.id, null);
+      else if (cable(f.set)) back.set(f.set, { ...cable(f.set), [f.field]: f.was });
+    }
+  }
+  return boxes.filter((b) => holds.get(b.number) && !held.get(b.id as Id));
 }
 
 /** Without what moves it or turns it back on: it isn't in the song to be asked about. */
