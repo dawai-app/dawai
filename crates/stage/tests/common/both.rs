@@ -114,6 +114,20 @@ impl Both {
     /// Both have finished: the lists are the same, and the last that was told of each held edit is what it says.
     fn rests(&self) {
         let list = self.finished.waiting();
+        let odd = list.iter().filter(|l| l.held).find(|l| {
+            !l.worked_out || self.told.iter().any(|t| t.get(&l.number) != Some(&(l.needs.clone(), l.loading.clone())))
+        });
+        if let Some(line) = odd {
+            println!("ODD {line:?} told {:?}", self.told.iter().map(|t| t.get(&line.number)).collect::<Vec<_>>());
+            for w in &list { println!("  waits #{} {:?} asked {} lands {:?} held {} needs {:?} loading {:?} cue {}", w.number, w.title, w.asked, w.lands.map(|a| a.running), w.held, w.needs, w.loading, w.is_cue); }
+            println!("  news {:?}", self.news);
+            let ids: std::collections::BTreeSet<Id> = self.finished.song().change(line.number).unwrap().facts.iter().map(|f| f.id()).collect();
+            for c in self.finished.song().since(0) {
+                let owned = |id: Id| self.finished.song().records().get(id).and_then(|r| r.owner());
+                let hit = c.facts.iter().any(|f| ids.contains(&f.id()) || owned(f.id()).is_some_and(|o| ids.contains(&o)));
+                if hit || c.number + 6 > self.finished.song().since(0).last().unwrap().number { println!("  #{} by {:?} undoes {:?} {:?}", c.number, c.by.who, c.undoes, c.facts); }
+            }
+        }
         assert_eq!(self.halfway.waiting(), list);
         for line in list.iter().filter(|line| line.held) {
             assert!(line.worked_out, "{line:?}");

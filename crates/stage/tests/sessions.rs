@@ -421,6 +421,7 @@ impl Session {
     fn take_news(&mut self) -> Vec<News> {
         let all = self.stage.take_news();
         for news in &all {
+            println!("TOLD at {:?} {news:?}", self.stage.now());
             if let Told::WentBy { .. } = news.what {
                 self.missed.insert(news.number);
                 self.went_by += 1;
@@ -643,6 +644,7 @@ impl Session {
         let course = self.course();
         let sound = self.stage.sound().clone();
         let result = self.stage.edit(steps, ask.clone());
+        println!("ASKED {:?} person {} -> {result:?} at {:?} playing {}", ask.when, ask.person, self.stage.now(), self.stage.is_playing());
         match result {
             Ok(Some(asked)) => {
                 self.lands_when_it_should(&asked, &ask, &course, &sound);
@@ -883,6 +885,7 @@ impl Session {
     fn landed_now(&mut self, landed: Option<&Landed>, counts: &mut Counts) {
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         let Some(now) = landed else { return };
+        println!("LANDED {:?} {:?} at {:?}", now.edits, now.cues, now.at);
         for cue in &now.cues {
             self.lands_once(*cue);
             self.cued.remove(cue);
