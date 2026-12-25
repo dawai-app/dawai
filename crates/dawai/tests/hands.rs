@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use nodes as _; // so that this test program has them too
 use song::{By, Id, Kind, Part, Record, Step, Value, Who};
-use stage::{Act, Ask, KeepPress, Taker, ToKeep, When, WhichBars};
+use stage::{Act, Ask, KeepPress, Long, Taker, ToKeep, When, WhichBars};
 use time::Ticks;
 
 #[path = "common/echo.rs"]
@@ -222,6 +222,19 @@ fn keep_leaves_out_what_is_gone_from_the_song() {
     fader.is_removed_later(20);
     fader.turns(-40.0);
     assert!(!fader.lets_go(-40.0));
+    // Something on another track, so that there's anything to keep.
+    let records = fader.open.stage().song().records();
+    let is_bass = |(id, _): &(Id, &Record)| records.name(*id) == Some("Bass");
+    let bass = records.of(Kind::Track).find(is_bass).unwrap().0;
+    let other = records.own_node(bass, Part::Level).unwrap();
+    let ramp = Act::Ramp {
+        node: other,
+        setting: "level".into(),
+        to: -20.0,
+        over: Long::Bars(1),
+    };
+    let now = person().at(When::Now);
+    fader.open.cue("ramp", vec![ramp], now).unwrap();
     fader.plays(4 * BAR);
     let press = KeepPress::New(ToKeep {
         bars: WhichBars::Last(2),
@@ -229,6 +242,7 @@ fn keep_leaves_out_what_is_gone_from_the_song() {
         at: None,
     });
     let (keep, _) = fader.open.keep(&press, person()).unwrap();
-    assert!(!keep.moved.contains_key(&(fader.level, "level".into())));
+    let kept: Vec<Id> = keep.moved.keys().map(|(node, _)| *node).collect();
+    assert_eq!(kept, [other]);
     fader.is_quiet();
 }
