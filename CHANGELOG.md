@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- If a track is taken out at a later bar while your hand is on its fader, letting go no longer makes it jump back up. ([#1229](https://github.com/dawai-app/dawai/pull/1229))
+- Drop a sound file on the window to import it as a recording; on an empty track it also gets a Sampler. Import a file… in the Sounds tab does the same. ([#1226](https://github.com/dawai-app/dawai/pull/1226))
+- Agents can stop, solo and give back a track, player or node that's still heard while its removal waits. ([#1224](https://github.com/dawai-app/dawai/pull/1224))
+- The tempo can be dragged in the window while the song plays, and it shows who moved it. Going back to the song's own tempo is possible, and moving it isn't saved. ([#1216](https://github.com/dawai-app/dawai/pull/1216))
+- You can stop, silence and solo a track, player or node that's still heard while its removal waits, and Stop all stops it too. ([#1221](https://github.com/dawai-app/dawai/pull/1221))
+- For building dawai: a sound file's contents can come from the window into dawai. Nothing shows in the app yet. ([#1214](https://github.com/dawai-app/dawai/pull/1214))
 - For building dawai: Song stays still with the panel open, so a screen test that failed now and then no longer does. ([#1212](https://github.com/dawai-app/dawai/pull/1212))
 - A knob's, level's, pan's or send's menu has Show its automation, which shows where that setting's automation is. It adds nothing to the song. ([#1209](https://github.com/dawai-app/dawai/pull/1209))
 - An agent can slow the music down or speed it up while it plays, and bring the tempo back. ([#1205](https://github.com/dawai-app/dawai/pull/1205))
