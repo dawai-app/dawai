@@ -65,6 +65,9 @@ export type Action =
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
+  // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
+  // it's refused. Without `to`, on a new track at the end. `as` is the track either way.
+  | { do: "add_sound"; as?: MadeUp; sound?: string; sample?: Ref; to?: Ref }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
   | { do: "reorder"; id: Ref; place: "first" | "last" | { after: Ref } } // a track or a row
   // Notes. Their times are the clip's own, from its start, and `in` is the clip.
@@ -187,7 +190,9 @@ export interface NoteTool {
   main?: string; // the id of its main setting, if it has one
   grid?: string; // the id of the one that's filled in from the Grid menu
 }
-export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[] }
+/** One that `add_sound` takes, in the order a window lists them. */
+export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" }
+export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
 /** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
  *  in what's happened, and isn't shown as here. */

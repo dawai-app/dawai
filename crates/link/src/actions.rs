@@ -1,5 +1,6 @@
 //! The larger actions a step of an edit can ask for, such as `{"do": "move_clips", …}`. What each comes to is worked out by the
 //! song: here is only which fields it has. They have the names of the functions of [`SongDraft`], and messages.ts lists them.
+use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
@@ -14,6 +15,8 @@ use time::Ticks;
 pub enum No {
     Wrong(Wrong),
     Song(Refusal),
+    /// The song would take it, but it isn't to be done.
+    Here(sounds::Not),
 }
 
 impl From<Wrong> for No {
@@ -51,7 +54,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 25] = [
+const ACTIONS: [(&str, Does); 26] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -62,6 +65,7 @@ const ACTIONS: [(&str, Does); 25] = [
     ("clear", clear),
     ("copy_bars", copy_bars),
     ("add_track", add_track),
+    ("add_sound", add_sound),
     ("copy_track", copy_track),
     ("reorder", reorder),
     ("put_notes", put_notes),
@@ -384,6 +388,26 @@ fn add_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         after: fields.may("after", |fields, field| fields.id(field))?,
     };
     Ok(Made::One(doing.draft.add_track(add)?))
+}
+
+/// A sound of the list, or a recording, on a track that has none. Without `to` the track is new.
+fn add_sound(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let sound = fields.may("sound", |fields, field| fields.text(field))?;
+    let sample = fields.may("sample", |fields, field| fields.id(field))?;
+    let to = fields.may("to", |fields, field| fields.id(field))?;
+    let of = match (&sound, sample) {
+        (Some(sound), None) => Of::Sound(sound),
+        (None, Some(sample)) => Of::Recording(sample),
+        _ => return Err(wrong_field("it takes `sound` or `sample`, one of them").into()),
+    };
+    if to.is_some_and(|to| to.kind() != Kind::Track) {
+        return Err(wrong_field("`to` is a track").into());
+    }
+    let track = sounds::add_sound(&mut doing.draft, of, to).map_err(|no| match no {
+        NotAdded::Song(refusal) => No::Song(refusal),
+        NotAdded::Here(not) => No::Here(not),
+    })?;
+    Ok(Made::One(track))
 }
 
 fn copy_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
