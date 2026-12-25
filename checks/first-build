@@ -9,7 +9,7 @@ without) sed -i 's/^            && !self.lets_a_cut_land(number)$//' crates/stag
 *) cargo test --release --locked -p stage --test sessions --no-run || exit 1
   for n in $(seq 0 14); do
     first=$((400000 + $(printf %d "'$PART") * 10000 + n * 100)); date
-    STAGE_SEED=$first STAGE_SESSIONS=100 timeout 900 cargo test -q --release --locked -p stage --test sessions once_every 2>&1 | grep -E "panicked|run it again|^test result" -A2 | cut -c 1-2500; echo "done $first"
+    STAGE_SEED=$first STAGE_SESSIONS=100 timeout 900 cargo test -q --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | grep -E "panicked|run it again|^test result" -A2 | cut -c 1-2500; echo "done $first"
   done ;;
 esac
 exit 1

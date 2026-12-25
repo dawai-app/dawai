@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [with, without, a, b, c, d]
+        part: [a, b, c, d, e, f]
     timeout-minutes: 30
     outputs:
       said: ${{ steps.check.outputs.said }}
