@@ -302,3 +302,42 @@ fn fields(json: &Value) -> Vec<&String> {
     all.sort();
     all
 }
+
+/// A hand on the tempo reaches the real program: heard at once also while it stands still, told right from the next Play on, and
+/// off when its window goes away.
+#[test]
+fn a_window_moves_the_tempo_and_takes_its_hand_off_when_it_goes() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    window.greet(&secret, None);
+    let ask = window.asks(json!({"is": "turn_tempo", "now": 90}));
+    let all = window.until(ask);
+    let taken = all.iter().find(|m| m["is"] == "tempo_taken");
+    assert_eq!(taken.expect("it's told")["tempo_taken"]["on"], true);
+    // Moved while it stood still, so the first thing said of playing has the new tempo and not the old one.
+    let ask = window.asks(json!({"is": "play"}));
+    assert_eq!(window.plays(ask)["playback"]["place"]["tempo"], 90.0);
+    dawai.does(r#"{"do":"go on","samples":48000}"#);
+    let ask = window.asks(json!({"is": "pause"}));
+    let at = window.plays(ask)["playback"]["place"]["at"].as_f64();
+    assert!(
+        (at.unwrap() - 1.5).abs() < 0.01,
+        "a second at 90 bpm, {at:?}"
+    );
+
+    drop(window);
+    let mut after = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = after.greet(&secret, None);
+    // It may have asked before dawai heard that the other one had gone.
+    let taken = match whole["tempo_taken"]["on"] == false {
+        true => whole["tempo_taken"].clone(),
+        false => after.hears("tempo_taken")["tempo_taken"].clone(),
+    };
+    assert_eq!(
+        (&taken["on"], &taken["does"]),
+        (&json!(false), &json!("hand"))
+    );
+    dawai.stops("TERM");
+}

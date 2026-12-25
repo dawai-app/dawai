@@ -1,11 +1,11 @@
 // Stands in for dawai, in tests and the gallery only. It says what it's told to, in the order it's told, and knows no music: an
 // edit is done as it was asked, without looking whether it may be.
 import type { Connect, Hears, Line } from "./dawai.ts";
-import type { AboutFile, Ask, Does, Exporting, Fault, Found, FoundKind, FromDawai, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
+import type { AboutFile, Ask, Does, Exporting, Fault, Found, FoundKind, FromDawai, TempoTaken, FromWindow, HelloAgain, HelloFile, Looping, MadeUp, NextBar, NodeInfo, NoteTool, PlaceNow, Playback, Refused, Solo, Step, WhatItDid, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "turn_tempo", "let_go_tempo", "give_tempo_back", "songs", "open_song", "new_song", "export", "cancel_export", "find", "would_keep", "keep", "file"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -63,6 +63,7 @@ export class Pretend {
   /** What a hand holds. As it knows no curves, only for as long as that's on it. */
   moved: Whole["moved"] = [];
   taken: Whole["taken"] = [];
+  tempoTaken: TempoTaken | null = null;
   happened: Whole["happened"]; // what it says of the changes before. Only what a test gives it
   noteTools: readonly NoteTool[] = NOTE_TOOLS;
   sounds = SOUNDS;
@@ -136,7 +137,15 @@ export class Pretend {
   /** How often Master has clipped, for the next `place`. */
   clipped = 0;
   /** On the second connection. */
-  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running }, levels, clipped: this.clipped, moving, movers } satisfies PlaceNow)); }
+  place(at: number, running = at, turn = this.playback.turn, levels: PlaceNow["levels"] = {}, moving: PlaceNow["moving"] = {}, movers: PlaceNow["movers"] = {}) { this.#place?.heard(JSON.stringify({ is: "place", turn, place: { at, running, ...(this.playback.place.tempo !== undefined && { tempo: this.playback.place.tempo }) }, levels, clipped: this.clipped, moving, movers } satisfies PlaceNow)); }
+
+  /** What has the tempo, and what's heard of it. */
+  #tempo(taken: TempoTaken | null, heard?: number) {
+    const { tempo: _, ...place } = this.playback.place;
+    this.playback = { ...this.playback, place: { ...place, ...(heard !== undefined && { tempo: heard }) } };
+    if (JSON.stringify(taken) !== JSON.stringify(this.tempoTaken)) this.say({ is: "tempo_taken", tempo_taken: (this.tempoTaken = taken) });
+    this.place(place.at, place.running);
+  }
 
   /** How the exports are now. */
   exporting(exports: Exporting[]) { this.say({ is: "exports", exports: (this.exports = exports) }); }
@@ -190,9 +199,9 @@ export class Pretend {
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
-    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, happened, exports } = this;
+    const { number, playback, people, waiting, plays, loop, solo, bars, saving, next, moved, taken, tempoTaken, happened, exports } = this;
     this.#soloTold = JSON.stringify(solo);
-    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, exports, ...(happened && { happened }), answers });
+    this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, plays, loop, solo, bars, playback, saving, next, moved, taken, tempo_taken: tempoTaken, exports, ...(happened && { happened }), answers });
   }
 
   /** The requests that change the song. A drag is one: where a hand is before it lets go is no change yet. */
@@ -259,6 +268,10 @@ export class Pretend {
       const moved = this.moved.filter((x) => x.on || x.back !== "curve" || !("all" in m || (x.set === m.set && x.field === m.field)));
       if (moved.length < this.moved.length) this.say({ is: "moved", moved: (this.moved = moved) });
     }
+    // It knows no tempo map and glides nothing: the number is heard at once.
+    if (m.is === "turn_tempo") this.#tempo({ by: "p1", does: "hand", on: true }, m.now);
+    if (m.is === "let_go_tempo" && this.tempoTaken?.does === "hand") this.#tempo({ ...this.tempoTaken, on: false }, this.playback.place.tempo);
+    if (m.is === "give_tempo_back") this.#tempo(null);
     if (m.is === "solo" || m.is === "unsolo") { // at once
       const rest = "all" in m ? [] : this.soloed.filter((s) => s.track !== m.track);
       this.soloed = m.is === "solo" ? [...rest, { track: m.track, by: "p1" }] : rest;

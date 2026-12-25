@@ -9,7 +9,7 @@ import { Window } from "../views/window.tsx";
 import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import { Imports } from "./imports.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import { aheadOf, begun, comingOf, leftOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
+import { aheadOf, begun, comingOf, leftOf, loopOf, peopleOf, Shapes, handsOf, movedTempoOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
 import { exportsOf } from "./exports.ts";
 import { launchedAt } from "./plays.ts";
@@ -56,9 +56,9 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const song = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, needed), hands, exports: exportsOf(known) };
+    const all = { ...songOf(known, coming, refused, who, loop, needed), hands, exports: exportsOf(known), ...(known.tempoTaken && { tempoMoved: movedTempoOf(known.tempoTaken, who, dawai.running) }) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped]);
+  }, [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped, known.tempoTaken]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -74,6 +74,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
     peaks: (track) => known.peaks[track],
+    tempo: dawai.tempo,
   }), [dawai, playback.playing, playback.would_be_heard, silent, level, known.peaks]);
 
   const names = useCallback((m: Mover) => {
