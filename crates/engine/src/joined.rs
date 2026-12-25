@@ -370,7 +370,12 @@ impl Described {
                 from,
                 to,
                 old: true,
-                turned: Turned::No,
+                // What's still on its way there comes all the same.
+                turned: if line.turned == Turned::Opens {
+                    Turned::Opens
+                } else {
+                    Turned::No
+                },
                 ..*line
             };
             old.shift = line.shift.map(|shift| Shifts {

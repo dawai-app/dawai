@@ -436,6 +436,114 @@ fn switching_the_delay_off_opens_the_way_round_and_on_closes_it() {
     assert!(most < 2.5, "{most}");
 }
 
+/// The Delay is on the only way out, and what comes after it goes back: into it, or through a Level. Off, it all sounds as if
+/// nothing went back, and another source that goes back with it is heard too.
+#[test]
+fn a_delay_that_is_off_silences_nothing_before_it() {
+    let played = |boxed: bool, back: bool, other: bool| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[("release", still(5.0))]);
+        let mut node = |is: &str, set: &[(&'static str, Set)]| {
+            if boxed {
+                w.inside(holds, is, set)
+            } else {
+                w.node(is, set)
+            }
+        };
+        let tone = node("test_tone", &[("pitch", still(50.0))]);
+        let delay = node("delay", &[("feedback", still(0.0))]);
+        let after = node("filter", &[]);
+        let level = node("level", &[]);
+        let click = node("test_tone", &[("pitch", still(80.0))]);
+        w.find(delay).on = false;
+        let out = w.node("out", &[]);
+        w.chain(&[tone, delay, after, if boxed { holds } else { out }]);
+        if back {
+            w.chain(&[after, level, delay]);
+            w.chain(&[after, delay]);
+        } else if other {
+            w.chain(&[level, delay]);
+        }
+        if other {
+            w.chain(&[click, level]);
+        }
+        if boxed {
+            w.chain(&[holds, out]);
+            w.plays(once([note(0, 1_800, 60, 100)]));
+        }
+        w.hear(tempo(120.0), out, START, 20_000)
+    };
+    for boxed in [false, true] {
+        for other in [false, true] {
+            let (round, open) = (played(boxed, true, other), played(boxed, false, other));
+            assert!(loudest(&open) > 0.3, "it's heard");
+            assert!(round == open, "in a box {boxed}, another {other}");
+        }
+    }
+}
+
+/// Two that break in the same block. Nothing holds what goes round through either any more.
+#[test]
+fn delays_that_fail_together_let_nothing_round() {
+    let mut w = Write::default();
+    // Each by itself is under the 120 dB where a node is switched off, and both together aren't.
+    let how = || {
+        [(
+            "how",
+            curve(&[(0, 0.0), (500, UNDER_120_DB), (600, 0.0)], Then::Hold),
+        )]
+    };
+    let loud = [(); 2].map(|()| w.node("test_breaks", &how()));
+    let out = w.node("out", &[]);
+    let delays = [(); 2].map(|()| {
+        let delay = w.node("delay", &[("time", still(5.0)), ("feedback", still(0.0))]);
+        let back = w.node("level", &[]);
+        w.chain(&[delay, back, delay]);
+        w.chain(&[delay, out]);
+        delay
+    });
+    for loud in loud {
+        for delay in delays {
+            w.chain(&[loud, delay]);
+        }
+    }
+    let sound = w.hear(tempo(120.0), out, START, 30_000);
+    assert!(loudest(&sound[..16_000]) > 1.0e6, "they broke");
+    assert_eq!(loudest(&sound[20_000..]), 0.0);
+}
+
+/// A way round is opened, and what's on its way still slides back to where it's read at once. Then that cable goes too.
+#[test]
+fn a_cable_that_goes_while_it_is_still_on_its_way_never_clicks() {
+    let round = Song {
+        source: "test_tone",
+        ms: 60.0,
+        round: Some(-60.0),
+        late: [None, Some("test_late"), None],
+        plain: true,
+        ..SONG
+    };
+    let open = Song {
+        round: None,
+        late: [None; 3],
+        ..round.clone()
+    };
+    let gone = |s: &Song| {
+        let mut plan = plan(s);
+        plan.cables.retain(|cable| cable.id != CableId(203));
+        plan
+    };
+    let clicks = |first: &Song| {
+        let asks = [
+            change(28_007, plan(&open), When::At(30_007)),
+            change(32_007, gone(&open), When::At(34_007)),
+        ];
+        clicks(&play_on(plan(first), START, &asks, 60_000), 30_007)
+    };
+    let (round, never) = (clicks(&round), clicks(&open));
+    assert!(round < never + 1.5, "{round} dB, and {never} dB without");
+}
+
 /// Inside a Notes box too, or a loud way round would grow with nothing to hold it.
 #[test]
 fn a_delay_in_a_notes_box_that_is_off_lets_nothing_round() {
