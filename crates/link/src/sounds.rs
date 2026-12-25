@@ -1,4 +1,4 @@
-//! The sounds a track can be given, and what each one is made of. A window only gets the list, and asks for one by its id:
+//! The sounds a track can be given and the effects that can be put on one, and what each one is made of. A window only gets the list, and asks for one by its id:
 //! what it comes to is worked out here. When the sounds become files (#484), those take this list's place.
 use song::{AddNode, AddTrack, Id, Kind, Place, Refusal, SongDraft, Step, Value, Why};
 
@@ -7,6 +7,8 @@ pub enum Sort {
     Instrument,
     /// Its Notes box plays each hit to the end, on a note that has its name.
     Drum,
+    /// Goes last on a track, whatever's on it already.
+    Effect,
 }
 
 /// One of the list.
@@ -17,7 +19,7 @@ pub struct Sound {
     pub sort: Sort,
     /// The node that makes it.
     source: &'static str,
-    /// Of that node, in dB, so that the first press isn't loud and all are about as loud.
+    /// Of that node, in dB, so that the first press isn't loud and all are about as loud. An effect has none.
     level: f64,
     /// The Notes box's settings that aren't as they come.
     of_the_box: &'static [(&'static str, Setting)],
@@ -83,8 +85,16 @@ const fn drum(
     }
 }
 
+/// Every setting is where its node starts.
+const fn effect(id: &'static str, name: &'static str, about: &'static str) -> Sound {
+    Sound {
+        sort: Sort::Effect,
+        ..instrument(id, name, about, 0.0)
+    }
+}
+
 /// In the order a window lists them.
-pub const SOUNDS: [Sound; 7] = [
+pub const SOUNDS: [Sound; 19] = [
     instrument("saw", "Saw", "Bright and buzzing", -14.5),
     instrument("tone", "Tone", "Plain and smooth", -16.0),
     instrument("fm", "FM pair", "Bells to metal", -17.0),
@@ -95,6 +105,18 @@ pub const SOUNDS: [Sound; 7] = [
         of_the_box: A_HISS_HIT,
         ..drum("noise", "Noise", "Hiss hit", -10.3, 38)
     },
+    effect("filter", "Filter", "Darker or thinner"),
+    effect("echo", "Echo", "Repeats in time"),
+    effect("room", "Room", "Reverb, small to huge"),
+    effect("drive", "Drive", "Warm to broken"),
+    effect("compressor", "Compressor", "Evens out loudness"),
+    effect("chorus", "Chorus", "Thicker and wider"),
+    effect("phaser", "Phaser", "Sweeping swirl"),
+    effect("eq", "EQ", "Bass and treble"),
+    effect("width", "Width", "Narrower or wider"),
+    effect("gate", "Gate", "Cuts what's quiet"),
+    effect("stutter", "Stutter", "Repeats while switched on"),
+    effect("limiter", "Limiter", "Holds a ceiling"),
 ];
 
 /// Of a recording's `sampler`.
@@ -132,10 +154,14 @@ impl From<Refusal> for NotAdded {
     }
 }
 
-/// Gives a track that has none a sound: the track `to`, or without it a new one at the end. Gives that track. It's only put
-/// together in the draft, so whoever refuses, nothing is added.
+/// Gives a track that has none a sound: the track `to`, or without it a new one at the end. Gives that track. An effect
+/// goes last on the track `to`, before its level, and it's the new node that's given. It's only put together in the draft, so
+/// whoever refuses, nothing is added.
 pub fn add_sound(draft: &mut SongDraft, of: Of, to: Option<Id>) -> Result<Id, NotAdded> {
     let what = What::of(draft, of)?;
+    if what.is_effect {
+        return add_effect(draft, &what, to);
+    }
     let track = match to {
         // No clip can be on it, so no note would ever play what it was given.
         Some(Id::MAIN) => {
@@ -191,6 +217,26 @@ pub fn add_sound(draft: &mut SongDraft, of: Of, to: Option<Id>) -> Result<Id, No
     Ok(track)
 }
 
+fn add_effect(draft: &mut SongDraft, what: &What, to: Option<Id>) -> Result<Id, NotAdded> {
+    let Some(track) = to else {
+        return Err(NotAdded::Here(Not {
+            why: Why::NotAllowed,
+            id: None,
+            name: None,
+            wrong: "An effect needs a track".into(),
+            fix: "Select one first",
+        }));
+    };
+    let add = AddNode {
+        place: Place::In(track),
+        is: what.source.into(),
+        name: draft.records().free_name(track, &what.name),
+        box_name: String::new(),
+        set: vec![],
+    };
+    Ok(draft.add_node(add)?.node)
+}
+
 /// The first line of a node's list.
 fn line<const N: usize>(
     draft: &mut SongDraft,
@@ -217,6 +263,7 @@ struct What {
     of_the_box: &'static [(&'static str, Setting)],
     note: Option<i64>,
     sample: Option<Id>,
+    is_effect: bool,
 }
 
 impl What {
@@ -243,6 +290,7 @@ impl What {
                     of_the_box: sound.of_the_box,
                     note: sound.note,
                     sample: None,
+                    is_effect: sound.sort == Sort::Effect,
                 })
             }
             Of::Recording(id) => {
@@ -267,6 +315,7 @@ impl What {
                     },
                     note: None,
                     sample: Some(id),
+                    is_effect: false,
                 })
             }
         }

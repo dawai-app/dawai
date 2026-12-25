@@ -185,7 +185,7 @@ export interface Song {
 }
 
 /** A sound that comes with dawai. */
-export interface Sound { id: string; name: string; about: string }
+export interface Sound { id: string; name: string; about: string; sort?: "instrument" | "drum" | "effect" }
 /** What a track is given: a sound that comes with dawai, or a recording of the song. */
 export type Given = { sound: string } | { sample: string };
 

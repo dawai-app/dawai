@@ -179,6 +179,18 @@
     {"id": "pluck", "name": "Pluck", "about": "A plucked string", "sort": "instrument"},
     {"id": "kick", "name": "Kick", "about": "Drum", "sort": "drum"},
     {"id": "metal_noise", "name": "Metal noise", "about": "Hi-hat", "sort": "drum"},
-    {"id": "noise", "name": "Noise", "about": "Hiss hit", "sort": "drum"}
+    {"id": "noise", "name": "Noise", "about": "Hiss hit", "sort": "drum"},
+    {"id": "filter", "name": "Filter", "about": "Darker or thinner", "sort": "effect"},
+    {"id": "echo", "name": "Echo", "about": "Repeats in time", "sort": "effect"},
+    {"id": "room", "name": "Room", "about": "Reverb, small to huge", "sort": "effect"},
+    {"id": "drive", "name": "Drive", "about": "Warm to broken", "sort": "effect"},
+    {"id": "compressor", "name": "Compressor", "about": "Evens out loudness", "sort": "effect"},
+    {"id": "chorus", "name": "Chorus", "about": "Thicker and wider", "sort": "effect"},
+    {"id": "phaser", "name": "Phaser", "about": "Sweeping swirl", "sort": "effect"},
+    {"id": "eq", "name": "EQ", "about": "Bass and treble", "sort": "effect"},
+    {"id": "width", "name": "Width", "about": "Narrower or wider", "sort": "effect"},
+    {"id": "gate", "name": "Gate", "about": "Cuts what's quiet", "sort": "effect"},
+    {"id": "stutter", "name": "Stutter", "about": "Repeats while switched on", "sort": "effect"},
+    {"id": "limiter", "name": "Limiter", "about": "Holds a ceiling", "sort": "effect"}
   ]
 }

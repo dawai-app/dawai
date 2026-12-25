@@ -251,10 +251,18 @@ export class Pretend {
   #sound({ sound, sample, to }: { sound?: string; sample?: string; to?: string }) {
     const all = [...this.song.values()], name = this.sounds.find((s) => s.id === sound)?.name ?? all.flatMap((t) => (t.id === sample && t.kind === "sample" ? [t.name] : []))[0] ?? "Sound";
     const track = (to ?? `t${this.#ids++}`) as Id, box = `n${this.#ids++}` as Id, mute = all.find((t) => t.kind === "node" && t.in === track && t.is === "mute");
+    const wire = (from: Id, into: Id): Thing => ({ id: `w${this.#ids++}` as Id, kind: "cable", from, to: into, into: "sound" });
+    // An effect goes between the mute and what came into it.
+    if (this.sounds.find((s) => s.id === sound)?.sort === "effect") {
+      const came = all.flatMap((t) => (t.kind === "cable" && t.to === mute?.id && t.into === "sound" ? [t] : []));
+      const made: Fact[] = [{ made: { id: box, kind: "node", in: track, is: sound!, name, on: true, x: 0, y: 0 } }, ...came.map((c) => ({ set: c.id, field: "to", now: box })), ...(mute ? [{ made: wire(box, mute.id) }] : [])];
+      this.acts = { did: made, ids: { "?new": box } };
+      return;
+    }
     const tracks = all.filter((t) => t.kind === "track"), taken = tracks.filter((t) => t.name === name || t.name.startsWith(`${name} `)).length;
     const new_: Thing[] = to ? [] : [{ id: track, kind: "track", name: taken ? `${name} ${taken + 1}` : name, colour: 1 + (tracks.length % 12), order: tracks.length + 1 }];
-    const made: Thing[] = [...new_, { id: box, kind: "node", in: track, is: "notes", name, on: true, x: 0, y: 0 }, ...(mute ? [{ id: `w${this.#ids++}` as Id, kind: "cable" as const, from: box, to: mute.id, into: "sound" }] : [])];
-    this.acts = { did: made.map((thing) => ({ made: thing })), ids: { "?track": track } };
+    const made: Thing[] = [...new_, { id: box, kind: "node", in: track, is: "notes", name, on: true, x: 0, y: 0 }, ...(mute ? [wire(box, mute.id)] : [])];
+    this.acts = { did: made.map((thing) => ({ made: thing })), ids: { "?new": track } };
   }
 
   /** What a request with an action in it comes to, which the test says: nothing here works that out. */

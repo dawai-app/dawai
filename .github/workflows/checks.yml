@@ -126,28 +126,59 @@ jobs:
           key: ${{ steps.kept.outputs.cache-primary-key }}
   # Tells the pull request that the queue took it out. Its key may write to pull requests, so nothing of the change is here
   # but the check's last line, which is only text: plain characters, in a block where GitHub links nothing and calls nobody.
+  # A change is tested joined with those ahead of it, so what failed can be theirs. GitHub then tests it anew without them. So
+  # this waits until that's settled, and says nothing when what the change was joined with never got into main.
   tell:
     needs: check
     if: always() && github.event_name == 'merge_group' && needs.check.result != 'success'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 5
+    timeout-minutes: 75
     permissions:
       pull-requests: write
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.event.merge_group.head_ref }}
+          BASE: ${{ github.event.merge_group.base_sha }}
           RESULT: ${{ needs.check.result }}
           SAID: ${{ needs.check.outputs.said }}
+          REPO: ${{ github.server_url }}/${{ github.repository }}
           LOG: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [[ "$BRANCH" =~ ^refs/heads/gh-readonly-queue/main/pr-([0-9]+)-[0-9a-f]+$ ]]
           number="${BASH_REMATCH[1]}"
+          # The queue's branch goes when the change is out, or is tested anew. It can take as long as the tests ahead of it.
+          whose=unknown
+          end=$((SECONDS + 3600))
+          while [ $SECONDS -lt $end ]; do
+            if there="$(git ls-remote "$REPO" "$BRANCH")" && [ -z "$there" ]; then
+              whose=settled
+              break
+            fi
+            sleep 15
+          done
+          if [ $whose = settled ]; then
+            # Main moves in the same moment. Then only its list of commits, and none of its files.
+            sleep 30
+            whose=unknown
+            git init -q main
+            if git -C main fetch -q --depth 200 --filter=tree:0 "$REPO" refs/heads/main && git -C main rev-list FETCH_HEAD > commits; then
+              if grep -qx "$BASE" commits; then whose=own; else whose=other; fi
+            fi
+          fi
+          if [ $whose = other ]; then
+            echo "What it was joined with is not in main, so this says nothing about the change itself. GitHub tests it anew."
+            exit 0
+          fi
+          first="The queue took this change out: it did not pass. Main is as it was."
+          if [ $whose = unknown ]; then
+            first="This change did not pass in the queue. Whether it is out, and whether the fault is its own, could not be found out: look."
+          fi
           said="$(printf %s "$SAID" | tr -cd 'A-Za-z0-9 ,.:/_-' | cut -c 1-300)"
           if [ -z "$said" ] && [ "$RESULT" = cancelled ]; then
             said="The run was stopped, by someone or because it took over 30 minutes."
           elif [ -z "$said" ]; then
             said="It failed before the check began, or the check broke off."
           fi
-          printf -v body 'The queue: this change did not pass, so it is not in main.\n\n```\n%s\n```\n\nThe log: %s' "$said" "$LOG"
+          printf -v body '%s\n\n```\n%s\n```\n\nThe log: %s' "$first" "$said" "$LOG"
           gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="$body" --silent
