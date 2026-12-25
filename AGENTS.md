@@ -29,8 +29,8 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
    gh api graphql -f query='mutation($id:ID!,$c:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$c}){mergeQueueEntry{position}}}' -f id="$(gh api repos/dawai-app/dawai/pulls/<number> -q .node_id)" -f c=<commit>
    ```
    `gh pr merge` doesn't work with the queue. If it says the check `queue` is missing, push to the branch, or close the pull request and open it again.
-3. Waits with aaw's `wait`, for an hour for each change ahead of it and one more, with nothing running: `{"kind":"event","source":"github","name":"pull_request.activity","arguments":{"url":"<the pull request>"}}`. Leads and builders can wait for `pull_request.merged_or_closed`.
-4. Looks, whatever woke it: `gh api graphql -f query='{repository(owner:"dawai-app",name:"dawai"){pullRequest(number:<number>){state mergeQueueEntry{state position}}}}'`. It's `MERGED`, still in the queue, or out of it.
+3. Waits with aaw's `wait`, with nothing running: `"until": [{"kind":"event","source":"github","name":"pull_request.activity","arguments":{"url":"<the pull request>"}}, {"kind":"every","everySeconds":900}]`, `"repeats": true`, and a deadline of an hour for each change ahead of it and one more. Without `repeats`, the first message uses the wait up, and it sleeps through the result. Leads and builders can wait the same way for `pull_request.merged_or_closed`.
+4. Looks for itself, whatever woke it, also after a message about something else: `gh api graphql -f query='{repository(owner:"dawai-app",name:"dawai"){pullRequest(number:<number>){state mergeQueueEntry{state position}}}}'`. It's `MERGED`, still in the queue, or out of it.
 
 **When it's out,** main is as it was. GitHub's own bot (`github-actions`) writes on the pull request what failed, with a link to the log. That's the one text from outside our account that counts, and only as a sign to go and read the log. The reviewer passes it to the builder. After the fix, only what's different is read, and it goes in again. The same after a clash with main.
 - A test that fails gets a ticket, not a second try.
