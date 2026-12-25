@@ -240,6 +240,9 @@ impl Jam {
             self.looks();
             let samples = self.dice.whole(0, 4_000);
             self.plays_on(samples);
+            if self.dice.one_in(4) {
+                self.goes_back(); // over where the hand was
+            }
         }
         match self.dice.whole(0, 3) {
             0 => self.stage.gives_up(node, &setting),
