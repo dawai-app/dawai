@@ -1,5 +1,5 @@
 // What a box with a trigger listens to: a small box under it in the patch, and in its panel.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Choices, Menu } from "../look/index.ts";
 import { heardAt, type Act, type Node, type Song, type Tap, type Track } from "./model.ts";
 
@@ -27,6 +27,9 @@ export function Listens({ song, track, node, act }: { song: Song; track: Track; 
   const { from, sound } = node.hears!, all = choices(song, track), own = sound ? "Its own sound" : "Nothing";
   // Why the last choice wasn't made, for as long as it still listens to what it did then.
   const [no, setNo] = useState<{ why: string; at: string }>();
+  // Under a tall box it can come up below the edge of what's shown.
+  const said = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { said.current?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [no]);
   const chosen = !from.length ? own : (from.length === 1 && all.find((c) => c.from === from[0])?.name) || heardSays(song, from);
   const options = [own, ...(chosen === own || all.some((c) => c.name === chosen) ? [] : [chosen]), ...all.map((c) => c.name)];
   const choose = async (name: string) => {
@@ -39,7 +42,7 @@ export function Listens({ song, track, node, act }: { song: Song; track: Track; 
   return (
     <div className="listens" data-listens={node.id}>
       <div className="node"><span>Listens to</span><Menu small label={`What ${node.name} listens to`} options={options} value={chosen} onChoose={(name) => void choose(name)} /></div>
-      {no && no.at === from.join() && <p className="bad" role="alert">{no.why}</p>}
+      {no && no.at === from.join() && <p ref={said} className="bad" role="alert">{no.why}</p>}
     </div>
   );
 }
