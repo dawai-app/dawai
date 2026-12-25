@@ -580,7 +580,7 @@ fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
         let steps = match dice.whole(1, 12) {
             11 => cable_of_a_box(records, Id::new(Kind::Cable, number), dice),
             12 if dice.one_in(3) => filled_box(records, number, dice),
-            12 if has_delays(records) && dice.one_in(4) => {
+            12 if goes_into_a_delay(records) && dice.clone().one_in(4) => {
                 round_a_delay(records, Id::new(Kind::Cable, number), dice)
             }
             12 if dice.one_in(2) => up_to_the_next(records, dice),
@@ -628,18 +628,22 @@ fn cable_of_a_box(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step
     Some(vec![make(id, &cable)])
 }
 
-/// Without any, the dice aren't thrown for them either, so sessions with other nodes stay as they were.
-fn has_delays(records: &Records) -> bool {
-    let mut all = records.nodes().all().iter();
-    all.any(|info| info.late_on_purpose)
+fn is_delay(records: &Records, id: Id) -> bool {
+    node(records, id).is_some_and(|info| info.late_on_purpose)
+}
+
+/// Asked first, and with dice that are looked ahead of, so sessions without such a cable stay as they were.
+fn goes_into_a_delay(records: &Records) -> bool {
+    let to = |cable: &Record| cable.get("to").and_then(Value::id);
+    let mut cables = records.of(Kind::Cable);
+    cables.any(|(_, cable)| to(cable).is_some_and(|to| is_delay(records, to)))
 }
 
 /// A cable from a Delay, or from what it goes to, back to what goes into it.
 fn round_a_delay(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step>> {
     let end = |cable: &Record, field| cable.get(field).and_then(Value::id);
-    let is_delay = |id| node(records, id).is_some_and(|info| info.late_on_purpose);
     let cables = || records.of(Kind::Cable).map(|(_, cable)| cable);
-    let into = cables().filter(|cable| end(cable, "to").is_some_and(is_delay));
+    let into = cables().filter(|cable| end(cable, "to").is_some_and(|to| is_delay(records, to)));
     let into = dice.pick(into)?;
     let (first, delay) = (end(into, "from")?, end(into, "to")?);
     let after = cables().filter(|cable| end(cable, "from") == Some(delay));
