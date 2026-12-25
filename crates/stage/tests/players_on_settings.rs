@@ -1,7 +1,7 @@
 //! Players on a setting, with the program's own nodes. They run for each of the song's fours of bars.
 use common::{by, finds, movers::*};
 use nodes as _;
-use players::{Ask as Asked, Gave, Moves, Point, Setting, Stopped, Then, To};
+use players::{Ask as Asked, Gave, Moves, Point, Setting, Then, To};
 use song::{Id, Kind, Step, Who};
 use stage::{Act, Ask, Ended, Loops, PlayerIs, PlayersSetting, Stage, Taker, Told, When};
 use time::Ticks;
@@ -101,7 +101,7 @@ fn it_runs_for_each_of_the_songs_fours_of_bars_and_they_are_counted_from_a_new_s
     all.extend(plays(&mut t, 4.5, |_| two_steps()));
     assert_eq!(t.is(), 400.0);
     all.extend(plays(&mut t, 7.0, |_| two_steps()));
-    assert!(all.iter().all(|ask| ask.to == To::Setting));
+    assert!(all.iter().all(|ask| matches!(ask.to, To::Setting)));
     // The second four are cut short after two.
     let expected = [(1, 1, 16.0), (2, 5, 8.0), (3, 7, 12.0)];
     assert_eq!(in_short(&all), expected);
@@ -183,7 +183,7 @@ fn starting_another_on_the_same_setting_stops_the_first_and_its_owner_is_told() 
     assert_eq!(is, how);
     let mut news = t.stage.take_news().into_iter();
     let told = Told::PlayerEnded { player: first, how };
-    assert!(news.any(|news| news.what == told && news.who == Who::new("a1")));
+    assert!(news.any(|news| news.what == told && news.to == Who::new("a1")));
 }
 
 #[test]
@@ -275,5 +275,5 @@ fn its_tried_for_the_next_two_fours_of_bars() {
     plays(&mut t, 2.0, |_| two_steps());
     let all = t.stage.loops_to_try(t.stage.song().records(), own);
     assert_eq!(in_short(&all), [(2, 5, 16.0), (3, 9, 16.0)]);
-    assert!(all.iter().all(|ask| ask.to == To::Setting));
+    assert!(all.iter().all(|ask| matches!(ask.to, To::Setting)));
 }

@@ -199,7 +199,7 @@ impl Both {
         let all = self.both(|stage| {
             let asks = stage.loops_to_run().into_iter();
             let each = asks.map(|(id, ask)| {
-                let is_for_one = ask.to == To::Setting;
+                let is_for_one = matches!(ask.to, To::Setting);
                 (id, ask.code.clone(), ask.n, is_for_one, format!("{ask:?}"))
             });
             (each.collect::<Vec<_>>(), stage.loops_let_go())
