@@ -3,6 +3,7 @@ use dawai::{Moves, OpenSong, test_song};
 use link::Dawai;
 use song::{By, Id, Kind, Part, Step, Value, Who};
 use stage::{Act, Ask, When};
+use time::Ticks;
 
 #[path = "common/echo.rs"]
 mod echo;
@@ -311,46 +312,93 @@ fn undone_typed_or_given_up_what_rings_follows() {
     near(is(&mut open), -20.0);
 }
 
+/// The tune's level is moved by a curve that holds each of these values from its place on. The other song has none.
+fn with_a_curve(points: &[(i64, f64)]) -> ([OpenSong; 2], Id) {
+    let [mut open, same] = [with_an_echo(100.0), with_an_echo(100.0)];
+    let level = tunes_level(&open);
+    let curve = open.make_steps(|song| song.new_id(Kind::Curve));
+    let of = [("node", level.into()), ("setting", "level".into())];
+    let mut steps = vec![Step::make(curve, of)];
+    for (at, value) in points {
+        let point = open.make_steps(|song| song.new_id(Kind::Point));
+        let fields = [
+            ("in", curve.into()),
+            ("at", Ticks(*at).into()),
+            ("value", (*value).into()),
+            ("then", "hold".into()),
+        ];
+        steps.push(Step::make(point, fields));
+    }
+    open.edit(steps, Ask::person(by())).unwrap();
+    ([open, same], level)
+}
+
+/// By how many dB what rings in the first is louder than in the second.
+fn louder(open: &mut OpenSong, same: &mut OpenSong) -> f32 {
+    let [a, b] = [open, same].map(|open| {
+        played(open, 1_000);
+        loudest(&played(open, 48_000))
+    });
+    20.0 * (a / b).log10()
+}
+
+#[track_caller]
+fn near(a: f32, b: f32) {
+    assert!((a - b).abs() < 0.5, "{a} dB, not {b}");
+}
+
+fn gives_back(open: &mut OpenSong, node: Id) {
+    let setting = "level".into();
+    let back = vec![Act::GiveBack { node, setting }];
+    open.cue("Back", back, Ask::person(by()).at(When::Now))
+        .unwrap();
+}
+
 /// A curve has the level. A hand takes it while the song is stopped, and given back it's where the curve is there.
 #[test]
 fn a_setting_with_automation_is_taken_and_given_back() {
-    let [mut open, mut same] = [with_an_echo(100.0), with_an_echo(100.0)];
-    let level = tunes_level(&open);
-    let curve = open.make_steps(|song| song.new_id(Kind::Curve));
-    let point = open.make_steps(|song| song.new_id(Kind::Point));
-    let steps = vec![
-        Step::make(curve, [("node", level.into()), ("setting", "level".into())]),
-        Step::make(
-            point,
-            [
-                ("in", curve.into()),
-                ("at", time::Ticks(0).into()),
-                ("value", (-6.0).into()),
-                ("then", "hold".into()),
-            ],
-        ),
-    ];
-    open.edit(steps, Ask::person(by())).unwrap();
+    let ([mut open, mut same], level) = with_a_curve(&[(0, -6.0)]);
     let _ = [&mut open, &mut same].map(stopped);
-    let mut is = |open: &mut OpenSong| {
-        let _ = [&mut *open, &mut same].map(|open| played(open, 1_000));
-        let [a, b] = [open, &mut same].map(|open| loudest(&played(open, 48_000)));
-        20.0 * (a / b).log10()
-    };
-    let near = |a: f32, b: f32| assert!((a - b).abs() < 0.5, "{a} dB, not {b}");
-    near(is(&mut open), -6.0);
+    near(louder(&mut open, &mut same), -6.0);
     let to = Step::set(level, "set.level", -30.0);
     open.turns(to.clone(), drag("one")).unwrap();
-    near(is(&mut open), -30.0);
+    near(louder(&mut open, &mut same), -30.0);
     open.lets_go(to, drag("one")).unwrap();
-    near(is(&mut open), -30.0);
-    let back = Act::GiveBack {
-        node: level,
-        setting: "level".into(),
-    };
-    open.cue("Back", vec![back], Ask::person(by()).at(When::Now))
-        .unwrap();
-    near(is(&mut open), -6.0);
+    near(louder(&mut open, &mut same), -30.0);
+    gives_back(&mut open, level);
+    near(louder(&mut open, &mut same), -6.0);
+}
+
+/// Then nothing in the song changes, but the curve hasn't got the setting any more.
+#[test]
+fn the_stored_value_typed_again_is_heard_when_a_curve_had_the_setting() {
+    let ([mut open, mut same], level) = with_a_curve(&[(0, -20.0)]);
+    let to = || vec![Step::set(level, "set.level", 0.0)];
+    let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1));
+    open.edit(to(), agent.at(When::Now)).unwrap();
+    let _ = [&mut open, &mut same].map(stopped);
+    near(louder(&mut open, &mut same), -20.0);
+    let typed = open.edit(to(), Ask::person(by())).unwrap();
+    assert_eq!(typed, None, "nothing in the song is another");
+    near(louder(&mut open, &mut same), 0.0);
+}
+
+/// The song stands right where a curve steps. The window shows what's heard from there on, and so that's what rings gets.
+#[test]
+fn given_back_right_on_a_step_it_has_the_value_from_there_on() {
+    const BAR_2: i64 = 3_840;
+    let ([mut open, mut same], level) = with_a_curve(&[(0, -6.0), (BAR_2, -26.0)]);
+    let _ = [&mut open, &mut same].map(stopped);
+    open.jump(Ticks(BAR_2)).unwrap();
+    let to = Step::set(level, "set.level", -12.0);
+    open.turns(to.clone(), drag("one")).unwrap();
+    open.lets_go(to, drag("one")).unwrap();
+    near(louder(&mut open, &mut same), -12.0);
+    gives_back(&mut open, level);
+    let shown = Dawai::moving(&mut open);
+    let shown = shown.iter().find(|one| one.node == level).unwrap().is;
+    near(shown, -26.0);
+    near(louder(&mut open, &mut same), shown);
 }
 
 /// A multiply's amount is in percent, and a drive's in decibels. One that was swapped while the song is stopped isn't there before

@@ -577,6 +577,11 @@ impl OpenSong {
         } else {
             vec![]
         };
+        let set = if is_person {
+            hands::set_by(&steps)
+        } else {
+            vec![]
+        };
         let asked = self.stage.edit(steps, ask)?;
         self.hands.lose(&under);
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
@@ -590,7 +595,7 @@ impl OpenSong {
         }
         self.hand_over();
         if is_person {
-            self.what_rings_follows(landed);
+            self.what_rings_follows(set, landed);
         }
         Ok(asked)
     }
@@ -681,7 +686,7 @@ impl OpenSong {
         self.has_landed(asked.landed.as_ref());
         self.hand_over();
         if is_person {
-            self.what_rings_follows(asked.landed.as_ref());
+            self.what_rings_follows(vec![], asked.landed.as_ref());
         }
         Ok(asked)
     }
@@ -851,7 +856,7 @@ impl OpenSong {
             self.started_by = Some(who);
             self.wake();
         } else if is_person {
-            self.what_rings_follows(asked.landed.as_ref());
+            self.what_rings_follows(vec![], asked.landed.as_ref());
         }
         Ok(asked)
     }

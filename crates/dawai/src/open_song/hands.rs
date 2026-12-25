@@ -35,6 +35,21 @@ fn unit(records: &Records, node: Id, setting: &str) -> Option<&'static str> {
     Some(records.nodes().get(is)?.setting(setting)?.unit)
 }
 
+/// Which setting of a node this field is, if it's one.
+fn setting(id: Id, field: &str) -> Option<(Id, String)> {
+    let setting = field.strip_prefix("set.")?;
+    (id.kind() == Kind::Node).then(|| (id, setting.to_string()))
+}
+
+/// The settings of nodes that these steps set.
+pub(super) fn set_by(steps: &[Step]) -> Vec<(Id, String)> {
+    let set = steps.iter().filter_map(|step| match step {
+        Step::Set { id, field, .. } => setting(*id, field),
+        _ => None,
+    });
+    set.collect()
+}
+
 impl Hands {
     /// The settings in these steps that a hand is on.
     pub(super) fn under(&self, steps: &[Step]) -> Vec<(Id, String)> {
@@ -189,14 +204,21 @@ impl OpenSong {
         }
     }
 
-    /// Whether some of that has to be told again, and can be. Play brings a plan with everything in it, and on a device that's closed
-    /// nothing rings.
+    /// Whether some of that has to be told again, and can be. Play brings a plan with everything in it. On a device that's closed or
+    /// has another rate nothing rings, and nothing is taken in.
     pub(super) fn owes_what_rings(&self) -> bool {
-        let takes = match &self.moves {
-            Moves::Speakers(speakers) => matches!(speakers.state(), Some(State::Playing(_))),
-            _ => true,
+        if self.hands.owed.is_empty() || self.stage.is_playing() {
+            return false;
+        }
+        let Some(heard) = &self.heard else {
+            return false;
         };
-        !self.hands.owed.is_empty() && !self.stage.is_playing() && self.heard.is_some() && takes
+        match &self.moves {
+            Moves::Speakers(speakers) => {
+                matches!(speakers.state(), Some(State::Playing(device)) if device.rate == heard.rate)
+            }
+            _ => true,
+        }
     }
 
     /// Tells it, each at the value it has by now.
@@ -207,18 +229,19 @@ impl OpenSong {
         }
     }
 
-    /// The same as [`what_rings_hears`](Self::what_rings_hears), after something that a person did has landed.
-    pub(super) fn what_rings_follows(&mut self, landed: Option<&Landed>) {
-        let Some(landed) = landed else { return };
-        let set = landed.facts.iter().filter_map(|fact| match fact {
-            Fact::Set { id, field, .. } => {
-                let field = field.to_string();
-                Some((*id, field.strip_prefix("set.")?.to_string()))
-            }
-            _ => None,
-        });
-        let nodes = set.filter(|(id, _)| id.kind() == Kind::Node);
-        let all: Vec<_> = nodes.chain(landed.settings.iter().cloned()).collect();
+    /// The same as [`what_rings_hears`](Self::what_rings_hears), after something that a person did: for what they `set` themselves,
+    /// and for what landed. If a curve had a setting and they typed what's stored already, it's theirs now and nothing landed.
+    pub(super) fn what_rings_follows(&mut self, set: Vec<(Id, String)>, landed: Option<&Landed>) {
+        let mut all = set;
+        if let Some(landed) = landed {
+            let facts = landed.facts.iter().filter_map(|fact| match fact {
+                Fact::Set { id, field, .. } => setting(*id, &field.to_string()),
+                _ => None,
+            });
+            all.extend(facts.chain(landed.settings.iter().cloned()));
+        }
+        all.sort();
+        all.dedup();
         self.what_rings_hears(&all);
     }
 

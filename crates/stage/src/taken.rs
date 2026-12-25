@@ -391,13 +391,13 @@ impl Stage {
         )
     }
 
-    /// The same for several.
+    /// Where each of these is from here on, as a window shows it: right on a step, what comes after it.
     pub fn are_at(&self, all: &[(Id, String)]) -> Vec<Option<f32>> {
         let performed = self.performed(Ticks(0));
         let all = all.iter().map(|(node, setting)| (*node, &**setting));
         // One that knows nothing yet, as for one setting.
         let mut new = Translator::default();
-        new.values_before(self.sound(), &performed, all, self.just_before())
+        new.values_before(self.sound(), &performed, all, self.just_after())
     }
 
     /// The end of the tick before this one, in the song and by the running clock. Where bars have just come round, or the song has
@@ -406,6 +406,12 @@ impl Stage {
         let running = self.now().running;
         let last = self.clock.place(Ticks(running.0 - 1));
         (Ticks(last.song.0 + 1), running)
+    }
+
+    /// The end of this tick. Paused right on a step, what counts is what's heard when it goes on.
+    fn just_after(&self) -> (Ticks, Ticks) {
+        let now = self.now();
+        (Ticks(now.song.0 + 1), Ticks(now.running.0 + 1))
     }
 
     /// Every number that a ramp, a player or a curve has at another value than the song has stored, and where it is on this
@@ -432,9 +438,7 @@ impl Stage {
                 all.insert(one, Some(line));
             }
         }
-        // Paused right on a step, what counts is what's heard when it goes on. So it's asked for before the next tick.
-        let now = self.now();
-        let next = (Ticks(now.song.0 + 1), Ticks(now.running.0 + 1));
+        let next = self.just_after();
         let performed = self.performed(Ticks(0));
         let settings = all.keys().copied();
         let values = translator.values_before(sound, &performed, settings, next);
@@ -450,7 +454,7 @@ impl Stage {
                 node,
                 setting: id.to_string(),
                 is,
-                by: line.map_or(Some(Mover::Curve), |line| line.mover(now.running)),
+                by: line.map_or(Some(Mover::Curve), |line| line.mover(self.now().running)),
             })
         });
         away.collect()
