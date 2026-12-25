@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: Song stays still with the panel open, so a screen test that failed now and then no longer does. ([#1212](https://github.com/dawai-app/dawai/pull/1212))
 - A knob's, level's, pan's or send's menu has Show its automation, which shows where that setting's automation is. It adds nothing to the song. ([#1209](https://github.com/dawai-app/dawai/pull/1209))
 - An agent can slow the music down or speed it up while it plays, and bring the tempo back. ([#1205](https://github.com/dawai-app/dawai/pull/1205))
 - An agent can listen to a private try and look at it before putting it in the song. ([#1199](https://github.com/dawai-app/dawai/pull/1199))
