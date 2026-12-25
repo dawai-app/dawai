@@ -42,6 +42,7 @@ mod from_file;
 mod hits;
 mod keep;
 mod lists;
+mod marks;
 mod notes;
 mod now;
 pub(crate) mod players;
