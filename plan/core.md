@@ -185,7 +185,15 @@ Each says who did it. If a player did, it also says who started that player, so 
   - A knob nobody takes while recording stays as it was, off or on.
 - **Keep doesn't turn anything on.** Settings it writes automation for stay where they are until they're given back. That goes for one that had no curve too, if a hand, a ramp or a player set it last: it's held from then on. Undoing the keep takes away the automation and that hold.
 
-**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and what a stopped ramp or player had moved stays where it is, so the music carries on.
+**Stop agents** ends everything agents have waiting or running, and leaves a person's things alone. What's launched, stopped, soloed or looping stays as it is, whoever did it, so the music carries on. It isn't a lock: what agents ask for afterwards counts as always.
+
+- **It's one step.** All edits that agents have waiting are undone in one change, the newest first, so none is refused for a later one of the agents' own. Undoing it brings them all back. Nothing else lands halfway. With no edits waiting, no change is made. It has one entry in the log, by whoever asked, and each other agent is told what of its own ended and by whom.
+- **One that a person's edit needs stays,** with what that needs in turn, and the reply names it. So does one that makes what a person's waiting cue is about, such as a clip to launch.
+- **Where someone else has changed the same thing since,** the agent's edit and what undoes it land together, right then, so neither is heard. If they can't yet, they land at the edit's own moment.
+- **Ramps end where they are,** the tempo's too, also one that's out of sight because its node is another one for now. So it doesn't move again when the old node is back. What a player had moved stays where it is, with its automation off.
+- **A player is an agent's if an agent started it,** also one that's still starting. Who wrote it doesn't count.
+- **The song stops too if it plays and nobody has asked to hear it:** only an agent can have started it. One that's heard plays on.
+- Private tries and exports go on.
 
 **Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.
 

@@ -11,6 +11,7 @@ mod looping;
 mod players;
 mod soloing;
 mod still_heard;
+mod stopping_agents;
 mod tempo;
 
 /// Two seconds a bar, and 48,000 samples a second. `me` is an agent, and Fern another.
@@ -398,6 +399,14 @@ fn what_cant_be_done_is_refused_before_anything_waits() {
         (
             json!({"do": [{"stop_agents": "now"}]}),
             "`stop_agents` takes true. ",
+        ),
+        (
+            json!({"do": [{"stop_agents": true}, {"play": true}]}),
+            "`stop_agents` happens at once, so it can't be together with `when` or anything else. ",
+        ),
+        (
+            json!({"do": [{"stop_agents": true}], "when": "now"}),
+            "`stop_agents` happens at once, so it can't be together with `when` or anything else. ",
         ),
         (
             json!({"do": [{"stop": "bass/filter"}]}),

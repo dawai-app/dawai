@@ -485,6 +485,9 @@ impl Session {
             if turn % 40 == 39 {
                 self.goes_back_both_ways(counts);
             }
+            if turn % 20 == 19 {
+                self.all_agents_stop_elsewhere(counts);
+            }
             if turn % 10 == 5 {
                 self.nothing_is_heard_of_what_is_hidden(counts);
             }
@@ -2598,6 +2601,89 @@ impl Session {
             let what = "ten minutes went by";
             *counts.entry(what.into()).or_default() += 1;
         }
+    }
+
+    /// "Stop agents", in a copy of its own, so the session stays what it was.
+    fn all_agents_stop_elsewhere(&self, counts: &mut Counts) {
+        let mut stage = Stage::clone(&*self.stage);
+        let person = &self.people[0];
+        let (before, waited) = (stage.song().records().clone(), stage.waiting());
+        let (tracks, soloed) = (stage.tracks(), stage.soloed());
+        let stopped = stage.stop_agents(By::new(person, 0, 1), false).unwrap();
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
+        if !stopped.stays.is_empty() {
+            count("agents stopped, and an edit stayed for a person's");
+        }
+        // A cut of a person's that only waited for one of these lands now.
+        let landed = stopped.landed.as_ref();
+        let landed: BTreeSet<u64> = landed.iter().flat_map(|l| l.edits.clone()).collect();
+        for one in waited.iter().filter(|w| w.who == *person) {
+            let still = stage.waiting().iter().any(|w| w.number == one.number);
+            assert!(still || landed.contains(&one.number), "{one:?}");
+        }
+        let undo = stopped.undo;
+        for one in stage.waiting().iter().filter(|w| w.who != *person) {
+            // With a person's edit of the same thing, one can wait together with what undid it.
+            let undone = stage.song().undone_by(one.number);
+            let is_undo = !self.change_of(&stage, one.number).undoes.is_empty();
+            let stays = stopped.stays.contains(&one.number);
+            assert!(
+                stays || undone.is_some() || is_undo,
+                "{one:?} of {stopped:?}"
+            );
+        }
+        if landed.is_empty() {
+            assert_eq!(plain(stage.sound()), plain(self.stage.sound()));
+            assert_eq!(stage.tracks(), tracks);
+            assert_eq!(stage.soloed(), soloed);
+        }
+        let now = stage.now().running;
+        for one in stage.settings() {
+            let goes = matches!(one.line.by, Taker::Ramp { to, .. } if to.0 > now);
+            assert!(!goes || one.line.who == *person, "{one:?}");
+        }
+        for (_, is) in stage.players() {
+            let (PlayerIs::Running { by, .. } | PlayerIs::Starting { by }) = is else {
+                continue;
+            };
+            assert_eq!(by, *person);
+        }
+        stage.sound().check().unwrap();
+        if let Some(undo) = undo {
+            count("agents stopped, with edits waiting");
+            let mut again = stage.song().clone();
+            again.undo(undo, By::new(person, 0, 1)).unwrap();
+            assert!(*again.records() == before, "one undo brings all back");
+        }
+        // Without the song's end in the way, all that's left lands, and then the sound is the song.
+        let by = || Ask::person(By::new(person, 0, 1)).at(When::Now);
+        stage
+            .cue("no loop", vec![Act::Loop(Loops::Remove)], by())
+            .unwrap();
+        for _ in 0..50 {
+            stage.play();
+            if let Some(file) = stage.waiting().iter().find_map(|w| w.loading.first()) {
+                stage.loaded(&[file]);
+                continue;
+            }
+            let Some(next) = stage
+                .waiting()
+                .iter()
+                .filter_map(|w| w.lands)
+                .min_by_key(|at| at.running)
+            else {
+                break;
+            };
+            stage.play_to(next.sample + 32);
+        }
+        if stage.waiting().is_empty() {
+            assert!(stage.sound() == stage.song().records());
+            count("agents stopped, and all the rest landed");
+        }
+    }
+
+    fn change_of<'a>(&self, stage: &'a Stage, number: u64) -> &'a Change {
+        stage.song().change(number).unwrap()
     }
 
     /// Plays on until nothing is waiting. Then the sound is the song.

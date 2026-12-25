@@ -156,6 +156,11 @@ impl Work {
                     false => self.song.undo(number, by).ok(),
                 }
             }
+            // Looked for ahead, as below: several at once, as when all agents are stopped.
+            3 if newest > 4 && self.dice.clone().whole(1, 2) == 1 => {
+                let numbers: Vec<u64> = (newest as u64 - 4..=newest as u64).collect();
+                self.song.cancel_all(&numbers, by).unwrap().undo
+            }
             3 => {
                 self.song.new_number();
                 None
