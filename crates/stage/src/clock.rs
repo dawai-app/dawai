@@ -1,5 +1,6 @@
 //! The running clock: how much has been played, and where in the song that is.
 use crate::looping::Kept;
+use crate::tempo::Tempo;
 use song::{Id, Kind, Records, Value};
 #[cfg(test)]
 mod tests;
@@ -30,6 +31,8 @@ pub(crate) struct Clock {
     pub playing: bool,
     /// The bars that go round, or did. See `looping`.
     pub kept: Option<Kept>,
+    /// Whether someone has moved the tempo, and what's still to come of that. See `tempo`.
+    pub tempo: Tempo,
 }
 
 impl Clock {
@@ -41,6 +44,7 @@ impl Clock {
             played: 0,
             playing: false,
             kept: None,
+            tempo: Tempo::default(),
         }
     }
 
@@ -73,17 +77,26 @@ impl Clock {
         self.begin(to, round, self.first_tick(self.played));
     }
 
-    /// It begins again on this tick, and this running tick. How many samples have been played only goes on.
+    /// The same place, but with another tempo from the last sample played on.
+    pub fn follows(&mut self, course: Course) {
+        self.course = course;
+    }
+
+    /// It begins again on this tick, and this running tick. How many samples have been played only goes on. A moved tempo
+    /// stays as it is.
     pub fn begin(&mut self, song: Ticks, round: Option<(Ticks, Ticks)>, running: Ticks) {
         let round = round.filter(|(from, end)| from < end);
         let began = (self.played, running);
-        self.course = Course::begin(song, round, began, &self.map, self.rate());
+        let course = Course::begin(song, round, began, &self.map, self.rate());
+        self.course = course.as_fast_as(&self.course, &self.map);
+        self.goes_back_from_here();
     }
 
     /// It goes round another stretch from now on, or none. The song stays where it is, on the same part of a tick.
     pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
         let round = round.filter(|(from, end)| from < end);
         self.course = self.course.go_round(round, self.played, &self.map);
+        self.goes_back_from_here();
     }
 
     pub fn round(&self) -> Option<(Ticks, Ticks)> {
@@ -96,6 +109,7 @@ impl Clock {
             self.course = self.course.go_on(from.sample, &self.map, &map);
         }
         self.map = map;
+        self.goes_back_from_here();
     }
 
     /// The first running tick that's heard on this sample or later. A block plays the ticks from its own first one up

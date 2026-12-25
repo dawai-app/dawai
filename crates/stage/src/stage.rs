@@ -424,10 +424,14 @@ impl Stage {
             if !self.is_playing() || landed.len() == moments {
                 return (landed, done);
             }
-            // A jump or a new tempo can land there too, so the end is worked out each time.
-            let end = self.clock.first_tick(sample);
+            // A jump or a new tempo can land there too, so the end is worked out each time. A moved tempo can turn before it.
+            let turns = self.clock.tempo_turns_on().filter(|at| *at < sample);
+            let end = self.clock.first_tick(turns.unwrap_or(sample));
             let Some(at) = self.next_moment().filter(|at| *at < end) else {
-                break;
+                let Some(turns) = turns else { break };
+                self.clock.played_to(turns);
+                self.clock.tempo_turns();
+                continue;
             };
             let place = self.will_be_at(at);
             self.clock.played_to(place.sample);

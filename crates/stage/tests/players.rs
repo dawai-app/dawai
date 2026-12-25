@@ -2,7 +2,7 @@
 //! 3,840 ticks, two seconds and 96,000 samples.
 use common::{all_nodes, by, finds, plain};
 use players::{Gave, Note, Stopped};
-use song::{Id, Kind, Song, Step, Value};
+use song::{Id, Kind, Song, Step, Value, Who};
 use stage::{Act, Ask, Did, Ended, Landed, LoopPlays, PlayerIs, Ran, Stage, Told, When};
 use time::{Next, Ticks};
 
@@ -944,4 +944,102 @@ fn nothing_is_over_where_a_loop_ends_with_whats_written() {
     assert_eq!(t.in_loop(0), None);
     // The one before those was the player's.
     assert_eq!(t.sounds(), ((BARS - 2) * BAR, None));
+}
+
+/// What began and landed on which running ticks in six bars: the loops of a player, a clip of five beats that's launched on
+/// another track, and an edit that waits for that to come round. `moves` is asked every 10 ms.
+fn begins_and_lands(moves: impl Fn(&mut Stage, i64)) -> Vec<(String, i64)> {
+    let mut t = tried();
+    let ask = Ask::person(by("person"));
+    let (bass, mut steps) = t.stage.make_steps(|song| song.new_track("Bass", 1, 2.0));
+    let [clip, row] = [Kind::Clip, Kind::Row].map(|kind| t.stage.make_steps(|s| s.new_id(kind)));
+    let of_clip = [
+        ("in", bass.into()),
+        ("name", "Riff".into()),
+        ("loop", time(5 * 960)),
+        ("from", time(0)),
+        ("row", row.into()),
+    ];
+    let of_row = [("name", "One".into()), ("order", 1.0.into())];
+    steps.extend([Step::make(row, of_row), Step::make(clip, of_clip)]);
+    t.stage.edit(steps, ask).unwrap();
+    t.starts(0, When::Now);
+    t.stage.play();
+    let mut all = vec![];
+    let mut lands = |landed: Landed| {
+        let edits = landed.edits.iter().map(|_| "an edit");
+        let cues = landed.cues.iter().map(|_| "a cue");
+        all.extend(
+            edits
+                .chain(cues)
+                .map(|what| (what.to_string(), landed.at.running.0)),
+        );
+    };
+    let mut asked = 0;
+    for i in 0.. {
+        let now = t.stage.now().running.0;
+        if now >= 6 * BAR {
+            break;
+        }
+        if asked == 0 && now >= 1_000 {
+            t.cue(Act::Launch { clip }, When::Bar);
+            asked = 1;
+        }
+        // It's in its first round then, whatever the tempo is.
+        if asked == 1 && now >= BAR + 1_000 {
+            let level = t
+                .stage
+                .song()
+                .records()
+                .own_node(Id::MAIN, song::Part::Level);
+            let step = Step::set(level.unwrap(), "set.level", -3.0);
+            let agent = Ask::agent(by("agent")).at(When::Loop);
+            t.stage.edit(vec![step], agent).unwrap();
+            asked = 2;
+        }
+        moves(&mut t.stage, i);
+        t.answers(&hat);
+        let next = t.stage.played() + 480;
+        while let Some(landed) = t.stage.play_to_next(next) {
+            lands(landed);
+            t.answers(&hat);
+        }
+    }
+    let loops = t.stage.loops_played().filter(|one| one.begins.0 < 5 * BAR);
+    let loops: Vec<_> = loops
+        .map(|one| {
+            (
+                format!("loop {} {}", one.n, one.notes.is_some()),
+                one.begins.0,
+            )
+        })
+        .collect();
+    let performed = t.stage.performed(Ticks(0));
+    let since = format!("{:?}", performed.tracks[&bass]);
+    all.extend(loops);
+    all.push((since, 0));
+    all
+}
+
+#[test]
+fn a_moved_tempo_changes_no_loop_of_a_player_or_a_launched_clip() {
+    let still = begins_and_lands(|_, _| {});
+    let who = Who::new("p1");
+    let moved = begins_and_lands(|stage, i| {
+        stage.turns_the_tempo(120.0 + 90.0 * (i as f64 / 40.0).sin(), &who);
+    });
+    let slow = begins_and_lands(|stage, i| {
+        if i == 30 {
+            stage.ramps_the_tempo(40.0, stage::Long::Bars(3), &who);
+        }
+    });
+    let has = |what: &str, at: i64| still.contains(&(what.to_string(), at));
+    assert!(has("loop 3 true", 2 * BAR), "{still:?}");
+    // The launch, and the edit once its five beats are over.
+    assert!(
+        has("a cue", BAR) && has("an edit", BAR + 5 * 960),
+        "{still:?}"
+    );
+    assert_eq!(still, moved);
+    assert_eq!(still, slow);
 }

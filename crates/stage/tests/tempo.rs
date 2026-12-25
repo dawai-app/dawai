@@ -1,0 +1,576 @@
+//! A tempo that someone moves while the song plays. At 120 beats a minute in 4/4 a bar is 3,840 ticks, two seconds and 96,000
+//! samples.
+//!
+//! `STAGE_SEED` is the first random session and `STAGE_SESSIONS` how many, as in `sessions.rs`.
+use common::{all_nodes, by};
+use song::random::Dice;
+use song::{Id, Kind, Song, Step, Who};
+use stage::{Act, Ask, IsSet, Long, Loops, SetBy, Stage, TEMPOS, TempoBy, When};
+use time::{Course, Ticks};
+
+mod common;
+
+const BAR: i64 = 3_840;
+const RATE: f64 = 48_000.0;
+/// The most samples that a hand's move or the way back takes, with the 10 ms it may have to wait.
+const MOVED: i64 = 480 + 1_950;
+
+/// And the way back where the song has another tempo just at its end: 126 ms from 400 to 20.
+const BACK: i64 = 480 + 6_100;
+
+fn hand() -> Who {
+    Who::new("p1")
+}
+
+fn playing() -> Stage {
+    let mut stage = Stage::new(Song::new(all_nodes()), RATE);
+    stage.play();
+    stage
+}
+
+/// Another tempo of the song's own, from this tick on or from its start.
+fn sets_tempo(stage: &mut Stage, at: Ticks, bpm: f64) {
+    let is_there =
+        |(_, tempo): &(Id, &song::Record)| tempo.get("at").and_then(|time| time.time()) == Some(at);
+    let mut all = stage.song().records().of(Kind::Tempo);
+    let there = all.find(is_there).map(|(id, _)| id);
+    drop(all);
+    let step = match there {
+        Some(id) => Step::set(id, "bpm", bpm),
+        None => {
+            let id = stage.make_steps(|song| song.new_id(Kind::Tempo));
+            let then = "hold";
+            Step::make(
+                id,
+                [
+                    ("at", song::Value::Time(at)),
+                    ("bpm", bpm.into()),
+                    ("then", then.into()),
+                ],
+            )
+        }
+    };
+    stage.edit(vec![step], Ask::person(by("p1"))).unwrap();
+}
+
+/// How many bars the song goes on from here in so many seconds.
+fn goes(stage: &mut Stage, seconds: i64) -> f64 {
+    let from = stage.now().running.0;
+    stage.play_to(stage.played() + seconds * RATE as i64);
+    (stage.now().running.0 - from) as f64 / BAR as f64
+}
+
+#[test]
+fn a_hand_glides_there_and_it_stays_until_its_given_back() {
+    let mut stage = playing();
+    stage.play_to(100);
+    let entries = stage.log_since(0).count();
+    stage.turns_the_tempo(60.0, &hand());
+    assert_eq!(stage.tempo(), 120.0, "it's no step");
+    stage.play_to(100 + 960);
+    assert!((80.0..100.0).contains(&stage.tempo()), "{}", stage.tempo());
+    stage.play_to(100 + MOVED);
+    assert_eq!(stage.tempo(), 60.0);
+    assert!((goes(&mut stage, 8) - 2.0).abs() < 0.001);
+    stage.lets_go_of_the_tempo(&hand());
+    let taken = stage.tempo_taken().unwrap();
+    let by = TempoBy::Hand {
+        to: 60.0,
+        on: false,
+    };
+    assert_eq!((taken.by, &taken.who), (by, &hand()));
+
+    // The song has another one since, which is only heard once it's given back.
+    sets_tempo(&mut stage, Ticks(0), 200.0);
+    assert_eq!(stage.tempo(), 60.0);
+    assert!(stage.gives_the_tempo_back());
+    assert_eq!((stage.tempo(), stage.tempo_taken()), (60.0, None));
+    stage.play_to(stage.played() + MOVED);
+    assert_eq!(stage.tempo(), 200.0);
+    assert!(!stage.course().is_moved());
+    assert!(
+        !stage.gives_the_tempo_back(),
+        "there's nothing to give back"
+    );
+    // Only the edit has an entry in the log.
+    assert_eq!(stage.log_since(0).count(), entries + 1);
+}
+
+#[test]
+fn of_many_moves_the_newest_counts_and_none_is_closer_than_10_ms() {
+    let mut stage = playing();
+    let mut all = vec![];
+    for i in 0..500 {
+        stage.turns_the_tempo(120.0 + i as f64 / 10.0, &hand());
+        stage.play_to(stage.played() + 48);
+        all.extend(stage.take_moves(None));
+    }
+    let began: Vec<i64> = all.iter().map(Course::began).collect();
+    assert!(
+        began.windows(2).all(|two| two[1] - two[0] >= 480),
+        "{began:?}"
+    );
+    assert!(all.len() >= 45, "only {} moves", all.len());
+    stage.play_to(stage.played() + MOVED);
+    assert_eq!(stage.tempo(), 169.9);
+
+    // They're handed out in order, up to where whoever plays the song wants them.
+    let mut stage = playing();
+    for _ in 0..3 {
+        stage.turns_the_tempo(90.0, &hand());
+        stage.play_to(stage.played() + 1_000);
+    }
+    assert_eq!(stage.take_moves(Some(1_000)).len(), 1);
+    assert_eq!(stage.take_moves(None).len(), 2);
+    assert_eq!(stage.take_moves(None).len(), 0);
+}
+
+#[test]
+fn it_stays_within_what_a_song_can_have() {
+    let mut stage = playing();
+    for (to, is) in [
+        (0.0, TEMPOS.0),
+        (-5.0, TEMPOS.0),
+        (1e9, TEMPOS.1),
+        (f64::NAN, TEMPOS.1),
+    ] {
+        stage.turns_the_tempo(to, &hand());
+        stage.play_to(stage.played() + MOVED);
+        assert_eq!(stage.tempo(), is);
+    }
+    assert!(!stage.ramps_the_tempo(f64::NAN, Long::Bars(1), &hand()));
+    // And that's just what a song can have.
+    let id = stage.song().records().of(Kind::Tempo).next().unwrap().0;
+    for (bpm, fits) in [
+        (TEMPOS.0, true),
+        (TEMPOS.1, true),
+        (19.9, false),
+        (400.1, false),
+    ] {
+        let steps = vec![Step::set(id, "bpm", bpm)];
+        let went = stage.edit(steps, Ask::person(by("p1")));
+        assert_eq!(went.is_ok(), fits, "{bpm}");
+    }
+}
+
+#[test]
+fn a_ramp_is_there_on_its_line_wherever_the_song_goes() {
+    let mut stage = playing();
+    stage.play_to(100);
+    assert!(stage.ramps_the_tempo(60.0, Long::Ticks(Ticks(4 * BAR)), &hand()));
+    let ends = Ticks(stage.now().running.0 + 4 * BAR);
+    let round = Act::Loop(Loops::These {
+        from: Ticks(0),
+        to: Ticks(BAR),
+    });
+    stage
+        .cue("loop", vec![round], Ask::person(by("p1")))
+        .unwrap();
+    let (mut last, mut jumped) = (stage.tempo(), false);
+    while stage.now().running < ends {
+        if !jumped && stage.tempo() <= 100.0 {
+            jumped = true;
+            stage.pause();
+            stage.play();
+            stage.jump(Ticks(500));
+        }
+        let left = (ends.0 - stage.now().running.0) as f64 / (4 * BAR) as f64;
+        assert!((stage.tempo() - 60.0 - 60.0 * left).abs() < 0.02, "{left}");
+        assert!(stage.tempo() <= last);
+        last = stage.tempo();
+        stage.play_to(stage.played() + 500);
+    }
+    stage.play_to(stage.played() + 100);
+    assert_eq!(stage.tempo(), 60.0);
+
+    // Nobody ramps it out of a hand, but that hand can.
+    stage.turns_the_tempo(80.0, &hand());
+    assert!(!stage.ramps_the_tempo(90.0, Long::Bars(1), &Who::new("a1")));
+    assert!(stage.ramps_the_tempo(90.0, Long::Bars(1), &hand()));
+    stage.turns_the_tempo(80.0, &hand());
+    stage.lets_go_of_the_tempo(&Who::new("p2"));
+    assert!(!stage.ramps_the_tempo(90.0, Long::Bars(1), &Who::new("a1")));
+    stage.lets_go_of_the_tempo(&hand());
+    assert!(stage.ramps_the_tempo(90.0, Long::Bars(1), &Who::new("a1")));
+}
+
+/// A cue can say no bars at all, and a step would be heard in what rings.
+#[test]
+fn the_shortest_ramp_still_glides() {
+    let mut stage = playing();
+    stage.play_to(100);
+    let mut last = stage.tempo();
+    assert!(stage.ramps_the_tempo(60.0, Long::Ticks(Ticks(0)), &hand()));
+    for _ in 0..MOVED {
+        stage.play_to(stage.played() + 1);
+        assert!((stage.tempo() - last).abs() < 0.1, "from {last}");
+        last = stage.tempo();
+    }
+    assert_eq!(last, 60.0);
+    let IsSet::Line { from, to } = stage.tempo_was_set().next().unwrap().is.clone() else {
+        panic!("it's a line")
+    };
+    assert_eq!((from.1, to.1), (120.0, 60.0));
+    assert!((50..70).contains(&(to.0.0 - from.0.0)), "{from:?} {to:?}");
+}
+
+/// The way back goes to the tempo the song has where it gets there, also if it goes elsewhere on the way.
+#[test]
+fn it_goes_back_to_the_tempo_that_the_song_has_there() {
+    for jumps in [false, true] {
+        let mut stage = playing();
+        sets_tempo(&mut stage, Ticks(BAR), 90.0);
+        sets_tempo(&mut stage, Ticks(2 * BAR), 180.0);
+        stage.turns_the_tempo(140.0, &hand());
+        stage.play_to(5_000);
+        // So close before the bar that the glide gets over it.
+        stage.jump(Ticks(BAR - 20));
+        stage.gives_the_tempo_back();
+        stage.play_to(stage.played() + 400);
+        if jumps {
+            stage.jump(Ticks(2 * BAR + 50));
+        }
+        let mut last = stage.tempo();
+        let to = if jumps { 180.0 } else { 90.0 };
+        for _ in 0..MOVED {
+            stage.play_to(stage.played() + 1);
+            assert!(
+                (stage.tempo() - last).abs() < 0.1,
+                "a step from {last} to {}",
+                stage.tempo()
+            );
+            last = stage.tempo();
+        }
+        assert_eq!((last, stage.course().is_moved()), (to, false));
+    }
+}
+
+/// Right before a slow stretch the way back takes no longer than elsewhere.
+#[test]
+fn the_way_back_takes_as_long_as_a_hands_move() {
+    let mut stage = playing();
+    sets_tempo(&mut stage, Ticks(0), 350.0);
+    sets_tempo(&mut stage, Ticks(BAR), 40.0);
+    stage.turns_the_tempo(350.0, &hand());
+    stage.play_to(5_000);
+    stage.jump(Ticks(BAR - 20));
+    let from = stage.played();
+    stage.gives_the_tempo_back();
+    while stage.course().is_moved() {
+        stage.play_to(stage.played() + 10);
+    }
+    let took = stage.played() - from;
+    assert!((1_850..2_000).contains(&took), "{took} samples");
+    assert_eq!(stage.tempo(), 40.0);
+}
+
+/// While the song stands still nobody hears a step, and the next Play begins with the tempo as it is.
+#[test]
+fn it_can_be_moved_and_given_back_while_the_song_stands_still() {
+    let mut stage = playing();
+    // Between two ticks, as nearly always.
+    stage.play_to(10_007);
+    stage.pause();
+    for to in [70.0, 80.0, 60.0] {
+        stage.turns_the_tempo(to, &hand());
+        assert_eq!(stage.tempo(), to);
+    }
+    stage.play();
+    assert_eq!(stage.tempo(), 60.0);
+    assert!((goes(&mut stage, 8) - 2.0).abs() < 0.001);
+    stage.pause();
+    stage.gives_the_tempo_back();
+    assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
+    // On its way back when it's paused, it's back.
+    stage.play();
+    stage.turns_the_tempo(60.0, &hand());
+    stage.play_to(stage.played() + MOVED);
+    stage.gives_the_tempo_back();
+    stage.play_to(stage.played() + 500);
+    stage.pause();
+    stage.jump(Ticks(0));
+    assert_eq!((stage.tempo(), stage.course().is_moved()), (120.0, false));
+}
+
+#[test]
+fn the_record_says_who_had_it_and_at_what() {
+    let mut stage = playing();
+    let agent = Who::new("a1");
+    stage.play_to(24_000);
+    stage.ramps_the_tempo(180.0, Long::Bars(1), &agent);
+    stage.play_to(48_000);
+    for to in [100.0, 110.0, 115.0] {
+        stage.turns_the_tempo(to, &hand());
+        stage.play_to(stage.played() + 4_800);
+    }
+    let last = stage.now().running;
+    stage.gives_the_tempo_back();
+    stage.play_to(100_000);
+    let all: Vec<_> = stage.tempo_was_set().cloned().collect();
+    let [ramp, hands] = &all[..] else {
+        panic!("{all:#?}")
+    };
+    assert_eq!(
+        (ramp.by, &ramp.who, ramp.from),
+        (SetBy::Ramp, &agent, Ticks(960))
+    );
+    let line = IsSet::Line {
+        from: (Ticks(960), 120.0),
+        to: (Ticks(960 + BAR), 180.0),
+    };
+    assert_eq!((&ramp.is, ramp.until), (&line, Some(hands.from)));
+    assert_eq!(
+        (hands.by, &hands.who, hands.until),
+        (SetBy::Hand, &hand(), Some(last))
+    );
+    assert_eq!(hands.places.len(), 2);
+    assert_eq!(hands.is_at(hands.from), IsSet::Still(100.0.into()));
+    assert_eq!(hands.is_at(last), IsSet::Still(115.0.into()));
+}
+
+/// One thing that's done to both stages of a session.
+fn does(stage: &mut Stage, dice: &mut Dice) {
+    let tempo = dice.whole(15, 420) as f64 + dice.whole(0, 9) as f64 / 10.0;
+    let at = Ticks(dice.whole(0, 6 * BAR));
+    let who = Who::new(dice.pick(["p1", "p2", "a1"]).unwrap());
+    let ask = match dice.one_in(2) {
+        true => Ask::person(by("p1")),
+        false => Ask::agent(by("a1")).at(dice.pick([When::Bar, When::Beat, When::Now]).unwrap()),
+    };
+    match dice.whole(1, 20) {
+        1..=9 => stage.turns_the_tempo(tempo, &who),
+        10..=12 => {
+            let over = dice
+                .pick([Long::Bars(1), Long::Ticks(Ticks(at.0 / 4))])
+                .unwrap();
+            stage.ramps_the_tempo(tempo, over, &who);
+        }
+        13 | 14 => drop(stage.gives_the_tempo_back()),
+        15 => stage.lets_go_of_the_tempo(&who),
+        16 => {
+            stage.pause();
+            if dice.one_in(2) {
+                stage.turns_the_tempo(tempo, &who);
+            }
+            stage.play();
+        }
+        17 => stage.jump(at),
+        18 => {
+            let to = Ticks(at.0 + dice.whole(1, BAR));
+            let loops = match dice.one_in(3) {
+                true => Loops::Off,
+                false => Loops::These { from: at, to },
+            };
+            // An agent's is refused while a person's bars go round.
+            let _ = stage.cue("loop", vec![Act::Loop(loops)], ask);
+        }
+        19 => {
+            let at = Ticks(dice.whole(0, 4) * BAR);
+            sets_tempo(stage, at, tempo.clamp(20.0, 400.0));
+        }
+        _ => {
+            let level = stage.song().records().own_node(Id::MAIN, song::Part::Level);
+            let to = -(dice.whole(1, 200) as f64) / 10.0;
+            let step = Step::set(level.unwrap(), "set.level", to);
+            stage.edit(vec![step], ask).unwrap();
+        }
+    }
+}
+
+/// However it's played, in one go or in small pieces, the song is on the same tick on every sample. No tick is left out or played
+/// twice, the tempo never steps while nobody makes the song jump, and once it's given back it's the song's.
+fn session(seed: u64) {
+    let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
+    let (mut one, mut pieces) = (playing(), playing());
+    for step in 0..60 {
+        let mut same = dice.clone();
+        does(&mut one, &mut dice);
+        does(&mut pieces, &mut same);
+        let to = one.played() + dice.pick([30, 300, 1_500, 30_000]).unwrap() * dice.whole(1, 4);
+        let from = one.now().running;
+        let in_one = one.play_to(to);
+        let mut in_pieces = vec![];
+        let (mut place, mut tempo) = (pieces.now(), pieces.tempo());
+        while pieces.played() < to {
+            let next = (pieces.played() + dice.whole(1, 40)).min(to);
+            let much = next - pieces.played();
+            let landed = pieces.play_to(next);
+            let now = pieces.now();
+            let gone = now.running.0 - place.running.0;
+            // At 400 beats a minute 7.5 samples are one tick.
+            assert!(
+                (0..=much * 2 / 15 + 1).contains(&gone),
+                "seed {seed}, {step}: {gone} ticks in {much}"
+            );
+            let now_is = pieces.tempo();
+            let its_own = !pieces.course().is_moved();
+            let steps = (now_is - tempo).abs();
+            // From 20 to 400 in 40 ms is 81 ticks, so 4.7 in each, and at 400 there are 0.133 ticks in a sample.
+            assert!(
+                its_own || !landed.is_empty() || steps < 0.63 * much as f64 + 0.01,
+                "seed {seed}, {step}: from {tempo} to {now_is} in {much}"
+            );
+            (place, tempo) = (now, now_is);
+            in_pieces.extend(landed);
+        }
+        let numbers = |all: &[stage::Landed]| -> Vec<_> {
+            all.iter()
+                .map(|one| (one.at, one.edits.clone(), one.cues.clone()))
+                .collect()
+        };
+        assert_eq!(numbers(&in_one), numbers(&in_pieces), "seed {seed}, {step}");
+        assert_eq!(
+            one.now(),
+            pieces.now(),
+            "seed {seed}, {step}, from {from:?}"
+        );
+        assert_eq!(one.course(), pieces.course(), "seed {seed}, {step}");
+        assert_eq!(one.tempo_taken(), pieces.tempo_taken());
+        // Whoever goes by the moves is where the stage is.
+        let moves = [one.take_moves(None), pieces.take_moves(None)];
+        assert_eq!(moves[0], moves[1], "seed {seed}, {step}");
+    }
+    one.gives_the_tempo_back();
+    // Whatever takes the song elsewhere on the way has it begin again from there.
+    while !one.play_to(one.played() + BACK).is_empty() {}
+    let own = one.time_map().bpm(one.now().song);
+    let near = [Ticks(one.now().song.0 - 1), one.now().song].map(|at| one.time_map().bpm(at));
+    assert!(!one.course().is_moved(), "seed {seed}");
+    assert!(
+        near.contains(&one.tempo()),
+        "seed {seed}: {} isn't {own}",
+        one.tempo()
+    );
+}
+
+fn sessions(usual: u64) {
+    let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
+    let first = get("STAGE_SEED", 1);
+    (first..first + get("STAGE_SESSIONS", usual)).for_each(session);
+}
+
+#[test]
+fn a_moved_song_is_on_the_same_tick_however_its_played() {
+    sessions(20);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_moved_song_is_on_the_same_tick_however_its_played_in_full() {
+    sessions(100);
+}
+
+/// Plays on until this running tick is the next. At 400 beats a minute a tick has 7.5 samples, so 6 for each never go past it.
+fn plays_until(stage: &mut Stage, running: i64) -> Vec<stage::Landed> {
+    let mut landed = vec![];
+    loop {
+        let left = running - stage.now().running.0;
+        if left <= 0 {
+            return landed;
+        }
+        landed.extend(stage.play_to(stage.played() + left * 6));
+    }
+}
+
+/// Something that can wait for a moment, or move the moments of others.
+fn asks(stage: &mut Stage, dice: &mut Dice) {
+    let when = [When::Now, When::Beat, When::Bar, When::FourBars, When::Loop];
+    let when = match dice.one_in(6) {
+        true => When::AtBar(dice.whole(1, 12)),
+        false => dice.pick(when).unwrap(),
+    };
+    let ask = match dice.one_in(3) {
+        true => Ask::person(by("p1")),
+        false => Ask::agent(by("a1")),
+    };
+    let ask = ask.at(when);
+    let at = Ticks(dice.whole(0, 6) * BAR);
+    let set = |stage: &Stage, kind, field, to: song::Value| {
+        let id = stage.song().records().of(kind).next().unwrap().0;
+        vec![Step::set(id, field, to)]
+    };
+    // What's refused is refused in both.
+    let _ = match dice.whole(1, 10) {
+        1..=5 => {
+            let level = stage.song().records().own_node(Id::MAIN, song::Part::Level);
+            let to = -(dice.whole(1, 200) as f64) / 10.0;
+            let steps = vec![Step::set(level.unwrap(), "set.level", to)];
+            stage.edit(steps, ask).map(drop)
+        }
+        6 => {
+            let steps = set(stage, Kind::Signature, "top", dice.whole(2, 7).into());
+            stage.edit(steps, ask).map(drop)
+        }
+        7 => {
+            let bpm = dice.whole(40, 300) as f64;
+            let steps = set(stage, Kind::Tempo, "bpm", bpm.into());
+            stage.edit(steps, ask).map(drop)
+        }
+        8 => {
+            let to = Ticks(at.0 + dice.whole(1, 3) * BAR);
+            let loops = match dice.one_in(3) {
+                true => Loops::Off,
+                false => Loops::These { from: at, to },
+            };
+            stage.cue("loop", vec![Act::Loop(loops)], ask).map(drop)
+        }
+        9 => {
+            let play = Act::Play { from: Some(at) };
+            stage.cue("go", vec![play], ask).map(drop)
+        }
+        _ => {
+            stage.jump(at);
+            Ok(())
+        }
+    };
+}
+
+/// However the tempo is moved, everything that waits lands on the tick it would have landed on, and waits for the same one until
+/// then.
+fn lands_the_same(seed: u64) -> usize {
+    let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
+    let mut moves = Dice::new(seed + 1);
+    let (mut still, mut moved) = (playing(), playing());
+    let mut count = 0;
+    for step in 0..40 {
+        let mut same = dice.clone();
+        asks(&mut still, &mut dice);
+        asks(&mut moved, &mut same);
+        let until = still.now().running.0 + dice.whole(1, 2 * BAR);
+        let mut all = plays_until(&mut still, until);
+        let mut its = vec![];
+        while moved.now().running.0 < until {
+            let to = moves.whole(20, 400) as f64;
+            match moves.whole(1, 6) {
+                1 => drop(moved.gives_the_tempo_back()),
+                2 => drop(moved.ramps_the_tempo(to, Long::Bars(1), &hand())),
+                _ => moved.turns_the_tempo(to, &hand()),
+            }
+            let next = moved.now().running.0 + moves.whole(1, 900);
+            its.extend(plays_until(&mut moved, next.min(until)));
+        }
+        count += all.len();
+        let ticks = |all: &mut Vec<stage::Landed>| -> Vec<_> {
+            let each = all.drain(..);
+            each.map(|one| (one.at.running, one.at.song, one.edits, one.cues))
+                .collect()
+        };
+        assert_eq!(ticks(&mut all), ticks(&mut its), "seed {seed}, {step}");
+        let waits = |stage: &Stage| -> Vec<_> {
+            let all = stage.waiting().into_iter();
+            all.map(|one| (one.number, one.lands.map(|at| (at.running, at.song))))
+                .collect()
+        };
+        assert_eq!(waits(&still), waits(&moved), "seed {seed}, {step}");
+        assert_eq!(still.now().song, moved.now().song, "seed {seed}, {step}");
+    }
+    count
+}
+
+#[test]
+fn a_moved_tempo_changes_no_moment() {
+    let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
+    let (first, count) = (get("STAGE_SEED", 1), get("STAGE_SESSIONS", 30));
+    let landed: usize = (first..first + count).map(lands_the_same).sum();
+    assert!(landed as u64 > 10 * count, "only {landed} landed");
+}
