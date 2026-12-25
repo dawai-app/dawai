@@ -215,7 +215,12 @@ impl Work<'_> {
             })
         };
         let all: Result<Vec<_>, String> = self.spans.iter().map(patterns).collect();
-        Ok(all?.into_iter().flatten().chain(whole).collect())
+        let mut all: Vec<engine::Pattern> = all?.into_iter().flatten().collect();
+        // The engine takes them in order only.
+        if let Some(whole) = whole {
+            all.insert(all.partition_point(|one| one.from < whole.from), whole);
+        }
+        Ok(all)
     }
 
     /// The nodes in a track, in the song or in a Notes box.

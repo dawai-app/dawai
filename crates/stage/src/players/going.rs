@@ -161,7 +161,10 @@ impl Stage {
             self.players.names.remove(&player);
         }
         self.one_runs_on_each(turned);
-        for player in self.players.runs.keys().copied().collect::<Vec<_>>() {
+        // Those on the song first: a clip's own changes what's over on its track, and they note what it was.
+        let mut all: Vec<Id> = self.players.runs.keys().copied().collect();
+        all.sort_by_key(|player| self.on(*player) != Some(On::Song));
+        for player in all {
             self.loop_goes_on(player, at, turned);
         }
         // While it's paused it waits for Play, as the cue does.
@@ -219,10 +222,7 @@ impl Stage {
             runs.n = now.n - 1;
             self.comes_again(player, now);
             if let Some(before) = runs.before.take_if(|before| Some(before.round) == round) {
-                if let Some(track) = track {
-                    self.players.over.insert(track, before.over);
-                }
-                self.comes_back(&before);
+                self.comes_back(std::mem::take(&mut runs.over));
                 runs.now = Some(before);
                 self.players.runs.insert(player, runs);
                 return;
@@ -232,15 +232,18 @@ impl Stage {
         if runs.ended.take().is_some_and(|ended| ended > at.running)
             && let Some(before) = runs.before.take_if(|before| Some(before.round) == round)
         {
-            if let Some(track) = track {
-                self.players.over.insert(track, before.over);
-            }
-            self.comes_back(&before);
+            self.comes_back(std::mem::take(&mut runs.over));
             runs.now = Some(before);
             self.players.runs.insert(player, runs);
             return;
         }
         runs.before = runs.now.take();
+        let heard_on = match is_on_song {
+            true => self.heard_on(player),
+            false => track.into_iter().collect(),
+        };
+        let over = |track: Id| Some((track, *self.players.over.get(&track)?));
+        runs.over = heard_on.into_iter().filter_map(over).collect();
         let was_given = (runs.before.as_ref()).is_some_and(|before| before.is.gives_notes());
         let Some(round) = round else {
             // What it gave ends with its loop. What's written goes on into the next clip, as it does without a player.
@@ -266,7 +269,7 @@ impl Stage {
         };
         // From one loop with what's written to the next, nothing is another note than it was.
         let is_over = was_given || is.gives_notes();
-        let over = self.over_on(track, is_over.then_some(at.running));
+        self.over_on(track, is_over.then_some(at.running));
         let moved = match &is {
             Is::Given { came, .. } => Some(moved(came, round)),
             Is::Waits { .. } | Is::Written => stays,
@@ -275,7 +278,6 @@ impl Stage {
             round,
             n: runs.n,
             began: at,
-            over,
             is,
             moved,
         });
@@ -291,29 +293,18 @@ impl Stage {
     }
 
     /// What's over on this track, which is now what began before this running tick if there's one.
-    pub(super) fn over_on(&mut self, track: Option<Id>, now: Option<Ticks>) -> Ticks {
-        let never = Ticks(i64::MIN / 2);
-        let Some(track) = track else {
-            return never;
-        };
-        let over = self.players.over.entry(track).or_insert(never);
-        *over = now.unwrap_or(*over);
-        *over
+    pub(super) fn over_on(&mut self, track: Option<Id>, now: Option<Ticks>) {
+        if let Some(track) = track {
+            let never = Ticks(i64::MIN / 2);
+            let over = self.players.over.entry(track).or_insert(never);
+            *over = now.unwrap_or(*over);
+        }
     }
 
-    /// This loop on the song plays again, because the clock went back into it. What began in it isn't over.
-    fn comes_back(&mut self, loop_: &Now) {
-        let Is::Given {
-            notes: Notes::Tracks(tracks),
-            ..
-        } = &loop_.is
-        else {
-            return;
-        };
-        for track in tracks.keys() {
-            self.players.over.insert(*track, loop_.began.running);
-            self.players.joined.insert(*track);
-        }
+    /// A loop plays again, because the clock went back into it. Where it was heard, that's over which was when it ended.
+    fn comes_back(&mut self, over: BTreeMap<Id, Ticks>) {
+        self.players.joined.extend(over.keys());
+        self.players.over.extend(over);
     }
 
     /// What it gave is kept for when that loop begins after all.
@@ -492,17 +483,14 @@ impl Stage {
         });
         let its = round.zip(came);
         let moved = its.as_ref().map(|(round, came)| moved(came, *round));
-        let mut afresh = BTreeSet::new();
         let is = match its {
             Some((round, came)) if came.gave.notes.is_some() => {
                 let gave = &came.gave;
-                let (notes, afresh) = self.goes_over(player, round, gave, starts.since, old);
-                self.begins_afresh(track.filter(|_| afresh), turned);
+                let notes = self.goes_over(player, round, gave, starts.since, old, turned);
                 Is::given(came, Notes::Clip(notes.into()))
             }
             Some((round, came)) if !came.tracks.is_empty() => {
-                let (notes, tracks) = self.goes_over_tracks(&came, round, starts.since);
-                afresh = tracks;
+                let notes = notes_of(&came, round.long);
                 Is::given(came, notes)
             }
             // The other one's notes don't play on without it.
@@ -512,15 +500,15 @@ impl Stage {
             }
         };
         // What sounds now may belong to a loop that isn't over, so nothing more is than was before.
-        let over = self.over_on(track, None);
+        self.over_on(track, None);
         let now = round.map(|round| Now {
             round,
             n: 1,
             began: at,
-            over,
             is,
             moved,
         });
+        let since = starts.since;
         let runs = Runs {
             by: starts.by,
             number: starts.number,
@@ -529,12 +517,13 @@ impl Stage {
             n: u64::from(now.is_some()),
             now,
             before: None,
+            over: BTreeMap::new(),
             ended: None,
             row: vec![],
             held: BTreeSet::new(),
         };
         self.players.runs.insert(player, runs);
-        self.joins_tracks(player, afresh, turned);
+        self.joins_tracks(player, since, turned);
         // What it had on a track that it gives nothing for now doesn't play on.
         for track in had {
             let still = self.gives_notes(track);
@@ -544,55 +533,48 @@ impl Stage {
         }
     }
 
-    /// The same as [`Stage::goes_over`] for each track that a player on the song gave notes for. With the tracks that begin afresh
-    /// for that, if it's heard there.
-    fn goes_over_tracks(&self, came: &Came, round: Round, since: Ticks) -> (Notes, BTreeSet<Id>) {
-        let begins = Ticks(round.from.0 + round.apart);
+    /// The same as [`Stage::goes_over`] for a loop on the song that began before now, on each track where it's heard. Behind another
+    /// player it keeps its own notes, or the other's would go on once that stops.
+    fn joins_tracks(&mut self, player: Id, since: Ticks, turned: &mut Turned) {
         let now = self.now().running;
-        let mut afresh = BTreeSet::new();
-        let each = came.tracks.iter().map(|(track, n)| {
-            let its = in_ticks(&came.gave.tracks[*n].1, round.long);
-            if now <= begins {
-                return (*track, its.into());
+        let its = |stage: &Stage| {
+            let now = stage.players.runs.get(&player)?.now.as_ref()?;
+            match &now.is {
+                Is::Given {
+                    notes: Notes::Tracks(tracks),
+                    ..
+                } => Some((now.round, tracks.clone())),
+                _ => None,
             }
-            let sounds = self.sounds_on(*track, (begins, now));
-            let into = |running: Ticks| Ticks(running.0 - begins.0);
-            let (notes, is_afresh) = joins(&sounds, its, into(now), into(since));
-            if is_afresh {
-                afresh.insert(*track);
-            }
-            (*track, notes.into())
-        });
-        let notes = Notes::Tracks(each.collect());
-        (notes, afresh)
-    }
-
-    /// A loop on the song goes on from the middle of it. Only where it's heard does anything begin afresh, and what plays on elsewhere
-    /// plays to its end.
-    fn joins_tracks(&mut self, player: Id, afresh: BTreeSet<Id>, turned: &mut Turned) {
-        let Some(Is::Given {
-            notes: Notes::Tracks(tracks),
-            ..
-        }) = self
-            .players
-            .runs
-            .get(&player)
-            .and_then(|runs| Some(&runs.now.as_ref()?.is))
-        else {
+        };
+        let Some((round, mut tracks)) = its(self) else {
             return;
         };
-        let tracks: Vec<Id> = tracks.keys().copied().collect();
-        for track in tracks {
-            if self
-                .gives_notes(track)
-                .is_none_or(|gives| gives.player != player)
-            {
+        let begins = Ticks(round.from.0 + round.apart);
+        if now <= begins {
+            return; // nothing of it is joined, and what was there before is over
+        }
+        let into = |running: Ticks| Ticks(running.0 - begins.0);
+        for (track, notes) in &mut tracks {
+            let gives = self.gives_notes(*track);
+            if gives.is_none_or(|gives| gives.player != player) {
                 continue;
             }
-            match afresh.contains(&track) {
-                true => self.begins_afresh(Some(track), turned),
-                false => drop(self.players.joined.insert(track)),
+            let sounds = self.sounds_on(*track, (begins, now));
+            let (joined, is_afresh) = joins(&sounds, notes.to_vec(), into(now), into(since));
+            *notes = joined.into();
+            match is_afresh {
+                true => self.begins_afresh(Some(*track), turned),
+                false => drop(self.players.joined.insert(*track)),
             }
+        }
+        let runs = self.players.runs.get_mut(&player);
+        if let Some(Now {
+            is: Is::Given { notes, .. },
+            ..
+        }) = runs.and_then(|runs| runs.now.as_mut())
+        {
+            *notes = Notes::Tracks(tracks);
         }
     }
 
@@ -604,7 +586,8 @@ impl Stage {
                 at: Ticks(note.at.0 + begins - from.0),
                 ..*note
             });
-            return notes.collect();
+            // Its loop can have begun before that.
+            return notes.filter(|note| note.at >= Ticks(0)).collect();
         }
         let long = to.0 - from.0;
         let (plays, from) = match self.on_tracks.of(track) {
@@ -626,28 +609,50 @@ impl Stage {
         )
     }
 
-    /// The notes with which this loop goes on from here, and whether its track begins afresh for that.
+    /// The notes with which this loop goes on from here.
     ///
-    /// If nothing has begun on the track since then, which is where the song came here or the player was started, it does, and
-    /// what's held here plays the rest. Otherwise what has begun plays to its written end, and the player's count from here on.
-    /// So nothing is hit twice.
+    /// If nothing has begun on the track since then, which is where the song came here or the player was started, its track begins
+    /// afresh, and what's held here plays the rest. Otherwise what has begun plays to its written end, and the player's count from
+    /// here on. So nothing is hit twice.
     fn goes_over(
-        &self,
+        &mut self,
         player: Id,
         round: Round,
         gave: &Gave,
         since: Ticks,
         old: Option<Arc<[Note]>>,
-    ) -> (Vec<Note>, bool) {
+        turned: &mut Turned,
+    ) -> Vec<Note> {
         let its = in_ticks(gave.notes.as_deref().unwrap_or_default(), round.long);
         let into = |running: Ticks| Ticks(running.0 - round.apart - round.from.0);
         let (now, since) = (into(self.now().running), into(since));
         if now <= Ticks(0) {
-            return (its, false); // it begins right here
+            return its; // it begins right here
         }
-        let written = || translator::notes(self.sound(), self.clip_of(player)?);
-        let before = old.or_else(written).unwrap_or_default();
-        joins(&before, its, now, since)
+        let track = self.track_of_player(player);
+        let sounded = track.filter(|track| {
+            let sounds = self.players.sounding.get(track);
+            sounds.is_some_and(|one| one.clip.is_none())
+        });
+        let before = match (old, sounded) {
+            (Some(old), _) => old.to_vec(),
+            // A player on the song was heard there, and not what's written.
+            (None, Some(track)) => {
+                let begins = Ticks(round.from.0 + round.apart);
+                self.sounds_on(track, (begins, self.now().running))
+            }
+            (None, None) => {
+                let written = |clip| translator::notes(self.sound(), clip);
+                let written = self.clip_of(player).and_then(written);
+                written.map_or(vec![], |notes| notes.to_vec())
+            }
+        };
+        let (notes, is_afresh) = joins(&before, its, now, since);
+        match is_afresh {
+            true => self.begins_afresh(track, turned),
+            false => self.players.joined.extend(track),
+        }
+        notes
     }
 
     /// What a loop gave that was asked for. If its place in the song is here, the track goes over to it. If its player did
@@ -764,19 +769,14 @@ impl Stage {
         if let Ok(came) = &went {
             now.moved = Some(moved(came, now.round));
         }
-        let mut afresh = BTreeSet::new();
+        let since = now.began.running;
         now.is = match went {
             Ok(came) if came.gave.notes.is_some() => {
-                let (since, gave) = (now.began.running, &came.gave);
-                let (notes, afresh) = self.goes_over(player, now.round, gave, since, None);
-                let track = self.track_of_player(player).filter(|_| afresh);
-                self.begins_afresh(track, turned);
+                let notes = self.goes_over(player, now.round, &came.gave, since, None, turned);
                 Is::given(came, Notes::Clip(notes.into()))
             }
             Ok(came) if !came.tracks.is_empty() => {
-                let since = now.began.running;
-                let (notes, tracks) = self.goes_over_tracks(&came, now.round, since);
-                afresh = tracks;
+                let notes = notes_of(&came, now.round.long);
                 Is::given(came, notes)
             }
             Ok(came) => Is::given(came, Notes::None),
@@ -785,7 +785,7 @@ impl Stage {
         if let Some(runs) = self.players.runs.get_mut(&player) {
             runs.now = Some(now);
         }
-        self.joins_tracks(player, afresh, turned);
+        self.joins_tracks(player, since, turned);
     }
 }
 

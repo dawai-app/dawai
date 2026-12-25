@@ -423,3 +423,139 @@ fn a_loop_goes_by_the_names_that_will_be_there_when_it_begins() {
     plays(&mut t, 4.1, as_its_code_says);
     assert_eq!(hears(&t), [None, Some(40)]);
 }
+
+/// Where the notes are that a track is given, and their pitch.
+fn notes_on(t: &Tried, which: usize) -> Vec<(i64, u8)> {
+    let given = given(&t.stage, t.tracks[which]).unwrap();
+    let notes = given.notes.iter();
+    notes.map(|note| (note.at.0, note.key)).collect()
+}
+
+fn third(bars: [i64; 4], pitch: u8) -> Vec<(i64, u8)> {
+    bars.map(|bar| (bar * BAR + BAR / 2, pitch)).to_vec()
+}
+
+/// The clip's loop is eight bars long, with one note as long as that. A player on the song starts in the middle of it.
+#[test]
+fn behind_a_clips_own_player_it_keeps_only_its_own_notes() {
+    let mut t = tried(false);
+    t.edits(Step::set(t.clips[0], "loop", Ticks(8 * BAR)));
+    let long = |ask: &Asked| match ask.to {
+        To::Clip(_) => Some(Ok(Gave {
+            notes: Some(vec![Note {
+                at: 0.0,
+                pitch: 60.0,
+                length: 32.0,
+                velocity: 90.0,
+            }]),
+            ..Gave::default()
+        })),
+        _ => as_its_code_says(ask),
+    };
+    t.cue(vec![t.starts(0)]);
+    plays(&mut t, 5.2, long);
+    let one = on_the_song(&mut t, "Bass 40");
+    t.cue(vec![start(one)]);
+    plays(&mut t, 5.4, long);
+    assert_eq!(notes_on(&t, 0), [(0, 60)]);
+    t.cue(vec![t.ends(0)]);
+    assert_eq!(notes_on(&t, 0), third([0, 1, 2, 3], 40));
+}
+
+/// The older one's second loop comes in the middle, while the newer one is heard.
+#[test]
+fn behind_a_newer_one_on_the_song_it_keeps_only_its_own_notes() {
+    let mut t = tried(false);
+    let [older, newer] = ["Bass 40", "Bass 41"].map(|code| on_the_song(&mut t, code));
+    t.cue(vec![start(older)]);
+    t.cue(vec![start(newer)]);
+    plays(&mut t, 4.7, |ask| {
+        let is_late = ask.code == "Bass 40" && ask.n == 2;
+        as_its_code_says(ask).filter(|_| !is_late)
+    });
+    assert_eq!(notes_on(&t, 0), third([0, 1, 2, 3], 41));
+    // The song goes on from there, so its loop is asked for anew, and it comes once the newer one's is there.
+    let from = Some(Ticks(4 * BAR + BAR / 4));
+    t.cue(vec![Act::Play { from }]);
+    let asked = t.stage.loops_to_run();
+    assert_eq!(asked.len(), 2);
+    for code in ["Bass 41", "Bass 40"] {
+        plays(
+            &mut t,
+            t.stage.played() as f64 / SAMPLES as f64 + 0.3,
+            |_| None,
+        );
+        let (id, ask) = asked.iter().find(|(_, ask)| ask.code == code).unwrap();
+        t.stage
+            .loop_came(*id, as_its_code_says(ask).unwrap(), &finds);
+        assert!(notes_on(&t, 0).iter().any(|(_, pitch)| *pitch == 41));
+    }
+    t.cue(vec![end(newer)]);
+    assert_eq!(notes_on(&t, 0), third([0, 1, 2, 3], 40));
+}
+
+/// Nothing of it is joined then, so the last notes of the one before ring out.
+#[test]
+fn a_start_right_where_four_bars_begin_lets_go_of_what_was_there() {
+    for starts_again in [true, false] {
+        let mut t = tried(false);
+        let [one, other] = ["Bass 40", "Bass 41"].map(|code| on_the_song(&mut t, code));
+        t.cue(vec![start(one)]);
+        plays(&mut t, 3.5, as_its_code_says);
+        let player = if starts_again { one } else { other };
+        let ask = Ask::agent(by("a1")).at(When::Bar);
+        t.stage.cue("it", vec![start(player)], ask).unwrap();
+        plays(&mut t, 4.1, as_its_code_says);
+        let is = by_player(&t.stage, t.tracks[0]).unwrap();
+        assert_eq!(is.over, Ticks(4 * BAR), "again: {starts_again}");
+        let pitch = if starts_again { 40 } else { 41 };
+        assert_eq!(notes_on(&t, 0), third([0, 1, 2, 3], pitch));
+    }
+}
+
+/// On Bass the clip's own player is heard, bar by bar. On Drums it was, for two bars, and then the song's.
+#[test]
+fn where_the_clock_goes_back_into_its_loop_each_track_has_over_what_it_had() {
+    let mut t = tried(false);
+    t.edits(Step::set(t.clips[1], "for", Ticks(2 * BAR)));
+    let one = on_the_song(&mut t, "Bass 40, Drums 50");
+    t.cue(vec![start(one), t.starts(0), t.starts(1)]);
+    let over = |t: &Tried| {
+        t.tracks
+            .map(|track| by_player(&t.stage, track).unwrap().over.0)
+    };
+    plays(&mut t, 3.99, as_its_code_says);
+    assert_eq!(
+        (hears(&t), over(&t)),
+        ([Some(60), Some(50)], [3 * BAR, 2 * BAR])
+    );
+    plays(&mut t, 4.004, as_its_code_says);
+    assert_eq!(over(&t), [4 * BAR, 4 * BAR]);
+    t.stage.pause();
+    let near = Ticks(4 * BAR - 7);
+    t.stage.was_heard_to(engine::Next {
+        tick: near,
+        running: near,
+    });
+    assert_eq!(
+        (hears(&t), over(&t)),
+        ([Some(60), Some(50)], [3 * BAR, 2 * BAR])
+    );
+}
+
+/// Its first run comes after the song's player gave a note that its own has too. That isn't hit again.
+#[test]
+fn a_clips_own_player_that_joins_goes_by_what_was_heard() {
+    let mut t = tried(false);
+    let one = on_the_song(&mut t, "Bass 40");
+    t.cue(vec![start(one)]);
+    plays(&mut t, 1.4, as_its_code_says);
+    t.cue(vec![t.starts(0)]);
+    let (id, ask) = t.stage.loops_to_run().pop().unwrap();
+    plays(&mut t, 1.6, |_| None);
+    t.stage
+        .loop_came(id, as_its_code_says(&ask).unwrap(), &finds);
+    let is = given(&t.stage, t.tracks[0]).unwrap();
+    assert_eq!((is.clip, is.from), (Some(t.clips[0]), Ticks(BAR)));
+    assert_eq!(notes_on(&t, 0), [(BAR / 2, 40)]);
+}

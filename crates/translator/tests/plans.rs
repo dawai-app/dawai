@@ -1,6 +1,6 @@
 //! What a song becomes: clips, curves, cables and tracks.
 use common::*;
-use engine::{Clock, EntryValue, Goes, Note, Plan, Then};
+use engine::{Clock, EntryValue, Goes, Note, Plan, Ready, Then};
 use song::{Id, Kind, Part, Step, Value};
 use std::sync::Arc;
 use time::Ticks;
@@ -454,16 +454,21 @@ fn a_try_shares_what_is_long_and_leaves_the_song_alone() {
 
 /// Each stretch of a track: where it's from and to in beats, how far into its round it begins, and the keys in that.
 fn stretches(plan: &Plan) -> Vec<(f64, Option<f64>, f64, Vec<u8>)> {
-    let mut all: Vec<_> = plays(plan)
-        .iter()
-        .map(|one| {
-            let keys = one.notes.iter().map(|note| note.key).collect();
-            let to = one.to.map(Ticks::quarters);
-            (one.from.quarters(), to, one.into.quarters(), keys)
-        })
-        .collect();
-    all.sort_by(|a, b| a.0.total_cmp(&b.0));
-    all
+    let all = plays(plan).iter();
+    let all = all.map(|one| {
+        let keys = one.notes.iter().map(|note| note.key).collect();
+        let to = one.to.map(Ticks::quarters);
+        (one.from.quarters(), to, one.into.quarters(), keys)
+    });
+    all.collect()
+}
+
+/// The next plan, once the engine has taken it.
+#[track_caller]
+fn taken(desk: &mut Desk) -> Plan {
+    let plan = desk.plan();
+    Ready::new(desk.plan(), RATE).unwrap_or_else(|no| panic!("{no}"));
+    plan
 }
 
 /// The clips go on around it, each from where it would be by then.
@@ -502,12 +507,9 @@ fn what_a_player_gives_a_whole_track_is_heard_in_place_of_all_its_clips_also_whe
         (4.0, Some(20.0), 0.0, vec![60]),
         (20.0, Some(24.0), 2.0, vec![38]),
     ];
-    assert_eq!(stretches(&desk.plan()), says);
-    assert!(
-        plays(&desk.plan())
-            .iter()
-            .all(|one| one.counts == Clock::Song)
-    );
+    let all = taken(&mut desk);
+    assert_eq!(stretches(&all), says);
+    assert!(plays(&all).iter().all(|one| one.counts == Clock::Song));
 
     // In the place of a launched clip it goes by the running clock, as that does.
     let launched = Plays::Clip {
@@ -520,11 +522,11 @@ fn what_a_player_gives_a_whole_track_is_heard_in_place_of_all_its_clips_also_whe
         (4.0, Some(20.0), 0.0, vec![60]),
         (20.0, None, 0.0, vec![36]),
     ];
-    assert_eq!(stretches(&desk.plan()), says);
-    let all = desk.plan();
+    let all = taken(&mut desk);
+    assert_eq!(stretches(&all), says);
     assert!(plays(&all).iter().all(|one| one.counts == Clock::Running));
 
     // A track that somebody stopped is silent.
     desk.performed.tracks.insert(track, Plays::Nothing);
-    assert_eq!(stretches(&desk.plan()), []);
+    assert_eq!(stretches(&taken(&mut desk)), []);
 }

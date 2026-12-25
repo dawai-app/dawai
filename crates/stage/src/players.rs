@@ -125,6 +125,8 @@ struct Runs {
     now: Option<Now>,
     /// The loop before, for when the clock goes back over where this one began.
     before: Option<Now>,
+    /// Where that one was heard, what was over on each track when it ended, as in [`Players::over`].
+    over: BTreeMap<Id, Ticks>,
     /// While none plays: the running tick on which the one before ended. The clock can go back over that too.
     ended: Option<Ticks>,
     /// For each loop in a row that counts as late, whether it ran out of its own time.
@@ -141,8 +143,6 @@ struct Now {
     n: u64,
     /// Where it began to be heard. After a jump into the middle of it that's where the song went on.
     began: Place,
-    /// What began on its track before this running tick is over.
-    over: Ticks,
     is: Is,
     /// Nothing until one of its loops has given a setting.
     moved: Option<Moved>,
@@ -217,7 +217,7 @@ pub(crate) struct Players {
     over: BTreeMap<Id, Ticks>,
     /// The tracks that play a loop, and which one, as whoever makes the plans was last told.
     sounding: Sounding,
-    /// The tracks where a loop on the song was joined in the middle, or came back with the clock, since then. So what sounds there
+    /// The tracks where a loop was joined after it began, or came back with the clock, since then. So what sounds there
     /// isn't over.
     joined: BTreeSet<Id>,
     /// Every loop is known that began up to this running tick.

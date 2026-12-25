@@ -1580,6 +1580,10 @@ impl Session {
         for one in self.stage.tracks() {
             let given = performed.players.get(&one.track);
             let given = given.and_then(|by| by.given.as_ref());
+            // The engine refuses a whole plan for less, whoever's notes they are.
+            let places = given.iter().flat_map(|given| given.notes.iter());
+            let places: Vec<i64> = places.map(|note| note.at.0).collect();
+            assert!(places.is_sorted() && places.first().is_none_or(|at| *at >= 0));
             let given = given.filter(|given| given.clip.is_none());
             let gives = ready.contains(&marks(one.track)) && one.track != Id::MAIN;
             if matches!(one.plays, OnTrack::Nothing { .. }) || one.is_gone {

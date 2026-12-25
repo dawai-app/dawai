@@ -302,6 +302,10 @@ fn in_the_program(on: &On) -> Result<(), String> {
     let (mut wakes, mut looks, mut not_given) = (Took::default(), 0, 0);
     while !asks.is_finished() {
         wakes.of(|| open.wake());
+        // Without its plans, what's measured says nothing.
+        if let Some(why) = open.how_are_you().refused {
+            return Err(format!("the engine refused a plan: {why}"));
+        }
         for player in &players {
             if let PlayerIs::Running {
                 in_loop: Some(one), ..
