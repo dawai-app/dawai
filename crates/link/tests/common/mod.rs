@@ -175,6 +175,7 @@ impl Dawai for Program {
             is_playing: self.stage.is_playing(),
             at: now.song,
             running: now.running,
+            tempo: (self.stage.course().is_moved()).then(|| self.stage.tempo()),
             ..self.playback.clone()
         }
     }
