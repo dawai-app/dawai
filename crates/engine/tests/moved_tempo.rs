@@ -306,12 +306,23 @@ fn late_session(seed: u64) -> Result<usize, String> {
         while remote.landed().is_some() {}
         remote.tidy();
     }
-    player.fill(&mut sound[played as usize..]);
+    // Up to where it's compared, and then the clicks of what has begun by then.
+    let (before, after) = sound.split_at_mut((all + late) as usize);
+    player.fill(&mut before[played as usize..]);
+    let ends = remote.next().running;
+    player.fill(after);
+    let mut later = vec![[0.0; 2]; 30_000];
+    player.fill(&mut later);
+    let (is, should) = (remote.next().running, all + CLICK + 30_000);
+    let should = clock.running_tick(should, &map);
+    if is != should {
+        return Err(format!("seed {seed}: in the end at {is:?}, not {should:?}"));
+    }
     if let Some(failed) = remote.failed() {
         return Err(format!("seed {seed}: {failed:?}"));
     }
     // Which running tick is where in the song is the same however fast it goes, if nobody makes it jump.
-    let ticks = start.at.0..clock.running_tick(all, &map).0 + start.at.0;
+    let ticks = start.at.0..ends.0 + start.at.0;
     let should: i64 = ticks
         .map(|tick| {
             let running = tick - start.at.0;
