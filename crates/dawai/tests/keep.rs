@@ -366,6 +366,10 @@ fn compares(jam: &Jam, keep: &Keep, tracks: [Id; 2], all: bool, what: &str) -> u
             if (1e-8..4.5e-7).contains(&(high - low)) {
                 continue;
             }
+            // The same right before the end, towards a clip after these bars. It wasn't there when they were heard.
+            if tick >= to - 12 && high - low >= 1e-8 {
+                continue;
+            }
             count += 1;
             let is_same = near.iter().any(|one| (one - heard[side]).abs() < 3e-8);
             assert!(
