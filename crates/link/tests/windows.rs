@@ -1071,7 +1071,8 @@ fn every_example_of_an_action_is_done() {
     for file in std::fs::read_dir(folder).unwrap() {
         let path = file.unwrap().path();
         let text = std::fs::read_to_string(&path).unwrap();
-        if !text.contains("\"do\"") {
+        // A sound is made of real nodes, which this crate's tests don't have: crates/dawai/tests/sounds.rs does that one.
+        if !text.contains("\"do\"") || text.contains("add_sound") {
             continue;
         }
         let mut song = Song::new(common::song_tests::all_nodes());
@@ -1777,4 +1778,66 @@ fn a_launch_that_cant_be_read_says_why() {
     }
     let waiting = desk.does(|dawai| dawai.stage.waiting().len());
     assert_eq!(waiting, 0);
+}
+
+#[test]
+fn a_window_is_told_what_was_taken_from_the_song_and_can_give_it_back() {
+    let (desk, mut window, [_, node, _]) = with_a_curve();
+    let id: Id = node.parse().unwrap();
+    // A hand takes the one with a curve, and an agent ramps the one without.
+    let hand = json!({"is": "edit", "steps": [{"set": node, "field": "set.depth", "now": 30}]});
+    let ask = window.asks(hand);
+    window.until(ask);
+    // The ramp is put there as it is: this node has no cable, so the stage can't hear where a cue's would start.
+    desk.does(move |dawai| {
+        let ramp = stage::Taker::Ramp {
+            cue: 1,
+            from: (Ticks(0), 800.0),
+            to: (Ticks::from_quarters(8.0), 2_000.0),
+        };
+        assert!(dawai.stage.takes(id, "speed", ramp, &Who::new("a2")));
+    });
+    let taken = loop {
+        let told = window.hear().unwrap();
+        if told["is"] == "taken" && told["taken"].as_array().unwrap().len() == 2 {
+            break told["taken"].clone();
+        }
+    };
+    let of = |field: &str| {
+        let mut all = taken.as_array().unwrap().iter();
+        all.find(|one| one["field"] == field).unwrap().clone()
+    };
+    assert_eq!(
+        of("set.depth"),
+        json!({"set": node, "field": "set.depth", "by": "p1", "does": "hand", "on": false, "back": "curve"})
+    );
+    let ramp = of("set.speed");
+    assert_eq!((&ramp["does"], &ramp["by"]), (&json!("ramp"), &json!("a2")));
+    assert_eq!(ramp["back"], "song");
+    assert!(ramp["ends"].as_f64().unwrap() > 0.0, "{ramp}");
+
+    // "Turn automation back on" is for what has automation.
+    let ask = window.asks(json!({"is": "give_back", "all": true}));
+    let all = window.until(ask);
+    // What the hand had isn't moved any more either.
+    assert_eq!(are(&all), ["moved", "taken", "answer"]);
+    assert_eq!(all[1]["taken"], json!([ramp]));
+    // And one setting's way back is for it, curve or not.
+    let ask = window.asks(json!({"is": "give_back", "set": node, "field": "set.speed"}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["taken", "answer"]);
+    assert_eq!(all[0]["taken"], json!([]));
+
+    let hand = json!({"is": "edit", "steps": [{"set": node, "field": "set.depth", "now": 40}]});
+    let ask = window.asks(hand);
+    window.until(ask);
+    window.hears("moved");
+    window.hears("taken");
+    let ask = window.asks(json!({"is": "give_back", "set": node, "field": "set.depth"}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["moved", "taken", "answer"]);
+    assert_eq!(
+        (&all[0]["moved"], &all[1]["taken"]),
+        (&json!([]), &json!([]))
+    );
 }

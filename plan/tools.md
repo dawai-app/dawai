@@ -127,7 +127,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `add: "row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | |
 | `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list. A sample's `slices` takes a list of places, `8 equal` or `hits`. In a sampler's list, `{"slices": "break", "from": "C2"}` stands for all of them, one note each, going up. Places are plain numbers from its start, in beats if the song knows how many it has, otherwise in seconds. The reply gives the places, and what lost its slice. It's refused if someone else has changed how long the sample is, in beats or in itself, and the agent hasn't seen that: the same number would be another place |
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
-| `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away. **The first version has no `bars`** and says so (#307) |
+| `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
 | `clear` | `bars`, always | A list of tracks, or `true` for every track. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
 | `disconnect` | `from` | The same names as `connect` took |
@@ -220,7 +220,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 ### Keep
 
-- It takes whole bars. `last 8 bars` ends at the last bar line.
+- It takes whole bars. **`last 8 bars` are the latest eight that begin where a round begins,** so they can be looped: the round of the longest thing going round that fits in them, a launched clip or the bars that loop. If nothing that short goes round, none began long enough ago, or only the newest bars can be kept, they end at the last bar line. The reply says which bars it took, and if it left out newer ones.
 - `bars 17-24` is the last time those bars were heard. If they weren't all heard, it's refused.
 - **Without `at` it goes where it was heard.** If the song jumped or went round during those bars, there's no such place, and it asks for `at`.
 - It replaces what's there, and says what. It also says if the grid is still covering the song.

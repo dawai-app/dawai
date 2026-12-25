@@ -171,5 +171,14 @@
       "pitch": true,
       "settings": []
     }
+  ],
+  "sounds": [
+    {"id": "saw", "name": "Saw", "about": "Bright and buzzing", "sort": "instrument"},
+    {"id": "tone", "name": "Tone", "about": "Plain and smooth", "sort": "instrument"},
+    {"id": "fm", "name": "FM pair", "about": "Bells to metal", "sort": "instrument"},
+    {"id": "pluck", "name": "Pluck", "about": "A plucked string", "sort": "instrument"},
+    {"id": "kick", "name": "Kick", "about": "Drum", "sort": "drum"},
+    {"id": "metal_noise", "name": "Metal noise", "about": "Hi-hat", "sort": "drum"},
+    {"id": "noise", "name": "Noise", "about": "Hiss hit", "sort": "drum"}
   ]
 }

@@ -137,6 +137,14 @@ impl Bars {
         lines.collect()
     }
 
+    /// Whether the song was on the first of these places on this running tick, and never left them since.
+    pub fn goes_round_since(&self, at: i64, from: i64, until: i64) -> bool {
+        let mut later = self.pieces.iter().filter(|piece| piece.to > at).peekable();
+        let is_there = |piece: &&Piece| piece.from <= at && at - piece.apart == from;
+        later.peek().is_some_and(is_there)
+            && later.all(|p| p.from.max(at) - p.apart >= from && p.to - p.apart <= until)
+    }
+
     /// How much further the running clock was than the song all the time between these, if that stayed the same.
     pub fn apart(&self, from: i64, to: i64) -> Option<i64> {
         let mut all = self.pieces.iter().filter(|p| p.from < to && p.to > from);
