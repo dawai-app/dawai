@@ -4,7 +4,7 @@ use nodes as _;
 use players::{Gave, Moves, Note, Point, Setting, Then};
 use song::{Step, Value, Who};
 use stage::{
-    Act, Ask, IsSet, Landed, LoopPlays, Mover, PlayerIs, PlayersSetting, Taker, Told, When,
+    Act, Ask, IsSet, Landed, LoopPlays, Loops, Mover, PlayerIs, PlayersSetting, Taker, Told, When,
 };
 use time::Ticks;
 
@@ -133,6 +133,40 @@ fn after_a_jump_by_hand_it_stays_until_the_next_loop_is_ready_and_slides_from_th
         panic!("{:?}", performed.settings);
     };
     assert_eq!(before.number().map(f64::round), Some(500.0));
+}
+
+/// As sessions 9992 and 49807 found. The stage went on as if the player's loop still played, until the clip came round again.
+#[test]
+fn its_loop_ends_where_the_song_goes_back_to_before_the_clip() {
+    let mut t = tried(false);
+    t.edits(Step::set(t.clips[0], "at", time(2 * BAR)));
+    let bars = Loops::These {
+        from: Ticks(BAR),
+        to: Ticks(2 * BAR + BAR / 2),
+    };
+    t.cue(vec![Act::Loop(bars), t.starts(0)]);
+    let point = |at, value, then| Point {
+        at,
+        value: Setting::Number(value),
+        then,
+    };
+    let line = vec![
+        point(0.0, 500.0, Then::Line),
+        point(4.0, 1_000.0, Then::Hold),
+    ];
+    let gives = |_, _| Some(Ok(sets("Filter.cutoff", Moves::Along(line.clone()))));
+    let is_in_a_loop = |t: &Tried| match t.stage.player(t.players[0]) {
+        PlayerIs::Running { in_loop, .. } => in_loop.is_some(),
+        other => panic!("{other:?}"),
+    };
+    t.plays_on(2.4, gives);
+    assert!(is_in_a_loop(&t));
+    // Halfway through its loop the song goes back a bar and a half, to where another clip plays or none.
+    t.plays_on(2.9, gives);
+    assert!(!is_in_a_loop(&t));
+    assert!((740.0..=750.0).contains(&t.is()), "{}", t.is());
+    t.plays_on(3.6, gives);
+    assert!(is_in_a_loop(&t));
 }
 
 #[test]
