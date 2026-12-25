@@ -32,7 +32,7 @@ export function PutBox({ put, under, change, onClose }: { put: Put; under: HTMLE
       <div className="keep-box" ref={box} onKeyDown={(e) => { if (e.key === "Enter" && (e.target as Element).matches("input")) e.preventDefault(); }}>
         <Heading>{title}</Heading>
         <div aria-live="polite"><Field label="From bar" value={v.from} problem={no?.field === "from" ? no.refused : undefined} onChange={(from) => edit({ from })} onEnter={go} /></div>
-        <div aria-live="polite"><Field label="How long" unit="bars" value={v.bars} problem={no?.field === "bars" ? no.refused : undefined} onChange={(bars) => edit({ bars })} onEnter={go} /></div>
+        <div aria-live="polite"><Field label="Bars" value={v.bars} problem={no?.field === "bars" ? no.refused : undefined} onChange={(bars) => edit({ bars })} onEnter={go} /></div>
         {no && !no.field && <p className="problem" role="alert">{no.refused}</p>}
         <span className="buttons"><Button kind="main" onPress={go}>Change</Button><Button kind="quiet" onPress={onClose}>Cancel</Button></span>
       </div>
