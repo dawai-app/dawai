@@ -35,7 +35,7 @@ test("a track's level, mute, boxes, controls, macros and trigger", () => {
   const { now, did } = shown(w.song), track = () => now().tracks[1]!;
   assert.deepEqual(track().nodes.map((n) => [n.name, n.state]), [["Sampler", undefined], ["Filter", "Off"], ["Compressor", undefined]]);
   assert.deepEqual(track().controls.map((k) => [k.name, k.moves]), [["Lfo", { node: 1, setting: 1 }]]);
-  assert.equal(track().trigger, kick.track);
+  assert.deepEqual(track().nodes[2]!.hears, { from: [kick.track], tap: "raw", sound: true });
   assert.equal(track().nodes[2]!.settings[0]!.movedBy, "Energy");
   assert.deepEqual(now().macros.map((m) => [m.name, m.value, m.text, m.moves, m.movesMacros]), [["Energy", 0.35, "35 %", [{ track: bass.track, node: 2 }], [other]], ["Dirt", 0, "0 %", [], []]]);
   assert.deepEqual([track().muted, track().levelText, track().level], [false, "0 dB", 60 / 66]);
@@ -61,7 +61,7 @@ test("what's inside a Notes box comes after it, in the order the sound goes, and
   const { now, did } = shown(w.song), track = () => now().tracks[1]!;
   assert.deepEqual(track().nodes.map((n) => [n.name, n.id, n.holds, n.inside]), [["Notes box", notes, true, undefined], ["Sampler", saw, undefined, notes], ["Filter", filter, undefined, notes], ["Compressor", drive, undefined, undefined]]);
   assert.deepEqual(track().controls.map((k) => [k.name, k.id, k.moves]), [["LFO", lfo, { node: 2, setting: 1 }]], "once, under the first thing it moves. One that moves nothing isn't shown");
-  assert.deepEqual([track().trigger, track().listens], [kick.track, 3]);
+  assert.deepEqual(track().nodes.map((n) => n.hears?.from), [undefined, undefined, undefined, [kick.track]]);
   assert.deepEqual([now().macros[0]!.moves, track().nodes[2]!.settings[1]!.movedBy], [[{ track: bass.track, node: 2 }], "Energy"]);
   assert.deepEqual(onLine(track()).map((x) => x.at), [0, 1, 2, 3], "with one Notes box, Sound shows it all");
   const was = track();
