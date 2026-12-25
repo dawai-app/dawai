@@ -10,8 +10,8 @@ use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused, SettingTaken,
-    Taker, ToolSetting, TrackPlays, Waiting, note_tools,
+    Act, IsSet, Item, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
+    SettingTaken, Taker, ToolSetting, TrackPlays, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -682,6 +682,26 @@ impl Answer {
         Answer::no(ask, by_itself)
     }
 
+    /// What a search for `asked` found, the best first. `more`: how many others there are.
+    pub fn found(ask: u64, asked: &str, items: &[&Item], more: usize) -> Answer {
+        let found = items.iter().map(|item| {
+            let mut one = json!({"is": item.is.kind(), "id": item.id, "name": item.name});
+            if !item.about.is_empty() {
+                one["about"] = item.about.as_str().into();
+            }
+            let by = item.found_by(asked);
+            if !by.is_empty() {
+                one["by"] = by.into();
+            }
+            one
+        });
+        let found: Vec<Json> = found.collect();
+        Answer::no(
+            ask,
+            json!({"is": "answer", "ask": ask, "found": found, "more": more}),
+        )
+    }
+
     pub fn songs(ask: u64, went: &SongsWent) -> Answer {
         let by_itself = match went {
             SongsWent::Listed(all) => {
@@ -1042,12 +1062,13 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nodes as _;
     use song::saving::text::Reader;
     use song::{
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, Place, Stage, When};
+    use stage::{Ask, Place, Stage, Things, When};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
@@ -1294,7 +1315,28 @@ mod tests {
             wrong: "There's already a song called “Rain 2”.".into(),
             is_name: true,
         };
+        // A node that a word of its settings finds, and a sample, which says nothing of itself.
+        let mut sounds = Stage::new(Song::new(nodes()), 48_000.0);
+        let sample = sounds.make_steps(|song| song.new_id(Kind::Sample));
+        let fields = [
+            ("name", "Dark break".into()),
+            ("file", "break.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 100i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        sounds
+            .edit(vec![Step::make(sample, fields)], person)
+            .unwrap();
+        let things = Things::of(sounds.song().records());
+        let item = |id: &str| things.all.iter().find(|item| item.id == id).expect(id);
+        let both = [item("filter"), item(&sample.to_string())];
         for (name, written) in [
+            (
+                "dawai-answer-find",
+                json(Answer::found(12, "cutoff", &both, 0).text()),
+            ),
             (
                 "dawai-answer-songs",
                 json(Answer::songs(14, &SongsWent::Listed(songs.into())).text()),
