@@ -43,17 +43,19 @@ pub(crate) fn all_back(moved: &[MovedBars]) -> impl Iterator<Item = MovedBars> {
     moved.iter().rev().map(|one| one.back())
 }
 
-/// One list after another. Where they meet, what the second puts back as it was before the first is in neither.
-pub(crate) fn one_after_another(mut first: Vec<MovedBars>, then: Vec<MovedBars>) -> Vec<MovedBars> {
-    let mut then = then.into_iter().peekable();
-    while let (Some(last), Some(next)) = (first.last(), then.peek())
-        && last.back() == *next
-    {
-        first.pop();
-        then.next();
+/// Without what comes straight back where it was. A group that's started again and again would otherwise get a list that doubles
+/// each time.
+pub(crate) fn without_what_comes_back(
+    moved: impl IntoIterator<Item = MovedBars>,
+) -> Vec<MovedBars> {
+    let mut left: Vec<MovedBars> = vec![];
+    for one in moved {
+        match left.pop_if(|last| last.back() == one) {
+            Some(_) => {}
+            None => left.push(one),
+        }
     }
-    first.extend(then);
-    first
+    left
 }
 
 /// A point of a line, or a tempo. A new one has no id yet.

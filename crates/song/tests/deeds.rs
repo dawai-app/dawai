@@ -253,6 +253,12 @@ fn a_title_never_says_what_didnt_happen() {
         until: bar(until),
     };
     let copies = vec![desk.held];
+    let moved = |bars: i64| MovedBars {
+        at: bar(1.0),
+        by: Ticks(bars * 3_840),
+        bar: 1,
+        bars,
+    };
     let wrong = [
         Deed::Moved(vec![desk.struck]),
         Deed::MovedMarks(vec![desk.struck]),
@@ -268,6 +274,8 @@ fn a_title_never_says_what_didnt_happen() {
             copies,
         },
         Deed::CopiedTrack(desk.chord, desk.bass),
+        Deed::MovedBars(moved(4)),
+        Deed::MovedBars(moved(-4)),
     ];
     for deed in wrong {
         let mut song = desk.song.clone();
@@ -321,6 +329,21 @@ fn title(song: &Song, act: impl FnOnce(&mut SongDraft) -> Result<(), Refusal>) -
     let number = song.edit_as(outcome.deed.as_ref(), vec![], None, steps, by("anna"));
     let change = song.change(number.unwrap().unwrap()).unwrap();
     change.title.replace('\u{a0}', " ")
+}
+
+#[test]
+fn bars_are_told_as_what_was_done() {
+    let song = desk().song;
+    let adds = |at, until| title(&song, |d| d.insert_bars(bar(at), bar(until), &[]));
+    assert_eq!(adds(5.0, 5.0), "added 4 bars at bar 5");
+    // Only a clip is split there.
+    assert_eq!(adds(9.0, 2.0), "added 1 bar at bar 9");
+    let removes = |from, until| title(&song, |d| d.remove_bars(bar(from), bar(until), &[]));
+    assert_eq!(removes(1.0, 5.0), "removed bars 1–4");
+    assert_eq!(removes(3.0, 4.0), "removed bar 3");
+    // Nothing comes after these.
+    assert_eq!(removes(5.0, 13.0), "removed bars 5–12");
+    assert_eq!(removes(11.0, 13.0), "removed bars 11–12");
 }
 
 #[test]

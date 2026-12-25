@@ -17,7 +17,7 @@ mod rounds;
 mod swap;
 
 pub use bars::MovedBars;
-pub(crate) use bars::{all_back, one_after_another};
+pub(crate) use bars::{all_back, without_what_comes_back};
 pub use clips::{ClipAt, CopyBars, NewClip, NewCurve, Put, RowAt, SecondStays};
 pub use copy::{CopyNode, CopyTrack};
 pub use curves::{

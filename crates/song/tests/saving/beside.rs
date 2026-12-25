@@ -1,7 +1,7 @@
 //! What's saved beside the song: its people, and its recordings.
 use crate::common::by;
 use crate::common::disk::{Left, Pretend};
-use crate::{lines, open, rename, spoil};
+use crate::{is_same, lines, open, rename, spoil};
 use song::saving::Ending;
 use song::saving::testing::Steps;
 use song::*;
@@ -364,4 +364,117 @@ fn a_new_agent_and_a_new_name_at_every_byte() {
         }
     }
     assert!(found.iter().all(|times| *times > 0), "{found:?}");
+}
+
+/// Which bars an edit moved is kept with it, for whoever goes by bar numbers. Undoing it has them the other way round, last first.
+#[test]
+fn the_bars_that_a_change_moved_are_saved_with_it() {
+    let bar = |n: i64| Ticks((n - 1) * 3_840);
+    let moved = |at, by: i64| MovedBars {
+        at: bar(at),
+        by: Ticks(by * 3_840),
+        bar: at,
+        bars: by,
+    };
+    let (mut song, mut steps) = new_song();
+    let mut draft = song.draft();
+    let part = vec![("name", "Part".into())];
+    draft.put_mark(Kind::Section, bar(30), part).unwrap();
+    let made = draft.done().0;
+    song.edit(made, by("person")).unwrap();
+    // Puts bars in at each place, or takes them out.
+    let edit = |song: &mut Song, group: &str, again: bool, all: &[(i64, i64)]| {
+        let who = by("person");
+        let mut draft = match again {
+            true => song.draft_again(&who.who, group).unwrap(),
+            false => song.draft(),
+        };
+        for (at, count) in all {
+            let end = bar(at + count.abs());
+            match count {
+                ..0 => draft.remove_bars(bar(*at), end, &[]).unwrap(),
+                _ => {
+                    let long = Ticks(end.0 - bar(*at).0);
+                    draft.insert_bars(bar(*at), long, &[]).unwrap();
+                }
+            }
+        }
+        let (steps, outcome) = draft.done();
+        let moved = outcome.moved_bars;
+        let done = match again {
+            true => song.edit_again(group, steps, moved, who),
+            false => song.edit_as(outcome.deed.as_ref(), moved, Some(group), steps, who),
+        };
+        done.unwrap()
+    };
+    let mut should = vec![vec![]];
+    let undo = |song: &mut Song| {
+        let last = song.since(0).next_back().unwrap().number;
+        song.undo(last, by("person")).unwrap();
+    };
+    // Two places in one edit, more in the same group, all of it undone, and back again.
+    edit(&mut song, "one", false, &[(17, 4), (5, -2)]);
+    should.push(vec![moved(17, 4), moved(5, -2)]);
+    edit(&mut song, "one", false, &[(3, 1)]);
+    should.push(vec![moved(3, 1)]);
+    undo(&mut song);
+    should.push(vec![moved(3, -1), moved(5, 2), moved(17, -4)]);
+    undo(&mut song);
+    should.push(vec![moved(17, 4), moved(5, -2), moved(3, 1)]);
+    // A group that's started again: with eight in place of four, with four again, and with none.
+    edit(&mut song, "two", false, &[(17, 4)]);
+    should.push(vec![moved(17, 4)]);
+    for (all, says) in [
+        (vec![(17, 8)], vec![moved(17, -4), moved(17, 8)]),
+        (vec![(17, 4)], vec![moved(17, -8), moved(17, 4)]),
+        (vec![], vec![moved(17, -4)]),
+    ] {
+        let before = song.records().clone();
+        edit(&mut song, "two", true, &all).expect("it's another");
+        should.push(says);
+        // With the same again there's nothing to change, so nobody is told anything.
+        assert_eq!(edit(&mut song, "two", true, &all), None);
+        let mut back = song.clone();
+        let number = back.since(0).next_back().unwrap().number;
+        back.cancel(number, by("person")).unwrap();
+        assert!(before == *back.records());
+        let said = back.since(0).next_back().unwrap().moved_bars.clone();
+        let mut other_way: Vec<_> = should
+            .last()
+            .unwrap()
+            .iter()
+            .map(|one| one.back())
+            .collect();
+        other_way.reverse();
+        assert_eq!(said, other_way);
+    }
+    // Only the name of something else is changed: what the group put in goes out and comes back, and that's no news.
+    edit(&mut song, "three", false, &[(17, 4)]);
+    should.push(vec![moved(17, 4)]);
+    let who = by("person");
+    let mut draft = song.draft_again(&who.who, "three").unwrap();
+    draft.insert_bars(bar(17), bar(5), &[]).unwrap();
+    draft.step(Step::set(Id::SONG, "name", "Rain")).unwrap();
+    let (again, outcome) = draft.done();
+    let number = song.edit_again("three", again, outcome.moved_bars, who);
+    assert!(number.unwrap().is_some());
+    should.push(vec![]);
+
+    let says = |song: &Song| -> Vec<Vec<MovedBars>> {
+        song.since(0)
+            .map(|change| change.moved_bars.clone())
+            .collect()
+    };
+    assert_eq!(says(&song), should);
+    steps.add(&song).unwrap();
+    let mut disk = steps.close(&song).unwrap();
+    let history = disk.read("history.jsonl").unwrap().unwrap();
+    let history = String::from_utf8(history).unwrap();
+    // In no other line, so an older dawai reads all of those as ever.
+    let have = history.lines().filter(|line| line.contains("moved_bars"));
+    let some = should.iter().filter(|moved| !moved.is_empty()).count();
+    assert_eq!(have.count(), some);
+    let (opened, ..) = open(disk).unwrap();
+    is_same(&song, &opened);
+    assert_eq!(says(&opened), should);
 }

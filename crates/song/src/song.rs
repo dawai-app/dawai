@@ -1,4 +1,4 @@
-use crate::actions::{all_back, one_after_another};
+use crate::actions::{all_back, without_what_comes_back};
 use crate::aside::{Aside, Numbers};
 use crate::history::History;
 use crate::records::Draft;
@@ -486,7 +486,8 @@ impl Song {
         let facts = self.records.change(put);
         let facts = facts.map_err(|r| self.with_who(r, &[]))?;
         let who = by.who.clone();
-        let moved_bars = one_after_another(self.bars_moved_back(&undoes), moved_bars);
+        let back = self.bars_moved_back(&undoes).into_iter();
+        let moved_bars = without_what_comes_back(back.chain(moved_bars));
         let number = self.log_edit(Some(group.into()), facts, by, None, moved_bars);
         // If nothing was different, what's known about the change before still holds.
         if let Some(last) = number {
