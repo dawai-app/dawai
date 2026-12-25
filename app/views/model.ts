@@ -1,7 +1,7 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Message, Meter, Mover, Note, Person } from "../look/index.ts";
-import type { Found, SettingInfo, SongName } from "../link/messages.ts";
+import type { Asks, Exporting, Found, SettingInfo, SongName } from "../link/messages.ts";
 import type { AmountScale } from "../link/units.ts";
 export type { SongName };
 import type { TimeMap } from "../time/map.ts";
@@ -192,6 +192,7 @@ export interface Song {
   noteTools?: readonly NoteTool[]; // as dawai lists them
   sounds?: readonly Sound[]; // the same, that a track can be given
   recordings?: readonly { id: string; name: string }[]; // in the order they came in
+  exports?: readonly Exporting[]; // only from a dawai that can export for a window
 }
 
 /** A sound that comes with dawai. */
@@ -253,7 +254,17 @@ export interface TrackActs {
   lostTrack: (id: string, name: string) => void; // the one that was open is gone
 }
 
-export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs {
+/** Which tracks get a file in a set of stems, and why the others don't. `into`: the tracks it's heard through. */
+export interface Stems { files: number; without: { name: string; why: "muted" | "silent" | "nowhere" | "in"; into?: string[] }[] }
+/** Exporting the song. Only with `Song.exports`. */
+export interface Exports {
+  exportStems: () => Stems;
+  /** Nothing once another song is open. `field`: the refusal is about "name" or "bars". */
+  startExport: (what: Asks["export"]) => Promise<{ export: number } | { wrong: string; field?: string } | undefined>;
+  cancelExport: (id: number) => void;
+}
+
+export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs, Partial<Exports> {
   cannot?: ReadonlySet<string>;
   play: () => void;
   stayQuiet: () => void; // what an agent starts is silent again

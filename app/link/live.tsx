@@ -10,6 +10,7 @@ import { acting, curly, linedUp, noticing, sentence, telling } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { aheadOf, begun, comingOf, leftOf, loopOf, peopleOf, Shapes, handsOf, songOf } from "./now.ts";
 import { useRinging } from "./ringing.ts";
+import { exportsOf } from "./exports.ts";
 import { launchedAt } from "./plays.ts";
 import { removedBy } from "./who.ts";
 import { savedAs, useSaving } from "./saving.ts";
@@ -52,9 +53,9 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
   const song = useMemo(() => {
-    const all = { ...songOf(known, coming, refused, who, loop, needed), hands };
+    const all = { ...songOf(known, coming, refused, who, loop, needed), hands, exports: exportsOf(known) };
     return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
-  }, [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.keeps, known.solo, playback.playing, hands, known.clipped]);
+  }, [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.keeps, known.exports, takes, known.solo, playback.playing, hands, known.clipped]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that

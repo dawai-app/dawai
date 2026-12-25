@@ -5,6 +5,7 @@ import { position } from "./bars.ts";
 import { Connects, useConnecting, type ShowLink } from "./connecting.tsx";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import { Selected, Tools } from "./buttons.tsx";
+import { Export, NO_EXPORT } from "./export.tsx";
 import type { KeepAsked } from "./keep.tsx";
 import { SoundsPanel, type Search } from "./sounds.tsx";
 import { openSound } from "./tabs/sound.tsx";
@@ -106,6 +107,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   };
   // The form under "Change" after "Put in the song". It takes that notice's place, at the bottom.
   const [putBox, setPutBox] = useState<Put & { n: number }>(), putAt = useRef<HTMLSpanElement>(null);
+  const [exporting, setExporting] = useState(NO_EXPORT); // the Master tab's form, also while another tab is shown
   const [waited, wait] = useState(false); // something has been in the next 8 bars since the window opened
   if (!waited && live.song.coming.some((c) => !c.when)) wait(true);
   useEffect(() => { if (trouble) { setKeepBox(undefined); setPutBox(undefined); } }, [trouble]); // nothing can be changed, and Keep's button is gone
@@ -327,6 +329,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
         {putBox && putAt.current && <PutBox key={putBox.n} put={putBox} under={putAt.current} change={changePut} onClose={() => setPutBox(undefined)} />}
       </>}
       panel={panel}
+      master={!none && song.exports && <Export song={song} act={act} state={exporting} set={setExporting} />}
       onPanel={setPanel}
       clipped={!none && song.master?.clipped}
       onSeen={act.clearClipped}

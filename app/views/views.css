@@ -379,3 +379,13 @@
 .frame.picking .knob[data-pick="cannot"] .face { opacity: 0.35; }
 .view > .pickbar { flex: none; margin-bottom: 8px; padding-block: 6px; }
 .pickbar .refused { display: block; font-weight: 400; }
+
+/* Export, in the Master tab. */
+.export, .export-form { display: grid; gap: 8px; }
+.export .refusal { margin: 0; }
+.export .pair { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; }
+.export .halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 6px; }
+.export .halves .menu select { padding-right: 20px; }
+.export .buttons, .open-export { display: flex; gap: 6px; }
+.export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
+.export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
