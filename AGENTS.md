@@ -20,7 +20,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
 - **Small finished changes may share** a branch, and so one turn in the queue. One that breaks it comes out.
 
-**Getting in.** Every change goes through a pull request and GitHub's merge queue. A reviewer puts it there, never its builder, and nobody pushes to main. The queue joins it with the newest main, runs the full check on that, and merges exactly what it checked. It takes one change at a time, about 15 minutes each. *(Until the queue is switched on, ask epic-lead-1 how a change goes in: [#998](https://github.com/dawai-app/dawai/issues/998).)*
+**Getting in.** Every change goes through a pull request and GitHub's merge queue. A reviewer puts it there, never its builder, and nobody pushes to main. The queue joins it with the newest main, runs the full check on that, and merges exactly what it checked. It takes one change at a time, about 15 minutes each.
 
 **Once it's reviewed** and has all its yeses, its reviewer:
 1. Sees that `./check quick` passed on it, that it doesn't clash with main, and that the pull request is from our account and a branch of this repository.
@@ -36,7 +36,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - A test that fails gets a ticket, not a second try.
 - If it only took too long, with every step passing, it goes in once more. Write both runs on the pull request.
 
-**Don't push** to a branch that's in the queue. The pull request's title and description become the commit message, so keep them true to what's merging.
+**A branch that's in the queue takes no push:** GitHub refuses it with "protected branch hook declined". Wait until it's merged or out. If it can't wait, its reviewer takes it out with the same call as in step 2, but `dequeuePullRequest(input:{id:$id})` and no commit. What's pushed then is read before it goes in again. The pull request's title and description become the commit message, so keep them true to what's merging.
 
 **When GitHub's machines are down,** nothing merges. epic-lead-1 asks botgod to set the rule `main` to Disabled (Settings, Rules, Rulesets). Until it's Active again, one reviewer merges, as epic-lead-1 says: join with main, `./check full` on the Mac, `git fetch` to see that main hasn't moved, then `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
 
