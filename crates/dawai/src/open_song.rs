@@ -159,6 +159,8 @@ pub struct OpenSong {
     closing: Weak<()>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
+    /// Each agent's private tries. Nothing here looks into them: they aren't in the song, and never heard.
+    pub(crate) private: HashMap<Who, tools::Tries>,
     /// The person at this Mac.
     pub(crate) you: You,
     /// Everyone who has worked on it, as it's saved with the song.
@@ -413,6 +415,7 @@ impl OpenSong {
             keeping: None,
             closing: Weak::new(),
             seen: HashMap::new(),
+            private: HashMap::new(),
             you: You::nobody(),
             known: People::default(),
             named: vec![],

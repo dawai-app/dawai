@@ -1,0 +1,351 @@
+//! An agent's private tries, beside others who go on changing the song.
+use super::*;
+use crate::test_song::{Small, by, small, who};
+use crate::{Dawai, Playback, Seen, Someone, edit, look, undo};
+use serde_json::{Map, Value as Json};
+use song::{Records, Who};
+use stage::{Ask, Asked, Stage};
+use std::collections::HashMap;
+
+struct Desk {
+    song: Small,
+    seen: HashMap<Who, Seen>,
+    tries: HashMap<Who, Tries>,
+}
+
+impl Dawai for Desk {
+    fn stage(&self) -> &Stage {
+        &self.song.made.stage
+    }
+
+    fn playback(&self) -> Playback {
+        Playback {
+            is_playing: self.stage().is_playing(),
+            at: self.stage().now().song,
+        }
+    }
+
+    fn people(&self) -> Vec<Someone> {
+        let is = |id: &str| Someone {
+            who: who(id),
+            name: id.into(),
+            before: vec![],
+            is_person: id == "Robin",
+        };
+        vec![is("Robin"), is("Fern"), is("Moss")]
+    }
+
+    fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.song.made.stage.edit(steps, ask)
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.song.made.stage.undo(number, ask)
+    }
+
+    fn is_loaded(&self, _: Id) -> bool {
+        true
+    }
+
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
+    fn render(&mut self, _: Records, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
+    }
+
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
+    }
+
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
+    }
+
+    fn take_tries(&mut self, who: &Who) -> Tries {
+        self.tries.remove(who).unwrap_or_default()
+    }
+
+    fn keep_tries(&mut self, who: &Who, tries: Tries) {
+        self.tries.insert(who.clone(), tries);
+    }
+}
+
+type Tool = fn(&mut Call) -> Result<String, Refusal>;
+
+/// Fern and Moss are agents that have looked, and Robin made the song.
+fn desk() -> Desk {
+    let mut desk = Desk {
+        song: small(),
+        seen: HashMap::new(),
+        tries: HashMap::new(),
+    };
+    for name in ["Fern", "Moss"] {
+        desk.call(name, look, json!({})).unwrap();
+    }
+    desk
+}
+
+impl Desk {
+    fn call(&mut self, name: &str, tool: Tool, fields: Json) -> Result<String, String> {
+        let fields: Map<String, Json> = fields.as_object().unwrap().clone();
+        let mut call = Call {
+            by: &who(name),
+            name,
+            is_new: true,
+            fields: &fields,
+            here: &[],
+            dawai: self,
+        };
+        tool(&mut call).map_err(|no| no.to_string())
+    }
+
+    #[track_caller]
+    fn does(&mut self, fields: Json) -> String {
+        let said = self.call("Fern", edit, fields);
+        said.unwrap_or_else(|no| panic!("{no}"))
+    }
+
+    /// It has to be refused, with the song and every try as they were.
+    #[track_caller]
+    fn refuses(&mut self, tool: Tool, fields: Json) -> String {
+        let (song, tries) = (
+            self.records().clone(),
+            self.tries.get(&who("Fern")).cloned(),
+        );
+        let no = self.call("Fern", tool, fields).unwrap_err();
+        assert!(song == *self.records(), "{no}");
+        let now = self.tries.get(&who("Fern")).cloned();
+        assert_eq!(tries.unwrap_or_default(), now.unwrap_or_default(), "{no}");
+        no
+    }
+
+    fn records(&self) -> &Records {
+        self.song.made.song().records()
+    }
+
+    fn robin(&mut self, step: Step) -> u64 {
+        self.song.made.edit(vec![step], "Robin").number
+    }
+
+    fn newest(&self) -> u64 {
+        let newest = self.song.made.song().since(0).next_back();
+        newest.unwrap().number
+    }
+
+    fn cutoff(&self) -> Option<f64> {
+        self.records()
+            .value(self.song.filter, "set.cutoff")?
+            .number()
+    }
+}
+
+fn set(name: &str, to: &str) -> Json {
+    json!([{"set": {name: to}}])
+}
+
+#[test]
+fn a_try_changes_nothing_until_it_is_applied_as_one_change() {
+    let mut desk = desk();
+    desk.song.made.stage.play();
+    let (before, newest) = (desk.records().clone(), desk.newest());
+    let next = desk.song.made.song().next_number();
+    let said = desk.does(json!({"try": "darker", "steps": set("bass/filter.cutoff", "400 Hz")}));
+    let first = "Your try \"darker\" has 1 edit now. Nobody else sees or hears it, and the song is as it was. \
+                 edit {\"apply\":\"darker\"} puts it in.";
+    assert_eq!(said.lines().next(), Some(first));
+    assert!(
+        said.contains("Bass/Filter.cutoff is 400 Hz. It was 1000 Hz"),
+        "{said}"
+    );
+    // What the second one starts from is the try, and a new thing is there by its name.
+    let clip = json!([{"add": "clip", "to": "bass", "name": "Reply", "at": "17|1", "for": "4 bars", "notes": "1|1 C2 1"}]);
+    desk.does(json!({"try": "Darker", "steps": clip, "say": "an answer"}));
+    let said = desk.does(json!({"try": "darker", "steps":
+        [{"set": {"bass/filter.cutoff": "300 Hz"}}, {"notes": "bass/reply", "also": "1|3 G2 1"}]}));
+    assert!(said.contains("It was 400 Hz"), "{said}");
+    assert!(before == *desk.records());
+    assert_eq!(
+        (desk.newest(), desk.song.made.song().next_number()),
+        (newest, next)
+    );
+    assert_eq!(desk.stage().waiting(), []);
+
+    let said = desk.does(json!({"apply": "darker", "when": "now", "say": "darker"}));
+    assert!(said.starts_with(&format!("#{next} ")), "{said}");
+    assert_eq!(desk.newest(), next);
+    assert_eq!(desk.cutoff(), Some(300.0));
+    let clips = desk.records().of(Kind::Clip).map(|(id, _)| id);
+    let reply = clips
+        .filter(|id| desk.records().name(*id) == Some("Reply"))
+        .last();
+    assert_eq!(
+        desk.records().naming_of(reply.unwrap(), Kind::Note).count(),
+        2
+    );
+    desk.call("Fern", undo, json!({})).unwrap();
+    assert!(before == *desk.records(), "one undo takes back all of it");
+    assert!(
+        desk.refuses(edit, json!({"apply": "darker"}))
+            .contains("no try called")
+    );
+}
+
+#[test]
+fn applying_never_brings_back_what_a_person_deleted() {
+    let mut desk = desk();
+    // A new thing of the try isn't in the song either, but nobody deleted that.
+    desk.does(json!({"try": "a", "steps": [{"add": "macro", "name": "Bite"}]}));
+    let both = json!({"energy": "10 %", "bite": "20 %", "bass/answer.loop": "2 bars"});
+    desk.does(json!({"try": "a", "steps": [{"set": both}]}));
+    desk.does(json!({"try": "a", "steps": set("pads.level", "-3 dB")}));
+    let answer = desk.song.answer;
+    let number = desk.robin(Step::Remove(answer));
+    let no = desk.refuses(edit, json!({"apply": "a"}));
+    assert!(
+        no.contains("Edit 2 of \"a\"") && !no.contains("Edit 3"),
+        "{no}"
+    );
+    assert!(no.contains(&format!("#{number} Robin")), "{no}");
+    // It goes on without that one, and says so.
+    let said = desk.does(json!({"try": "a", "steps": set("pads.pan", "20 %")}));
+    assert!(said.contains("Edit 2 of \"a\""), "{said}");
+    assert!(desk.records().get(answer).is_none());
+    // Once it's back, all of it fits.
+    desk.song
+        .made
+        .stage
+        .undo(number, Ask::person(by("Robin")))
+        .unwrap();
+    desk.call("Fern", look, json!({})).unwrap();
+    desk.does(json!({"apply": "a"}));
+}
+
+#[test]
+fn what_a_person_changed_is_only_replaced_once_the_agent_has_read_of_it() {
+    let mut desk = desk();
+    desk.does(json!({"try": "a", "steps": set("bass/filter.cutoff", "400 Hz")}));
+    desk.robin(Step::set(desk.song.filter, "set.cutoff", 777.0));
+    // Working on the try shows it as it is there, so that isn't having seen Robin's.
+    desk.does(json!({"try": "a", "steps": set("bass/filter.cutoff", "500 Hz")}));
+    let no = desk.refuses(edit, json!({"apply": "a"}));
+    assert!(
+        no.contains("Someone else changed this") && no.contains("777"),
+        "{no}"
+    );
+    assert_eq!(desk.cutoff(), Some(777.0));
+    desk.does(json!({"apply": "a"}));
+    assert_eq!(desk.cutoff(), Some(500.0));
+}
+
+#[test]
+fn each_agent_has_its_own_tries() {
+    let mut desk = desk();
+    desk.does(json!({"try": "a", "steps": set("bass.level", "-6 dB")}));
+    let its = json!({"try": "a", "steps": set("bass.level", "-12 dB")});
+    desk.call("Moss", edit, its).unwrap();
+    desk.does(json!({"apply": "a"}));
+    let says = |desk: &mut Desk, name| desk.call(name, look, json!({})).unwrap();
+    let line = "Your private tries, not in the song: \"a\" (1 edit)";
+    assert!(says(&mut desk, "Moss").contains(line));
+    assert!(!says(&mut desk, "Fern").contains("private tries"));
+}
+
+#[test]
+fn undo_takes_back_the_last_edit_and_drop_all_of_it() {
+    let mut desk = desk();
+    let before = desk.records().clone();
+    desk.does(json!({"try": "a", "steps": set("bass.level", "-6 dB")}));
+    desk.does(json!({"try": "a", "steps": set("bass.level", "-9 dB"), "say": "softer still"}));
+    let back = |desk: &mut Desk| desk.call("Fern", undo, json!({"try": "a"}));
+    assert_eq!(
+        back(&mut desk).unwrap(),
+        "Taken back: softer still\nYour try \"a\" has 1 edit now."
+    );
+    let said = desk.does(json!({"try": "a", "steps": set("bass.level", "-7 dB")}));
+    assert!(said.contains("It was -6 dB"), "{said}");
+    back(&mut desk).unwrap();
+    assert!(back(&mut desk).unwrap().ends_with("so it's gone."));
+    assert!(back(&mut desk).is_err());
+    desk.does(json!({"try": "b", "steps": set("bass.level", "-6 dB")}));
+    let said = desk.does(json!({"drop": "b"}));
+    assert_eq!(
+        said,
+        "Your try \"b\" is gone, with 1 edit in it. The song is as it was."
+    );
+    assert!(before == *desk.records());
+}
+
+#[test]
+fn what_cannot_be_in_a_try_is_refused() {
+    let mut desk = desk();
+    desk.does(json!({"try": "a", "steps": set("bass.level", "-6 dB")}));
+    let idea = json!({"add": "clip", "to": "bass", "name": "New", "row": true, "loop": "1 bar", "launch": true, "notes": "1|1 C2 1"});
+    let sample = json!({"add": "sample", "name": "x", "render": ["bass"], "bars": "1-2"});
+    let player = json!({"add": "player", "name": "gaps", "to": "bass/answer", "code": "1"});
+    for (fields, says) in [
+        (
+            json!({"try": "a", "steps": [idea]}),
+            "Nothing in a try plays",
+        ),
+        (
+            json!({"try": "a", "steps": [sample]}),
+            "takes work of its own first",
+        ),
+        (
+            json!({"try": "a", "steps": [player]}),
+            "The code of a player",
+        ),
+        (
+            json!({"try": "a", "steps": [{"keep": "last 4 bars"}]}),
+            "can't be kept in a try",
+        ),
+        (
+            json!({"try": "a", "when": "now", "steps": set("bass.level", "0 dB")}),
+            "Nothing in a try lands",
+        ),
+        (json!({"try": "a", "apply": "a"}), "only one of these"),
+        (
+            json!({"apply": "a", "steps": set("bass.level", "0 dB")}),
+            "only one of these",
+        ),
+        (
+            json!({"try": " ", "steps": set("bass.level", "0 dB")}),
+            "can't have that name",
+        ),
+        (
+            json!({"try": "a", "steps": set("bass.level", "loud")}),
+            "loud",
+        ),
+        (json!({"try": "a"}), "`edit` needs `steps`"),
+        (json!({}), "`edit` needs `steps`"),
+        (
+            json!({"apply": "b"}),
+            "You have no try called \"b\". Yours: \"a\" (1 edit)",
+        ),
+    ] {
+        let no = desk.refuses(edit, fields.clone());
+        assert!(no.contains(says), "{fields}: {no}");
+    }
+    let same = desk.does(json!({"try": "a", "steps": set("bass.level", "-6 dB")}));
+    assert!(
+        same.starts_with("It was all like that already, so nothing was added."),
+        "{same}"
+    );
+    for n in 1..MOST_TRIES {
+        desk.does(json!({"try": format!("{n}"), "steps": set("bass.level", "-6 dB")}));
+    }
+    let more = json!({"try": "one more", "steps": set("bass.level", "-6 dB")});
+    assert!(desk.refuses(edit, more).contains("8 tries already"));
+}

@@ -2,7 +2,7 @@
 //! send, the song goes on, and a refusal changes nothing.
 use crate::names::Names;
 use crate::test_song::{Small, by, from_outside, small, who};
-use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
+use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, Tries, edit, look, undo, words};
 use serde_json::{Map, Value, json};
 use song::random::Dice;
 use song::{Hold, Id, Kind, Records, Song, Step, Who};
@@ -15,6 +15,7 @@ const AGENTS: [&str; 3] = ["Fern", "Moss", "Juniper"];
 struct Pretend {
     song: Small,
     seen: HashMap<Who, Seen>,
+    tries: HashMap<Who, Tries>,
 }
 
 impl Dawai for Pretend {
@@ -75,6 +76,14 @@ impl Dawai for Pretend {
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
     }
+
+    fn take_tries(&mut self, who: &Who) -> Tries {
+        self.tries.remove(who).unwrap_or_default()
+    }
+
+    fn keep_tries(&mut self, who: &Who, tries: Tries) {
+        self.tries.insert(who.clone(), tries);
+    }
 }
 
 /// Who writes the edits. Someone careful still gets some wrong, because of what the song is like.
@@ -105,6 +114,21 @@ impl Pretend {
             dawai: self,
         };
         run(&mut call).map_err(|no| no.to_string())
+    }
+}
+
+/// The same call in one of the agent's private tries, or one that applies, drops or takes back part of one.
+fn privately(dice: &mut Dice, tool: &'static str, mut fields: Value) -> (&'static str, Value) {
+    let name = dice.pick(["a", "b"]).unwrap();
+    match (tool, dice.whole(1, 8)) {
+        ("look", _) => (tool, fields),
+        ("undo", _) => (tool, json!({"try": name})),
+        (_, 1 | 2) => (tool, json!({"apply": name})),
+        (_, 3) => (tool, json!({"drop": name})),
+        _ => {
+            fields["try"] = name.into();
+            (tool, fields)
+        }
     }
 }
 
@@ -734,7 +758,9 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
 }
 
 /// How many edits of several steps went in, and how many were refused.
-fn try_all(seed: u64, calls: usize) -> (usize, usize) {
+fn try_all(seed: u64, calls: usize, in_private: bool) -> (usize, usize) {
+    // Dice of its own, so that the songs without it stay what they were.
+    let mut own = Dice::new(!seed);
     let newest = |dawai: &Pretend| {
         let song = dawai.stage().song();
         song.since(0).next_back().map(|change| change.number)
@@ -743,6 +769,7 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
     let mut dawai = Pretend {
         song: small(),
         seen: HashMap::new(),
+        tries: HashMap::new(),
     };
     let sample = [
         ("name", "break".into()),
@@ -796,6 +823,11 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
                 ("edit", json!({"steps": steps}))
             }
         };
+        let (tool, fields) = match in_private && !own.one_in(3) {
+            true => privately(&mut own, tool, fields),
+            false => (tool, fields),
+        };
+        let is_private = fields.get("try").is_some();
         let which = format!("seed {seed}, call {n}: {name}: {tool} {fields}");
         let was = newest(&dawai);
         // A fault here would take the song away from everyone.
@@ -817,6 +849,10 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
             assert!(undone.is_ok(), "{which}: {undone:?}");
             assert!(before == *dawai.stage().song().records(), "{which}");
         }
+        if is_private {
+            assert!(before == *dawai.stage().song().records(), "{which}");
+            assert_eq!(newest(&dawai), was, "{which}");
+        }
         let text = said.unwrap_or_else(|no| no);
         assert!(
             text.chars().count() < 8_000 && !text.is_empty(),
@@ -836,13 +872,13 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
 }
 
 /// checks/deep/agents-random-songs asks for more. The last "this song" line of a failure says how to try that song alone.
-fn try_songs(usual: u64, calls: usize) {
+fn try_songs(usual: u64, calls: usize, in_private: bool) {
     let (mut went, mut refused) = (0, 0);
     let first = from_outside("AGENTS_SEED", 0);
     let songs = from_outside("AGENTS_SONGS", usual);
     for seed in first..first + songs {
         println!("this song: AGENTS_SEED={seed} AGENTS_SONGS=1");
-        let (some, others) = try_all(seed, calls);
+        let (some, others) = try_all(seed, calls, in_private);
         went += some;
         refused += others;
     }
@@ -856,11 +892,22 @@ fn try_songs(usual: u64, calls: usize) {
 
 #[test]
 fn whatever_agents_send_the_song_goes_on() {
-    try_songs(6, 60);
+    try_songs(6, 60, false);
 }
 
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn whatever_agents_send_the_song_goes_on_in_full() {
-    try_songs(40, 120);
+    try_songs(40, 120, false);
+}
+
+#[test]
+fn whatever_agents_put_in_a_private_try_the_song_goes_on() {
+    try_songs(6, 60, true);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn whatever_agents_put_in_a_private_try_the_song_goes_on_in_full() {
+    try_songs(40, 120, true);
 }

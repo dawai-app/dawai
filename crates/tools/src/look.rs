@@ -44,6 +44,8 @@ pub struct Room<'a> {
     pub unheard: &'a [u64],
     /// Why the song can't be saved right now, if it can't.
     pub cant_save: Option<String>,
+    /// The agent's own private tries, in short.
+    pub tries: Option<String>,
     /// Whether a change is heard while the song plays. If not, a reply says nothing of what lands when: what's in the
     /// song is all there is.
     pub while_playing: bool,
@@ -176,6 +178,9 @@ pub(crate) fn news(call: &mut Call) -> News {
 
 fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String, Refusal> {
     let failed = call.dawai.failed();
+    let own = call.dawai.take_tries(call.by);
+    let tries = own.in_short();
+    call.dawai.keep_tries(call.by, own);
     let call = &*call;
     let text = |name| call.fields.get(name).and_then(|field| field.as_str());
     let at = call.fields.get("at").and_then(|at| at.as_array());
@@ -193,6 +198,7 @@ fn read_with(call: &mut Call, seen: &mut Seen, is_first: bool) -> Result<String,
     let unheard = call.dawai.unheard(call.by);
     let room = Room {
         cant_save: call.dawai.cant_save(),
+        tries,
         stage: call.dawai.stage(),
         is_playing: playback.is_playing,
         is_silent: playback.is_playing && !call.dawai.is_wanted(),

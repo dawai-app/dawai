@@ -18,7 +18,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `note-tools` | Swing, transpose and so on, one file each | song, time |
 | `engine` | Plays a plan | kit, time |
 | `translator` | Turns the song into a plan, and speaks to the engine in the song's words | song, engine, kit, time |
-| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
+| `stage` | Who is here, when changes land, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, measure, time |
 | `link` | The window's connection | stage, song, time, and kit for what nodes say about themselves |
 | `mac` | The Mac's sound device | engine, kit, time |
@@ -222,6 +222,13 @@ Each says who did it. If a player did, it also says who started that player, so 
 ## Private tries
 
 A try is a list of edits on top of the current song, not a copy. It belongs to whoever made it. When the song moves on, the try is worked out again on the new one, and any edit that no longer fits is reported. Applying it is one change, and one undo.
+
+- **The stage never hears of a try** until it's applied, so it can't change what plays, what waits or the log. `tools` has the rules, and the open song only holds each agent's tries. They're gone when it closes.
+- **Each edit is kept as the plain steps it became,** with the ids they were given, so it means the same later, whatever anyone has renamed.
+- **It's worked out at every call that uses it, as one change,** because that's how it's applied (`Song::on_top`). Only if that's refused is it gone through edit by edit. One that doesn't fit is left out whole, and so is what hangs on it. It stays in the list, because it can fit again. `apply` is refused until all of them fit.
+- **Taking away what's gone already counts as done.** Setting something that's gone doesn't fit, so applying never brings back what someone deleted.
+- **Nothing said about a try counts as [seen](tools.md#look).** What others changed is looked at when it's applied, as for any edit.
+- At most 8 tries for each agent, and 5,000 plain steps in one.
 
 ## The log
 
