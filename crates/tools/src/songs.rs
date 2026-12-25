@@ -16,7 +16,7 @@ mod no;
 mod tests;
 
 pub use no::{Cant, No};
-pub(crate) use no::{capital, listed};
+pub(crate) use no::{a_sentence, capital, listed};
 
 /// The most characters in a song's name, and the most bytes. A Mac takes 255 bytes for a file, and this gets an ending.
 pub(crate) const LONGEST: usize = 80;

@@ -2541,6 +2541,14 @@ impl link::Dawai for OpenSong {
         &self.people
     }
 
+    fn exports(&self) -> Vec<link::Export> {
+        self.exports_for_windows()
+    }
+
+    fn cancel_export(&mut self, number: u64, by: &Who) -> bool {
+        OpenSong::cancel_export(self, number, by)
+    }
+
     fn agents_can_edit(&self) -> bool {
         tools::has("edit")
     }

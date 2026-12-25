@@ -1,6 +1,6 @@
 //! Real connections to a small dawai: what's said, to whom, and in what order.
 use common::{Desk, SECRET, Window, agent};
-use link::{OfSongs, SongsWent};
+use link::{OfSongs, SongsWent, WantsExport};
 use nodes as _;
 use serde_json::{Value, json};
 use song::{
@@ -1035,7 +1035,7 @@ fn what_a_window_asks_about_other_songs_holds_nothing_up() {
     let wrong = "There's already a song called “Rain”.".to_string();
     let taken = SongsWent::Refused {
         wrong,
-        is_name: true,
+        field: Some("name"),
     };
     desk.answers(asked.next().unwrap(), taken);
     assert_eq!(one.until(new).pop().unwrap()["field"], "name");
@@ -1066,6 +1066,70 @@ fn once_a_window_was_told_that_it_took_too_long_nothing_can_come_of_it() {
     let ask = window.asks(json!({"is": "pause"}));
     let all = window.until(ask);
     assert!(all.iter().all(|one| one.get("songs").is_none()), "{all:?}");
+}
+
+#[test]
+fn an_export_is_read_whole_or_refused_and_can_be_cancelled() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for wrong in [
+        json!({"bars": {"first": 1}}),
+        json!({"name": 7}),
+        json!({"stems": "yes"}),
+        json!({"rate": null}),
+    ] {
+        let mut ask = json!({"is": "export", "depth": "24-bit", "rate": 48_000});
+        ask.as_object_mut()
+            .unwrap()
+            .extend(wrong.as_object().unwrap().clone());
+        let ask = window.asks(ask);
+        assert_eq!(window.until(ask).pop().unwrap()["is"], "refused", "{wrong}");
+    }
+    // Once something that was asked later is answered, dawai has it.
+    let arrived = |window: &mut Window| {
+        let later = window.asks(json!({"is": "pause"}));
+        window.until(later);
+        desk.songs().remove(0)
+    };
+    let ask = window.asks(common::example("window-export"));
+    let asked = arrived(&mut window);
+    let wants = |stems, bars, name: Option<&str>, depth: &str, rate| {
+        OfSongs::Export(WantsExport {
+            depth: depth.into(),
+            rate,
+            name: name.map(String::from),
+            bars,
+            stems,
+        })
+    };
+    let all = wants(false, Some((17, 32)), Some("Rain song"), "24-bit", 48_000);
+    assert_eq!(asked.wants, all);
+    let going = link::Export {
+        number: 2,
+        name: "Rain song.wav".into(),
+        by: Who::new("a1"),
+        by_name: "Moss".into(),
+        bars: Some((17, 32)),
+        how: link::ExportIs::Going(0.0),
+    };
+    desk.does(move |program| program.exports.push(going));
+    desk.answers(asked, SongsWent::Exports(2));
+    let said = window.until(ask);
+    assert_eq!(said.last().unwrap()["export"], 2);
+    // The answer comes after the list that has it.
+    assert_eq!(said[0]["exports"][0]["by_name"], "Moss");
+
+    window.asks(common::example("window-export-stems"));
+    let stems = arrived(&mut window).wants;
+    assert_eq!(stems, wants(true, None, None, "32-bit float", 44_100));
+
+    let ask = window.asks(json!({"is": "cancel_export", "export": 3}));
+    assert_eq!(window.until(ask).pop().unwrap()["why"], "not_there");
+    let ask = window.asks(json!({"is": "cancel_export", "export": 2}));
+    let said = window.until(ask);
+    assert_eq!(said[0]["exports"][0]["how"], "cancelled");
+    assert_eq!(said.last().unwrap()["is"], "answer");
 }
 
 /// A song with two tracks, and an agent's clip of 8 quarters on the first: the desk, the window, both tracks and the clip.

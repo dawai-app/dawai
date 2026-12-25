@@ -8,6 +8,7 @@
 //! The disk can be slow, and nothing waits for it here. See [`Windows::tell_who_waits`] and [`Windows::wants_songs`].
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
+use crate::exports;
 use crate::keeps;
 use crate::line::Text;
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
@@ -35,7 +36,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 22] = [
+const TAKES: [&str; 24] = [
     "edit",
     "turn",
     "undo",
@@ -58,6 +59,8 @@ const TAKES: [&str; 22] = [
     "find",
     "would_keep",
     "keep",
+    "export",
+    "cancel_export",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -129,6 +132,8 @@ pub struct Windows {
     heard: Option<Instant>,
     /// When it was last looked whether the song having played on took a keep out of those that can be changed.
     keeps_looked: Option<Instant>,
+    /// When it was last looked how far the exports are.
+    exports_looked: Option<Instant>,
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
@@ -160,6 +165,8 @@ struct Window {
     hands: BTreeMap<String, Step>,
     /// Is there while the songs are being listed for it.
     listing: Weak<()>,
+    /// Is there while an export is being taken on for it.
+    exporting: Weak<()>,
 }
 
 /// What became of one request.
@@ -233,6 +240,7 @@ impl Windows {
             is_new: false,
             heard: None,
             keeps_looked: None,
+            exports_looked: None,
             told: None,
             names: 0,
             wants: vec![],
@@ -385,6 +393,7 @@ impl Windows {
                 answers: VecDeque::new(),
                 hands: BTreeMap::new(),
                 listing: Weak::new(),
+                exporting: Weak::new(),
             });
             (self.windows.len() - 1, 0)
         });
@@ -472,6 +481,7 @@ impl Windows {
             taken: messages::taken(&settings),
             given: messages::given(&stage.given()),
             keeps: messages::keeps(stage.changeable()),
+            exports: exports::told(&dawai.exports(), &self.you),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -556,6 +566,28 @@ impl Windows {
         self.keeps_looked = Some(Instant::now());
         let keeps = messages::keeps(dawai.stage().changeable());
         if keeps != self.now.keeps {
+            self.tell(dawai, None);
+        }
+    }
+
+    /// How often it's looked how far exports are.
+    pub const WATCHES: Duration = Duration::from_millis(100);
+
+    /// Whether windows have been told of an export that hasn't ended. Then call [`tell_exports`](Self::tell_exports) again after
+    /// [`WATCHES`](Self::WATCHES).
+    pub fn watch_exports(&self) -> bool {
+        self.is_anyone_there() && exports::go_on(&self.now.exports)
+    }
+
+    /// An export goes on by itself, on a thread of its own, so nothing else says that there's news of one.
+    pub fn tell_exports(&mut self, dawai: &impl Dawai) {
+        self.is_about(dawai);
+        let lately = |at: Instant| at.elapsed() < Self::WATCHES;
+        if !self.is_anyone_there() || self.exports_looked.is_some_and(lately) {
+            return;
+        }
+        self.exports_looked = Some(Instant::now());
+        if exports::told(&dawai.exports(), &self.you) != self.now.exports {
             self.tell(dawai, None);
         }
     }
@@ -691,6 +723,10 @@ impl Windows {
                 &mut self.windows[window].listing,
                 "dawai is still looking for your songs.",
             ),
+            OfSongs::Export(_) => (
+                &mut self.windows[window].exporting,
+                "dawai is still busy with the last export you asked for. Try again in a moment.",
+            ),
             _ => (
                 &mut self.opening,
                 "Another song is being opened already. Try again in a moment.",
@@ -783,8 +819,7 @@ impl Windows {
                         if since.elapsed() > self.waits {
                             let open = dawai.stage().song().records().name(Id::SONG);
                             let wrong = wants.too_slow(open.unwrap_or_default());
-                            let is_name = false;
-                            let went = SongsWent::Refused { wrong, is_name };
+                            let went = SongsWent::Refused { wrong, field: None };
                             answers.push((n, ask, Answer::songs(ask, &went)));
                         }
                         continue;
@@ -897,6 +932,13 @@ impl Windows {
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
             }
+            ("cancel_export", _) => match ask.get("export").and_then(Json::as_u64) {
+                Some(export) if dawai.cancel_export(export, &by.who) => {
+                    Answer::done(number, None, &nothing_new)
+                }
+                Some(_) => Answer::no_such_export(number),
+                None => Answer::cannot(number, "it doesn't say which export"),
+            },
             ("play", _) => plain(dawai.play(by)),
             ("pause", _) => plain(dawai.pause(by)),
             ("silence", _) => plain(dawai.silence(by)),

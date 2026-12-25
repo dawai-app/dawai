@@ -53,7 +53,7 @@ pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
-pub use project::OtherSong;
+pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
@@ -403,11 +403,13 @@ pub struct NewExport {
     pub rate: u32,
     /// Where each bar ends, in seconds from the start.
     pub bars: Vec<f64>,
+    /// The numbers of the first bar and the last, if it's only some of the song.
+    pub some: Option<(i64, i64)>,
     pub by: Who,
     /// What they're called, which the next song may not know.
     pub by_name: String,
-    /// Puts what came of it into words. The song it's about can be gone by then.
-    pub says: Box<dyn FnOnce(&Exported) -> String + Send>,
+    /// Says what came of it. The song it's about can be gone by then.
+    pub says: Box<dyn FnOnce(&Exported) -> Finished + Send>,
 }
 
 /// How each value is written in an exported file.
@@ -418,16 +420,39 @@ pub enum Depth {
     Float32,
 }
 
+impl Depth {
+    const NAMES: [(&str, Depth); 3] = [
+        ("16-bit", Depth::Int16),
+        ("24-bit", Depth::Int24),
+        ("32-bit float", Depth::Float32),
+    ];
+
+    /// By its name for people and agents, such as `24-bit`.
+    pub fn called(name: &str) -> Option<Depth> {
+        let known = Depth::NAMES.iter().find(|(known, _)| *known == name);
+        known.map(|(_, depth)| *depth)
+    }
+
+    fn name(self) -> &'static str {
+        let known = Depth::NAMES.iter().find(|(_, depth)| *depth == self);
+        known.expect("each has a name").0
+    }
+}
+
 /// An export that's waiting, going or has ended.
 pub trait Exporting: Send {
+    /// Its own, for as long as dawai runs, whatever it's called.
+    fn number(&self) -> u64;
     /// Such as `Night Drive.wav`, or `Night Drive stems` for a folder.
     fn name(&self) -> String;
     /// Who asked for it.
     fn by(&self) -> Who;
     fn by_name(&self) -> String;
     fn how(&self) -> HowItIs;
-    /// One that's going is stopped within a moment. One that's done stays as it is.
-    fn cancel(&self);
+    /// The numbers of the first bar and the last, if it's only some of the song.
+    fn bars(&self) -> Option<(i64, i64)>;
+    /// One that's going is stopped within a moment. One that's done stays as it is. `by`: nobody, if it's dawai itself.
+    fn cancel(&self, by: Option<&Who>);
 }
 
 /// A file that's been made, or a folder of stems.
@@ -446,6 +471,22 @@ pub struct Exported {
     pub off: Vec<Id>,
 }
 
+/// What came of an export: in words for agents, and what a window makes its own words from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Finished {
+    pub said: String,
+    pub seconds: f64,
+    /// As in [`Exported`].
+    pub over: u64,
+    /// The bars that are silent, by their numbers in the song: the first and the last of each run of them. Not said for stems.
+    pub silent: Vec<(i64, i64)>,
+    /// How many files a folder of stems got.
+    pub files: Option<usize>,
+    pub still_sounding: bool,
+    /// The names of the nodes that broke on the way.
+    pub broke: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum HowItIs {
     Waiting,
@@ -453,12 +494,14 @@ pub enum HowItIs {
     Going {
         done: f64,
     },
-    /// What came of it, in words.
-    Done(String),
+    Done(Finished),
     /// Why, in words. Nothing is left of it.
     Failed(String),
     /// Nothing is left of it.
-    Cancelled,
+    Cancelled {
+        /// Nobody, if dawai did it by itself, such as when it stops.
+        by: Option<Who>,
+    },
 }
 
 impl HowItIs {

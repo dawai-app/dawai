@@ -56,6 +56,7 @@
   "saving": {"saving": "yes"},
   "next": {},
   "moved": [], "taken": [], "keeps": [{"number": 410, "bars": 8}],
+  "exports": [{"export": 1, "name": "Rain song.wav", "by": "p1", "how": "going", "done": 0.62}],
   "given": [],
   "happened": [
     {"change": {"edit": 409, "who": "a2", "date": 1797900000000, "bar": 1, "called": "opened the filter", "title": "changed Bass Cutoff from 300 Hz to 400 Hz", "undoes": []}},
