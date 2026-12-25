@@ -2973,3 +2973,41 @@ fn timeline_clip(song: &Song, track: Id) -> Id {
         .find(|clip| records.value(*clip, "at").is_some())
         .unwrap()
 }
+
+/// Each is taken, turned and let go of with so many samples in between. With few, or on a slow computer, the song's clock hasn't
+/// moved on a tick by then.
+#[test]
+fn a_knob_that_a_hand_turned_in_no_time_is_kept_too() {
+    for (samples, apart) in [(0, 0), (0, 700), (25, 0), (50, 700), (3_000, 0)] {
+        let (song, _, says, _) = that_can_be_heard();
+        let mut jam = Jam::new(song);
+        jam.plays();
+        jam.goes(BAR + 960);
+        for (node, to) in says.iter().zip([40.0, 60.0]) {
+            for value in [10.0, 25.0, to] {
+                let step = Step::set(*node, "set.more", value);
+                link::Dawai::turns(&mut jam.open, step, person()).unwrap();
+                jam.open.go_on(samples, |_| ()).unwrap();
+            }
+            let step = Step::set(*node, "set.more", to);
+            link::Dawai::lets_go(&mut jam.open, step, person()).unwrap();
+            jam.open.go_on(apart, |_| ()).unwrap();
+        }
+        jam.goes(BAR);
+        let keep = jam.would(2, None).unwrap();
+        let has = |node| keep.moved.get(&(node, "more".to_string())).is_some();
+        assert_eq!(says.map(has), [true; 2], "{samples}, {apart}");
+        assert_eq!(keep.stay().count(), 2, "{samples}, {apart}");
+        jam.keeps(&keep);
+        sounds_the_same(&jam, &keep);
+        // Both begin where they were, and not where they were left.
+        let mut fresh = Jam::new(jam.song());
+        fresh.plays();
+        let [first, last] = [480, BAR + 1_920].map(|at| {
+            link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
+            fresh.goes(480);
+            says.map(|node| is_at(&fresh, node))
+        });
+        assert_eq!((first, last), ([0.0; 2], [40.0, 60.0]));
+    }
+}

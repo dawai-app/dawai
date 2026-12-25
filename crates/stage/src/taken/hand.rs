@@ -73,8 +73,13 @@ impl Stage {
     /// If the node is gone from the song there's no edit, and the hand keeps the setting where it is. So nothing jumps while the
     /// removal waits, nor when it's cancelled or undone.
     pub fn lets_go(&mut self, node: Id, id: &str, edit: Option<u64>) {
+        let which = (node, id.to_string());
+        let was_on = self.hand_on(node, id).is_some();
         self.takes_the_hand_off(node, id, edit);
-        self.notes_the_setting(&(node, id.to_string()));
+        self.notes_the_setting(&which);
+        if was_on && edit.is_some() && self.is_over(&which) {
+            self.notes_what_a_hand_left(&which);
+        }
     }
 
     fn takes_the_hand_off(&mut self, node: Id, id: &str, edit: Option<u64>) {
