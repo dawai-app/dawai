@@ -412,48 +412,90 @@ fn amount(value: f64) -> Went {
 }
 
 /// 90 % would become 36 dB, the end of the range.
+/// The loop with 90 % is asked for before the swap and heard after it, and so are the ones that come later.
 #[test]
-fn a_number_for_a_node_that_was_swapped_since_is_never_heard_in_another_unit() {
-    let (mut t, node) = with_a("multiply");
-    let stored = t.stage.is_stored_at(node, "amount");
-    let gives = |_, n| match n {
-        1 => Some(Ok(Gave {
-            notes: Some(vec![]),
-            ..Gave::default()
-        })),
-        2 => amount(90.0),
-        _ => amount(20.0),
-    };
-    t.cue(vec![t.starts(0)]);
-    t.plays_on(0.95, gives);
-    assert_eq!(t.stage.is_stored_at(node, "amount"), stored);
-    t.edits(Step::set(node, "is", "drive"));
-    let stored = t.stage.is_stored_at(node, "amount");
-    t.plays_on(1.05, gives);
-    assert_eq!(t.stage.is_stored_at(node, "amount"), stored);
-    assert_eq!((t.has(), t.how(0)), (None, vec![PlayersSetting::IsGone]));
-    // The next loop is made for what's there now.
-    t.plays_on(2.05, gives);
-    let is = t.stage.is_stored_at(node, "amount");
-    assert_eq!((is, t.has()), (Some(20.0.into()), Some(0)));
+fn a_number_is_never_heard_in_another_unit_until_there_is_new_code_or_a_new_start() {
+    for is_new_code in [true, false] {
+        let (mut t, node) = with_a("multiply");
+        let gives = |_, _| amount(90.0);
+        let is = |t: &Tried| t.stage.is_stored_at(node, "amount").unwrap();
+        t.cue(vec![t.starts(0)]);
+        t.plays_on(1.95, gives);
+        assert_eq!((is(&t), t.has()), (90.0.into(), Some(0)));
+        t.edits(Step::set(node, "is", "drive"));
+        let stored = t.stage.sound().value(node, "set.amount").unwrap();
+        for bars in [2.05, 2.5, 3.5, 4.5] {
+            t.plays_on(bars, gives);
+            assert_eq!((is(&t), t.has()), (stored.clone(), None), "at {bars}");
+            assert_eq!(t.how(0), [PlayersSetting::IsGone]);
+        }
+        match is_new_code {
+            true => drop(t.edits(Step::set(t.players[0], "code", "// 0, in dB"))),
+            false => t.cue(vec![t.starts(0)]),
+        }
+        let gives = |_, _| amount(20.0);
+        t.plays_on(6.5, gives);
+        assert_eq!((is(&t), t.has()), (20.0.into(), Some(0)));
+        assert_eq!(t.how(0), [PlayersSetting::Heard]);
+    }
 }
 
 #[test]
-fn a_player_that_has_a_setting_when_its_node_is_swapped_is_heard_again_from_the_next_loop_on() {
+fn once_the_first_node_is_back_the_player_is_heard_again() {
     let (mut t, node) = with_a("multiply");
-    let gives = |_, _| amount(20.0);
+    let gives = |_, _| amount(90.0);
     t.cue(vec![t.starts(0)]);
     t.plays_on(1.5, gives);
-    assert_eq!(t.has(), Some(0));
-    t.edits(Step::set(node, "is", "drive"));
-    let stored = t.stage.sound().value(node, "set.amount");
-    t.plays_on(1.7, gives);
-    assert_eq!(t.stage.is_stored_at(node, "amount"), stored);
-    assert_eq!(t.how(0), [PlayersSetting::IsGone]);
+    let swap = t.edits(Step::set(node, "is", "drive"));
     t.plays_on(3.5, gives);
+    assert_eq!(t.has(), None);
+    t.undoes(swap);
+    t.plays_on(5.5, gives);
     let is = t.stage.is_stored_at(node, "amount");
-    assert_eq!((is, t.has()), (Some(20.0.into()), Some(0)));
-    assert_eq!(t.how(0), [PlayersSetting::Heard]);
+    assert_eq!((is, t.has()), (Some(90.0.into()), Some(0)));
+}
+
+/// Its first loop is asked for while the old node still sounds.
+#[test]
+fn new_code_that_comes_with_a_swap_is_read_for_the_new_node() {
+    let (mut t, node) = with_a("multiply");
+    let percent = |_, _| amount(90.0);
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, percent);
+    let ask = Ask::person(by("p1")).at(When::AtBar(5));
+    let steps = vec![
+        Step::set(node, "is", "drive"),
+        Step::set(t.players[0], "code", "// 0, in dB"),
+    ];
+    t.stage.edit(steps, ask).unwrap();
+    // The fifth bar's loop is the fifth.
+    let gives = |_, n| amount(if n < 5 { 90.0 } else { 20.0 });
+    let is = |t: &Tried| t.stage.is_stored_at(node, "amount").unwrap();
+    t.plays_on(3.9, gives);
+    assert_eq!(is(&t), 90.0.into());
+    for bars in [4.1, 5.5, 6.5] {
+        t.plays_on(bars, gives);
+        assert_eq!((is(&t), t.has()), (20.0.into(), Some(0)), "at {bars}");
+    }
+}
+
+#[test]
+fn a_choice_that_the_new_node_lacks_doesnt_stop_the_player() {
+    let (mut t, node) = with_a("filter");
+    let gives = |_, _| {
+        let mut gave = sets("Both.kind", Moves::To(Setting::Text("High".into())));
+        gave.notes = Some(vec![]);
+        Some(Ok(gave))
+    };
+    t.cue(vec![t.starts(0)]);
+    t.plays_on(1.5, gives);
+    let is = |t: &Tried| t.stage.is_stored_at(node, "kind").unwrap();
+    assert_eq!(is(&t), "High".into());
+    t.edits(Step::set(node, "is", "noise"));
+    t.plays_on(4.5, gives);
+    assert_eq!((is(&t), t.has(), t.runs(0)), ("White".into(), None, true));
+    let tracks = t.stage.performed(Ticks(0)).players;
+    assert!(tracks[&t.tracks[0]].given.is_some(), "its notes play on");
 }
 
 /// The first turn was undone, so the player had it when the hand came again.
