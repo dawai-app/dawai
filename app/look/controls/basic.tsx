@@ -208,7 +208,9 @@ export function Actions({ button, label, items, small }: { button: ReactNode; la
   );
 }
 
-/** The same menu at a point, for a right-click or Cmd+Enter. Show it while there's a point, and drop it on `onClose`. */
+/** The same menu at a point, for a right-click or Cmd+Enter. Show it while there’s a point, and drop it on `onClose`. That
+ *  is called from `beforetoggle`, which comes as the menu closes. `toggle` comes later, and until then the menu would still
+ *  count as open: opened again at the same point, nothing would show. */
 export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: number }; label: string; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -222,7 +224,7 @@ export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: n
     };
   }, [at.x, at.y]);
   return (
-    <div ref={ref} className="popover actions at-pointer" popover="auto" role="menu" aria-label={label} onToggle={(e) => e.newState === "closed" && onClose()}>
+    <div ref={ref} className="popover actions at-pointer" popover="auto" role="menu" aria-label={label} onBeforeToggle={(e) => e.newState === "closed" && onClose()}>
       <Items items={items} close={() => ref.current?.hidePopover()} />
     </div>
   );
