@@ -1,7 +1,7 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
 use super::curves::automation;
 use super::joining::Flow;
-use super::{Automated, Cleared, Deed, Unautomated};
+use super::{Automated, Cleared, Deed, MovedBars, Unautomated};
 use crate::{Fact, Id, Kind, Part, Record, Records, Value, lookup};
 use std::collections::BTreeSet;
 
@@ -42,6 +42,8 @@ pub struct Outcome {
     pub automated: Vec<Automated>,
     /// Each setting that had a curve somewhere and has none there now, and what it follows instead.
     pub unautomated: Vec<Unautomated>,
+    /// Each time it put bars into the song or took some out, in order. [`Song::edit_as`](crate::Song::edit_as) wants them.
+    pub moved_bars: Vec<MovedBars>,
     /// The one larger action it was, if it was nothing else. It's for the title: see [`Song::edit_as`](crate::Song::edit_as).
     pub deed: Option<Deed>,
 }

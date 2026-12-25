@@ -75,6 +75,11 @@ impl<'a> Sides<'a> {
         sides
     }
 
+    /// Everything that the facts are about.
+    pub fn touched(&self) -> impl Iterator<Item = Id> {
+        self.before.keys().copied()
+    }
+
     pub fn now(&self) -> &'a Records {
         self.after
     }
