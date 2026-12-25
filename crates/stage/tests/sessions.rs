@@ -2563,7 +2563,9 @@ impl Session {
                     let some = others.iter().copied().filter(|_| !dice.one_in(3));
                     let mut group: BTreeSet<u64> = some.chain([line.number]).collect();
                     let whole = group.clone();
-                    group.retain(|n| undone_by(n).is_none_or(|undo| whole.contains(&undo)));
+                    group.retain(|n| {
+                        *n == line.number || undone_by(n).is_none_or(|undo| whole.contains(&undo))
+                    });
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
             }
