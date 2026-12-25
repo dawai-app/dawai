@@ -2687,6 +2687,49 @@ fn a_clip_cut_twice_waits_for_a_change_to_it_though_the_middle_piece_is_gone() {
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
+/// As sessions 320037 and 300638 found. A rename matters to nothing else that's held, but the second part of a clip has the new
+/// name already, so the cut waits for it.
+#[test]
+fn a_cut_lands_with_the_rename_it_waited_for_or_one_that_settles_that() {
+    for a_person_renames_it_first in [false, true] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let (_, make) = sample(&mut t, "kick.wav");
+        let clip = t.stage.make_steps(|song| song.new_id(Kind::Clip));
+        let fields = [
+            ("in", t.track.into()),
+            ("name", "Late".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("at", time(8 * BAR)),
+            ("for", time(2 * BAR)),
+        ];
+        let makes = vec![make, Step::make(clip, fields)];
+        t.stage.edit(makes, person()).unwrap();
+        // A rename only waits if its clip does. When that's there, it's for the next beat.
+        let rename = |to: &str| vec![Step::set(clip, "name", to)];
+        let renames = t.stage.edit(rename("Fill"), agent(When::Beat));
+        let renames = renames.unwrap().unwrap().number;
+        assert!(t.stage.loaded(&["kick.wav"]).is_some());
+        let (part, (steps, outcome)) = t.stage.make_steps(|song| {
+            let mut draft = song.draft();
+            let part = draft.split_clip(clip, Ticks(9 * BAR)).unwrap();
+            (part, draft.done())
+        });
+        let ask = agent(When::Bar).cutting(&outcome.cut);
+        let cut = t.stage.edit(steps, ask).unwrap().unwrap();
+        assert_eq!(t.waiting(&cut).needs, [renames]);
+        if a_person_renames_it_first {
+            t.stage.edit(rename("Break"), person()).unwrap();
+        } else {
+            t.stage.play_to(2 * SAMPLES + 24_000 + 1);
+        }
+        assert!(t.stage.sound().get(part).is_some());
+        let all = t.stage.waiting();
+        assert!(all.iter().all(|w| w.number != cut.number), "{all:?}");
+    }
+}
+
 /// Its own bar has gone by, so it gets the next one, like an edit whose recording came late. A cut can be heard: this one
 /// clears a bar.
 #[test]

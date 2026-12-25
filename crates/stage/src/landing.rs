@@ -1186,7 +1186,26 @@ impl Landing {
     /// name or the like. That's most of what people do, and it should take no time however much is held.
     pub fn is_simple(&mut self, number: u64) -> bool {
         let mut facts = self.pending[&number].facts.iter();
-        facts.all(changes_no_more_than_a_number) && self.would(&[number].into(), false).is_ok()
+        facts.all(changes_no_more_than_a_number)
+            && !self.lets_a_cut_land(number)
+            && self.would(&[number].into(), false).is_ok()
+    }
+
+    /// Whether the second part of a clip that was cut waits for this one, or for an older one that this one settles.
+    fn lets_a_cut_land(&self, number: u64) -> bool {
+        let sets = |number: u64| {
+            let facts = self.pending.get(&number).into_iter();
+            facts
+                .flat_map(|change| &change.facts)
+                .filter_map(|fact| match fact {
+                    Fact::Set { id, field, .. } => Some((*id, *field)),
+                    _ => None,
+                })
+        };
+        let mut waited_for = self.parts.values().flatten();
+        waited_for.any(|on| {
+            *on == number || *on < number && sets(*on).any(|spot| sets(number).any(|s| s == spot))
+        })
     }
 
     /// Asks what has to happen before this one can land, as things are now. With `keep`, what was found before stands
