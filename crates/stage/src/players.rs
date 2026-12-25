@@ -330,6 +330,10 @@ impl Players {
         self.runs.is_empty() && self.starting.is_empty()
     }
 
+    pub fn runs_now(&self) -> Vec<Id> {
+        self.runs.keys().copied().collect()
+    }
+
     /// Whether it runs, or is about to.
     pub fn has(&self, player: Id) -> bool {
         self.runs.contains_key(&player) || self.starting.contains_key(&player)

@@ -6,10 +6,5 @@ bin=$(realpath "$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' /tmp/build | head -1)"
 [ "$PART" = steps ] || which gdb || (sudo apt-get update -q; sudo apt-get install -yq gdb) > /dev/null 2>&1
 cd crates/stage; export STAGE_SEED=3034732 STAGE_SESSIONS=1
 "$bin" once_every --nocapture 2>&1 | while IFS= read -r l; do printf '%(%s)T %s\n' -1 "$l"; done > /tmp/o &
-sleep 20; p=$(pgrep -f "sessions-.*once_every" | head -1); echo "=== pid $p"
-if [ "$PART" = stack ]; then
-  for n in 1 2 3 4 5 6; do echo "=== stack $n"; sudo gdb -p $p -batch -ex "thread apply all bt 60" 2>/dev/null | grep -E "^#" | grep -E "stage::|song::|sessions::|time::" | sed 's/0x[0-9a-f]* in //; s/(.*) at / at /' | cut -c 1-170 | head -40; sleep 5; done
-else
-  sleep 30; echo "=== steps"; wc -l /tmp/o; grep "=== step" /tmp/o | tail -25 | cut -c 1-600; echo "=== last"; tail -5 /tmp/o | cut -c 1-900; date +%s
-fi
+sleep 30; grep -nE " (TURNS|TURN|RUNS|QUEUE) " /tmp/o | cut -c 1-2500; echo "=== the players"; grep -E "Player" /tmp/o | grep "=== step" | grep -oE "(Start|End)Player [^}]*}|Make \{ id: y[0-9]+.{0,300}" | tail -12; tail -c 3000 /tmp/o
 pkill -f "sessions-.*once_every"; exit 1

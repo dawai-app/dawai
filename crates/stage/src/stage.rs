@@ -419,7 +419,20 @@ impl Stage {
     /// still there.
     fn run(&mut self, sample: i64, moments: usize) -> (Vec<Landed>, Vec<Done>) {
         let (mut landed, mut done) = (vec![], vec![]);
+        let mut rounds = 0u64;
         loop {
+            rounds += 1;
+            if rounds == 3_000 {
+                println!("TURNS sample {sample} moments {moments} looking {} clock {:?} course {:?}", self.log.is_looking, self.clock, self.course());
+                for id in self.players.runs_now() {
+                    println!("RUNS {id:?} {:?}", self.player(id));
+                }
+                println!("QUEUE {:?}", self.queue.keys().collect::<Vec<_>>());
+            }
+            if rounds > 3_000 && rounds <= 3_012 {
+                println!("TURN {rounds} now {:?} next {:?} loop {:?} landed {} last {:?}", self.now(), self.next_moment(), self.next_loop(), landed.len(), landed.last());
+            }
+            if rounds == 3_012 { panic!("goes round") }
             // A cue can stop it on the way.
             if !self.is_playing() || landed.len() == moments {
                 return (landed, done);
