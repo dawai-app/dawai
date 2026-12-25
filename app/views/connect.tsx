@@ -29,9 +29,9 @@ export function Connect({ act, agents, trouble, open, onOpen }: { act: Act; agen
   );
 }
 
-/** In the Agents panel, for as long as no agent has come. */
+/** In the Agents panel, for as long as no agent is shown as here. */
 export const ConnectAgent = ({ onConnect }: { onConnect: () => void }) => (
-  <section><p className="none">No agent has used dawai since you opened it.</p><Button onPress={onConnect}>{WORDS}</Button></section>
+  <section><p className="none">No agent has used dawai lately.</p><Button onPress={onConnect}>{WORDS}</Button></section>
 );
 
 function Steps({ act, agents, trouble }: { act: Act; agents: boolean; trouble?: Trouble }) {

@@ -45,7 +45,8 @@ const STOPS: Duration = Duration::from_secs(2);
 /// The same for a song that's kept in a folder: to finish what it's doing, and then for the disk to take what's left.
 const LAST_SAVE: Duration = Duration::from_secs(20);
 
-/// Saving can begin to fail with nobody doing anything, so that's looked at this often too.
+/// Saving can begin to fail with nobody doing anything, and an agent grows quiet by doing nothing. So both are looked at this
+/// often too.
 const LOOKS: Duration = Duration::from_secs(1);
 
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
@@ -235,6 +236,7 @@ fn keep(
     let mut more = true;
     let mut saving = song.saving();
     let mut told_where = Instant::now();
+    let mut looked_who = Instant::now();
     let long = |song: &OpenSong, windows: &Windows| {
         let wakes = song.needs_waking()
             || song.is_reading()
@@ -270,6 +272,10 @@ fn keep(
             Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
+        if looked_who.elapsed() >= LOOKS {
+            looked_who = Instant::now();
+            news |= song.looks_who_is_here(looked_who);
+        }
         // Whatever that was, this is the one place to look at what's new in the song. So nobody has to say what they did,
         // to have it saved or to have the windows told. Mostly it only woke up and nothing is new, and then it doesn't look
         // for the windows: with many edits waiting, that takes a while.

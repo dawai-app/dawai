@@ -4,9 +4,10 @@ use crate::sounds::{self, NotAdded, Of};
 use crate::steps::{MadeUp, Wrong, find, value, wrong};
 use serde_json::{Map, Value as Json};
 use song::{
-    AddSample, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold, HoldSwitch,
-    Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order, Place,
-    PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value, Why,
+    AddSample, AddSend, AddTrack, ClipAt, CopyBars, CopyNode, CopyTrack, CurveOf, Ends, Hold,
+    HoldSwitch, Id, Kind, LONGEST, MoveNote, MovePoint, MoveRow, NewClip, NewCurve, NewNote, Order,
+    Place, PutPoints, Records, Refusal, ReplaceStretch, RowAt, SongDraft, Switched, Timed, Value,
+    Why,
 };
 use stage::{MOST_SHAPED, NotShaped, NoteTool, ToolRefusal, Which};
 use time::Ticks;
@@ -57,7 +58,7 @@ pub enum Made {
 
 type Does = fn(&mut Fields, &mut Doing) -> Result<Made, No>;
 
-const ACTIONS: [(&str, Does); 30] = [
+const ACTIONS: [(&str, Does); 33] = [
     ("put_mark", put_mark),
     ("move_marks", move_marks),
     ("put_clip", put_clip),
@@ -67,7 +68,10 @@ const ACTIONS: [(&str, Does); 30] = [
     ("split_clip", split_clip),
     ("clear", clear),
     ("copy_bars", copy_bars),
+    ("insert_bars", insert_bars),
+    ("remove_bars", remove_bars),
     ("add_track", add_track),
+    ("send", send),
     ("add_sample", add_sample),
     ("add_sound", add_sound),
     ("copy_track", copy_track),
@@ -386,6 +390,25 @@ fn copy_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     Ok(Made::Nothing)
 }
 
+/// The switches that are only held for a moment, such as a stutter's. The song knows none, so the window says which.
+fn fills(fields: &mut Fields) -> Result<Vec<Switched>, Wrong> {
+    let all = fields.may("fills", |fields, field| fields.each(field, switch))?;
+    Ok(all.unwrap_or_default())
+}
+
+fn insert_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (at, long, fills) = (fields.time("at")?, fields.time("long")?, fills(fields)?);
+    doing.draft.insert_bars(at, long, &fills)?;
+    Ok(Made::Nothing)
+}
+
+fn remove_bars(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (from, until) = (fields.time("from")?, fields.time("until")?);
+    let fills = fills(fields)?;
+    doing.draft.remove_bars(from, until, &fills)?;
+    Ok(Made::Nothing)
+}
+
 fn add_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let name = fields.may("name", |fields, field| fields.text(field))?;
     let name = name.unwrap_or_else(|| "Track 1".into());
@@ -395,6 +418,58 @@ fn add_track(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
         after: fields.may("after", |fields, field| fields.id(field))?,
     };
     Ok(Made::One(doing.draft.add_track(add)?))
+}
+
+/// A new way from a track to another, or to Master. A track goes somewhere only once, so where it goes already it's refused,
+/// also when the other one is new to the window: someone else was quicker, and their amount stays.
+fn send(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
+    let (from, to) = (fields.id("from")?, fields.id("to")?);
+    let level = fields.may("level", |fields, field| fields.read(field, Json::as_f64))?;
+    let tap = fields.may("tap", |fields, field| {
+        fields.read(field, |holds| match holds.as_str()? {
+            "after" => Some("after"),
+            "before" => Some("before"),
+            _ => None,
+        })
+    })?;
+    let records = doing.draft.records();
+    if let Some(cable) = way(records, from, to) {
+        let name = |id| records.name(id).unwrap_or_default();
+        return Err(No::Here(sounds::Not {
+            why: Why::InTheWay,
+            id: Some(cable),
+            name: None,
+            wrong: format!("{} already goes to {}", name(from), name(to)),
+            fix: "Change or remove the one that's there",
+        }));
+    }
+    let name = records.name(to).unwrap_or_default().to_string();
+    let name = records.free_name(from, &name);
+    let send = AddSend {
+        from,
+        to,
+        level,
+        tap,
+        name,
+    };
+    Ok(doing.draft.send(send)?.map_or(Made::Nothing, Made::One))
+}
+
+/// The cable by which a track, or something on it, goes to another.
+fn way(records: &Records, from: Id, to: Id) -> Option<Id> {
+    if from == to {
+        return None; // that's a loop, which the song says
+    }
+    let on_it = records.naming_of(from, Kind::Node);
+    let mut ends = std::iter::once(from).chain(on_it);
+    ends.find_map(|end| {
+        let is = |cable: Id, field, id| {
+            let its = records.get(cable).and_then(|cable| cable.get(field));
+            its.and_then(Value::id) == Some(id)
+        };
+        let mut cables = records.naming_of(end, Kind::Cable);
+        cables.find(|cable| is(*cable, "from", end) && is(*cable, "to", to))
+    })
 }
 
 /// The file that this window brought, as a recording of the song's. One that the song has already isn't made again.
@@ -712,18 +787,22 @@ fn hold_switch(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 }
 
 /// `with` has the names of what else is set while it's held.
-fn switched(fields: &mut Fields) -> Result<(Switched, Ticks, Ticks), Wrong> {
+fn switch(fields: &mut Fields) -> Result<Switched, Wrong> {
     let with = fields.may("with", |fields, field| {
         fields.read(field, |all| {
             let all = all.as_array()?.iter();
             all.map(|name| name.as_str().map(String::from)).collect()
         })
     })?;
-    let of = Switched {
+    Ok(Switched {
         node: fields.id("node")?,
         switch: fields.text("switch")?,
         with: with.unwrap_or_default(),
-    };
+    })
+}
+
+fn switched(fields: &mut Fields) -> Result<(Switched, Ticks, Ticks), Wrong> {
+    let of = switch(fields)?;
     Ok((of, fields.time("from")?, fields.time("until")?))
 }
 

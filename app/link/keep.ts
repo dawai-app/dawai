@@ -1,6 +1,6 @@
 // "Keep what I'm hearing": asks dawai what a Keep would do, or to do it, and puts its answer in the designer's words.
 import { barAt, startOf } from "../views/bars.ts";
-import type { Act, Keep, Said } from "../views/model.ts";
+import type { Act, Keep, Newest, Said, WouldKeep } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Kept, Keeping } from "./messages.ts";
 import { reason } from "./act.ts";
@@ -39,7 +39,7 @@ function then(kept: Kept, names: Names, done: boolean): string[] {
   const said: string[] = [], was = (many: number) => (done ? (many > 1 ? "were" : "was") : many > 1 ? "are" : "is");
   const clips = kept.replaces.reduce((n, r) => n + r.clips, 0);
   if (clips) said.push(done ? `They replaced ${count(clips, "clip")}.` : `Replaces ${count(clips, "clip")} on ${list(kept.replaces.map((r) => names.track(r.track)))}.`);
-  else if (!done) said.push("Nothing is there now.");
+  else if (!done) said.push("No clips are replaced.");
   // Those whose notes stay first.
   for (const stay of [true, false]) {
     const gone = (kept.players ?? []).filter((p) => !!p.notes_stay === stay).map((p) => `${names.player(p.id)} on ${names.track(p.track)}`);
@@ -56,10 +56,13 @@ function then(kept: Kept, names: Names, done: boolean): string[] {
   return said;
 }
 
+/** A long clip name is cut, so that neither the button nor the line runs on. */
+const short = (name: string) => (name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name);
+
 /** Why it begins before the newest bars. */
 function top(kept: Kept, names: Names) {
   if (!kept.newer) return;
-  const where = kept.round === undefined ? "the loop" : `“${names.clip(kept.round)}”`;
+  const where = kept.round === undefined ? "the loop" : `“${short(names.clip(kept.round))}”`;
   const out = kept.newer === 1 ? "the newest bar is" : `the newest ${kept.newer} bars are`;
   return { where: `where ${where} does`, out: `so ${out} left out.` };
 }
@@ -69,6 +72,19 @@ export function wouldSay(kept: Kept, asked: number, names: Names): string {
   const at = bars(kept, names), why = top(kept, names);
   const fewer = kept.bars < asked && !why ? [`Only ${count(kept.bars, "bar")} ${kept.bars === 1 ? "was" : "were"} played.`] : [];
   return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...fewer, ...then(kept, names, false), ...(why ? [`Starts ${why.where}, ${why.out}`] : [])].join(" ");
+}
+
+/** The newest bars, if some were left out. */
+function newestOf(kept: Kept, names: Names): Newest | undefined {
+  const why = top(kept, names);
+  if (!why) return;
+  return { starts: why.where, ...(kept.round !== undefined && { middle: `“${short(names.clip(kept.round))}” starts in the middle of its loop.` }) };
+}
+
+/** The line for the newest bars: where they go, and what that costs. */
+function newestSay(middle: string | undefined, kept: Kept, names: Names): string {
+  const at = bars(kept, names);
+  return [`${at[0]!.toUpperCase()}${at.slice(1)}.`, ...(middle ? [middle] : []), ...then(kept, names, false)].join(" ");
 }
 
 /** The notice once it's done. `playing`: a track still plays a clip from the grid. */
@@ -108,7 +124,7 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
     if (!Number.isInteger(what.bars) || what.bars < 1) return { refused: "Use whole bars, 1 or more.", field: "bars" };
     if (what.from !== undefined && (!Number.isInteger(what.from) || what.from < 1)) return { refused: "Use a bar number, 1 or more.", field: "from" };
     const { music } = dawai.known();
-    return { bars: what.bars, ...(what.from !== undefined && music && { at: startOf(music, what.from) }), ...(what.of !== undefined ? { of: Number(what.of) } : what.moment !== undefined && { moment: what.moment }) };
+    return { bars: what.bars, ...(what.newest && { newest: true }), ...(what.from !== undefined && music && { at: startOf(music, what.from) }), ...(what.of !== undefined ? { of: Number(what.of) } : what.moment !== undefined && { moment: what.moment }) };
   };
   /** Does it, and says so. */
   const keep = async (asks: Keeping) => {
@@ -128,7 +144,20 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
     say({ id: "kept", text: didSay(kept, asks.bars, names, playing), kept: String(number), change: number, actions: [{ name: "Undo", onPress: undo }] });
     return o;
   };
+  const wouldKeep = async (what: Keep): Promise<WouldKeep> => {
+    // Opened on the newest: what they're called comes with the usual ones, so those are asked about first.
+    const found = what.newest === true ? (await wouldKeep({ ...what, newest: undefined })).newest : undefined;
+    const newest = what.newest === true ? found : what.newest;
+    const asks = toAsk(what);
+    if ("refused" in asks) return {};
+    const names = namesNow(), o = await ask("would_keep", asks);
+    const its = found && { newest: found };
+    if (o.is === "done") return o.keep ? { jumped: !!o.keep.jumped, ...(what.newest ? { says: newestSay(newest?.middle, o.keep, names), ...its } : { says: wouldSay(o.keep, asks.bars, names), newest: newestOf(o.keep, names) }) } : {};
+    if (o.is !== "refused") return {};
+    return { ...its, ...(o.why.needs_place ? { says: "", jumped: true, moment: o.why.moment } : { says: reason(o.why) }) };
+  };
   return {
+    wouldKeep,
     keep: async (what) => {
       const asks = what ? toAsk(what) : { bars: PRESS };
       if ("refused" in asks) return asks;
@@ -139,14 +168,6 @@ export function keepActs({ dawai, ask, tell, say, unsay }: {
       // From the box it's said there. From a press, in a notice.
       if (what) return { refused: reason(why), ...(why.field === "bars" ? { field: "bars" as const } : why.field === "at" && { field: "from" as const }) };
       say({ id: "kept", text: reason(why) });
-    },
-    wouldKeep: async (what) => {
-      const asks = toAsk(what);
-      if ("refused" in asks) return {};
-      const names = namesNow(), o = await ask("would_keep", asks);
-      if (o.is === "done") return o.keep ? { says: wouldSay(o.keep, asks.bars, names), jumped: !!o.keep.jumped } : {};
-      if (o.is !== "refused") return {};
-      return o.why.needs_place ? { says: "", jumped: true, moment: o.why.moment } : { says: reason(o.why) };
     },
   };
 }

@@ -46,6 +46,8 @@ type Which = (Id, String);
 pub enum WhichBars {
     /// So many: the latest that begin at the top of what goes round, see [`Top`]. Without that, up to the last bar line.
     Last(usize),
+    /// So many, up to the last bar line, also if something goes round.
+    Newest(usize),
     /// These of the song, the last time they were heard.
     OfTheSong { from: Ticks, until: Ticks },
 }
@@ -81,6 +83,8 @@ pub struct Keep {
     /// The running ticks it was heard on.
     pub heard: (Ticks, Ticks),
     pub bars: usize,
+    /// It was asked for as [`WhichBars::Newest`]. The usual last bars can turn out to be the newest too, and that doesn't count.
+    pub is_newest: bool,
     /// For the last bars: what they begin at the top of, if it's anything.
     pub top: Option<Top>,
     /// The most that could be kept from this moment.
@@ -219,7 +223,7 @@ impl Stage {
     fn would_keep_in(&self, song: &Records, wish: &ToKeep) -> Result<Keep, CantKeep> {
         let all = Bars::heard(self, wish.moment);
         let map = time_map(song);
-        let WhichBars::Last(count) = wish.bars else {
+        let (WhichBars::Last(count) | WhichBars::Newest(count)) = wish.bars else {
             let made = self.works_out(song, wish, &all, &map, None);
             return made.map_err(|cant| self.fits_really(song, wish, cant));
         };
@@ -227,7 +231,10 @@ impl Stage {
         if most < count && all.are_more {
             return Err(CantKeep::TooLongAgo { most });
         }
-        let top = round::top(self, &all, wish.moment, count.min(most), &map);
+        let top = match wish.bars {
+            WhichBars::Last(_) => round::top(self, &all, wish.moment, count.min(most), &map),
+            _ => None,
+        };
         let made = self.works_out(song, wish, &all, &map, top);
         made.or_else(|cant| {
             // Bars from a top can be too much, or in the song already, where the newest aren't.
@@ -250,7 +257,7 @@ impl Stage {
         // With the bar lines inside. For the last bars that's where each begins: a signature that changed in the middle of a bar has
         // left older lines in it, and they aren't bars of what was asked for.
         let (from, to, lines) = match wish.bars {
-            WhichBars::Last(count) => {
+            WhichBars::Last(count) | WhichBars::Newest(count) => {
                 let newer = top.map_or(0, |top| top.newer);
                 let bars = &all.whole[newer..newer + count.min(most)];
                 let (Some((_, to)), Some((from, _))) = (bars.first(), bars.last()) else {
@@ -298,6 +305,7 @@ impl Stage {
             first: None,
             heard: (Ticks(from), Ticks(to)),
             bars,
+            is_newest: matches!(wish.bars, WhichBars::Newest(_)),
             top,
             most,
             at,
@@ -323,7 +331,9 @@ impl Stage {
         let mut in_clips = BTreeMap::new();
         for (track, spans) in heard.tracks {
             let moved = moved.on.get(&Some(track)).map_or(&[][..], Vec::as_slice);
-            keep.writes(track, (&spans, moved), is_elsewhere, song, &mut in_clips);
+            let written = &heard.written[&track];
+            let heard = (&spans[..], &written[..], moved);
+            keep.writes(track, heard, is_elsewhere, song, &mut in_clips);
         }
         keep.writes_moves(song, &moved, &in_clips);
         for (which, stays) in &mut keep.moved {
@@ -339,7 +349,7 @@ impl Stage {
         }
         let points = keep.moves.iter().map(|one| one.points.len());
         if keep.puts.iter().map(written).chain(points).sum::<usize>() > MOST_WRITTEN {
-            let from_the_end = matches!(wish.bars, WhichBars::Last(_));
+            let from_the_end = !matches!(wish.bars, WhichBars::OfTheSong { .. });
             let in_song = lines.iter().map(|line| line + at.0 - from);
             let bars = keep.fits(&in_song.collect::<Vec<_>>(), from_the_end);
             return Err(CantKeep::TooMuch { bars });
@@ -366,10 +376,15 @@ impl Stage {
                 Err(_) => None,
             }
         };
-        let last = |bars| tried(bars, WhichBars::Last(bars));
+        let last = |bars| match wish.bars {
+            WhichBars::Newest(_) => tried(bars, WhichBars::Newest(bars)),
+            _ => tried(bars, WhichBars::Last(bars)),
+        };
         let fits = match wish.bars {
             _ if bars == 0 => None,
-            WhichBars::Last(_) => last(bars).or_else(|| (1..bars).rev().take(TRIES).find_map(last)),
+            WhichBars::Last(_) | WhichBars::Newest(_) => {
+                last(bars).or_else(|| (1..bars).rev().take(TRIES).find_map(last))
+            }
             WhichBars::OfTheSong { from, until } => {
                 let all = Bars::heard(self, wish.moment);
                 let end = all.of_the_song(from, until).and_then(|(a, b)| {

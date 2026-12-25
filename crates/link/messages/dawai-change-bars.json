@@ -1,0 +1,16 @@
+{
+  "is": "change",
+  "change": {
+    "edit": 417,
+    "after": 416,
+    "who": "a2",
+    "date": 1798000020000,
+    "bar": 21,
+    "title": "added 4 bars at bar 17",
+    "lines": ["\"Answer\" on Bass: moved from bar 17 to bar 21"],
+    "undoes": [],
+    "moved_bars": [{"at": 64, "by": 16, "bar": 17, "bars": 4}],
+    "did": [{"set": "c31", "field": "at", "was": 64, "now": 80}]
+  },
+  "tracks": ["t10"]
+}

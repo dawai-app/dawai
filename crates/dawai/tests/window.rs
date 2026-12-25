@@ -341,3 +341,52 @@ fn a_window_moves_the_tempo_and_takes_its_hand_off_when_it_goes() {
     );
     dawai.stops("TERM");
 }
+
+/// A new send, as the panel that says where a track goes asks for it.
+#[test]
+fn a_window_sends_a_track_on_once_and_never_round() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    window.greet(&secret, None);
+    let mut edit = |steps: Value| {
+        let ask = window.asks(json!({"is": "edit", "steps": steps}));
+        window.until(ask).pop().unwrap()
+    };
+    let send = |from: &str, to: &str| json!({"do": "send", "from": from, "to": to, "level": -12});
+    // The second track has a compressor that listens to the first.
+    let made = edit(json!([
+        {"do": "add_track", "as": "?a"},
+        {"do": "add_track", "as": "?b"},
+        {"do": "add_sound", "as": "?c", "sound": "compressor", "to": "?b"},
+        {"make": {"id": "?w", "kind": "cable", "from": "?a", "tap": "raw", "to": "?c", "into": "trigger"}},
+    ]));
+    let made = &made["answer"];
+    let (a, b) = (made["ids"]["?a"].clone(), made["ids"]["?b"].clone());
+    let (a, b) = (a.as_str().expect("made"), b.as_str().expect("made"));
+    let refused = edit(json!([send(b, a)]));
+    assert_eq!(refused["why"], "loop", "{refused}");
+
+    // A new track and the send to it are one change, which one undo takes back.
+    let room = json!({"do": "add_track", "as": "?room"});
+    let sent = edit(json!([room, send(a, "?room")]));
+    let room = sent["answer"]["ids"]["?room"]
+        .as_str()
+        .expect("made")
+        .to_string();
+    let number = sent["change"]["edit"].as_u64().expect("it's a change");
+    // Someone else's would be refused in the same way, and their amount stays.
+    let again = edit(json!([send(a, &room)]));
+    assert_eq!(again["why"], "in_the_way", "{again}");
+    let cable = again["id"].as_str().expect("the cable that's there");
+    assert!(cable.starts_with('w'), "{again}");
+    let master = edit(json!([{"do": "send", "from": a, "to": "main"}]));
+    assert_eq!(master["why"], "in_the_way", "{master}");
+
+    let ask = window.asks(json!({"is": "undo", "number": number}));
+    let undone = window.until(ask).pop().unwrap();
+    let gone = undone["change"]["did"].to_string();
+    assert!(gone.contains(&room) && gone.contains(cable), "{undone}");
+    dawai.stops("TERM");
+}

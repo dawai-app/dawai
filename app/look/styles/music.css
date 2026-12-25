@@ -1,6 +1,8 @@
 .mark { width: 12px; height: 12px; flex: none; fill: var(--ink); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 .mark.here, .mark.quiet { fill: none; }
 .mark.quiet { stroke: var(--dim); }
+.just-changed { flex: none; display: inline-grid; padding: 2px; }
+.just-changed .mark { width: 10px; height: 10px; }
 .who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 /* Names in the top bar take the room that's left. The ones that don't fit are kept, unseen, so they can be measured. */
 .people { flex: 1 1 0; min-width: 68px; display: flex; justify-content: flex-end; gap: 2px; position: relative; }
@@ -26,7 +28,8 @@
 .tile.playing.waiting { outline-color: var(--dark); }
 .tile.waiting:focus-visible, .tile.playing:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tile .state { display: flex; align-items: center; gap: 5px; justify-self: start; margin-top: 3px; padding: 1px 6px 1px 5px; max-width: 100%; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); font-stretch: var(--width-narrow); white-space: nowrap; overflow: hidden; }
-.tile .state .mark { width: 10px; height: 10px; }
+.tile .state .mark { width: 10px; height: 10px; flex: none; }
+.tile .state > span { overflow: hidden; text-overflow: ellipsis; } /* or "bar 80" could be cut to "bar 8" */
 .tile .state.problem { background: var(--alarm); color: var(--dark); font-weight: var(--weight-strong); }
 .tile.empty { grid-template-rows: 1fr; place-items: center; background: var(--well); font-size: 18px; }
 .tile.empty span { color: var(--dim); visibility: hidden; }

@@ -11,7 +11,7 @@ use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Item, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
+    Act, IsSet, Item, Keep, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused,
     SettingTaken, Taker, TempoBy, TempoTaken, ToolSetting, TrackGiven, TrackPlays, TurnedOn,
     Waiting, note_tools,
 };
@@ -24,8 +24,19 @@ pub struct Someone {
     pub id: String,
     pub name: String,
     pub is_person: bool,
-    /// An agent that has used dawai since dawai was started.
-    pub has_called: bool,
+    /// Nothing for a person, for an agent from an earlier time, and for one that has long been quiet.
+    pub is: Option<Is>,
+}
+
+/// What an agent is doing, as far as dawai can know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Is {
+    /// A call of its runs.
+    Working,
+    /// It called in the last ten minutes, or has something waiting or running.
+    Here,
+    /// Neither, for less than an hour.
+    Quiet,
 }
 
 pub fn no(other_version: bool) -> Vec<u8> {
@@ -237,10 +248,13 @@ pub fn whole_ends<'a>(answers: impl Iterator<Item = &'a Answer>) -> Vec<u8> {
     format!("{}]}}", answers.join(",")).into_bytes()
 }
 
-/// A change, without its end. `after` is the change before it.
-pub fn change(after: u64, change: &Change, together: Option<String>) -> Vec<u8> {
+/// A change, without its end. `after` is the change before it. `tracks`: what it's about. They're beside the change, because
+/// what's in it is what the song's file has.
+pub fn change(after: u64, change: &Change, tracks: &[Id], together: Option<String>) -> Vec<u8> {
     let mut out = br#"{"is":"change","change":"#.to_vec();
     put_change(&mut out, after, change);
+    out.extend(b",\"tracks\":");
+    put(&mut out, &ids(tracks));
     if let Some(together) = together {
         out.extend(b",\"together\":");
         put(&mut out, &together.into());
@@ -350,18 +364,28 @@ impl Now {
     }
 }
 
-/// Each change that was a keep and can still be changed, and how many bars it kept.
-pub fn keeps(all: impl Iterator<Item = (u64, usize)>) -> Json {
-    let each = all.map(|(number, bars)| json!({"number": number, "bars": bars}));
+/// Each change that was a keep and can still be changed, how many bars it kept, and whether they were asked for as the newest.
+pub fn keeps<'a>(all: impl Iterator<Item = (u64, &'a Keep)>) -> Json {
+    let each = all.map(|(number, keep)| {
+        let mut said = json!({"number": number, "bars": keep.bars});
+        if keep.is_newest {
+            said["newest"] = true.into();
+        }
+        said
+    });
     each.collect()
 }
 
 pub fn people(all: &[Someone]) -> Json {
     let each = all.iter().map(|one| {
         let mut line = json!({"id": one.id, "name": one.name, "person": one.is_person});
-        // "working" and "quiet" can join later. Without it, the agent is from an earlier time.
-        if one.has_called {
-            line["is"] = "here".into();
+        if let Some(is) = one.is {
+            let is = match is {
+                Is::Working => "working",
+                Is::Here => "here",
+                Is::Quiet => "quiet",
+            };
+            line["is"] = is.into();
         }
         line
     });
@@ -1259,7 +1283,7 @@ mod tests {
         Automated, By, Cleared, CurveOf, Kind, NodeInfo, Outcome, Scale, Setting, Step,
         Unautomated, Who, Written,
     };
-    use stage::{Ask, EndedByIt, Place, Stage, Things, When};
+    use stage::{Ask, EndedByIt, Place, Stage, Things, ToKeep, When, WhichBars};
     use std::collections::BTreeSet;
     use std::sync::Arc;
 
@@ -1353,13 +1377,18 @@ mod tests {
             ("dawai-change-drag", Some(2), MadeUp::new()),
             ("dawai-change-drag-on", Some(3), MadeUp::new()),
             ("dawai-change-undo", None, MadeUp::new()),
+            ("dawai-change-bars", None, MadeUp::new()),
         ] {
             let example = example(name);
             let line = example["change"].to_string();
             let (after, read) = reader.change(line.as_bytes()).expect(name);
             let answer = ask.map(|ask| Answer::done(ask, Some(read.number), &ids));
             let together = example["together"].as_str().map(String::from);
-            let mut out = change(after, &read, together);
+            let tracks = example["tracks"].as_array().expect(name).iter();
+            let tracks: Vec<Id> = tracks
+                .map(|t| t.as_str().unwrap().parse().unwrap())
+                .collect();
+            let mut out = change(after, &read, &tracks, together);
             out.extend(change_ends(answer.as_ref()));
             assert_eq!(numbers(&json(out)), numbers(&example), "{name}");
         }
@@ -1386,19 +1415,57 @@ mod tests {
         assert_eq!(for_a_person(Why::NotAllowed, plain), plain);
     }
 
+    /// What it would do to keep these, after 8 bars of a clip with a note in each.
+    fn kept(bars: WhichBars) -> Keep {
+        let mut stage = Stage::new(Song::new(nodes()), 48_000.0);
+        let (track, mut steps) = stage.make_steps(|song| song.new_track("Bass", 1, 1.0));
+        let [clip, note] =
+            [Kind::Clip, Kind::Note].map(|kind| stage.make_steps(|song| song.new_id(kind)));
+        let quarters = |n| Value::from(Ticks::from_quarters(n));
+        let fields: [(&str, Value); 6] = [
+            ("in", track.into()),
+            ("name", "Reply".into()),
+            ("at", quarters(0.0)),
+            ("for", quarters(32.0)),
+            ("loop", quarters(4.0)),
+            ("from", quarters(0.0)),
+        ];
+        steps.push(Step::make(clip, fields));
+        let fields: [(&str, Value); 5] = [
+            ("in", clip.into()),
+            ("at", quarters(0.0)),
+            ("pitch", 40i64.into()),
+            ("len", quarters(1.0)),
+            ("vel", 100i64.into()),
+        ];
+        steps.push(Step::make(note, fields));
+        let person = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        stage.edit(steps, person).unwrap();
+        stage.play();
+        stage.play_to(96_000 * 8);
+        let wish = ToKeep {
+            bars,
+            moment: stage.now().running,
+            at: Some(Ticks::from_quarters(128.0)),
+        };
+        stage.would_keep(&wish).unwrap()
+    }
+
     #[test]
     fn the_plain_messages_are_the_examples() {
         let takes = ["edit", "undo", "cancel", "play", "pause", "jump"];
         let people = [
-            ("p1", "Anna", true),
-            ("a2", "Moss", false),
-            ("a3", "Pico", false),
+            ("p1", "Anna", None),
+            ("a2", "Moss", Some(Is::Working)),
+            ("a3", "Pico", None),
+            ("a4", "Fern", Some(Is::Here)),
+            ("a5", "Wren", Some(Is::Quiet)),
         ];
-        let someone = people.map(|(id, name, is_person)| Someone {
+        let someone = people.map(|(id, name, is)| Someone {
             id: id.into(),
             name: name.into(),
-            is_person,
-            has_called: id == "a2",
+            is_person: id == "p1",
+            is,
         });
         let place = Playback {
             is_playing: true,
@@ -1546,6 +1613,7 @@ mod tests {
             shape(&json(Answer::found(12, "cutoff", &both, 0).text())),
             shape(&example("dawai-answer-find"))
         );
+        let [newest, usual] = [WhichBars::Newest(8), WhichBars::Last(4)].map(kept);
         for (name, written) in [
             (
                 "dawai-answer-songs",
@@ -1653,7 +1721,7 @@ mod tests {
                 "dawai-keeps",
                 json(
                     Now {
-                        keeps: keeps([(418, 8), (424, 4)].into_iter()),
+                        keeps: keeps([(418, &newest), (424, &usual)].into_iter()),
                         ..Now::default()
                     }
                     .keeps_since(&Now::default())
@@ -2006,6 +2074,7 @@ mod tests {
             copied: vec![(id("t10"), id("t70"))],
             cut: vec![],
             left_out: vec![id("w15")],
+            moved_bars: vec![],
             automated: vec![
                 Automated {
                     curve: id("v75"),

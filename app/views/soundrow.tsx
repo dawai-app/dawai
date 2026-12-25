@@ -5,22 +5,25 @@ import { boxMenu, useBoxActs } from "./boxmenu.ts";
 import { useConnects } from "./connecting.tsx";
 import { WhereItGoes } from "./goes.tsx";
 import type { Kept } from "./kept.ts";
-import { closes, lineOf, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track } from "./model.ts";
+import { Goes, GoesBox, saidLeaving, useLeavingMenu } from "./leaving.tsx";
+import { closes, lineOf, whyLeaving, onLine, onRows, pitches, sounding, wayBack, type Act, type Clip, type Node, type Now, type Song, type Track, withGone } from "./model.ts";
 import { useBox } from "./tabs/sound.tsx";
+import { nameAloud, TrackName } from "./trackname.tsx";
 
 /** `onSelect` without a box: the track itself. `panel`: its whole panel, below. `keys`: the keyboard goes along to the box. */
 export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; kept: Kept; onSelect: (box?: string, panel?: boolean, keys?: boolean) => void }) {
   const [renaming, rename] = useState<string>(), [{ box }, choose] = useBox(kept), connects = useConnects();
+  const why = whyLeaving(t), leaving = useLeavingMenu(act, t);
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
   // A plain send's `feed` is in "To …", so it has no box here, unless there's something to see on it.
   const sends = new Set(t.goes?.flatMap((g) => (g.send?.plain ? [g.send.node] : [])));
   const boxes = onLine(t).map(({ node, at, inside }) => ({ node, at, state: node.state ?? failedIn(inside), moved: song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === at)) })).filter(({ node, state, moved }) => !sends.has(node.id) || !!state || moved);
   const { shown, gap, width } = useFit(arrows.ref, boxes), away = boxes.slice(shown), out = useRef<HTMLDivElement>(null), run = useBoxActs(act, t.id, arrows.ref);
   return (
-    <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id} data-drop-track={t.id}>
+    <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent") + (why ? " leaving" : "")} style={trackVars(t.colour)} data-track={t.id} data-drop-track={t.id}>
       {!t.unreached && <i className="wire" />}
-      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => { choose({}); onSelect(); }}>
-        <b>{t.name}</b>
+      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${nameAloud(t)}: ${clip ? clip.name : "silent"}${t.leaving ? `, ${saidLeaving(t.leaving)}` : ""}`} onClick={() => { choose({}); onSelect(); }} {...leaving.props}>
+        <b><TrackName track={t} /></b>
         <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
           if (!clip) return;
           drawNotes(c, onRows(t, clip.notes), { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);
@@ -28,14 +31,14 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
           c.fillRect(now.clipAt(t, clip) * (w - 2), 0, 2, h);
         }} />
       </button>
-      <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }}>
-        {boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return (
-          <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden} style={{ maxWidth: hidden ? undefined : max }}>
+      <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows} style={{ gap }} title={why}>
+        {withGone(boxes.map(({ node: n, at: i, state, moved }, k) => { const hidden = k >= shown, max = width(k); return { id: n.id, is: (
+          <div key={n.id} data-box data-box-id={n.id} data-node={hidden ? undefined : i} className={hidden ? "away" : undefined} inert={hidden || !!why} style={{ maxWidth: hidden ? undefined : max }}>
             <Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, n, { open: () => onSelect(n.id, true), rename: () => rename(n.id), run: (does) => run(n.id, does) })}
               onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
               name={n.name} hint={max === undefined ? undefined : n.name} track={t.colour} state={state} progress={n.progress} moved={moved} pick={connects.picking === undefined ? undefined : "can"} onPress={() => onSelect(n.id)} />
-          </div>); })}
-        {away.length > 0 && <div data-nodes={away.map((b) => b.at).join(" ")}>
+          </div>) }; }), t.lingeringBoxes ?? [], (b) => <div key={b.node.id} className="goes-box"><GoesBox box={b} track={t.colour} act={act} /></div>)}
+        {away.length > 0 && <div data-nodes={away.map((b) => b.at).join(" ")} inert={!!why}>
           <Box name={`${away.length} more`} state={wrong(away.map((b) => b.state))} track={t.colour} selected={selected && away.some((b) => b.node.id === box)} moved={away.some((b) => b.moved)}
             hint={away.map((b) => b.node.name).join(", ")} label={`${away.length} more on ${t.name}: ${away.map((b) => (failed(b.state) ? `${b.node.name}, ${b.state!.toLowerCase()}` : b.node.name)).join(", ")}`}
             onPress={() => onSelect(away[0]!.node.id, false, true)} />
@@ -44,10 +47,11 @@ export function SoundRow({ song, now, act, track: t, selected, kept, onSelect }:
         <div className="away probe" aria-hidden><div className="node"><span><b /><span className="state" /></span></div></div>
       </div>
       <div ref={out} className={"out" + (t.muted ? " muted" : "")}>
-        {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
-        <Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} />
-        <WhereItGoes song={song} act={act} track={t} />
+        {t.muted && <Mute track={t.name} on back={wayBack(act, t.muteBack)} cannot={why} onPress={() => { out.current!.querySelector<HTMLElement>("[role=slider]")?.focus(); act.mute(t.id); }} />}
+        {why ? <Goes track={t} act={act} /> : <><Level along="right" name={`${t.name} level`} value={t.level} at={t.levelAt} says={t.levelSays} mover={t.levelMover} text={t.levelText} movedBy={t.levelBy} back={wayBack(act, t.levelBack)} meter={now.meter?.(t.id)} muted={t.muted || t.hushed} peaks={now.peaks?.(t.id)} peaksUnsaid={now.playing} onTurn={(v) => act.level(t.id, v)} menu={connects.menu({ track: t.id, setting: "level" })} />
+        <WhereItGoes song={song} act={act} track={t} /></>}
       </div>
+      {leaving.menu}
     </div>
   );
 }
@@ -76,7 +80,8 @@ function useFit(row: { current: HTMLDivElement | null }, boxes: { state?: string
       state.textContent = wrong(boxes.slice(shown).map((b) => b.state)) ?? "";
       return probe.offsetWidth;
     };
-    const next = { ...fit(sizes, e.clientWidth, more), least: sizes.map((s) => s.least) };
+    const taken = [...e.querySelectorAll<HTMLElement>(":scope > .goes-box")].reduce((all, x) => all + x.offsetWidth + 14, 0); // those aren't shrunk or hidden
+    const next = { ...fit(sizes, e.clientWidth - taken, more), least: sizes.map((s) => s.least) };
     set((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
   };
   const latest = useRef(measure);

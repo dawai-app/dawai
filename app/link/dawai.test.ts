@@ -957,3 +957,33 @@ test("a hand on the tempo: what has it and what's heard, also while the song sta
   await time.pass(2000);
   assert.equal(asks().length, before);
 });
+
+test("an agent whose call takes a moment is shown as working for a second, and then as what it is", async () => {
+  const { pretend, time, dawai } = await start(), shown = () => dawai.known().people.map((p) => p.is);
+  type Is = "working" | "here" | "quiet" | undefined;
+  const says = (...is: Is[]) => pretend.say({ is: "people", people: is.map((is, i) => ({ id: `a${i + 2}`, name: `Agent ${i}`, person: false, ...(is && { is }) })) });
+  says("working", "quiet");
+  says("here", "quiet");
+  assert.deepEqual(shown(), ["working", "quiet"]);
+  await time.pass(600);
+  // Another one begins meanwhile, which doesn't make the first one's second any longer.
+  says("here", "working");
+  says("here", "here");
+  await time.pass(399);
+  assert.deepEqual(shown(), ["working", "working"]);
+  await time.pass(1);
+  assert.deepEqual(shown(), ["here", "working"]);
+  await time.pass(600);
+  assert.deepEqual(shown(), ["here", "here"]);
+  // One that takes longer is over at once, and a new call has a second of its own.
+  says("working", "here");
+  await time.pass(5000);
+  assert.deepEqual(shown(), ["working", "here"]);
+  says("here", "here");
+  assert.deepEqual(shown(), ["here", "here"]);
+  says("working", "here");
+  says(undefined, "here");
+  assert.deepEqual(shown(), ["working", "here"]);
+  await time.pass(1000);
+  assert.deepEqual(shown(), [undefined, "here"]);
+});

@@ -44,7 +44,7 @@ mod tries;
 mod undo;
 mod words;
 
-pub use agents::{Agents, Someone};
+pub use agents::{Agents, HERE, Someone};
 pub use bell::Bell;
 pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
@@ -55,7 +55,7 @@ pub use find::find;
 pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
-pub use look::look;
+pub use look::{has_something_going, look};
 pub use project::{NoExport, OtherSong, WantsExport, begin_export};
 pub use random::random;
 pub use refusal::Refusal;
@@ -72,6 +72,7 @@ use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
+use std::time::Instant;
 use time::Ticks;
 
 /// What the tools need of the program. Whoever has the song does it.
@@ -96,8 +97,12 @@ pub trait Dawai {
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
 
-    /// An agent makes a call. It's in the song by now.
-    fn called(&mut self, _who: &Who) {}
+    /// An agent's call has begun. It may not be in the song yet. Each has a [`call_ended`](Self::call_ended).
+    fn called(&mut self, _who: &Who, _now: Instant) {}
+
+    /// One of its calls has ended, also if it was refused or nobody is there to read the reply. A `look` that waits has ended
+    /// once it begins to wait.
+    fn call_ended(&mut self, _who: &Who, _now: Instant) {}
     /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given
     /// out are used up.
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song));

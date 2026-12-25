@@ -66,6 +66,10 @@ export type Action =
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
+  // Bars for the whole song, at bar lines: all that comes after moves along, but not the Clips grid. `long` is whole bars of the
+  // signature before the place. `fills`: the switches that are held for a moment. They're never held in the empty bars.
+  | { do: "insert_bars"; at: number; long: number; fills?: Held[] }
+  | { do: "remove_bars"; from: number; until: number; fills?: Held[] }
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
@@ -75,6 +79,10 @@ export type Action =
   // has to be open still. dawai knows the rest. If the song has that recording already, `as` is the sample that's there.
   | { do: "add_sample"; as?: MadeUp; file: string }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
+  // A new way from the track `from` to the track `to`, or to `main`, which is Master. Without `level`, `main` gets the plain
+  // cable every new track has, and another track a send at 0 dB. Refused as `in_the_way`, with the cable as `id`, if the track
+  // goes there already. `as` is the `feed`, and there's none with the plain cable.
+  | { do: "send"; as?: MadeUp; from: Ref; to: Ref; level?: number; tap?: "after" | "before" }
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
   | { do: "move_node"; id: Ref; after: Ref } // both on the same track, or in the same box
@@ -98,7 +106,8 @@ export type Action =
 /** Which curve. */
 export interface OfCurve { node: Ref; setting: string; in?: Ref }
 /** What's held, and where. `with` has the names of what else is set. */
-export interface Holding { node: Ref; switch: string; with?: string[]; from: number; until: number }
+export interface Holding extends Held { from: number; until: number }
+export interface Held { node: Ref; switch: string; with?: string[] }
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
  *  window makes it up, and dawai keeps those of different windows apart. `again`: everything the group has done is taken back
@@ -177,8 +186,9 @@ export interface Asks {
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
  *  it's where they were heard. Then either `of`, to keep these instead of what the keep with that change number did, from its
  *  press, or `moment`: the running time of the press, as an answer gave it. Without both, the press is now. A moment counts
- *  only in the same `run`, since the running clock begins again with dawai. */
-export type Keeping = { bars: number; at?: number } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
+ *  only in the same `run`, since the running clock begins again with dawai. `newest`: `bars` counts back from the last bar
+ *  line, also if something goes round. */
+export type Keeping = { bars: number; at?: number; newest?: true } & ({ of?: number; moment?: never } | { of?: never; moment?: number });
 export type FoundKind = "node" | "note tool" | "sample";
 /** Something a search found. `about` is what it does, which a sample doesn't say. `by`: the settings it was found by. */
 export interface Found { is: FoundKind; id: string; name: string; about?: string; by?: string[] }
@@ -250,9 +260,10 @@ export interface NoteTool {
 export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
-/** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
- *  in what's happened, and isn't shown as here. */
-export interface Someone { id: string; name: string; person: boolean; is?: "here" }
+/** `is`, of an agent that has used dawai since dawai was started. `working`: a call of its runs, but not a "look" that waits.
+ *  `here`: it called in the last ten minutes, or has something waiting or running. `quiet`: neither. Without it, the agent is
+ *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
+export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
 
 /** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
  *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
@@ -314,10 +325,11 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
  *  changes until then, oldest first, also from before dawai was started: as many as make 200 lines, and at most 1 MB of them. Of a
  *  group there's only the last, also in `undoes`. A dawai from before it could say so leaves it out. */
 export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; plays: Plays[]; loop?: Looping; solo?: Solo; bars?: NextBar[]; playback: Playback; saving: Saving; next: Next; moved: Moved[]; taken: Taken[]; tempo_taken?: TempoTaken | null; turned_on?: TurnedOn[]; given?: Given[]; keeps?: ChangeableKeep[]; exports?: Exporting[]; happened?: { change: Past; together?: string }[]; answers: (Answer | Refused)[] }
-/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
+/** `tracks`: what it's about, Master too, whether it has landed or not. A dawai from before it could say so leaves it out.
+ *  `answer`: only for the window that asked for it. `ids`: what its new things are called. `outcome`: what the edit did that
  *  isn't plain from the change. `together`: the words for the whole
  *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
-export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept } }
+export interface Changed { is: "change"; change: Edit; tracks?: Id[]; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id>; outcome?: WhatItDid; keep?: Kept } }
 /** What a Keep did, or would do. `moment`: its press, see `Keeping`. `bars`: fewer than asked for if only that many were
  *  played. `from` and `to`: where they go in the song, in quarter notes. `replaces`: for each track, how many of its clips go or
  *  lose a part. `players`: those that are taken out with a clip that goes, by their names in the song as it was. `notes_stay`:
@@ -341,8 +353,9 @@ export interface Kept {
   stays?: { who?: string; from: number; to: number };
   jumped?: true; // only for a `would_keep` that says a place: without one it would have needed it
 }
-/** A keep that can still be changed: the change that did it, and how many bars it kept. */
-export interface ChangeableKeep { number: number; bars: number }
+/** A keep that can still be changed: the change that did it, and how many bars it kept. `newest`: it was asked for as the
+ *  newest bars, see `Keeping`. */
+export interface ChangeableKeep { number: number; bars: number; newest?: true }
 /** What an edit did, beside its facts: the song before all of it against the song after. Only what there is. What's named here
  *  can be gone, and then its name is in the song as it was. */
 export interface WhatItDid {

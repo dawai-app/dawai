@@ -1,13 +1,14 @@
 // The Clips grid and the buttons of its rows: what can be done there by hand with a clip or a row. It can be dragged to another
 // slot, and as in Song nothing is asked until it's let go.
+import { cancelItem } from "./leaving.tsx";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button, ClipTile, keyName, Rename, useArrows, useMenu, type MenuItem } from "../look/index.ts";
 import { clipMenu } from "./clipmenu.ts";
 import { follow } from "./drag.ts";
-import { closes, notYet, onRows, pitches, unheard, type Act, type Now, type Song } from "./model.ts";
+import { closes, drawn, notYet, onRows, pitches, unheard, whyLeaving, type Act, type Now, type Song } from "./model.ts";
 import { board } from "./picked.ts";
 
-export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...song.tracks.map((t) => t.clips.length));
+export const gridRows = (song: Song) => Math.max(1, song.rows?.length ?? 0, ...drawn(song).map((t) => t.clips.length), ...drawn(song).flatMap((t) => t.lingering?.map((l) => (l.slot ?? -1) + 1) ?? []));
 
 /** The name a person gave a row. "Row 3" is what one is called until then. */
 const given = (name: string | undefined) => (name === undefined || /^Row \d+$/.test(name) ? undefined : name);
@@ -60,14 +61,13 @@ const toSlot = (at: At) => requestAnimationFrame(() => requestAnimationFrame(() 
 interface Drag { id: string; from: string; to?: string; copy: boolean }
 
 export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot }: { song: Song; now: Now; act: Act; selected?: string; openSlot: number; onSelect: (track: string) => void; onSlot: (slot: number) => void }) {
-  const rows = gridRows(song), arrows = useArrows<HTMLDivElement>({ columns: song.tracks.length });
+  const rows = gridRows(song), tracks = drawn(song), arrows = useArrows<HTMLDivElement>({ columns: tracks.length });
   const [renaming, setRenaming] = useState<string>(), [drag, setDrag] = useState<Drag>(), [, copied] = useState(0);
   const latest = useRef({ song, act }), stop = useRef<() => void>(undefined), dragged = useRef(false);
   latest.current = { song, act };
   useEffect(() => () => stop.current?.(), []);
 
   const press = (e: React.PointerEvent, id: string, name: string, from: string) => {
-    dragged.current = false;
     if (e.button !== 0 || !(e.target as Element).closest("[data-item]")) return;
     let at: Drag = { id, from, copy: e.altKey };
     stop.current = follow(e.nativeEvent, {
@@ -77,8 +77,8 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
         setDrag(at);
       },
       over: (how) => {
-        const { song, act } = latest.current, [t, r] = (at.to ?? "").split(":").map(Number), track = song.tracks[t!];
-        if (how !== "done" || !at.to || at.to === from || !track) return setDrag(undefined);
+        const { song, act } = latest.current, [t, r] = (at.to ?? "").split(":").map(Number), track = drawn(song)[t!];
+        if (how !== "done" || !at.to || at.to === from || !track || track.leaving) return setDrag(undefined);
         if (!song.tracks.some((o) => o.clips.some((c) => c?.id === id))) act.lostClip(id, name, at.copy ? "copied" : "moved");
         // The draft stays until the answer, so the clip doesn't jump back for a moment.
         void Promise.resolve(act.slotClip(id, track.id, r!, at.copy)).then(() => setDrag(undefined));
@@ -88,8 +88,10 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
 
   return (
     <div className="grid" role="group" aria-label="Clips" {...arrows}>
-      {Array.from({ length: rows }, (_, r) => song.tracks.map((t, i) => {
-        const c = t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); };
+      {Array.from({ length: rows }, (_, r) => tracks.map((t, i) => {
+        // One that's only still heard is looked at, and can be cancelled.
+        const goes = t.lingering?.find((l) => l.slot === r), why = whyLeaving(t) ?? (goes && whyLeaving({ name: goes.clip.name, leaving: goes.leaving }));
+        const c = goes?.clip ?? t.clips[r], id = c?.id, at = slotName([i, r]), waits = t.waiting?.slot === r, show = () => { onSelect(t.id); onSlot(r); };
         const paste = board.copied && (() => void Promise.resolve(act.pasteSlot(board.copied!, t.id, r)).then(() => toSlot([i, r])));
         const copy = () => {
           const taken = id !== undefined && act.takeClips([id]);
@@ -98,34 +100,36 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
           return !!taken;
         };
         const remove = (cut?: boolean) => void Promise.resolve(act.removeSlot(id!, cut)).then(() => toSlot([i, r]));
-        const menu = c && clipMenu({
+        const menu = goes ? [cancelItem(act, goes.leaving)] : c && !why ? clipMenu({
           view: "Clips", act, open: show, launch: () => { show(); act.launch(t.id, r); }, rename: () => setRenaming(id), copy, paste, remove: () => remove(),
           cut: () => { if (copy()) remove(true); },
           duplicate: () => void Promise.resolve(act.duplicateSlot(id!)).then((made) => made && toSlot([i, made.slot])),
-        });
+        }) : undefined;
         /** ⌥ and an arrow: to the next empty slot that way, so that no step takes a clip's place. */
         const move = (e: KeyboardEvent) => {
           const way = /^⌥([←→↑↓])$/.exec(keyName(e))?.[1];
-          if (!way || id === undefined || !(e.target as Element).matches("[data-item]")) return;
+          if (!way || why || id === undefined || !(e.target as Element).matches("[data-item]")) return;
           e.preventDefault();
           e.stopPropagation();
           if (e.repeat) return;
           const [across, down] = way === "←" ? [-1, 0] : way === "→" ? [1, 0] : way === "↑" ? [0, -1] : [0, 1];
-          for (let to = i + across, row = r + down; to >= 0 && to < song.tracks.length && row >= 0 && row < rows; to += across, row += down) {
-            if (song.tracks[to]!.clips[row]) continue;
-            void Promise.resolve(act.slotClip(id, song.tracks[to]!.id, row)).then(() => toSlot([to, row]));
+          for (let to = i + across, row = r + down; to >= 0 && to < tracks.length && row >= 0 && row < rows; to += across, row += down) {
+            if (tracks[to]!.clips[row] || tracks[to]!.leaving) continue;
+            void Promise.resolve(act.slotClip(id, tracks[to]!.id, row)).then(() => toSlot([to, row]));
             return;
           }
         };
         return (
-          <Cell key={t.id + r} track={t.id} at={at} empty={c ? undefined : { label: `Empty slot on ${t.name}`, items: paste && [{ name: "Paste", keys: "⌘V", onPress: paste }] }}
+          <Cell key={t.id + r} track={t.id} at={at} empty={c ? undefined : { label: `Empty slot on ${t.name}`, items: paste && !why ? [{ name: "Paste", keys: "⌘V", onPress: paste }] : undefined }}
             drag={drag} replaces={drag?.to === at && drag.from !== at ? c?.name : undefined}
-            onPointerDown={id === undefined ? undefined : (e) => press(e, id, c!.name, at)} onKeyDown={move}
+            onPointerDown={id === undefined || why ? undefined : (e) => press(e, id, c!.name, at)} onKeyDown={move}
+            // Every press starts anew: after a drag no click comes, as it ends on another slot than it began on.
+            onPointerDownCapture={() => { dragged.current = false; }}
             onClickCapture={(e) => { if (dragged.current && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged.current = false; }}>
-            <ClipTile name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
-              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
-              waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show} onAdd={() => void act.addClip(t.id, r)}
+            <ClipTile why={why} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note} hint={notYet(act, "launch") && "dawai can’t launch clips yet. This opens it below."}
+              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={!goes && selected === t.id && openSlot === r}
+              waiting={goes ? { who: goes.leaving.who, text: goes.leaving.words.replace("Goes at bar ", "Goes at "), said: goes.leaving.words } : waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
+              onPress={() => { onSelect(t.id); onSlot(r); if (c && !why) act.launch(t.id, r); }} onOpen={c && !goes ? show : undefined} onAdd={why ? undefined : () => void act.addClip(t.id, r)}
               menu={menu} />
             {c && id !== undefined && renaming === id && (
               <div className="renaming">
@@ -140,7 +144,7 @@ export function ClipGrid({ song, now, act, selected, openSlot, onSelect, onSlot 
 }
 
 /** One slot. An empty one has a menu of its own. */
-function Cell({ track, at, empty, drag, replaces, children, ...on }: { track: string; at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onKeyDown" | "onClickCapture">) {
+function Cell({ track, at, empty, drag, replaces, children, ...on }: { track: string; at: string; empty?: { label: string; items?: MenuItem[] }; drag?: Drag; replaces?: string; children: ReactNode } & Pick<React.HTMLAttributes<HTMLDivElement>, "onPointerDown" | "onPointerDownCapture" | "onKeyDown" | "onClickCapture">) {
   const { props, menu } = useMenu(empty?.label ?? "", empty?.items);
   const lifted = drag && !drag.copy && drag.from === at && drag.to !== at;
   return (

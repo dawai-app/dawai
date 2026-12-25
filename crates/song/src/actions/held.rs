@@ -1,6 +1,6 @@
 //! Holding a switch for a stretch of the song, such as a stutter for a fill. It's made from curves alone, so there's nothing new
 //! in the song: "Fills" in plan/song-format.md has the rules.
-use super::curves::{points as points_of, value_at};
+use super::curves::{Point, part_of, points as points_of, value_at};
 use super::{AddNode, CurveOf, Deed, Ends, Place, ReplaceStretch, SongDraft, refuse};
 use crate::{Hold, Id, Kind, Record, Records, Refusal, Step, Timed, Value, Why};
 use time::Ticks;
@@ -37,6 +37,34 @@ pub struct Held {
 }
 
 type Stretch = (Ticks, Ticks);
+
+/// One time that a switch is held, without letting go in between.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Catch {
+    pub from: i64,
+    /// The first moment it isn't any more. Nothing if it's never let go.
+    pub until: Option<i64>,
+}
+
+/// Every time that a switch with these points is held, in order.
+pub(super) fn catches(points: &[Point]) -> Vec<Catch> {
+    let mut all: Vec<Catch> = vec![];
+    let mut is_on = false;
+    for (n, point) in points.iter().enumerate() {
+        let on = point.value == Value::Switch(true);
+        match (is_on, on) {
+            (false, true) => all.push(Catch {
+                // What a curve has at its first point it has before that too.
+                from: if n == 0 { 0 } else { point.at },
+                until: None,
+            }),
+            (true, false) => all.last_mut().expect("it's on").until = Some(point.at),
+            _ => {}
+        }
+        is_on = on;
+    }
+    all
+}
 
 /// Whether the song's own curve holds the switch at this moment.
 pub(crate) fn is_held(records: &Records, of: &Switched, at: i64) -> bool {
@@ -164,7 +192,7 @@ impl SongDraft<'_> {
         })
     }
 
-    fn is_a_switch(&self, of: &Switched) -> Result<(), Refusal> {
+    pub(super) fn is_a_switch(&self, of: &Switched) -> Result<(), Refusal> {
         for setting in &of.with {
             self.curved(&curve_of(of, setting))?;
         }
@@ -252,22 +280,16 @@ impl SongDraft<'_> {
     ) -> Result<Vec<(String, Vec<Timed>)>, Refusal> {
         let settings = [&of.switch].into_iter().chain(&of.with);
         let all = settings.map(|setting| {
+            let curve = curve_of(of, setting);
+            let info = self.curved(&curve).ok()?;
+            let points = curve.find(self.records());
+            let points = points.map_or(vec![], |curve| points_of(self.records(), curve));
+            if !points.is_empty() {
+                return Some((setting.clone(), part_of(&info, &points, from.0, until.0)));
+            }
             let (value, line) = self.held_at(of, setting, from.0)?;
-            let first = Timed {
-                at: from,
-                value,
-                line,
-            };
-            let curve = curve_of(of, setting).find(self.records());
-            let more = curve.map(|curve| points_of(self.records(), curve));
-            let more = more.into_iter().flatten();
-            let more = more.filter(|point| from.0 < point.at && point.at < until.0);
-            let more = more.map(|point| Timed {
-                at: Ticks(point.at),
-                value: point.value,
-                line: point.line,
-            });
-            Some((setting.clone(), [first].into_iter().chain(more).collect()))
+            let at = from;
+            Some((setting.clone(), vec![Timed { at, value, line }]))
         });
         match all.collect() {
             Some(all) if from < until => Ok(all),
@@ -280,7 +302,7 @@ impl SongDraft<'_> {
         }
     }
 
-    fn put_held(
+    pub(super) fn put_held(
         &mut self,
         of: &Switched,
         setting: String,
@@ -299,7 +321,7 @@ impl SongDraft<'_> {
     }
 
     /// Lets go there. What else was set for it goes back to what it was before that.
-    fn release(&mut self, of: &Switched, there: Stretch) -> Result<(), Refusal> {
+    pub(super) fn release(&mut self, of: &Switched, there: Stretch) -> Result<(), Refusal> {
         let off = Timed {
             at: there.0,
             value: false.into(),
@@ -314,7 +336,7 @@ impl SongDraft<'_> {
         Ok(())
     }
 
-    fn end_if_never_held(&mut self, of: &Switched) -> Result<(), Refusal> {
+    pub(super) fn end_if_never_held(&mut self, of: &Switched) -> Result<(), Refusal> {
         let records = self.records();
         let Some(switch) = curve_of(of, &of.switch).find(records) else {
             return Ok(());
@@ -338,7 +360,7 @@ impl SongDraft<'_> {
 }
 
 /// The arrangement's. Fills belong to the song and never to a clip.
-fn curve_of(of: &Switched, setting: &str) -> CurveOf {
+pub(super) fn curve_of(of: &Switched, setting: &str) -> CurveOf {
     CurveOf {
         node: of.node,
         setting: setting.into(),

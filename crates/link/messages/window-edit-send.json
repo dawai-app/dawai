@@ -1,0 +1,5 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [{"do": "add_track", "as": "?track"}, {"do": "send", "from": "t1", "to": "?track", "level": -12, "tap": "after"}]
+}

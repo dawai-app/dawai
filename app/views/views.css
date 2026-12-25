@@ -61,20 +61,21 @@
 .solo-note .words { overflow: hidden; text-overflow: ellipsis; justify-self: end; max-width: 100%; }
 .solo-note .by { display: flex; flex: none; align-items: center; gap: 4px; }
 .solo-note .button { flex: none; }
-@media (max-width: 1320px) { .facts > span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } .song-name > .button { max-width: 110px; } }
-@media (max-width: 1200px) { /* the smallest window is 1080 */
-  .topbar { gap: 8px; padding: 0 12px; }
-  .solo-note { gap: 6px; }
-  .topbar:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
-  .topbar .choices button { padding: 0 8px; }
-  .topbar .choices kbd { display: none; }
-  .button:has(> .facts) { margin: 0 -8px; }
-  .topbar:has(.loops) .tempo:not(.moved) { display: none; } /* the tempo gives way for as long as there's a band, unless it's moved */
-  .topbar:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
-  .tempo { gap: 4px; }
-  .topbar:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
-  .topbar:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
-}
+/* With no room, the top bar gives way a step at a time: `useSteps` in frame.tsx sets data-step. The smallest window is 1080. */
+.topbar[data-step~="1"] :is(.facts > span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim) { display: none; }
+.topbar[data-step~="1"] .song-name > .button { max-width: 110px; }
+.topbar[data-step~="2"] { gap: 8px; padding: 0 12px; }
+.topbar[data-step~="2"] .solo-note { gap: 6px; }
+.topbar[data-step~="2"]:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
+.topbar[data-step~="2"] .choices button { padding: 0 8px; }
+.topbar[data-step~="2"] .choices kbd { display: none; }
+.topbar[data-step~="2"] .button:has(> .facts) { margin: 0 -8px; }
+.topbar[data-step~="2"]:has(.loops) .tempo:not(.moved) { display: none; } /* the tempo gives way for as long as there's a band, unless it's moved */
+.topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .facts .to { display: none; }
+.topbar[data-step~="2"] .tempo { gap: 4px; }
+.topbar[data-step~="2"]:has(.loops):has(.solo-note) .tempo-back > .button { padding: 0 6px; }
+.topbar[data-step~="2"]:is(:has(.loops), :has(.solo-note)) .song-name > .button { visibility: hidden; width: 0; padding: 0; margin: 0 -8px 0 0; } /* its panel still opens there */
+.topbar[data-step~="3"] .keeps .more, .topbar[data-step~="4"] .solo-note .more { display: none; }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden; }
 /* The padding is inside, so what sticks out above a knob or round a ring isn't cut off. */
@@ -105,6 +106,8 @@
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
+.keep-box .newest .button { max-width: 100%; white-space: normal; }
+.keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
 .put-at { position: fixed; left: 50%; bottom: 16px; }
 .put-at + .popover { position-area: block-start; }
 
@@ -180,6 +183,8 @@
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
+/* On a cable that goes back, above the box it goes into. Its ground hides the cable under the words. */
+.patch .back-label { position: absolute; z-index: 1; translate: 0 -50%; display: flex; gap: 8px; align-items: center; height: 24px; padding: 0 4px; white-space: nowrap; background: var(--well); }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
 .patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 /* “Listens to”, under a box with a trigger and in its panel. */
@@ -315,7 +320,7 @@
 .clips .grid { grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); }
 .clips .stops .button { width: 100%; }
 .strip { display: flex; gap: 4px; min-width: 0; }
-.strip > .level .slot { height: 102px; }
+.strip > .level .slot, .strip > .stands > .level .slot { height: 102px; }
 .strip > div:last-child { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
 .strip .two { display: flex; gap: 4px; }
 .strip .amount { width: 100%; }
@@ -344,11 +349,16 @@
 .sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
-.source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
+.source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }
-.sound-rows.narrow .source { width: 136px; grid-template-columns: 76px 1fr; }
+.sound-rows.narrow .source { width: 136px; }
 .source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source canvas { height: 24px; }
+/* Who just changed a track, after its name. */
+.head .track-name:has(.just-changed), .clips .names button:has(.just-changed), .source b:has(.just-changed) { display: flex; align-items: center; }
+.cut:has(+ .just-changed) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cut + .just-changed { margin-left: 3px; }
+.source.playing .just-changed .mark { fill: var(--dark); stroke: var(--dark); }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; }
 /* A box's name is cut when there isn't room. What it says about itself isn't. `.away`: in “3 more”, but still measured. */
@@ -409,3 +419,12 @@
 .export .buttons, .open-export { display: flex; gap: 6px; }
 .export .halves .field, .export .halves .box, .export .halves input { min-width: 0; width: 100%; }
 .export .line .what { display: block; -webkit-line-clamp: none; } /* all of it: where the file went is at the end */
+
+/* A track that's removed but still heard keeps its fill, with a dashed edge and the bar it goes at. */
+.song-track.leaving, .sound-row.leaving, .strip.leaving, .clips .names button.leaving:not(:focus-visible) { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.song-track.leaving :is(.track-name, .goes-words), .clips .names button.leaving { padding-left: 6px; } /* clear of the edge */
+.sound-row.leaving .out { margin-right: 3px; } /* or it covers the edge */
+.goes-words { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 24px; padding: 0; background: none; text-align: left; font-size: var(--text-small); line-height: 14px; }
+.goes-words .mark { flex: none; width: 10px; height: 10px; }
+.goes-words span { overflow: hidden; text-overflow: ellipsis; }
+.stands { display: contents; }

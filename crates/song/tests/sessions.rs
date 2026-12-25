@@ -427,7 +427,7 @@ impl Session {
             let steps = allowed(&mut self.song, &mut self.dice);
             let refused = self.song.draft_again(&who, name).err();
             assert_eq!(refused.as_ref(), Some(&refusal));
-            let refused = self.song.edit_again(name, steps, by).unwrap_err();
+            let refused = self.song.edit_again(name, steps, vec![], by).unwrap_err();
             assert_eq!(refused, refusal);
             self.nothing_changed();
             return "starting again refused: the group can't be undone".into();
@@ -444,7 +444,7 @@ impl Session {
         drop(draft);
         self.nothing_changed();
         let expected = other.edit(steps.clone(), by.clone());
-        let number = match self.song.edit_again(name, steps, by) {
+        let number = match self.song.edit_again(name, steps, vec![], by) {
             Ok(number) => number,
             Err(refusal) => {
                 assert_eq!(Err(refusal), expected);

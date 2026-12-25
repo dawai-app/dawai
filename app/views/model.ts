@@ -88,6 +88,10 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 
+/** `words`: "Goes at bar 20". `change`: the one that waits, by its id in About to land. `more`: it does more than this one
+ *  thing, so cancelling it takes all of that back. `before`: the track it stands before. Without it, after the last. */
+export interface Leaving { words: string; who: Person; change: string; more: boolean; before?: string }
+
 /** One place a track's sound goes. `id`: the cable there, which is what's removed. `to`: a track, or "main" for Master.
  *  Without `send` it's a plain connection, so the track's own level is its amount. */
 export interface Goes {
@@ -102,15 +106,32 @@ export interface Goes {
   };
 }
 
+/** A sound cable that goes back, from this box to one before it or to itself. `id`: the cable, which is what's removed.
+ *  `delays`: the Delays that the sound goes round through. With one of them off or failed, nothing goes round. */
+export interface GoesBack { id: string; from: string; to: string; delays: readonly string[] }
+
+/** A clip that's removed and still heard. It isn't among the track's `clips` or `placed`, so nothing done to the song gets it.
+ *  `slot`: its place in the grid. Without one it's on the timeline, at `from`. */
+export interface Lingering { clip: Clip; leaving: Leaving; slot?: number; from?: number; beats?: number; into?: number }
+
+/** A box that's removed and still heard. It isn't among the track's `nodes`, so nothing is turned, joined or placed by it.
+ *  `before`, `after`: the boxes that stood on either side of it. */
+export interface LingeringBox { node: Node; before: readonly string[]; after: readonly string[]; leaving: Leaving }
+
 export interface Track {
   id: string;
   name: string;
   colour: number;
+  leaving?: Leaving; // it's removed, and still heard until that lands. It can't be changed
+  levelStill?: true; // of one that's leaving: its level can't be turned, because what shows may not be what's heard
+  panStill?: true;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
+  lingering?: Lingering[];
+  lingeringBoxes?: LingeringBox[];
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
   waiting?: { slot: number | "stop"; who: Person; text: string };
   level: number;
@@ -123,6 +144,7 @@ export interface Track {
   panBack?: WayBack;
   muteBack?: WayBack;
   goes?: Goes[]; // where its sound goes. Without it nobody has said, so there's no button for it
+  delays?: true; // it has a Delay, so a way round through it may be allowed
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
@@ -133,9 +155,11 @@ export interface Track {
   soloed?: boolean;
   soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
+  changed?: Changed; // by someone else, until 4 bars have been played since
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
   nodes: Node[]; // sound goes through them in this order
+  goesBack?: readonly GoesBack[];
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
@@ -149,6 +173,8 @@ export interface Macro extends Setting { id: string; moves: { track: string; nod
 export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
 /** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
 export interface NewMacro { id: string; group: string }
+/** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
+export type SentOn = { to: string } | { refused: "there" | "loop" | "other"; text: string; who?: string };
 export type Connected = { refused: string } | { macro: string; link: string; group?: string };
 /** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
  *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
@@ -161,20 +187,27 @@ export interface MacroLink { id: string; says: string; macro?: string; value: nu
 export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; waits?: string; loading?: boolean; refused?: string; needs?: string[] }
 /** Where it goes along the next bars. One that waits for a recording is at the next bar line until that has loaded. */
 export const landsAt = (c: Change) => (c.loading ? 1 : c.bar);
-/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `date`: when it was done, in
+/** `keep`: it was a "Keep what I'm hearing" that can still be changed, and this many bars were kept. `newest`: they were the newest, chosen instead of the usual ones. `date`: when it was done, in
  *  milliseconds since 1970. */
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number }
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; date?: number; undone?: string; refused?: string; keep?: number; newest?: true }
 /** So many of the bars just played, into the song. `from`: the bar they go to. Without it, where they were heard. `of`: the
  *  Keep that's being changed, by its line in What's happened. */
-export interface Keep { bars: number; from?: number; of?: string; moment?: number }
+export interface Keep { bars: number; from?: number; of?: string; moment?: number; newest?: Newest | true }
+/** The newest bars, which the usual ones leave out so that they start where something going round does. `starts`: where the
+ *  usual ones start, "where “Reply” does". `middle`: said of the newest, that the clip starts in the middle of its loop. In a
+ *  `Keep`, `true` asks for the newest before it's known what they're called. */
+export interface Newest { starts: string; middle?: string }
 /** What a Keep would do. `says`: where the bars would go and what's replaced. Without it, what was said last stays. `jumped`:
- *  the song jumped while they were played, so they have no place of their own. */
-export interface WouldKeep { says?: string; jumped?: boolean; moment?: number }
+ *  the song jumped while they were played, so they have no place of their own. `newest`: some newer bars were left out, so they
+ *  can be had instead. An answer about those leaves it out. */
+export interface WouldKeep { says?: string; jumped?: boolean; moment?: number; newest?: Newest }
 /** Why nothing was kept. `place`: the song jumped, so it has to be told where that many bars go. `field`: the one the
  *  refusal goes under. Without it, it's about neither. */
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
+/** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
+export interface Changed { by: Person; what: string }
 /** For a control's `back`. */
 export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
@@ -201,6 +234,7 @@ export interface Song {
   key?: string; // as the song keeps it, such as "Db major"
   sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
+  going?: Track[]; // removed but still heard. Each has `leaving`. Never among `tracks`, so nothing done to the song gets them
   rows?: { id: string; name: string }[]; // of the Clips grid, top first
   master?: Master;
   macros: Macro[];
@@ -318,11 +352,15 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sendLevel: (feed: string, value: number, called: string) => void; // `called`: "Bass to Room"
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
+  /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
+   *  Master gets the plain connection. Nothing if nobody knows what became of it: that's been said. */
+  sendOn: (track: string, to: string, level?: number) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
+  showChange?: (change: string) => void; // in About to land
   undo: (event: string) => void;
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event
@@ -437,10 +475,13 @@ export function nearest(t: Track, beat: number, [left, right]: readonly [number,
 /** The clip that's heard. */
 export const sounding = (t: Track, beat: number) => (t.silent || t.paused ? undefined : runs(t, beat));
 
+/** The clip in a slot of the grid: the song's, or one that's removed and still heard there. */
+export const clipIn = (t: Track, slot: number) => t.clips[slot] ?? t.lingering?.find((l) => l.slot === slot)?.clip;
+
 /** The clip that would be heard if the sound was on. */
 export const runs = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
-  return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
+  return typeof t.launched === "number" ? clipIn(t, t.launched) : placedAt(t, beat)?.clip;
 };
 
 /** A clip's notes, to be drawn within `pitches`. On drums `pitch` is then the row it's on, from the bottom, or -1 when it's on
@@ -468,3 +509,34 @@ export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number]
   return span;
 }
 const spans = new WeakMap<Note[], [number, number]>(); // a clip's notes are never changed in place
+
+const inPlaceOf = new WeakMap<Track[], WeakMap<Track[], Track[]>>();
+/** The tracks as they're drawn: those in the song, and among them those that are still heard. */
+export function drawn({ tracks, going }: Pick<Song, "tracks" | "going">): Track[] {
+  if (!going?.length) return tracks;
+  let by = inPlaceOf.get(tracks);
+  if (!by) inPlaceOf.set(tracks, (by = new WeakMap()));
+  let all = by.get(going);
+  if (!all) {
+    all = [...tracks];
+    for (const t of going) { const at = all.findIndex((x) => x.id === t.leaving!.before); all.splice(at < 0 ? all.length : at, 0, t); }
+    by.set(going, all);
+  }
+  return all;
+}
+
+/** Why something on a track that's still heard can't be pressed: "Bass goes at bar 20." Nothing for any other track. */
+export const whyLeaving = ({ name, leaving }: Pick<Track, "name" | "leaving">) => leaving && `${name} ${leaving.words[0]!.toLowerCase()}${leaving.words.slice(1)}.`;
+/** What takes the removal back. */
+export const cancelWords = ({ who, more }: Leaving) => (!more ? "Cancel, so it stays" : who.shape === 0 ? "Cancel your change" : `Cancel ${who.name}’s change`);
+
+/** A row of boxes with those that are only still heard put back where they stood: after the last of the ones that were before
+ *  each, or before the first of the ones that came after it. Each of `boxes` is newer in the row than the one after it. */
+export function withGone<T>(row: readonly { id: string; is: T }[], boxes: readonly LingeringBox[], show: (box: LingeringBox) => T): T[] {
+  const all = [...row];
+  for (const box of boxes) {
+    const before = all.findLastIndex((x) => box.before.includes(x.id)), after = all.findIndex((x) => box.after.includes(x.id));
+    all.splice(before >= 0 ? before + 1 : after >= 0 ? after : all.length, 0, { id: box.node.id, is: show(box) });
+  }
+  return all.map((x) => x.is);
+}

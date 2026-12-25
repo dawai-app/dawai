@@ -41,7 +41,7 @@ fn what_the_group_removed_comes_back_with_its_old_id() {
     let before = song.records().clone();
     let first = song.edit_group("panel", vec![remove(a)], by("anna"));
     let first = first.unwrap().unwrap();
-    let second = song.edit_again("panel", vec![remove(b)], by("anna"));
+    let second = song.edit_again("panel", vec![remove(b)], vec![], by("anna"));
     let second = second.unwrap().unwrap();
     assert_eq!(
         [a, b, c].map(|id| song.records().get(id).is_some()),
@@ -61,7 +61,7 @@ fn what_the_group_removed_comes_back_with_its_old_id() {
     assert_eq!(did, [(b, false), (a, true)]);
 
     // The steps themselves still can't use an old id.
-    let refused = song.edit_again("panel", vec![make(b, "at=0q")], by("anna"));
+    let refused = song.edit_again("panel", vec![make(b, "at=0q")], vec![], by("anna"));
     assert!(refused.is_err());
 
     let undo = song.undo(second, by("anna")).unwrap();
@@ -90,17 +90,21 @@ fn it_works_from_the_notes_as_they_were_every_time() {
             vel(&song, a),
             Some(100 - if turned == 10 { 0 } else { turned - 10 })
         );
-        song.edit_again("panel", steps, anna.clone()).unwrap();
+        song.edit_again("panel", steps, vec![], anna.clone())
+            .unwrap();
         assert_eq!(vel(&song, a), Some(100 - turned));
     }
     // Turned back to where it began, it's as it was, and turned to that once more, nothing is new.
     assert!(
-        song.edit_again("panel", vec![], anna.clone())
+        song.edit_again("panel", vec![], vec![], anna.clone())
             .unwrap()
             .is_some()
     );
     assert_eq!(vel(&song, a), Some(100));
-    assert_eq!(song.edit_again("panel", vec![], anna).unwrap(), None);
+    assert_eq!(
+        song.edit_again("panel", vec![], vec![], anna).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -114,7 +118,7 @@ fn it_is_refused_with_who_changed_the_same_since() {
     let anna = by("anna");
     let refusals = [
         song.draft_again(&anna.who, "panel").map(drop).unwrap_err(),
-        song.edit_again("panel", quieter(b, 70), anna.clone())
+        song.edit_again("panel", quieter(b, 70), vec![], anna.clone())
             .map(drop)
             .unwrap_err(),
     ];
@@ -131,7 +135,8 @@ fn it_is_refused_with_who_changed_the_same_since() {
     }
     assert!(*song.records() == before);
     // Bob's group of the same name is Bob's own.
-    song.edit_again("panel", quieter(b, 70), by("bob")).unwrap();
+    song.edit_again("panel", quieter(b, 70), vec![], by("bob"))
+        .unwrap();
     assert_eq!((vel(&song, a), vel(&song, b)), (Some(60), Some(70)));
 }
 
@@ -144,7 +149,7 @@ fn steps_that_do_not_fit_leave_the_group_as_it_is() {
     // It's where the note is that comes back.
     let onto = vec![set(&b.to_string(), "at", "0q")];
     let refusal = song
-        .edit_again("panel", onto.clone(), by("anna"))
+        .edit_again("panel", onto.clone(), vec![], by("anna"))
         .unwrap_err();
     assert_eq!(refusal.why, Why::InTheWay);
     assert_eq!(refusal.causes[0].id, Some(a));
@@ -155,7 +160,7 @@ fn steps_that_do_not_fit_leave_the_group_as_it_is() {
 #[test]
 fn without_a_group_it_is_an_ordinary_first_edit() {
     let (mut song, [a, b, c]) = with_notes();
-    let first = song.edit_again("panel", vec![remove(a)], by("anna"));
+    let first = song.edit_again("panel", vec![remove(a)], vec![], by("anna"));
     let first = first.unwrap().unwrap();
     let group = |song: &Song, n| song.change(n).unwrap().group.clone().unwrap();
     assert_eq!(
@@ -163,7 +168,7 @@ fn without_a_group_it_is_an_ordinary_first_edit() {
         (first, 1)
     );
     song.undo(first, by("anna")).unwrap();
-    let next = song.edit_again("panel", vec![remove(b)], by("anna"));
+    let next = song.edit_again("panel", vec![remove(b)], vec![], by("anna"));
     let next = next.unwrap().unwrap();
     assert_eq!(
         (group(&song, next).first, group(&song, next).place),
@@ -171,7 +176,7 @@ fn without_a_group_it_is_an_ordinary_first_edit() {
     );
     // Cancelling its only edit doesn't end it. There's just nothing to take back.
     song.cancel(next, by("anna")).unwrap();
-    let last = song.edit_again("panel", vec![remove(c)], by("anna"));
+    let last = song.edit_again("panel", vec![remove(c)], vec![], by("anna"));
     let last = last.unwrap().unwrap();
     assert_eq!(
         (group(&song, last).first, group(&song, last).place),
@@ -191,7 +196,7 @@ fn a_note_that_comes_back_with_another_value_was_changed_by_that() {
     let steps = [vec![Step::set(a, "pitch", 50i64)], louder(50)].concat();
     song.edit_group("panel", vec![remove(a)], by("anna"))
         .unwrap();
-    let again = song.edit_again("panel", steps, by("anna")).unwrap();
+    let again = song.edit_again("panel", steps, vec![], by("anna")).unwrap();
     assert_eq!((vel(&song, a), last(&song, "vel")), (Some(50), again));
     // As it was before the panel, so the agent's is what counts again.
     song.undo(again.unwrap(), by("anna")).unwrap();
@@ -220,7 +225,9 @@ fn a_clip_moved_to_bobs_track() -> (Song, Id, [Id; 2], [u64; 2]) {
 fn removed_and_back(song: &mut Song, clip: Id) -> u64 {
     song.edit_group("panel", vec![remove(clip)], by("anna"))
         .unwrap();
-    let back = song.edit_again("panel", vec![], by("anna")).unwrap();
+    let back = song
+        .edit_again("panel", vec![], vec![], by("anna"))
+        .unwrap();
     assert!(song.records().get(clip).is_some());
     back.unwrap()
 }

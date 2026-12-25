@@ -16,5 +16,6 @@
       {"gone": {"id": "x34", "kind": "note", "in": "c32", "at": 0, "pitch": 41, "len": 4, "vel": 100}}
     ]
   },
+  "tracks": ["t10"],
   "answer": {"ask": 1, "ids": {"?clip": "c60", "?note": "x61"}}
 }

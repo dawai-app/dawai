@@ -122,11 +122,19 @@ struct Row {
     from: Ticks,
     /// See [`WasSet::bytes`].
     bytes: usize,
+    /// Where a hand let go, and the song has had it since at what that hand left, and what the setting was then. See
+    /// [`Stage::was_left_by_hand`].
+    left: VecDeque<(Ticks, Means)>,
 }
 
 impl Row {
     /// It's like this from here on.
     fn goes_on(&mut self, at: Ticks, now: Option<WasSet>) {
+        // If the clock went back, it's heard from there.
+        let after = self.left.partition_point(|(last, _)| *last <= at);
+        for (_, means) in self.left.split_off(after) {
+            self.was_left(at, means);
+        }
         // Nobody heard what's after this place, if the clock went back to it.
         let mut here = None;
         while let Some(last) = self.all.pop_back_if(|last| last.from >= at) {
@@ -155,6 +163,13 @@ impl Row {
         }
         self.bytes += now.bytes();
         self.all.push_back(now);
+    }
+
+    fn was_left(&mut self, at: Ticks, means: Means) {
+        let is_known = |last: &(Ticks, Means)| last.0 >= at && last.1 == means;
+        if !self.left.back().is_some_and(is_known) {
+            self.left.push_back((at, means));
+        }
     }
 
     fn lets_go_of_the_first(&mut self) {
@@ -191,9 +206,12 @@ impl Sets {
             if let Some(first) = row.all.front_mut() {
                 first.forgets(reach);
             }
+            while row.left.front().is_some_and(|(at, _)| *at <= reach) {
+                row.left.pop_front();
+            }
         }
         self.rows
-            .retain(|_, row| !row.all.is_empty() || row.from > reach);
+            .retain(|_, row| !row.all.is_empty() || !row.left.is_empty() || row.from > reach);
         while self.bytes() > most {
             let theirs = self.rows.values_mut().filter_map(|row| {
                 let mut old = row.all.iter().filter(|one| one.until.is_some());
@@ -228,6 +246,25 @@ impl Stage {
     pub fn were_set(&self) -> impl Iterator<Item = (Id, &str)> {
         let rows = self.log.sets.rows.keys();
         rows.map(|(node, setting)| (*node, setting.as_str()))
+    }
+
+    /// Whether a hand let go of it between these running ticks, and left it to the song at another value. Then [`Stage::was_set`]
+    /// can have nothing of that hand: it can take a setting, turn it and let go before the song is a tick further.
+    pub fn was_left_by_hand(&self, node: Id, setting: &str, within: (Ticks, Ticks)) -> bool {
+        self.left_by_hand(node, setting, within).next().is_some()
+    }
+
+    /// What the setting was each time.
+    pub(crate) fn left_by_hand(
+        &self,
+        node: Id,
+        setting: &str,
+        (from, to): (Ticks, Ticks),
+    ) -> impl Iterator<Item = &Means> {
+        let row = self.log.sets.rows.get(&(node, setting.to_string()));
+        let all = row.into_iter().flat_map(|row| &row.left);
+        let all = all.filter(move |(at, _)| from < *at && *at < to);
+        all.map(|(_, means)| means)
     }
 
     /// From this running tick on, nothing is missing that had this setting.
@@ -267,6 +304,16 @@ impl Stage {
         self.log.sets.goes_on(which, at, now);
     }
 
+    /// A hand has let go of this one here, and what's stored is what it left.
+    pub(crate) fn notes_what_a_hand_left(&mut self, which: &(Id, String)) {
+        let means = self.taken.0.get(which).map(|line| line.means);
+        if let Some(means) = means.filter(|_| !self.log.is_looking) {
+            let at = self.now().running;
+            let row = self.log.sets.rows.entry(which.clone()).or_default();
+            row.was_left(at, means);
+        }
+    }
+
     /// The same for the tempo: what a hand or a ramp had it at. In between it was the song's, or on its way back to that.
     pub fn tempo_was_set(&self) -> impl Iterator<Item = &WasSet> {
         self.log.sets.tempo.all.iter()
@@ -286,7 +333,7 @@ impl Stage {
         let known = self.log.sets.rows.iter();
         let gone = known.filter(|(which, row)| {
             // One that nothing had, and nothing has, can still have to be cut off where the clock went back to.
-            !row.all.is_empty() && !self.taken.0.contains_key(*which)
+            !(row.all.is_empty() && row.left.is_empty()) && !self.taken.0.contains_key(*which)
         });
         let gone = gone.map(|(which, _)| (which.clone(), None));
         let taken = self.taken.0.iter();
@@ -414,5 +461,40 @@ mod tests {
         }
         sets.lets_go(Ticks(8_000), 4 * each);
         assert_eq!((sets.bytes(), sets.rows.len()), (0, 0));
+    }
+
+    /// What nobody heard, because the clock went back, is heard from there. And what's too old is let go of.
+    #[test]
+    fn where_a_hand_let_go_goes_back_with_the_clock() {
+        let which = (Id::new(Kind::Node, 1), "level".to_string());
+        let mut sets = Sets::default();
+        let row = sets.rows.entry(which.clone()).or_default();
+        for at in [50, 90, 90, 95] {
+            row.was_left(Ticks(at), one(SetBy::Hand, 0, 0).means);
+        }
+        let left = |sets: &Sets| -> Vec<i64> {
+            let row = sets.rows.get(&which).into_iter();
+            row.flat_map(|row| &row.left).map(|(at, _)| at.0).collect()
+        };
+        assert_eq!(left(&sets), [50, 90, 95]);
+        sets.goes_on(&which, Ticks(80), None);
+        assert_eq!(left(&sets), [50, 80]);
+        sets.lets_go(Ticks(60), MOST);
+        assert_eq!(left(&sets), [80]);
+        sets.lets_go(Ticks(80), MOST);
+        assert!(sets.rows.is_empty());
+
+        // Another node took its place in between, so it was two kinds of setting.
+        let percent = one(SetBy::Hand, 0, 0).means;
+        let level = Means {
+            unit: "dB",
+            ..percent
+        };
+        let row = sets.rows.entry(which.clone()).or_default();
+        row.was_left(Ticks(60), percent);
+        row.was_left(Ticks(70), level);
+        sets.goes_on(&which, Ticks(50), None);
+        let all = [(Ticks(50), percent), (Ticks(50), level)];
+        assert_eq!(sets.rows[&which].left, all);
     }
 }

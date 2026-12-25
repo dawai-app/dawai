@@ -1,6 +1,6 @@
-// The strips under Clips and the panel that says where a track goes.
+// The strips under Clips.
 import { useState } from "react";
-import { Actions, Amount, Button, Heading, Level, Mute, Popover, Refusal, Solo, Who, trackVars, type MenuItem } from "../../look/index.ts";
+import { Amount, Button, Heading, Level, Mute, Solo, Who, trackVars } from "../../look/index.ts";
 import { is, nothing, signed } from "./state.ts";
 
 interface Send { to: string; level: number }
@@ -9,7 +9,6 @@ interface Track { name: string; level: number; pan: number; sounds: number; mast
 const more = "Hats, the second take/Clap/Toms/Shaker/Sub/Pad/Stabs/Bells/Arp/Rain/Vinyl/Voice/Choir/Breath/Riser/Impact/Drone/Guitar/Piano/Strings/Noise/Echo".split("/");
 const names = is("empty") ? [] : ["Kick", "Hats", "Perc", "Bass", "Chords", "Lead", "Dust", "Room", ...(is("full") ? more : [])];
 const usual = (name: string): Send[] => {
-  if (is("loop") && name === "Kick") return [{ to: "Bass", level: 0.5 }];
   if (name === "Bass") return [{ to: "Room", level: 0.35 }];
   return ["Perc", "Chords", "Lead"].includes(name) ? [{ to: "Room", level: 0.5 }] : [];
 };
@@ -36,31 +35,6 @@ function way(all: Track[], from: string, to: string, listening = false, been: st
   return undefined;
 }
 
-/** Only "Send it to…" is left to build here: the rest of the panel is app/views/goes.tsx. */
-function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<Track>) => void }) {
-  const [refused, refuse] = useState(is("loop"));
-  const places = [...(t.master ? ["Master"] : []), ...t.sends.map((s) => s.to)];
-  const add = (to: string) => change({ sends: [...t.sends, { to, level: 0.55 }] });
-  const items: MenuItem[] = [
-    ...(t.master ? [] : [{ name: "Master", onPress: () => change({ master: true }) }]),
-    { name: "New track", onPress: () => add("New track") },
-    ...all.filter((o) => o !== t && !places.includes(o.name)).map((o, i) => {
-      const loop = way(all, o.name, t.name, true), sent = loop && o.sends.some((s) => s.to === loop[1]);
-      const why = loop && (sent || loop.length > 2 ? `already goes to ${loop.slice(1).join(", then ")}` : `${t.name} already listens to it`);
-      return { name: loop ? `${o.name}: ${why}` : o.name, heading: i ? undefined : "Tracks", disabled: !!loop, onPress: () => add(o.name) };
-    }),
-  ];
-  return (
-    <Popover kind="quiet" small label={`Where ${t.name} goes`} button={places.length ? `To ${places[0]}${places.length > 1 ? ` +${places.length - 1}` : ""}` : <b className="nowhere">To nowhere</b>}>
-      <div className="goes">
-        <Heading>Where {t.name} goes</Heading>
-        {refused && t.name === "Bass" && <Refusal text="Bass can’t go to Kick. Pico just sent Kick to Bass, and sound can’t go in a circle." onClose={() => refuse(false)} />}
-        <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
-      </div>
-    </Popover>
-  );
-}
-
 export function Mixer() {
   const [tracks, set] = useState(first), [master, setMaster] = useState(0.85), solo = tracks.filter((t) => t.soloed);
   const parts = tracks.map((t, i) => {
@@ -70,7 +44,7 @@ export function Mixer() {
     return {
       t, i, quiet,
       level: (along: "up" | "right") => <Level along={along} name={`${t.name} level`} value={t.level} text={dB(t.level) + (t.peak && !is("early") ? `, peaks at ${t.peak}` : "") + (t.by ? `, moved by ${t.by}` : "")} live={is("moved") ? t.now : undefined} start={0.85} muted={t.muted} meter={is("early") ? undefined : () => (quiet ? 0 : t.sounds)} onTurn={(level) => change({ level })} />,
-      goes: <Goes t={t} all={tracks} change={change} />,
+      goes: <Button small kind="quiet" label={`Where ${t.name} goes`}>{t.sends.length + +t.master ? (t.master ? "To Master" : `To ${t.sends[0]!.to}`) : <b className="nowhere">To nowhere</b>}</Button>,
       pan: <span className={"pan" + (panBy ? " pan-left-at" : "")}><Amount name={`${t.name} pan`} value={t.pan} text={side(t.pan) + (panBy ? `, moved by ${panBy}` : "")} showText={false} onTurn={(pan) => change({ pan })} /></span>,
       two: <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => change({ muted: !t.muted })} /><Solo track={t.name} on={!!t.soloed} onPress={() => change({ soloed: !t.soloed })} /></span>,
       how: (is("early") ? " no-meter" : "") + (t.by ? " left-at" : ""),

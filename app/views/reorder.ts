@@ -16,7 +16,7 @@ export function useReorder(page: RefObject<HTMLElement | null>, onPlace: (id: st
     was.current = false;
     if (e.button !== 0 || e.ctrlKey) return;
     let y = e.clientY, to: number | undefined, frame = 0;
-    const tracks = () => [...page.current!.querySelectorAll<HTMLElement>(".song-track")];
+    const tracks = () => [...page.current!.querySelectorAll<HTMLElement>(".song-track:not(.leaving)")];
     const look = () => {
       to = tracks().filter((t) => { const r = t.getBoundingClientRect(); return r.top + r.height / 2 < y; }).length;
       set((m) => (m?.id === id && m.to === to ? m : { id, to: to! }));

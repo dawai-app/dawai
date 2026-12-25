@@ -96,3 +96,45 @@ test("moved by someone else, by a macro, ramping, or in a song with tempo change
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 });
+
+test("with “Not saved”, a loop and a solo too, “Keep” and then “Clear” are all that’s said, and nothing runs over", async () => {
+  for (const state of ["tempo-changes&unsaved", "tempo-agent&unsaved=failing"]) {
+    const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on&soloed=bass`);
+    const keep = page.getByRole("button", { name: "Keep what I’m hearing" }), clear = page.getByRole("button", { name: "Clear solo" });
+    const said = async () => [await keep.innerText(), await clear.innerText(), await keep.getAttribute("title")];
+    const fits = async () => assert.equal(await page.locator(".topbar").evaluate((e) => e.scrollWidth <= e.clientWidth), true, state);
+    assert.deepEqual(await said(), ["Keep what I’m hearing", "Clear solo", null], state);
+    await page.setViewportSize({ width: 1080, height: 700 });
+    await settled(page);
+    assert.deepEqual(await said(), ["Keep", "Clear solo", "Keep what I’m hearing"], state);
+    await fits();
+    assert.deepEqual(await problems(page), [], state);
+    // Something more in the bar, as a long list of bars would be: now the second one gives way too.
+    await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i style="flex: none; width: 30px"></i>'));
+    await page.evaluate(() => dispatchEvent(new Event("resize")));
+    assert.deepEqual(await said(), ["Keep", "Clear", "Keep what I’m hearing"], state);
+    await fits();
+    assert.equal(await clear.getAttribute("title"), "Clear solo");
+    assert.deepEqual(faults, [], state);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});
+
+test("at no width does the top bar run over, and it gives way no more than it did", async () => {
+  for (const state of ["tempo-changes&soloed=bass&unsaved", "tempo-ramp&soloed=bass&unsaved=failing", "solo-two", "full"]) {
+    const { page, faults } = await gallery.open(`view=Song&state=${state}&loop=on`), steps: number[] = [];
+    // Either side of the two widths that always take a step, and the widths the longer words didn't fit at.
+    for (const width of [1500, 1440, 1380, 1321, 1320, 1260, 1201, 1200, 1140, 1080]) {
+      await page.setViewportSize({ width, height: 700 });
+      await settled(page);
+      const { over, step } = await page.locator(".topbar").evaluate((e) => ({ over: e.scrollWidth - e.clientWidth, step: Number(e.dataset.step?.split(" ").at(-1) ?? 0) }));
+      assert.ok(over <= 0, `${state} at ${width}: ${over} px over`);
+      assert.ok(step >= (width <= 1200 ? 2 : width <= 1320 ? 1 : 0), `${state} at ${width}: step ${step}`);
+      steps.push(step);
+    }
+    assert.equal(steps[0], 0, `${state}: all of it, with room`);
+    assert.deepEqual(steps, steps.toSorted(), `${state}: narrower never gives way less`);
+    assert.deepEqual(faults, [], state);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});

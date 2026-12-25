@@ -37,10 +37,10 @@ export function Button({ kind = "plain", small, on, hollow, waiting, keys, disab
 }
 
 /** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
-export function Mute({ track, on, back, onPress }: { track: string; on: boolean; back?: Back; onPress: () => void }) {
+export function Mute({ track, on, back, cannot, onPress }: { track: string; on: boolean; back?: Back; cannot?: string; onPress: () => void }) {
   const said = `Mute ${track}` + (isOff({ back }) ? `, automation off${back!.since ? ` since ${back!.since}` : ""}` : "");
   const { props, menu } = useBackMenu(`Mute ${track}`, undefined, back);
-  return <><button type="button" className="button small mute hollow" aria-pressed={on} aria-label={said} title={isOff({ back }) ? said : undefined} onClick={onPress} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
+  return <><button type="button" className="button small mute hollow" aria-pressed={on} aria-label={said} title={isOff({ back }) ? said : undefined} {...cannotYet(cannot, onPress)} {...props}>{on ? "Muted" : "Mute"}</button>{menu}</>;
 }
 export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
   return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;

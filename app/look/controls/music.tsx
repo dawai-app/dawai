@@ -8,13 +8,14 @@ import { Spots } from "./shape.tsx";
 import { Button, Rename, cannotYet, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
-export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
+export interface Waiting { who: Person; text: string; said?: string } // "Next bar", "Stops next bar". `said`: in full, where `text` is short
 
 const NONE: Note[] = [];
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, hint, menu: items, onPress, onOpen, onAdd }: {
+export function ClipTile({ why, name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, hint, menu: items, onPress, onOpen, onAdd }: {
   name?: string; // none: an empty slot
+  why?: string; // it, or its track, is removed and still heard: dashed, and pressing it only selects. Said when pointed at
   track: number;
   trackName: string;
   notes?: Note[];
@@ -38,11 +39,11 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
   const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard, [low, high] = pitches;
   const runs = useMemo(() => [{ notes, from: 0, until: length, every: length, pitches: [low, high] as [number, number] }], [notes, length, low, high]);
   if (name === undefined) {
-    return <button type="button" className="tile empty" data-item aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>+</span></button>;
+    return <button type="button" className="tile empty" data-item title={why} aria-disabled={why ? true : undefined} aria-label={`Empty slot on ${trackName}`} onClick={(e) => { onPress(); if (e.detail === 0) onAdd?.(); }} onDoubleClick={onAdd}><span aria-hidden>{why ? "" : "+"}</span></button>;
   }
-  const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
+  const says = [playing && "playing", silent, waiting && `${waiting.said ?? waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note, !waiting && why].filter(Boolean);
   return (<>
-    <button type="button" title={hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
+    <button type="button" title={why ?? hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting || why ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
       onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>
@@ -52,7 +53,7 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
       } : undefined} />
       {(waiting || loading || problem || note || silent) && (
         <span className={"state" + (problem ? " problem" : "")}>
-          {waiting ? <><Mark who={waiting.who} />{waiting.text}</> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
+          {waiting ? <><Mark who={waiting.who} /><span>{waiting.text}</span></> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
         </span>
       )}
     </button>
@@ -186,7 +187,7 @@ export function Cable({ kind, from, by, to, track, state }: {
   by?: Point[]; // corners to go round, on the way
   to: Point;
   track?: number;
-  state?: "high" | "faded" | "drawing" | "refused" | "silent" | "coming"; // `coming`: it's for a box that isn't there yet
+  state?: "high" | "faded" | "drawing" | "refused" | "silent" | "silent high" | "coming"; // `coming`: it's for a box that isn't there yet
 }) {
   return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />;
 }

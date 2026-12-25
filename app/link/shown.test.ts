@@ -322,3 +322,17 @@ test("a macro's list says what it moves and how far, a track's own level too", (
   did({ set: drums.track, field: "name", was: "Drums", now: "Kit" });
   assert.equal(links()[4]!.says, "Kit: level");
 });
+
+test("a sound that goes back through a Delay keeps every box, in the order the sound goes, and says which cable goes back", () => {
+  const w = new Writing(), t = w.track("Bass", 1);
+  // The Level is only on the way back. The Duck is made before the Delay, so the oldest isn't first.
+  const saw = w.node(t.track, "sampler"), duck = w.node(t.track, "compressor"), echo = w.node(t.track, "delay"), level = w.node(t.track, "filter");
+  w.cable(saw, echo); w.cable(echo, duck); w.cable(duck, t.mute); w.cable(duck, level);
+  const { now, did } = shown(w.song), track = () => now().tracks[0]!;
+  const back = "w900" as Id;
+  did({ made: { id: back, kind: "cable", from: level, to: echo, into: "sound" } as Thing });
+  assert.deepEqual(track().nodes.map((n) => [n.id, n.loose]), [saw, echo, duck, level].map((id) => [id, undefined]));
+  assert.deepEqual([track().mixes, track().goesBack], [2, [{ id: back, from: level, to: echo, delays: [echo] }]]);
+  did({ gone: { id: back, kind: "cable", from: level, to: echo, into: "sound" } as Thing });
+  assert.deepEqual([track().goesBack, track().nodes.find((n) => n.id === level)!.loose], [undefined, "out"]);
+});

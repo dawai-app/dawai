@@ -1,3 +1,4 @@
+use crate::about::About;
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
 use crate::log::{Log, What};
@@ -224,6 +225,12 @@ impl Stage {
         let steps = make(&mut self.song);
         assert_eq!(before, newest(&self.song), "edits go through the stage");
         steps
+    }
+
+    /// The tracks that a change is about, whether it has landed or not. It goes by the change and by the song as it is now, so ask
+    /// soon after it was made: once something is gone, only the change that removed it knows where it was.
+    pub fn tracks_changed_by(&self, change: &Change) -> Vec<Id> {
+        About::new(self.song.records(), self.sound(), &change.facts).tracks()
     }
 
     /// The copy that's sounding: only what has landed.
@@ -566,6 +573,11 @@ impl Stage {
         let mut all: Vec<Waiting> = self.queue.keys().map(|n| self.line(*n, &files)).collect();
         all.sort_by_key(|w| (w.lands.is_none(), w.lands.map(|at| at.running), w.number));
         all
+    }
+
+    /// Whether they have an edit or a cue waiting. It costs next to nothing, unlike the whole list.
+    pub fn has_waiting(&self, who: &Who) -> bool {
+        self.queue.values().any(|item| item.who == *who)
     }
 
     pub(crate) fn line(&self, number: u64, files: &BTreeMap<u64, BTreeSet<Arc<str>>>) -> Waiting {

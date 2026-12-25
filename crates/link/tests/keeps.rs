@@ -2,6 +2,7 @@
 use common::{Desk, SECRET, Window};
 use nodes as _;
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 
 mod common;
 
@@ -160,9 +161,18 @@ fn what_cant_be_asked_is_refused() {
 #[test]
 fn a_window_that_comes_back_hears_what_was_kept() {
     let (desk, mut window, hello) = played();
+    let before = clips(&desk);
     let ask = window.asks(json!({"is": "keep", "bars": 8, "at": 128}));
+    // It has to be done before the window goes. What `desk` does gets to the program another way, and can be there first.
+    let since = Instant::now();
+    while clips(&desk) == before {
+        assert!(
+            since.elapsed() < Duration::from_secs(10),
+            "nothing was kept"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
     drop(window);
-    desk.does(|_| ());
     let mut window = desk.window();
     let back = json!({"run": hello["run"], "window": hello["window"], "answered": ask - 1});
     let (_, whole) = window.greet(SECRET, Some(back));
@@ -176,4 +186,86 @@ fn a_window_that_comes_back_hears_what_was_kept() {
         whole["keeps"],
         json!([{"number": answer["number"], "bars": 8}])
     );
+}
+
+#[test]
+fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
+    let (desk, mut window, _) = played();
+    let track = desk.does(|program| {
+        let mut tracks = program.stage.song().records().of(song::Kind::Track);
+        tracks.next().expect("it has a track").0.to_string()
+    });
+    let ask = window.asks(json!({"is": "edit", "steps": [
+        {"do": "put_clip", "name": "Rolling", "loop": 16, "from": 0, "to": {"in": track, "row": "new"},
+         "notes": [{"at": 1, "pitch": 40, "len": 1, "vel": 100}]},
+    ]}));
+    window.until(ask);
+    let clip = desk.does(|program| {
+        let records = program.stage.song().records();
+        let mut clips = records.of(song::Kind::Clip);
+        let rolls = clips.find(|(id, _)| records.value(*id, "row").is_some());
+        rolls.expect("it's in the grid").0.to_string()
+    });
+    // It starts on the next bar line, where bar 10 does, and plays two and a half times round.
+    let ask = window.asks(json!({"is": "launch", "clip": clip}));
+    window.until(ask);
+    desk.does(|program| program.stage.play_to(96_000 * 19));
+
+    let ask = window.asks(json!({"is": "would_keep", "bars": 8}));
+    let (usual, _) = answered(&mut window, ask);
+    let kept = &usual["keep"];
+    assert_eq!(
+        (&kept["from"], &kept["newer"], &kept["round"]),
+        (&json!(36.0), &json!(2), &json!(clip)),
+        "{usual}"
+    );
+
+    let ask = window.asks(json!({"is": "keep", "bars": 8, "newest": true}));
+    let (done, _) = answered(&mut window, ask);
+    let kept = &done["answer"]["keep"];
+    assert_eq!(
+        (&kept["from"], &kept["to"], kept.get("newer")),
+        (&json!(44.0), &json!(76.0), None),
+        "{done}"
+    );
+    assert_eq!(
+        done["change"]["called"],
+        "kept the last 8 bars as bars 12–19"
+    );
+
+    let number = done["change"]["edit"].as_u64().unwrap();
+    let newest = json!([{"number": number, "bars": 8, "newest": true}]);
+    assert_eq!(keeps(&mut window), newest);
+
+    // Asking for the same again changes nothing.
+    let ask = window.asks(json!({"is": "keep", "bars": 8, "newest": true, "of": number}));
+    let (same, _) = answered(&mut window, ask);
+    assert_eq!(
+        (&same["is"], same.get("number")),
+        (&json!("answer"), None),
+        "{same}"
+    );
+}
+
+/// The Change box opens with as many bars as were kept, and that's the same keep.
+#[test]
+fn a_newest_keep_of_fewer_bars_than_were_asked_for_is_unchanged_by_the_same_again() {
+    let (desk, mut window, _) = played();
+    let ask = window.asks(json!({"is": "keep", "bars": 12, "newest": true, "at": 128}));
+    let (done, _) = answered(&mut window, ask);
+    let number = done["change"]["edit"].as_u64().unwrap();
+    // Only 9 were played.
+    let newest = json!([{"number": number, "bars": 9, "newest": true}]);
+    assert_eq!(keeps(&mut window), newest);
+    let after = clips(&desk);
+    for is in ["would_keep", "keep"] {
+        let ask = window.asks(json!({"is": is, "bars": 9, "newest": true, "of": number}));
+        let (same, _) = answered(&mut window, ask);
+        assert_eq!(
+            (&same["is"], &same["keep"], same.get("number")),
+            (&json!("answer"), &done["answer"]["keep"], None),
+            "{same}"
+        );
+    }
+    assert_eq!(clips(&desk), after);
 }

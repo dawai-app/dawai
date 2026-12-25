@@ -296,11 +296,16 @@ impl Desk {
             | Tool::Between(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known, that's for another tool to say.
+                let mut calling = None;
                 if let Some(me) = me
                     && let Ok(people) = self.on_the_song(|dawai| dawai.people())
+                    && let Ok(asker) = self.agents.known(me, &people, Instant::now())
                 {
-                    let _ = self.agents.known(me, &people, Instant::now());
+                    let who = asker.who.clone();
+                    calling = Some(Calling::new(self, asker.who));
+                    self.on_the_song(move |dawai| dawai.called(&who, Instant::now()))?;
                 }
+                let _until_it_returns = calling;
                 return self
                     .on_the_song(move |dawai| run(dawai.stage().song().records(), &fields))?;
             }
@@ -332,7 +337,9 @@ impl Desk {
         // From here on it's about this song, and an agent that worked on the one before is told so first. After that, looking
         // may go on. Nothing else may, or it would change the wrong song. `project` isn't about any one song.
         let who = asker.who.clone();
+        let calling = Calling::new(self, who.clone());
         let (song, other, cant_save) = self.on_the_song(move |dawai| {
+            dawai.called(&who, Instant::now());
             let other = match tool {
                 "project" => None,
                 _ => dawai.other_song(&who),
@@ -362,9 +369,9 @@ impl Desk {
             return done.map(|done| begins + &done);
         }
         // The whole song is news to one that's new.
-        let waited = match wait.filter(|_| !is_new) {
-            Some(seconds) => self.waits(&asker, song, &fields, seconds, is_there)?,
-            None => String::new(),
+        let (waited, _until_it_returns) = match wait.filter(|_| !is_new) {
+            Some(seconds) => self.waits(&asker, song, &fields, seconds, is_there, calling)?,
+            None => (String::new(), Some(calling)),
         };
         if let Tool::InTurns(run) = run {
             let mut found = vec![];
@@ -412,15 +419,17 @@ impl Desk {
     }
 
     /// Waits until someone else has changed something or a ramp or player of the agent's own has ended or a change of its own has landed, for so many seconds at most, and
-    /// says how that went. What an agent asked for is looked at first, so that a wrong name is refused at once.
-    fn waits(
-        &self,
+    /// says how that went. What an agent asked for is looked at first, so that a wrong name is refused at once. Once it waits,
+    /// the agent isn't working any more. If it doesn't have to, its call is given back.
+    fn waits<'a>(
+        &'a self,
         asker: &Asker,
         song: u64,
         fields: &Map<String, Value>,
         seconds: f64,
         is_there: IsThere,
-    ) -> Result<String, Refusal> {
+        calling: Calling<'a>,
+    ) -> Result<(String, Option<Calling<'a>>), Refusal> {
         let began = Instant::now();
         let until = began + Duration::from_secs_f64(seconds);
         let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
@@ -429,7 +438,7 @@ impl Desk {
         let (mut news, landed, mut own) =
             self.calls(asker, song, false, fields, look::before_waiting)??;
         let why = match (news, landed) {
-            (News::First, _) => return Ok(String::new()),
+            (News::First, _) => return Ok((String::new(), Some(calling))),
             (News::Some, None) => Some("something had changed already".into()),
             (News::Some, Some(landed)) => {
                 let landed = landed.replace(" already", "");
@@ -438,8 +447,9 @@ impl Desk {
             (News::None, landed) => landed,
         };
         if let Some(why) = why {
-            return Ok(format!("Didn't wait: {why}.\n\n"));
+            return Ok((format!("Didn't wait: {why}.\n\n"), Some(calling)));
         }
+        drop(calling);
         while news == News::None {
             let pause = match own.is_empty() {
                 true => LOOKS,
@@ -458,20 +468,20 @@ impl Desk {
                 let ended;
                 (news, ended, own) = self.calls(asker, song, false, fields, looks)?;
                 if let Some(ended) = ended {
-                    return Ok(format!("Waited {} s, until {ended}.\n\n", waited()));
+                    let says = format!("Waited {} s, until {ended}.\n\n", waited());
+                    return Ok((says, None));
                 }
             }
             if news == News::None && Instant::now() >= until {
-                return Ok(format!(
-                    "Waited {} s. Nobody else changed anything.\n\n",
-                    waited()
-                ));
+                let says = format!("Waited {} s. Nobody else changed anything.\n\n", waited());
+                return Ok((says, None));
             }
         }
-        Ok(format!(
+        let says = format!(
             "Waited {} s, until someone changed something.\n\n",
             waited()
-        ))
+        );
+        Ok((says, None))
     }
 
     /// Does something for this agent on the thread that has the song. If that isn't the one it was called for any more, nothing
@@ -499,7 +509,6 @@ impl Desk {
             if in_song(who).is_none() {
                 dawai.joins(who, &asker.name);
             }
-            dawai.called(who);
             let name = &named(asker.clone());
             let here: Vec<String> = here.into_iter().map(named).collect();
             Ok(run(&mut Call {
@@ -542,6 +551,29 @@ impl Drop for Editing<'_> {
     fn drop(&mut self) {
         let refused = (!self.is_accepted).then(Instant::now);
         self.agents.ends_edit(&self.who, self.number, refused);
+    }
+}
+
+/// A call that's being worked on. However it ends, the song hears of it.
+struct Calling<'a> {
+    desk: &'a Desk,
+    who: Who,
+}
+
+impl Calling<'_> {
+    /// Before the song hears that it has begun, so that nothing can come between.
+    fn new(desk: &Desk, who: Who) -> Calling<'_> {
+        Calling { desk, who }
+    }
+}
+
+impl Drop for Calling<'_> {
+    fn drop(&mut self) {
+        let who = self.who.clone();
+        // Without a song there's nobody to tell.
+        let _ = self
+            .desk
+            .on_the_song(move |dawai| dawai.call_ended(&who, Instant::now()));
     }
 }
 

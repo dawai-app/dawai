@@ -11,7 +11,8 @@ import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { Lane, says } from "./lane.tsx";
 import { aloud, bandIsOver, bandOf, pressLoop } from "./loop.ts";
-import { closes, notYet, type Song } from "./model.ts";
+import { closes, notYet, whyLeaving, type Leaving, type Song } from "./model.ts";
+import { cancelItem } from "./leaving.tsx";
 import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, stretched, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
 import type { LanePart, Part, Slots } from "./slot.ts";
 import { near, nextLine, snapTo } from "./snap.ts";
@@ -33,7 +34,7 @@ interface Dragged { held?: There; all: There[]; doing: "moved" | "copied" | "tri
 
 /** What all lanes share. `menu` goes anywhere beside them. */
 export function useClips(given: Given) {
-  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number; bars?: true }>(), [renaming, setRenaming] = useState<string>();
+  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number; bars?: true; goes?: Leaving }>(), [renaming, setRenaming] = useState<string>();
   latest.current = given;
   const { page, line, picked } = given, { song } = given.part;
   const tracks = () => latest.current.part.song.tracks, ids = () => tracks().map((t) => t.id), trackOf = (id: string) => tracks().find((t) => t.id === id);
@@ -85,7 +86,7 @@ export function useClips(given: Given) {
   /* ---- With the mouse ---- */
 
   /** The track under the pointer, or the nearest. */
-  const rowAt = (y: number) => Math.max(0, [...page.current!.querySelectorAll(".song-track")].findLastIndex((e) => e.getBoundingClientRect().top <= y));
+  const rowAt = (y: number) => Math.max(0, [...page.current!.querySelectorAll(".song-track:not(.leaving)")].findLastIndex((e) => e.getBoundingClientRect().top <= y));
 
   function press(e: Press<HTMLElement>, track: string) {
     if (e.button || e.ctrlKey || drag.current) return; // with Control it's a right-click on a Mac
@@ -151,8 +152,11 @@ export function useClips(given: Given) {
   };
   const under = (e: MouseEvent<HTMLElement>, track: string) => { const beat = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left); return { beat, clip: clipAt(trackOf(track), beat) }; };
   /** Opens the clip there, or makes one. */
+  /** The clip there that's removed and only still heard. */
+  const goesAt = (track: string, beat: number) => trackOf(track)?.lingering?.find((l) => l.from !== undefined && beat >= l.from && beat < l.from + l.beats!);
   const twice = (e: MouseEvent<HTMLElement>, track: string) => {
     const { beat, clip } = under(e, track);
+    if (goesAt(track, beat)) return;
     if (clip) latest.current.onOpen(track, clip.from); else void add(track, beat);
   };
   const opens = (e: MouseEvent<HTMLElement>, track: string) => {
@@ -161,6 +165,11 @@ export function useClips(given: Given) {
     if (bars?.tracks.includes(track) && beat >= bars.from && beat < bars.to) {
       e.preventDefault();
       return setMenu({ x: e.clientX, y: e.clientY, bars: true });
+    }
+    const goes = goesAt(track, beat);
+    if (goes) {
+      e.preventDefault();
+      return setMenu({ x: e.clientX, y: e.clientY, goes: goes.leaving });
     }
     if (id === undefined) return;
     e.preventDefault();
@@ -331,7 +340,7 @@ export function useClips(given: Given) {
     e.preventDefault();
   }
 
-  const shown: ReactNode = menu && <ActionsAt at={menu} label={menu.bars ? "Selected bars" : "Clip"} items={menu.bars ? barLines() : lines()} onClose={() => setMenu(undefined)} />;
+  const shown: ReactNode = menu && <ActionsAt at={menu} label={menu.bars ? "Selected bars" : "Clip"} items={menu.goes ? [cancelItem(act(), menu.goes)] : menu.bars ? barLines() : lines()} onClose={() => setMenu(undefined)} />;
   /** The pointer says where an edge can be taken. */
   const point = (e: Press<HTMLElement>, track: string) => {
     if (drag.current) return;
@@ -343,7 +352,7 @@ export function useClips(given: Given) {
     const c = renaming === undefined ? undefined : now().find((x) => x.id === renaming && x.track === track);
     return c && <NameField key={c.id} line={line} from={c.is.from} name={c.is.clip.name} onDone={(name) => closes(name && name !== c.is.clip.name ? ask<string>(() => act().renameClip(c.id, name)) : undefined, () => setRenaming(undefined))} />;
   };
-  return { press, twice, opens, key, point, naming, picked, dragging: () => !!drag.current, menu: shown };
+  return { press, twice, opens, key, point, goesAt, naming, picked, dragging: () => !!drag.current, menu: shown };
 }
 
 /** Stands over the clip's name. It stays at the clip's start while the view moves, or at the left edge if that's out of sight. */
@@ -359,14 +368,17 @@ function NameField({ line, from, name, onDone }: { line: Timeline; from: number;
 
 /** A track's lane in Song. */
 export function ClipLane({ lanes, part, over }: { lanes: Lanes; part: LanePart; over: Slots["over"] }) {
-  const { track: t, line } = part;
+  const { track: t, line } = part, why = whyLeaving(t);
+  // One that's only still heard is to be looked at: nothing on it is selected, dragged or typed.
+  if (why) return <div className="timeline" role="group" aria-label={`${t.name}, clips. ${why}`} title={why}><Lane part={part} over={over} picked={lanes.picked} /></div>;
   return (
     <div className="timeline" data-lane={t.id} role="group" tabIndex={0} aria-label={`${t.name}, clips. The arrows move the place`}
       onPointerDown={(e) => lanes.press(e, t.id)} onDoubleClick={(e) => lanes.twice(e, t.id)} onContextMenu={(e) => lanes.opens(e, t.id)} onKeyDown={(e) => lanes.key(e, t.id)}
       onPointerMove={(e) => { // pointing at a clip says in full what may not fit on it
         lanes.point(e, t.id);
         const on = lanes.dragging() ? undefined : clipAt(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && says(on);
-        e.currentTarget.title = words ? `${on.name}: ${words}` : "";
+        const goes = lanes.goesAt(t.id, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left));
+        e.currentTarget.title = goes ? whyLeaving({ name: goes.clip.name, leaving: goes.leaving })! : words ? `${on.name}: ${words}` : "";
       }}>
       <Lane part={part} over={over} picked={lanes.picked} />
       {lanes.naming(t.id)}

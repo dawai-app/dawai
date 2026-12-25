@@ -253,6 +253,13 @@ fn press_for(keep: &Keep) -> KeepPress {
     })
 }
 
+fn bar_of_the_song(bar: i64) -> WhichBars {
+    WhichBars::OfTheSong {
+        from: Ticks(bar * BAR),
+        until: Ticks((bar + 1) * BAR),
+    }
+}
+
 fn running(open: &OpenSong) -> i64 {
     link::Dawai::playback(open).running.0
 }
@@ -1308,6 +1315,67 @@ fn the_last_bars_begin_at_the_top_of_what_goes_round() {
     assert_eq!(last(&jam, 4).3, None);
 }
 
+/// Keeps the last 8 bars, and two bars later the newest 8 instead, from the same press. Both have to sound as they were heard. Gives
+/// which bars of what was heard each of them is.
+fn the_last_and_then_the_newest(
+    jam: &mut Jam,
+    tracks: [Id; 2],
+    at: Option<Ticks>,
+) -> [[i64; 2]; 2] {
+    let last = KeepPress::New(ToKeep {
+        bars: WhichBars::Last(8),
+        moment: Ticks(running(&jam.open)),
+        at,
+    });
+    let mut keeps = |press: KeepPress, what: &str| {
+        let keep = jam.open.would_press(&press).unwrap();
+        let number = jam.presses(&press, &keep);
+        let changeable = jam.open.stage().changeable();
+        let changeable: Vec<_> = changeable.map(|(n, keep)| (n, keep.is_newest)).collect();
+        assert_eq!(changeable, [(number, what == "the newest 8")]);
+        assert!(compares(jam, &keep, tracks, true, what) > 10_000);
+        jam.goes(2 * BAR);
+        (number, [keep.heard.0.0 / BAR, keep.heard.1.0 / BAR])
+    };
+    let (of, usual) = keeps(last, "the last 8");
+    let bars = WhichBars::Newest(8);
+    let (_, newest) = keeps(KeepPress::Instead { of, bars, at }, "the newest 8");
+    [usual, newest]
+}
+
+#[test]
+fn the_newest_bars_go_up_to_the_last_bar_line_although_a_clip_goes_round() {
+    // Of four bars, two bars into its third time round.
+    let (mut jam, on) = with_rounds(&[(16, 2), (16, 2)], 50);
+    let song = jam.song();
+    let tracks = [on[0], on[1]].map(|clip| song.records().get(clip).unwrap().owner().unwrap());
+    let both = the_last_and_then_the_newest(&mut jam, tracks, None);
+    assert_eq!(both, [[2, 10], [4, 12]]);
+}
+
+#[test]
+fn the_newest_bars_go_up_to_the_last_bar_line_although_bars_go_round() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(16 * BAR)),
+    };
+    // Another note in each bar.
+    let inside: Vec<_> = (0..16).map(|bar| (bar * BAR, 400, 50 + bar)).collect();
+    put(&mut song, to, (16 * BAR, 0), notes(&inside));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(5 * BAR);
+    let (from, to) = (Ticks(4 * BAR), Ticks(8 * BAR));
+    jam.cue(Act::Loop(Loops::These { from, to }), When::Now);
+    // Two bars into the third time round.
+    jam.goes(9 * BAR + BAR / 2);
+    // They went back on the way, so it has to be said where they go.
+    let both = the_last_and_then_the_newest(&mut jam, tracks, Some(Ticks(60 * BAR)));
+    assert_eq!(both, [[4, 12], [6, 14]]);
+}
+
 /// Before its loop was made shorter, it didn't come round where it would have by the new length.
 #[test]
 fn a_top_from_before_the_loop_was_changed_doesnt_count_and_a_later_change_does_nothing() {
@@ -1453,6 +1521,8 @@ fn if_only_the_newest_bars_arent_too_much_its_those() {
     }
     jam.goes(11 * BAR + 400 - running(&jam.open));
     assert_eq!(last(&jam, 4), (7, 11, 0, None));
+    // They weren't asked for as the newest.
+    assert!(!jam.would(4, None).unwrap().is_newest);
     // With the full one in both, it's refused as before.
     let no = jam.would(5, None);
     assert!(matches!(no, Err(CantKeep::TooMuch { .. })), "{no:?}");
@@ -1881,10 +1951,7 @@ fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
         jam.goes(BAR + 400);
         for bar in bars {
             let wish = ToKeep {
-                bars: WhichBars::OfTheSong {
-                    from: Ticks(bar * BAR),
-                    until: Ticks((bar + 1) * BAR),
-                },
+                bars: bar_of_the_song(bar),
                 moment: Ticks(running(&jam.open)),
                 at: None,
             };
@@ -1899,6 +1966,101 @@ fn a_note_at_the_edge_of_the_kept_bars_is_hit_again_only_if_it_was() {
         }
         assert_eq!(written_on(&jam.song(), track), wants, "{what}");
     }
+}
+
+/// A note of two bars and more is hit again on a line. The bar before that line is kept first, then the second after it, and last the
+/// one between, where the note begins anew and goes on at the end. Both clips beside it have the note on the same tick, so its own
+/// can't do both. It's hit right at the start, and once too often at the end: "Keep" in plan/tools.md has it.
+#[test]
+fn a_note_between_two_clips_that_have_it_is_hit_once_too_often_at_the_end() {
+    let (mut song, tracks) = two_tracks();
+    let [track, _] = tracks;
+    let row = RowAt::New("Row".into());
+    let long = notes(&[(0, 2 * BAR + 1_500, 50)]);
+    let clip = put(&mut song, ClipAt::Grid { track, row }, (3 * BAR, 960), long);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    for bars in [1, 3] {
+        jam.goes(bars * BAR - 200);
+        jam.cue(Act::Launch { clip }, When::Bar);
+        jam.goes(200);
+    }
+    jam.goes(2 * BAR + 400);
+    for bar in [3, 5, 4] {
+        let wish = ToKeep {
+            bars: bar_of_the_song(bar),
+            moment: Ticks(running(&jam.open)),
+            at: None,
+        };
+        let keep = jam.open.stage().would_keep(&wish).unwrap();
+        jam.presses(&KeepPress::New(wish), &keep);
+        assert!(compares(&jam, &keep, tracks, true, "each bar") > 3_000);
+    }
+    let kept = plays_from(jam.song(), Ticks(3 * BAR), 3 * BAR);
+    // Four ticks after a line it's still rising if it was hit there.
+    let is_hit =
+        |sound: &BTreeMap<i64, [f32; 2]>, at: i64| sound[&(at + 4)][0] < sound[&(at - 4)][0] * 0.9;
+    let heard = [4, 5].map(|bar| is_hit(&jam.heard, bar * BAR));
+    let kept = [1, 2].map(|bar| is_hit(&kept, bar * BAR));
+    assert_eq!((heard, kept), ([true, false], [true, true]));
+    let first = (BAR - 960, 2 * BAR + 1_500, 50);
+    let second = (4 * BAR - 960, 2 * BAR + 1_500, 50);
+    let between = (4 * BAR - 961, BAR + 961, 50);
+    assert_eq!(written_on(&jam.song(), track), [first, between, second]);
+}
+
+/// A player on the song keeps the track silent for four bars, and then its next loop is late. The clip has the track again, but none
+/// of the long note it holds there is started partway. So that bar is silent too.
+#[test]
+fn a_held_note_that_wasnt_heard_while_a_player_was_late_isnt_kept() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(8 * BAR)),
+    };
+    let held = notes(&[(0, 7 * BAR, 50)]);
+    put(&mut song, to, (8 * BAR, 0), held);
+    let code = "function loop({n}) { while (n > 1); return {One: []} }";
+    let player = on_the_song(&mut song, code);
+    let mut jam = Jam::new(song);
+    jam.cue(Act::StartPlayer { player }, When::Now);
+    jam.plays();
+    jam.goes(5 * BAR + 400);
+    assert!(is_silent(&jam, 4 * BAR, 5 * BAR));
+    let wish = ToKeep {
+        bars: bar_of_the_song(4),
+        moment: Ticks(running(&jam.open)),
+        at: None,
+    };
+    let keep = jam.open.stage().would_keep(&wish).unwrap();
+    jam.presses(&KeepPress::New(wish), &keep);
+    assert!(compares(&jam, &keep, tracks, true, "after the player") > 3_000);
+}
+
+/// A clip's loop gets longer right where it comes round, and a note ends with it there. That note is over, though it's longer from
+/// then on.
+#[test]
+fn a_note_that_was_over_as_its_loop_got_longer_isnt_kept_longer() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(4 * BAR)),
+    };
+    let clip = put(&mut song, to, (960, 0), notes(&[(840, 600, 50)]));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(2_880 - 200);
+    let longer = Step::set(clip, "loop", Value::Time(Ticks(1_920)));
+    let made = jam.open.edit(vec![longer], person().at(When::Beat));
+    made.unwrap();
+    jam.goes(2 * BAR);
+    assert!(is_silent(&jam, 2_880, 2_880 + 1_800));
+    let keep = jam.would(2, Some(20 * BAR)).unwrap();
+    assert_eq!(keep.heard, (Ticks(0), Ticks(2 * BAR)));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "over") > 3_000);
 }
 
 /// A loop of two beats whose curve goes up, jumps, and goes on towards a point beyond its end. A player gives other notes in each,
@@ -2240,6 +2402,13 @@ fn a_keep_that_writes_too_much_is_refused() {
     let too_much = NotKept::Cant(CantKeep::TooMuch { bars: 1 });
     assert_eq!(no.err(), Some(too_much));
     assert!(before.records() == jam.song().records());
+    let newest = ToKeep {
+        bars: WhichBars::Newest(2),
+        moment: Ticks(running(&jam.open)),
+        at: None,
+    };
+    let no = jam.open.stage().would_keep(&newest);
+    assert_eq!(no, Err(CantKeep::TooMuch { bars: 1 }));
     let keep = jam.would(1, None).unwrap();
     assert_eq!((keep.at, keep.until), (Ticks(2 * BAR), Ticks(3 * BAR)));
     jam.keeps(&keep);
@@ -2463,13 +2632,16 @@ fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
     assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
     assert!(before.0.records() == jam.song().records());
     assert!(before.1 == *jam.open.stage().sound());
-    let changeable = |jam: &Jam| -> Vec<(u64, usize)> { jam.open.stage().changeable().collect() };
+    let changeable = |jam: &Jam| -> Vec<(u64, Keep)> {
+        let all = jam.open.stage().changeable();
+        all.map(|(number, keep)| (number, keep.clone())).collect()
+    };
     let one = changeable(&jam);
     assert!(one.len() == 1 && one[0].0 == first, "{one:?}");
 
     let (did, made) = jam.open.keep(&instead(first, 40 * BAR), person()).unwrap();
     // The first is undone by that.
-    assert_eq!(changeable(&jam), [(made.number, did.bars)]);
+    assert_eq!(changeable(&jam), [(made.number, did)]);
     assert_eq!(made.landed.unwrap().edits, [made.number]);
     let waiting = jam.open.stage().waiting();
     let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
@@ -2808,4 +2980,42 @@ fn timeline_clip(song: &Song, track: Id) -> Id {
     clips
         .find(|clip| records.value(*clip, "at").is_some())
         .unwrap()
+}
+
+/// Each is taken, turned and let go of with so many samples in between. With few, or on a slow computer, the song's clock hasn't
+/// moved on a tick by then.
+#[test]
+fn a_knob_that_a_hand_turned_in_no_time_is_kept_too() {
+    for (samples, apart) in [(0, 0), (0, 700), (25, 0), (50, 700), (3_000, 0)] {
+        let (song, _, says, _) = that_can_be_heard();
+        let mut jam = Jam::new(song);
+        jam.plays();
+        jam.goes(BAR + 960);
+        for (node, to) in says.iter().zip([40.0, 60.0]) {
+            for value in [10.0, 25.0, to] {
+                let step = Step::set(*node, "set.more", value);
+                link::Dawai::turns(&mut jam.open, step, person()).unwrap();
+                jam.open.go_on(samples, |_| ()).unwrap();
+            }
+            let step = Step::set(*node, "set.more", to);
+            link::Dawai::lets_go(&mut jam.open, step, person()).unwrap();
+            jam.open.go_on(apart, |_| ()).unwrap();
+        }
+        jam.goes(BAR);
+        let keep = jam.would(2, None).unwrap();
+        let has = |node| keep.moved.get(&(node, "more".to_string())).is_some();
+        assert_eq!(says.map(has), [true; 2], "{samples}, {apart}");
+        assert_eq!(keep.stay().count(), 2, "{samples}, {apart}");
+        jam.keeps(&keep);
+        sounds_the_same(&jam, &keep);
+        // Both begin where they were, and not where they were left.
+        let mut fresh = Jam::new(jam.song());
+        fresh.plays();
+        let [first, last] = [480, BAR + 1_920].map(|at| {
+            link::Dawai::jump(&mut fresh.open, Ticks(at), by()).unwrap();
+            fresh.goes(480);
+            says.map(|node| is_at(&fresh, node))
+        });
+        assert_eq!((first, last), ([0.0; 2], [40.0, 60.0]));
+    }
 }

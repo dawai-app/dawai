@@ -33,6 +33,8 @@ struct Stand {
     saves: VecDeque<crate::Saved>,
     /// Why the song can't be saved, while it can't.
     unsaved: Option<String>,
+    /// Each call that began or ended, in order: `true` for one that began.
+    calls: Vec<bool>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -60,6 +62,14 @@ impl Dawai for Stand {
             before: vec![],
             is_person: false,
         });
+    }
+
+    fn called(&mut self, _: &Who, _: Instant) {
+        self.calls.push(true);
+    }
+
+    fn call_ended(&mut self, _: &Who, _: Instant) {
+        self.calls.push(false);
     }
 
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
@@ -169,6 +179,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         songs: None,
         saves: VecDeque::new(),
         unsaved: None,
+        calls: vec![],
     }));
     let song = stand.clone();
     let bell = Bell::default();
@@ -877,7 +888,10 @@ fn a_wait_ends_when_a_player_of_its_own_is_stopped() {
     let (text, is_error) = thread::scope(|scope| {
         let waits = scope.spawn(|| look(&desk, json!({"me": "Juniper", "wait": 50})));
         a_moment();
+        let goes = || crate::has_something_going(&stand.lock().unwrap().stage, &juniper);
+        assert!(goes());
         does(Act::EndPlayer { player }, &crate::test_song::who("Robin"));
+        assert!(!goes());
         waits.join().unwrap()
     });
     assert!(!is_error, "{text}");
@@ -931,6 +945,63 @@ fn nothing_counts_as_told_to_an_agent_that_is_gone() {
     });
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(text.contains(NEWS) && text.contains("Rain"), "{text}");
+}
+
+#[test]
+fn every_call_that_begins_ends_once() {
+    let (desk, stand) = desk();
+    let calls = || std::mem::take(&mut stand.lock().unwrap().calls);
+    look(&desk, json!({}));
+    assert_eq!(calls(), [true, false]);
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    for (tool, fields, refused) in [
+        ("edit", json!({"me": "Juniper", "steps": steps}), false),
+        (
+            "edit",
+            json!({"me": "Juniper", "steps": [{"remove": "Nothing"}]}),
+            true,
+        ),
+        ("undo", json!({"me": "Juniper", "change": 999}), true),
+        ("find", json!({"me": "Juniper", "for": ["saw"]}), false),
+    ] {
+        let (text, is_error) = call(&desk, tool, fields);
+        assert_eq!((is_error, calls()), (refused, vec![true, false]), "{text}");
+    }
+    // Nobody knows whose these are.
+    call(&desk, "find", json!({"for": ["saw"]}));
+    call(&desk, "undo", json!({"me": "Fern"}));
+    assert_eq!(calls(), [] as [bool; 0]);
+}
+
+#[test]
+fn a_look_that_waits_has_ended_by_then_also_when_its_agent_goes() {
+    let (desk, stand) = desk();
+    look(&desk, json!({}));
+    stand.lock().unwrap().calls.clear();
+    let message = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+        "params": {"name": "look", "arguments": {"me": "Juniper", "wait": 50}}})
+    .to_string();
+    for is_there in [true, false] {
+        thread::scope(|scope| {
+            let waits =
+                scope.spawn(|| desk.answer(&Head::default(), message.as_bytes(), &|| is_there));
+            let since = Instant::now();
+            while stand.lock().unwrap().calls != [true, false] {
+                assert!(
+                    since.elapsed() < Duration::from_secs(20),
+                    "it's still working"
+                );
+                thread::sleep(Duration::from_millis(1));
+            }
+            renames(&desk, if is_there { "Rain" } else { "Snow" });
+            waits.join().unwrap();
+        });
+        // Its reply doesn't end it again.
+        assert_eq!(
+            std::mem::take(&mut stand.lock().unwrap().calls),
+            [true, false]
+        );
+    }
 }
 
 #[test]

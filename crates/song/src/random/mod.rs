@@ -140,8 +140,11 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
         }
     };
     let new = dice.pick(all.filter(like)).map(|info| info.id);
+    // Looked for ahead, so a session without it stays as it was.
+    let has_bars = dice.clone().one_in(16);
     let mut draft = song.draft();
     let (name, done) = match (what, node, is) {
+        _ if has_bars => bars(&mut draft, dice)?,
         (7, ..) => {
             let swap = Swap {
                 node: old?,
@@ -483,6 +486,49 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
         _ => return None,
     };
     done.ok().map(|()| (name, draft.done().0))
+}
+
+/// Bars that are put into the whole song, or taken out. After another signature there may be no bar line there, and then it's
+/// refused.
+fn bars(draft: &mut SongDraft, dice: &mut Dice) -> Option<(&'static str, Result<(), Refusal>)> {
+    // Seen by looking ahead too: the next number divides by 16.
+    dice.whole(0, 1);
+    let records = draft.records();
+    let first = records.of(Kind::Signature);
+    let (_, first) = first.min_by_key(|(_, one)| one.get("at").and_then(Value::time))?;
+    let beats = |field| first.get(field)?.whole();
+    let bar = beats("top")? * 3_840 / beats("bottom")?;
+    // Every switch that's held somewhere, and what else its node has.
+    let held = records.of(Kind::Curve).filter_map(|(_, curve)| {
+        let id = curve.get("node")?.id()?;
+        let info = node(records, id)?;
+        let switch = info
+            .settings
+            .iter()
+            .find(|one| one.holds == Hold::Switch)?
+            .id;
+        let is_it = curve.get("setting")?.text()? == switch && curve.owner().is_none();
+        let with = automated(info).filter(|one| *one != switch);
+        is_it.then(|| Switched {
+            node: id,
+            switch: switch.into(),
+            with: with.map(String::from).collect(),
+        })
+    });
+    let held: Vec<Switched> = held.collect();
+    let fills: Vec<Switched> = held.into_iter().filter(|_| dice.one_in(2)).collect();
+    let at = dice.whole(0, 3) * bar;
+    let long = dice.whole(1, 2) * bar;
+    Some(match dice.one_in(2) {
+        true => (
+            "put bars in",
+            draft.insert_bars(Ticks(at), Ticks(long), &fills),
+        ),
+        false => {
+            let done = draft.remove_bars(Ticks(at), Ticks(at + long), &fills);
+            ("take bars out", done)
+        }
+    })
 }
 
 /// Mostly near the start, so that clips meet.
@@ -1172,6 +1218,8 @@ mod tests {
             "clear bars",
             "copy bars",
             "hold a switch",
+            "put bars in",
+            "take bars out",
         ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");

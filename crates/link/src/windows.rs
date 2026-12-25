@@ -608,7 +608,11 @@ impl Windows {
             self.number = newest.map_or(self.number, |change| change.number);
         }
         for change in stage.song().since(self.number) {
-            let text = messages::change(self.number, change, stage.song().group_in_words(change));
+            let (tracks, together) = (
+                stage.tracks_changed_by(change),
+                stage.song().group_in_words(change),
+            );
+            let text = messages::change(self.number, change, &tracks, together);
             all.push((Some(change.number), Text::new(text.into())));
             self.number = change.number;
         }
@@ -1004,6 +1008,9 @@ impl Windows {
                 }
                 if starts_again {
                     asks = asks.again();
+                }
+                if let Some(told) = &edit.told {
+                    asks.moved_bars = told.outcome.moved_bars.clone();
                 }
                 asks.deed = edit.told.as_mut().and_then(|told| told.outcome.deed.take());
                 let went = match file.filter(|_| edit.uses_file) {
