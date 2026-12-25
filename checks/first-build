@@ -1,12 +1,10 @@
 #!/bin/sh
 # A throwaway try of builder-94 for #853: never for main.
-cargo test --release --locked -p stage --no-run || exit 1
-echo "=== all"; cargo test --release --locked -p stage --no-fail-fast 2>&1 | grep -E "^test result|FAILED|panicked|failed" | cut -c 1-3000
-for s in 1101 22882 91467 92327 97383 9532 20742 23117; do echo "=== $s"; STAGE_SEED=$s STAGE_SESSIONS=1 cargo test -q --release --locked -p stage --test sessions once_every 2>&1 | grep -E "^test result|panicked" -A3 | cut -c 1-3000; done
-echo "=== many"; cargo test -q --release --locked -p stage --test sessions -- --ignored many_sessions 2>&1 | tail -30 | cut -c 1-1500
-echo "=== without the mends"
-sed -i 's/^            on_it.extend(self.parts.get(clip).*$//' crates/stage/src/landing.rs
-sed -i 's/ahead.course().place_of(bar.running, ahead.time_map());/(ahead.course().sample_of(bar.running, ahead.time_map()), 0);/' crates/stage/tests/sessions.rs
-git diff --stat
-cargo test --release --locked -p stage --test moments --test sessions --no-fail-fast 2>&1 | grep -E "^error|^test result|FAILED|panicked" -A3 | cut -c 1-1500
+cargo test --release --locked -p stage --test sessions --no-run || exit 1
+echo "=== part $PART"
+for n in $(seq 0 14); do
+  first=$((300000 + PART * 10000 + n * 100)); date
+  STAGE_SEED=$first STAGE_SESSIONS=100 timeout 900 cargo test -q --release --locked -p stage --test sessions once_every -- --nocapture 2>&1 | grep -E "MOMENT|PANIC|SEED|^test result|^  looping|^  facts" | cut -c 1-6000
+  echo "done $first to $((first + 99))"
+done
 exit 1
