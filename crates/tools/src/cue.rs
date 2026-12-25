@@ -3,6 +3,7 @@
 //! or none of it does. `launching` has what's only about tracks and the grid, `looping` what's about the bars that go round, and
 //! `settings` what's about settings, and `players` what's about players.
 use crate::about::{plain_spaces, title_of};
+use crate::performed::together;
 use crate::names::Names;
 use crate::places::Bars;
 use crate::undo::{has_shown, whose, why_not};
@@ -101,7 +102,37 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
             }
         }
     }
-    let restarts = restarting::Before::new(&does, &failed, records, &names);
+    carries_out(call, does, &failed, None, waits)
+}
+
+/// The launch that an edit asks for, of clips it has just added. It's one cue with the edit's own `when`, and `with` is the
+/// edit's number. What's said is what `cue` says of it, or why it wasn't launched: the edit stays either way.
+pub(crate) fn launch_added(call: &mut Call, clips: &[Id], with: u64) -> String {
+    let names = Names::new(call.dawai.stage().song().records());
+    let called: Vec<String> = clips.iter().map(|clip| names.name(*clip)).collect();
+    let does = Does {
+        acts: clips.iter().map(|clip| Act::Launch { clip: *clip }).collect(),
+        title: format!("launch {}", together(&called)),
+        row: None,
+    };
+    let failed = call.dawai.failed();
+    // Only a restart is waited for, and this is none.
+    let said = carries_out(call, vec![does], &failed, Some(with), &mut None);
+    said.unwrap_or_else(|no| format!("It wasn't launched: {no}"))
+}
+
+/// `with` is the change that this was asked for together with, so nobody has to hear that the two land together.
+fn carries_out(
+    call: &mut Call,
+    does: Vec<Does>,
+    failed: &[Failed],
+    with: Option<u64>,
+    waits: &mut Option<restarting::Waits>,
+) -> Result<String, Refusal> {
+    let records = call.dawai.stage().song().records();
+    let bars = Bars::of_song(records);
+    let names = Names::new(records);
+    let restarts = restarting::Before::new(&does, failed, records, &names);
     let titles: Vec<&str> = does.iter().map(|one| one.title.as_str()).collect();
     let titles = titles.join(", then ");
     let rows: Vec<Id> = does.iter().filter_map(|one| one.row).collect();
@@ -120,7 +151,10 @@ fn says(call: &mut Call, waits: &mut Option<restarting::Waits>) -> Result<String
     let (will_play, turns) = goes(&acts, was_playing);
     let performs = |act: &Act| !matches!(act, Act::Play { .. } | Act::Stop | Act::Loop(_));
     let performs = acts.iter().any(performs);
-    let before = launching::Before::new(call, &acts, &rows);
+    let mut before = launching::Before::new(call, &acts, &rows);
+    if let Some(with) = with {
+        before.asked_together_with(with);
+    }
     let moved = settings::Before::new(call, &acts)?;
     let the_loop = looping::Before::new(call, &acts);
     let soloed = solo::Before::new(call);

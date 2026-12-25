@@ -72,6 +72,8 @@ pub struct NewClip {
     pub in_a_new_row: bool,
     /// A clip with the same notes that was there, and the `copy` step that would have made this one.
     pub like: Option<(Id, String)>,
+    /// Whether it's launched once the edit is in.
+    pub launch: bool,
 }
 
 /// What an edit's reply has said so far, so that it isn't said again.
@@ -266,6 +268,7 @@ impl Act {
                     id: Some(id),
                     in_a_new_row,
                     like,
+                    launch: clip.launch,
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
@@ -278,6 +281,14 @@ impl Act {
             | Act::Shape(_) => {}
         }
         Ok(self)
+    }
+
+    /// The new clip that's to be launched, if it asks for that.
+    pub fn to_launch(&self) -> Option<Id> {
+        match self {
+            Act::Add(clip) if clip.launch => clip.id,
+            _ => None,
+        }
     }
 
     /// What it did, in the song as it is after the whole edit.

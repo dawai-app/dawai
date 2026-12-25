@@ -6,6 +6,7 @@ use song::{By, Id, Kind, Song, Step, Who};
 use stage::{Ask, Asked, Cancelled, OnTrack, Stage, Taker, When};
 use time::Ticks;
 
+mod adding;
 mod looping;
 mod players;
 mod soloing;
@@ -20,6 +21,8 @@ struct Pretend {
     has_window: bool,
     /// Something may still ring.
     rings: bool,
+    /// Why every cue is refused, for what the stage itself has no way to refuse here.
+    cant_cue: Option<&'static str>,
 }
 
 impl Dawai for Pretend {
@@ -82,6 +85,13 @@ impl Dawai for Pretend {
     }
 
     fn cue(&mut self, title: &str, acts: Vec<Act>, ask: Ask) -> Result<Asked, Refused> {
+        if let Some(wrong) = self.cant_cue {
+            let fix = "Try later".into();
+            return Err(Refused::Stage {
+                wrong: wrong.into(),
+                fix,
+            });
+        }
         self.song.made.stage.cue(title, acts, ask)
     }
 
@@ -161,6 +171,7 @@ fn paused() -> Pretend {
         no_sound: None,
         has_window: true,
         rings: false,
+        cant_cue: None,
     }
 }
 
@@ -176,6 +187,7 @@ fn playing() -> Pretend {
         no_sound: None,
         has_window: true,
         rings: true,
+        cant_cue: None,
     }
 }
 

@@ -397,6 +397,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
             "signature",
             "notes",
             "over",
+            "launch",
         ],
     )?;
     let names = &reading.names;
@@ -418,6 +419,20 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
     };
     if over && is_given("row") {
         return Err(copy::not_in_the_grid());
+    }
+    let launch = match fields.get("launch") {
+        None | Some(Json::Null) => false,
+        Some(Json::Bool(launch)) => *launch,
+        Some(_) => {
+            let wrong = "\"launch\" takes true or false";
+            let fix = "Use \"launch\": true to play the clip too";
+            return Err(Refusal::new(wrong, fix));
+        }
+    };
+    if launch && !is_given("row") {
+        let wrong = "\"launch\" is only for a clip in the grid";
+        let fix = "Add \"row\": true, or leave \"launch\" out: on the timeline a clip plays when the song gets there";
+        return Err(Refusal::new(wrong, fix));
     }
     let place = match (is_given("at"), is_given("row"), is_given("for")) {
         (false, true, false) => in_the_grid(reading, fields, track)?,
@@ -459,6 +474,7 @@ fn add_clip(reading: &Reading, fields: &Fields, over: bool) -> Result<(Act, Id),
         id: None,
         in_a_new_row: false,
         like: None,
+        launch,
     });
     Ok((add, track))
 }

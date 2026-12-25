@@ -303,6 +303,11 @@ impl Before {
     }
 
     /// What's worth knowing about it, each as a sentence. `asked` is what became of it.
+    /// A change that was asked for in the same call, so that it lands with this is no news.
+    pub fn asked_together_with(&mut self, number: u64) {
+        self.makers.remove(&number);
+    }
+
     pub fn says(&self, call: &Call, acts: &[Act], asked: &Asked) -> Vec<String> {
         let stage = call.dawai.stage();
         let records = stage.song().records();
