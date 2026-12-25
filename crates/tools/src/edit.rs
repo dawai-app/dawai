@@ -17,6 +17,7 @@
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
 use crate::about::plain_spaces;
 use crate::look::Room;
+use crate::look::landings;
 use crate::look::values::Reading;
 use crate::names::{Known, Numbered, Of, Thing};
 use crate::performed::{covered, moved};
@@ -134,7 +135,8 @@ pub fn edit(call: &mut Call) -> Result<String, Refusal> {
 /// has seen.
 pub(crate) fn in_turns(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let has_recorded = has_recorded(&found);
-    work(call, found).map_err(|no| nothing_changed(no, has_recorded))
+    let done = landings::around(call, |call| work(call, found));
+    done.map_err(|no| nothing_changed(no, has_recorded))
 }
 
 /// For an edit that's refused with these found.

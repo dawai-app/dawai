@@ -41,12 +41,15 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       return id ? { id, group } : undefined;
     },
     addSound: async (what: Given, to?: string) => {
-      const o = await change([{ do: "add_sound", as: "?track", ...("sound" in what ? what : { sample: what.sample as Ref }), ...(to && { to: to as Ref }) }]);
+      const o = await change([{ do: "add_sound", as: "?new", ...("sound" in what ? what : { sample: what.sample as Ref }), ...(to && { to: to as Ref }) }]);
       // Why not stands under the row that was pressed.
       if (o.is === "refused") return { wrong: curly(reason(o.why)) };
       if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });
-      const id = o.ids?.["?track"], name = "sound" in what ? dawai.known().sounds.find((s) => s.id === what.sound)?.name : song.is(what.sample as Ref, "sample")?.name;
-      notice("added sound", curly(to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`), o.number);
+      const id = o.ids?.["?new"], sound = "sound" in what ? dawai.known().sounds.find((s) => s.id === what.sound) : undefined;
+      const name = "sound" in what ? sound?.name : song.is(what.sample as Ref, "sample")?.name;
+      // An effect's id is the new box's, which may have a number after its name.
+      const says = sound?.sort === "effect" ? `Added ${song.is(id as Ref, "node")?.name ?? name} to ${nameOf(to ?? "")}.` : to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`;
+      notice("added sound", curly(says), o.number);
       return { id };
     },
     renameTrack: (id, name, group) => rename(id, name, group),
