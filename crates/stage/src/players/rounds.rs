@@ -174,10 +174,11 @@ impl Stage {
         if let Some(at) = plays.next(begins, first.ticks.1.0) {
             return Some(Ticks(at + first.running));
         }
-        // Where the song goes back a loop begins too, if the clip plays there. After that time round it's all the same.
+        // Where the song goes back a loop begins too, if the clip plays there. If it only played up to there, its loop ends.
+        // After that time round it's all the same.
         let next = self.course().after(&first)?;
         let (from, end) = (next.ticks.0.0, next.ticks.1.0);
-        let at = match plays.is_on(from) {
+        let at = match plays.is_on(from) || plays.is_on(first.ticks.1.0 - 1) {
             true => Some(from),
             false => plays.next(from, end),
         };

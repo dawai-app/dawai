@@ -71,46 +71,17 @@ impl Stage {
     pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         self.bring_forward();
         let (ramps, were) = (self.ramps_that_are_due(), self.settings_were());
-        let (mut cues, mut edits) = (vec![], BTreeSet::new());
-        for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
-            match item.cue {
-                Some(_) => cues.push(*number),
-                None => drop(edits.insert(*number)),
-            }
+        let (mut done, mut landed) = self.lands_edits(held_too);
+        // One of those can have removed what a cue launches, while another still waits to make it again.
+        while self.bring_forward() {
+            let (more, numbers) = self.lands_edits(true);
+            done.extend(more);
+            landed.extend(numbers);
         }
-        // What's held was looked at before, and nothing simple changes the answer.
-        let mut fresh = edits.clone();
-        fresh.retain(|number| !self.queue[number].held);
-        if !held_too && fresh.iter().all(|number| self.landing.is_simple(*number)) {
-            edits = fresh;
-        }
-        let queue = &self.queue;
-        let (done, forward) = self.landing.land(&edits, |number| queue[&number].person);
-        for (number, because) in forward {
-            self.tell_both(number, because, Told::CameForward { because });
-        }
-        for done in &done {
-            let undoes = |number: &u64| !self.change(*number).undoes.is_empty();
-            for because in done.numbers().filter(undoes).collect::<Vec<_>>() {
-                for early in self.landing.heard_early(&done.facts, because) {
-                    self.tell_both(early, because, Told::HeardEarly { because });
-                }
-            }
-        }
-        let mut landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
         landed.sort();
-        self.note_landed(landed.iter().copied());
-        for number in &landed {
-            self.queue.remove(number);
-        }
-        let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
-        let begins_again = |n: &u64| self.unlisted.contains(n) && self.landing.has_passed(*n);
-        let begins_again = held.iter().any(begins_again);
-        let keep = begins_again && self.begun_again >= AGAIN;
-        self.begun_again += usize::from(begins_again);
-        for number in held {
-            self.ask_what_it_lacks(number, keep);
-        }
+        let cues = self.queue.iter();
+        let cues = cues.filter(|(_, item)| item.due && item.cue.is_some());
+        let mut cues: Vec<u64> = cues.map(|(number, _)| *number).collect();
         let mut did = Did::default();
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
         if facts.iter().any(|fact| moves_moments(fact.id())) {
@@ -177,11 +148,52 @@ impl Stage {
         (landed, done)
     }
 
+    /// Lands the edits that are due and can, and says which. The rest is asked what it waits for.
+    fn lands_edits(&mut self, held_too: bool) -> (Vec<Done>, Vec<u64>) {
+        let due = self.queue.iter();
+        let due = due.filter(|(_, item)| item.due && item.cue.is_none());
+        let mut edits: BTreeSet<u64> = due.map(|(number, _)| *number).collect();
+        // What's held was looked at before, and nothing simple changes the answer.
+        let mut fresh = edits.clone();
+        fresh.retain(|number| !self.queue[number].held);
+        if !held_too && fresh.iter().all(|number| self.landing.is_simple(*number)) {
+            edits = fresh;
+        }
+        let queue = &self.queue;
+        let (done, forward) = self.landing.land(&edits, |number| queue[&number].person);
+        for (number, because) in forward {
+            self.tell_both(number, because, Told::CameForward { because });
+        }
+        for done in &done {
+            let undoes = |number: &u64| !self.change(*number).undoes.is_empty();
+            for because in done.numbers().filter(undoes).collect::<Vec<_>>() {
+                for early in self.landing.heard_early(&done.facts, because) {
+                    self.tell_both(early, because, Told::HeardEarly { because });
+                }
+            }
+        }
+        let landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
+        self.note_landed(landed.iter().copied());
+        for number in &landed {
+            self.queue.remove(number);
+        }
+        let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
+        let begins_again = |n: &u64| self.unlisted.contains(n) && self.landing.has_passed(*n);
+        let begins_again = held.iter().any(begins_again);
+        let keep = begins_again && self.begun_again >= AGAIN;
+        self.begun_again += usize::from(begins_again);
+        for number in held {
+            self.ask_what_it_lacks(number, keep);
+        }
+        (done, landed)
+    }
+
     /// If a cue that's due launches a clip that a waiting change still makes, or starts such a player, that change is due too, with
-    /// all it needs.
-    fn bring_forward(&mut self) {
+    /// all it needs. Says whether that made any due.
+    fn bring_forward(&mut self) -> bool {
         let due = self.queue.iter().filter(|(_, item)| item.due);
         let launches = due.flat_map(|(number, item)| item.begins().map(|id| (*number, id)));
+        let mut any = false;
         for (cue, id) in launches.collect::<Vec<_>>() {
             let maker = self.maker(id);
             let Some(maker) = maker.filter(|maker| !self.queue[maker].due) else {
@@ -194,12 +206,14 @@ impl Stage {
                     continue;
                 };
                 item.due = true;
+                any = true;
                 let both = BTreeSet::from([item.who.clone(), self.queue[&cue].who.clone()]);
                 for who in both {
                     self.tell(&who, number, Told::CameForward { because: cue });
                 }
             }
         }
+        any
     }
 
     /// The tracks that the people's cues among these are about.

@@ -2208,6 +2208,29 @@ fn a_launch_lands_on_its_tick_and_the_latest_of_two_wins() {
     assert_eq!(t.plays().0, OnTrack::Timeline);
 }
 
+/// As sessions 35940 and 3019952 found. The change that makes the clip again came forward only for a launch after its removal had
+/// landed. For one at the same moment nobody looked, and it waited for nothing.
+#[test]
+fn a_launch_brings_back_a_clip_that_is_removed_at_that_moment() {
+    let mut t = tried();
+    t.stage.play_to(1_000);
+    let beat = t.beat;
+    // Launched first, or nobody could hear the removal and it would land at once.
+    let launch = cued(
+        &mut t,
+        &[Act::Launch { clip: beat }],
+        person().at(When::Bar),
+    );
+    let gone = vec![Step::Remove(beat)];
+    let gone = t.stage.edit(gone, agent(When::Bar)).unwrap().unwrap();
+    let undo = t.stage.undo(gone.number, agent(When::AtBar(6))).unwrap();
+    let landed = t.stage.play_to(SAMPLES + 1);
+    assert_eq!(landed[0].edits, [gone.number, undo.number]);
+    assert_eq!(landed[0].cues, [launch.number]);
+    assert!(matches!(t.plays(), (OnTrack::Clip { clip, .. }, false) if clip == beat));
+    assert!(t.stage.waiting().is_empty());
+}
+
 /// The running clock goes on over a jump, and a pause only stops it. A player that begins later counts from there.
 #[test]
 fn a_clip_plays_since_the_same_running_tick_wherever_the_song_goes() {
