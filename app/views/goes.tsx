@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { BackButton, Button, Choices, Heading, Level, Popover, Refusal } from "../look/index.ts";
+import { useConnects } from "./connecting.tsx";
 import { wayBack, type Act, type Goes, type Song, type Tap, type Track } from "./model.ts";
 
 /** Where it goes, Master first and then as the tracks stand. */
@@ -72,7 +73,7 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
 const TAPS: Record<Tap, string> = { after: "After its level", before: "Before", raw: "Even when muted" };
 
 function Place({ act, from, to, goes }: { act: Act; from: string; to: string; goes: Goes }) {
-  const { send } = goes, called = `${from} to ${to}`, level = send?.level, back = level && wayBack(act, level.back);
+  const { send } = goes, called = `${from} to ${to}`, level = send?.level, back = level && wayBack(act, level.back), connects = useConnects(), shows = send && connects.shows({ box: send.node, setting: "level" });
   return (
     <div className="place">
       <div className="top">
@@ -82,7 +83,7 @@ function Place({ act, from, to, goes }: { act: Act; from: string; to: string; go
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}
-        <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} movedBy={level.movedBy} back={back} onTurn={(v) => act.sendLevel(send.node, v, called)} />
+        <Level along="right" noMark name={called} value={level.value} text={level.text} at={level.at} says={level.says} mover={level.mover} movedBy={level.movedBy} back={back} menu={shows?.length ? shows : undefined} onTurn={(v) => act.sendLevel(send.node, v, called)} />
         {level.movedBy && !back && <span className="dim" aria-hidden>Moved by {level.movedBy}</span>}
         {back && <div className="off"><span className="dim">{back.held === undefined ? "Automation off" : "Held"}</span>
           <BackButton name={`${back.held === undefined ? "Turn back on" : `Back to ${back.held}`}: ${called}`} words={back.held === undefined ? "Turn back on" : `Back to ${back.held}`} back={back} home=".place" /></div>}
