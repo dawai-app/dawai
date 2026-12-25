@@ -18,7 +18,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.
 - **Reviewers start on sonnet.** Opus only for those three, or a large core change.
 - **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
-- **Small finished changes that are waiting share** a branch and check. One that breaks it comes out.
+- **Small finished changes may share** a branch, and so one turn in the queue. One that breaks it comes out.
 
 **Getting in.** Every change goes through a pull request and GitHub's merge queue. A reviewer puts it there, never its builder, and nobody pushes to main. The queue joins it with the newest main, runs the full check on that, and merges exactly what it checked. It takes one change at a time, about 15 minutes each. *(Until the queue is switched on, ask epic-lead-1 how a change goes in: [#998](https://github.com/dawai-app/dawai/issues/998).)*
 
