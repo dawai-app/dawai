@@ -24,11 +24,13 @@
 .knob .by { position: absolute; right: -9px; top: -6px; display: grid; padding: 4px; background: var(--ground); border-radius: 10px; }
 .knob .by .mark { width: 10px; height: 10px; }
 .knob .by.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
-.off-mark { box-sizing: border-box; display: grid; place-content: center; width: 16px; height: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-strong); line-height: 1; }
-.knob .off-mark { position: absolute; right: -9px; top: -6px; }
+.off-mark, .wave { box-sizing: border-box; display: grid; place-content: center; width: 16px; height: 16px; border: 1px solid var(--edge); border-radius: 4px; background: var(--ground); color: var(--ink); font-size: var(--text-small); font-weight: var(--weight-strong); line-height: 1; }
+.knob :is(.off-mark, .wave) { position: absolute; right: -9px; top: -6px; }
 /* On a level lying down and a pan it's beside the quiet end, so it never hides a quiet meter. */
 .level.right.marked, .amount.marked { grid-template-columns: 16px minmax(0, 1fr); column-gap: 4px; align-items: center; }
 .marked .typing, .amount.marked > :is(.ends, .reads) { grid-column: 1 / -1; }
+.wave svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.knob:not([data-moving]) .wave, .knob[data-moving] .off-mark { display: none; }
 .level.up .off-mark { position: absolute; left: 100%; bottom: 0; }
 .amount .note { text-align: center; font-size: var(--text-small); font-stretch: var(--width-narrow); }
 .turn-back { display: grid; justify-items: center; }
@@ -38,7 +40,7 @@
 .knob[data-disabled] .face .value, .knob[data-disabled] .face .hand { stroke: var(--edge); }
 :is(.knob, .amount) .button { height: auto; padding-block: 4px; white-space: normal; line-height: 1.2; }
 .reads { font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.turning .reads { color: var(--ink); }
+.turning .reads, .reads[data-moving] { color: var(--ink); }
 .typing { display: grid; justify-items: center; }
 .typing input { width: 68px; height: 24px; margin: -2px 0; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
 
