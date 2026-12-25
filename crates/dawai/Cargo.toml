@@ -1,6 +1,7 @@
 [package]
 name = "dawai"
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 engine = { path = "../engine" }
