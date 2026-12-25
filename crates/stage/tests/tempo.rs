@@ -360,9 +360,9 @@ fn session(seed: u64) {
             let now_is = pieces.tempo();
             let its_own = !pieces.course().is_moved();
             let steps = (now_is - tempo).abs();
-            // From 20 to 400 in 40 ms, it's a fifth of one in a sample.
+            // From 20 to 400 in 40 ms is 81 ticks, so 4.7 in each, and at 400 there are 0.133 ticks in a sample.
             assert!(
-                its_own || !landed.is_empty() || steps < 0.5 * much as f64 + 0.01,
+                its_own || !landed.is_empty() || steps < 0.63 * much as f64 + 0.01,
                 "seed {seed}, {step}: from {tempo} to {now_is} in {much}"
             );
             (place, tempo) = (now, now_is);
