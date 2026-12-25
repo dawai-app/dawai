@@ -42,6 +42,8 @@
 @media (max-width: 1320px) { .facts span:not(:first-child), .loops .which, .solo-note .who b, .solo-note .who .dim { display: none; } }
 @media (max-width: 1200px) { /* the smallest window is 1080 */
   .topbar { gap: 8px; padding: 0 12px; }
+  .solo-note { gap: 6px; }
+  .topbar:has(.loops):has(.solo-note) { gap: 6px; padding: 0 10px; }
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
   .button:has(> .facts) { margin: 0 -8px; }

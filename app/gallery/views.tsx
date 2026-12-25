@@ -216,10 +216,10 @@ function stated(): Song {
   if (state.startsWith("off")) return turnedOff(base);
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
-  // Soloed by an agent, by two, and one with a long name, with a loop and a launch so the top bar is full.
+  // Soloed by an agent, by two, and one with a long name, with a launch so there’s "Back to the song" too.
   if (state.startsWith("solo-")) {
     const by: Record<string, typeof moss> = state === "solo-two" ? { kick: pico, bass: moss } : { bass: moss };
-    return { ...base, loop: { now: { from: 64, to: 80, on: true, by: moss } }, tracks: change(usual, { chords: { launched: 0 } }).map((t) => ({ ...t, ...(by[t.id] ? { soloed: true, soloedBy: by[t.id], ...(state === "solo-long" && { name: "Bass, the second take with the long tail" }) } : { hushed: true }) })) };
+    return { ...base, tracks: change(usual, { chords: { launched: 0 } }).map((t) => ({ ...t, ...(by[t.id] ? { soloed: true, soloedBy: by[t.id], ...(state === "solo-long" && { name: "Bass, the second take with the long tail" }) } : { hushed: true }) })) };
   }
   if (state === "trouble") {
     const tracks = change(usual, {

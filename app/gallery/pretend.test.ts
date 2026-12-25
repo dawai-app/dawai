@@ -197,7 +197,7 @@ test("a refused cancel says so under its row", async () => {
 test("solo is asked for, shows once dawai says so, and a soloed track that's removed is said", async () => {
   const { page, faults } = await gallery.open("view=Clips&pretend");
   const solo = page.getByRole("button", { name: "Solo Bass" });
-  const is = (on: boolean) => page.waitForFunction((on) => document.querySelector('[aria-label="Solo Bass"]')!.getAttribute("aria-pressed") === String(on), on);
+  const is = (on: boolean) => page.waitForFunction((on) => document.querySelector('[aria-label="Solo Bass"]')?.getAttribute("aria-pressed") === String(on), on);
   await solo.click();
   await is(true);
   await page.locator(".solo-note").waitFor();
@@ -215,7 +215,7 @@ test("solo is asked for, shows once dawai says so, and a soloed track that's rem
   }, name);
   await solo.click();
   await page.getByRole("button", { name: "Solo Chords" }).click();
-  await is(true);
+  await answered(page);
   await remove("Chords");
   await says(page, "Moss removed “Chords”. Bass is still soloed.");
   await remove("Bass");

@@ -25,7 +25,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
   const press = () => void Promise.resolve(act.keep()).then((no) => { if (no && "place" in no) onKeeping({ bars: no.place, place: true }); });
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.filter((t) => t.launched !== undefined).map((t) => t.name);
   const off = !!trouble;
-  return (
+  return (<>
     <header className="topbar">
       <Button kind="main" disabled={off} cannot={notYet(act, "play")} onPress={act.play} {...(now.silent !== undefined && { label: `Hear it. ${now.silent} is playing with the sound off.`, title: `${now.silent} is playing with the sound off.` })} {...(now.agentsHeard && { title: "Agents can start it too, and you’ll hear it." })} {...(now.playing && now.silent === undefined && !notYet(act, "silence") && { title: "Pause (Space). Shift Space also silences what rings." })}>{now.silent !== undefined ? "Hear it" : now.playing ? "Pause" : "Play"}</Button>
       {!none && <Position song={song} now={now} />}
@@ -41,18 +41,29 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!off && <span ref={keepAt}><Button cannot={notYet(act, "keep")} onPress={press}>Keep what I’m hearing</Button></span>}
       {!off && keeping && keepAt?.current && <KeepBox key={keeping.n} asked={keeping} under={keepAt.current.querySelector("button")!} song={song} act={act} onClose={() => onKeeping()} />}
     </header>
-  );
+    {/* Beside the bar, not in it: it takes no place there. */}
+    <SoloSaid soloed={off ? [] : solo} />
+  </>);
 }
 
-/** What's soloed, and which agents did it. It's announced once when it appears, and not again as it changes. With no room for
- *  the whole sentence it says "Only Kick", and only a track's own long name ends in "…". */
-function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void }) {
+/** What the top bar says of a solo, and which agents did it: you're left out, since it's only worth saying when it wasn't you. */
+function soloWords(soloed: Track[]) {
   const n = soloed.length, heard = `Only ${n > 2 ? `${n} tracks` : soloed.map((t) => t.name).join(" and ")} ${n > 1 ? "are" : "is"} heard`, short = `Only ${n > 1 ? `${n} tracks` : soloed[0]?.name}`;
-  // You're left out: it's only worth saying when it wasn't you.
   const agents = [...new Map(soloed.flatMap((t) => (t.soloedBy && t.soloedBy.shape !== 0 ? [[t.soloedBy.name, t.soloedBy] as const] : []))).values()], [only] = agents;
   const did = agents.map((a) => `${a.name} soloed ${soloed.filter((t) => t.soloedBy?.name === a.name).map((t) => t.name).join(" and ")}`).join(", ");
-  const [said, say] = useState("");
+  return { n, heard, short, agents, only, did };
+}
+
+/** Read aloud once when a solo appears, with who did it, and not again as it changes. */
+function SoloSaid({ soloed }: { soloed: Track[] }) {
+  const { n, heard, agents, only, did } = soloWords(soloed), [said, say] = useState("");
   useEffect(() => say(!n ? "" : `${heard}.${!only ? "" : agents.length > 1 ? ` ${did}.` : ` ${only.name} soloed ${n > 1 && soloed.every((t) => t.soloedBy?.name === only.name) ? "them" : "it"}.`}`), [n > 0]);
+  return <span className="unseen solo-said" role="status">{said}</span>;
+}
+
+/** With no room for the whole sentence it says "Only Kick", and only a track's own long name ends in "…". */
+function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void }) {
+  const { n, heard, short, agents, only, did } = soloWords(soloed);
   const at = useRef<HTMLElement>(null), [tight, setTight] = useState(false);
   useLayoutEffect(() => {
     const b = at.current;
@@ -68,20 +79,17 @@ function SoloNote({ soloed, onClear }: { soloed: Track[]; onClear: () => void })
     void document.fonts.ready.then(measure);
     return () => watch.disconnect();
   }, [heard, short, n > 0]);
-  return (
-    <>
-      <span className="unseen" role="status">{said}</span>
-      {n > 0 && <span className="solo-note">
-        {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
-        <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
-        {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
-        <Button onPress={onClear}>Clear solo</Button>
-      </span>}
-    </>
+  return n > 0 && (
+    <span className="solo-note">
+      {/* The two `.room`s aren't seen: they're how wide the whole sentence is, and the short one. */}
+      <b ref={at} title={heard}><i className="room" aria-hidden>{heard}</i><i className="room least" aria-hidden>{short}</i>{tight ? <><span className="unseen">{heard}</span><span className="words" aria-hidden>{short}</span></> : <span className="words">{heard}</span>}</b>
+      {only && <span className="by" title={did}>{agents.length > 1 ? agents.map((a) => <Mark key={a.name} who={a} />) : <Who who={only} />}<span className="unseen">{did}</span></span>}
+      <Button onPress={onClear}>Clear solo</Button>
+    </span>
   );
 }
-/** As wide as a long name makes "Only …" before it's cut. */
-const LONG_NAME = 150;
+/** How much of "Only …" with a long name stays when there's no room: about as much as "Only 2 tracks". */
+const LONG_NAME = 92;
 
 /** "Bass", "Bass and Hats", "Bass, Hats, Perc and 4 more". */
 const upToThree = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]!);

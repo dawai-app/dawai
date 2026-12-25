@@ -158,7 +158,7 @@ function useLostSolo(dawai: Dawai, { lostSolo }: Known, say: (m: Said) => void, 
       if (!by || by.who === you) continue;
       const rest = still.length > 1 ? `${still.length} tracks are still soloed.` : still.length ? `${still[0]!.name} is still soloed.` : "It was soloed, so the other tracks are heard again.";
       // The same id as the notice about any track that was open, so there's only ever one.
-      const notice = noticing(dawai, dawai.ask, telling(say), { say, unsay });
+      const notice = noticing(dawai, (is, more) => dawai.ask(is, more), telling(say), { say, unsay });
       notice("lost track", curly(`${people.find((p) => p.id === by.who)?.name ?? "Someone"} removed “${name}”. ${rest}`), by.number, { back: "Undo theirs" });
     }
   }, [lostSolo]);

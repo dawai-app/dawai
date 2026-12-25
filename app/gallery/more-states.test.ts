@@ -27,7 +27,7 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
     await gallery.done(page);
   }));
   // Soloed by an agent, by two, and a long name.
-  await Promise.all(["solo-agent", "solo-two", "solo-long"].map(async (state) => {
+  await Promise.all(["solo-agent", "solo-two", "solo-long"].flatMap((s) => [s, `${s}&loop=on`]).map(async (state) => {
     const { page } = await open(`view=Clips&state=${state}`);
     await page.locator(".solo-note").waitFor();
     await fits(page, state, 3);
@@ -37,7 +37,7 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
 
 test("the top bar with a solo: who did it, the short words when there's no room, and one announcement", async () => {
   const { page } = await open("view=Song&state=solo-agent");
-  const note = page.locator(".solo-note"), words = note.locator(".words"), said = page.locator(".topbar [role=status]");
+  const note = page.locator(".solo-note"), words = note.locator(".words"), said = page.locator(".solo-said");
   const shows = async (width: number) => {
     await page.setViewportSize({ width, height: 900 });
     await settled(page);
