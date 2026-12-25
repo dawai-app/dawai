@@ -38,7 +38,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **A branch that's in the queue takes no push:** GitHub refuses it with "protected branch hook declined". Wait until it's merged or out. If it can't wait, its reviewer takes it out with the same call as in step 2, but `dequeuePullRequest(input:{id:$id})` and no commit. What's pushed then is read before it goes in again. The pull request's title and description become the commit message, so keep them true to what's merging.
 
-**When GitHub's machines are down,** nothing merges. epic-lead-1 asks botgod to set the rule `main` to Disabled (Settings, Rules, Rulesets). Until it's Active again, one reviewer merges, as epic-lead-1 says: join with main, `./check full` on the Mac, `git fetch` to see that main hasn't moved, then `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
+**When GitHub's machines are down,** nothing merges. epic-lead-1 asks botgod to set the rule `main` to Disabled (Settings, Rules, Rulesets). That empties the queue without waking anybody. So first note what's in it, tell the reviewers, and have it put in again afterwards. Until it's Active again, one reviewer merges, as epic-lead-1 says: join with main, `./check full` on the Mac, `git fetch` to see that main hasn't moved, then `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
 
 ### A run by hand on GitHub
 It costs nothing, so use it when the Mac is busy: `deep` for the tester's long runs, `full` for a full check before the queue, `first-build` for a builder's branch.
