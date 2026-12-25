@@ -234,7 +234,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere, b
     ...pointActs({ dawai, change, tell, notice }),
     ...fillActs({ dawai, change, tell, notice }),
     ...trackActs({ dawai, change, tell, rename, notice, window: { gesture } }),
-    ...keepActs({ dawai, ask, tell, say, unsay, named }),
+    ...keepActs({ dawai, ask, tell, say, unsay }),
     ...(takes.has("export") && exportActs({ dawai, ask, reason: (why) => curly(reason(why)), say: (text) => say({ id: "no cancel", stays: true, text }) })),
     play: () => {
       if (!here()) return;

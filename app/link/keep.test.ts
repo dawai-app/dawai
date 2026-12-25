@@ -6,12 +6,14 @@ import { acting } from "./act.ts";
 import { Dawai } from "./dawai.ts";
 import { Pretend } from "./pretend.ts";
 import type { Ask, Kept } from "./messages.ts";
+import type { Id } from "./records.ts";
 import type { Said } from "../views/model.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 
-async function start() {
+async function start(more?: (w: Writing, bass: Id) => void) {
   const w = new Writing(), bass = w.track("Bass", 1);
+  more?.(w, bass.track);
   const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [];
@@ -52,4 +54,28 @@ test("while one question has no answer only the newest typed waits, and its answ
   // 16 was never sent: 4 took its place. The box takes only what the last call gives.
   assert.deepEqual(pretend.heard.flatMap((m) => (m.is === "would_keep" ? [m.bars] : [])), [1, 4]);
   assert.equal(says.at(-1), "Bars 15–18. Nothing is there now.");
+});
+
+test("the box and the notice name the settings that stay where they are", async () => {
+  let ids!: Record<"filter" | "second" | "energy" | "hats", Id>;
+  const { pretend, act, said, kept } = await start((w, bass) => {
+    ids = { filter: w.node(bass, "filter"), second: w.node(bass, "filter", { name: "Dark" }), energy: w.node("song" as Id, "macro", { name: "Energy" }), hats: w.track("Hats", 2).level };
+  });
+  const { filter, second, energy, hats } = ids;
+  const cut = { node: filter, setting: "cutoff" }, level = { node: hats, setting: "level" };
+  const says = async (still: Kept["still"]) => {
+    pretend.keeping = () => ({ number: 7, keep: kept(8, { still }) });
+    const box = (await act.wouldKeep!({ bars: 8 })).says!;
+    await act.keep();
+    return [box, said.at(-1)!.text];
+  };
+  assert.deepEqual(await says([cut]), [
+    "Bars 15–22. Nothing is there now. Bass: Cutoff stays where it is, with its new automation off.",
+    "Kept the last 8 bars as bars 15–22. Bass: Cutoff stays where it is, with its new automation off.",
+  ]);
+  const [, notice] = await says([cut, { node: energy, setting: "value" }, level]);
+  assert.equal(notice, "Kept the last 8 bars as bars 15–22. 3 settings stay where they are, with their new automation off: Bass: Cutoff, Energy and Hats: Level.");
+  // Two that would read the same say which box.
+  const [, two] = await says([cut, { node: second, setting: "cutoff" }]);
+  assert.match(two!, /: Bass: Filter cutoff and Bass: Dark cutoff\.$/);
 });

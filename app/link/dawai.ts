@@ -133,6 +133,7 @@ export class Dawai {
   stutter(track: string) { return this.#shown?.stutter(track); }
   /** What a setting is called where it isn't beside its control. */
   named(node: Ref, setting: string) { return this.#shown?.named(node, setting) ?? "A setting"; }
+  called(node: Ref, setting: string): [string, string?] { return this.#shown?.called(node, setting) ?? [setting]; }
   #takes(taken: readonly Taken[] = this.#known.taken, people = this.#known.people) {
     this.#shown?.takes(taken, this.#known.you, (who) => people.find((p) => p.id === who)?.name ?? "Someone");
   }
