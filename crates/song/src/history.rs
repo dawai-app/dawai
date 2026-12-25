@@ -51,6 +51,20 @@ struct Trace {
     fields: Vec<(Field, Place)>,
 }
 
+/// How far back something goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Reached {
+    place: Place,
+    /// Whether the undo that's being done is what puts it back to that.
+    by_undo: bool,
+}
+
+/// The same for a field, and for whether its record is there.
+struct Back {
+    set: Reached,
+    there: Reached,
+}
+
 impl History {
     pub fn after(change: u64) -> History {
         History {
@@ -101,46 +115,79 @@ impl History {
         let trace = self.traces.get(&id)?;
         let oldest = undoing.iter().min().copied().unwrap_or(0);
         let oldest = if taken_back { 0 } else { oldest };
-        let set = fields
-            .iter()
-            .map(|field| (Some(*field), trace.field(*field)));
-        let mut newest: Option<(Option<Field>, u64)> = None;
-        let (mut made, mut by_itself) = (0, false);
-        for (field, place) in [(None, Some(trace.there))].into_iter().chain(set) {
-            let (mut place, mut put_back) = (place.unwrap_or_default(), false);
-            while let Some(link) = self.link(place) {
-                if undoing.contains(&place.change) {
-                    (place, put_back) = (link.before, true);
-                    continue;
-                }
-                // An undo made since then counts, if what it undid is from before.
-                let counts = |undid: &Place| place.change > oldest && undid.change < oldest;
-                match link.undid.filter(|undid| !counts(undid)) {
-                    Some(undid) => place = self.link(undid)?.before,
-                    None => break,
-                }
+        let back = |field: Option<Field>| {
+            let set = field.and_then(|field| trace.field(field));
+            self.back_from(set.unwrap_or_default(), trace.there, undoing, oldest)
+        };
+        let mut all: Vec<_> = fields.iter().map(|f| (Some(*f), back(Some(*f)))).collect();
+        if all.is_empty() {
+            all.push((None, back(None)));
+        }
+        // What only brought it back has no say if one of these fields was put back since to what it was before that.
+        let there = all.iter().map(|(_, back)| back.there).min()?;
+        let mut newest = (None, 0);
+        // If it's there because of the undo itself, nobody else made it so.
+        if !(there.by_undo && there.place.change < oldest) {
+            newest.1 = there.place.change;
+        }
+        let mut by_itself = false;
+        for (field, Back { set, .. }) in &all {
+            // A field that nobody has set is as it was made. Bringing the whole thing back doesn't
+            // count as putting back its fields.
+            if set.by_undo && set.place.max(there.place).change < oldest {
+                by_itself = true;
+            } else if set.place.change > newest.1 {
+                newest = (*field, set.place.change);
             }
-            match field {
-                None => {
-                    made = place.change;
-                    if put_back && made < oldest {
-                        continue; // it's there because of the undo itself
-                    }
-                }
-                // A field that nobody has set is as it was made. Bringing the whole thing back doesn't
-                // count as putting back its fields.
-                Some(_) if put_back && place.change.max(made) < oldest => {
-                    by_itself = true;
-                    continue;
-                }
-                Some(_) => {}
-            }
-            if place.change > newest.map_or(0, |(_, change)| change) {
-                newest = Some((field, place.change));
+        }
+        if newest.1 <= oldest {
+            // None of the fields was set since. So it's what brought it back, which can have given it other values.
+            let last = all.iter().map(|(_, back)| back.there.place.change).max()?;
+            if last > oldest {
+                newest = (None, last);
             }
         }
         // If the undo puts a field back, what's older isn't to blame. What came after it still is.
-        newest.filter(|(_, change)| !by_itself || *change > oldest)
+        Some(newest).filter(|(_, change)| *change > if by_itself { oldest } else { 0 })
+    }
+
+    /// What really set a field, and what really made its record, from the newest fact about each. An undo only put back
+    /// what was there just before what it undid. So both go on from there, and what came in between has no say, even if
+    /// it brought the record back. The changes being undone are left out.
+    fn back_from(&self, set: Place, there: Place, undoing: &[u64], oldest: u64) -> Back {
+        let from = |place| Reached {
+            place,
+            by_undo: false,
+        };
+        let (mut set, mut there) = (from(set), from(there));
+        loop {
+            let newest = if set.place > there.place {
+                &mut set
+            } else {
+                &mut there
+            };
+            let Some(link) = self.link(newest.place) else {
+                break;
+            };
+            if undoing.contains(&newest.place.change) {
+                *newest = Reached {
+                    place: link.before,
+                    by_undo: true,
+                };
+                continue;
+            }
+            // An undo made since then counts, if what it undid is from before.
+            let since = newest.place.change > oldest;
+            let Some(undid) = link.undid.filter(|u| !(since && u.change < oldest)) else {
+                break;
+            };
+            for reached in [&mut set.place, &mut there.place] {
+                while *reached >= undid {
+                    *reached = self.link(*reached).map_or(Place::default(), |l| l.before);
+                }
+            }
+        }
+        Back { set, there }
     }
 
     /// The change that last gave this field its value. If a group that was started again brought the record back, that's it: it

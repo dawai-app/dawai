@@ -686,12 +686,42 @@ impl Session {
                             let nothing_new = undid.iter().all(|n| Some(n) > undone.first());
                             assert!(undid.is_empty() || !nothing_new, "{change}: {refusal}");
                         }
+                        self.first_helps(&refusal, number, whole);
                         "it wouldn't be valid"
                     }
                 };
                 format!("undo refused: {why}")
             }
         }
+    }
+
+    /// Doing what a refused undo says to do first really helps.
+    fn first_helps(&self, refusal: &Refusal, number: u64, whole: bool) {
+        let first = refusal.fix.strip_prefix("Undo change ");
+        let first = first.and_then(|fix| fix.strip_suffix(" first")?.parse().ok());
+        let first: u64 = first.unwrap_or_else(|| panic!("it names no change: {refusal}"));
+        let mut copy = self.song.clone();
+        let by = self.song.change(number).unwrap().by.clone();
+        let what = match copy.cancel(first, by.clone()) {
+            Ok(_) => {
+                let again = match whole {
+                    true => copy.undo(number, by),
+                    false => copy.cancel(number, by),
+                };
+                match again {
+                    Ok(_) => "HELPS",
+                    Err(next) if next.wrong == refusal.wrong => "SAMEWORDS",
+                    Err(next) if next.why == refusal.why => "SAMEWHY",
+                    Err(_) => "OTHER",
+                }
+                .to_string()
+            }
+            Err(no) => {
+                let its = refusal.causes.iter().find(|c| c.change == Some(first)).unwrap();
+                format!("REFUSED {} | first={first} cause={its:?} | no={no} {:?}", no.id == its.id, no.causes)
+            }
+        };
+        eprintln!("@@{what} || {refusal}");
     }
 
     /// Whether a change counts: nothing that counts has undone it. Worked out from nothing.
