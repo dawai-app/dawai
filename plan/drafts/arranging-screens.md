@@ -210,7 +210,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 - *Very full:* a clip too narrow for its edges can still be trimmed by keyboard. *Agent:* it changes a note you had hidden, and pulling the edge back shows the new one.
 
 **5. Note editor: seeing notes.** Open Bass in Song: the whole clip shows in the panel at the bottom. The same clip below Clips shows the same notes. A drum track shows named rows.
-- *Empty clip:* just the grid, ready to click. *No clip:* "No clip here." *Very full:* 2,000 notes scroll smoothly. *Loading:* notes show while samples load. *Failed:* "This track has nothing that plays notes." *Agent:* its new notes have dashed edges until they land.
+- *Empty clip:* just the grid, ready to click. *No clip:* "No clip yet", with "Add a clip". *Very full:* 2,000 notes scroll smoothly. *Loading:* notes show while samples load. *Failed:* "This track has nothing that plays notes." *Agent:* its new notes have dashed edges until they land.
 
 **6. Note editor: changing notes.** While a clip loops, add a note just ahead of the playhead and hear it on this pass. Delete a note that's sounding and it stops. Move, lengthen and copy several.
 - *Failed:* out of range, nothing changes, and it says why. *Agent:* change a note that Moss is about to change. You hear yours at once, and the row says theirs came forward.
