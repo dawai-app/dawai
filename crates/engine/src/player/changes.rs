@@ -5,7 +5,7 @@ use super::{Before, Player, shut_failed};
 use crate::joined::Turned;
 use crate::place::Coming;
 use crate::ready::{Does, Playing, Ready};
-use crate::remote::{Knob, Swap};
+use crate::remote::{Knob, Move, Swap};
 use crate::score::{Scores, latest};
 use kit::{BLOCK, Stereo};
 
@@ -37,6 +37,51 @@ impl Player {
         let ahead = self.places.first().map_or(1, |places| places.len()) * BLOCK;
         let now = next.at.is_none_or(|at| at < self.played + ahead as i64);
         if now { self.waiting.pop_front() } else { None }
+    }
+
+    /// Takes in every move of the tempo whose sample comes soon, as with a plan. Says from which sample on the song goes by
+    /// another tempo.
+    pub(super) fn follow(&mut self) -> Option<i64> {
+        let ahead = self.places.first().map_or(1, |places| places.len()) * BLOCK;
+        let soon = self.played + ahead as i64;
+        let mut first = None;
+        while self.way.has_room() {
+            let (number, played) = (self.number, self.played);
+            let is_now = |next: &Move| next.after <= number && next.course.began() < soon;
+            let Some(next) = self.line.moves.peek().ok().filter(|next| is_now(next)) else {
+                break;
+            };
+            let course = next.course;
+            let _ = self.line.moves.pop();
+            // If the next one should have begun as well, only that one counts.
+            let is_past = |next: &Move| next.after <= number && next.course.began() <= played;
+            if self.line.moves.peek().is_ok_and(is_past) {
+                continue;
+            }
+            first = first.or(self.way.follow(&course, played));
+        }
+        first
+    }
+
+    /// From this sample on the song goes by another tempo, so what's ahead is at another time.
+    pub(super) fn has_other_tempo(&mut self, at: i64) {
+        for (late, places) in self.ready.latenesses.iter().zip(&mut self.places) {
+            for (i, place) in places.iter_mut().enumerate() {
+                let ahead = self.played - *late as i64 + (i * BLOCK) as i64;
+                // Where it stands still, it goes on doing so.
+                if ahead + BLOCK as i64 > at
+                    && let Some(moved) = self.way.block_until(ahead)
+                {
+                    *place = moved;
+                }
+            }
+        }
+        for node in &mut self.ready.nodes {
+            node.settings.iter_mut().for_each(|s| s.look_again());
+            if let Does::Holds(notes) = &mut node.does {
+                notes.look_again();
+            }
+        }
     }
 
     /// Another plan takes over somewhere in the block that comes next, or soon after it. Until then the one before is heard.
@@ -159,8 +204,11 @@ impl Player {
 
     /// Hands back the plan before, once everything has passed the moment.
     pub(super) fn let_go(&mut self) {
-        let latest = self.ready.latenesses.last().copied().unwrap_or(0) as i64;
-        let passed = self.played - latest;
+        let late = self.ready.latenesses.last().copied().unwrap_or(0) as i64;
+        let passed = self.played - late;
+        // A late plan asks what was played a little before that.
+        self.way
+            .forget(passed - latest(self.ready.rate as f64) - BLOCK as i64);
         let Some(Before { mut swap, at }) = self.before.take_if(|before| before.at < passed) else {
             return;
         };

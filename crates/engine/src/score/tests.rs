@@ -1,5 +1,5 @@
 use super::*;
-use crate::place::{Both, Course, Place, Start};
+use crate::place::{Course, Place, Start, Times};
 use kit::BLOCK;
 use time::{SignatureChange, TempoChange};
 
@@ -100,11 +100,7 @@ fn play(score: &Score, place: &Place, time: &TimeMap, take: impl FnMut(Event)) {
         before: None,
         afresh: false,
     };
-    let time = Both {
-        was: time,
-        now: time,
-    };
-    scores.block(&place.all_new(), time, RATE, take);
+    scores.block(&place.all_new(), Times::by(time), RATE, take);
 }
 
 #[test]

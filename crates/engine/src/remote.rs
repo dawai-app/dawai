@@ -26,6 +26,9 @@ const FREE: usize = 64;
 /// How many plans can be on their way at once, from being sent until the one before them comes back.
 pub(crate) const WAITING: usize = 8;
 
+/// How many moves of the tempo can be on their way at once.
+const MOVES: usize = 64;
+
 /// How many things the player can tell before this end looks.
 const TELLS: usize = 4096;
 
@@ -37,6 +40,13 @@ pub(crate) enum Ask {
     Stop(Option<i64>),
     Turn(Knob),
     Change(Box<Swap>),
+}
+
+/// The tempo is moved, and this is the song's course from there on.
+pub(crate) struct Move {
+    /// It was asked for after this plan, and doesn't come before it.
+    pub after: u64,
+    pub course: time::Course,
 }
 
 /// A knob that's turned, in one plan.
@@ -93,6 +103,7 @@ pub enum Why {
 /// The other end of a player. Keep it on any thread but the audio one.
 pub struct Remote {
     asks: Producer<Ask>,
+    moves: Producer<Move>,
     failed: Consumer<(u64, Failed)>,
     /// Those that have been read from there, each with its number: a node that's made again has another one.
     off: Vec<(u64, Failed)>,
@@ -168,6 +179,7 @@ type Knobs = HashMap<NodeId, (usize, Option<usize>, &'static Def)>;
 /// The player's end.
 pub(crate) struct Line {
     pub asks: Consumer<Ask>,
+    pub moves: Consumer<Move>,
     /// With the number of the node, or of the box it's in.
     pub failed: Producer<(u64, Failed)>,
     /// Which plan has taken over, and on which sample.
@@ -180,6 +192,7 @@ pub(crate) struct Line {
 
 pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let (ask, asks) = RingBuffer::new(ASKS);
+    let (asks_to_move, moves) = RingBuffer::new(MOVES);
     // Each node says so once at most.
     let (fail, failed) = RingBuffer::new(ready.count.max(TELLS));
     let (land, landed) = RingBuffer::new(TELLS);
@@ -188,6 +201,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let at = Arc::new(At::new(start.at));
     let line = Line {
         asks,
+        moves,
         failed: fail,
         landed: land,
         over: tell,
@@ -197,6 +211,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let described = ready.described.take().unwrap_or_default();
     let remote = Remote {
         asks: ask,
+        moves: asks_to_move,
         failed,
         off: vec![],
         landed,
@@ -339,6 +354,21 @@ impl Remote {
         let number = self.swap(plan, at, (afresh, &[]), None, follows)?;
         self.start.round = course.round();
         Ok(number)
+    }
+
+    /// The tempo is moved: from its first sample on the song goes by this course, whose tempo is [its own](time::Course::moves),
+    /// or the map's again. It's a small thing and no plan, so it can come many times a second, also while a plan is taking over or a
+    /// node runs late. Nothing that sounds is cut: notes, curves and echoes go on by the new tempo.
+    ///
+    /// The course is as in [`change_course`](Self::change_course), and it's in the same place there as before, going round the
+    /// same. If the song goes elsewhere or round something else, that takes a plan. It counts after every plan that was asked for
+    /// before it, and those that come after it bring its tempo along in their own course.
+    ///
+    /// Have it here some 6 ms before its first sample, and leave 10 ms or more between two. If it's late, the song is where it
+    /// would have been. Says no if the player hasn't kept up: then ask again with the newest one.
+    pub fn goes_by(&mut self, course: time::Course) -> bool {
+        let after = self.count;
+        self.moves.push(Move { after, course }).is_ok()
     }
 
     /// The same for a plan with several moments in it, of which the last has to be right. `at` is the running tick of that one,

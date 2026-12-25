@@ -2,7 +2,7 @@
 use crate::gate::Gates;
 use crate::loudness::Shape;
 use crate::out::Out;
-use crate::place::{Both, Coming, Place};
+use crate::place::{Coming, Place, Times};
 use crate::plan::{Entry, NodeId};
 use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
@@ -16,7 +16,7 @@ use kit::describe::{Choices, Def};
 use kit::notes::{Play, Until};
 use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
 use leaving::Leaving;
-use time::{Ticks, TimeMap};
+use time::Ticks;
 
 pub(crate) mod chokes;
 mod each;
@@ -135,7 +135,7 @@ pub(crate) struct Shared {
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
     pub places: &'a [Box<[Place]>],
-    pub time: Both<&'a TimeMap>,
+    pub time: Times<'a>,
     pub rate: SampleRate,
     pub gates: Gates<'a>,
     /// What the nodes before the box gave.
@@ -279,6 +279,12 @@ impl NotesBox {
                 shut_round(&mut self.inside, at);
             }
         }
+    }
+
+    /// The song gets to what's ahead at another time than before.
+    pub fn look_again(&mut self) {
+        let settings = self.inside.iter_mut().flat_map(|node| &mut node.settings);
+        settings.for_each(|setting| setting.moving.look_again());
     }
 
     /// The settings of the nodes in it will be as in `parts`, from a moment that's still to come.

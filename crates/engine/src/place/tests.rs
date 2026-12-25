@@ -31,7 +31,7 @@ fn played(course: &Course, time: &TimeMap, blocks: std::ops::Range<i64>) -> Vec<
         let place = course.block(first, time);
         for s in place.stretches() {
             for tick in s.ticks.0.0..s.ticks.1.0 {
-                let on = s.sample_of(Ticks(tick), time, course.of.rate());
+                let on = s.sample_of(Ticks(tick), Tempos::Song(time), course.of.rate());
                 all.push((tick, first + on as i64));
             }
         }

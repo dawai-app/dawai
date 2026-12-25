@@ -1,9 +1,8 @@
 //! The newest note, for a node outside a Notes box.
-use crate::place::{Both, Place};
+use crate::place::{Place, Times};
 use crate::score::{Begins, Ends, Event, Scores};
 use kit::engine::mix;
 use kit::{BLOCK, Io, Value, Which, Wide};
-use time::TimeMap;
 
 #[derive(Default)]
 pub(crate) struct Newest {
@@ -21,7 +20,7 @@ pub(crate) struct Newest {
 
 impl Newest {
     /// Finds what begins in the next block.
-    pub fn next(&mut self, scores: Scores, place: &Place, time: Both<&TimeMap>, rate: f64) {
+    pub fn next(&mut self, scores: Scores, place: &Place, time: Times, rate: f64) {
         self.now += BLOCK as i64;
         self.started = std::mem::take(&mut self.missed);
         let (now, had) = (self.now, self.had);
@@ -40,7 +39,7 @@ impl Newest {
         by: i64,
         scores: Scores,
         block: impl Fn(i64) -> Option<Place>,
-        time: Both<&TimeMap>,
+        time: Times,
         rate: f64,
     ) {
         self.ends += by;
@@ -66,7 +65,7 @@ impl Newest {
     }
 
     /// What happens in the block that starts at `now`.
-    fn take(&mut self, event: Event, now: i64, scores: &Scores, time: Both<&TimeMap>, rate: f64) {
+    fn take(&mut self, event: Event, now: i64, scores: &Scores, time: Times, rate: f64) {
         let Newest {
             note,
             ends,

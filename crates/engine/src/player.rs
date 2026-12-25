@@ -150,9 +150,15 @@ impl Player {
 
     fn block(&mut self) {
         self.hear();
+        // Some were asked for before the next plan, and some after it.
+        let before = self.follow();
         match self.next_plan() {
             Some(swap) => self.take_over(swap),
             None => self.go_on(),
+        }
+        let after = self.follow();
+        if let Some(at) = before.into_iter().chain(after).min() {
+            self.has_other_tempo(at);
         }
         self.set_by_plan();
         let Ready {

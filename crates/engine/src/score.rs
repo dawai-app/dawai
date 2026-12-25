@@ -1,9 +1,9 @@
 //! Which notes begin in a block, and on which samples. Every note is found from where the song is, so none is lost
 //! between two blocks or played twice, however long a loop has gone round.
-use crate::place::{Both, Place, Stretch, Turns};
+use crate::place::{Place, Stretch, Times, Turns};
 use crate::plan::{Clock, Note, Pattern};
 use kit::engine::mix;
-use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
+use time::{TICKS_PER_QUARTER, Tempos, Ticks};
 
 #[cfg(test)]
 mod tests;
@@ -39,7 +39,7 @@ pub(crate) enum Event {
     /// The track begins afresh at this sample, as with a launch, or the song goes elsewhere. Every note is let go, and what's left of it rings out
     /// whether later plans have it or not.
     Afresh(usize),
-    /// Another plan takes over, or the song goes back or elsewhere under a track that plays on. Every note that sounds asks
+    /// Another plan takes over, the tempo is moved, or the song goes back or elsewhere under a track that plays on. Every note that sounds asks
     /// when it ends now, with [`Turned::ends`].
     Turns(Turned),
     Begins(Begins),
@@ -79,13 +79,7 @@ pub(crate) struct Scores<'a> {
 
 impl Scores<'_> {
     /// Everything that happens in a block.
-    pub fn block(
-        &self,
-        place: &Place,
-        time: Both<&TimeMap>,
-        rate: f64,
-        mut take: impl FnMut(Event),
-    ) {
+    pub fn block(&self, place: &Place, time: Times, rate: f64, mut take: impl FnMut(Event)) {
         if place.stands {
             take(Event::Back(0));
         }
@@ -111,6 +105,12 @@ impl Scores<'_> {
                     false => Event::Back(s.first),
                 });
                 afresh = true;
+            } else if s.other_tempo && !(s.new && turns.is_some()) {
+                take(Event::Turns(Turned {
+                    sample: s.first,
+                    tick: s.ticks.0,
+                    stretch: *s,
+                }));
             }
             if let Some(turns) = turns.take_if(|_| s.new) {
                 if self.afresh {
@@ -123,7 +123,7 @@ impl Scores<'_> {
                         stretch: *s,
                     }));
                     if !afresh {
-                        self.catch_up(&turns, s, (time.now, rate), &mut take);
+                        self.catch_up(&turns, s, (time.of(s), rate), &mut take);
                     }
                 }
             }
@@ -153,7 +153,7 @@ impl Scores<'_> {
         &self,
         turns: &Turns,
         s: &Stretch,
-        (time, rate): (&TimeMap, f64),
+        (time, rate): (Tempos, f64),
         take: &mut impl FnMut(Event),
     ) {
         let score = self.now;
@@ -209,7 +209,7 @@ impl Turned {
     ///
     /// **This is the one place where it's worked out again when a sounding note ends.** While the song is still to go back,
     /// the end of one that plays on over that isn't right yet. But it's never before that, and there it's asked again.
-    pub fn ends(&self, scores: &Scores, note: &Written, time: Both<&TimeMap>, rate: f64) -> Ends {
+    pub fn ends(&self, scores: &Scores, note: &Written, time: Times, rate: f64) -> Ends {
         let s = &self.stretch;
         let Some(score) = (if s.new { Some(scores.now) } else { scores.was }) else {
             return Ends::Gone;
@@ -501,7 +501,7 @@ impl Played {
 
     /// One that has played since before the song last went back can be written before what goes round, or before the song's
     /// start. Nothing is wrong with that.
-    fn in_block(&self, s: &Stretch, time: &TimeMap, rate: f64) -> Begins {
+    fn in_block(&self, s: &Stretch, time: Tempos, rate: f64) -> Begins {
         // Once for all three: where the song goes back, every held note comes through here for every box.
         let more = self.counts.more(s.running);
         let song = |tick: Ticks| Ticks(tick.0.saturating_sub(more));
