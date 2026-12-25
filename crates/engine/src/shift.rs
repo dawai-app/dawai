@@ -105,20 +105,22 @@ impl Shift {
     }
 
     /// Adds what comes from there in this block.
-    pub fn add(&self, out: &Out, sound: &mut Sound<1>) {
+    pub fn add(&self, out: &Out, sound: &mut Sound<1>, extra: usize) {
         if self.is_there() {
-            out.add_to(sound, self.goal);
+            out.add_to(sound, self.goal + extra);
+
             return;
         }
         let each = (self.to - self.from) / BLOCK as f64;
+        let extra = extra as f64;
         let Some(fading) = self.fading else {
-            out.add_between(sound, |i| (self.from + each * (i + 1) as f64, 1.0));
+            out.add_between(sound, |i| (extra + self.from + each * (i + 1) as f64, 1.0));
             return;
         };
         let all = (self.blocks * BLOCK) as f32;
         let gone = |i: usize| ((fading.gone - 1) * BLOCK + i + 1) as f32 / all;
-        out.add_between(sound, |i| (self.from, 1.0 - gone(i)));
-        out.add_between(sound, |i| (fading.to as f64, gone(i)));
+        out.add_between(sound, |i| (extra + self.from, 1.0 - gone(i)));
+        out.add_between(sound, |i| (extra + fading.to as f64, gone(i)));
     }
 }
 

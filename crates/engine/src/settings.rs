@@ -18,6 +18,8 @@ pub(crate) struct Mover {
     pub wait: usize,
     /// Along the setting's scale.
     pub amount: f32,
+    /// It leaves a Delay and leads back to it, so if that fails, this moves nothing any more.
+    pub leads_back: bool,
     /// It gives something for every sample, and the setting takes that.
     pub fast: bool,
 }
@@ -186,6 +188,18 @@ impl Moving {
     /// Its node comes into a song that's playing already.
     pub fn begin_afresh(&mut self) {
         self.fresh = true;
+    }
+
+    /// The Delay that gives this has failed, so nothing may lead from it back to it.
+    pub fn shut_round(&mut self, from: usize) {
+        for mover in self
+            .movers
+            .iter_mut()
+            .filter(|m| m.leads_back && m.from == from)
+        {
+            mover.amount = 0.0;
+            self.changed.movers = true;
+        }
     }
 
     /// Another plan takes over, in which it's like `next`. From this block on it's moved by the cables there. What sets it
