@@ -162,7 +162,7 @@ fn a_try_changes_nothing_until_it_is_applied_as_one_change() {
     let (before, newest) = (desk.records().clone(), desk.newest());
     let next = desk.song.made.song().next_number();
     let said = desk.does(json!({"try": "darker", "steps": set("bass/filter.cutoff", "400 Hz")}));
-    let first = "Your try \"darker\" has 1 edit now. Nobody else sees or hears it, and the song is as it was. \
+    let first = "Your try \"darker\" has 1 edit now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. \
                  edit {\"apply\":\"darker\"} puts it in.";
     assert_eq!(said.lines().next(), Some(first));
     assert!(
@@ -348,4 +348,48 @@ fn what_cannot_be_in_a_try_is_refused() {
     }
     let more = json!({"try": "one more", "steps": set("bass.level", "-6 dB")});
     assert!(desk.refuses(edit, more).contains("8 tries already"));
+}
+
+#[test]
+fn a_look_at_a_try_shows_what_is_in_it_and_counts_as_having_seen_nothing() {
+    let mut desk = desk();
+    desk.does(json!({"try": "a", "steps": [{"add": "macro", "name": "Bite"}], "say": "a knob"}));
+    let both = json!({"bass/filter.cutoff": "400 Hz", "bass/answer.loop": "2 bars"});
+    desk.does(json!({"try": "a", "steps": [{"set": both}]}));
+    desk.robin(Step::set(desk.song.filter, "set.cutoff", 777.0));
+    let seen = desk.seen.clone();
+    let looks = |desk: &mut Desk, fields: Json| desk.call("Fern", look, fields).unwrap();
+    let says = looks(&mut desk, json!({"try": "a"}));
+    let first = "Your try \"a\" has 2 edits, not in the song. edit {\"apply\":\"a\"} puts it in.\n1. a knob\n2. ";
+    assert!(says.starts_with(first), "{says}");
+    let says = looks(
+        &mut desk,
+        json!({"try": "a", "at": ["bass/filter.cutoff", "bite"]}),
+    );
+    assert!(
+        says.starts_with("As it is in your try \"a\":\n\n"),
+        "{says}"
+    );
+    assert!(says.contains("400 Hz") && says.contains("Bite"), "{says}");
+    assert_eq!(seen, desk.seen);
+    let no = desk.refuses(edit, json!({"apply": "a"}));
+    assert!(no.contains("777"), "{no}");
+
+    // Both say what isn't in it any more.
+    desk.robin(Step::Remove(desk.song.answer));
+    for fields in [json!({"try": "a"}), json!({"try": "a", "at": ["bite"]})] {
+        let says = looks(&mut desk, fields);
+        assert!(says.contains("Edit 2 of \"a\""), "{says}");
+    }
+    assert!(
+        desk.refuses(look, json!({"try": "b"}))
+            .contains("no try called")
+    );
+    let no = desk.refuses(look, json!({"try": "a", "bars": "1"}));
+    assert!(no.contains("needs `at`"), "{no}");
+    let no = desk.refuses(
+        look,
+        json!({"try": "a", "at": ["bass/filter.cutoff", "nothing"]}),
+    );
+    assert!(no.contains("nothing"), "{no}");
 }

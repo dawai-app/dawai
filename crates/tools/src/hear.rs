@@ -7,7 +7,9 @@
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
-use crate::about::{capital, few, in_order, info, inside, plain_spaces, shown_name, time_in, track_of};
+use crate::about::{
+    capital, few, in_order, info, inside, plain_spaces, shown_name, time_in, track_of,
+};
 use crate::edit::{self, Tried};
 use crate::feeds_back;
 use crate::look::values::Reading;

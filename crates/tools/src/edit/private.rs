@@ -216,7 +216,7 @@ fn add_to(
             cut: whole.outcome.cut,
         });
         let says = format!(
-            "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. edit {} puts it in.",
+            "Your try {} has {} now. Nobody else sees or hears it, and the song is as it was. `hear` and `look` take `try` too. edit {} puts it in.",
             json!(one.name),
             one.how_many(),
             json!({"apply": one.name}),
