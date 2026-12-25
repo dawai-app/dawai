@@ -291,6 +291,13 @@ fn counting_out(songs: usize) {
             assert_eq!(next(Line::Beat), first(&|_| true));
             assert_eq!(next(Line::Bar), first(&|b| b.beat == 1));
             assert_eq!(next(bars), first(&|b| b.beat == 1 && b.since % every == 0));
+            let mut gone = beats[..=now].iter().rev().filter(|b| b.at <= position);
+            let last = gone.find(|b| b.beat == 1 && b.since % every == 0).unwrap();
+            let after = song.map.next(bars, Ticks(position + 1));
+            assert_eq!(
+                song.map.between(bars, Ticks(position)),
+                (Ticks(last.at), after)
+            );
         }
     }
 }

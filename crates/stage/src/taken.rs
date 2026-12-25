@@ -558,7 +558,7 @@ impl Stage {
 
     /// Takes these out of the list, also one that sets nothing just now, or it would come back with a Redo. Leaves out those
     /// it's told to: a cue's `spares` has every knob that someone else held when it was asked for, or took since. Players that run
-    /// leave all the others alone from here on. Gives the ones that were in it.
+    /// leave all the others alone from here on. Gives the ones that were in it, or whose own player stops by it.
     pub(crate) fn gives_back(
         &mut self,
         settings: Vec<(Id, String)>,
@@ -567,8 +567,8 @@ impl Stage {
     ) -> Vec<(Id, String)> {
         let mut settings = settings;
         settings.retain(|one| !spares.contains(one));
-        self.players_leave(&settings, by);
-        settings.retain(|one| self.taken.0.remove(one).is_some());
+        let stopped = self.players_leave(&settings, by);
+        settings.retain(|one| self.taken.0.remove(one).is_some() || stopped.contains(one));
         settings
     }
 }

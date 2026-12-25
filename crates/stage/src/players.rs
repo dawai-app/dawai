@@ -10,9 +10,10 @@
 //! - `going` is what happens: a loop begins, its notes come, a player starts, stops or fails.
 //! - `settings` is what loops give for settings, and who's heard on each.
 use crate::log::Ran;
+use crate::taken::setting;
 use crate::{Place, Stage};
 use players::{Ask, Gave, Stopped};
-use song::{Id, Kind, Who};
+use song::{Id, Kind, Records, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
@@ -214,7 +215,8 @@ pub(crate) struct Players {
     by_hand: Turned,
     /// How many times a player was started, or launched with its clip.
     starts: u64,
-    names: BTreeMap<Id, Names>,
+    /// For the code that plays, and for newer code that a loop was asked for with.
+    names: BTreeMap<Id, Vec<Names>>,
     given_back: BTreeMap<Which, GivenBack>,
     /// What players set each setting to that they have, as whoever makes the plans was last told.
     moving: BTreeMap<Which, IsSet>,
@@ -238,6 +240,29 @@ pub(crate) struct LoopHeard {
 type Stretch = (i64, Ticks, i64);
 /// What each track plays there.
 type Tracks = Arc<Vec<(String, Vec<players::Note>)>>;
+
+/// What a player is on. One runs on each.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum On {
+    Clip(Id),
+    Setting(Which),
+}
+
+impl On {
+    /// Nothing if that's gone in this copy of the song, or if it's something no player can run on yet.
+    fn of(song: &Records, player: Id) -> Option<On> {
+        let on = song.value(player, "on")?.id()?;
+        match on.kind() {
+            Kind::Clip => song.get(on).map(|_| On::Clip(on)),
+            Kind::Node => {
+                let id = song.value(player, "setting")?.text()?.to_string();
+                setting(song, on, &id)?;
+                Some(On::Setting((on, id)))
+            }
+            _ => None,
+        }
+    }
+}
 
 /// By track.
 type Sounding = BTreeMap<Id, Loop>;
@@ -346,10 +371,16 @@ impl Stage {
         })
     }
 
-    /// The clip a player is on, as it sounds.
+    /// What a player is on, as it sounds.
+    fn on(&self, player: Id) -> Option<On> {
+        On::of(self.sound(), player)
+    }
+
     fn clip_of(&self, player: Id) -> Option<Id> {
-        let on = self.sound().value(player, "on")?.id()?;
-        (on.kind() == Kind::Clip && self.sound().get(on).is_some()).then_some(on)
+        match self.on(player)? {
+            On::Clip(clip) => Some(clip),
+            On::Setting(_) => None,
+        }
     }
 
     fn track_of_player(&self, player: Id) -> Option<Id> {

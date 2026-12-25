@@ -1,7 +1,7 @@
 //! Two stages that are asked the same. One always works out the whole list at once. The other is interrupted halfway,
 //! at random. Whatever they do and answer has to be the same, and so does the list once both have finished it.
 use super::finds;
-use players::{Gave, Stopped};
+use players::{Gave, Stopped, To};
 use song::random::Dice;
 use song::{By, Id, Song, Step};
 use stage::{Act, Ask, Asked, Cancelled, Landed, News, OnTrack, Refused, Stage, Told};
@@ -194,15 +194,19 @@ impl Both {
         self.both(|stage| stage.plays_on(track, plays.clone()));
     }
 
-    /// The loops to run now: each one's number, its code, and which loop it is.
-    pub fn loops_to_run(&mut self) -> Vec<(u64, String, u64)> {
+    /// The loops to run now: each one's number, its code, which loop it is, and whether it's for a player on a setting.
+    pub fn loops_to_run(&mut self) -> Vec<(u64, String, u64, bool)> {
         let all = self.both(|stage| {
             let asks = stage.loops_to_run().into_iter();
-            let each = asks.map(|(id, ask)| (id, ask.code.clone(), ask.n, format!("{ask:?}")));
+            let each = asks.map(|(id, ask)| {
+                let is_for_one = ask.to == To::Setting;
+                (id, ask.code.clone(), ask.n, is_for_one, format!("{ask:?}"))
+            });
             (each.collect::<Vec<_>>(), stage.loops_let_go())
         });
         let each = all.0.into_iter();
-        each.map(|(id, code, n, _)| (id, code, n)).collect()
+        each.map(|(id, code, n, is_for_one, _)| (id, code, n, is_for_one))
+            .collect()
     }
 
     pub fn loop_came(&mut self, id: u64, went: Result<Gave, Stopped>) -> Option<Landed> {

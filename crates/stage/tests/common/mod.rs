@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub mod both;
 pub mod moments;
+pub mod movers;
 #[path = "../../../song/tests/common/mod.rs"]
 pub mod song_tests;
 pub use song_tests::*;
