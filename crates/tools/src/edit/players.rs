@@ -381,7 +381,9 @@ fn one_loop(reading: &Reading, player: Id, one: &OneLoop, before: Option<&OneLoo
             None => says.extend(values.map(|(name, value)| format!(". {name}: {value}"))),
         }
     }
-    let all = sets.put_right.iter();
+    // What's the same as in the loop before has been said there.
+    let is_told = was.is_some_and(|was| (&was.set, &was.value) == (&gave.set, &gave.value));
+    let all = sets.put_right.iter().filter(|_| !is_told);
     says.extend(all.map(|one| format!(". {}", put_right(reading, one))));
     says
 }

@@ -249,7 +249,13 @@ fn one_on_the_song_is_tried_looked_at_and_named_where_its_heard() {
         Loop 2, at bar 5: Drums 2 notes\n\
         Given nothing in either loop, so it plays as without this player: Bass";
     assert_eq!(said, says);
-    desk.cue_as("Juniper", json!({"play": true}));
+    let both = json!({"do": [{"play": "5|1"}, {"start": "breaks"}], "when": "now"});
+    let starts = desk.call("Juniper", cue, both).unwrap();
+    assert!(
+        starts.contains(" breaks plays on the song from 5|1."),
+        "{starts}"
+    );
+    desk.cue_as("Juniper", json!({"play": "1|1"}));
     let starts = desk.cue_as("Juniper", json!({"start": "breaks"}));
     assert!(
         starts.contains("breaks plays on the song from "),
@@ -265,12 +271,28 @@ fn one_on_the_song_is_tried_looked_at_and_named_where_its_heard() {
     desk.does(json!([{"add": "row", "name": "Loops"}, {"add": "clip", "to": "drums", "name": "Fill", "row": "Loops", "loop": "1 bar", "notes": "1|1 C2 .25 v90"}]));
     let on_the_bar = json!({"do": [{"launch": "drums/Fill"}], "when": "bar"});
     let launch = desk.call("Robin", cue, on_the_bar).unwrap();
-    let says = "Drums/Fill isn't heard as it's written, because breaks, a player on the song, gives Drums its notes.";
+    let says = "Drums gets its notes from breaks, a player on the song, so its clip isn't heard as written.";
     assert!(launch.contains(says), "{launch}");
     desk.plays_on(8.0);
     let full = desk.looks("breaks");
     let says = "Drums gets 2 notes: 5|1 C2 .25 v90, 6|1 C2 .25 v90\n";
     assert!(full.contains(says), "{full}");
+    // A clip's own player comes before one on the song.
+    desk.does(on(
+        "own",
+        "drums/Fill",
+        "function loop({notes}) { return notes }",
+    ));
+    desk.cue_as("Juniper", json!({"start": "own"}));
+    let launch = desk.cue_as("Robin", json!({"launch": "drums/Fill"}));
+    assert!(!launch.contains("gets its notes from"), "{launch}");
+    desk.plays_on(1.0);
+    let full = desk.looks("breaks");
+    assert!(
+        full.contains(". Not heard, because own gives it notes"),
+        "{full}"
+    );
+    desk.cue_as("Juniper", json!({"stop": "own"}));
     // Another that's started later comes first, and then a stopped track is silent for both.
     desk.does(on(
         "more",
@@ -310,6 +332,13 @@ fn two_tracks_with_one_name_are_left_out_and_its_said() {
 fn one_on_a_setting_is_tried_and_says_who_has_it() {
     let mut desk = desk();
     let opens = "function loop({n}) { return n < 3 ? [{at: 0, value: 400, then: 'line'}, {at: 8, value: '2 kHz'}] : 99000 }";
+    let high = desk.does(on(
+        "high",
+        "bass/filter.cutoff",
+        "function loop() { return 99000 }",
+    ));
+    let ends = "Loop 1, at bar 1: 20 kHz. Bass/Filter.cutoff can't be 99000, so it's 20 kHz\nLoop 2, at bar 5: the same as loop 1";
+    assert!(high.ends_with(ends), "{high}");
     let said = desk.does(on("opens", "bass/filter.cutoff", opens));
     assert!(
         said.starts_with("Added opens, a player on Bass/Filter.cutoff. "),

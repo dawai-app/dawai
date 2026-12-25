@@ -125,7 +125,8 @@ impl Before {
         let (bars, names) = (Bars::of_song(records), Names::new(records));
         let lands = match (&asked.waiting, &asked.landed) {
             (Some(waiting), _) => waiting.lands,
-            (None, Some(landed)) => Some(landed.at),
+            // The same cue can have gone elsewhere in the song.
+            (None, Some(_)) => Some(stage.now()),
             _ => None,
         };
         let mut says = vec![];
