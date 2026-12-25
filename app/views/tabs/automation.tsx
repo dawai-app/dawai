@@ -136,7 +136,7 @@ function Lane({ p, a, onEdit }: { p: TabPart; a: Automates; onEdit: () => void }
   // The menu stands beside the lane, not in it: a press on one of its items is no press on the lane.
   return (
     <>
-      <div className="lane-of">
+      <div className={off ? "lane-of off" : "lane-of"}>
         <div ref={ref} className="lane auto" role="application" tabIndex={0} aria-label={`${a.name} line`} {...pointer.on}>
           <Drawing label={`${said(a.name, points.length ? points : undefined)}${cover.length ? `. ${PLAYS}.` : ""}${off ? ". Automation off." : ""}`}
             when={() => [points, behind, a.steps, paint.colour, openTrack, shape?.from, shape?.until, shape?.into, shape?.every, p.kept.changes, still?.value, !!off, cover.join(), line.bars(), ...line.view]}
