@@ -112,6 +112,8 @@ test("what comes after a box stands right after it, and what plays beside it com
   const [, ...inside] = shown(w.song).now().tracks[0]!.nodes;
   assert.deepEqual(inside.map((n) => n.name), ["Left saw", "Left", "Right saw", "Right", "Filter", "Low", "High"], "and one that goes into several has them in their order");
   assert.deepEqual(inside.filter((n) => n.apart).map((n) => n.name), ["Right saw", "High"]);
+  // Two sounds join at the filter, so neither side of that has one to change places with. It goes into two, so nor has that.
+  assert.deepEqual(inside.map((n) => n.order), [undefined, { later: null }, undefined, { later: null }, { earlier: null }, {}, {}]);
 });
 
 /** Each node by its name, with what the tab draws: where its cable comes from if it has one, and what it says. */
