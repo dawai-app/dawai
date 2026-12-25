@@ -19,10 +19,12 @@ It has to be the only step in its edit, and `when` can't be used. It lands at on
 
 It keeps clips with their notes and automation, silence, and settings that a hand, a ramp or a player moved. Those become automation, of the clip if it moves that setting itself, and otherwise of the song. Solo is never in it.
 
-Keeping changes nothing you hear. A setting that was moved last by someone stays where they left it, so its new automation is off, and the reply names it. This turns it on:
+Keeping changes nothing you hear. A setting that was moved last by someone stays where they left it, so its new automation is off. The reply names it, and gives the call that turns it on. If it was someone else who moved it, ask them first. This does it for every setting at once, whoever moved it:
 
 cue {"me": "your name", "do": [{"automation_on": true}]}
 
 A clip that was launched goes on playing from the grid afterwards. To hear what was kept, give the tracks back to the song and go there:
 
 cue {"me": "your name", "do": [{"back": true}, {"play": "33|1"}]}
+
+Without the automation on, you hear the notes as they were, but not the settings.
