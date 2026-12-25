@@ -1,4 +1,4 @@
-# Trying a screen by hand
+# Trying and testing a screen
 
 - **How:** a throwaway script, never committed, that uses `openGallery()` and `settled()` from `open.ts`. With no browser, run the real parts in jsdom, installed outside the repository.
 - **What to try:** focus after a button goes away; Escape or the right button during a drag; a release that never comes; the page scrolling, or an agent moving things, under a drag; a graphics chip that starts again.
@@ -9,3 +9,13 @@
 - **`./check quick` runs no screen tests.**
 - **To drop a real file,** use CDP `Input.dispatchDragEvent` with `data: {items: [], files: [path], dragOperationsMask: 1}`; if the app doesn't take it, it opens as a second page. Wheel events that can't be stopped never come in headless Chromium.
 - **jsdom** needs stubs for `showPopover`, `ResizeObserver`, `getContext` and `offsetWidth`, and `.tsx` goes through vite's `transformWithOxc`. `createRoot`'s `onUncaughtError` shows crashes.
+- **"Background color could not be determined due to a pseudo element"** can come from an ancestor's small `::after`: draw the mark from an element that isn't an ancestor.
+- **`problems(page)` takes the keyboard's focus,** so typing after it goes nowhere, and digits 1 to 3 switch views.
+- **The pretend song is paused at beat 40.5,** and `pretend.place` doesn't change that. A test can give its settings a way back with `pretend.taken`.
+- **Set `pretend.acts` only once the last action is answered** (`!pretend.unanswered`), and await that before looking at `faults`.
+- **Wait in a page with `page.waitForFunction`:** a promise on `requestAnimationFrame` hangs the file when it fails.
+- **In Playwright,** `Shift+Space` sends Shift first, so a `once` listener is used up on it. Escape in an automation lane with nothing selected closes the track, so a Delete after it deletes the track.
+- **A screen test that's slow** goes in a short file, with the parts that only wait side by side.
+- **The window on the real program:** `npm run window`, hand out `dist/window/`, and start dawai with `--first-song --stepped --window-page <address>`, with no slash at the end. Write `{"do":"go on","samples":1584}` to its input every 33 ms: each answer's `loudest` shows whether there was sound. First song has no automation, and its Chord and Echo tracks are silent in the first bars. Without a build, take dawai from a draft release `rehearsal-<commit>` (`gh release download`).
+- **Trying Undo on a knob:** each arrow or PageUp press is its own edit, so drag once. A refusal line quotes other rows' titles, so press Cancel by its full name, `Cancel: <title>`.
+- **Make a scrolling box lower and drag back near its top:** the browser can move it.
