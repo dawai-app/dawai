@@ -2491,6 +2491,15 @@ impl Session {
                 "{line:?}"
             );
             let with = line.needs.iter().chain([&line.number]).copied().collect();
+            if !self.fits(&self.landed, &with) {
+                println!("=== with {with:?} parts {:?} from {:?}", self.parts, self.cut_from);
+                for c in self.stage.song().since(0) {
+                    let ids: Vec<Id> = c.facts.iter().map(Fact::id).collect();
+                    if with.contains(&c.number) || !self.landed.contains(&c.number) && !self.gone.contains(&c.number) || ids.iter().any(|id| self.parts.contains_key(id)) {
+                        println!("=== #{} {} landed {} gone {} undoes {:?} {}", c.number, c.by.who, self.landed.contains(&c.number), self.gone.contains(&c.number), c.undoes, format!("{:?}", c.facts).chars().take(700).collect::<String>());
+                    }
+                }
+            }
             assert!(self.fits(&self.landed, &with), "{line:?}");
             for need in &line.needs {
                 let mut without = with.clone();
