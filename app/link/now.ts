@@ -5,6 +5,7 @@ import { landsAt, type Ahead, type Change, type Event, type Hand, type Looping, 
 import type { Person } from "../look/index.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { backOf, playingOf } from "./plays.ts";
+import { turnedIt } from "./shown.ts";
 import type { NextBar, Waiting } from "./messages.ts";
 import type { Music } from "./shown.ts";
 import { TimeMap } from "../time/map.ts";
@@ -121,7 +122,11 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
 
 /** The settings that hands have moved, by their lanes. `read`: see `Dawai.hand`. */
 export function handsOf(moved: Known["moved"], who: ReadonlyMap<string, Person>, read: Dawai["hand"]): ReadonlyMap<string, Hand> {
-  return new Map(moved.flatMap((m) => { const at = read(m); return at ? [[at.id, { who: who.get(m.by) ?? SOMEONE, on: m.on, value: at.value, text: at.text }]] : []; }));
+  return new Map(moved.flatMap((m): [string, Hand][] => {
+    const at = read(m), person = who.get(m.by) ?? SOMEONE;
+    const off = !m.on && m.back === "curve" && { off: true as const, ...(person.shape !== 0 && { since: turnedIt(person.name) }) };
+    return at ? [[at.id, { who: person, on: m.on, value: at.value, text: at.text, ...off }]] : [];
+  }));
 }
 
 /** All of it. */
