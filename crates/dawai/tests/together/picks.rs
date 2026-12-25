@@ -6,6 +6,8 @@ use super::{has, until};
 use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 const SONGS: [&str; 2] = ["--songs", "songs"];
 
@@ -24,18 +26,34 @@ fn new(name: &str) -> Value {
     json!({"is": "new_song", "name": name})
 }
 
+/// What it's told, or nothing if another song is open. While the song before is still being closed, dawai says to try again in a
+/// moment, and so this does.
+fn tries(window: &mut Window, what: Value) -> Option<Value> {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let ask = window.asks(what.clone());
+        let said = loop {
+            let said = window.hear()?;
+            if said["ask"] == ask {
+                break said;
+            }
+        };
+        let is_closing = "Another song is being opened already. Try again in a moment.";
+        if said["wrong"] != is_closing || Instant::now() > until {
+            return Some(said);
+        }
+        sleep(Duration::from_millis(20));
+    }
+}
+
 /// Asks for another song, and comes back to it.
 fn goes(mut window: Window, what: Value, dawai: &Dawai, place: &Place) -> (Window, Value, Value) {
-    let ask = window.asks(what);
-    while let Some(said) = window.hear() {
-        assert_ne!(said["ask"], ask, "{said}");
-    }
+    assert_eq!(tries(&mut window, what), None);
     comes(dawai, place)
 }
 
 fn refused(window: &mut Window, what: Value) -> Value {
-    let ask = window.asks(what);
-    let said = window.until(ask).pop().unwrap();
+    let said = tries(window, what).unwrap();
     assert_eq!(said["is"], "refused", "{said}");
     said
 }
