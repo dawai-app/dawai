@@ -433,7 +433,10 @@ fn strength(sound: &[f32]) -> f32 {
 #[test]
 fn two_pieces_in_the_middle_are_what_they_always_were() {
     let grains = Try::node("grains").recording(ramp()).set("level", 0.0);
-    let grains = grains.set("scatter", 40.0).set("size", 30.0);
+    let grains = grains
+        .set("place", 50.0)
+        .set("scatter", 40.0)
+        .set("size", 30.0);
     let heard = grains.note(64.0, 8.0).play(4.0);
     let at = [0, 700, 5_000, 23_456, 61_111, 95_999];
     let left = at.map(|i| heard.sound[i]);
@@ -536,7 +539,7 @@ fn width_puts_the_pieces_left_and_right() {
     assert!(middle.sound == middle.right);
     for (side, one) in [
         (&wide.sound, &straight.sound),
-        (&wide.right, &straight.sound),
+        (&wide.right, &straight.right),
     ] {
         assert!(side.iter().zip(one).all(|(w, s)| w.abs() <= s.abs() + 1e-6));
     }
