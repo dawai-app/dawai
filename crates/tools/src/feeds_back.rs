@@ -72,6 +72,19 @@ fn one(reading: &Reading, FeedsBack { nodes, way }: &FeedsBack) -> String {
     says
 }
 
+/// The cables into this Delay. Nothing for any other node.
+pub fn into(records: &Records, delay: Id) -> Vec<Id> {
+    if !info(records, delay).is_some_and(|info| info.late_on_purpose) {
+        return vec![];
+    }
+    let cables = records.naming_of(delay, Kind::Cable);
+    let into = cables.filter(|cable| {
+        let to = records.value(*cable, "to").and_then(|to| to.id());
+        to == Some(delay)
+    });
+    into.collect()
+}
+
 /// For bars of the timeline. The sound before them is played too, but only from a few seconds before.
 pub fn heard_from_later(records: &Records, heard: &[Id], from: f64, bar: i64, all: bool) -> String {
     // Then it's played from the start of the song.
@@ -95,11 +108,8 @@ pub fn heard_from_later(records: &Records, heard: &[Id], from: f64, bar: i64, al
 /// The tracks where sound goes round through a Delay that's on, in the song's order.
 pub fn tracks(records: &Records) -> Vec<Id> {
     let goes_round = |delay: Id| {
-        let into = records.naming_of(delay, Kind::Cable).filter(|cable| {
-            let to = records.value(*cable, "to").and_then(|to| to.id());
-            to == Some(delay)
-        });
-        let mut ways = into.filter_map(|cable| records.feeds_back(cable));
+        let cables = into(records, delay).into_iter();
+        let mut ways = cables.filter_map(|cable| records.feeds_back(cable));
         ways.any(|way| {
             let mut delays = way.nodes.iter().filter(|id| {
                 let info = info(records, **id);
@@ -108,9 +118,8 @@ pub fn tracks(records: &Records) -> Vec<Id> {
             delays.all(|id| records.value(*id, "on") != Some(Value::Switch(false)))
         })
     };
-    let delays = records.of(Kind::Node).map(|(id, _)| id);
-    let delays = delays.filter(|id| info(records, *id).is_some_and(|info| info.late_on_purpose));
-    let on: BTreeSet<Id> = delays
+    let nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let on: BTreeSet<Id> = nodes
         .filter(|id| goes_round(*id))
         .filter_map(|id| track_of(records, id))
         .collect();

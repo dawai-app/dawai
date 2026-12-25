@@ -19,9 +19,10 @@ A node can also be connected to another on its track, or to the track. Then its 
 
 Both are heard together, so it gets louder.
 
-Connected back to a Delay that comes before it, the sound feeds back. What's on the way works on it again each time round, and a `level` there sets how much comes back. There has to be a Delay on the way, and its `time` is how long each round takes:
+Connected back to a Delay that comes before it, the sound feeds back. What's on the way works on it again each time round, and a `level` there sets how much comes back. There has to be a Delay on the way, and its `time` is how long each round takes. Only the later sound comes out of a Delay, so here the bass also goes past it:
 
-{"add": "node", "is": "delay", "name": "Round", "to": "bass", "set": {"time": "300 ms", "feedback": "0 %"}}
+{"add": "node", "is": "delay", "name": "Round", "to": "bass", "after": "voice", "set": {"time": "300 ms", "feedback": "0 %"}}
 {"add": "node", "is": "filter", "name": "Darker", "to": "bass", "after": "round"}
 {"add": "node", "is": "level", "name": "Back", "to": "bass", "after": "darker", "set": {"level": "-6 dB"}}
 {"connect": "bass/back", "to": "bass/round"}
+{"connect": "bass/voice", "to": "bass"}

@@ -57,6 +57,12 @@ fn a_way_round_through_a_delay_that_is_off_waits_for_it() {
     ]));
     let line = "Echo is off, so it doesn't feed back yet: Echo > Tone > Echo";
     assert_eq!(last_line(&says), line, "{says}");
+    let says = desk.does(json!([{"set": "bass/echo.on", "to": "on"}]));
+    let line = "The sound now feeds back: Echo > Tone > Echo, once every 4 ms";
+    assert_eq!(last_line(&says), line, "{says}");
+    // It's only news when it begins.
+    let says = desk.does(json!([{"set": "bass/echo.time", "to": "20 ms"}]));
+    assert!(!says.contains("feeds back"), "{says}");
 }
 
 #[test]
