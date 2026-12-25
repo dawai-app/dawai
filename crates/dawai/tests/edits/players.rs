@@ -67,7 +67,8 @@ fn code_that_goes_wrong_never_gets_into_the_song() {
         no.starts_with("The code of gaps used 50 ms in loop 1 without finishing. "),
         "{no}"
     );
-    let many = "function loop({notes}) { return Array(6200).fill(notes[0]) }";
+    // They count whatever they are. Writing out so many whole notes can take a slow computer over 50 ms.
+    let many = "function loop() { return Array(6200).fill(0) }";
     let no = desk.refuses(add(many));
     assert!(
         no.starts_with("The code of gaps gave 6,200 notes in loop 1, and 5,000 is the most. "),
