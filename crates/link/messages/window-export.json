@@ -1,1 +1,1 @@
-{"is": "export", "ask": 21, "depth": "24-bit", "rate": 48000, "name": "Rain song", "bars": {"from": 64, "to": 128}}
+{"is": "export", "ask": 21, "depth": "24-bit", "rate": 48000, "name": "Rain song", "bars": {"first": 17, "last": 32}}

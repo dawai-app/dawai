@@ -1,7 +1,8 @@
 {"is": "exports", "exports": [
-  {"export": 1, "name": "Rain song.wav", "by": "you", "how": "done", "seconds": 126.4, "over": 412, "silent": [1, 2], "still_sounding": true},
-  {"export": 2, "name": "Rain song stems", "by": "you", "how": "going", "done": 0.62},
-  {"export": 3, "name": "Rain song 2.wav", "by": "a1", "how": "waiting"},
-  {"export": 4, "name": "Rain song 3.wav", "by": "you", "how": "failed", "why": "the disk is full"},
-  {"export": 5, "name": "Rain song 4.wav", "by": "a1", "how": "cancelled"}
+  {"export": 1, "name": "Rain song.wav", "by": "p1", "how": "done", "seconds": 126.4, "over": 412, "silent": [{"first": 1, "last": 2}, {"first": 9, "last": 9}], "still_sounding": true, "broke": ["Echo"]},
+  {"export": 2, "name": "Rain song stems", "by": "p1", "how": "done", "seconds": 126.4, "over": 0, "files": 6},
+  {"export": 3, "name": "Rain song 2.wav", "by": "p1", "how": "failed", "why": "the disk is full"},
+  {"export": 4, "name": "Rain song 3.wav", "by": "a1", "by_name": "Moss", "how": "cancelled"},
+  {"export": 5, "name": "Rain song 4.wav", "by": "a1", "by_name": "Moss", "how": "going", "done": 0.62},
+  {"export": 6, "name": "Rain song stems 2", "by": "p1", "how": "waiting"}
 ]}

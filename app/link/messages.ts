@@ -154,11 +154,13 @@ export interface Asks {
   /** Makes clips of the bars that were heard. It's one edit, answered like one. */
   keep: Keeping;
   /** A WAV file of the song, or a folder with a file for each track (`stems`), made as agents' `export` makes it: into
-   *  `Exports` in the songs folder, never over anything that's there, and one that has its name gets a number. `bars`: from the
-   *  start of one bar to the end of another, in quarter notes, and without it the whole song. Without `name` it's called after
-   *  the song. The answer comes once it's taken on, and has its `export`, which is in `exports` by then. */
-  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: { from: number; to: number }; stems?: true };
-  /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays as it is. */
+   *  `Exports` in the songs folder, never over anything that's there: if its name is taken it gets a number. `bars`: by their
+   *  numbers, all of the last one too, and without it the whole song. Without `name` it's called after the song. The answer
+   *  comes once it's taken on, and has its `export`, which is in `exports` by then. If it's refused because of the name or the
+   *  bars, `field` says so. One at a time for each window, until it's answered. */
+  export: { depth: Depth; rate: 44100 | 48000; name?: string; bars?: Bars; stems?: true };
+  /** Stops one that waits or is going, whoever asked for it, and nothing of it is left. One that has ended stays
+   *  as it is, and that's no refusal: `exports` says how it ended. */
   cancel_export: { export: number };
 }
 /** Which bars of what was heard: the last so many. `at`: the bar line of the song where they go, in quarter notes. Without it
@@ -174,6 +176,8 @@ export interface Found { is: FoundKind; id: string; name: string; about?: string
 export type Moment = "now" | "beat" | "bar" | "4 bars" | "loop";
 export interface Turned { set: Id; field: string; group: string }
 export type Depth = "16-bit" | "24-bit" | "32-bit float";
+/** The numbers of the first bar and the last, which can be the same. The song begins with bar 1. */
+export interface Bars { first: number; last: number }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
 export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
@@ -365,14 +369,17 @@ export interface GivenNow { is: "given"; given: Given[] }
 /** Sent when it differs from what was sent last, after the changes that go with it. */
 export interface KeepsNow { is: "keeps"; keeps: ChangeableKeep[] }
 /** A file or a folder of stems that's asked for, by anyone. `export` is its number, never used again while dawai runs.
- *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked.
- *  `going`: `done` is how far it is, from 0 to 1. `done`: how long the sound is, how many samples were over 0 dB and were cut
- *  there (`over`, in all files together), the numbers of the bars that are silent, how many files a folder got, and whether
- *  it never went quiet, so that it fades out. `failed`: `why` is for a person, and nothing of it is left. */
-export type Exporting = { export: number; name: string; by: string } & (
+ *  `name`: what the file or folder is called: the one it's promised, and once it's done the one it got. `by`: who asked. If
+ *  that's not the person here, `by_name` is what they're called: they may have asked in another song, whose people aren't in
+ *  `people`. `going`: `done` is how far it is, from 0 to 1, and it can go back a little. `done`: how long the sound is, and how many samples were over 0 dB and
+ *  were cut there (`over`, in all files together). `silent`: the bars that are, never said for stems. `files`: how many a folder
+ *  got. `still_sounding`: it never went quiet, so it fades out 30 seconds after the last clip. `broke`: the names of what broke
+ *  on the way, which is missing from there on. `failed`: `why` is for a person, without a capital or a full stop, and nothing of
+ *  it is left. */
+export type Exporting = { export: number; name: string; by: string; by_name?: string } & (
   | { how: "waiting" }
   | { how: "going"; done: number }
-  | { how: "done"; seconds: number; over: number; silent?: number[]; files?: number; still_sounding?: true }
+  | { how: "done"; seconds: number; over: number; silent?: Bars[]; files?: number; still_sounding?: true; broke?: string[] }
   | { how: "failed"; why: string }
   | { how: "cancelled" });
 /** Those that aren't done, and the newest that have ended, oldest first. They go on when another song is opened. It's sent
