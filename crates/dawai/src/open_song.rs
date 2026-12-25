@@ -719,7 +719,8 @@ impl OpenSong {
             self.has_landed(asked.landed.as_ref());
             undone = Some(asked.number);
         }
-        let not = match self.edit(steps, ask.cutting(&cuts)) {
+        let holds = ask.cutting(&cuts).holding(keep.stay());
+        let not = match self.edit(steps, holds) {
             Ok(Some(asked)) => {
                 self.stage.has_kept(asked.number, &keep);
                 return Ok((keep, asked));

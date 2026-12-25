@@ -29,6 +29,11 @@ impl Stage {
             }
             _ => self.song.edit_as(deed, group, steps, ask.by.clone())?,
         };
+        for which in &ask.holds {
+            if let Some(number) = number {
+                self.stays_for(which, number);
+            }
+        }
         let asked = number.map(|number| self.add_edit(number, &ask, moment));
         self.turned_by_an_edit(&set, number, &ask.by.who);
         self.settings_moved_by_hand(&were);

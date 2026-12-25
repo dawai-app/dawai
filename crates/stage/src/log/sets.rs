@@ -56,6 +56,17 @@ impl WasSet {
         self.places.truncate(count);
     }
 
+    /// Lets go of a hand's places from before this one, once that's half of them: a hand can hold a setting for hours.
+    fn forgets(&mut self, reach: Ticks) {
+        let old = self.places.partition_point(|(from, _)| *from <= reach);
+        if old == 0 || old * 2 < self.places.len() {
+            return;
+        }
+        if let Some((from, value)) = self.places.drain(..old).next_back() {
+            (self.from, self.is) = (from, IsSet::Still(value));
+        }
+    }
+
     /// Goes on like this from a place on, if that's still the same one.
     fn goes_on(&mut self, at: Ticks, now: &WasSet) -> bool {
         let who = |one: &WasSet| (one.by, one.means);
@@ -174,6 +185,9 @@ impl Sets {
             let is_old = |one: &WasSet| one.until.is_some_and(|until| until <= reach);
             while row.all.front().is_some_and(is_old) {
                 row.lets_go_of_the_first();
+            }
+            if let Some(first) = row.all.front_mut() {
+                first.forgets(reach);
             }
         }
         self.rows
@@ -336,6 +350,18 @@ mod tests {
         // The song had it in between.
         row.goes_on(Ticks(75), Some(hand(75, 1.0)));
         assert_eq!(all(&row), [(0, Some(60)), (75, None)]);
+        // Of what a hand did long ago, only the last place stays.
+        for at in 1..=10 {
+            row.goes_on(Ticks(75 + at), Some(hand(75 + at, at as f64)));
+        }
+        let last = row.all.back_mut().unwrap();
+        last.forgets(Ticks(78));
+        assert_eq!((last.from, last.places.len()), (Ticks(75), 9));
+        last.forgets(Ticks(81));
+        assert_eq!((last.from, last.places.len()), (Ticks(81), 4));
+        assert_eq!(last.is_at(Ticks(82)), IsSet::Still(7.0.into()));
+        assert_eq!(last.is_at(Ticks(81)), IsSet::Still(6.0.into()));
+        row.goes_on(Ticks(75), Some(hand(75, 1.0)));
         // A value that isn't a hand's is one of its own each time.
         let left = |from: i64, x: f64| WasSet {
             by: SetBy::Left,

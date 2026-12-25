@@ -17,6 +17,8 @@ pub struct Ask {
     /// The clips it cuts in two, each with the new clip that's its other part: [`song::Outcome::cut`]. What waits on such a clip
     /// has to land before the cut or with it, because the new part has it already.
     pub cuts: Vec<(Id, Id)>,
+    /// The settings that a keep writes automation for and that stay where they are: [`Keep::stay`](crate::Keep::stay).
+    pub holds: Vec<(Id, String)>,
     /// Everything that group has done is taken back first, in the same change. Without a group it means nothing.
     pub again: bool,
     /// The one larger action that an edit is, if it's nothing else, for its title.
@@ -31,6 +33,7 @@ impl Ask {
             when: None,
             group: None,
             cuts: vec![],
+            holds: vec![],
             again: false,
             deed: None,
         }
@@ -60,6 +63,13 @@ impl Ask {
     pub fn cutting(self, cuts: &[(Id, Id)]) -> Ask {
         Ask {
             cuts: cuts.to_vec(),
+            ..self
+        }
+    }
+
+    pub fn holding<'a>(self, holds: impl Iterator<Item = &'a (Id, String)>) -> Ask {
+        Ask {
+            holds: holds.cloned().collect(),
             ..self
         }
     }
