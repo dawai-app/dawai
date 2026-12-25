@@ -39,7 +39,7 @@ function RowHead({ r, row, act, naming, onNaming }: { r: number; row?: { id: str
     ...(row ? [{ name: "Rename", keys: "⌘R", onPress: () => onNaming(true) }] : []),
   ]);
   return (
-    <div className="row-head">
+    <div className="row-launch">
       {/* The menu's keys are the button's alone: Enter in the name field doesn't launch. */}
       <div {...props}><Button label={`Launch row ${r + 1}${name ? `, ${name}` : ""}`} title={name} cannot={cannot} onPress={launch}><span>{name ?? r + 1}</span></Button></div>
       {menu}

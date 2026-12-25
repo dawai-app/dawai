@@ -303,10 +303,10 @@
 .clips .corner { left: 0; z-index: 3; }
 .clips .rows, .clips .grid { display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)) 26px; gap: 6px; }
 .clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); grid-template-columns: minmax(0, 1fr); }
-.clips .rows .row-head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
-.clips .rows .row-head > div:first-child { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
+.clips .rows .row-launch { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.clips .rows .row-launch > div:first-child { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; }
 .clips .rows .button { height: 100%; min-height: 0; padding: 0; }
-.clips .rows .row-head .button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-small); line-height: 14px; padding: 0 2px; }
+.clips .rows .row-launch .button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-small); line-height: 14px; padding: 0 2px; }
 .clips .rows .add-row .button { width: 100%; height: 26px; }
 .clips .rows .renaming { position: absolute; inset: 0 auto auto 2px; z-index: 3; width: 150px; }
 .clips .cell { position: relative; min-width: 0; min-height: 0; user-select: none; -webkit-user-select: none; }
