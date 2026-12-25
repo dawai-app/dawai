@@ -526,6 +526,7 @@ fn a_macro_that_was_turned_is_kept() {
     let me = || Ask::person(By::new(&Who::new("p1"), 0, 1));
     let to = Step::set(energy, "set.value", 90.0);
     link::Dawai::turns(&mut desk.song, to.clone(), me()).unwrap();
+    desk.song.go_on(4_800, |_| ()).unwrap();
     link::Dawai::lets_go(&mut desk.song, to, me()).unwrap();
     desk.goes_on(2);
     let says = desk.does(json!([{"keep": "last 4 bars"}]));
