@@ -186,7 +186,7 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
     );
     all.sort_by_key(|(long, since, id)| (-*long, *since, *id));
     let later = |at: i64| jam.seen.range(at + 1..=press).map(|(at, seen)| (*at, seen));
-    let newest_has_place = has_place(jam, end - count * long, end);
+    let newest_has_place = has_place(jam, end - count * long, end, long);
     for (round_long, _, id) in all {
         for newer in 0..=most - count {
             let from = end - (newer + count) * long;
@@ -199,7 +199,8 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
                     // It can be between two steps, and what's seen right on a jump is from before it.
                     let on = later(from).next();
                     let on = on.is_some_and(|(at, seen)| seen.song - (at - from) == a.0);
-                    on && later(from).all(|(_, seen)| (a.0..=b.0).contains(&seen.song))
+                    let songs = that_go_on(jam, from + 1..press + 1);
+                    on && songs.iter().all(|(_, song)| (a.0..=b.0).contains(song))
                 }
                 Some(id) => {
                     let is = now.clips.iter().find(|(one, _)| *one == id).unwrap();
@@ -208,7 +209,7 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
                     stays && from >= since && (from == since || (from - since + into) % long == 0)
                 }
             };
-            if is_top && (!newest_has_place || has_place(jam, from, from + count * long)) {
+            if is_top && (!newest_has_place || has_place(jam, from, from + count * long, long)) {
                 return Some(from);
             }
         }
@@ -216,15 +217,21 @@ fn from_a_top(jam: &Jam, keep: &Keep, end: i64, long: i64) -> Option<i64> {
     None
 }
 
-/// Whether the song went straight on between these running ticks, from a bar line of its own. What's seen right on a jump can be from
-/// before it or after it, or from one that was called off just then. So a step that the next doesn't go on from says nothing.
-fn has_place(jam: &Jam, from: i64, to: i64) -> bool {
-    let apart = |(at, seen): (&i64, &Seen)| at - seen.song;
-    let all: Vec<i64> = jam.seen.range(from + 1..to).map(apart).collect();
-    let all: Vec<i64> = (all.windows(2).filter(|two| two[0] == two[1]))
-        .map(|two| two[0])
-        .collect();
-    (from - all[0]) % BAR == 0 && all.iter().all(|one| *one == all[0])
+/// How much further the running clock was than the song, and where the song was, on each of these steps. What's seen right on a jump
+/// can be from before it or after it, or from one that was called off just then. So a step that the next doesn't go on from says
+/// nothing, and isn't in here.
+fn that_go_on(jam: &Jam, steps: std::ops::Range<i64>) -> Vec<(i64, i64)> {
+    let all = jam.seen.range(steps);
+    let all: Vec<_> = all.map(|(at, seen)| (at - seen.song, seen.song)).collect();
+    let on = all.windows(2).filter(|two| two[0].0 == two[1].0);
+    on.map(|two| two[0]).collect()
+}
+
+/// Whether the song went straight on between these running ticks, from a bar line of its own. All its bars are this long.
+fn has_place(jam: &Jam, from: i64, to: i64, long: i64) -> bool {
+    let all = that_go_on(jam, from + 1..to);
+    let (first, _) = all[0];
+    (from - first) % long == 0 && all.iter().all(|(apart, _)| *apart == first)
 }
 
 /// Whether nothing began in these running ticks. What rang on into them is over by then.
@@ -737,7 +744,7 @@ fn begin_at_tops(jam: &Jam, long: i64, far: Ticks, jam_is: &str) -> (usize, usiz
         });
         assert_eq!(keep.top.map(|_| keep.heard.0.0), from, "{what}");
         // Where the newest could be kept without saying where they go, these can too.
-        if has_place(jam, end - keep.bars as i64 * long, end) {
+        if has_place(jam, end - keep.bars as i64 * long, end, long) {
             let there = jam.would(count, None);
             let no = matches!(there, Err(CantKeep::NeedsAPlace { .. }));
             assert!(!no, "{what}");
@@ -1353,6 +1360,68 @@ fn a_top_from_before_a_jump_doesnt_take_the_newest_bars_place_away() {
     assert!(last(&jam, 5).3.is_some());
 }
 
+/// The same in 7/8, by the test's own reckoning too: the song went on from a line that isn't one in 4/4.
+#[test]
+fn the_newest_bars_keep_their_place_in_another_signature() {
+    let (mut song, [track, _]) = two_tracks();
+    let long = 7 * 480;
+    let signature = song.records().of(Kind::Signature).next().unwrap().0;
+    let fields = [("top", 7), ("bottom", 8)];
+    let steps = fields.map(|(field, to)| Step::set(signature, field, to));
+    edit(&mut song, steps.into());
+    let row = RowAt::New("Row".into());
+    let inside = notes(&[(0, 400, 50)]);
+    let clip = put(&mut song, ClipAt::Grid { track, row }, (BAR, 0), inside);
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(2 * long - 400);
+    jam.cue(Act::Launch { clip }, When::Bar);
+    jam.goes(long);
+    // A bar after the launch.
+    let to = Ticks(20 * long);
+    jam.cue(Act::Play { from: Some(to) }, When::Bar);
+    jam.goes(4 * long + 800);
+    let keep = jam.would(4, None).unwrap();
+    assert_eq!((keep.heard.0.0, keep.at, keep.top), (3 * long, to, None));
+    begin_at_tops(&jam, long, Ticks(60 * long), "7/8");
+}
+
+/// Two bars go round, and then only the second. What was heard since that one began is that bar again and again.
+#[test]
+fn a_bar_that_goes_on_going_round_by_itself_has_its_top_where_it_first_began() {
+    let (mut song, [track, _]) = two_tracks();
+    let to = ClipAt::Song {
+        track,
+        at: Ticks(0),
+        long: Some(Ticks(4 * BAR)),
+    };
+    put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50)]));
+    let mut jam = Jam::new(song);
+    let bars = |from: i64| Loops::These {
+        from: Ticks(from * BAR),
+        to: Ticks(2 * BAR),
+    };
+    jam.cue(Act::Loop(bars(0)), When::Now);
+    jam.plays();
+    jam.goes(400);
+    link::Dawai::jump(&mut jam.open, Ticks(0), by()).unwrap();
+    let now = jam.open.stage().now();
+    let began = now.running.0 - now.song.0;
+    jam.goes(2 * BAR - 400);
+    jam.cue(Act::Loop(bars(1)), When::Bar);
+    jam.goes(2 * BAR + 800);
+    // The test looked right on the line, and saw the first bar there, which nobody heard.
+    assert_eq!(jam.seen[&(began + 2 * BAR)].song, 0);
+    let round = GoesRound::Bars {
+        from: Ticks(BAR),
+        until: Ticks(2 * BAR),
+    };
+    let keep = jam.would(3, Some(60 * BAR)).unwrap();
+    assert_eq!(keep.heard.0.0, began + BAR);
+    assert_eq!(keep.top.map(|top| (top.of, top.newer)), Some((round, 0)));
+    begin_at_tops(&jam, BAR, Ticks(60 * BAR), "only the second");
+}
+
 /// A clip with too many notes ended right after the top.
 #[test]
 fn if_only_the_newest_bars_arent_too_much_its_those() {
@@ -1659,6 +1728,35 @@ fn whats_held_into_the_clip_after_a_players_is_kept_as_it_was_heard() {
     let kept = written_on(&jam.song(), tracks[0]);
     let [first, second] = [479, 1_440].map(|len| (BAR - 480, len, 50));
     assert_eq!(kept, [first, second, (BAR - 480, 1_440, 57)]);
+}
+
+/// Two bars go round, and that's turned off right where the song would have gone back. So it goes straight on, and the note that both
+/// clips hold over that line isn't hit again.
+#[test]
+fn a_note_goes_on_where_going_back_was_called_off() {
+    let (mut song, tracks) = two_tracks();
+    for (at, from) in [(0, 0), (2 * BAR, 2 * BAR)] {
+        let to = ClipAt::Song {
+            track: tracks[0],
+            at: Ticks(at),
+            long: Some(Ticks(2 * BAR)),
+        };
+        let held = notes(&[(2 * BAR - 480, 1_440, 50)]);
+        put(&mut song, to, (4 * BAR, from), held);
+    }
+    let mut jam = Jam::new(song);
+    let (from, to) = (Ticks(0), Ticks(2 * BAR));
+    jam.cue(Act::Loop(Loops::These { from, to }), When::Now);
+    jam.plays();
+    jam.goes(4 * BAR - 400);
+    jam.cue(Act::Loop(Loops::Off), When::Bar);
+    jam.goes(BAR + 800);
+    let keep = jam.would(2, Some(20 * BAR)).unwrap();
+    assert_eq!(keep.heard, (Ticks(3 * BAR), Ticks(5 * BAR)));
+    jam.keeps(&keep);
+    assert!(compares(&jam, &keep, tracks, true, "called off") > 3_000);
+    let kept = written_on(&jam.song(), tracks[0]);
+    assert!(kept.contains(&(21 * BAR - 480, 1_440, 50)), "{kept:?}");
 }
 
 /// The clip begins a beat in and is launched again after one time round, while its note is held. That's let go there, and its rest
