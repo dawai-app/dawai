@@ -88,8 +88,8 @@ export class Pretend {
       const size = () => it.pieces.reduce((n, p) => n + p.byteLength, 0), says = (...all: AboutFile[]) => { for (const m of all) if (it.open) to.heard(JSON.stringify(m)); };
       const reads = () => {
         if (size() !== it.hello!.file.bytes || this.keepsFiles) return;
-        const file = `pretend${this.#ids++}.wav`, name = it.hello!.file.name.replace(/\.\w+$/, "");
-        this.#brought.set(file, name);
+        const file = "pretend.wav", name = it.hello!.file.name.replace(/\.\w+$/, "");
+        this.#named = name;
         says(this.aboutFile ?? { is: "read", file, name });
       };
       this.files.push(it);
@@ -110,8 +110,8 @@ export class Pretend {
   aboutFile: AboutFile | undefined;
   /** It says nothing once it has all of a file, so that one stays on its way. */
   keepsFiles = false;
-  /** What each file it has said `read` of would be called. */
-  readonly #brought = new Map<string, string>();
+  /** What the last file it has said `read` of would be called: one comes at a time. */
+  #named = "Sound";
   #line(to: Hears, hear: (m: unknown) => void, set: (to: Hears | undefined) => void): Line {
     queueMicrotask(() => { if (this.down) return to.closed(); set(to); to.opened(this.told ?? this.secret); });
     return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text as string)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
@@ -342,7 +342,7 @@ export class Pretend {
   /** A recording of a file that was brought, and with `sound` the track it's put on. */
   #sample(file: string, sound?: { sample?: string; to?: string }) {
     const id = `s${this.#ids++}` as Id;
-    const made = { id, kind: "sample", name: this.#brought.get(file) ?? "Sound", file, rate: 48000, frames: 48000, channels: 2 } as Thing;
+    const made = { id, kind: "sample", name: this.#named, file, rate: 48000, frames: 48000, channels: 2 } as Thing;
     this.#apply({ made });
     if (sound) this.#sound({ ...sound, sample: id });
     else this.acts = { did: [], ids: {} };
