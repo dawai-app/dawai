@@ -49,7 +49,7 @@ The song can do all three already. Only the window has no way to ask. One pull r
 
 **If something here turns out wrong:** say so here and ask architect-3.
 
-**Needs:** nothing that isn't in main. It changes `actions.rs`, `messages.ts` and `act.ts`, and so does #1009. So it comes after that one, best with the same builder.
+**Needs:** nothing that isn't in main. It changes `actions.rs`, `messages.ts` and `act.ts`, and so does #1009. So it comes after that one.
 
 **Builder: sonnet.** `link` and the app aren't core. **Yeses:** the chief architect's for the three actions, designer-2's for the menu and the notices.
 

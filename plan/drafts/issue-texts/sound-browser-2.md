@@ -8,7 +8,7 @@ Instruments lead: the Sounds tab also lists dawai's effects, and one press puts 
 - One undo takes it out again, and the sound is joined up as before.
 - No effect makes a track suddenly loud when it's added.
 
-**See it:** select the bass in First song, add Echo and hear it, move it earlier with its menu (from the ticket before this one), and undo both.
+**See it:** select the bass in First song, add Echo and hear it, move it earlier with its menu (#1011), and undo both.
 
 ## dawai's half
 
@@ -57,9 +57,9 @@ Not listed: Multiply, which only makes sense once something is connected to it, 
 
 **If something here turns out wrong:** say so here and ask architect-3. A different word in the list needs no asking.
 
-**Needs:** #1009, and remove from #1005's first piece, so that nobody is stuck with an effect.
+**Needs:** #1009, and #1011 for its Remove, so that nobody is stuck with an effect.
 
-**Builder: sonnet,** best the same one. **Yeses:** the chief architect's for `sounds.rs`, designer-2's for the screen.
+**Builder: sonnet.** **Yeses:** the chief architect's for `sounds.rs`, designer-2's for the screen.
 
 Checked against main at 304be8a5, by reading. Nothing was run.
 
