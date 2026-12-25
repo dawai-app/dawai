@@ -177,3 +177,59 @@ fn a_window_that_comes_back_hears_what_was_kept() {
         json!([{"number": answer["number"], "bars": 8}])
     );
 }
+
+#[test]
+fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
+    let (desk, mut window, _) = played();
+    let track = desk.does(|program| {
+        let mut tracks = program.stage.song().records().of(song::Kind::Track);
+        tracks.next().expect("it has a track").0.to_string()
+    });
+    let ask = window.asks(json!({"is": "edit", "steps": [
+        {"do": "put_clip", "name": "Rolling", "loop": 16, "from": 0, "to": {"in": track, "row": "new"},
+         "notes": [{"at": 1, "pitch": 40, "len": 1, "vel": 100}]},
+    ]}));
+    window.until(ask);
+    let clip = desk.does(|program| {
+        let records = program.stage.song().records();
+        let mut clips = records.of(song::Kind::Clip);
+        let rolls = clips.find(|(id, _)| records.value(*id, "row").is_some());
+        rolls.expect("it's in the grid").0.to_string()
+    });
+    // It starts on the next bar line, where bar 10 does, and plays two and a half times round.
+    let ask = window.asks(json!({"is": "launch", "clip": clip}));
+    window.until(ask);
+    desk.does(|program| program.stage.play_to(96_000 * 19));
+
+    let ask = window.asks(json!({"is": "would_keep", "bars": 8}));
+    let (usual, _) = answered(&mut window, ask);
+    let kept = &usual["keep"];
+    assert_eq!(
+        (&kept["from"], &kept["newer"], &kept["round"]),
+        (&json!(36.0), &json!(2), &json!(clip)),
+        "{usual}"
+    );
+
+    let ask = window.asks(json!({"is": "keep", "bars": 8, "newest": true}));
+    let (done, _) = answered(&mut window, ask);
+    let kept = &done["answer"]["keep"];
+    assert_eq!(
+        (&kept["from"], &kept["to"], kept.get("newer")),
+        (&json!(44.0), &json!(76.0), None),
+        "{done}"
+    );
+    assert_eq!(
+        done["change"]["called"],
+        "kept the last 8 bars as bars 12–19"
+    );
+
+    // Asking for the same again changes nothing.
+    let number = done["change"]["edit"].as_u64().unwrap();
+    let ask = window.asks(json!({"is": "keep", "bars": 8, "newest": true, "of": number}));
+    let (same, _) = answered(&mut window, ask);
+    assert_eq!(
+        (&same["is"], same.get("number")),
+        (&json!("answer"), None),
+        "{same}"
+    );
+}

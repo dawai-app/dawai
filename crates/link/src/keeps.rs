@@ -24,6 +24,11 @@ fn read(ask: &Map<String, Json>, now: Ticks) -> Result<KeepPress, (String, Optio
         Some(bars @ 1..) => WhichBars::Last(bars as usize),
         _ => return Err(("Use whole bars, 1 or more.".into(), Some("bars"))),
     };
+    // Counted back from the last bar line, also if something goes round.
+    let bars = match (ask.get("newest").and_then(Json::as_bool), bars) {
+        (Some(true), WhichBars::Last(bars)) => WhichBars::Newest(bars),
+        _ => bars,
+    };
     let at = place("at")?;
     let moment = place("moment")?;
     match whole("of")? {
@@ -229,7 +234,13 @@ fn unchanged(press: &KeepPress, cant: &CantKeep, dawai: &impl Dawai) -> Option<K
         return None;
     };
     let first = dawai.stage().can_change(*of)?;
-    let is_same = *bars == WhichBars::Last(first.bars) && at.is_none_or(|at| at == first.at);
+    let are_those = match *bars {
+        WhichBars::Last(bars) => bars == first.bars,
+        // Only if the first didn't leave any newer bars out.
+        WhichBars::Newest(bars) => bars == first.bars && first.top.is_none_or(|top| top.newer == 0),
+        WhichBars::OfTheSong { .. } => false,
+    };
+    let is_same = are_those && at.is_none_or(|at| at == first.at);
     (is_same && matches!(cant, CantKeep::NothingNew { .. })).then(|| first.clone())
 }
 

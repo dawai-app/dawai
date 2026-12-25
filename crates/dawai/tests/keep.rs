@@ -1315,6 +1315,64 @@ fn the_last_bars_begin_at_the_top_of_what_goes_round() {
     assert_eq!(last(&jam, 4).3, None);
 }
 
+/// Keeps the last 8 bars, and two bars later the newest 8 instead, from the same press. Both have to sound as they were heard. Gives
+/// which bars of what was heard each of them is.
+fn the_last_and_then_the_newest(
+    jam: &mut Jam,
+    tracks: [Id; 2],
+    at: Option<Ticks>,
+) -> [[i64; 2]; 2] {
+    let last = KeepPress::New(ToKeep {
+        bars: WhichBars::Last(8),
+        moment: Ticks(running(&jam.open)),
+        at,
+    });
+    let mut keeps = |press: KeepPress, what: &str| {
+        let keep = jam.open.would_press(&press).unwrap();
+        let number = jam.presses(&press, &keep);
+        assert!(compares(jam, &keep, tracks, true, what) > 10_000);
+        jam.goes(2 * BAR);
+        (number, [keep.heard.0.0 / BAR, keep.heard.1.0 / BAR])
+    };
+    let (of, usual) = keeps(last, "the last 8");
+    let bars = WhichBars::Newest(8);
+    let (_, newest) = keeps(KeepPress::Instead { of, bars, at }, "the newest 8");
+    [usual, newest]
+}
+
+#[test]
+fn the_newest_bars_go_up_to_the_last_bar_line_although_a_clip_goes_round() {
+    // Of four bars, two bars into its third time round.
+    let (mut jam, on) = with_rounds(&[(16, 2), (16, 2)], 50);
+    let song = jam.song();
+    let tracks = [on[0], on[1]].map(|clip| song.records().get(clip).unwrap().owner().unwrap());
+    let both = the_last_and_then_the_newest(&mut jam, tracks, None);
+    assert_eq!(both, [[2, 10], [4, 12]]);
+}
+
+#[test]
+fn the_newest_bars_go_up_to_the_last_bar_line_although_bars_go_round() {
+    let (mut song, tracks) = two_tracks();
+    let to = ClipAt::Song {
+        track: tracks[0],
+        at: Ticks(0),
+        long: Some(Ticks(16 * BAR)),
+    };
+    // Another note in each bar.
+    let inside: Vec<_> = (0..16).map(|bar| (bar * BAR, 400, 50 + bar)).collect();
+    put(&mut song, to, (16 * BAR, 0), notes(&inside));
+    let mut jam = Jam::new(song);
+    jam.plays();
+    jam.goes(5 * BAR);
+    let (from, to) = (Ticks(4 * BAR), Ticks(8 * BAR));
+    jam.cue(Act::Loop(Loops::These { from, to }), When::Now);
+    // Two bars into the third time round.
+    jam.goes(9 * BAR + BAR / 2);
+    // They went back on the way, so it has to be said where they go.
+    let both = the_last_and_then_the_newest(&mut jam, tracks, Some(Ticks(60 * BAR)));
+    assert_eq!(both, [[4, 12], [6, 14]]);
+}
+
 /// Before its loop was made shorter, it didn't come round where it would have by the new length.
 #[test]
 fn a_top_from_before_the_loop_was_changed_doesnt_count_and_a_later_change_does_nothing() {
@@ -2339,6 +2397,13 @@ fn a_keep_that_writes_too_much_is_refused() {
     let too_much = NotKept::Cant(CantKeep::TooMuch { bars: 1 });
     assert_eq!(no.err(), Some(too_much));
     assert!(before.records() == jam.song().records());
+    let newest = ToKeep {
+        bars: WhichBars::Newest(2),
+        moment: Ticks(running(&jam.open)),
+        at: None,
+    };
+    let no = jam.open.stage().would_keep(&newest);
+    assert_eq!(no, Err(CantKeep::TooMuch { bars: 1 }));
     let keep = jam.would(1, None).unwrap();
     assert_eq!((keep.at, keep.until), (Ticks(2 * BAR), Ticks(3 * BAR)));
     jam.keeps(&keep);

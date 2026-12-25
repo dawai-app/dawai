@@ -105,6 +105,8 @@
 /* As wide whatever it says, and two lines are kept for what would happen. */
 .keep-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 260px; }
 .keep-box .says { margin: 0; min-height: 2lh; }
+.keep-box .newest .button { max-width: 100%; white-space: normal; }
+.keep-box .newest span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* two lines at most */
 .put-at { position: fixed; left: 50%; bottom: 16px; }
 .put-at + .popover { position-area: block-start; }
 

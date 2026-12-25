@@ -204,6 +204,8 @@ const DOES: Record<string, ([press: string] | [field: string, words: string])[]>
   "keep-moss-elsewhere": [["Change: "], ["Keep"], ["From a bar"]],
   "keep-gone": [["Change: "], ["Keep"]],
   "keep-all": [["Change: "]],
+  "keep-newer": [["Change: "]],
+  "keep-newest": [["Change: "], ["Use the newest 8 bars"]],
   "ramp-range": [["to", "140"], ["Start"]],
   "ramp-there": [["Start"]],
   "ramp-held": [["Start"]],
@@ -387,12 +389,20 @@ const SAID: Record<string, Said> = {
 
 /** What the song would answer about a Keep. */
 const whole = (n: number) => Number.isInteger(n) && n >= 1;
-function wouldKeep({ bars, from }: Keep) {
+function wouldKeep({ bars, from, newest }: Keep) {
   const jumped = state === "keep-jumped" && bars > 4;
   if (!whole(bars) || bars > 305 || (from !== undefined && !whole(from))) return {};
   if (state === "keep-five" && bars > 5 && from === undefined) return { says: "Bars 1–5. Only 5 bars were played." };
-  const at = from ?? Math.max(1, 23 - bars), there = at >= 33 ? "Nothing is there now." : "Replaces 3 clips on Bass, Hats and Perc.";
+  const at = from ?? Math.max(1, 23 - bars), there = at >= 33 ? "No clips are replaced." : "Replaces 3 clips on Bass, Hats and Perc.";
   const more = state === "keep-all" ? ` ${PLAYER} is taken out, and its notes stay. ${SETTINGS}` : state.startsWith("keep-moss") && from !== undefined ? " Bars 15–22 stay as Moss left them." : "";
+  if (state.startsWith("keep-new")) {
+    // A long clip name, cut as the window cuts it.
+    const clip = state === "keep-newest" ? "“Reply to the reply that came back from…”" : "“Reply”";
+    // The song jumped inside the newest bars, so they have no place of their own, also once a bar is given.
+    if (newest && state === "keep-newer-jumps") return { says: from === undefined ? "" : `Bars ${from}–${from + bars - 1}. ${there}`, jumped: true };
+    if (newest) return { says: `Bars ${at}–${at + bars - 1}. ${newest.middle} ${there}`, jumped };
+    return { says: `Bars ${at - 3}–${at + bars - 4}. ${there} Starts where ${clip} does, so the newest 3 bars are left out.`, jumped, newest: { starts: `where ${clip} does`, middle: `${clip} starts in the middle of its loop.` } };
+  }
   return { says: `Bars ${at}–${at + bars - 1}. ${there}${more}`, jumped };
 }
 /** Why it wouldn't keep, if it wouldn't. */
