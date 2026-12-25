@@ -1,13 +1,13 @@
 //! What each setting is in a block: what sets it, and everything that's added to that.
 use crate::curve::{marks, value, value_from, value_until};
 use crate::out::Out;
-use crate::place::{self, Both, Place, Spot};
+use crate::place::{self, Place, Spot, Times};
 use crate::plan::{Curve, NodeId, Set};
 use kit::describe::Setting;
 use kit::engine::{Given, Slide};
 use kit::{BLOCK, SampleRate, Which, Wide};
 use std::array::from_fn;
-use time::{Ticks, TimeMap};
+use time::Ticks;
 
 /// A cable that moves a setting.
 pub(crate) struct Mover {
@@ -317,7 +317,7 @@ impl Moving {
     }
 
     /// Works it out for the next block. `places` has that block, and then those after it, as far as a slide is long.
-    pub fn next(&mut self, places: &[Place], time: Both<&TimeMap>, rate: f64, outs: &[Out]) {
+    pub fn next(&mut self, places: &[Place], time: &Times, rate: f64, outs: &[Out]) {
         self.went.turned = None;
         if !self.moves() {
             // It has its value already. When it's changed later, it slides.
@@ -517,7 +517,7 @@ impl Moving {
     }
 
     /// For a switch or a choice: where in the block it changes. `turned` is the sample from which something else sets it.
-    fn change(&mut self, place: &Place, time: Both<&TimeMap>, rate: f64, turned: Option<usize>) {
+    fn change(&mut self, place: &Place, time: &Times, rate: f64, turned: Option<usize>) {
         let mut now = self.whole.1;
         self.step = 0;
         let mut change = |to, step| {

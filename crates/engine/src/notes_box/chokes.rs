@@ -2,11 +2,11 @@
 //! another box's note chokes. So it doesn't matter which box runs first.
 use super::Own;
 use crate::out::Out;
-use crate::place::{Both, Place};
+use crate::place::{Place, Times};
 use crate::plan::{EntryValue, Node};
 use crate::settings::Moving;
 use kit::SampleRate;
-use time::{Ticks, TimeMap};
+use time::Ticks;
 
 /// The choke group of every key. 0 is none.
 pub(crate) type Groups = [u8; 128];
@@ -26,7 +26,7 @@ pub(crate) struct Chokes {
 
 impl Chokes {
     /// Before every block, for all of them. What moves the range is as it was in the last block.
-    pub fn next(&mut self, places: &[Place], time: Both<&TimeMap>, rate: SampleRate, outs: &[Out]) {
+    pub fn next(&mut self, places: &[Place], time: &Times, rate: SampleRate, outs: &[Out]) {
         self.lowest.next(places, time, rate.0 as f64, outs);
         self.highest.next(places, time, rate.0 as f64, outs);
     }
@@ -34,6 +34,12 @@ impl Chokes {
     pub fn begin_afresh(&mut self) {
         self.lowest.begin_afresh();
         self.highest.begin_afresh();
+    }
+
+    /// The song gets to what's ahead at another time than before.
+    pub fn look_again(&mut self) {
+        self.lowest.look_again();
+        self.highest.look_again();
     }
 
     /// Someone turns a knob of the box.

@@ -150,9 +150,15 @@ impl Player {
 
     fn block(&mut self) {
         self.hear();
+        // Some were asked for before the next plan, and some after it.
+        let before = self.follow();
         match self.next_plan() {
             Some(swap) => self.take_over(swap),
             None => self.go_on(),
+        }
+        let after = self.follow();
+        if let Some(at) = before.into_iter().chain(after).min() {
+            self.has_other_tempo(at);
         }
         self.set_by_plan();
         let Ready {
@@ -170,7 +176,7 @@ impl Player {
             ..
         } = &mut self.ready;
         let before = self.before.as_ref().map(|before| &before.swap);
-        let time = self.way.times();
+        let time = &self.way.times();
         let now = self.played;
         gates.iter_mut().for_each(|(_, gate)| gate.next(now));
         fades.iter_mut().for_each(|fade| fade.gate.next(now));
