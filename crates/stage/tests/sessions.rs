@@ -2979,6 +2979,7 @@ impl Session {
                     break;
                 };
                 println!("=== proof: loaded {file} at the end");
+                self.loaded.insert(file.to_string());
                 let landed = self.stage.loaded(&[&*file]);
                 self.landed_now(landed.as_ref(), &mut Counts::new());
             }
