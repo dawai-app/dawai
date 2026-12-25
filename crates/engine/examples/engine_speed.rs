@@ -1,4 +1,4 @@
-//! How much one core can play. `cargo run --release -p engine --example speed`
+//! How much one core can play. `cargo run --release -p engine --example engine_speed`
 use engine::*;
 use kit::describe::{Unit, find};
 use nodes as _;

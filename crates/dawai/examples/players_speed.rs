@@ -1,6 +1,6 @@
 //! What players cost the song's thread in a large song: 200 tracks full of notes, ten players on loops of one beat, on the shortest
-//! loop there is, or on long ones, and ten that also move a setting in two points each loop. First each call to the stage by itself, and then the whole program beside a pretend sound device that
-//! plays by the real clock, with the players run in a helper.
+//! loop there is, or on long ones, and ten that also move a setting in two points each loop. First each call to the stage by itself,
+//! and then the whole program beside a pretend sound device that plays by the real clock, with the players run in a helper.
 //! `cargo run --release -p dawai --example players_speed`
 use common::Pretend;
 use dawai::{Moves, OpenSong};
@@ -171,6 +171,12 @@ fn by_itself(loops: &[i64], sets: bool) -> Result<(), String> {
         stage.take_news();
     }
     println!("  {count} loops in {SECONDS} seconds of the song");
+    let first = came.0.first().copied().unwrap_or_default();
+    let has = stage.settings().len();
+    println!(
+        "  the first loop_came took {:.2} ms, and players have {has} settings at the end",
+        first.as_secs_f64() * 1_000.0
+    );
     run.says("loops_to_run");
     came.says("loop_came");
     plays.says("play_to_next");
@@ -234,6 +240,10 @@ fn in_the_program(loops: &[i64], sets: bool) -> Result<(), String> {
         "  {} plans came late, the latest by {:.1} ms. What's written played in {not_given} of {looks} looks",
         late.plans,
         late.most.as_secs_f64() * 1_000.0
+    );
+    println!(
+        "  players have {} settings at the end",
+        open.stage().settings().len()
     );
     for player in &players {
         let is = open.stage().player(*player);

@@ -1,4 +1,4 @@
-//! What one edit costs as a song grows. `cargo run --release -p song --example speed`
+//! What one edit costs as a song grows. `cargo run --release -p song --example song_speed`
 use song::*;
 use std::hint::black_box;
 use std::sync::Arc;

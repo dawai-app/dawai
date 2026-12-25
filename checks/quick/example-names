@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# affects: crates/**, Cargo.toml, checks/quick/example-names
+"""No two examples have the same name, whatever crate they're in.
+
+Cargo writes them all to one folder, so two with one name write over each other. When both are built at once, one can remove
+what the other is about to, and the whole build fails although nothing is wrong with the change.
+"""
+import json, subprocess, sys
+
+read = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], stdout=subprocess.PIPE, text=True)
+if read.returncode:
+    sys.exit("cargo couldn't read the crates.")
+who = {}
+for package in json.loads(read.stdout)["packages"]:
+    for target in package["targets"]:
+        if "example" in target["kind"]:
+            # To a Mac, names that differ only in capitals are one file's.
+            who.setdefault(target["name"].lower(), []).append(package["name"])
+wrong = [f"{', '.join(crates)} each have an example called {name}. Give each a name of its own." for name, crates in sorted(who.items()) if len(crates) > 1]
+if wrong or not who:
+    sys.exit("\n".join(wrong) or "It found no examples, so it looked at nothing.")
