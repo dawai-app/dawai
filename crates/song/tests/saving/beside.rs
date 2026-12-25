@@ -2,8 +2,8 @@
 use crate::common::by;
 use crate::common::disk::{Left, Pretend};
 use crate::{is_same, lines, open, rename, spoil};
-use song::saving::Ending;
 use song::saving::testing::Steps;
+use song::saving::{Disk, Ending};
 use song::*;
 use time::Ticks;
 
