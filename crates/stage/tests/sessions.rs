@@ -558,6 +558,11 @@ impl Session {
             // If something else landed, that could be a new tempo.
             Some(line) if asked.landed.is_none() => {
                 assert!(!line.held);
+                if line.lands.map(|at| at.running) != moment.unwrap() {
+                    println!("MOMENT {line:?} test {moment:?} ask {when} course {course:?} now {:?} stage {:?}", self.stage.now(), self.stage.course());
+                    println!("  asked {asked:?} looping {:?} waiting {:?}", self.stage.looping(), self.stage.waiting());
+                    println!("  facts {facts:?} news {:?}", self.stage.clone().take_news());
+                }
                 assert_eq!(line.lands.map(|at| at.running), moment.unwrap(), "{line:?}");
             }
             Some(_) => {}
