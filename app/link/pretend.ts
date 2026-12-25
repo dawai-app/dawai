@@ -5,7 +5,7 @@ import type { Ask, Does, Fault, Found, FoundKind, FromDawai, FromWindow, HelloAg
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 import { NOTE_TOOLS, SOUNDS } from "./songs.ts";
 
-const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "songs", "open_song", "new_song", "find"];
+const TAKES = ["loop", "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "save", "address", "launch", "stop", "back", "solo", "unsolo", "give_back", "songs", "open_song", "new_song", "find", "would_keep", "keep"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w", tempo: "b", signature: "g", section: "s" };
 
 export class Pretend {
@@ -42,7 +42,9 @@ export class Pretend {
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
-  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "causes" | "causes_in_all"> | undefined;
+  refusal: Pick<Refused, "wrong" | "fix" | "field" | "why" | "causes" | "causes_in_all" | "needs_place" | "moment"> | undefined;
+  /** What it adds to its answer to `would_keep` and `keep`, such as what was kept. */
+  keeping: ((m: Ask) => object) | undefined;
   /** After a fault: what it says once it's silenced. */
   quiet: Fault | undefined;
   number = 500;
@@ -224,7 +226,7 @@ export class Pretend {
     }
     if (m.is === "cancel" && this.loop.waiting?.number === m.number) this.looping({ now: this.loop.now });
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
-    this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
+    this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }), ...((m.is === "would_keep" || m.is === "keep") && this.keeping?.(m)) }));
   }
 
   /** By name only. */

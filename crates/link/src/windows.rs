@@ -8,6 +8,7 @@
 //! The disk can be slow, and nothing waits for it here. See [`Windows::tell_who_waits`] and [`Windows::wants_songs`].
 use crate::door::wants_quiet;
 use crate::edits::{self, Not};
+use crate::keeps;
 use crate::line::Text;
 use crate::messages::{self, Answer, Fault, Now, Opened, SettingsNow};
 use crate::performs;
@@ -34,7 +35,7 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 20] = [
+const TAKES: [&str; 22] = [
     "edit",
     "turn",
     "undo",
@@ -55,6 +56,8 @@ const TAKES: [&str; 20] = [
     "open_song",
     "new_song",
     "find",
+    "would_keep",
+    "keep",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -124,6 +127,8 @@ pub struct Windows {
     sounds: bool,
     /// When something was last heard.
     heard: Option<Instant>,
+    /// When it was last looked whether the song having played on took a keep out of those that can be changed.
+    keeps_looked: Option<Instant>,
     /// What they were last told of where it is.
     told: Option<Playback>,
     /// What they were last told of the settings that move.
@@ -227,6 +232,7 @@ impl Windows {
             owes: false,
             is_new: false,
             heard: None,
+            keeps_looked: None,
             told: None,
             names: 0,
             wants: vec![],
@@ -465,6 +471,7 @@ impl Windows {
             moved: messages::moved(&settings),
             taken: messages::taken(&settings),
             given: messages::given(&stage.given()),
+            keeps: messages::keeps(stage.changeable()),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -491,6 +498,7 @@ impl Windows {
         let soloed = now.solo_since(&self.now);
         let taken = now.taken_since(&self.now);
         let given = now.given_since(&self.now);
+        let keeps = now.keeps_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -507,6 +515,7 @@ impl Windows {
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
         all.extend(taken.map(|text| (None, Text::new(text.into()))));
         all.extend(given.map(|text| (None, Text::new(text.into()))));
+        all.extend(keeps.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
@@ -535,6 +544,19 @@ impl Windows {
         }
         for window in behind {
             self.start_again(window, dawai);
+        }
+    }
+
+    /// A keep can fall out of what can be changed just because the song has played on, and then nothing else is news.
+    fn tell_keeps(&mut self, dawai: &impl Dawai) {
+        const OFTEN: Duration = Duration::from_secs(1);
+        if self.keeps_looked.is_some_and(|at| at.elapsed() < OFTEN) {
+            return;
+        }
+        self.keeps_looked = Some(Instant::now());
+        let keeps = messages::keeps(dawai.stage().changeable());
+        if keeps != self.now.keeps {
+            self.tell(dawai, None);
         }
     }
 
@@ -570,6 +592,7 @@ impl Windows {
     /// clipped since, or a window has come that doesn't know it did.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         self.is_about(dawai);
+        self.tell_keeps(dawai);
         let mut levels = messages::levels(&dawai.levels());
         if !std::mem::replace(&mut self.listening, true) {
             levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
@@ -915,6 +938,10 @@ impl Windows {
                     Ok(_) => Answer::done(number, None, &nothing_new),
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
+            }
+            ("would_keep" | "keep", _) => {
+                let does = what == "keep";
+                keeps::carry_out(number, does, &ask, by, &self.you, dawai)
             }
             ("find", _) => find(number, &ask, dawai.stage().song().records(), &self.you),
             (ADDRESS, _) => match dawai.address() {

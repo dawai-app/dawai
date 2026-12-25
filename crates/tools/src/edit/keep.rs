@@ -275,7 +275,7 @@ pub fn says(before: &Reading, asked: &Asked) -> Vec<String> {
     }
     let gone = keep.replaces.iter().filter(|one| one.is_whole);
     let players = gone.flat_map(|one| &one.players);
-    let players: Vec<String> = players.map(|id| before.names.name(*id)).collect();
+    let players: Vec<String> = players.map(|one| before.names.name(one.player)).collect();
     if !players.is_empty() {
         lines.push(format!(
             "Players that went with those clips: {}. An undo brings them back, but stopped.",

@@ -11,8 +11,8 @@ use song::{
     Value, Who,
 };
 use stage::{
-    Act, Ask, CantKeep, First, GoesRound, Keep, KeepPress, Loops, NotKept, OnTrack, ToKeep, When,
-    WhichBars,
+    Act, Ask, CantKeep, First, GoesRound, ItsPlayer, Keep, KeepPress, Loops, NotKept, OnTrack,
+    ToKeep, When, WhichBars,
 };
 use std::collections::BTreeMap;
 use time::Ticks;
@@ -1205,6 +1205,12 @@ fn it_says_when_theres_nothing_or_less_to_keep() {
     };
     assert_eq!(jam.would(8, None), Err(nothing_new(5)));
     assert!(matches!(jam.would(8, Some(7)), Err(CantKeep::NotOnABar)));
+    // The first of these is on a bar line, but a song doesn't get that far.
+    let far = song::LONGEST / BAR * BAR;
+    for at in [far, i64::MAX - 1, i64::MAX, i64::MIN] {
+        let no = jam.would(8, Some(at));
+        assert_eq!(no, Err(CantKeep::NotOnABar), "{at}");
+    }
 
     let (song, _) = two_tracks();
     let mut jam = Jam::new(song);
@@ -1606,7 +1612,11 @@ fn a_player_goes_with_the_part_that_plays() {
             jam.goes(100);
         }
         let keep = jam.would(2, None).unwrap();
-        assert_eq!(keep.replaces[0].players, [player]);
+        let its = ItsPlayer {
+            player,
+            is_kept: false,
+        };
+        assert_eq!(keep.replaces[0].players, [its]);
         let number = jam.keeps(&keep);
         let on = |jam: &Jam| jam.song().records().value(player, "on").unwrap().id();
         assert_eq!(on(&jam), Some(line));
@@ -1614,6 +1624,48 @@ fn a_player_goes_with_the_part_that_plays() {
         assert_eq!(at, Some(Ticks(if goes_back { 5 * BAR } else { 0 })));
         jam.open.undo(number, person()).unwrap();
         assert_eq!(on(&jam), Some(line));
+    }
+}
+
+/// Three players on one clip: one gives a note, one gives silence, and one never runs. What the first gives doesn't stay if other bars
+/// go where its clip is.
+#[test]
+fn whether_the_notes_of_a_player_stay_when_it_goes_is_said() {
+    let (mut song, tracks) = two_tracks();
+    let mut clip = |bar: i64| {
+        let to = ClipAt::Song {
+            track: tracks[0],
+            at: Ticks(bar * BAR),
+            long: Some(Ticks(2 * BAR)),
+        };
+        put(&mut song, to, (BAR, 0), notes(&[(0, 500, 50 + bar)]))
+    };
+    let (line, _) = (clip(0), clip(2));
+    let gives = "function loop() { return [note(1, 60, 1)] }";
+    let silent = "function loop() { return [] }";
+    let [gives, silent, never] = [gives, silent, gives].map(|code| a_player(&mut song, line, code));
+    for (runs, bars, at, kept) in [
+        (gives, 2, None, vec![gives]),
+        (silent, 2, None, vec![]),
+        // What was heard after it goes where its clip is.
+        (gives, 4, Some(0), vec![]),
+    ] {
+        let mut jam = Jam::new(song.clone());
+        jam.cue(Act::StartPlayer { player: runs }, When::Now);
+        jam.plays();
+        jam.goes(bars * BAR + 200);
+        let keep = jam.would(2, at).unwrap();
+        let gone = &keep.replaces[0];
+        assert!(gone.clip == line && gone.is_whole, "{gone:?}");
+        let its = |player| ItsPlayer {
+            player,
+            is_kept: kept.contains(&player),
+        };
+        assert_eq!(gone.players, [gives, silent, never].map(its));
+        jam.keeps(&keep);
+        assert!(jam.song().records().get(runs).is_none());
+        let stays = written_on(&jam.song(), tracks[0]);
+        assert_eq!(stays.iter().any(|one| one.2 == 60), !kept.is_empty());
     }
 }
 
@@ -1965,6 +2017,31 @@ fn a_keep_can_be_swapped_for_another() {
     assert_eq!(jam.song().next_undo(&me).0, Some(second));
     jam.open.undo(second, person()).unwrap();
     assert!(before == *jam.song().records());
+}
+
+/// The undo of the first says that it's an undo, or it would look as if there were two keeps.
+#[test]
+fn only_the_new_keep_gets_the_title_when_one_is_swapped() {
+    let (mut jam, ..) = with_a_launch();
+    let keep = jam.would(2, None).unwrap();
+    let first = jam.keeps(&keep);
+    let instead = KeepPress::Instead {
+        of: first,
+        bars: WhichBars::Last(1),
+        at: Some(Ticks(8 * BAR)),
+    };
+    let mut ask = person();
+    ask.by.title = Some("kept the last bar".into());
+    let (_, made) = jam.open.keep(&instead, ask).unwrap();
+    let song = jam.song();
+    let changes: Vec<_> = song.since(first).collect();
+    let [undo, second] = changes[..] else {
+        panic!("{changes:?}");
+    };
+    assert_eq!(undo.undoes, [first]);
+    assert_eq!(undo.by.title, None);
+    assert_eq!(second.number, made.number);
+    assert_eq!(second.shown_title(), "kept the last bar");
 }
 
 /// The same bars can still go somewhere else, and then both are there.
@@ -2382,9 +2459,13 @@ fn a_keep_isnt_swapped_for_one_where_a_clip_is_still_to_come() {
     assert!(matches!(did, Err(NotKept::Refused(_))), "{did:?}");
     assert!(before.0.records() == jam.song().records());
     assert!(before.1 == *jam.open.stage().sound());
-    assert!(jam.open.stage().can_change(first).is_some());
+    let changeable = |jam: &Jam| -> Vec<(u64, usize)> { jam.open.stage().changeable().collect() };
+    let one = changeable(&jam);
+    assert!(one.len() == 1 && one[0].0 == first, "{one:?}");
 
-    let (_, made) = jam.open.keep(&instead(first, 40 * BAR), person()).unwrap();
+    let (did, made) = jam.open.keep(&instead(first, 40 * BAR), person()).unwrap();
+    // The first is undone by that.
+    assert_eq!(changeable(&jam), [(made.number, did.bars)]);
     assert_eq!(made.landed.unwrap().edits, [made.number]);
     let waiting = jam.open.stage().waiting();
     let waiting: Vec<u64> = waiting.iter().map(|one| one.number).collect();
