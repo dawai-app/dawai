@@ -2394,7 +2394,7 @@ impl Session {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
                     let differs = comes_to(&landed.facts);
                     if !differs.is_empty() {
-                        println!("=== at {:?}, landed {edits:?} at {:?}, never {:?} settled {:?} nothing {:?}", self.stage.now(), landed.at, unheard.never, unheard.settled, unheard.nothing, edits = landed.edits);
+                        println!("=== at {:?}, landed {edits:?} at {:?}, never {:?} settled {:?} nothing {:?}", self.stage.now(), landed.at, hidden.iter().filter(|n| unheard.is_never_heard(**n)).collect::<Vec<_>>(), hidden.iter().filter(|n| unheard.is_settled(**n)).collect::<Vec<_>>(), hidden, edits = landed.edits);
                         println!("=== facts {:?}", landed.facts);
                         for w in self.stage.waiting() { println!("=== line {w:?}"); }
                         for c in self.stage.song().since(0) {
