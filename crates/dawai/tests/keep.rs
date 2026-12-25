@@ -478,7 +478,7 @@ const ON_THE_SONG: [&str; 4] = [
     // Some are held over bar lines and over the edges of clips.
     "function loop({random}) {
         const at = () => Math.floor(random() * 128) / 8
-        return {One: [0, 1, 2, 3, 4, 5].map(i => note(at(), 42 + 6 * i, 0.25 + 5 * random()))}
+        return {One: [0, 1, 2, 3, 4, 5].map(i => note(at(), 42 + 6 * i, 0.25 + 12 * random()))}
     }",
     // The same in every loop, and nothing on the other track.
     "function loop() { return {One: [], Two: [0, 5, 9].map(at => note(at + 0.5, 48 + at, 3))} }",
@@ -494,10 +494,14 @@ const ON_THE_SONG: [&str; 4] = [
 ];
 
 fn on_the_song(song: &mut Song, code: &str) -> Id {
+    a_player(song, Id::SONG, code)
+}
+
+fn a_player(song: &mut Song, on: Id, code: &str) -> Id {
     let player = song.new_id(Kind::Player);
     let fields: [(&str, Value); 5] = [
         ("name", "Song".into()),
-        ("on", Id::SONG.into()),
+        ("on", on.into()),
         ("code", format!("{code}{NOTE}").into()),
         ("seed", 7i64.into()),
         ("by", "Fern".into()),
@@ -1104,6 +1108,40 @@ fn the_same_loop_twice_keeps_the_automation_under_it() {
     jam.keeps(&keep);
     assert_eq!(jam.song().records().of(Kind::Curve).count(), 1);
     assert!(compares(&jam, &keep, tracks, true, "the same loop twice") > 10_000);
+}
+
+/// The first two bars are a clip's with a player of its own, so the long note of the song's player isn't heard there. It isn't
+/// either where the next clip begins, though a clip's own note would play its rest there.
+#[test]
+fn a_clip_that_begins_under_a_player_on_the_song_starts_none_of_its_notes() {
+    let (mut song, tracks) = two_tracks();
+    let [with_player, _] = [0, 2].map(|bar| {
+        let to = ClipAt::Song {
+            track: tracks[0],
+            at: Ticks(bar * BAR),
+            long: Some(Ticks(2 * BAR)),
+        };
+        put(&mut song, to, (2 * BAR, 0), notes(&[(0, 500, 50)]))
+    });
+    let own = "function loop() { return [note(1, 70, 1)] }";
+    let own = a_player(&mut song, with_player, own);
+    let code = "function loop() { return {One: [note(0, 50, 16), note(13, 60, 1)]} }";
+    let player = on_the_song(&mut song, code);
+    let mut jam = Jam::new(song);
+    for player in [own, player] {
+        jam.cue(Act::StartPlayer { player }, When::Now);
+    }
+    jam.plays();
+    jam.goes(4 * BAR + 200);
+    let keep = jam.would(2, None).unwrap();
+    jam.keeps(&keep);
+    let song = jam.song();
+    let kept = song.records().of(Kind::Note);
+    let kept: Vec<i64> = kept
+        .filter_map(|(_, note)| note.get("pitch")?.whole())
+        .collect();
+    assert_eq!(kept, [50, 60], "the first clip's own, and the short one");
+    assert!(compares(&jam, &keep, tracks, true, "from the third bar") > 3_000);
 }
 
 /// A launched clip goes by the clock of what was played, and not by where the song is.
