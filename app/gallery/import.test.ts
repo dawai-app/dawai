@@ -32,15 +32,15 @@ test("held over a track it says where the file goes, and it comes in, or says wh
   const { page, faults } = await gallery.open("view=Song&pretend=");
   await emptyTrack(page);
   assert.ok(await drag(page, EMPTY, ["rain.wav"]));
-  assert.equal(await over(page).innerText(), "Add a Sampler with it");
+  await over(page).getByText("Add a Sampler with it", { exact: true }).waitFor();
   await clean(page);
   await drag(page, BASS, ["rain.wav"]);
-  assert.equal(await over(page).innerText(), "Import");
+  await over(page).getByText("Import", { exact: true }).waitFor();
   await clean(page);
 
   await pretend(page, (p) => { p.keepsFiles = true; });
   await drag(page, EMPTY, ["rain.wav", "hat.wav"], true);
-  assert.equal(await over(page).count(), 0);
+  await over(page).waitFor({ state: "detached" });
   await rows(page).nth(1).waitFor();
   assert.match(await rows(page).nth(0).innerText(), /rain\.wav/);
   assert.match(await rows(page).nth(1).innerText(), /hat\.wav\s*Waiting/);
