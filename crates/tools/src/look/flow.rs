@@ -2,7 +2,40 @@
 use super::values::Reading;
 use crate::about::{info, inside, shown_name};
 use song::{Id, Kind, Part, Record, Value};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+/// The cables that take sound back to where it has been already, followed from where it's made.
+fn back(cables: &[(Id, Id)]) -> HashSet<(Id, Id)> {
+    let mut next: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+    for (from, to) in cables {
+        next.entry(*from).or_default().push(*to);
+    }
+    let made = |id: &Id| cables.iter().all(|(_, to)| to != id);
+    let (first, rest): (Vec<Id>, Vec<Id>) = next.keys().copied().partition(made);
+    let (mut back, mut done) = (HashSet::new(), HashSet::new());
+    for start in first.into_iter().chain(rest) {
+        if done.contains(&start) {
+            continue;
+        }
+        // The way here, with how many of each one's cables have been followed.
+        let mut way = vec![(start, 0)];
+        while let Some((at, followed)) = way.last_mut() {
+            let at = *at;
+            let Some(to) = next.get(&at).and_then(|all| all.get(*followed)).copied() else {
+                done.insert(at);
+                way.pop();
+                continue;
+            };
+            *followed += 1;
+            if way.iter().any(|(on_it, _)| *on_it == to) {
+                back.insert((at, to));
+            } else if !done.contains(&to) {
+                way.push((to, 0));
+            }
+        }
+    }
+    back
+}
 
 /// What a track sends to another one.
 pub struct Send {
@@ -52,16 +85,27 @@ impl Reading<'_> {
                 left.push((from, to));
             }
         }
+        // Sound can go round through a Delay. A cable that goes back to where it has been ends its line there.
+        let back = back(&left);
         let mut chains = vec![];
-        // There are no loops, so there's always one that nothing left goes into.
+        // Without those nothing goes round, so there's always one that nothing left goes into.
         while let Some((start, _)) = left
             .iter()
-            .find(|(from, _)| left.iter().all(|(_, to)| to != from))
+            .find(|(from, _)| {
+                left.iter()
+                    .all(|cable| cable.1 != *from || back.contains(cable))
+            })
             .copied()
         {
             let mut chain = vec![start];
+            let mut goes_back = None;
             while let Some(next) = left.iter().position(|(from, _)| Some(from) == chain.last()) {
-                chain.push(left.remove(next).1);
+                let cable = left.remove(next);
+                if back.contains(&cable) {
+                    goes_back = Some(shown_name(self.song, cable.1));
+                    break;
+                }
+                chain.push(cable.1);
             }
             // Nothing comes into it.
             if own(Part::Mute) == Some(start) {
@@ -88,7 +132,8 @@ impl Reading<'_> {
                     false => shown_name(self.song, id),
                 })
             });
-            let shown: Vec<String> = shown.chain(meets).collect();
+            let back = goes_back.map(|to| format!("back to {to}"));
+            let shown: Vec<String> = shown.chain(meets).chain(back).collect();
             chains.push(shown.join(" → "));
         }
         chains

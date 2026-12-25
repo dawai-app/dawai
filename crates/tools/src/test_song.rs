@@ -117,6 +117,21 @@ fn nodes() -> Arc<Nodes> {
             &["sound", "trigger"],
             vec![number("amount", [0.0, 100.0], 50.0, "%")],
         ),
+        NodeInfo {
+            late_on_purpose: true,
+            ..node(
+                "delay",
+                &["sound"],
+                vec![
+                    number("time", [1.0, 500.0], 4.0, "ms"),
+                    setting("follow", Hold::Switch, false.into(), ""),
+                ],
+            )
+        },
+        NodeInfo {
+            delays: 3.0,
+            ..node("limiter", &["sound"], vec![])
+        },
         node(
             "sampler",
             &[],
