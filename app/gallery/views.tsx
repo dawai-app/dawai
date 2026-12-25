@@ -419,7 +419,7 @@ export function Views() {
         const bars = what?.bars ?? 8;
         set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
-      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {},
+      }, wouldKeep, addTrack() {}, putPoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, findSound() {}, addSound() {},
       renameBox: (id, box, name) => track(id, (t) => ({ nodes: t.nodes.map((x) => (x.id === box ? { ...x, name } : x)) })),
       box: (id, box, does) => {
         let before: Song | undefined;

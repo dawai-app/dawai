@@ -81,6 +81,7 @@ export interface Track {
   colour: number;
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
+  free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
@@ -170,7 +171,14 @@ export interface Song {
   people: Person[];
   hands?: ReadonlyMap<string, Hand>; // by `Automates.id`
   noteTools?: readonly NoteTool[]; // as dawai lists them
+  sounds?: readonly Sound[]; // the same, that a track can be given
+  recordings?: readonly { id: string; name: string }[]; // in the order they came in
 }
+
+/** A sound that comes with dawai. */
+export interface Sound { id: string; name: string; about: string }
+/** What a track is given: a sound that comes with dawai, or a recording of the song. */
+export type Given = { sound: string } | { sample: string };
 
 /** A note tool, as dawai describes it. `grid`: the setting that's filled in from the Grid menu. `pitch`: it can move notes to another pitch. */
 export interface NoteTool { id: string; name: string; about: string; pitch: boolean; grid?: string; settings: readonly SettingInfo[] }
@@ -207,6 +215,9 @@ export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong 
 /** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
 export interface NewTrack { id: string; group: string }
 export interface TrackActs {
+  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
+   *  nothing was added. */
+  addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
   duplicateTrack: (id: string) => Promise<void> | void;

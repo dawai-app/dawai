@@ -296,3 +296,11 @@
 .sound .cables { position: fixed; }
 .sound .cable.control { opacity: 0.4; }
 .sound .cable.control.high { opacity: 1; stroke-width: 1.75; }
+
+/* The Sounds tab. Where a sound will go stays at the top while the list scrolls under it. */
+.sounds { min-width: 0; }
+.sounds .goes { position: sticky; top: -2px; z-index: 1; margin: 0; padding: 6px 0; background: var(--ground); color: var(--dim); }
+.sounds .line.flat .top .what { display: flex; gap: 10px; align-items: baseline; }
+.sounds .what .name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong, 600); }
+.sounds .what .dim { flex: none; }
+.patch .no-sound { position: sticky; left: 0; margin: 0; padding: 12px 20px 0; color: var(--dim); }

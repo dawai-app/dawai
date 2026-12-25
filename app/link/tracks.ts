@@ -1,7 +1,7 @@
 // What a person does to tracks, as requests to dawai, and what the notices say of it. dawai works out the name, the colour and
 // what goes with a track.
-import type { TrackActs } from "../views/model.ts";
-import { curly, type Notice, type telling, type Window } from "./act.ts";
+import type { Given, TrackActs } from "../views/model.ts";
+import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref } from "./messages.ts";
 import type { Id } from "./records.ts";
@@ -39,6 +39,15 @@ export function trackActs({ dawai, change, tell, rename, notice, window: { gestu
       tell(o, { name: "The new track", done: "added", doing: "adding" });
       const id = o.is === "done" ? o.ids?.["?track"] : undefined;
       return id ? { id, group } : undefined;
+    },
+    addSound: async (what: Given, to?: string) => {
+      const o = await change([{ do: "add_sound", as: "?track", ...("sound" in what ? what : { sample: what.sample as Ref }), ...(to && { to: to as Ref }) }]);
+      // Why not stands under the row that was pressed.
+      if (o.is === "refused") return { wrong: curly(reason(o.why)) };
+      if (o.is !== "done") return void tell(o, { name: "The sound", done: "added", doing: "adding" });
+      const id = o.ids?.["?track"], name = "sound" in what ? dawai.known().sounds.find((s) => s.id === what.sound)?.name : song.is(what.sample as Ref, "sample")?.name;
+      notice("added sound", curly(to ? `${nameOf(to)} now plays ${name}.` : `Added the track ${nameOf(id ?? "")}.`), o.number);
+      return { id };
     },
     renameTrack: (id, name, group) => rename(id, name, group),
     duplicateTrack: async (id) => {
