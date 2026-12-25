@@ -91,6 +91,23 @@ impl Stage {
             }
             OnTrack::Nothing { .. } => return None,
         }
+        self.on_song_for(track)
+    }
+
+    /// The player on the song that a clip would get its notes from if its track played it now, instead of what's written in it.
+    /// Nothing if it has a running player of its own, because that comes first.
+    pub fn in_place_of(&self, clip: Id) -> Option<Id> {
+        let mut runs = self.players.runs.keys();
+        if runs.any(|player| self.clip_of(*player) == Some(clip)) {
+            return None;
+        }
+        let records = self.song().records();
+        let track = records.get(clip).and_then(|clip| clip.owner())?;
+        self.on_song_for(track).map(|gives| gives.player)
+    }
+
+    /// Of those on the song that give this track notes, or gave it some and are late, the one that was started last.
+    fn on_song_for(&self, track: Id) -> Option<Gives> {
         let all = self.players.runs.iter().filter_map(|(player, runs)| {
             (self.on(*player)? == On::Song).then_some(())?;
             let now = runs.now.as_ref()?;

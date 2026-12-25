@@ -1,23 +1,57 @@
 //! Players in words: how it is with one, and what an agent is told when its own fails. `cue` starts and stops them, and `look` shows
 //! them.
-use crate::about::shown_name;
+use crate::about::{info, shown_name};
+use crate::look::values::Reading;
 use crate::names::Names;
 use crate::places::{Bars, Note, Rows, plain};
 use serde_json::json;
-use song::{Id, Records, Who};
-use stage::{Act, Ended, LoopPlays, OnTrack, PlayerIs, Stage, Told};
+use song::{Id, Kind, Records, Value, Who};
+use stage::{
+    Act, Ended, LoopPlays, OnTrack, PlayerIs, PlayersNote, PointThen, PutRight, Stage, Told,
+};
 use time::Ticks;
 
-/// The clip it's on. Until #142 a player can't be on anything else.
-pub fn clip_of(records: &Records, player: Id) -> Option<Id> {
-    records.value(player, "on").and_then(|on| on.id())
+/// The most notes, or points of a setting, that one line shows.
+const MOST_SHOWN: usize = 24;
+
+/// What a player is on, as the song has it. That can be gone.
+#[derive(Clone, Debug, PartialEq)]
+pub enum On {
+    Clip(Id),
+    Setting(Id, String),
+    Song,
 }
 
-/// `Drums/Four`, or something to say in its place if that's gone. `records` say which clip it's on, and `names` what that's called.
-/// Working out all names takes long in a large song, so whoever asks for many players does it once.
-pub fn clip_called(records: &Records, names: &Names, player: Id) -> String {
-    let clip = clip_of(records, player).filter(|clip| names.records.get(*clip).is_some());
-    clip.map_or("its clip".into(), |clip| names.name(clip))
+pub fn on(records: &Records, player: Id) -> Option<On> {
+    let on = records.value(player, "on")?.id()?;
+    match on.kind() {
+        Kind::Clip => Some(On::Clip(on)),
+        Kind::Song => Some(On::Song),
+        _ => {
+            let setting = records.value(player, "setting")?.text()?.to_string();
+            Some(On::Setting(on, setting))
+        }
+    }
+}
+
+pub fn clip_of(records: &Records, player: Id) -> Option<Id> {
+    match on(records, player)? {
+        On::Clip(clip) => Some(clip),
+        _ => None,
+    }
+}
+
+/// `Drums/Four`, `Bass/Filter.cutoff` or `the song`, or something to say in its place if that's gone. `records` say what it's on, and
+/// `names` what that's called. Working out all names takes long in a large song, so whoever asks for many players does it once.
+pub fn on_called(records: &Records, names: &Names, player: Id) -> String {
+    let is_there = |id: Id| names.records.get(id).is_some();
+    match on(records, player) {
+        Some(On::Song) => "the song".into(),
+        Some(On::Clip(clip)) if is_there(clip) => names.name(clip),
+        Some(On::Setting(node, setting)) if is_there(node) => names.setting(node, &setting),
+        Some(On::Setting(..)) => "its setting".into(),
+        _ => "its clip".into(),
+    }
 }
 
 /// The call in `cue` that starts it.
@@ -28,12 +62,13 @@ pub fn starts_it(records: &Records, player: Id) -> String {
     )
 }
 
-/// The other player that runs on the same clip.
-pub fn other_on_the_clip(stage: &Stage, player: Id) -> Option<Id> {
-    let clip = clip_of(stage.song().records(), player)?;
+/// The other player that runs on the same clip or setting. On the song any number can run.
+pub fn other_on_the_same(stage: &Stage, player: Id) -> Option<Id> {
+    let its = on(stage.song().records(), player).filter(|on| *on != On::Song)?;
     let all = stage.players().into_iter();
     let mut running = all.filter(|(_, is)| matches!(is, PlayerIs::Running { .. }));
-    let other = running.find(|(id, _)| *id != player && clip_of(stage.sound(), *id) == Some(clip));
+    let other =
+        running.find(|(id, _)| *id != player && on(stage.sound(), *id).as_ref() == Some(&its));
     other.map(|(id, _)| id)
 }
 
@@ -88,6 +123,11 @@ pub fn how_it_is(
     name_of: &dyn Fn(&Who) -> String,
 ) -> String {
     let bars = Bars::of_song(stage.sound());
+    // What there is instead of a loop that isn't ready.
+    let instead = match on(stage.sound(), player) {
+        Some(On::Setting(..)) => "it stays where it was",
+        _ => "what's written plays",
+    };
     let start = Act::StartPlayer { player };
     let is = stage.player(player);
     if !matches!(is, PlayerIs::Running { .. })
@@ -112,11 +152,14 @@ pub fn how_it_is(
             too_short: true, ..
         } => format!(
             "running, but the loop of {} is shorter than a sixteenth of a beat, so what's written plays",
-            clip_called(stage.sound(), names, player)
+            on_called(stage.sound(), names, player)
         ),
+        PlayerIs::Running { in_loop: None, .. } if clip_of(stage.sound(), player).is_none() => {
+            "running, and its next loop is still to come".into()
+        }
         PlayerIs::Running { in_loop: None, .. } => format!(
             "running, but {} isn't playing now",
-            clip_called(stage.sound(), names, player)
+            on_called(stage.sound(), names, player)
         ),
         PlayerIs::Running {
             in_loop: Some(one), ..
@@ -128,16 +171,15 @@ pub fn how_it_is(
                     bars.bar(one.began.song)
                 )
             }
-            LoopPlays::WrittenYet => format!(
-                "running, but loop {} isn't ready yet, so what's written plays",
-                one.n
-            ),
+            LoopPlays::WrittenYet => {
+                format!("running, but loop {} isn't ready yet, so {instead}", one.n)
+            }
             LoopPlays::WrittenBehind => format!(
-                "running, but loop {} had to wait for other players, so what's written plays until it's ready",
+                "running, but loop {} had to wait for other players, so {instead} until it's ready",
                 one.n
             ),
             LoopPlays::Written => format!(
-                "running, but loop {} wasn't ready in time, so what's written plays",
+                "running, but loop {} wasn't ready in time, so {instead}",
                 one.n
             ),
         },
@@ -163,27 +205,97 @@ pub fn in_short(stage: &Stage, player: Id) -> &'static str {
     }
 }
 
-/// `1|1 C2 .25 v110`, for each note that it gave for one loop, as `look` writes the clip's own.
-pub fn notes_of(records: &Records, player: Id, gave: &stage::Gave) -> Vec<String> {
-    let Some(clip) = clip_of(records, player) else {
-        return vec![];
-    };
-    let track = records.get(clip).and_then(|clip| clip.owner());
-    let rows = track.map_or_else(Rows::default, |track| Rows::of_track(records, track));
-    let bars = Bars::of_clip(records, clip);
-    let mut notes: Vec<Note> = { gave.notes.iter().flatten() }
-        .map(|note| Note {
-            at: Ticks::from_quarters(note.at),
+/// Where a loop is, for writing down what's in it: a clip's from the clip's start, and any other by the song's bars.
+pub struct LoopAt {
+    bars: Bars,
+    from: Ticks,
+}
+
+impl LoopAt {
+    /// `begins` is where it does in the song.
+    pub fn new(records: &Records, player: Id, begins: Ticks) -> LoopAt {
+        match clip_of(records, player) {
+            Some(clip) => LoopAt {
+                bars: Bars::of_clip(records, clip),
+                from: Ticks(0),
+            },
+            None => LoopAt {
+                bars: Bars::of_song(records),
+                from: begins,
+            },
+        }
+    }
+
+    /// `1|1 C2 .25 v110`, for each note that it gave for a track, as `look` writes a clip's own.
+    pub fn notes(
+        &self,
+        records: &Records,
+        track: Option<Id>,
+        notes: &[PlayersNote],
+    ) -> Vec<String> {
+        let rows = track.map_or_else(Rows::default, |track| Rows::of_track(records, track));
+        let each = notes.iter().map(|note| Note {
+            at: Ticks(self.from.0 + Ticks::from_quarters(note.at).0),
             pitch: note.pitch as i64,
             length: Ticks::from_quarters(note.length),
             velocity: note.velocity as i64,
-        })
-        .collect();
-    notes.sort_by_key(|note| (note.at, note.pitch));
-    notes
-        .iter()
-        .map(|note| note.written(&bars, &rows))
-        .collect()
+        });
+        let mut notes: Vec<Note> = each.collect();
+        notes.sort_by_key(|note| (note.at, note.pitch));
+        let each = notes.iter().map(|note| note.written(&self.bars, &rows));
+        each.collect()
+    }
+
+    /// `400 Hz`, or its points as a curve's are written: `5|1 400 Hz line, 7|1 2 kHz`.
+    pub fn value(
+        &self,
+        reading: &Reading,
+        which: (Id, &str),
+        points: &[(Ticks, Value, PointThen)],
+    ) -> String {
+        if let [(Ticks(0), is, _)] = points {
+            return value_called(reading, which, is);
+        }
+        let each = points.iter().map(|(at, is, then)| {
+            let line = match then {
+                PointThen::Line => " line",
+                _ => "",
+            };
+            let place = self.bars.place(Ticks(self.from.0 + at.0));
+            format!("{place} {}{line}", value_called(reading, which, is))
+        });
+        some_of(each.collect())
+    }
+}
+
+/// `C2, D2 and 5 more`, once there are too many for a line.
+pub fn some_of(mut all: Vec<String>) -> String {
+    let more = all.len().saturating_sub(MOST_SHOWN);
+    all.truncate(MOST_SHOWN);
+    match more {
+        0 => all.join(", "),
+        more => format!("{} and {more} more", all.join(", ")),
+    }
+}
+
+/// `400 Hz`
+pub fn value_called(reading: &Reading, (node, setting): (Id, &str), value: &Value) -> String {
+    let of = info(reading.song, node).and_then(|info| info.setting(setting));
+    reading.value(of, Some(value))
+}
+
+/// `Bass/Filter.cutoff can't be 99 kHz, so it's 20 kHz`
+pub fn put_right(reading: &Reading, one: &PutRight) -> String {
+    let is = value_called(reading, (one.node, &one.setting), &one.is);
+    let name = reading.names.setting(one.node, &one.setting);
+    format!("{name} can't be {}, so it's {is}", one.gave)
+}
+
+/// The track that a player on the song means by this name.
+pub fn track_called(records: &Records, name: &str) -> Option<Id> {
+    let tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let mut tracks = tracks.filter(|id| *id != Id::MAIN);
+    tracks.find(|id| records.name(*id) == Some(name))
 }
 
 /// `stopped by Robin at bar 21`.
@@ -191,8 +303,12 @@ fn ended(records: &Records, how: &Ended, bar: i64, name_of: &dyn Fn(&Who) -> Str
     match how {
         Ended::By(who) => format!("stopped by {} at bar {bar}", name_of(who)),
         Ended::TookOver(other) => {
+            let its = match on(records, *other) {
+                Some(On::Setting(..)) => "setting",
+                _ => "clip",
+            };
             let other = shown_name(records, *other);
-            format!("stopped at bar {bar}: {other} took over on its clip")
+            format!("stopped at bar {bar}: {other} took over on its {its}")
         }
         Ended::OutOfTime => format!(
             "stopped at bar {bar}: it ran out of time three loops in a row. The Mac may be busy"
@@ -230,8 +346,13 @@ pub fn told(stage: &Stage, what: &Told, name_of: &dyn Fn(&Who) -> String) -> Opt
             let then = match goes_on {
                 Some(other) => format!("{} goes on.", shown_name(records, *other)),
                 None => {
-                    let clip = clip_called(records, &Names::new(records), *player);
-                    format!("{clip} plays what's written.")
+                    let its = on_called(records, &Names::new(records), *player);
+                    match on(records, *player) {
+                        Some(On::Song | On::Setting(..)) => {
+                            format!("Without it, {its} goes on as it was.")
+                        }
+                        _ => format!("{its} plays what's written."),
+                    }
                 }
             };
             Some(format!("{name} didn't start: {}. {then}", reason(why)))

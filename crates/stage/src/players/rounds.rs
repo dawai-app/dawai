@@ -136,7 +136,8 @@ impl Stage {
         }
     }
 
-    pub(super) fn fours_in_the_song(&self, at: Ticks) -> (Ticks, Ticks) {
+    /// The four bars that this place is in: a loop of a player on the song or on a setting.
+    pub fn fours_in_the_song(&self, at: Ticks) -> (Ticks, Ticks) {
         self.time_map().between(FOURS, at)
     }
 

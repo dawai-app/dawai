@@ -71,18 +71,15 @@ fn code_that_goes_wrong_never_gets_into_the_song() {
     let many = "function loop() { return Array(6200).fill(0) }";
     let no = desk.refuses(add(many));
     assert!(
-        no.starts_with("The code of gaps gave 6,200 notes in loop 1, and 5,000 is the most. "),
+        no.starts_with(
+            "The code of gaps gave 6,200 notes and points in loop 1, and 5,000 is the most. "
+        ),
         "{no}"
     );
-    let sets = "function loop({notes}) { return {notes, set: {\"kick.level\": -6}} }";
-    let no = desk.refuses(add(sets));
-    assert!(no.contains("a player can't move settings yet"), "{no}");
     let on_a_track = json!([{"add": "player", "name": "gaps", "to": "drums", "code": LEAVES_OUT}]);
     let no = desk.refuses(on_a_track);
-    assert!(
-        no.starts_with("So far a player goes on a clip, and Drums is a track. "),
-        "{no}"
-    );
+    let says = "A player goes on a clip, a setting or the song, and Drums is a track. ";
+    assert!(no.starts_with(says), "{no}");
 }
 
 #[test]
@@ -234,5 +231,185 @@ fn whoever_started_one_is_told_when_it_fails() {
     assert!(
         told.starts_with("Your player gaps failed at bar "),
         "{told}"
+    );
+}
+
+fn on(name: &str, to: &str, code: &str) -> Json {
+    json!([{"add": "player", "name": name, "to": to, "code": code}])
+}
+
+#[test]
+fn one_on_the_song_is_tried_looked_at_and_named_where_its_heard() {
+    let mut desk = desk();
+    let turns = "function loop({n, tracks}) { return n == 1 ? {drums: []} : {drums: tracks.drums.slice(0, 2)} }";
+    let said = desk.does(on("breaks", "song", turns));
+    let says = "Added breaks, a player on the song. It isn't running yet: {\"do\": [{\"start\": \"breaks\"}]} in `cue` starts it\n\
+        Tried for two loops, and nobody heard them:\n\
+        Loop 1, at bar 1: Drums silent\n\
+        Loop 2, at bar 5: Drums 2 notes\n\
+        Given nothing in either loop, so it plays as without this player: Bass";
+    assert_eq!(said, says);
+    desk.cue_as("Juniper", json!({"play": true}));
+    let starts = desk.cue_as("Juniper", json!({"start": "breaks"}));
+    assert!(
+        starts.contains("breaks plays on the song from "),
+        "{starts}"
+    );
+    desk.plays_on(1.0);
+    let full = desk.looks("breaks");
+    let says = "breaks, a player on the song, by Juniper: running, in loop 1, at bar 1\nDrums gets silence\nIts code:\n";
+    assert!(full.starts_with(says), "{full}");
+    let outline = desk.call("Robin", look, json!({})).unwrap();
+    assert!(outline.contains(": breaks gives its notes. "), "{outline}");
+    // A clip that's launched under it.
+    desk.does(json!([{"add": "clip", "to": "drums", "name": "Fill", "row": "A", "loop": "1 bar", "notes": "1|1 C2 .25 v90"}]));
+    let launch = desk.cue_as("Robin", json!({"launch": "drums/Fill"}));
+    let says = "Drums/Fill isn't heard as it's written, because breaks, a player on the song, gives Drums its notes.";
+    assert!(launch.contains(says), "{launch}");
+    desk.plays_on(8.0);
+    let full = desk.looks("breaks");
+    let says = "Drums gets 2 notes: 5|1 C2 .25 v110, 5|2 C2 .25 v110\n";
+    assert!(full.contains(says), "{full}");
+    // Another that's started later comes first, and then a stopped track is silent for both.
+    desk.does(on(
+        "more",
+        "song",
+        "function loop({tracks}) { return {drums: tracks.drums} }",
+    ));
+    desk.cue_as("Juniper", json!({"start": "more"}));
+    desk.plays_on(1.0);
+    let full = desk.looks("breaks");
+    assert!(
+        full.contains(". Not heard, because more gives it notes"),
+        "{full}"
+    );
+    desk.cue_as("Juniper", json!({"stop": "drums"}));
+    let full = desk.looks("more");
+    assert!(
+        full.contains(". Not heard, because the track is stopped"),
+        "{full}"
+    );
+}
+
+#[test]
+fn two_tracks_with_one_name_are_left_out_and_its_said() {
+    let mut desk = desk();
+    desk.does(json!([{"add": "track", "name": "Lead"}, {"add": "track", "name": "Other"}]));
+    let ids: Vec<Id> = desk.records().of(Kind::Track).map(|(id, _)| id).collect();
+    let last = ids.iter().max().unwrap();
+    // Only a person can give a name that another track has.
+    let steps = vec![Step::set(*last, "name", "lead")];
+    desk.song.edit(steps, Ask::new(Who::new("Person"))).unwrap();
+    let said = desk.does(on("breaks", "song", "function loop() { return {} }"));
+    let ends = "Left out: two tracks are called Lead. Rename one to use them";
+    assert!(said.ends_with(ends), "{said}");
+}
+
+#[test]
+fn one_on_a_setting_is_tried_and_says_who_has_it() {
+    let mut desk = desk();
+    let opens = "function loop({n}) { return n < 3 ? [{at: 0, value: 400, then: 'line'}, {at: 8, value: '2 kHz'}] : 99000 }";
+    let said = desk.does(on("opens", "bass/filter.cutoff", opens));
+    assert!(
+        said.starts_with("Added opens, a player on Bass/Filter.cutoff. "),
+        "{said}"
+    );
+    let ends = "Loop 1, at bar 1: 1|1 400 Hz line, 3|1 2 kHz\nLoop 2, at bar 5: the same as loop 1";
+    assert!(said.ends_with(ends), "{said}");
+    desk.cue_as("Juniper", json!({"play": true}));
+    let starts = desk.cue_as("Juniper", json!({"start": "opens"}));
+    assert!(
+        starts.contains("opens plays on Bass/Filter.cutoff from "),
+        "{starts}"
+    );
+    desk.plays_on(5.0);
+    let full = desk.looks("opens");
+    assert!(
+        full.contains("\nIt moves Bass/Filter.cutoff: 2 kHz now\n"),
+        "{full}"
+    );
+    let bass = desk.looks("bass/filter");
+    assert!(
+        bass.contains("opens, a player of Juniper (you), moves it"),
+        "{bass}"
+    );
+    desk.plays_on(12.0);
+    let full = desk.looks("opens");
+    assert!(
+        full.contains("Bass/Filter.cutoff can't be 99000, so it's 20 kHz"),
+        "{full}"
+    );
+    // A ramp has it now, and a start doesn't take it back.
+    let ramp = json!({"ramp": "bass/filter.cutoff", "to": "1 kHz", "over": "1 bar"});
+    desk.cue_as("Robin", ramp);
+    desk.plays_on(0.5);
+    let full = desk.looks("opens");
+    assert!(
+        full.contains("It isn't heard on Bass/Filter.cutoff, because "),
+        "{full}"
+    );
+    let starts = desk.cue_as("Juniper", json!({"start": "opens"}));
+    let says = " moved Bass/Filter.cutoff live, so opens isn't heard on it. If they agree, give it back with {\"back\": \"bass/filter.cutoff\"}, and start opens after that.";
+    assert!(starts.contains(says), "{starts}");
+}
+
+#[test]
+fn one_on_a_clip_can_move_settings_and_leaves_alone_whats_given_back() {
+    let mut desk = desk();
+    let both = "function loop({n, notes}) { return {notes, set: {'bass/filter.cutoff': 500 + n}} }";
+    let said = desk.does(on("both", "drums/Four", both));
+    let says = "Loop 1, at bar 1: 4 notes, as they're written. Bass/Filter.cutoff: 501 Hz\n\
+        Loop 2, at bar 2: the same notes as loop 1. Bass/Filter.cutoff: 502 Hz";
+    assert!(said.ends_with(says), "{said}");
+    let only = "function loop() { return {set: {'bass/filter.cutoff': 500}} }";
+    let said = desk.does(json!([{"set": {"both.code": only}}]));
+    let says = "Loop 1, at bar 1: only settings, so what's written plays. Bass/Filter.cutoff: 500 Hz\n\
+        Loop 2, at bar 2: only settings, so what's written plays. The same settings as loop 1";
+    assert!(said.ends_with(says), "{said}");
+    desk.cue_as("Juniper", json!({"play": true}));
+    desk.cue_as("Juniper", json!({"start": "both"}));
+    desk.plays_on(1.0);
+    desk.cue_as("Robin", json!({"back": "bass/filter.cutoff"}));
+    desk.plays_on(3.0);
+    let full = desk.looks("both");
+    assert!(
+        full.contains("It leaves Bass/Filter.cutoff alone, because "),
+        "{full}"
+    );
+}
+
+#[test]
+fn a_setting_that_isnt_there_or_a_value_it_cant_have_refuses_the_edit() {
+    let mut desk = desk();
+    let sets = |set: &str| {
+        let code = format!(
+            "function loop({{n, notes}}) {{ return n < 2 ? notes : {{notes, set: {set}}} }}"
+        );
+        on("gaps", "drums/Four", &code)
+    };
+    for (set, why) in [
+        ("{'bass/filter.cutof': 5}", "\"bass/filter.cutof\""),
+        (
+            "{'bass/filter.cutoff': 'high'}",
+            "\"bass/filter.cutoff\" can't be \"high\"",
+        ),
+        (
+            "{'bass/filter.cutoff': 500, 'Bass/Filter.cutoff': 600}",
+            "are the same setting",
+        ),
+    ] {
+        let no = desk.refuses(sets(set));
+        assert!(no.starts_with("The code of gaps fails in loop 2: "), "{no}");
+        assert!(no.contains(why), "{no}");
+    }
+    assert_eq!(desk.records().of(Kind::Player).count(), 0);
+    let no = desk.refuses(on(
+        "gaps",
+        "drums/Four.loop",
+        "function loop() { return 1 }",
+    ));
+    assert!(
+        no.starts_with("\"drums/Four.loop\" can't be moved while it plays. "),
+        "{no}"
     );
 }

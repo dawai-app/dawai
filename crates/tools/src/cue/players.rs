@@ -4,11 +4,11 @@ use crate::about::shown_name;
 use crate::names::Names;
 use crate::performed::together;
 use crate::places::{Bars, plain};
-use crate::players::{clip_called, clip_of, other_on_the_clip, plays_at};
+use crate::players::{On, clip_of, on, on_called, other_on_the_same, plays_at};
 use crate::{Call, Refusal};
 use serde_json::json;
 use song::{Id, Kind, Records};
-use stage::{Act, Asked, Place, PlayerIs, Stage, Waiting, is_too_short};
+use stage::{Act, Asked, Place, PlayerIs, Stage, Taker, Waiting, is_too_short};
 use std::collections::BTreeSet;
 
 pub fn start(name: &str, records: &Records, names: &Names) -> Result<Action, Refusal> {
@@ -87,7 +87,7 @@ impl Before {
                     if runs(*player) {
                         before.again.insert(*player);
                     }
-                    let other = other_on_the_clip(stage, *player);
+                    let other = other_on_the_same(stage, *player);
                     before.over.extend(other.map(|other| (*player, other)));
                 }
                 Act::EndPlayer { player }
@@ -134,12 +134,12 @@ impl Before {
             _ => None,
         });
         for player in starts {
-            let clip = clip_called(records, &names, player);
+            let clip = on_called(records, &names, player);
             // While nothing plays it's said already that it waits for that.
             if let Some(at) = lands.filter(|_| stage.is_playing()) {
-                let on = clip_of(records, player);
-                let plays = on.is_some_and(|clip| plays_at(stage, clip, at.song, acts));
-                let too_short = on.is_some_and(|clip| is_too_short(records, clip));
+                let its = clip_of(records, player);
+                let plays = its.is_none_or(|clip| plays_at(stage, clip, at.song, acts));
+                let too_short = its.is_some_and(|clip| is_too_short(records, clip));
                 says.push(match plays {
                     true if too_short => format!(
                         "The loop of {clip} is shorter than a sixteenth of a beat, so what's written plays, and {} waits until the loop is longer.",
@@ -161,6 +161,7 @@ impl Before {
                     ),
                 });
             }
+            says.extend(held(call, &names, player));
             if self.again.contains(&player) {
                 says.push("It was running, so it starts again, with n from 1.".into());
             }
@@ -175,6 +176,37 @@ impl Before {
         says.extend(still_starts(call, acts, Some(asked)));
         says
     }
+}
+
+/// Who moved the setting that this player is on. A start doesn't take it from them, and once it's given back the player has to be
+/// started again.
+fn held(call: &Call, names: &Names, player: Id) -> Option<String> {
+    let stage = call.dawai.stage();
+    let Some(On::Setting(node, setting)) = on(stage.song().records(), player) else {
+        return None;
+    };
+    let mut taken = stage.settings().into_iter();
+    let line = taken.find(|line| line.node == node && line.setting == setting)?;
+    if !matches!(line.line.by, Taker::Hand { .. } | Taker::Ramp { .. }) {
+        return None;
+    }
+    let (its, name) = (
+        names.setting(node, &setting),
+        shown_name(names.records, player),
+    );
+    let word = if line.has_curve {
+        "automation_on"
+    } else {
+        "back"
+    };
+    let (who, then) = match line.line.who == *call.by {
+        true => ("you".into(), "Give"),
+        false => (call.name_of(&line.line.who), "If they agree, give"),
+    };
+    Some(format!(
+        "But {who} moved {its} live, so {name} isn't heard on it. {then} it back with {{\"{word}\": {}}}, and start {name} after that.",
+        json!(plain(&its))
+    ))
 }
 
 /// The cues that start a player after these acts stop it. A stop takes none of them back: they can be someone else's, and do more.

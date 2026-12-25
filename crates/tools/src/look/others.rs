@@ -1,13 +1,15 @@
 //! What isn't on a track, in full: the song itself, rows, samples and the smaller things.
+use super::Room;
 use super::outline::{clip_in_short, knob, sections, time_change};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::about::{counted, from_outside, in_order, shown_name, slices, time_in};
 use crate::cuts::Measure;
+use crate::performed;
 use crate::places::{Bars, Note, Rows};
-use crate::players;
+use crate::players::{self, LoopAt};
 use song::{Id, Kind, Record};
-use stage::{LoopPlays, PlayerIs};
+use stage::{InLoop, LoopPlays, PlayerIs, PlayersSetting};
 
 /// One that has a name of its own to ask for it by.
 fn named(text: String, id: Id, shows: Vec<Id>) -> Line {
@@ -66,7 +68,7 @@ pub fn a_player(reading: &Reading, id: Id) -> Block {
     let mut head = format!(
         "{}, a player on {}, by {}",
         reading.short(id),
-        players::clip_called(song, &reading.names, id),
+        players::on_called(song, &reading.names, id),
         text(&by).unwrap_or("someone".into())
     );
     let mut lines = vec![];
@@ -81,14 +83,10 @@ pub fn a_player(reading: &Reading, id: Id) -> Block {
         if let PlayerIs::Running {
             in_loop: Some(one), ..
         } = room.stage.player(id)
-            && let LoopPlays::Given(gave) = one.plays
         {
-            let notes = players::notes_of(reading.sound, id, &gave);
-            says(match notes.is_empty() {
-                true => "It gives no notes in this loop, so its clip is silent.".into(),
-                false => "Its notes in this loop:".into(),
-            });
-            notes.into_iter().for_each(&mut says);
+            what_it_gives(reading, room, id, &one)
+                .into_iter()
+                .for_each(&mut says);
         }
     }
     says("Its code:".into());
@@ -104,6 +102,74 @@ pub fn a_player(reading: &Reading, id: Id) -> Block {
         lines,
         ..Block::default()
     }
+}
+
+/// What a running player gives in the loop that plays, and what of it is heard.
+fn what_it_gives(reading: &Reading, room: &Room, id: Id, one: &InLoop) -> Vec<String> {
+    let (stage, sound) = (room.stage, reading.sound);
+    let (begins, _) = stage.fours_in_the_song(one.began.song);
+    let at = LoopAt::new(sound, id, begins);
+    let mut lines = vec![];
+    if let LoopPlays::Given(gave) = &one.plays {
+        if let Some(notes) = &gave.notes {
+            let clip = players::clip_of(sound, id).and_then(|clip| sound.get(clip));
+            let notes = at.notes(sound, clip.and_then(Record::owner), notes);
+            lines.push(match notes.is_empty() {
+                true => "It gives no notes in this loop, so its clip is silent.".into(),
+                false => "Its notes in this loop:".into(),
+            });
+            lines.extend(notes);
+        }
+        let given = stage.given();
+        for (name, notes) in &gave.tracks {
+            let track = players::track_called(sound, name);
+            let notes = at.notes(sound, track, notes);
+            let gives = match notes.len() {
+                0 => "silence".into(),
+                n => format!("{}: {}", counted(n, "note"), players::some_of(notes)),
+            };
+            let by = given.iter().find(|given| Some(given.track) == track);
+            let instead = match by {
+                Some(by) if by.player != id => {
+                    let other = shown_name(sound, by.player);
+                    format!(". Not heard, because {other} gives it notes")
+                }
+                None if track.is_some() => ". Not heard, because the track is stopped".into(),
+                _ => String::new(),
+            };
+            lines.push(format!("{name} gets {gives}{instead}"));
+        }
+    }
+    let settings = stage.settings_of(id).into_iter();
+    lines.extend(settings.map(|(node, setting, is)| {
+        let name = reading.names.setting(node, &setting);
+        let who = |by| (room.name_of)(by);
+        match is {
+            PlayersSetting::Heard => {
+                let now = stage.is_stored_at(node, &setting).map(performed::rounded);
+                let now = now.map(|is| players::value_called(reading, (node, &setting), &is));
+                format!("It moves {name}: {} now", now.unwrap_or("nowhere".into()))
+            }
+            PlayersSetting::Held { by } => format!(
+                "It isn't heard on {name}, because {} moved that. Once it's given back, start the player again",
+                who(&by)
+            ),
+            PlayersSetting::GivenBack { by } => format!(
+                "It leaves {name} alone, because {} gave that back. Starting it again ends that",
+                who(&by)
+            ),
+            PlayersSetting::Other(other) => format!(
+                "It isn't heard on {name}, because {} moves that",
+                shown_name(sound, other)
+            ),
+            PlayersSetting::IsGone => format!(
+                "It leaves {name} alone, because that isn't the setting any more that its code was written for. New code or a new start ends that"
+            ),
+        }
+    }));
+    let all = one.put_right.iter();
+    lines.extend(all.map(|one| players::put_right(reading, one)));
+    lines
 }
 
 /// Anything that isn't a track, a clip, a node, a curve or a player.

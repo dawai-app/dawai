@@ -20,6 +20,7 @@ mod players;
 mod restarting;
 pub(crate) use restarting::how as how_to_restart;
 mod settings;
+pub(crate) use settings::setting_called;
 pub use settings::settings_called;
 pub(crate) mod solo;
 #[cfg(test)]

@@ -362,6 +362,21 @@ impl Before {
                 together(&again)
             )),
         });
+        for (track, act) in &counts {
+            let Act::Launch { clip } = act else {
+                continue;
+            };
+            let gives = stage.in_place_of(*clip);
+            if let Some(player) = gives.filter(|id| !acts.contains(&Act::EndPlayer { player: *id }))
+            {
+                says.push(format!(
+                    "{} isn't heard as it's written, because {}, a player on the song, gives {} its notes.",
+                    names.name(*clip),
+                    shown_name(records, player),
+                    names.name(*track)
+                ));
+            }
+        }
         let is_alone = counts.len() == 1;
         for (clip, file) in &self.files {
             let file = file.replacen("the", "The", 1);

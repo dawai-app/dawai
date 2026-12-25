@@ -541,7 +541,10 @@ fn a_loop_gives_5000_notes_at_most() {
         let went = run(&runner, ask);
         assert_eq!(went, Err(Stopped::TooManyNotes(5_001)));
         let says = went.expect_err("too many").to_string();
-        assert_eq!(says, "It gave 5,001 notes, and 5,000 is the most.");
+        assert_eq!(
+            says,
+            "It gave 5,001 notes and points, and 5,000 is the most."
+        );
     }
 }
 

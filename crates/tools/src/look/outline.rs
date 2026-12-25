@@ -454,9 +454,9 @@ fn all_players(room: &Room, reading: &Reading) -> Vec<String> {
     let song = reading.song;
     let all: Vec<Id> = song.of(Kind::Player).map(|(id, _)| id).collect();
     let line = |id: &Id| {
-        let clip = players::clip_called(song, &reading.names, *id);
+        let on = players::on_called(song, &reading.names, *id);
         let is = players::in_short(room.stage, *id);
-        format!("{}, a player on {clip}: {is}", shown_name(song, *id))
+        format!("{}, a player on {on}: {is}", shown_name(song, *id))
     };
     let mut lines: Vec<String> = all.iter().take(MOST_PLAYERS).map(line).collect();
     if all.len() > MOST_PLAYERS {

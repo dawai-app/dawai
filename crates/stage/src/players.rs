@@ -33,7 +33,7 @@ use rounds::Round;
 pub use rounds::is_too_short;
 pub(crate) use settings::Were;
 use settings::{Came, GivenBack, Moved, Names, Which};
-pub use settings::{Finds, PlayersSetting, PutRight};
+pub use settings::{Finds, PlayersSetting, Points, PutRight, SetsTried, sets_tried};
 pub use tracks::TrackGiven;
 
 /// A loop only counts as late if it was asked for this long before it began, in seconds.
@@ -43,7 +43,7 @@ const EARLY: f64 = 0.5;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ended {
     By(Who),
-    /// This one was started on its clip.
+    /// This one was started on the same clip or setting.
     TookOver(Id),
     /// It ran out of its own time in three loops in a row.
     OutOfTime,
@@ -63,7 +63,7 @@ impl fmt::Display for Ended {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Ended::By(_) => f.write_str("stopped"),
-            Ended::TookOver(_) => f.write_str("stopped, because another took over on its clip"),
+            Ended::TookOver(_) => f.write_str("stopped, because another took over"),
             Ended::OutOfTime => {
                 f.write_str("stopped: it ran out of time three loops in a row. The Mac may be busy")
             }

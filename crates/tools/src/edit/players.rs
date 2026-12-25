@@ -2,19 +2,21 @@
 //! the song, so that code that fails never gets in.
 use super::step::{Fields, maybe, only};
 use super::{Found, Making, Whole, from_draft, in_song, in_step};
-use crate::about::shown_name;
+use crate::about::{counted, info, shown_name};
+use crate::cue::{setting_called, settings_called};
 use crate::look::values::Reading;
-use crate::places::plain;
-use crate::players::{clip_called, notes_of, starts_it};
+use crate::places::{Bars, plain};
+use crate::players::{LoopAt, On, clip_of, on, on_called, put_right, some_of, starts_it};
 use crate::project::another;
 use crate::slow::{self, Waits};
 use crate::{Call, Refusal};
 use serde_json::json;
 use song::{Id, Kind, Records, Step};
-use stage::{Gave, PlayerIs, PlayersNote, Stopped, To, ToRun, changed_in_words};
+use stage::{Gave, PlayerIs, PlayersNote, Stopped, To, ToRun, changed_in_words, sets_tried};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use time::Ticks;
 
-/// The most notes of a loop that a reply shows.
-const MOST_SHOWN: usize = 24;
 const SUCH: &str = r#"Use {"add": "player", "name": "gaps", "to": "drums/Four", "code": "function loop({notes}) { return notes }"}"#;
 
 /// Code that has to be run before the edit can be done.
@@ -40,12 +42,22 @@ impl Tried {
     fn is_of(&self, nth: usize, (player, step): (Id, usize), song: &Records) -> bool {
         self.nth == nth && self.step == step && self.code == code_of(song, player)
     }
+
+    /// Which of the players with new code it was.
+    fn whose(&self, players: &[(Id, usize)], song: &Records) -> Option<(Id, usize)> {
+        let mut all = players.iter().enumerate();
+        let one = all.find(|(nth, one)| self.is_of(*nth, **one, song));
+        one.map(|(_, one)| *one)
+    }
 }
 
 struct OneLoop {
     n: u64,
     bar: i64,
+    /// In its clip.
     written: Vec<PlayersNote>,
+    /// On every track, by name.
+    tracks: Arc<Vec<(String, Vec<PlayersNote>)>>,
     gave: Gave,
 }
 
@@ -57,27 +69,32 @@ pub fn add(making: &mut Making, fields: &Fields, by: &str) -> Result<String, Ref
         has.ok_or_else(|| Refusal::new(wrong, SUCH))
     };
     let name = needed("name", "A new player needs a name")?;
-    let to = needed("to", "A new player needs \"to\": the clip it plays")?;
+    let to = needed(
+        "to",
+        "A new player needs \"to\": a clip, a setting or \"song\"",
+    )?;
     let code = needed("code", "A new player needs \"code\"")?;
-    let clip = {
+    let its = {
         let reading = making.reading();
         reading.names.can_call(None, None, name)?;
-        let thing = reading.names.find(to)?;
-        if thing.part.is_some() || thing.id.kind() != Kind::Clip {
-            return Err(not_on(&reading, thing.id, thing.part.is_some()));
-        }
-        thing.id
+        goes_on(&reading, to)?
     };
     let player = from_draft(making, |draft| {
         let id = draft.new_id(Kind::Player);
-        let of_it: [(&str, song::Value); 5] = [
+        let (on, setting) = match its {
+            On::Clip(clip) => (clip, None),
+            On::Song => (Id::SONG, None),
+            On::Setting(node, setting) => (node, Some(setting)),
+        };
+        let mut of_it: Vec<(&str, song::Value)> = vec![
             ("name", name.trim().into()),
-            ("on", clip.into()),
+            ("on", on.into()),
             ("code", code.into()),
             // No two have the same id, so no two get the same chances.
             ("seed", (id.number() as i64).into()),
             ("by", by.into()),
         ];
+        of_it.extend(setting.map(|setting| ("setting", setting.into())));
         draft.step(Step::make(id, of_it))?;
         Ok(id)
     })?;
@@ -85,23 +102,45 @@ pub fn add(making: &mut Making, fields: &Fields, by: &str) -> Result<String, Ref
     Ok(format!(
         "Added {}, a player on {}. It isn't running yet: {{\"do\": [{}]}} in `cue` starts it",
         reading.names.with_id(player),
-        reading.names.name(clip),
+        on_called(reading.song, &reading.names, player),
         starts_it(reading.song, player)
     ))
 }
 
-fn not_on(reading: &Reading, id: Id, is_a_part: bool) -> Refusal {
-    let name = reading.names.name(id);
-    let kind = match is_a_part {
-        true => "setting".into(),
-        false => id.kind().to_string(),
-    };
+/// What a new player goes on by this name.
+fn goes_on(reading: &Reading, to: &str) -> Result<On, Refusal> {
+    let names = &reading.names;
+    let thing = names.find(to)?;
+    let (id, is_whole) = (thing.id, thing.part.is_none());
+    match id.kind() {
+        Kind::Song if is_whole => return Ok(On::Song),
+        Kind::Clip if is_whole => return Ok(On::Clip(id)),
+        Kind::Node => {
+            if let Some((node, setting)) = setting_called(to, names)? {
+                let of = info(reading.song, node).and_then(|info| info.setting(&setting));
+                if of.is_some_and(|of| of.can_be_automated()) {
+                    return Ok(On::Setting(node, setting));
+                }
+            }
+        }
+        _ => {}
+    }
+    if !is_whole {
+        return Err(Refusal::new(
+            format!("{} can't be moved while it plays", json!(to)),
+            r#"Use a clip, "song", or a setting such as "bass/filter.cutoff""#,
+        ));
+    }
     let clip = reading.song.naming_of(id, Kind::Clip).next();
-    let clip = clip.map_or("drums/Four".into(), |clip| plain(&reading.names.name(clip)));
-    Refusal::new(
-        format!("So far a player goes on a clip, and {name} is a {kind}"),
-        format!("Name one of its clips, such as {}", json!(clip)),
-    )
+    let clip = clip.map_or("drums/Four".into(), |clip| plain(&names.name(clip)));
+    Err(Refusal::new(
+        format!(
+            "A player goes on a clip, a setting or the song, and {} is a {}",
+            names.name(id),
+            id.kind()
+        ),
+        format!("Name a clip, such as {}, or use \"song\"", json!(clip)),
+    ))
 }
 
 /// The players whose code is new by this edit, each with the agent's step that brings it.
@@ -128,15 +167,31 @@ fn code_of(records: &Records, player: Id) -> String {
         .into()
 }
 
-/// The first code of this edit that nobody has tried yet, if there is any. What's wrong with the edit as a whole is said when it's
-/// done.
-pub(super) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<ToTry> {
+/// The first code of this edit that nobody has tried yet, if there is any. It's refused if code that was tried sets something that it
+/// can't. What's wrong with the edit as a whole is said when it's done.
+pub(super) fn to_try(
+    call: &mut Call,
+    whole: &Whole,
+    found: &[Found],
+    all: usize,
+) -> Result<Option<ToTry>, Refusal> {
     let players = with_new_code(whole);
     if players.is_empty() {
-        return None;
+        return Ok(None);
     }
     let steps = whole.steps.clone();
-    let song = in_song(call, |song| song.as_if(steps)).ok()??;
+    let Ok(Some(song)) = in_song(call, |song| song.as_if(steps)) else {
+        return Ok(None);
+    };
+    for tried in found.iter().filter_map(Found::tried) {
+        let Some((player, _)) = tried.whose(&players, &song) else {
+            continue;
+        };
+        for one in &tried.loops {
+            sets_tried(&song, player, &one.gave, &settings_called)
+                .map_err(|why| in_step(tried.step, all, refused(&tried.name, one.n, &why)))?;
+        }
+    }
     let is_tried = |(nth, player): &(usize, (Id, usize))| {
         let mut tried = found.iter().filter_map(Found::tried);
         tried.any(|one| one.is_of(*nth, *player, &song))
@@ -144,13 +199,15 @@ pub(super) fn to_try(call: &mut Call, whole: &Whole, found: &[Found]) -> Option<
     // One that's taken out again by a later step is nowhere.
     let mut left =
         { players.into_iter().enumerate() }.filter(|(_, (id, _))| song.get(*id).is_some());
-    let (nth, (player, step)) = left.find(|one| !is_tried(one))?;
-    Some(ToTry {
+    let Some((nth, (player, step))) = left.find(|one| !is_tried(one)) else {
+        return Ok(None);
+    };
+    Ok(Some(ToTry {
         nth,
         step,
         name: shown_name(&song, player),
         loops: call.dawai.stage().loops_to_try(&song, player),
-    })
+    }))
 }
 
 /// `all` is how many steps the edit has.
@@ -169,30 +226,34 @@ pub(crate) fn try_it(
         format!("dawai was too busy to try the code of {name}"),
         "Send the edit again",
     );
-    let asked = loops.iter().map(|one| (one.n, one.bar, one.to.clone()));
-    let asked: Vec<(u64, i64, To)> = asked.collect();
+    let asked = loops.iter().map(|one| {
+        let (to, tracks) = (one.to.clone(), one.tracks.clone());
+        (one.n, one.bar, to, tracks)
+    });
+    let asked: Vec<_> = asked.collect();
     let code = loops.first().map_or(String::new(), |one| one.code.clone());
     slow::try_players(call, found, busy, loops, move |went| {
-        let each = asked.into_iter().zip(went).map(|((n, bar, to), went)| {
-            let gave = went.map_err(|why| match why {
-                // It's about no step.
-                Stopped::LetGo => another(),
-                why => in_step(step, all, refused(&name, n, &why)),
-            })?;
-            if !gave.set.is_empty() || gave.notes.is_none() {
-                return Err(in_step(step, all, no_set(&name, n)));
-            }
-            let written = match to {
-                To::Clip(notes) => notes,
-                _ => vec![],
-            };
-            Ok(OneLoop {
-                n,
-                bar,
-                written,
-                gave,
-            })
-        });
+        let each = asked
+            .into_iter()
+            .zip(went)
+            .map(|((n, bar, to, tracks), went)| {
+                let gave = went.map_err(|why| match why {
+                    // It's about no step.
+                    Stopped::LetGo => another(),
+                    why => in_step(step, all, refused(&name, n, &why)),
+                })?;
+                let written = match to {
+                    To::Clip(notes) => notes,
+                    _ => vec![],
+                };
+                Ok(OneLoop {
+                    n,
+                    bar,
+                    written,
+                    tracks,
+                    gave,
+                })
+            });
         let loops = each.collect::<Result<_, _>>()?;
         Ok(Found::Tried(Tried {
             name,
@@ -219,7 +280,7 @@ fn refused(name: &str, n: u64, why: &Stopped) -> Refusal {
         ),
         Stopped::TooManyNotes(notes) => (
             format!(
-                "gave {} notes in loop {n}, and 5,000 is the most",
+                "gave {} notes and points in loop {n}, and 5,000 is the most",
                 with_commas(*notes)
             ),
             "Let it give fewer",
@@ -232,13 +293,6 @@ fn refused(name: &str, n: u64, why: &Stopped) -> Refusal {
         ),
     };
     Refusal::new(format!("The code of {name} {wrong}"), fix)
-}
-
-fn no_set(name: &str, n: u64) -> Refusal {
-    Refusal::new(
-        format!("The code of {name} gives a set in loop {n}, and a player can't move settings yet"),
-        "Let it return only the list of notes",
-    )
 }
 
 /// `6,200`
@@ -269,9 +323,7 @@ pub(super) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<St
     let players = with_new_code(whole);
     let mut lines = vec![];
     for tried in found.iter().filter_map(Found::tried) {
-        let mut all = players.iter().enumerate();
-        let player = all.find(|(nth, one)| tried.is_of(*nth, **one, reading.song));
-        let Some((_, (player, _))) = player else {
+        let Some((player, _)) = tried.whose(&players, reading.song) else {
             continue;
         };
         lines.push(match players.len() {
@@ -283,8 +335,11 @@ pub(super) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<St
         });
         let mut before = None;
         for one in &tried.loops {
-            lines.push(one_loop(reading, *player, one, before));
+            lines.push(one_loop(reading, player, one, before));
             before = Some(one);
+        }
+        if on(reading.song, player) == Some(On::Song) {
+            lines.extend(left_out(&tried.loops));
         }
     }
     lines
@@ -292,19 +347,65 @@ pub(super) fn lines(reading: &Reading, whole: &Whole, found: &[Found]) -> Vec<St
 
 /// `Loop 1, at bar 5: 3 notes, for 4 written: 1|1 C2 .25 v110, 1|2 C2 .25 v110, 1|4 C2 .25 v110`
 fn one_loop(reading: &Reading, player: Id, one: &OneLoop, before: Option<&OneLoop>) -> String {
-    let notes = one.gave.notes.as_deref().unwrap_or_default();
+    let (song, gave) = (reading.song, &one.gave);
+    let begins = Bars::of_song(song).start_of(one.bar).unwrap_or(Ticks(0));
+    let at = LoopAt::new(song, player, begins);
+    // It was looked at before the edit was done, so there's nothing wrong with it.
+    let sets = sets_tried(song, player, gave, &settings_called).unwrap_or_default();
+    let mut values = sets.sets.iter().map(|(node, setting, points)| {
+        let name = reading.names.setting(*node, setting);
+        (name, at.value(reading, (*node, setting), points))
+    });
+    // The loop before, if it gave the same.
+    let same = |is_same: bool| before.filter(|_| is_same).map(|before| before.n);
+    let was = before.map(|before| &before.gave);
+    let gives = match on(song, player) {
+        Some(On::Setting(..)) => match same(was.is_some_and(|was| was.value == gave.value)) {
+            Some(n) => format!("the same as loop {n}"),
+            None => values.next().map_or(String::new(), |(_, value)| value),
+        },
+        Some(On::Song) if gave.tracks.is_empty() => "notes for no track".into(),
+        Some(On::Song) => match same(was.is_some_and(|was| was.tracks == gave.tracks)) {
+            Some(n) => format!("the same notes as loop {n}"),
+            None => on_tracks(gave),
+        },
+        _ => on_its_clip(reading, player, (one, before), &at),
+    };
+    let mut says = format!("Loop {}, at bar {}: {gives}", one.n, one.bar);
+    for (change, notes) in &gave.changed {
+        says += &format!(". {}", changed_in_words(*change, *notes));
+    }
+    if !gave.set.is_empty() {
+        match same(was.is_some_and(|was| was.set == gave.set)) {
+            Some(n) => says += &format!(". The same settings as loop {n}"),
+            None => says.extend(values.map(|(name, value)| format!(". {name}: {value}"))),
+        }
+    }
+    let all = sets.put_right.iter();
+    says.extend(all.map(|one| format!(". {}", put_right(reading, one))));
+    says
+}
+
+/// `3 notes, for 4 written: 1|1 C2 .25 v110, 1|2 C2 .25 v110, 1|4 C2 .25 v110`
+fn on_its_clip(
+    reading: &Reading,
+    player: Id,
+    (one, before): (&OneLoop, Option<&OneLoop>),
+    at: &LoopAt,
+) -> String {
+    let Some(notes) = &one.gave.notes else {
+        return "only settings, so what's written plays".into();
+    };
     let in_order = |notes: &[PlayersNote]| {
         let mut all = notes.to_vec();
         all.sort_by(|a, b| a.at.total_cmp(&b.at).then(a.pitch.total_cmp(&b.pitch)));
         all
     };
-    let (count, they) = match notes.len() {
-        1 => ("1 note".to_string(), "it's"),
-        n => (format!("{n} notes"), "they're"),
-    };
-    let gives = match before {
+    let count = counted(notes.len(), "note");
+    let they = if notes.len() == 1 { "it's" } else { "they're" };
+    match before {
         _ if notes.is_empty() => {
-            let clip = clip_called(reading.song, &reading.names, player);
+            let clip = on_called(reading.song, &reading.names, player);
             format!("no notes, so {clip} is silent in it")
         }
         Some(before) if before.gave.notes == one.gave.notes => {
@@ -312,19 +413,65 @@ fn one_loop(reading: &Reading, player: Id, one: &OneLoop, before: Option<&OneLoo
         }
         _ if in_order(notes) == in_order(&one.written) => format!("{count}, as {they} written"),
         _ => {
-            let all = notes_of(reading.song, player, &one.gave);
-            let more = all.len().saturating_sub(MOST_SHOWN);
-            let shown = all[..all.len() - more].join(", ");
-            let and_more = match more {
-                0 => String::new(),
-                more => format!(" and {more} more"),
-            };
-            let written = one.written.len();
-            format!("{count}, for {written} written: {shown}{and_more}")
+            let clip = clip_of(reading.song, player).and_then(|clip| reading.song.get(clip));
+            let track = clip.and_then(|clip| clip.owner());
+            let shown = some_of(at.notes(reading.song, track, notes));
+            format!("{count}, for {} written: {shown}", one.written.len())
         }
-    };
-    let changed = one.gave.changed.iter();
-    let changed = changed.map(|(change, notes)| changed_in_words(*change, *notes));
-    let changed: String = changed.map(|words| format!(". {words}")).collect();
-    format!("Loop {}, at bar {}: {gives}{changed}", one.n, one.bar)
+    }
+}
+
+/// `Bass 8 notes, Drums silent`
+fn on_tracks(gave: &Gave) -> String {
+    let each = gave.tracks.iter().map(|(name, notes)| match notes.len() {
+        0 => format!("{name} silent"),
+        n => format!("{name} {}", counted(n, "note")),
+    });
+    some_of(each.collect())
+}
+
+/// What a player on the song did nothing with: the tracks that have notes and got none, and those whose name isn't clear.
+fn left_out(loops: &[OneLoop]) -> Vec<String> {
+    let given = loops.iter().flat_map(|one| &one.gave.tracks);
+    let given: BTreeSet<&str> = given.map(|(name, _)| name.as_str()).collect();
+    let tracks = || loops.iter().flat_map(|one| one.tracks.iter());
+    let with_notes = tracks().filter(|(_, notes)| !notes.is_empty());
+    let with_notes: BTreeSet<&str> = with_notes.map(|(name, _)| name.as_str()).collect();
+    let names = loops.first().into_iter().flat_map(|one| one.tracks.iter());
+    // Capitals don't matter in a name.
+    let mut called: Vec<(String, Vec<&str>)> = vec![];
+    for (name, _) in names {
+        let plain = name.to_lowercase();
+        match called.iter_mut().find(|(one, _)| *one == plain) {
+            Some((_, all)) => all.push(name),
+            None => called.push((plain, vec![name])),
+        }
+    }
+    let mut lines = vec![];
+    let alone = called.iter().filter(|(_, all)| all.len() == 1);
+    let none = alone.map(|(_, all)| all[0]);
+    let none = none.filter(|name| with_notes.contains(name) && !given.contains(name));
+    let none: Vec<String> = none.map(str::to_string).collect();
+    if !none.is_empty() {
+        let they = if none.len() == 1 {
+            "it plays"
+        } else {
+            "they play"
+        };
+        lines.push(format!(
+            "Given nothing in either loop, so {they} as without this player: {}",
+            some_of(none)
+        ));
+    }
+    for (_, all) in called.iter().filter(|(_, all)| all.len() > 1) {
+        let many = match all.len() {
+            2 => "two".into(),
+            n => n.to_string(),
+        };
+        lines.push(format!(
+            "Left out: {many} tracks are called {}. Rename one to use them",
+            all[0]
+        ));
+    }
+    lines
 }
