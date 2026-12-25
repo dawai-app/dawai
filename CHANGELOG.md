@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- A cut in a clip that was waiting for a rename is now heard when the rename lands, not later. ([#1137](https://github.com/dawai-app/dawai/pull/1137))
+- Sound can now feed back through a Delay, as long as the loop stays inside one Notes box or outside all of them. Anything else is still refused, with the reason. ([#1127](https://github.com/dawai-app/dawai/pull/1127))
 - In the Clips grid you can rename, duplicate, cut, copy, paste, delete and move a clip by hand, and add and name a row. ([#1134](https://github.com/dawai-app/dawai/pull/1134))
 - A change to a clip that's cut twice is now heard at the right bar, not too early. ([#1132](https://github.com/dawai-app/dawai/pull/1132))
 - In Song, the menu on selected bars (right-click or ⌘↩) has Duplicate, Copy and Delete. ([#1124](https://github.com/dawai-app/dawai/pull/1124))
