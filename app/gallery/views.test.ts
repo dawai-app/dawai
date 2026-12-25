@@ -161,6 +161,7 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
 test("tempo, signature and key are one button, also when only the tempo shows", async () => {
   const { page } = await open("view=Song");
   await page.setViewportSize({ width: 1080, height: 900 });
+  await settled(page); // the bar is measured again
   const button = page.getByRole("button", { name: /122 bpm 4\/4 F minor/ });
   assert.equal((await button.innerText()).trim(), "122 bpm");
   await button.focus();
