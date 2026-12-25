@@ -120,6 +120,7 @@ test("a new connection goes a quarter of the way, and never more than 6 dB or ×
   assert.equal(first("db", "evenly", 48), 6, "anything in dB");
   assert.equal(first("db", "evenly", 12), 3);
   assert.equal(first("hz", "semitones", 96), 24);
+  assert.equal(first("hz", "semitones", 119.59), 29.9, "as round as dragging leaves it");
   assert.equal(first("percent", "evenly", 100), 25);
   assert.equal(first("count", "evenly", 2), 1, "a whole number, and never none");
   assert.equal(first("beats", "times", 64), 2);

@@ -1,6 +1,6 @@
 // What a person does to a macro's list, as requests to dawai, and what the notices say of it.
 import type { Act } from "../views/model.ts";
-import { curly, reason, type Notice, type telling, type Window } from "./act.ts";
+import { curly, reason, sentence, type Notice, type telling, type Window } from "./act.ts";
 import type { Dawai } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
 import { firstAmount } from "./units.ts";
@@ -48,7 +48,8 @@ export function macroActs({ dawai, change, tell, notice, window: { gesture } }: 
       const fresh = by ? undefined : newMacro(), name = by?.name ?? fresh!.name;
       const cable: Step = { make: { id: "?cable", kind: "cable", from: by?.id ?? ("?macro" as Ref), to: node.id, into: s.id, amount: firstAmount({ unit: s.unit, moves: s.moves, ...s.amount }) } };
       const o = await change(fresh ? [fresh.make, cable] : [cable], fresh?.group);
-      if (o.is === "refused" && quiet) return { refused: curly(reason(o.why)) };
+      // Only what's wrong, such as which way a loop goes: how to mend it is written for agents.
+      if (o.is === "refused" && quiet) return { refused: sentence(o.why.wrong).trim() };
       if (o.is !== "done") return void tell(o, { name, done: "connected", doing: "connecting" });
       const id = by?.id ?? o.ids?.["?macro"], link = o.ids?.["?cable"];
       if (!id || !link) return;
