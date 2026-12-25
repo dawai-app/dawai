@@ -4,3 +4,7 @@ Tried on 25 December 2026 with changes made for it, for [#998](https://github.co
 
 - The first change that went in through the queue was #1013. This page was the third.
 - **Nothing can be pushed to a branch in the queue,** not while it's tested and not while it waits. GitHub refuses it with "protected branch hook declined", and the test goes on with the commit that was read.
+- **It takes 11 to 12 minutes a change.** #1013 went in at 01:00:33 UTC and was in main at 01:12:14. Main is then exactly the commit that was tested, and its message is the pull request's title and description. A changelog line takes half a minute once it's at the front.
+- **One that fails** (#1031, on purpose) comes out, and main stays as it was. Our comment says what failed. It comes about 26 seconds before GitHub takes the change out, so a look in between still shows it in the queue.
+- **One that clashes** with a change ahead of it (#1041) is let in without a word. It waits its turn and comes out the moment the other one is merged. It's never tested, and no comment comes. aaw wakes whoever waits, because the pull request now has conflicts with main.
+- **One that's taken out by hand** wakes nobody.
