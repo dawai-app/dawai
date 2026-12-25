@@ -160,6 +160,41 @@ test("bars: dragged over empty lanes and tracks, copied right after with ⌘D, a
   assert.deepEqual(faults, []);
 });
 
+test("the menu on selected bars duplicates, copies and deletes them, by mouse and keyboard", async () => {
+  const { page, faults, ids, x, y, drag } = await open();
+  await drag(["Bass", 3.5], ["Chords", 6.5]);
+  await page.mouse.up();
+  await saying(page, "bars 3 to 6 selected on 2 tracks");
+  const menu = page.getByRole("menu", { name: "Selected bars" });
+  const acts = () => pretend(page, (p) => { p.acts = { did: [] }; });
+  const choose = async (name: string) => { await menu.locator("button", { hasText: name }).click(); await menu.waitFor({ state: "detached" }); };
+  await page.mouse.click(x(4.5), await y("Bass"), { button: "right" });
+  await menu.waitFor();
+  assert.deepEqual(await menu.locator("button").evaluateAll((all) => all.map((e) => [e.querySelectorAll("span")[1]!.textContent, e.querySelector("kbd")?.textContent])), [["Loop these bars", "L"], ["Duplicate", "⌘D"], ["Copy", "⌘C"], ["Delete", "⌫"]]);
+  await settled(page);
+  assert.deepEqual(await problems(page), []);
+  await acts();
+  await choose("Duplicate");
+  await saying(page, "bars 7 to 10 selected on 2 tracks");
+  await lane(page, "Bass").focus();
+  await page.keyboard.press("Meta+Enter");
+  await choose("Copy");
+  await saying(page, "bars 7 to 10 selected on 2 tracks"); // copying leaves them selected
+  await page.keyboard.press("Meta+Enter"); // the lane has the keyboard again
+  await acts();
+  await choose("Delete");
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 2);
+  const tracks = [ids.bass, ids.chords];
+  assert.deepEqual(await asked(page), [[{ do: "copy_bars", tracks, from: 8, until: 24, to: 24 }], [{ do: "clear", tracks, from: 24, until: 40 }]]);
+  // What was copied from the menu is what ⌘V puts back.
+  await acts();
+  await page.keyboard.press("Meta+v");
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.filter((m) => m.is === "edit").length === 3);
+  assert.equal(((await asked(page)).at(-1) as { do: string }[])[0]!.do, "put_clip");
+  assert.deepEqual(faults, []);
+  await gallery.done(page);
+});
+
 test("by keyboard: the arrows, the clip's menu, copy, delete and paste where it was, and Enter for a new clip", async () => {
   const { page, faults, ids } = await open();
   await lane(page, "Bass").focus();

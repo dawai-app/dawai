@@ -224,7 +224,13 @@ export function useClips(given: Given) {
   const barLines = (): MenuItem[] => {
     const { bars } = picked, { song, now, act } = latest.current.part;
     const looping = !!bars && !!(song.loop?.waiting || song.loop?.now?.on) && bandIsOver(song, bars);
-    return bars ? [{ name: "Loop these bars", keys: "L", ticked: looping, cannot: notYet(act, "loop"), onPress: () => pressLoop(song, act, now.beat(), bars) }] : [];
+    // The rest do to the bars what their keys do, in the words and order of a clip's menu.
+    return bars ? [
+      { name: "Loop these bars", keys: "L", ticked: looping, cannot: notYet(act, "loop"), onPress: () => pressLoop(song, act, now.beat(), bars) },
+      { name: "Duplicate", keys: "⌘D", onPress: duplicate },
+      { name: "Copy", keys: "⌘C", onPress: copy },
+      { name: "Delete", keys: "⌫", onPress: () => remove() },
+    ] : [];
   };
 
   /* ---- With the keyboard ---- */
