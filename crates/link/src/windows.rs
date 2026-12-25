@@ -33,9 +33,23 @@ const SLOW: &str =
     "the disk is slow, so the last changes aren't on it yet. dawai is still saving them";
 
 /// What can always be asked for.
-const TAKES: [&str; 15] = [
-    "edit", "turn", "undo", "cancel", "play", "pause", "silence", "jump", "loop", "launch", "stop",
-    "back", "solo", "unsolo", "save",
+const TAKES: [&str; 16] = [
+    "edit",
+    "turn",
+    "undo",
+    "cancel",
+    "play",
+    "pause",
+    "silence",
+    "jump",
+    "loop",
+    "launch",
+    "stop",
+    "back",
+    "solo",
+    "unsolo",
+    "give_back",
+    "save",
 ];
 /// How many of the next bars a window is told.
 const BARS: usize = 8;
@@ -398,6 +412,7 @@ impl Windows {
         let mut waiting = stage.waiting();
         let unheard = stage.unheard();
         waiting.retain(|one| !unheard.comes_to_nothing(one.number));
+        let settings = stage.settings();
         let mut now = Now {
             people: messages::people(dawai.people()),
             waiting: messages::waiting(&waiting, stage.looping().is_some_and(|now| now.is_on)),
@@ -407,7 +422,8 @@ impl Windows {
             plays: messages::plays(&stage.tracks()),
             solo: messages::solo(&stage.soloed(), &stage.unheard_by_solo()),
             bars: messages::bars(&stage.next_bars(BARS)),
-            moved: messages::moved(&stage.settings()),
+            moved: messages::moved(&settings),
+            taken: messages::taken(&settings),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -432,6 +448,7 @@ impl Windows {
         let moved = now.moved_since(&self.now);
         let new = now.since(&self.now);
         let soloed = now.solo_since(&self.now);
+        let taken = now.taken_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -446,6 +463,7 @@ impl Windows {
         }
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
+        all.extend(taken.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];
@@ -743,7 +761,7 @@ impl Windows {
                     Err(refused) => Answer::refused(number, &refused, &nothing_new, &self.you),
                 }
             }
-            ("launch" | "stop" | "back" | "solo" | "unsolo", _) => {
+            ("launch" | "stop" | "back" | "solo" | "unsolo" | "give_back", _) => {
                 let records = dawai.stage().song().records();
                 let asked = match performs::read(what, |name| ask.get(name), records) {
                     Ok(asked) => asked,
