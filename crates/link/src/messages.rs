@@ -24,8 +24,19 @@ pub struct Someone {
     pub id: String,
     pub name: String,
     pub is_person: bool,
-    /// An agent that has used dawai since dawai was started.
-    pub has_called: bool,
+    /// Nothing for a person, for an agent from an earlier time, and for one that has long been quiet.
+    pub is: Option<Is>,
+}
+
+/// What an agent is doing, as far as dawai can know.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Is {
+    /// A call of its runs.
+    Working,
+    /// It called in the last ten minutes, or has something waiting or running.
+    Here,
+    /// Neither, for less than an hour.
+    Quiet,
 }
 
 pub fn no(other_version: bool) -> Vec<u8> {
@@ -362,9 +373,13 @@ pub fn keeps(all: impl Iterator<Item = (u64, usize)>) -> Json {
 pub fn people(all: &[Someone]) -> Json {
     let each = all.iter().map(|one| {
         let mut line = json!({"id": one.id, "name": one.name, "person": one.is_person});
-        // "working" and "quiet" can join later. Without it, the agent is from an earlier time.
-        if one.has_called {
-            line["is"] = "here".into();
+        if let Some(is) = one.is {
+            let is = match is {
+                Is::Working => "working",
+                Is::Here => "here",
+                Is::Quiet => "quiet",
+            };
+            line["is"] = is.into();
         }
         line
     });
@@ -1397,15 +1412,17 @@ mod tests {
     fn the_plain_messages_are_the_examples() {
         let takes = ["edit", "undo", "cancel", "play", "pause", "jump"];
         let people = [
-            ("p1", "Anna", true),
-            ("a2", "Moss", false),
-            ("a3", "Pico", false),
+            ("p1", "Anna", None),
+            ("a2", "Moss", Some(Is::Working)),
+            ("a3", "Pico", None),
+            ("a4", "Fern", Some(Is::Here)),
+            ("a5", "Wren", Some(Is::Quiet)),
         ];
-        let someone = people.map(|(id, name, is_person)| Someone {
+        let someone = people.map(|(id, name, is)| Someone {
             id: id.into(),
             name: name.into(),
-            is_person,
-            has_called: id == "a2",
+            is_person: id == "p1",
+            is,
         });
         let place = Playback {
             is_playing: true,

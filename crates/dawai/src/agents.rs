@@ -9,6 +9,7 @@ use stage::{Act, Ask, Asked, Cancelled, Refused, Stage, ToRun};
 use std::io;
 use std::net::TcpListener;
 use std::sync::mpsc::Receiver;
+use std::time::Instant;
 use time::Ticks;
 use tools::{
     Agents, BroughtIn, Closing, Door, Exporter, Exporting, Failed, Find, Key, Listens, NotHere,
@@ -155,8 +156,12 @@ impl tools::Dawai for OpenSong {
         self.joins(who, name);
     }
 
-    fn called(&mut self, who: &Who) {
-        self.called(who);
+    fn called(&mut self, who: &Who, now: Instant) {
+        self.called(who, now);
+    }
+
+    fn call_ended(&mut self, who: &Who, now: Instant) {
+        self.call_ended(who, now);
     }
 
     fn heard_up_to(&self) -> Ticks {

@@ -158,6 +158,13 @@ impl Own {
     }
 }
 
+/// Whether this agent has an edit or a cue waiting, or a ramp or a player that runs.
+pub fn has_something_going(stage: &Stage, who: &Who) -> bool {
+    stage.waiting().iter().any(|one| one.who == *who)
+        || !ramps::under_way(stage, who).is_empty()
+        || !players::under_way(stage, who).is_empty()
+}
+
 /// The same question [`news`] answers, what landed since the agent's last call, and what it has going itself, or the refusal
 /// that `look` would give. Nothing counts as seen.
 pub(crate) fn before_waiting(call: &mut Call) -> Result<(News, Option<String>, Own), Refusal> {
