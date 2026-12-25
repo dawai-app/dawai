@@ -206,6 +206,9 @@ test("a selected point's value is typed, from Enter or its menu: one move_points
   await page.getByRole("status").filter({ hasText: "2 kHz, 9.1, selected" }).waitFor({ state: "attached" });
   await page.keyboard.press("Enter");
   assert.equal(await field.inputValue(), "2 kHz");
+  await field.press("Enter"); // nothing typed: it closes, and sends nothing
+  await panel.waitFor({ state: "hidden" });
+  await page.keyboard.press("Enter"); // the point is still selected
   await field.fill("loud");
   await field.press("Enter");
   await panel.getByText("Type a value such as 800 Hz or A2").waitFor();

@@ -194,12 +194,45 @@ test("a refused cancel says so under its row", async () => {
   assert.ok(await held.evaluate((e) => e === document.activeElement || e.contains(document.activeElement)), "it goes to that line");
 });
 
+test("solo is asked for, shows once dawai says so, and a soloed track that's removed is said", async () => {
+  const { page, faults } = await gallery.open("view=Clips&pretend");
+  const solo = page.getByRole("button", { name: "Solo Bass" });
+  const is = (on: boolean) => page.waitForFunction((on) => document.querySelector('[aria-label="Solo Bass"]')?.getAttribute("aria-pressed") === String(on), on);
+  await solo.click();
+  await is(true);
+  await page.locator(".solo-note").waitFor();
+  await solo.click();
+  await is(false);
+  await solo.click();
+  await is(true);
+  await page.getByRole("button", { name: "Clear solo" }).click();
+  await is(false);
+  assert.deepEqual((await asked(page)).map((a) => a.is), ["solo", "unsolo", "solo", "unsolo"]);
+  // An agent removes one of two soloed tracks, and then the only one. Neither is selected.
+  const remove = (name: string) => page.evaluate((name) => {
+    const { pretend } = window as unknown as Its;
+    pretend.by("a2", { remove: [...pretend.song.values()].find((x) => x.kind === "track" && x.name === name)!.id });
+  }, name);
+  await solo.click();
+  await page.getByRole("button", { name: "Solo Chords" }).click();
+  await answered(page);
+  await remove("Chords");
+  await says(page, "Moss removed “Chords”. Bass is still soloed.");
+  await remove("Bass");
+  await says(page, "Moss removed “Bass”. It was soloed, so the other tracks are heard again.");
+  await page.locator(".solo-note").waitFor({ state: "detached" });
+  // Brought back, it's soloed as it was.
+  await page.getByRole("button", { name: "Undo theirs" }).click();
+  await is(true);
+  assert.deepEqual(faults, []);
+});
+
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
     // A dawai that can't launch: one that takes none of those requests.
     await knob(page).waitFor();
-    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back"].includes(t)); p.cut(); });
+    await pretend(page, (p) => { p.takes = p.takes.filter((t) => !["launch", "stop", "back", "solo", "unsolo"].includes(t)); p.cut(); });
     await page.waitForFunction(() => !(window as unknown as Its).dawai.known().takes.has("launch") && (window as unknown as Its).dawai.known().state === "on");
     await settled(page);
     for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1"] : ["Launch Reply"])]) {
@@ -301,7 +334,7 @@ test("a hand that takes a moving knob or level begins where it is, and Escape go
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await answered(page);
-  assert.equal(await knob(page).getAttribute("aria-valuetext"), "35 %", "the song has what it had");
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), "Left at 35 %. Something else is moving it.", "the song has what it had");
   await moves(70, -50);
   await knob(page).press("ArrowUp");
   await answered(page);
@@ -339,9 +372,11 @@ test("a knob and a level show where they are while something moves them, and a h
   const at = await hand();
   assert.notEqual(at, still[0]);
   assert.ok(Math.abs(Number(await live()) - 10 / 66) < 0.001, `${await live()}`);
-  assert.deepEqual([await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")], says, "the words stay, or each step would be read out");
+  const words = async () => [await knob(page).getAttribute("aria-valuetext"), await level.getAttribute("aria-valuetext")];
+  assert.deepEqual(await words(), says.map((stored) => `Left at ${stored}. Something else is moving it.`));
   await moves(90);
   await frames(page);
+  assert.deepEqual(await words(), says.map((stored) => `Left at ${stored}. Something else is moving it.`), "a step isn't read out");
   assert.notEqual(await hand(), at);
   // The hand has the level now, and only that.
   const b = (await level.boundingBox())!;
@@ -355,6 +390,7 @@ test("a knob and a level show where they are while something moves them, and a h
   await moves();
   await frames(page);
   assert.deepEqual(await hand(), still[0]);
+  assert.equal(await knob(page).getAttribute("aria-valuetext"), says[0]);
 });
 
 test("a change made while it plays: said once after each Play, whose it is, and a button from then on", async () => {

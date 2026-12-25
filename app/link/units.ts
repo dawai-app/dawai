@@ -76,6 +76,27 @@ export function written(s: Scale, x: number, names: readonly string[] = NOTES): 
   }
 }
 
+/** The same for a number that's on the move, which is told about 30 times a second: with as many digits from one moment
+ *  to the next, so the words don't jump about in width. */
+export function moving(s: Scale, x: number, names: readonly string[] = NOTES): string {
+  const fixed = (n: number, many: number) => (Number(n.toFixed(many)) === 0 ? 0 : n).toFixed(many);
+  /** Three figures: "8.20", "82.0", "820". */
+  const three = (n: number) => fixed(n, Math.abs(n) < 9.995 ? 2 : Math.abs(n) < 99.95 ? 1 : 0);
+  switch (s.unit) {
+    case "level": return x <= ends(s)[0] ? "off" : `${fixed(x, 1)} dB`;
+    case "db": return `${fixed(x, 1)} dB`;
+    case "hz": return Math.abs(x) >= 999.5 ? `${three(x / 1000)} kHz` : `${three(x)} Hz`;
+    case "ms": return Math.abs(x) >= 999.5 ? `${three(x / 1000)} s` : `${three(x)} ms`;
+    case "semitones": return `${Number(x.toFixed(1)) > 0 ? "+" : ""}${fixed(x, 1)} st`;
+    case "percent": return `${fixed(x, 0)} %`;
+    case "beats": return `${fixed(x, 2)} beats`;
+    case "ratio": return `${fixed(x, 1)}:1`;
+    case "choice": case "count": return written(s, Math.round(x), names);
+    case "switch": return written(s, Number(x > 0.5), names);
+    default: return written(s, x, names);
+  }
+}
+
 // Reading what's typed: as `Setting::read` and `Setting::check` in crates/kit, case by case.
 
 /** A number as Rust reads one, such as "2.5", "+3" or "1e3". Not "0x10" or "Infinity". */

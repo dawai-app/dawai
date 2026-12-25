@@ -16,6 +16,14 @@ pub fn helper() -> Helper {
     }
 }
 
+/// One that gives a player far more time, for what isn't about time: a slow computer changes nothing then.
+pub fn patient_helper() -> Helper {
+    Helper {
+        words: vec!["patiently".into()],
+        ..helper()
+    }
+}
+
 /// A player on a setting, which can give back one number or text. `inside` starts on line 2.
 pub fn ask(inside: &str) -> Ask {
     let code = format!(

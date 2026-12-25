@@ -8,8 +8,8 @@ use serde_json::{Map, Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
-    Act, IsSet, Looping, Loops, NextBar, NoteTool, OnTrack, Refused, SettingTaken, Taker,
-    ToolSetting, TrackPlays, Waiting, note_tools,
+    Act, IsSet, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused, SettingTaken,
+    Taker, ToolSetting, TrackPlays, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -240,7 +240,6 @@ impl Now {
             ("waiting", &self.waiting, &before.waiting),
             ("plays", &self.plays, &before.plays),
             ("loop", &self.loops, &before.loops),
-            ("solo", &self.solo, &before.solo),
             ("bars", &self.bars, &before.bars),
             ("playback", &self.playback, &before.playback),
             ("saving", &self.saving, &before.saving),
@@ -249,6 +248,12 @@ impl Now {
         let new = all.into_iter().filter(|(_, now, before)| now != before);
         new.map(|(name, now, _)| text(&json!({"is": name, name: now})))
             .collect()
+    }
+
+    /// Who's soloed, if that's news. Like `moved_since`, it comes after the changes that go with it.
+    pub fn solo_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.solo != before.solo;
+        new.then(|| text(&json!({"is": "solo", "solo": self.solo})))
     }
 }
 
@@ -467,27 +472,59 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
 }
 
 /// On the connection for what can be dropped.
-pub fn place_now(
-    now: &Playback,
-    levels: &Map<String, Json>,
-    moving: &Map<String, Json>,
-) -> Vec<u8> {
+pub fn place_now(now: &Playback, levels: &Map<String, Json>, settings: &SettingsNow) -> Vec<u8> {
     let place = where_it_is(now);
-    text(
-        &json!({"is": "place", "turn": now.turn, "place": place, "levels": levels, "moving": moving}),
-    )
+    text(&json!({
+        "is": "place",
+        "turn": now.turn,
+        "place": place,
+        "levels": levels,
+        "moving": settings.moving,
+        "movers": settings.movers,
+    }))
 }
 
-/// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
-pub fn moving(all: &[(Id, String, f32)]) -> Map<String, Json> {
-    let mut nodes = Map::new();
-    for (node, setting, is) in all {
-        // As short as it's written, and not with the digits it gets by being made longer.
-        let is: f64 = is.to_string().parse().unwrap_or(f64::from(*is));
-        let node = nodes.entry(node.to_string()).or_insert_with(|| json!({}));
-        node[setting] = is.into();
+/// The settings that something else than a hand has, each at another value than the song's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SettingsNow {
+    /// `{"n5": {"cutoff": 812.3}}`, each in its own unit.
+    pub moving: Map<String, Json>,
+    /// What has each of those: `{"n5": {"cutoff": {"does": "curve"}}}`. One that isn't here isn't known.
+    pub movers: Map<String, Json>,
+}
+
+impl SettingsNow {
+    /// Whoever isn't one of the `people` isn't named: a window couldn't say who that is.
+    pub fn new(all: &[Moving], people: &[Someone]) -> SettingsNow {
+        let mut now = SettingsNow::default();
+        for one in all {
+            let node = one.node.to_string();
+            // As short as it's written, and not with the digits it gets by being made longer.
+            let is: f64 = one.is.to_string().parse().unwrap_or(f64::from(one.is));
+            if let Some(by) = &one.by {
+                let of = now.movers.entry(node.clone()).or_insert_with(|| json!({}));
+                of[&one.setting] = mover(by, people);
+            }
+            let of = now.moving.entry(node).or_insert_with(|| json!({}));
+            of[&one.setting] = is.into();
+        }
+        now
     }
-    nodes
+}
+
+fn mover(by: &Mover, people: &[Someone]) -> Json {
+    let Mover::Ramp { who, on_its_way } = by else {
+        return json!({"does": "curve"});
+    };
+    let mut said = json!({"does": "ramp", "on": on_its_way.is_some()});
+    if people.iter().any(|one| one.id == who.id()) {
+        said["by"] = who.id().into();
+    }
+    if let Some((to, ends)) = on_its_way {
+        said["to"] = json!(to);
+        said["ends"] = json!(ends.quarters());
+    }
+    said
 }
 
 /// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.
@@ -1050,12 +1087,29 @@ mod tests {
             back: Some((Ticks::from_quarters(136.5), Ticks::from_quarters(64.0))),
             ..place.clone()
         };
+        let ramp = |who, on_its_way| {
+            let who = Who::new(who);
+            Some(Mover::Ramp { who, on_its_way })
+        };
+        let on = Some((2_000.0, Ticks::from_quarters(136.5)));
+        let settings = [
+            (5, "cutoff", 812.3, ramp("a2", on)),
+            (5, "resonance", 40.0, Some(Mover::Curve)),
+            (6, "level", -9.5, ramp("a3", None)),
+        ];
+        let settings = settings.map(|(node, setting, is, by)| stage::Moving {
+            node: Id::new(Kind::Node, node),
+            setting: setting.into(),
+            is,
+            by,
+        });
+        let settings = SettingsNow::new(&settings, &someone);
         // The example's places aren't on a whole tick.
         assert_eq!(
             shape(&json(place_now(
                 &later,
                 &levels(&[(Id::new(Kind::Track, 10), [0.41, 0.38])]),
-                &moving(&[(Id::new(Kind::Node, 5), "cutoff".into(), 812.3)])
+                &settings
             ))),
             shape(&example("dawai-place"))
         );
@@ -1171,10 +1225,14 @@ mod tests {
             ),
             (
                 "dawai-solo",
-                now(Now {
-                    solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
-                    ..Now::default()
-                }),
+                json(
+                    Now {
+                        solo: solo(&[(id("t10"), Who::new("p1"))], &[id("t11"), id("t12")]),
+                        ..Now::default()
+                    }
+                    .solo_since(&Now::default())
+                    .unwrap(),
+                ),
             ),
             (
                 "dawai-bars",
@@ -1228,6 +1286,26 @@ mod tests {
             })),
             json!({"is": "fault", "wrong": "A", "fix": "B"})
         );
+    }
+
+    #[test]
+    fn what_isnt_known_of_a_setting_that_moves_isnt_said() {
+        let at = |node, by| stage::Moving {
+            node: Id::new(Kind::Node, node),
+            setting: "cutoff".into(),
+            is: 0.1,
+            by,
+        };
+        let gone = Mover::Ramp {
+            who: Who::new("a9"),
+            on_its_way: None,
+        };
+        let now = SettingsNow::new(&[at(5, None), at(6, Some(gone))], &[]);
+        let is = json!({"n5": {"cutoff": 0.1}, "n6": {"cutoff": 0.1}});
+        assert_eq!(json!(now.moving), is);
+        // Nobody knows who a9 is.
+        let by = json!({"n6": {"cutoff": {"does": "ramp", "on": false}}});
+        assert_eq!(json!(now.movers), by);
     }
 
     #[test]

@@ -4,14 +4,14 @@
 // While something is dragged, the window shows a draft and asks for nothing. Letting go asks once. The draft stays until the
 // answer: the window doesn't show an action before that, so the clip would jump back for a moment.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type PointerEvent as Press, type ReactNode, type RefObject } from "react";
-import { ActionsAt, keyName, Rename } from "../look/index.ts";
+import { ActionsAt, keyName, Rename, type MenuItem } from "../look/index.ts";
 import { barAt, position, startOf } from "./bars.ts";
 import { clipMenu } from "./clipmenu.ts";
 import { follow } from "./drag.ts";
 import { stepOf } from "./grid.tsx";
 import { Lane, says } from "./lane.tsx";
-import { aloud, bandOf } from "./loop.ts";
-import { closes, type Song } from "./model.ts";
+import { aloud, bandIsOver, bandOf, pressLoop } from "./loop.ts";
+import { closes, notYet, type Song } from "./model.ts";
 import { board, clipAt, clipsOf, landing, pasting, roomAt, span, stayed, stretched, trimmed, type Bars, type Draft, type Picked, type Place, type There } from "./picked.ts";
 import type { LanePart, Part, Slots } from "./slot.ts";
 import { near, nextLine, snapTo } from "./snap.ts";
@@ -33,7 +33,7 @@ interface Dragged { held?: There; all: There[]; doing: "moved" | "copied" | "tri
 
 /** What all lanes share. `menu` goes anywhere beside them. */
 export function useClips(given: Given) {
-  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number }>(), [renaming, setRenaming] = useState<string>();
+  const latest = useRef(given), drag = useRef<Dragged>(undefined), asking = useRef(0), [menu, setMenu] = useState<{ x: number; y: number; bars?: true }>(), [renaming, setRenaming] = useState<string>();
   latest.current = given;
   const { page, line, picked } = given, { song } = given.part;
   const tracks = () => latest.current.part.song.tracks, ids = () => tracks().map((t) => t.id), trackOf = (id: string) => tracks().find((t) => t.id === id);
@@ -151,7 +151,12 @@ export function useClips(given: Given) {
     if (clip) latest.current.onOpen(track, clip.from); else void add(track, beat);
   };
   const opens = (e: MouseEvent<HTMLElement>, track: string) => {
-    const id = under(e, track).clip?.clip.id;
+    const { beat, clip } = under(e, track), { bars } = picked, id = clip?.clip.id;
+    // Anywhere in the selected bars it's theirs, also on a clip in them.
+    if (bars?.tracks.includes(track) && beat >= bars.from && beat < bars.to) {
+      e.preventDefault();
+      return setMenu({ x: e.clientX, y: e.clientY, bars: true });
+    }
     if (id === undefined) return;
     e.preventDefault();
     if (!picked.clips.has(id)) picked.choose([id]);
@@ -215,6 +220,12 @@ export function useClips(given: Given) {
     line.reveal(Math.min(...all.map((c) => c.at)));
   };
   const lines = () => { const all = chosen(); return all.length ? clipMenu({ view: "Song", act: act(), open: () => latest.current.onOpen(all[0]!.track, all[0]!.is.from), rename, duplicate, split: () => void split(), copy, toClips: () => void ask(() => act().copyToClips(all.map((c) => c.id))), remove: () => remove() }) : []; };
+
+  const barLines = (): MenuItem[] => {
+    const { bars } = picked, { song, now, act } = latest.current.part;
+    const looping = !!bars && !!(song.loop?.waiting || song.loop?.now?.on) && bandIsOver(song, bars);
+    return bars ? [{ name: "Loop these bars", keys: "L", ticked: looping, cannot: notYet(act, "loop"), onPress: () => pressLoop(song, act, now.beat(), bars) }] : [];
+  };
 
   /* ---- With the keyboard ---- */
 
@@ -285,6 +296,10 @@ export function useClips(given: Given) {
       if (!e.repeat || !asking.current) stretch(name === "⌥⇧→" ? 1 : -1);
     } else if (to && keys !== undefined) {
       if (keys !== "⌥" || !e.repeat || !asking.current) arrow(to === "→" || to === "↓" ? 1 : -1, to === "→" || to === "←", keys, track);
+    } else if (name === "⌘↩" && picked.bars) {
+      const { tracks, from } = picked.bars, lane = picked.place && picked.bars.tracks.includes(picked.place.track) ? picked.place.track : tracks[0]!, box = laneOf(lane)?.getBoundingClientRect();
+      if (!box) return;
+      once(() => setMenu({ x: box.left + Math.max(0, Math.min(line.wide, line.x(from))) + 8, y: box.top + box.height / 2, bars: true }));
     } else if (name === "⌘↩") {
       const [first] = chosen(), box = first && laneOf(first.track)?.getBoundingClientRect();
       if (!first || !box) return;
@@ -305,7 +320,7 @@ export function useClips(given: Given) {
     e.preventDefault();
   }
 
-  const shown: ReactNode = menu && <ActionsAt at={menu} label="Clip" items={lines()} onClose={() => setMenu(undefined)} />;
+  const shown: ReactNode = menu && <ActionsAt at={menu} label={menu.bars ? "Selected bars" : "Clip"} items={menu.bars ? barLines() : lines()} onClose={() => setMenu(undefined)} />;
   /** The pointer says where an edge can be taken. */
   const point = (e: Press<HTMLElement>, track: string) => {
     if (drag.current) return;

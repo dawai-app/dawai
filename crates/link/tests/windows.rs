@@ -3,7 +3,7 @@ use common::{Desk, SECRET, Window, agent};
 use serde_json::{Value, json};
 use song::{
     AddNode, AddTrack, By, ClipAt, CurveOf, HoldSwitch, Id, Kind, NewClip, NewNote, Place,
-    PutPoints, Records, RowAt, Song, Step, Timed,
+    PutPoints, Records, RowAt, Song, Step, Timed, Who,
 };
 use stage::{Ask, Stage, When};
 use time::{TICKS_PER_QUARTER, Ticks};
@@ -562,6 +562,52 @@ fn while_it_plays_the_place_alone_is_no_news() {
         let ask = window.asks(json!({"is": "silence"}));
         assert_eq!(window.plays(ask)["playback"]["playing"], json!(false));
     }
+}
+
+/// Paused, a ramp that's stopped stays right where it is, and only what the window is told of it is different.
+#[test]
+fn while_paused_a_window_hears_when_only_what_moves_a_setting_is_different() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let track = Id::new(Kind::Track, 10);
+    while !desk.sounds(&[(track, [0.5, 0.25])]) {}
+    desk.sounds(&[]);
+    let is = |by| {
+        desk.does(|dawai| {
+            let setting = "cutoff".into();
+            let node = Id::new(Kind::Node, 5);
+            dawai.moving = vec![stage::Moving {
+                node,
+                setting,
+                is: 800.0,
+                by: Some(by),
+            }];
+        });
+        desk.sounds(&[]);
+    };
+    let ramp = |on_its_way| stage::Mover::Ramp {
+        who: Who::new("p1"),
+        on_its_way,
+    };
+    let mut hears = |on: bool| {
+        let mut told = (0..100).map(|_| places.hears("place"));
+        let told = told.find(|place| place["movers"]["n5"]["cutoff"]["on"] == on);
+        let told = told.expect("it's told");
+        assert_eq!(told["moving"], json!({"n5": {"cutoff": 800.0}}));
+        told["movers"]["n5"]["cutoff"].clone()
+    };
+    is(ramp(Some((2_000.0, Ticks::from_quarters(136.5)))));
+    let on = json!({"does": "ramp", "by": "p1", "on": true, "to": 2_000.0, "ends": 136.5});
+    assert_eq!(hears(true), on);
+    is(ramp(None));
+    assert_eq!(
+        hears(false),
+        json!({"does": "ramp", "by": "p1", "on": false})
+    );
 }
 
 /// Paused, an echo still comes back after a gap. The window hears of the gap once.
@@ -1625,6 +1671,37 @@ fn a_window_is_told_what_is_soloed_by_whom_and_what_cant_be_heard_for_it() {
     assert_eq!(
         last(&all, "solo")["solo"],
         json!({"tracks": [], "unheard": []})
+    );
+}
+
+#[test]
+fn a_window_solos_at_once_and_hears_that_a_soloed_track_went_only_after_its_removal() {
+    let (desk, mut window, [bass, ..]) = with_a_clip_in_the_grid();
+    desk.does(|dawai| drop(dawai.stage.play_to(24_000)));
+    // Without a moment it's now, though the song plays.
+    let ask = window.asks(json!({"is": "solo", "track": bass}));
+    let all = window.until(ask);
+    let told = &last(&all, "solo")["solo"]["tracks"];
+    assert_eq!(told, &json!([{"track": bass, "by": "p1"}]), "{all:?}");
+    let ask = window.asks(json!({"is": "unsolo", "track": bass}));
+    let all = window.until(ask);
+    assert_eq!(last(&all, "solo")["solo"]["tracks"], json!([]));
+    let ask = window.asks(json!({"is": "solo", "track": bass}));
+    window.until(ask);
+    let ask = window.asks(json!({"is": "unsolo", "all": true}));
+    let all = window.until(ask);
+    assert_eq!(last(&all, "solo")["solo"]["tracks"], json!([]));
+    let ask = window.asks(json!({"is": "solo", "track": bass}));
+    window.until(ask);
+    let ask = window.asks(json!({"is": "edit", "steps": [{"remove": bass}]}));
+    let mut all = window.until(ask);
+    // It's after the change, which the answer is inside, so it's there by the next answer.
+    let next = window.asks(json!({"is": "play"}));
+    all.extend(window.until(next));
+    let at = |is: &str| all.iter().position(|one| one["is"] == is);
+    assert!(
+        at("change").is_some() && at("change") < at("solo"),
+        "{all:?}"
     );
 }
 

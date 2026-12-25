@@ -172,7 +172,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       else if (key === " ") act.play();
       else if (key === "m" && selected) act.mute(selected);
       else if (key === "s" && selected) act.solo(selected);
-      else if (key === "l") pressLoop(song, act, now.beat());
+      else if (key === "l") pressLoop(song, act, now.beat(), view === "Song" ? picked.bars : undefined);
       else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
       else return;
       e.preventDefault();
@@ -218,7 +218,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
       removeEventListener("keydown", add);
       removeEventListener("keyup", release);
     };
-  }, [act, selected, trouble, fault, view, line, song, now]);
+  }, [act, selected, trouble, fault, view, line, song, now, picked]);
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {
