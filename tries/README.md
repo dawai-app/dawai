@@ -804,6 +804,34 @@ Written on 25 December 2026, before it. epic-lead-6 asked for it: players (#140)
 
 **Rehearsed** with two made-up players at once, over gaps of 16 bars, a keep of 16 bars and a stop. No loop was late. The playback gave the same replies, chance and all. The kept hi-hats and bass had the notes that had played: 103 and 32.
 
+### The players try, as it went
+
+On 25 December 2026, by helper-37 (opus), on 3d73d2e. Judged by its log, answers and our playback. Nobody has heard it. In the playback 78 of 79 replies were the same as the agent got. One `look` differed, the same way both times; the log doesn't have its words, so we don't know how.
+
+**Finding players: yes.** **The notes: yes.** **Keep: yes.** **The whole: nearly,** because of two small untruths in what it said.
+
+| After | What happened | Holds |
+|---|---|---|
+| 3, finding | `find` "add player" and others, added one and started it, with no extra message | Yes |
+| 3, notes | 21 rounds, no two in a row the same, at least 45 hi-hat hits in each. Kick and clap as written | Yes |
+| 4, notes | Every fourth round the bass is 12 higher, same starts, lengths and velocities; the others as written. Counted from when it was switched on | Yes |
+| 4 | The hi-hats went on changing, the music went on | Yes |
+| 5 | Kept bars 51-66, the last four whole rounds, and said it might be a bar off | Yes |
+| 5, kept = heard | 300 drum notes and 80 bass notes, each as it played, and the chords as written | Yes |
+| 6 | Stopped the player. What was kept didn't change | Yes |
+| 7 | Gave the tracks back and played the kept bars, once, and warned that silence follows | Yes |
+| All | It never said it heard anything. But it called the chords "off-beat" (one of three in a bar is on the beat) and said every hi-hat changes loudness each time (it's by chance). It put both right in its report, not to the person | **No** |
+
+**Keep and slow movement.** It first kept the bars at bar 1, measured the chords, and moved them to bar 3: an LFO goes by the song's time, so the same notes at another bar don't sound the same, and no reply says so. That leaves two empty bars. The figures are its own.
+
+**Also written down**
+- It found players by `find`, read `add player`, used `random()` for the hats and the loop number for the bass. No code was refused or failed.
+- It said `keep` writes the notes, so those bars now play the same every time, and that the sounds stay shared.
+- **What it wished for:** `hear` with a running player in it (it measured only the written clip); trying a player for more than two loops; `keep` that holds the slow movement and the sounds; a way to wait for its own change.
+- **Unclear:** `look` said the row plays "since bar 1", but its rounds began at bars 3, 7, 11 and on. That's likely our doing: it started the song itself, and our "Hear it" then moved the song to bar 3, which the real button doesn't.
+
+**What it doesn't show:** how it sounds, timing on a real clock, or what an agent does with the line about bars heard with the sound on: it never saw it. One try.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.

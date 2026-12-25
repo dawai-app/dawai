@@ -38,8 +38,8 @@ def note_players():
     if own is None:
         own = re.search(r"You are (\S+?)[.,\s]", ask_look())[1]
     said = ask_look(me=own, at=players)
-    for block in re.split(r"(?m)^(?=\S+ \(y\d+\), a player on )", said):
-        found = re.match(r"(\S+) \(y\d+\), a player on [^\n]*?: running, in loop (\d+), at bar (\d+)", block)
+    for block in re.split(r"(?m)^(?=[^\n]+ \(y\d+\), a player on )", said):
+        found = re.match(r"([^\n]+?) \(y\d+\), a player on [^\n]*?: running, in loop (\d+), at bar (\d+)", block)
         if found and (notes := re.search(r"Its notes in this loop:\n(.*?)\nIts code:", block, re.S)):
             loops.setdefault((found[1], int(found[3])), (int(found[2]), notes[1]))
         troubles.update(line for line in block.split("\n") if re.search(r"late|in time|stopped|error|written notes play", line, re.I) and not line.startswith("function"))
