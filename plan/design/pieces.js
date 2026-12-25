@@ -26,7 +26,7 @@ function Roll(t,{h=200,range=()=>[0,editing(t).len],origin=()=>0,span=null}={}){
   lines(x,w,H,b0,b1);
   for(let k=Math.max(0,Math.floor((b0-o)/cl.len));o+k*cl.len<Math.min(b1,e1);k++)for(const n of cl.notes){const s=o+k*cl.len+n.s;if(s+n.l<b0||s>b1||s>=e1)continue;const y=stp?n.p*rh+2:H-(n.p+1)*rh;x.fillStyle=alpha(t.c,.5+n.v*.5);rr(x,X(s)+1,y,stp?Math.max(3,px/4-2):n.l*px-1,stp?rh-4:rh-1,3);if(n===grab){x.strokeStyle=INK;x.stroke()}}
   if(stp){t.rows.forEach((r,i)=>{const tw=x.measureText(r).width;x.fillStyle=BGC;rr(x,3,i*rh+4,tw+8,16,3);x.fillStyle=INK;x.fillText(r,7,i*rh+16)})}
-  const ph=span?songBeat():S.abs%cl.len;x.fillStyle=ACC;if(ph>=b0&&ph<=b1)x.fillRect(X(ph),0,2,H)},{class:'roll','aria-label':t.name+' notes'});
+  const ph=view==='Song'?(clipOf(t)===cl&&sounding(t)?clipPos(t):-1):S.abs%cl.len;x.fillStyle=ACC;if(ph>=b0&&ph<=b1)x.fillRect(X(ph),0,2,H)},{class:'roll','aria-label':t.name+' notes'});
  const at=e=>{const q=c.getBoundingClientRect(),[b0,b1]=range(),L=editing(t).len,b=b0+(e.clientX-q.left)/q.width*(b1-b0)-origin(),f=clamp((e.clientY-q.top)/q.height,0,.999);return{b:((b%L)+L)%L,p:stp?Math.floor(f*R()):R()-1-Math.floor(f*R())}};
  const find=a=>editing(t).notes.find(n=>n.p===a.p&&a.b>=n.s-.01&&a.b<n.s+(stp?.25:n.l));
  drag(c,e=>{const a=at(e),L=editing(t);let n=find(a);if(stp){if(n)L.notes.splice(L.notes.indexOf(n),1);else L.notes.push({s:Math.floor(a.b*4)/4,p:a.p,l:.22,v:.9});return()=>{}}
