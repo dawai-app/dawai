@@ -458,6 +458,7 @@ impl Windows {
             bars: messages::bars(&stage.next_bars(BARS)),
             moved: messages::moved(&settings),
             taken: messages::taken(&settings),
+            given: messages::given(&stage.given()),
             ..self.now.clone()
         };
         now.saving = messages::saving(&dawai.saving());
@@ -483,6 +484,7 @@ impl Windows {
         let new = now.since(&self.now);
         let soloed = now.solo_since(&self.now);
         let taken = now.taken_since(&self.now);
+        let given = now.given_since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
         if !self.is_anyone_there() {
@@ -498,6 +500,7 @@ impl Windows {
         // After the changes, so no window shows a value in between that nobody heard.
         all.extend(moved.map(|text| (None, Text::new(text.into()))));
         all.extend(taken.map(|text| (None, Text::new(text.into()))));
+        all.extend(given.map(|text| (None, Text::new(text.into()))));
         // And so a window still has a track as soloed when it's told that it was removed, and can say so.
         all.extend(soloed.map(|text| (None, Text::new(text.into()))));
         let mut behind = vec![];

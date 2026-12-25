@@ -11,7 +11,7 @@ use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Who, Why, name_of_setting};
 use stage::{
     Act, IsSet, Looping, Loops, Mover, Moving, NextBar, NoteTool, OnTrack, Refused, SettingTaken,
-    Taker, ToolSetting, TrackPlays, Waiting, note_tools,
+    Taker, ToolSetting, TrackGiven, TrackPlays, Waiting, note_tools,
 };
 use std::collections::HashSet;
 use time::Ticks;
@@ -191,6 +191,7 @@ pub fn whole(number: u64, song: &Song, now: &Now, you: &Who) -> Vec<u8> {
         ("next", &now.next),
         ("moved", &now.moved),
         ("taken", &now.taken),
+        ("given", &now.given),
     ] {
         out.extend(format!(",\"{name}\":").as_bytes());
         put(&mut out, what);
@@ -243,6 +244,7 @@ pub struct Now {
     pub next: Json,
     pub moved: Json,
     pub taken: Json,
+    pub given: Json,
 }
 
 impl Now {
@@ -259,7 +261,14 @@ impl Now {
         new.then(|| text(&json!({"is": "taken", "taken": self.taken})))
     }
 
-    /// A message for each thing that's different from before, but for the settings that are moved or taken.
+    /// Which players give tracks their notes, if that's news. It comes after the changes, so a window knows a player before it's
+    /// named here.
+    pub fn given_since(&self, before: &Now) -> Option<Vec<u8>> {
+        let new = self.given != before.given;
+        new.then(|| text(&json!({"is": "given", "given": self.given})))
+    }
+
+    /// A message for each thing that's different from before, but for what comes after the changes.
     pub fn since(&self, before: &Now) -> Vec<Vec<u8>> {
         let all = [
             ("people", &self.people, &before.people),
@@ -429,6 +438,19 @@ pub fn plays(all: &[TrackPlays]) -> Json {
     each.collect()
 }
 
+/// The tracks that a player gives their notes, on the clip they play or on the song. `late`: what's written plays, because the
+/// player's loop isn't ready.
+pub fn given(all: &[TrackGiven]) -> Json {
+    let each = all.iter().map(|one| {
+        let mut said = json!({"track": one.track.to_string(), "player": one.player.to_string()});
+        if one.is_late {
+            said["late"] = true.into();
+        }
+        said
+    });
+    each.collect()
+}
+
 /// The settings that hands hold.
 pub fn moved(all: &[SettingTaken]) -> Json {
     let shown = all.iter().filter(|one| one.is_in_the_songs_unit);
@@ -480,7 +502,12 @@ pub fn taken(all: &[SettingTaken]) -> Json {
                 said["does"] = "ramp".into();
                 said["ends"] = to.0.quarters().into();
             }
-            Taker::Player { .. } | Taker::Left { .. } => said["does"] = "player".into(),
+            Taker::Player { player } => {
+                said["does"] = "player".into();
+                said["player"] = player.to_string().into();
+            }
+            // Without the player, it's where one left it.
+            Taker::Left { .. } => said["does"] = "player".into(),
         }
         Some(said)
     });
@@ -564,9 +591,9 @@ impl SettingsNow {
             let node = one.node.to_string();
             // As short as it's written, and not with the digits it gets by being made longer.
             let is: f64 = one.is.to_string().parse().unwrap_or(f64::from(one.is));
-            if let Some(by) = one.by.as_ref().and_then(|by| mover(by, people)) {
+            if let Some(by) = &one.by {
                 let of = now.movers.entry(node.clone()).or_insert_with(|| json!({}));
-                of[&one.setting] = by;
+                of[&one.setting] = mover(by, people);
             }
             let of = now.moving.entry(node).or_insert_with(|| json!({}));
             of[&one.setting] = is.into();
@@ -575,22 +602,26 @@ impl SettingsNow {
     }
 }
 
-/// Nothing for a player: the window has no words for that yet (#142), and names nothing then.
-fn mover(by: &Mover, people: &[Someone]) -> Option<Json> {
-    let (who, on_its_way) = match by {
-        Mover::Curve => return Some(json!({"does": "curve"})),
-        Mover::Player { .. } => return None,
-        Mover::Ramp { who, on_its_way } => (who, on_its_way),
+fn mover(by: &Mover, people: &[Someone]) -> Json {
+    let (mut said, who) = match by {
+        Mover::Curve => return json!({"does": "curve"}),
+        Mover::Player { player, who } => {
+            let said = json!({"does": "player", "player": player.to_string()});
+            (said, who)
+        }
+        Mover::Ramp { who, on_its_way } => {
+            let mut said = json!({"does": "ramp", "on": on_its_way.is_some()});
+            if let Some((to, ends)) = on_its_way {
+                said["to"] = json!(to);
+                said["ends"] = json!(ends.quarters());
+            }
+            (said, who)
+        }
     };
-    let mut said = json!({"does": "ramp", "on": on_its_way.is_some()});
     if people.iter().any(|one| one.id == who.id()) {
         said["by"] = who.id().into();
     }
-    if let Some((to, ends)) = on_its_way {
-        said["to"] = json!(to);
-        said["ends"] = json!(ends.quarters());
-    }
-    Some(said)
+    said
 }
 
 /// `{"t10": [0.41, 0.38]}`, without those under -80 dB, which nobody hears.
@@ -1210,10 +1241,15 @@ mod tests {
             Some(Mover::Ramp { who, on_its_way })
         };
         let on = Some((2_000.0, Ticks::from_quarters(136.5)));
+        let player = Some(Mover::Player {
+            player: Id::new(Kind::Player, 71),
+            who: Who::new("a2"),
+        });
         let settings = [
             (5, "cutoff", 812.3, ramp("a2", on)),
             (5, "resonance", 40.0, Some(Mover::Curve)),
             (6, "level", -9.5, ramp("a3", None)),
+            (7, "amount", 60.0, player),
         ];
         let settings = settings.map(|(node, setting, is, by)| stage::Moving {
             node: Id::new(Kind::Node, node),
@@ -1368,6 +1404,23 @@ mod tests {
                         ..Now::default()
                     }
                     .solo_since(&Now::default())
+                    .unwrap(),
+                ),
+            ),
+            (
+                "dawai-given",
+                json(
+                    Now {
+                        given: given(&[(10, 71, false), (11, 71, true)].map(
+                            |(track, player, is_late)| TrackGiven {
+                                track: Id::new(Kind::Track, track),
+                                player: Id::new(Kind::Player, player),
+                                is_late,
+                            },
+                        )),
+                        ..Now::default()
+                    }
+                    .given_since(&Now::default())
                     .unwrap(),
                 ),
             ),
@@ -1808,6 +1861,7 @@ mod tests {
             next: example["next"].clone(),
             moved: example["moved"].clone(),
             taken: example["taken"].clone(),
+            given: example["given"].clone(),
         };
         let answers = [
             Answer::done(5, None, &MadeUp::new()),
@@ -1872,7 +1926,7 @@ mod tests {
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
         let source = include_str!("messages.rs");
-        let elsewhere = ["dawai-nodes"];
+        let elsewhere = ["dawai-nodes", "dawai-taken-player"]; // the second is in tests/players.rs
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");
