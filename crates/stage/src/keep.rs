@@ -91,7 +91,8 @@ pub struct Keep {
     /// The clips that go, or lose a part.
     pub replaces: Vec<Replaced>,
     /// Automation of clips that isn't kept, because it or its loop changed while it played, or the node is gone: the track, the
-    /// node and its setting. A macro is on no track. Also a setting that was moved, if it's another kind of setting by now or that isn't known any more.
+    /// node and its setting. Also a setting that was moved, if it's another kind of setting by now or that isn't known any more. A
+    /// macro is on no track.
     pub left_out: Vec<(Option<Id>, Id, String)>,
     /// The settings that were moved and that it writes automation for, in the arrangement or in the clips. With each whether it
     /// stays where it is now, so that this isn't heard until someone gives it back.
