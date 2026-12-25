@@ -166,7 +166,7 @@ impl Tried {
         let performed = self.stage.performed(Ticks(0));
         let by = &performed.players[&self.track];
         let notes = by.given.as_ref().map(|given| {
-            assert_eq!(given.clip, self.clip);
+            assert_eq!(given.clip, Some(self.clip));
             given.notes.iter().map(|n| (n.at.0, n.long.0)).collect()
         });
         (by.over.0, notes)

@@ -23,7 +23,15 @@ pub(crate) struct Expected {
     began: Place,
     code: String,
     /// Nothing if it was asked for before.
-    ask: Option<Ask>,
+    ask: Option<Asks>,
+}
+
+/// What a loop is given, and which track each name in it is. By the time it comes, or once the looking ahead is taken back, that can
+/// be another.
+#[derive(Clone, Debug)]
+struct Asks {
+    ask: Ask,
+    called: BTreeMap<String, Id>,
 }
 
 /// A player is given what's on the other tracks for this much of its loop at most: 256 beats. A clip's loop can be millions of beats
@@ -127,10 +135,12 @@ impl Stage {
     /// Asks for one that couldn't be asked for in time.
     pub(super) fn asks(&mut self, player: Id, n: u64, round: Option<Round>, at: Place) -> u64 {
         let ask = self.ask_of(player, n, round, at);
+        let ask = self.with_names(ask);
         self.puts(player, n, round, false, ask)
     }
 
-    fn puts(&mut self, player: Id, n: u64, round: Option<Round>, early: bool, ask: Ask) -> u64 {
+    fn puts(&mut self, player: Id, n: u64, round: Option<Round>, early: bool, asks: Asks) -> u64 {
+        let Asks { ask, called } = asks;
         self.players.last_id += 1;
         let id = self.players.last_id;
         self.players.asked.push(Asked {
@@ -139,10 +149,7 @@ impl Stage {
             n,
             round,
             code: ask.code.clone(),
-            called: match ask.to {
-                To::Song => self.called(),
-                To::Clip(_) | To::Setting => BTreeMap::new(),
-            },
+            called,
             early,
             went: None,
         });
@@ -168,7 +175,8 @@ impl Stage {
                 let long = long_of(self.sound(), player, round);
                 let begins = begins(round, began);
                 let tracks = self.shares_tracks(begins, long);
-                Some(self.ask_in(self.sound(), player, n, (begins, long), tracks))
+                let ask = self.ask_in(self.sound(), player, n, (begins, long), tracks);
+                Some(self.with_names(ask))
             }
         };
         self.players.expected.push(Expected {
@@ -179,6 +187,14 @@ impl Stage {
             code: self.code_of(player),
             ask,
         });
+    }
+
+    fn with_names(&self, ask: Ask) -> Asks {
+        let called = match ask.to {
+            To::Song => self.called(),
+            To::Clip(_) | To::Setting => BTreeMap::new(),
+        };
+        Asks { ask, called }
     }
 
     /// Reading every track's notes is most of what an ask costs. Many players can have loops that begin and end together.

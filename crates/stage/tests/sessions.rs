@@ -7,7 +7,7 @@
 use common::both::Both;
 use common::moments::{Course, Launched, is_silent, time_map};
 use common::{On, Plain, check, files_for, made_on, plain, replay};
-use players::{Gave, Moves, Note, Point, Setting, Stopped, Then};
+use players::{Gave, Moves, Note, Point, Setting, Stopped, Then, To};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
@@ -94,12 +94,36 @@ fn many_sessions_go_right_and_try_everything() {
         "a hand has what a player gives",
         "a newer player has a setting",
         "a setting's own player has a loop",
+        "a player on the song is heard on a track",
+        "a late player on the song keeps a track",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
             "no session had: {what}"
         );
     }
+}
+
+/// A loop that somebody was asked for.
+struct ToCome {
+    id: u64,
+    /// What its player is like.
+    nature: u8,
+    n: u64,
+    to: Wants,
+}
+
+enum Wants {
+    Clip,
+    Setting,
+    /// The tracks that were there then.
+    Song(Vec<(Id, String)>),
+}
+
+/// The pitch and the velocity of every note that a player on the song gives for this track, so that each is known by its notes.
+fn marks(track: Id) -> (u8, u8) {
+    let number = track.number();
+    ((number % 64) as u8 + 30, (number / 64 % 100) as u8 + 10)
 }
 
 /// What some loop gives for a level.
@@ -225,8 +249,8 @@ struct Session {
     rivals: Option<Dice>,
     /// The same for players that run, which the test runs in place of their code.
     players: Option<Dice>,
-    /// The loops that players were asked for and that haven't come: the number, what its player is like, and which loop.
-    to_come: Vec<(u64, u8, u64, bool)>,
+    /// The loops that players were asked for and that haven't come.
+    to_come: Vec<ToCome>,
     /// The settings that some loop gave.
     gave: BTreeSet<(Id, String)>,
     /// How each player was when that was last looked at.
@@ -1173,16 +1197,33 @@ impl Session {
         };
         let when = [When::Now, When::Beat, When::Bar][dice.whole(0, 2) as usize];
         if all.len() < 2 || dice.one_in(8) {
-            let clips = sound.of(Kind::Clip).map(|(id, _)| id);
-            let Some(clip) = dice.pick(clips.collect::<Vec<_>>()) else {
+            // Mostly one that's heard now.
+            let now = self.stage.now().song;
+            let plays = |clip: &Record| {
+                let time = |field| clip.get(field).and_then(Value::time).unwrap_or(Ticks(-1));
+                (time("at").0..time("at").0 + time("for").0).contains(&now.0)
+            };
+            let clips = sound.of(Kind::Clip);
+            let (heard, others): (Vec<_>, Vec<_>) = clips.partition(|(_, clip)| plays(clip));
+            let some = match heard.is_empty() || dice.one_in(4) {
+                true => others,
+                false => heard,
+            };
+            let Some(clip) = dice.pick(some.into_iter().map(|(id, _)| id).collect::<Vec<_>>())
+            else {
                 return;
             };
             let seed = dice.whole(1, 99);
             let loud = self.some_loud(dice).filter(|_| dice.one_in(3));
+            let on = match loud {
+                Some(node) => node,
+                None if dice.one_in(2) => Id::SONG,
+                None => clip,
+            };
             let steps = self.stage.make_steps(|song| {
                 let mut fields: Vec<(&str, Value)> = vec![
                     ("name", "Gaps".into()),
-                    ("on", loud.unwrap_or(clip).into()),
+                    ("on", on.into()),
                     ("code", format!("// {seed}").into()),
                     ("seed", seed.into()),
                     ("by", "Agent".into()),
@@ -1227,9 +1268,10 @@ impl Session {
 
     /// Some loops come at once, some later or never in time, and some go wrong.
     fn gives_loops(&mut self, dice: &mut Dice, counts: &mut Counts) {
-        // Random edits make players on settings too.
-        let sound = self.stage.sound();
-        let own = sound.of(Kind::Player).filter_map(|(_, player)| {
+        // Random edits make players on settings too, and some of those edits still wait.
+        let copies = [self.stage.sound(), self.stage.song().records()];
+        let own = copies.into_iter().flat_map(|song| song.of(Kind::Player));
+        let own = own.filter_map(|(_, player)| {
             let setting = player.get("setting")?.text()?.to_string();
             Some((player.get("on")?.id()?, setting))
         });
@@ -1241,10 +1283,45 @@ impl Session {
             }
             // Some players are slow by nature, and some do things wrong.
             let nature = |code: &str| code.bytes().last().unwrap_or(0) % 5;
-            let asked = asked.into_iter();
-            self.to_come
-                .extend(asked.map(|(id, code, n, is_for_one)| (id, nature(&code), n, is_for_one)));
-            for (id, nature, n, is_for_one) in std::mem::take(&mut self.to_come) {
+            let sound = self.stage.sound();
+            // It can be a track that an edit is still to add or rename. If it isn't clear which, none is given notes.
+            let copies = [sound, self.stage.song().records()];
+            let named = |name: &str| {
+                let is_it =
+                    |song: &Records, id: &Id| song.name(*id) == Some(name) && *id != Id::MAIN;
+                let find = |song: &Records| {
+                    let mut all = song.of(Kind::Track).map(|(id, _)| id);
+                    all.find(|id| is_it(song, id))
+                };
+                let [one, other] = copies.map(find);
+                let is_clear = one.is_none() || other.is_none() || one == other;
+                Some((one.or(other).filter(|_| is_clear)?, name.to_string()))
+            };
+            let is_clear = |ask: &players::Ask, name: &str| {
+                let all = ask.tracks.iter();
+                let same = all.filter(|(one, _)| one.to_lowercase() == name.to_lowercase());
+                same.count() == 1
+            };
+            let asked: Vec<ToCome> = asked
+                .into_iter()
+                .map(|(id, ask)| ToCome {
+                    id,
+                    nature: nature(&ask.code),
+                    n: ask.n,
+                    to: match ask.to {
+                        To::Clip(_) => Wants::Clip,
+                        To::Setting => Wants::Setting,
+                        To::Song => {
+                            let names = ask.tracks.iter().map(|(name, _)| name.as_str());
+                            let names = names.filter(|name| is_clear(&ask, name));
+                            Wants::Song(names.filter_map(named).collect())
+                        }
+                    },
+                })
+                .collect();
+            self.to_come.extend(asked);
+            for one in std::mem::take(&mut self.to_come) {
+                let ToCome { id, nature, n, .. } = one;
                 let note = |at: i64| Note {
                     at: at as f64 / 4.0,
                     pitch: 40.0 + n as f64 % 40.0,
@@ -1257,7 +1334,7 @@ impl Session {
                 };
                 let went = match dice.whole(1, 40) {
                     1..=5 => {
-                        self.to_come.push((id, nature, n, is_for_one));
+                        self.to_come.push(one);
                         continue;
                     }
                     6..=38 if n > 1 && nature == 1 => Err(Stopped::OutOfTime {
@@ -1266,13 +1343,31 @@ impl Session {
                     }),
                     6..=25 if nature == 2 && n > 1 => Err(failed("x is not defined")),
                     6..=12 if nature == 2 => Err(failed("x is not defined")),
-                    _ if is_for_one => Ok(Gave {
+                    _ if matches!(one.to, Wants::Setting) => Ok(Gave {
                         value: Some(a_level(dice)),
                         ..Gave::default()
                     }),
+                    _ if let Wants::Song(tracks) = &one.to => {
+                        let some = tracks.iter().filter(|_| dice.one_in(2));
+                        let tracks = some.map(|(track, name)| {
+                            let (pitch, velocity) = marks(*track);
+                            let note = |at: i64| Note {
+                                at: at as f64 * 1.5,
+                                pitch: pitch.into(),
+                                length: 1.0,
+                                velocity: velocity.into(),
+                            };
+                            (name.clone(), (0..8).map(note).collect())
+                        });
+                        Ok(Gave {
+                            tracks: tracks.collect(),
+                            set: self.some_level(dice),
+                            ..Gave::default()
+                        })
+                    }
                     _ => {
                         let set = self.some_level(dice);
-                        let only_sets = !set.is_empty() && dice.one_in(3);
+                        let only_sets = !set.is_empty() && dice.one_in(2);
                         let notes = (0..dice.whole(0, 3)).map(note).collect();
                         Ok(Gave {
                             notes: (!only_sets).then_some(notes),
@@ -1286,6 +1381,7 @@ impl Session {
             }
         }
         self.players_are_right(counts);
+        self.players_on_the_song_are_right(counts);
         self.players_settings_are_right(counts);
     }
 
@@ -1386,26 +1482,37 @@ impl Session {
                 PlayerIs::Running { in_loop, .. } => {
                     let setting = sound.value(player, "setting").filter(|_| is_on_a_setting);
                     let setting = setting.map(|setting| setting.to_string());
-                    assert!(taken.insert((on, setting)), "two run on {on}");
+                    let is_first = taken.insert((on, setting));
+                    assert!(is_first || on == Id::SONG, "two run on {on}");
                     let Some(one) = in_loop else { continue };
                     assert!(one.n > 0 && one.began.running <= now.running);
                     if is_on_a_setting {
-                        if let LoopPlays::Given(gave) = one.plays {
-                            assert!(gave.value.is_some() && gave.notes.is_none());
+                        // An edit can have put it there in the middle of a clip's loop.
+                        if let LoopPlays::Given(gave) = one.plays
+                            && gave.value.is_some()
+                        {
                             count("a setting's own player has a loop");
                         }
                         continue;
+                    }
+                    if on == Id::SONG {
+                        continue; // see `players_on_the_song_are_right`
                     }
                     let track = sound.get(on).and_then(|clip| clip.owner()).unwrap();
                     let given = performed.players.get(&track);
                     let given = given.and_then(|by| by.given.as_ref());
                     match one.plays {
                         LoopPlays::Given(gave) if gave.notes.is_none() => {
-                            assert!(given.is_none(), "what's written plays");
+                            assert!(given.is_none_or(|given| given.clip.is_none()));
+                            if given.is_some() {
+                                count(
+                                    "a player on the song gives notes where a clip's own only gives settings",
+                                );
+                            }
                         }
                         LoopPlays::Given(gave) => {
                             let given = given.unwrap();
-                            assert_eq!(given.clip, on);
+                            assert_eq!(given.clip, Some(on));
                             // If it came partway through, what had begun before stays in. From here on they're its own.
                             let into = match launched.contains(&track) {
                                 true => now.running.0 - given.from.0,
@@ -1435,6 +1542,63 @@ impl Session {
                     });
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// On each track that isn't stopped, somebody is heard if any on the song gives it notes, unless one that's late can have it or
+    /// its clip has a player of its own.
+    fn players_on_the_song_are_right(&mut self, counts: &mut Counts) {
+        let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
+        let sound = self.stage.sound();
+        let performed = self.stage.performed(Ticks(0));
+        // What each gives now, by its marks. Nothing for one that isn't ready.
+        let mut ready: BTreeSet<(u8, u8)> = BTreeSet::new();
+        let mut is_one_late = false;
+        // While one starts again, nothing is told of its loop, and that plays on.
+        let mut is_one_starting = false;
+        let mut own: BTreeSet<Id> = BTreeSet::new();
+        for (player, is) in self.stage.players() {
+            let on = sound.value(player, "on").and_then(|on| on.id()).unwrap();
+            is_one_starting |= matches!(is, PlayerIs::Starting { .. });
+            let PlayerIs::Running {
+                in_loop: Some(one), ..
+            } = is
+            else {
+                continue;
+            };
+            match one.plays {
+                LoopPlays::Given(gave) if on == Id::SONG => {
+                    let firsts = gave.tracks.iter().map(|(_, notes)| &notes[0]);
+                    ready.extend(firsts.map(|one| (one.pitch as u8, one.velocity as u8)));
+                }
+                _ if on == Id::SONG => is_one_late = true,
+                LoopPlays::Given(gave) if gave.notes.is_none() => {}
+                _ => own.extend(sound.get(on).and_then(|clip| clip.owner())),
+            }
+        }
+        for one in self.stage.tracks() {
+            let given = performed.players.get(&one.track);
+            let given = given.and_then(|by| by.given.as_ref());
+            let given = given.filter(|given| given.clip.is_none());
+            let gives = ready.contains(&marks(one.track)) && one.track != Id::MAIN;
+            if matches!(one.plays, OnTrack::Nothing { .. }) || one.is_gone {
+                assert!(given.is_none(), "{} is stopped", one.track);
+            } else if let Some(given) = given {
+                assert!(gives || is_one_starting, "nobody gives {} notes", one.track);
+                // If it came partway through, what had begun before stays in.
+                let is_its =
+                    |note: &&translator::Note| (note.key, note.velocity) == marks(one.track);
+                let mut rest = given.notes.iter().skip_while(|note| !is_its(note));
+                assert!(rest.all(|note| is_its(&note)), "{given:?}");
+                count("a player on the song is heard on a track");
+            } else if gives && !own.contains(&one.track) {
+                assert!(
+                    is_one_late || is_one_starting,
+                    "{} should be a player's",
+                    one.track
+                );
+                count("a late player on the song keeps a track");
             }
         }
     }

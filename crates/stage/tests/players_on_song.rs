@@ -405,3 +405,21 @@ fn any_number_run_at_once_and_starting_one_again_stops_no_other() {
     };
     assert!(all.iter().all(runs));
 }
+
+/// Its second loop is asked for before the new name lands, and heard after that.
+#[test]
+fn a_loop_goes_by_the_names_that_will_be_there_when_it_begins() {
+    let mut t = tried(false);
+    let one = on_the_song(&mut t, "Bass 40");
+    t.cue(vec![start(one)]);
+    let ask = Ask::person(by("p1")).at(When::AtBar(5));
+    let steps = vec![
+        Step::set(t.tracks[0], "name", "Low"),
+        Step::set(t.tracks[1], "name", "Bass"),
+    ];
+    t.stage.edit(steps, ask).unwrap();
+    plays(&mut t, 3.9, as_its_code_says);
+    assert_eq!(hears(&t), [Some(40), None]);
+    plays(&mut t, 4.1, as_its_code_says);
+    assert_eq!(hears(&t), [None, Some(40)]);
+}

@@ -207,7 +207,7 @@ impl Stage {
         its.map(|(track, _)| *track).collect()
     }
 
-    /// Which track each name stands for in this copy of the song. A name that two have, whatever the capitals, stands for none.
+    /// Which track each name stands for in what sounds. Nobody can give notes for a name that two have.
     pub(super) fn called(&self) -> BTreeMap<String, Id> {
         let mut all = BTreeMap::new();
         let song = self.sound();

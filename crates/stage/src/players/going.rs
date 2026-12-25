@@ -122,7 +122,7 @@ impl Stage {
 
     /// What sounds on this track is let go here, and what's held plays the rest. Whoever makes the plans has to know, and so does
     /// the log.
-    fn begins_afresh(&mut self, track: Option<Id>, turned: &mut Turned) {
+    pub(super) fn begins_afresh(&mut self, track: Option<Id>, turned: &mut Turned) {
         turned.afresh.extend(track);
         if let Some(track) = track {
             self.notes_afresh(track);
@@ -291,7 +291,7 @@ impl Stage {
     }
 
     /// What's over on this track, which is now what began before this running tick if there's one.
-    fn over_on(&mut self, track: Option<Id>, now: Option<Ticks>) -> Ticks {
+    pub(super) fn over_on(&mut self, track: Option<Id>, now: Option<Ticks>) -> Ticks {
         let never = Ticks(i64::MIN / 2);
         let Some(track) = track else {
             return never;
