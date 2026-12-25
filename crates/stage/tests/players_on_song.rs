@@ -435,19 +435,21 @@ fn third(bars: [i64; 4], pitch: u8) -> Vec<(i64, u8)> {
     bars.map(|bar| (bar * BAR + BAR / 2, pitch)).to_vec()
 }
 
-/// The clip's loop is eight bars long, with one note as long as that. A player on the song starts in the middle of it.
+/// The clip's loop is eight bars long, with a note as long as that, and another that begins right before the first loop of a player
+/// on the song comes, in the middle.
 #[test]
 fn behind_a_clips_own_player_it_keeps_only_its_own_notes() {
     let mut t = tried(false);
     t.edits(Step::set(t.clips[0], "loop", Ticks(8 * BAR)));
+    let long_note = |at, length| Note {
+        at,
+        pitch: 60.0,
+        length,
+        velocity: 90.0,
+    };
     let long = |ask: &Asked| match ask.to {
         To::Clip(_) => Some(Ok(Gave {
-            notes: Some(vec![Note {
-                at: 0.0,
-                pitch: 60.0,
-                length: 32.0,
-                velocity: 90.0,
-            }]),
+            notes: Some(vec![long_note(0.0, 32.0), long_note(21.0, 11.0)]),
             ..Gave::default()
         })),
         _ => as_its_code_says(ask),
@@ -456,8 +458,10 @@ fn behind_a_clips_own_player_it_keeps_only_its_own_notes() {
     plays(&mut t, 5.2, long);
     let one = on_the_song(&mut t, "Bass 40");
     t.cue(vec![start(one)]);
+    let (id, ask) = t.stage.loops_to_run().pop().unwrap();
     plays(&mut t, 5.4, long);
-    assert_eq!(notes_on(&t, 0), [(0, 60)]);
+    t.stage.loop_came(id, long(&ask).unwrap(), &finds);
+    assert_eq!(notes_on(&t, 0), [(0, 60), (5 * BAR + BAR / 4, 60)]);
     t.cue(vec![t.ends(0)]);
     assert_eq!(notes_on(&t, 0), third([0, 1, 2, 3], 40));
 }
