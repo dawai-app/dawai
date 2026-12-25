@@ -411,7 +411,7 @@ impl Desk {
         }
     }
 
-    /// Waits until someone else has changed something or a ramp or player of the agent's own has ended, for so many seconds at most, and
+    /// Waits until someone else has changed something or a ramp or player of the agent's own has ended or a change of its own has landed, for so many seconds at most, and
     /// says how that went. What an agent asked for is looked at first, so that a wrong name is refused at once.
     fn waits(
         &self,
@@ -426,12 +426,19 @@ impl Desk {
         let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         // Before looking at the song: what changes after that rings.
         let mut newest = self.bell.newest();
-        let (mut news, mut own) =
+        let (mut news, landed, mut own) =
             self.calls(asker, song, false, fields, look::before_waiting)??;
-        match news {
-            News::First => return Ok(String::new()),
-            News::Some => return Ok("Didn't wait: something had changed already.\n\n".into()),
-            News::None => {}
+        let why = match (news, landed) {
+            (News::First, _) => return Ok(String::new()),
+            (News::Some, None) => Some("something had changed already".into()),
+            (News::Some, Some(landed)) => {
+                let landed = landed.replace(" already", "");
+                Some(format!("something had changed already, and {landed}"))
+            }
+            (News::None, landed) => landed,
+        };
+        if let Some(why) = why {
+            return Ok(format!("Didn't wait: {why}.\n\n"));
         }
         while news == News::None {
             let pause = match own.is_empty() {

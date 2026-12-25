@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 mod copies;
+mod landings;
 mod saving;
 mod slices;
 mod slow;
