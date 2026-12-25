@@ -1,5 +1,6 @@
 //! While the song stands still, what rings goes by the tempo it's told.
 mod common;
+use common::notes::{note, once};
 use common::*;
 use engine::*;
 use time::*;
