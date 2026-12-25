@@ -5,7 +5,7 @@
 //! out: there's nothing else to keep. What follows from other things is worked out each time it's asked, because it can change
 //! by itself: whether a ramp has arrived, whether a turn was undone, and what the setting would go back to.
 use crate::{Act, Stage, Told};
-use song::{Hold, Id, Kind, Records, Setting, Value, Who};
+use song::{Fact, Hold, Id, Kind, Records, Setting, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
 use time::Ticks;
 use translator::{IsSet, Translator};
@@ -377,6 +377,28 @@ impl Stage {
     fn is_in_the_songs_unit(&self, node: Id, id: &str) -> bool {
         let in_song = setting(self.song.records(), node, id).map(|setting| setting.unit);
         in_song.is_some() && in_song == self.unit(node, id)
+    }
+
+    /// Whether this node is gone from the song. It can still sound, while its removal waits.
+    fn is_gone(&self, node: Id) -> bool {
+        self.song.records().get(node).is_none()
+    }
+
+    /// Whether a node that's gone from the song, but still sounds, has this setting in the same unit as it had in the song last. A
+    /// swap can have waited when it was removed. If its removal doesn't wait any more, it isn't.
+    fn is_in_the_unit_it_went_with(&self, node: Id, id: &str) -> bool {
+        let edits = self.queue.keys().rev();
+        let mut facts = edits
+            .filter_map(|number| self.song.change(*number))
+            .flat_map(|c| &c.facts);
+        let went = facts.find_map(|fact| match fact {
+            Fact::Gone(gone, record) if *gone == node => Some(record),
+            _ => None,
+        });
+        let is = went.and_then(|record| record.get("is")?.text());
+        let nodes = self.song.records().nodes();
+        let setting = is.and_then(|is| nodes.get(is)?.setting(id));
+        setting.is_some_and(|setting| self.unit(node, id) == Some(setting.unit))
     }
 
     /// Where a setting is just before whatever comes next, by the same sum as the sound: before cables move it, in its own unit,

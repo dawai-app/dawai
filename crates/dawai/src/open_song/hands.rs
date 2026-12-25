@@ -87,16 +87,20 @@ impl OpenSong {
         let Some(setting) = field.strip_prefix("set.") else {
             return Err(is("a hand can only move a setting"));
         };
-        let there = self.stage.song().records().value(*node, field);
+        let there = self.with_the_node(*node).value(*node, field);
         if !matches!(there, Some(Value::Number(_) | Value::Whole(_))) {
             return Err(is("there's no such number to move"));
         }
         let (node, setting, value) = (*node, setting.to_string(), value.clone());
         // One that isn't heard yet, because an agent's change that makes it still waits, comes forward when the hand lets go.
         let sounds = (self.stage).turns(node, &setting, value.clone(), &ask.by.who);
+        if !sounds && self.stage.song().records().get(node).is_none() {
+            // A swap of it waited too, so the number is for a node that nobody will hear.
+            return Err(is("it's gone from the song"));
+        }
         self.keep_the_news();
         let group = ask.group.clone();
-        let unit = unit(self.stage.song().records(), node, &setting);
+        let unit = unit(self.with_the_node(node), node, &setting);
         let hand = Hand { to, ask, unit };
         let before = (self.hands.on).insert((node, setting.clone()), hand);
         let before = before.and_then(|hand| hand.ask.group);
@@ -114,13 +118,15 @@ impl OpenSong {
 
     /// See [`link::Dawai::lets_go`]. If the node was swapped under the hand for one that has the setting in another unit, what the
     /// hand did before that is left out, and the new node keeps its own value.
+    ///
+    /// If the node is gone from the song there's nothing to edit, and the hand keeps the setting where it left it.
     pub(super) fn hand_lets_go(&mut self, to: Step, ask: Ask) -> Result<Option<Asked>, Refused> {
         let Step::Set { id, field, .. } = &to else {
             return self.edit(vec![to], ask);
         };
         let setting = field.strip_prefix("set.").unwrap_or(field).to_string();
         let node = *id;
-        let now_in = unit(self.stage.song().records(), node, &setting);
+        let now_in = unit(self.with_the_node(node), node, &setting);
         let hand = self.hands.on.get(&(node, setting.clone()));
         let is_swapped = now_in.is_some() && hand.is_some_and(|hand| hand.unit != now_in);
         if !self.takes_off(node, &setting, &ask) {
@@ -130,11 +136,47 @@ impl OpenSong {
             self.gives_up_on(node, &setting);
             return Ok(None);
         }
+        if self.stage.song().records().get(node).is_none()
+            && self.stays_with(node, &setting, &to, &ask)
+        {
+            return Ok(None);
+        }
         let went = self.edit(vec![to], ask);
         if went.is_err() {
             self.gives_up_on(node, &setting);
         }
         went
+    }
+
+    /// The song as it will be, if this is in it. If not, what sounds: it's still heard until its removal lands.
+    fn with_the_node(&self, node: Id) -> &Records {
+        let song = self.stage.song().records();
+        match song.get(node) {
+            Some(_) => song,
+            None => self.stage.sound(),
+        }
+    }
+
+    /// The hand lets go of something that's gone from the song, and holds it there. Says whether it has it, or did when the node
+    /// went.
+    fn stays_with(&mut self, node: Id, setting: &str, to: &Step, ask: &Ask) -> bool {
+        let Step::Set {
+            to: Some(value), ..
+        } = to
+        else {
+            return false;
+        };
+        if self.stage.turns(node, setting, value.clone(), &ask.by.who) {
+            self.hears_now(node, setting, value);
+        } else if self.stage.hand_on(node, setting) != Some(&ask.by.who) {
+            return false;
+        }
+        self.stage.lets_go(node, setting, None);
+        self.keep_the_news();
+        // The plans that come after this have it as well.
+        self.sounds_different(self.stage.now().running);
+        self.hand_over();
+        true
     }
 
     /// See [`link::Dawai::gives_up`].
