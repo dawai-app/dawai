@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- The top bar no longer runs over between 1200 and 1500 px in a full state; it gives way a step at a time at any width. ([#1279](https://github.com/dawai-app/dawai/pull/1279))
+- A clip that's removed for later stays on the screen while it's heard, marked "Goes at 20", with Cancel, so it stays. ([#1275](https://github.com/dawai-app/dawai/pull/1275))
+- In Song, Notes dims the part of a loop that the clip never plays, and Escape closes the panel from anywhere. ([#1278](https://github.com/dawai-app/dawai/pull/1278))
+- After "Use the newest 8 bars" and Keep, Change opens with the newest bars still chosen. ([#1277](https://github.com/dawai-app/dawai/pull/1277))
 - The top bar says which agents are working, here or quiet. An agent's name leaves the bar an hour after its last call. ([#1274](https://github.com/dawai-app/dawai/pull/1274))
 - A track that's removed for later no longer makes a wrong notice or jumps when someone else takes that removal back. Its level and pan turn while it goes. ([#1272](https://github.com/dawai-app/dawai/pull/1272))
 - Bars can be put into the whole song or taken out of it, in one change with one undo. Clips, automation, sections, tempos and signatures move along. ([#1273](https://github.com/dawai-app/dawai/pull/1273))
