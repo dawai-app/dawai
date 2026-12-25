@@ -127,7 +127,7 @@ fn knob(stage: &mut Stage, samplers: &[Id], what: &str) {
     let mut times: Vec<f64> = (0..50)
         .map(|n| {
             let level = vec![Step::set(
-                samplers[20],
+                samplers[samplers.len() - 1],
                 "set.level",
                 -f64::from(n % 50) - 1.0,
             )];
@@ -343,12 +343,13 @@ fn undone(edits: usize, in_a_group: bool) {
 }
 
 /// A bar cleared on 200 tracks waits for a paste of 50,000 notes in the clips it cuts. What a knob costs meanwhile.
-fn cleared() {
+fn cleared(many: i64, each: i64) {
+    println!("\n=== {many} clips, {each} waiting notes in each");
     const BAR: i64 = 3_840;
     let mut song = Song::new(nodes());
     let (mut steps, mut tracks, mut clips, mut samplers) = (vec![], vec![], vec![], vec![]);
-    for t in 0..200 {
-        let (track, new) = song.new_track("Track", 1, f64::from(t));
+    for t in 0..many {
+        let (track, new) = song.new_track("Track", 1, t as f64);
         steps.extend(new);
         let [sampler, clip] = [Kind::Node, Kind::Clip].map(|kind| song.new_id(kind));
         let fields = [
@@ -379,10 +380,10 @@ fn cleared() {
     let paste = stage.make_steps(|song| {
         let mut steps = vec![];
         for clip in &clips {
-            for n in 0..250 {
+            for n in 0..each {
                 let fields = [
                     ("in", (*clip).into()),
-                    ("at", time(n * 240)),
+                    ("at", time(n * 60)),
                     ("pitch", 60i64.into()),
                     ("len", time(120)),
                     ("vel", 100i64.into()),
@@ -430,7 +431,8 @@ fn took(what: &str, work: impl FnOnce()) {
 
 fn main() {
     println!("Cleared on many tracks:");
-    cleared();
+    for (many, each) in [(200, 250), (200, 10), (20, 2500), (20, 100), (200, 1), (21, 1)] { cleared(many, each); }
+    if true { return; }
     println!();
     println!("Each by itself:");
     try_with(false);
