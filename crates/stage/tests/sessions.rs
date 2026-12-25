@@ -2393,6 +2393,19 @@ impl Session {
             for landed in ahead.play_to(last + 32) {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
                     let differs = comes_to(&landed.facts);
+                    if !differs.is_empty() {
+                        println!("=== at {:?}, landed {edits:?} at {:?}, never {:?} settled {:?} nothing {:?}", self.stage.now(), landed.at, unheard.never, unheard.settled, unheard.nothing, edits = landed.edits);
+                        println!("=== facts {:?}", landed.facts);
+                        for w in self.stage.waiting() { println!("=== line {w:?}"); }
+                        for c in self.stage.song().since(0) {
+                            let waits = self.stage.waiting().iter().any(|w| w.number == c.number);
+                            let ids: Vec<Id> = landed.facts.iter().map(Fact::id).collect();
+                            if waits || c.facts.iter().any(|f| ids.contains(&f.id())) {
+                                println!("=== #{} {} waits {waits} landed {} gone {} undoes {:?}: {}", c.number, c.by.who, self.landed.contains(&c.number), self.gone.contains(&c.number), c.undoes, format!("{:?}", c.facts).chars().take(1500).collect::<String>());
+                            }
+                        }
+                        println!("=== parts {:?} from {:?}", self.parts, self.cut_from);
+                    }
                     let edits = &landed.edits;
                     assert!(
                         differs.is_empty(),

@@ -116,6 +116,13 @@ impl Both {
         let list = self.finished.waiting();
         assert_eq!(self.halfway.waiting(), list);
         for line in list.iter().filter(|line| line.held) {
+            if !line.worked_out {
+                for w in &list { println!("=== line {w:?}"); }
+                for c in self.finished.song().since(0) {
+                    let waits = list.iter().any(|w| w.number == c.number);
+                    if waits { println!("=== #{} {} undoes {:?}: {}", c.number, c.by.who, c.undoes, format!("{:?}", c.facts).chars().take(1800).collect::<String>()); }
+                }
+            }
             assert!(line.worked_out, "{line:?}");
             for told in &self.told {
                 let (needs, loading) = &told[&line.number];
