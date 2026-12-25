@@ -140,9 +140,11 @@ fn after_a_jump_by_hand_it_stays_until_the_next_loop_is_ready_and_slides_from_th
 fn its_loop_ends_where_the_song_goes_back_to_before_the_clip() {
     let mut t = tried(false);
     t.edits(Step::set(t.clips[0], "at", time(2 * BAR)));
+    t.edits(Step::set(t.clips[0], "loop", time(2 * BAR)));
+    // The song goes to the first of these two bars at once, and the clip begins in the second.
     let bars = Loops::These {
         from: Ticks(BAR),
-        to: Ticks(2 * BAR + BAR / 2),
+        to: Ticks(3 * BAR),
     };
     t.cue(vec![Act::Loop(bars), t.starts(0)]);
     let point = |at, value, then| Point {
@@ -152,21 +154,22 @@ fn its_loop_ends_where_the_song_goes_back_to_before_the_clip() {
     };
     let line = vec![
         point(0.0, 500.0, Then::Line),
-        point(4.0, 1_000.0, Then::Hold),
+        point(8.0, 1_000.0, Then::Hold),
     ];
     let gives = |_, _| Some(Ok(sets("Filter.cutoff", Moves::Along(line.clone()))));
     let is_in_a_loop = |t: &Tried| match t.stage.player(t.players[0]) {
         PlayerIs::Running { in_loop, .. } => in_loop.is_some(),
         other => panic!("{other:?}"),
     };
-    t.plays_on(2.4, gives);
+    t.plays_on(1.9, gives);
     assert!(is_in_a_loop(&t));
-    // Halfway through its loop the song goes back a bar and a half, to where another clip plays or none.
-    t.plays_on(2.9, gives);
+    // Halfway through its loop the song goes back to before the clip.
+    t.plays_on(2.6, gives);
     assert!(!is_in_a_loop(&t));
     assert!((740.0..=750.0).contains(&t.is()), "{}", t.is());
-    t.plays_on(3.6, gives);
+    t.plays_on(3.1, gives);
     assert!(is_in_a_loop(&t));
+    assert!((500.0..=530.0).contains(&t.is()), "{}", t.is());
 }
 
 #[test]
