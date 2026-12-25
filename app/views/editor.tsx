@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipBars, clipId, type Keeping } from "./kept.ts";
 import { changeBar } from "./bars.ts";
-import { nearest, placedAt, runs, sounding, unheard, type Clip, type Tall, type Track } from "./model.ts";
+import { cancelItem } from "./leaving.tsx";
+import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard, LaneRow } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
 import { PAUSE, useScrolling, zoomKey } from "./scroll.ts";
@@ -58,6 +59,15 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
         {edge}
         {close && <div className="bar"><span className="gap" />{close}</div>}
         <Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank>
+      </section>
+    );
+  }
+  if (track.leaving) {
+    return (
+      <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }} onKeyDown={escapes}>
+        {edge}
+        <div className="bar"><b className="track-name">{track.name}</b><span className="gap" />{close}</div>
+        <Blank title={`${whyLeaving(track)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(part.act, track.leaving)} />
       </section>
     );
   }

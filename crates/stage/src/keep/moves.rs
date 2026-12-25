@@ -192,11 +192,12 @@ impl Joins<'_> {
 }
 
 impl Stage {
-    /// The settings that something else than the song had in these running ticks.
+    /// The settings that something else than the song had in these running ticks, also if a hand had one for no time at all.
     pub(super) fn were_had(&self, (from, to): (i64, i64)) -> BTreeSet<Which> {
         let all = self.were_set().filter(|(node, id)| {
             let mut all = self.was_set(*node, id);
             all.any(|one| is_in(one, (from, to)))
+                || self.was_left_by_hand(*node, id, (Ticks(from), Ticks(to)))
         });
         all.map(|(node, id)| (node, id.to_string())).collect()
     }
@@ -225,7 +226,10 @@ impl Stage {
             let sets = self.was_set(*node, id);
             let sets: Vec<&WasSet> = sets.filter(|one| is_in(one, (from, to))).collect();
             let is_for = |one: &&WasSet| one.means.is_like(Means::of(of));
+            let within = (Ticks(from), Ticks(to));
+            let mut left = self.left_by_hand(*node, id, within);
             if !sets.iter().all(is_for)
+                || !left.all(|means| means.is_like(Means::of(of)))
                 || !sets.is_empty() && self.set_goes_back_to(*node, id).0 > from
             {
                 lost.push(which.clone());

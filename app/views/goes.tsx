@@ -2,9 +2,10 @@
 // taken, and Remove.
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BackButton, Button, Choices, Heading, HeardNumber, LeftAt, Level, Popover, Refusal } from "../look/index.ts";
+import { Actions, BackButton, Button, Choices, Heading, HeardNumber, LeftAt, Level, Popover, Refusal, type MenuItem } from "../look/index.ts";
 import { useConnects } from "./connecting.tsx";
-import { wayBack, type Act, type Goes, type Song, type Tap, type Track } from "./model.ts";
+import { wayBack, type Act, type Goes, type SentOn, type Song, type Tap, type Track } from "./model.ts";
+import { wayRound, waySays } from "./round.ts";
 
 /** Where it goes, Master first and then as the tracks stand. */
 const inOrder = (song: Pick<Song, "tracks">, goes: readonly Goes[]) => {
@@ -57,14 +58,46 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
     const by = lost && act.whoRemoved(lost.to, lost.name);
     if (lost && by) set({ ...lost, ...by });
   }, [song.tracks]);
+  // The keyboard goes to what's new, or to what someone else put there first: its amount, and Remove if it has none. Both it
+  // and why not are worked out here, once the song that came with the answer has been drawn.
+  const [sent, answered] = useState<SentOn & { asked: string }>(), [no, setNo] = useState<string>();
+  useEffect(() => {
+    if (!sent) return;
+    const to = "to" in sent ? sent.to : sent.asked, row = [...panel.current!.querySelectorAll<HTMLElement>(".place")].find((e) => e.dataset.to === to);
+    if ("to" in sent && !row) return; // not drawn yet
+    answered(undefined);
+    (row?.querySelector<HTMLElement>("[role=slider]") ?? row?.querySelector<HTMLElement>("button"))?.focus();
+    if (!("refused" in sent)) return;
+    const name = (id: string) => nameOf(song, id), by = sent.who, way = sent.refused === "loop" ? wayRound(song, sent.asked, t.id) : undefined;
+    if (sent.refused === "there") setNo(`${t.name} already goes to ${name(to)}.${by ? ` ${by} just sent it there.` : ""}`);
+    else if (way) setNo(`${t.name} can’t go to ${name(to)}. ${by && way.length === 1 && !way[0]!.listens ? `${by} just sent ${name(to)} to ${t.name}` : `${name(to)}: ${waySays(way, name)}`}, and sound can’t go in a circle.`);
+    else setNo(sent.text);
+  }, [sent, song.tracks]);
+  const send = async (to: string) => {
+    setNo(undefined);
+    // On top of what's heard it mustn't jump out. As the only way out it's at the track's own level.
+    const why = await act.sendOn(t.id, to, to === "main" ? undefined : places.length ? -12 : 0);
+    if (why) answered({ ...why, asked: to });
+  };
+  const items: MenuItem[] = [
+    ...(places.some((p) => p.to === "main") ? [] : [{ name: "Master", onPress: () => void send("main") }]),
+    { name: "New track", onPress: () => void send("new") },
+    ...song.tracks.filter((o) => o.id !== t.id && !places.some((p) => p.to === o.id)).map((o, i) => {
+      const way = wayRound(song, o.id, t.id);
+      return { name: way ? `${o.name}: ${waySays(way, (id) => nameOf(song, id))}` : o.name, heading: i ? undefined : "Tracks", disabled: !!way, onPress: () => void send(o.id) };
+    }),
+  ];
   return (
-    <div ref={panel} className="goes" tabIndex={places.length || gone ? undefined : -1} data-read onFocus={() => (had.current = true)}
+    <div ref={panel} className="goes" data-read onFocus={() => (had.current = true)}
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) had.current = false; }}>
       <Heading>Where {t.name} goes</Heading>
       {gone && !song.tracks.some((o) => o.id === gone.to) && <Refusal text={`${gone.who} deleted ${gone.name}, so ${t.name} doesn’t go there any more.`}
         actions={gone.undo ? [{ name: "Undo", onPress: gone.undo }] : []} onClose={() => set(undefined)} />}
       {!places.length && <p>Nowhere, so nobody hears it. Other tracks can still listen to it.</p>}
-      {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p} />)}
+      {places.map((p) => <Place key={p.id} act={act} from={t.name} to={nameOf(song, p.to)} goes={p}
+        onRemove={() => panel.current!.querySelector<HTMLElement>(":scope > [popovertarget]")?.focus()} />)}
+      {no && <Refusal text={no} onClose={() => setNo(undefined)} />}
+      <Actions small button="Send it to…" label={`Send ${t.name} to`} items={items} />
       {coming.length > 0 && <p className="dim">Coming in: {coming.map((o) => o.name).join(", ")}</p>}
     </div>
   );
@@ -74,14 +107,14 @@ function Panel({ song, act, track: t }: { song: Song; act: Act; track: Track }) 
 const heardOnly = () => {};
 const TAPS: Record<Tap, string> = { after: "After its level", before: "Before", raw: "Even when muted" };
 
-function Place({ act, from, to, goes }: { act: Act; from: string; to: string; goes: Goes }) {
+function Place({ act, from, to, goes, onRemove }: { act: Act; from: string; to: string; goes: Goes; onRemove: () => void }) {
   const { send } = goes, called = `${from} to ${to}`, level = send?.level, back = level && wayBack(act, level.back), connects = useConnects(), shows = send && connects.shows({ box: send.node, setting: "level" });
   return (
-    <div className="place">
+    <div className="place" data-to={goes.to}>
       <div className="top">
         <b>{to}</b>
         {level && <HeardNumber {...level} name={called} back={back} onTurn={heardOnly} />}
-        <Button small kind="quiet" label={`Stop sending ${from} to ${to}`} onPress={() => act.stopSending(goes.id, called)}>Remove</Button>
+        <Button small kind="quiet" label={`Stop sending ${from} to ${to}`} onPress={() => { onRemove(); act.stopSending(goes.id, called); }}>Remove</Button>
       </div>
       {send && level && (<>
         {/* A send is never metered, so it's the plain line. It says it's off in words below, and so has no "A". */}

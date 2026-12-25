@@ -11,3 +11,11 @@ export function removedBy(happened: Known["happened"], id: string): { who: strin
   }
   return undefined;
 }
+
+/** Who else last made one of these, by their ids. Nothing if it was you, or nobody knows. */
+export function madeByOther(happened: Known["happened"], ids: readonly string[], you: string): string | undefined {
+  for (const { change, undone } of [...happened].reverse()) {
+    if (!undone && change.did?.some((f) => "made" in f && ids.includes(f.made.id))) return change.who === you ? undefined : change.who;
+  }
+  return undefined;
+}

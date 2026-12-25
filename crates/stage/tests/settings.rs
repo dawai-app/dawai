@@ -1195,3 +1195,59 @@ fn a_launch_that_a_person_goes_before_gives_nothing_back() {
     };
     assert_eq!(told, [(&Who::new("a1"), launch.number, &what)]);
 }
+
+/// Taken, turned and let go of on one tick. Only what a hand left there counts, and not what it gave up or never took.
+#[test]
+fn a_turn_in_no_time_is_known_afterwards() {
+    let (mut stage, filter) = tried("filter");
+    let left =
+        |stage: &Stage| stage.was_left_by_hand(filter, "cutoff", (Ticks(0), Ticks(i64::MAX)));
+    stage.play_to(SAMPLES);
+    let sets = |to: f64| vec![Step::set(filter, "set.cutoff", to)];
+    let ask = || Ask::person(by("p1"));
+    stage.edit(sets(500.0), ask()).unwrap();
+    stage.play_to(2 * SAMPLES);
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.gives_up(filter, "cutoff");
+    stage.play_to(3 * SAMPLES);
+    assert!(!left(&stage));
+
+    let at = stage.now().running;
+    stage.turns(filter, "cutoff", 900.0.into(), &hand());
+    stage.edit(sets(900.0), ask()).unwrap();
+    stage.play_to(4 * SAMPLES);
+    assert!(left(&stage) && stage.was_set(filter, "cutoff").next().is_none());
+    // What it left is what was there from the first bar on that begins with it.
+    let later = (at, Ticks(i64::MAX));
+    assert!(!stage.was_left_by_hand(filter, "cutoff", later));
+}
+
+/// Another node takes its place afterwards, and there the setting is in dB. Nothing in % is written for that one, however long the
+/// hand had it.
+#[test]
+fn a_turn_isnt_kept_for_a_setting_in_another_unit() {
+    for samples in [0, SAMPLES] {
+        let (mut stage, node) = tried("multiply");
+        does(&mut stage, Step::set(node, "set.amount", 10.0));
+        stage.play_to(SAMPLES + 100);
+        stage.turns(node, "amount", 30.0.into(), &hand());
+        stage.play_to(SAMPLES + 100 + samples);
+        let sets = vec![Step::set(node, "set.amount", 30.0)];
+        let edit = stage.edit(sets, Ask::person(by("p1"))).unwrap();
+        stage.lets_go(node, "amount", edit.map(|one| one.number));
+        stage.play_to(3 * SAMPLES);
+        does(&mut stage, Step::set(node, "is", "drive"));
+        stage.play_to(4 * SAMPLES);
+        let wish = stage::ToKeep {
+            bars: stage::WhichBars::Last(3),
+            moment: stage.now().running,
+            at: None,
+        };
+        let left_out = match stage.would_keep(&wish) {
+            Err(stage::CantKeep::NothingNew { left_out, .. }) => left_out,
+            other => panic!("{samples}: {other:?}"),
+        };
+        let left_out: Vec<_> = left_out.iter().map(|(_, on, id)| (*on, &id[..])).collect();
+        assert_eq!(left_out, [(node, "amount")], "{samples}");
+    }
+}

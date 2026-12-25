@@ -88,6 +88,10 @@ export interface Hand { who: Person; on: boolean; value: number; text: string; o
 /** Master's own level, which isn't a track. */
 export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 
+/** `words`: "Goes at bar 20". `change`: the one that waits, by its id in About to land. `more`: it does more than this one
+ *  thing, so cancelling it takes all of that back. `before`: the track it stands before. Without it, after the last. */
+export interface Leaving { words: string; who: Person; change: string; more: boolean; before?: string }
+
 /** One place a track's sound goes. `id`: the cable there, which is what's removed. `to`: a track, or "main" for Master.
  *  Without `send` it's a plain connection, so the track's own level is its amount. */
 export interface Goes {
@@ -110,6 +114,7 @@ export interface Track {
   id: string;
   name: string;
   colour: number;
+  leaving?: Leaving; // it's removed, and still heard until that lands. It can't be changed
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
@@ -127,6 +132,7 @@ export interface Track {
   panBack?: WayBack;
   muteBack?: WayBack;
   goes?: Goes[]; // where its sound goes. Without it nobody has said, so there's no button for it
+  delays?: true; // it has a Delay, so a way round through it may be allowed
   pan?: number; // 0 is all the way left. Without it, in the centre
   panText?: string;
   panAt?: Setting["at"];
@@ -155,6 +161,8 @@ export interface Macro extends Setting { id: string; moves: { track: string; nod
 export type MoveTarget = { box: string; setting: number | string } | { track: string; setting: "level" | "pan" };
 /** `group`: the name typed for a new macro goes in it, so one undo takes back both. */
 export interface NewMacro { id: string; group: string }
+/** Where it goes now, or why not. `who`: who else was quicker, if that's why and it's known. */
+export type SentOn = { to: string } | { refused: "there" | "loop" | "other"; text: string; who?: string };
 export type Connected = { refused: string } | { macro: string; link: string; group?: string };
 /** One thing a macro moves, by its cable's `id`. `says`: what that is, "Bass: Filter cutoff" or a macro's name. `macro`: its id,
  *  if it's a macro. `value`: how far, from 0 to 1 with none in the middle, and `text` the same in words. Without `scale`
@@ -213,6 +221,7 @@ export interface Song {
   key?: string; // as the song keeps it, such as "Db major"
   sections: { id: string; name: string; at: number; bar: number; bars: number }[]; // in order of time, `at` in quarter notes. `bar`: the one it's in, from 0
   tracks: Track[];
+  going?: Track[]; // removed but still heard. Each has `leaving`. Never among `tracks`, so nothing done to the song gets them
   rows?: { id: string; name: string }[]; // of the Clips grid, top first
   master?: Master;
   macros: Macro[];
@@ -330,11 +339,15 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs,
   sendLevel: (feed: string, value: number, called: string) => void; // `called`: "Bass to Room"
   sendTap: (cables: readonly string[], tap: Tap, called: string) => void;
   stopSending: (cable: string, called: string) => void;
+  /** A new way from a track to another, to `main`, which is Master, or to a `new` one, made in the same edit. Without `level`,
+   *  Master gets the plain connection. Nothing if nobody knows what became of it: that's been said. */
+  sendOn: (track: string, to: string, level?: number) => Promise<SentOn | void>;
   /** Who else removed a track, and the way to have it back. Nothing if it was you, or nobody knows. */
   whoRemoved: (track: string, name: string) => { who: string; undo?: () => void } | undefined;
   macro: (id: string, value: number) => void;
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
+  showChange?: (change: string) => void; // in About to land
   undo: (event: string) => void;
   back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
   closeRefusal?: (row: string) => void; // of a change or an event
@@ -480,3 +493,23 @@ export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number]
   return span;
 }
 const spans = new WeakMap<Note[], [number, number]>(); // a clip's notes are never changed in place
+
+const inPlaceOf = new WeakMap<Track[], WeakMap<Track[], Track[]>>();
+/** The tracks as they're drawn: those in the song, and among them those that are still heard. */
+export function drawn({ tracks, going }: Pick<Song, "tracks" | "going">): Track[] {
+  if (!going?.length) return tracks;
+  let by = inPlaceOf.get(tracks);
+  if (!by) inPlaceOf.set(tracks, (by = new WeakMap()));
+  let all = by.get(going);
+  if (!all) {
+    all = [...tracks];
+    for (const t of going) { const at = all.findIndex((x) => x.id === t.leaving!.before); all.splice(at < 0 ? all.length : at, 0, t); }
+    by.set(going, all);
+  }
+  return all;
+}
+
+/** Why something on a track that's still heard can't be pressed: "Bass goes at bar 20." Nothing for any other track. */
+export const whyLeaving = ({ name, leaving }: Pick<Track, "name" | "leaving">) => leaving && `${name} ${leaving.words[0]!.toLowerCase()}${leaving.words.slice(1)}.`;
+/** What takes the removal back. */
+export const cancelWords = ({ who, more }: Leaving) => (!more ? "Cancel, so it stays" : who.shape === 0 ? "Cancel your change" : `Cancel ${who.name}’s change`);

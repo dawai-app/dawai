@@ -79,6 +79,10 @@ export type Action =
   // has to be open still. dawai knows the rest. If the song has that recording already, `as` is the sample that's there.
   | { do: "add_sample"; as?: MadeUp; file: string }
   | { do: "copy_track"; as?: MadeUp; id: Ref; name?: string; colour?: number }
+  // A new way from the track `from` to the track `to`, or to `main`, which is Master. Without `level`, `main` gets the plain
+  // cable every new track has, and another track a send at 0 dB. Refused as `in_the_way`, with the cable as `id`, if the track
+  // goes there already. `as` is the `feed`, and there's none with the plain cable.
+  | { do: "send"; as?: MadeUp; from: Ref; to: Ref; level?: number; tap?: "after" | "before" }
   | { do: "take_out"; id: Ref } // a node: the sound on either side of it is joined up
   | { do: "copy_node"; as?: MadeUp; id: Ref } // an effect right after it, anything else beside it
   | { do: "move_node"; id: Ref; after: Ref } // both on the same track, or in the same box
