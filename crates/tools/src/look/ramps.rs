@@ -16,9 +16,9 @@ pub(crate) enum What {
 }
 pub(crate) type Ramps = BTreeSet<Ramp>;
 
-/// Those that run, and those that are still to begin.
-pub(crate) fn under_way(stage: &Stage, me: &Who) -> Ramps {
-    let running = stage.settings().into_iter().filter_map(|line| {
+/// Those that run now.
+pub(crate) fn running(stage: &Stage, me: &Who) -> impl Iterator<Item = Ramp> {
+    let settings = stage.settings().into_iter().filter_map(|line| {
         let is_mine = line.is_moving && line.line.who == *me;
         match line.line.by {
             Taker::Ramp { cue, .. } if is_mine => {
@@ -29,7 +29,11 @@ pub(crate) fn under_way(stage: &Stage, me: &Who) -> Ramps {
     });
     let tempo = stage.tempo_taken().filter(|taken| taken.who == *me);
     let tempo = tempo.and(tempo::on_a_ramp(stage)).flatten();
-    let tempo = tempo.map(|cue| (cue, What::Tempo));
+    settings.chain(tempo.map(|cue| (cue, What::Tempo)))
+}
+
+/// Those, and those that are still to begin.
+pub(crate) fn under_way(stage: &Stage, me: &Who) -> Ramps {
     let waiting = stage.waiting().into_iter().filter(|one| one.who == *me);
     let to_begin = waiting.flat_map(|one| {
         let number = one.number;
@@ -39,7 +43,7 @@ pub(crate) fn under_way(stage: &Stage, me: &Who) -> Ramps {
             _ => None,
         })
     });
-    running.chain(tempo).chain(to_begin).collect()
+    running(stage, me).chain(to_begin).collect()
 }
 
 /// What became of the first of these to end: `your ramp on Bass/Filter.cutoff arrived`. Nothing while all of them go on. And

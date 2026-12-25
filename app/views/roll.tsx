@@ -18,13 +18,14 @@ const NONE: Note[] = [];
 const KEYS = 34, NAMES = 60; // pixels: the strip left of the first beat, with a piano's keys or the drums' names
 const FULL = 0.8; // of a row: how much of it a note or a box fills
 const REPEATS = 20; // pixels: closer together than this, repeats have no line, as in Song
+const NEVER = "Not played: the clip is shorter than its loop.";
 const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** The clip's notes, repeated from `from` until `until`. The rows scroll in a box of their own. What's drawn stays put in it
  *  and is drawn from where it's scrolled to, so the notes and what's beside them are always at the same place. */
 export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> }) {
   const { track, grid, kept, inClip, song } = part;
-  const { line, at, clip, id, from, until, into, heard: sounds } = inClip, every = clip.beats, own = clip.notes;
+  const { line, at, clip, id, from, until, into, heard: sounds, played } = inClip, every = clip.beats, own = clip.notes;
   const rows = useMemo(() => rowsOf(track.rows, own), [track.rows, own]), { names, low, high } = rows, count = many(rows);
   const box = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), around = useRef<HTMLDivElement>(null), top = useRef(0);
   const [tall, measure] = useState(0), row = rowHigh(rows, tall), all = row * count;
@@ -78,6 +79,27 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
   const paint = trackPaint(track.colour);
   const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
   const strip = { "--strip": `${names ? NAMES : KEYS}px` } as CSSProperties;
+  /** Dims what isn't the clip's, `h` high: left and right of it, and what of its loop the song never plays. */
+  const dim = (c: CanvasRenderingContext2D, w: number, h: number) => {
+    const x = (beat: number) => Math.max(0, Math.min(w, line.x(beat)));
+    c.fillStyle = colours.ground;
+    c.globalAlpha = 0.7;
+    let left = 0;
+    for (const [a, b] of played ?? [[from, until] as const]) {
+      c.fillRect(left, 0, x(a) - left, h);
+      left = x(b);
+    }
+    c.fillRect(left, 0, w - left, h);
+    c.globalAlpha = 1;
+  };
+  /** Pointing at a part of the loop that's never played says so. */
+  const says = (e: { currentTarget: HTMLElement; clientX: number }) => {
+    const beat = line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left);
+    const never = !!played && beat >= from && beat < until && !played.some(([a, b]) => beat >= a && beat < b);
+    // On drums the pencil has its own words there, so only these are ever taken away.
+    if (never) e.currentTarget.title = NEVER;
+    else if (e.currentTarget.title === NEVER) e.currentTarget.title = "";
+  };
   const lane = (
     <>
     <div className={"lane notes" + (names ? " drums" : "")} style={strip}>
@@ -87,8 +109,8 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
             {names ? <div ref={list}>{names.map((name, i) => <div key={i} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
               : <Drawing moves={() => [top.current]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row)} />}
           </div>
-          <div ref={area} className="area" onPointerDown={pencil.press} onDoubleClick={pencil.twice} onPointerMove={pencil.point}>
-            <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs(), paint.editor.note, row, top.current, step(), line.bars(), ...line.view]}
+          <div ref={area} className="area" onPointerDown={pencil.press} onDoubleClick={pencil.twice} onPointerMove={(e) => { pencil.point(e); says(e); }}>
+            <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs(), played?.join(), paint.editor.note, row, top.current, step(), line.bars(), ...line.view]}
               notes={(w) => ({ runs: runs(), area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
               draw={(c, w, box, put) => {
                 const h = Math.min(box, all); // nothing under the last drum
@@ -110,12 +132,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
                 if (every * beat >= REPEATS) for (const b of repeats({ from, until, into, every }, view)) c.fillRect(Math.round(line.x(b)), 0, 1, h);
                 c.globalAlpha = 1;
                 put(c);
-                c.fillStyle = colours.ground; // there's nothing to edit outside the clip
-                c.globalAlpha = 0.7;
-                const l = Math.max(0, Math.min(w, line.x(from))), r = Math.max(0, Math.min(w, line.x(until)));
-                c.fillRect(0, 0, l, h);
-                c.fillRect(r, 0, w - r, h);
-                c.globalAlpha = 1;
+                dim(c, w, h);
               }}
               moves={() => [at(), sounds?.(), top.current, kept.changes, grid, ...line.moves()]}
               over={(c, w, box) => {
@@ -137,8 +154,8 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
       </div>
       <div className="velocity">
         {rowName && <span title={rowName}>{rowName}</span>}
-        <div className="bars" role="slider" tabIndex={0} aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"} aria-valuemin={1} aria-valuemax={127} aria-valuenow={loud || 1} aria-valuetext={loud ? String(loud) : "No note selected"} onPointerDown={pencil.louder} onKeyDown={pencil.loudKey}>
-          <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, paint.editor.note, ...line.moves()]} draw={drawVelocities} />
+        <div className="bars" role="slider" tabIndex={0} aria-label={rowName ? `Velocity, ${rowName}` : "Velocity"} aria-valuemin={1} aria-valuemax={127} aria-valuenow={loud || 1} aria-valuetext={loud ? String(loud) : "No note selected"} onPointerDown={pencil.louder} onPointerMove={says} onKeyDown={pencil.loudKey}>
+          <Drawing moves={() => [kept.changes, own, track.rows, from, until, every, into, played?.join(), paint.editor.note, ...line.moves()]} draw={drawVelocities} />
         </div>
       </div>
     </div>
@@ -146,7 +163,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
     </>
   );
   /** A bar at each note's start, at every repeat. */
-  function drawVelocities(c: CanvasRenderingContext2D) {
+  function drawVelocities(c: CanvasRenderingContext2D, w: number, h: number) {
     const { ids, drafts } = chosen(), row = stripRow(), there = reached(shown(own, drafts), every);
     const mine = row === undefined ? there : there.filter((n) => (row === -1 ? track.rows!.every((r) => r.note !== n.pitch) : n.pitch === row));
     const bars = barsOf(mine, ids), loop: Loop = { from, into, every }, [left, right] = line.view;
@@ -156,6 +173,7 @@ export function Roll(part: TabPart & { inClip: NonNullable<TabPart["inClip"]> })
       c.fillStyle = ids.has(n.id!) ? colours.ink : paint.editor.note;
       c.fillRect(Math.round(line.x(beat)), barFoot - barHigh(n.loud), 3, barHigh(n.loud));
     }
+    if (played) dim(c, w, h);
   }
   /** The notes being dragged, the edge of each selected one and the keyboard's place, at every repeat that's in sight. */
   function drawChosen(c: CanvasRenderingContext2D, w: number, h: number) {

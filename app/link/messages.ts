@@ -66,6 +66,10 @@ export type Action =
   | { do: "split_clip"; as?: MadeUp; id: Ref; at: number } // `as` is the second part
   | { do: "clear"; tracks: Ref[]; from: number; until: number }
   | { do: "copy_bars"; tracks: Ref[]; from: number; until: number; to: number } // `copied` in the answer says which clips it made
+  // Bars for the whole song, at bar lines: all that comes after moves along, but not the Clips grid. `long` is whole bars of the
+  // signature before the place. `fills`: the switches that are held for a moment. They're never held in the empty bars.
+  | { do: "insert_bars"; at: number; long: number; fills?: Held[] }
+  | { do: "remove_bars"; from: number; until: number; fills?: Held[] }
   | { do: "add_track"; as?: MadeUp; name?: string; colour?: number; after?: Ref }
   // A sound of dawai's list (`sound`), or a recording of the song (`sample`), on the track `to` if that has no sound, else
   // it's refused. Without `to`, on a new track at the end. `as` is the track either way. An effect's id goes last on `to`,
@@ -102,7 +106,8 @@ export type Action =
 /** Which curve. */
 export interface OfCurve { node: Ref; setting: string; in?: Ref }
 /** What's held, and where. `with` has the names of what else is set. */
-export interface Holding { node: Ref; switch: string; with?: string[]; from: number; until: number }
+export interface Holding extends Held { from: number; until: number }
+export interface Held { node: Ref; switch: string; with?: string[] }
 
 /** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
  *  window makes it up, and dawai keeps those of different windows apart. `again`: everything the group has done is taken back
@@ -255,9 +260,10 @@ export interface NoteTool {
 export interface SoundInfo { id: string; name: string; about: string; sort: "instrument" | "drum" | "effect" }
 export interface NodeList { is: "nodes"; nodes: NodeInfo[]; note_tools: NoteTool[]; sounds: SoundInfo[] }
 
-/** `is`: an agent that has used dawai since dawai was started. Without it, the agent is from an earlier time: it has a name
- *  in what's happened, and isn't shown as here. */
-export interface Someone { id: string; name: string; person: boolean; is?: "here" }
+/** `is`, of an agent that has used dawai since dawai was started. `working`: a call of its runs, but not a "look" that waits.
+ *  `here`: it called in the last ten minutes, or has something waiting or running. `quiet`: neither. Without it, the agent is
+ *  from an earlier time, or an hour has gone by: it has a name in what's happened, and isn't shown as here. */
+export interface Someone { id: string; name: string; person: boolean; is?: "working" | "here" | "quiet" }
 
 /** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
  *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
@@ -347,8 +353,9 @@ export interface Kept {
   stays?: { who?: string; from: number; to: number };
   jumped?: true; // only for a `would_keep` that says a place: without one it would have needed it
 }
-/** A keep that can still be changed: the change that did it, and how many bars it kept. */
-export interface ChangeableKeep { number: number; bars: number }
+/** A keep that can still be changed: the change that did it, and how many bars it kept. `newest`: it was asked for as the
+ *  newest bars, see `Keeping`. */
+export interface ChangeableKeep { number: number; bars: number; newest?: true }
 /** What an edit did, beside its facts: the song before all of it against the song after. Only what there is. What's named here
  *  can be gone, and then its name is in the song as it was. */
 export interface WhatItDid {

@@ -106,12 +106,12 @@ impl Clock {
     }
 
     /// The first tick that's still to come. Right where the song goes back, that's the end it goes back from.
-    fn to_come(&self) -> Ticks {
+    pub fn to_come(&self) -> Ticks {
         self.course().next(self.played(), self.map()).tick
     }
 
     /// It goes back right here.
-    fn is_going_back(&self) -> bool {
+    pub fn is_going_back(&self) -> bool {
         let goes = self.course().goes_round();
         goes.is_some_and(|(_, to)| to == self.to_come())
     }
@@ -142,6 +142,7 @@ impl Clock {
                     return Went::No;
                 }
                 self.kept = Some(kept);
+                self.moved_loops.another_is_chosen();
                 self.takes_the_band()
             }
             Loops::On => {
@@ -160,6 +161,7 @@ impl Clock {
             Loops::Remove => {
                 let went = self.goes_off(Some(by));
                 self.kept = None;
+                self.moved_loops.another_is_chosen();
                 went
             }
         }
@@ -197,7 +199,7 @@ impl Clock {
     }
 
     /// What's too short never goes round, so the song would leave it. Then it goes off.
-    fn is_long_enough(&mut self) -> bool {
+    pub fn is_long_enough(&mut self) -> bool {
         let is = self.course().goes_round().is_some();
         if !is {
             self.goes_off(None);

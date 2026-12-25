@@ -2,8 +2,8 @@
 //! `hear` takes.
 //! `cargo run --release -p dawai --example edit_speed`, with `-- moving` only where the settings are that something moves, with
 //! `-- turns` only a group that's started again, with `-- keep` only Keep, with `-- keep-curves` only Keep of clips whose
-//! automation is written out, with `-- keep-moved` only Keep of settings that were moved, and with `-- tries` only an agent's
-//! private try.
+//! automation is written out, with `-- keep-moved` only Keep of settings that were moved, with `-- bars` only bars put into
+//! the song and taken out, and with `-- tries` only an agent's private try.
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
 use song::{
@@ -11,7 +11,8 @@ use song::{
     RowAt, Song, SongDraft, Step, Value, Who,
 };
 use stage::{
-    Act, Ask, Asked, CantKeep, KeepPress, NoteTool, Refused, Stage, ToKeep, When, Which, WhichBars,
+    Act, Ask, Asked, CantKeep, KeepPress, Loops, NoteTool, Refused, Stage, ToKeep, When, Which,
+    WhichBars,
 };
 use std::time::Instant;
 use time::Ticks;
@@ -142,9 +143,8 @@ fn windows(
     Ok([drafts[middle], drafts[last], alls[middle], alls[last]])
 }
 
-/// Every track with a curve of 100 points on its filter, and how long it takes to say where they all are: 30 times a second
-/// while a window is open.
-fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
+/// Every track with a curve of 100 points on its filter.
+fn with_curves(song: &Song) -> Result<Song, String> {
     let mut song = song.clone();
     let all = song.records().of(Kind::Node);
     let filters = all.filter(|(_, node)| node.get("is") == Some(&"filter".into()));
@@ -163,7 +163,12 @@ fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
         }
         edit(&mut song, steps)?;
     }
-    let mut open = OpenSong::new(song, Moves::Steps);
+    Ok(song)
+}
+
+/// How long it takes to say where all of those are: 30 times a second while a window is open.
+fn moving(song: &Song) -> Result<(usize, [f64; 2]), String> {
+    let mut open = OpenSong::new(with_curves(song)?, Moves::Steps);
     open.play()?;
     let (mut each, mut many) = (vec![], 0);
     for _ in 0..40 {
@@ -944,6 +949,100 @@ fn turns(song: &Song) -> Result<[(&'static str, [f64; 2]); 4], String> {
     }))
 }
 
+/// Bars put into the whole song and taken out of it: every filter has a curve, and long clips are cut every four bars.
+fn says_bars(what: &str, song: &Song) -> Result<(), String> {
+    let quarters = Ticks::from_quarters;
+    let mut song = with_curves(song)?;
+    let mut draft = song.draft();
+    let clips = draft.records().of(Kind::Clip);
+    let clips: Vec<Id> = clips.map(|(id, _)| id).collect();
+    for mut clip in clips {
+        for bar in (4..64).step_by(4) {
+            // Refused where this clip isn't.
+            clip = draft
+                .split_clip(clip, quarters(f64::from(bar * 4)))
+                .unwrap_or(clip);
+        }
+    }
+    let steps = draft.done().0;
+    edit(&mut song, steps)?;
+    let note = song.records().of(Kind::Note).next();
+    let note = note.ok_or("it has a note")?.0;
+    let long = quarters(16.0);
+    // At the start all of it moves, and with bars that loop the song's place does too.
+    for (from, waiting, puts_in, loops) in [
+        (120.0, 0, true, false),
+        (120.0, 0, false, false),
+        (120.0, 50, true, false),
+        (120.0, 50, false, false),
+        (0.0, 0, true, false),
+        (0.0, 0, true, true),
+        (0.0, 0, false, true),
+        (0.0, 50, true, true),
+    ] {
+        let [at, until] = [from, from + 16.0].map(quarters);
+        let mut all = vec![];
+        for _ in 0..10 {
+            let mut open = OpenSong::new(song.clone(), Moves::Steps);
+            if loops {
+                let (from, to) = (quarters(32.0), quarters(48.0));
+                let these = vec![Act::Loop(Loops::These { from, to })];
+                let asked = open.cue("loop", these, Ask::person(by()));
+                asked.map_err(|no| words(&no))?;
+            }
+            open.play()?;
+            open.go_on(4_800, |_| {})?;
+            let before = open.stage().now().song;
+            for n in 0..waiting {
+                let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::FourBars);
+                let asked = open.edit(vec![Step::set(note, "pitch", 40 + n)], ask);
+                asked.map_err(|no| words(&no))?;
+            }
+            let began = Instant::now();
+            let made = open.make_steps(|song| {
+                let mut draft = song.draft();
+                let done = match puts_in {
+                    true => draft.insert_bars(at, long, &[]),
+                    false => draft.remove_bars(at, until, &[]),
+                };
+                done.map(|()| draft.done())
+            });
+            let (steps, outcome) = made.map_err(|no| no.to_string())?;
+            let (count, draft) = (steps.len(), began.elapsed());
+            let mut ask = Ask::person(by());
+            ask.moved_bars = outcome.moved_bars;
+            let before_it = began.elapsed();
+            // The same in the stage alone. What's left of the whole is the plan and handing it over.
+            let mut stage = open.stage().clone();
+            let (its, the_same) = (steps.clone(), ask.clone());
+            let began = Instant::now();
+            stage.edit(its, the_same).map_err(|no| words(&no))?;
+            let alone = began.elapsed();
+            let began = Instant::now();
+            open.edit(steps, ask).map_err(|no| words(&no))?;
+            let edited = before_it + began.elapsed();
+            if loops && open.stage().now().song == before {
+                return Err("the song's place didn't move with the loop".into());
+            }
+            // The plan, if the edit didn't make it already, and 10 ms of sound.
+            let began = Instant::now();
+            open.go_on(480, |_| {})?;
+            all.push((edited, draft, count, alone, began.elapsed()));
+        }
+        all.sort();
+        let ((middle, draft, count, alone, next), worst) = (all[5], all[9].0);
+        let [middle, draft, alone, worst, next] =
+            [middle, draft, alone, worst, next].map(|t| t.as_secs_f64() * 1_000.0);
+        let plan = middle - draft - alone;
+        let does = if puts_in { "put in" } else { "taken out" };
+        let loops = if loops { ", with a loop" } else { "" };
+        println!(
+            "{what}, 4 bars {does} at beat {from}{loops}, {count} steps, {waiting} changes waiting: {middle:.1} ms in the middle, {worst:.1} at worst, of which the draft {draft:.1}, the song and the stage {alone:.1} and the plan {plan:.1}, and the next 10 ms of sound {next:.1}"
+        );
+    }
+    Ok(())
+}
+
 fn says_turns(what: &str, song: &Song) -> Result<(), String> {
     for (turn, [middle, worst]) in turns(song)? {
         println!(
@@ -1078,6 +1177,10 @@ fn main() -> Result<(), String> {
     }
     if std::env::args().any(|word| word == "tries") {
         return says_tries("200 tracks", &large(200)?);
+    }
+    if std::env::args().any(|word| word == "bars") {
+        says_bars("First song", &first)?;
+        return says_bars("200 tracks", &large(200)?);
     }
     if std::env::args().any(|word| word == "turns") {
         return says_turns("200 tracks", &large(200)?);

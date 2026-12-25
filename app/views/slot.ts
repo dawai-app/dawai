@@ -53,6 +53,9 @@ export interface TabPart extends Part {
     until: number; // and ends. In between it repeats
     into: number; // how far into its loop it starts
     heard: () => boolean; // it's what sounds on the track now. The playhead goes over it either way. Read it while drawing
+    /** From end to end under Song, for a clip on the timeline that's shorter than its loop: the stretches of `line` that the
+     *  song plays, in order. Without it, all of it is played. */
+    played?: readonly (readonly [from: number, to: number])[];
   };
   alongSong: boolean; // it's drawn along the song's own timeline, in Song
   /** Makes a clip to look at, on a track that has none. */

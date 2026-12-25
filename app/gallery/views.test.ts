@@ -151,7 +151,7 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
   await page.getByRole("dialog", { name: "Also here" }).locator(":focus").waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Juniper" }).getByText("Juniper has used dawai since you opened it. dawai can’t say yet what it’s doing.").waitFor();
+  await page.getByRole("dialog", { name: "Juniper" }).getByText("Here. It used dawai in the last ten minutes, or has something waiting or running.").waitFor();
   await settled(page);
   assert.match((await focused(page)).name, /Juniper/, "the keyboard stays where it was");
   await page.keyboard.press("Escape");
@@ -161,6 +161,7 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
 test("tempo, signature and key are one button, also when only the tempo shows", async () => {
   const { page } = await open("view=Song");
   await page.setViewportSize({ width: 1080, height: 900 });
+  await settled(page); // the bar is measured again
   const button = page.getByRole("button", { name: /122 bpm 4\/4 F minor/ });
   assert.equal((await button.innerText()).trim(), "122 bpm");
   await button.focus();

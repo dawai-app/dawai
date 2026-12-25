@@ -233,8 +233,11 @@ fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
         "kept the last 8 bars as bars 12–19"
     );
 
-    // Asking for the same again changes nothing.
     let number = done["change"]["edit"].as_u64().unwrap();
+    let newest = json!([{"number": number, "bars": 8, "newest": true}]);
+    assert_eq!(keeps(&mut window), newest);
+
+    // Asking for the same again changes nothing.
     let ask = window.asks(json!({"is": "keep", "bars": 8, "newest": true, "of": number}));
     let (same, _) = answered(&mut window, ask);
     assert_eq!(
@@ -242,4 +245,27 @@ fn newest_counts_back_from_the_last_bar_line_although_a_clip_goes_round() {
         (&json!("answer"), None),
         "{same}"
     );
+}
+
+/// The Change box opens with as many bars as were kept, and that's the same keep.
+#[test]
+fn a_newest_keep_of_fewer_bars_than_were_asked_for_is_unchanged_by_the_same_again() {
+    let (desk, mut window, _) = played();
+    let ask = window.asks(json!({"is": "keep", "bars": 12, "newest": true, "at": 128}));
+    let (done, _) = answered(&mut window, ask);
+    let number = done["change"]["edit"].as_u64().unwrap();
+    // Only 9 were played.
+    let newest = json!([{"number": number, "bars": 9, "newest": true}]);
+    assert_eq!(keeps(&mut window), newest);
+    let after = clips(&desk);
+    for is in ["would_keep", "keep"] {
+        let ask = window.asks(json!({"is": is, "bars": 9, "newest": true, "of": number}));
+        let (same, _) = answered(&mut window, ask);
+        assert_eq!(
+            (&same["is"], &same["keep"], same.get("number")),
+            (&json!("answer"), &done["answer"]["keep"], None),
+            "{same}"
+        );
+    }
+    assert_eq!(clips(&desk), after);
 }

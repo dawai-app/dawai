@@ -9,7 +9,7 @@ const LATER: Record<string, string> = { later: "Not heard yet", silent: "Hear it
 // Keep's box and the ramp's refusals are reached by pressing, so each is looked at once what it says is there.
 export const SHOWS: Record<string, string> = {
   "keep-box": "Replaces 3 clips", "keep-elsewhere": "Bars 33–48", "keep-five": "Only 5 bars were played", "keep-jumped": "The song jumped", "keep-whole": "Use whole bars", "keep-remembered": "Only 305",
-  "keep-moss": "Not changed. Moss", "keep-moss-elsewhere": "stay as Moss left them", "keep-gone": "None of those bars", "keep-all": "stay where they are", "keep-newer": "are left out", "keep-newest": "in the middle of its loop",
+  "keep-moss": "Not changed. Moss", "keep-moss-elsewhere": "stay as Moss left them", "keep-gone": "None of those bars", "keep-all": "stay where they are", "keep-newer": "are left out", "keep-newest": "in the middle of its loop", "keep-newest-after": "in the middle of its loop",
   "ramp-range": "Use 0 to 100.", "ramp-there": "already at 90 %", "ramp-held": "Ana has hold", "ramp-over": "Use whole bars",
 };
 

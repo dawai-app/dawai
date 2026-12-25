@@ -4,34 +4,35 @@ import { test } from "node:test";
 import { Dawai } from "./dawai.ts";
 import { comingOf, peopleOf, Shapes, songOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
-import { NODES, small } from "./songs.ts";
+import { runs, withGone } from "../views/model.ts";
+import { NODES, sending, small } from "./songs.ts";
 import type { Id } from "./records.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 const { song: SONG, bass } = small();
 
-async function start() {
-  const pretend = new Pretend(SONG, NODES), waits: (() => void)[] = [];
+async function start(song = SONG) {
+  const pretend = new Pretend(song, NODES), waits: (() => void)[] = [];
   pretend.people = [...pretend.people, { id: "a2", name: "Moss", person: false, is: "here" }];
   // Only what's to happen later, which the test says when.
   const dawai = new Dawai(pretend.connect, { now: () => 0, later: (run) => { waits.push(run); return () => {}; } });
   await settled();
   const kept = () => dawai.known().going.map((g) => g.track.name), inSong = () => dawai.known().music!.tracks.map((t) => t.name);
   const seen = () => { const known = dawai.known(), who = peopleOf(known, new Shapes()); return songOf(known, comingOf(known.waiting, who, known.music!, 0, 0), new Map(), who); };
-  return { pretend, dawai, kept, inSong, seen, again: () => waits.splice(0).forEach((run) => run()) };
+  const again = () => waits.splice(0).forEach((run) => run());
+  return { pretend, dawai, kept, inSong, seen, again, landed: () => { pretend.lands(); again(); } };
 }
 const lands = { at: 76, running: 76 };
-const landed = (p: Pretend) => p.say({ is: "waiting", waiting: (p.waiting = []) });
 
 test("it's kept while it waits, beside the song, and goes when that lands", async () => {
-  const { pretend, dawai, kept, inSong, seen } = await start(), all = inSong();
+  const { pretend, dawai, kept, inSong, seen, landed } = await start(), all = inSong();
   pretend.later("a2", lands, bass);
   assert.deepEqual([kept(), inSong().includes("Bass"), dawai.song.is(bass, "track")], [["Bass"], false, undefined]);
   const [going] = seen().going!, others = seen().tracks.map((t) => t.name);
   assert.deepEqual(others, all.filter((n) => n !== "Bass"), "what's done to the song, such as Cmd A, doesn't get it");
   assert.deepEqual([going!.leaving!.words, going!.leaving!.who.name, going!.leaving!.more, going!.clips.length > 0, going!.levelAt], ["Goes at bar 20", "Moss", false, true, undefined]);
   assert.equal(going!.leaving!.before, seen().tracks[all.indexOf("Bass")]?.id, "in its own place");
-  landed(pretend);
+  landed();
   assert.deepEqual([kept(), seen().going], [[], undefined]);
 });
 
@@ -63,7 +64,7 @@ test("cancelled, it's back once and never twice, whichever message comes first",
   two.pretend.later("a2", lands, bass);
   await two.dawai.ask("undo", { number: two.pretend.waiting[0]!.number });
   assert.deepEqual([two.pretend.waiting.length, two.inSong().filter((n) => n === "Bass").length, two.seen().going], [1, 1, undefined], "the song wins");
-  landed(two.pretend);
+  two.landed();
   assert.deepEqual(two.kept(), []);
 });
 
@@ -88,11 +89,160 @@ test("a window that finds its way back keeps what still waits, and none of anoth
 });
 
 test("what was soloed is only said to be removed once it goes", async () => {
-  const { pretend, dawai } = await start();
+  const { pretend, dawai, landed } = await start();
   await dawai.ask("solo", { track: bass });
   pretend.later("a2", lands, bass);
   assert.equal(dawai.known().lostSolo, undefined);
   assert.deepEqual(dawai.known().solo?.tracks.map((s) => s.track), [bass]);
-  landed(pretend);
+  landed();
   assert.deepEqual(dawai.known().lostSolo?.tracks, [{ id: bass, name: "Bass" }]);
+});
+
+test("someone else takes it back: it never goes, and nothing is said, though the list comes first", async () => {
+  const { pretend, dawai, kept, inSong, seen, again } = await start(), names: string[] = [];
+  await dawai.ask("solo", { track: bass });
+  pretend.later("a2", lands, bass);
+  dawai.watch(() => names.push([...inSong(), ...(seen().going ?? [])].map((t) => (typeof t === "string" ? t : `${t.name}, ${t.leaving!.words.toLowerCase()}`)).filter((n) => n.startsWith("Bass")).join()));
+  pretend.takesBack();
+  again();
+  assert.deepEqual([kept(), inSong().filter((n) => n === "Bass"), [...new Set(names)], dawai.known().lostSolo], [[], ["Bass"], ["Bass, goes at bar 20", "Bass"], undefined], "with the words it had, until it's the song's again");
+});
+
+test("landed while the connection was breaking, no row is left, and what was soloed is still said", async () => {
+  const { pretend, dawai, kept, again } = await start();
+  await dawai.ask("solo", { track: bass });
+  pretend.later("a2", lands, bass);
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = []) });
+  pretend.cut();
+  again();
+  await settled();
+  assert.deepEqual(kept(), []);
+  assert.deepEqual(dawai.known().lostSolo?.tracks, [{ id: bass, name: "Bass" }]);
+});
+
+test("a hand can still turn its level: what's kept shows where it has it, and stays there", async () => {
+  const { pretend, dawai, seen } = await start(), strip = [...pretend.song.values()].find((x) => x.kind === "node" && x.in === bass && x.own && x.is === "level")!.id as Id;
+  pretend.later("a2", lands, bass);
+  const level = () => seen().going![0]!.level, was = level();
+  let up!: () => void;
+  const made = dawai.turn({ set: strip, field: "set.level", now: -20 }, "g", new Promise<undefined>((r) => { up = () => r(undefined); }));
+  assert.ok(level() < was, "at once");
+  const held = level();
+  up();
+  await made;
+  assert.deepEqual([level(), pretend.changes.length], [held, 1], "held where it was left, and no edit");
+  await dawai.turn({ set: strip, field: "set.level", now: -40 }, "h", Promise.resolve("back" as const));
+  await settled();
+  assert.equal(level(), held, "a hand that gives up leaves it as it was");
+});
+
+test("a level that something else has had stays still: what shows may not be what's heard", async () => {
+  const strip = [...SONG.values()].find((x) => x.kind === "node" && x.in === bass && x.own && x.is === "level")!.id as Id;
+  const flags = (t: { levelStill?: true; panStill?: true } | undefined) => [t?.levelStill, t?.panStill];
+  const curved = await start();
+  curved.pretend.by("p1", { make: { id: "?c", kind: "curve", node: strip, setting: "level" } });
+  const curve = [...curved.pretend.song.values()].find((x) => x.kind === "curve" && x.node === strip)!.id;
+  curved.pretend.by("p1", { make: { id: "?p", kind: "point", in: curve as Id, at: 0, value: -60, then: "line" } });
+  curved.pretend.later("a2", lands, bass);
+  assert.deepEqual(flags(curved.seen().going![0]), [true, undefined]);
+  const ramped = await start();
+  ramped.pretend.place(0, 0, undefined, {}, { [strip]: { pan: -30 } });
+  ramped.pretend.later("a2", lands, bass);
+  assert.deepEqual(flags(ramped.seen().going![0]), [undefined, true]);
+});
+
+test("a clip that's removed for later is kept beside its track until it goes, and never where something has taken its place", async () => {
+  const { pretend, dawai, seen, again, landed } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;
+  const track = () => seen().tracks.find((t) => t.id === bass)!, ids = () => [...track().clips, ...track().placed.map((p) => p.clip)].map((c) => c?.id);
+  const slot = track().clips.findIndex((c) => c?.id === clip);
+  pretend.later("a2", lands, clip);
+  const [kept] = track().lingering!;
+  assert.deepEqual([ids().includes(clip), kept!.clip.id, kept!.slot, kept!.leaving.words, kept!.leaving.who.name], [false, clip, slot, "Goes at bar 20", "Moss"], "what's done to the song doesn't get it");
+  assert.equal(dawai.song.is(clip, "clip"), undefined);
+  // Taken back, the list comes first: it stays, and then it's the song's again, once.
+  pretend.takesBack();
+  again();
+  assert.deepEqual([track().lingering, ids().filter((id) => id === clip).length], [undefined, 1]);
+  pretend.later("a2", lands, clip);
+  landed();
+  assert.deepEqual([track().lingering, dawai.known().goingClips], [undefined, []]);
+});
+
+test("a clip and then its track, both waiting: the track that's kept still shows the clip", async () => {
+  const { pretend, seen } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row)!.id as Id;
+  pretend.later("a2", lands, clip);
+  pretend.later("a2", lands, bass);
+  const [going] = seen().going!;
+  assert.deepEqual([going!.lingering!.map((l) => l.clip.id), going!.clips.some((c) => c?.id === clip)], [[clip], false]);
+});
+
+test("a launched clip that goes plays on in its slot, by name", async () => {
+  const { pretend, seen } = await start();
+  const clip = [...pretend.song.values()].find((x) => x.kind === "clip" && x.in === bass && x.row) as { id: Id; name: string };
+  const track = () => seen().tracks.find((t) => t.id === bass)!, slot = track().clips.findIndex((c) => c?.id === clip.id);
+  pretend.say({ is: "plays", plays: (pretend.plays = [{ track: bass, by: "p1", at: 0, clip: clip.id, since: 0 }]) });
+  pretend.later("a2", lands, clip.id);
+  assert.deepEqual([track().launched, runs(track(), 0)?.name], [slot, clip.name]);
+});
+
+const boxesOf = () => [...SONG.values()].filter((x) => x.kind === "node" && x.in === bass && !x.own) as { id: Id; name: string }[];
+const chain = () => {
+  const cables = [...SONG.values()].filter((x) => x.kind === "cable") as { id: Id; from: Id; to: Id }[], mine = new Set(boxesOf().map((b) => b.id));
+  const out = cables.find((c) => mine.has(c.from) && mine.has(c.to))!, into = out.from;
+  return { into, next: out.to, out: out.id };
+};
+
+test("a box that's removed for later is kept in its place, and a box added meanwhile shows too", async () => {
+  const { pretend, seen, landed, again } = await start(), { into } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  const all = track().nodes.map((n) => n.id);
+  pretend.later("a2", lands, into);
+  const [kept] = track().lingeringBoxes!;
+  assert.deepEqual([track().nodes.some((n) => n.id === into), kept!.node.name, kept!.leaving.words, kept!.node.settings], [false, boxesOf().find((b) => b.id === into)!.name, "Goes at bar 20", []]);
+  assert.deepEqual(withGone(track().nodes.map((n) => ({ id: n.id, is: n.id })), [kept!], (b) => b.node.id), all, "where it stood");
+  pretend.by("p1", { make: { id: "?n", kind: "node", in: bass, is: "delay", name: "Echo", on: true, x: 0, y: 0 } });
+  assert.ok(track().nodes.some((n) => n.name === "Echo") && track().lingeringBoxes, "the song of now, with it put back");
+  pretend.takesBack();
+  again();
+  assert.deepEqual([track().lingeringBoxes, track().nodes.filter((n) => n.id === into).length], [undefined, 1]);
+  pretend.later("a2", lands, into);
+  landed();
+  assert.equal(track().lingeringBoxes, undefined);
+});
+
+test("what its removal joined up: kept while the song still has that, and not once someone has rewired it", async () => {
+  const { pretend, seen } = await start(), { next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  const { into: before, out } = chain();
+  pretend.by("p1", { remove: out }, { make: { id: "?n", kind: "node", in: bass, is: "delay", name: "Middle", on: true, x: 0, y: 0 } });
+  const source = track().nodes.find((n) => n.name === "Middle")!.id as Id;
+  pretend.by("p1", { make: { id: "?a", kind: "cable", from: before, to: source } }, { make: { id: "?b", kind: "cable", from: source, to: next } });
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ number: pretend.number + 1, who: "a2", title: "removed it", tracks: [bass], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+  pretend.by("a2", { remove: source }, { make: { id: "?c", kind: "cable", from: before, to: next } });
+  assert.equal(track().lingeringBoxes?.length, 1);
+  assert.equal(track().lingeringBoxes![0]!.leaving.more, false, "joining its ends up is part of removing it");
+  const joined = [...pretend.song.values()].find((x) => x.kind === "cable" && x.from === before && x.to === next)!.id as Id;
+  pretend.by("p1", { remove: joined });
+  assert.equal(track().lingeringBoxes, undefined, "the song wins");
+});
+
+test("two boxes next to each other, both waiting, are both put back in order", async () => {
+  const { pretend, seen } = await start(), { into, next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  const all = track().nodes.map((n) => n.id);
+  pretend.later("a2", lands, into);
+  pretend.later("a2", lands, next);
+  assert.deepEqual(withGone(track().nodes.map((n) => ({ id: n.id, is: n.id })), track().lingeringBoxes!, (b) => b.node.id), all);
+});
+
+test("a box is kept when the same change sets something else too", async () => {
+  const { pretend, seen } = await start(), { into, next } = chain(), track = () => seen().tracks.find((t) => t.id === bass)!;
+  pretend.say({ is: "waiting", waiting: (pretend.waiting = [{ number: pretend.number + 1, who: "a2", title: "changed Bass", tracks: [bass], cue: false, asked: "bar", lands, held: false, needs: [], loading: [] }]) });
+  pretend.by("a2", { remove: into }, { set: next, field: "set.cutoff", now: 900 });
+  assert.equal(track().lingeringBoxes?.length, 1);
+});
+
+test("a send that's removed for later leaves no box behind", async () => {
+  const sent = sending(), { pretend, seen } = await start(sent.song);
+  pretend.later("a2", lands, sent.first.feed as Id);
+  assert.ok(seen().tracks.every((t) => !t.lingeringBoxes));
 });
