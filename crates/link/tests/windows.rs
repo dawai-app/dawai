@@ -1117,7 +1117,7 @@ fn every_example_of_an_action_is_done() {
         let node = draft.add_node(add).unwrap().node;
         let add = AddNode {
             place: Place::In(tracks[0]),
-            is: "wobbler".into(),
+            is: "loud".into(),
             name: "After it".into(),
             box_name: String::new(),
             set: vec![],
@@ -1876,10 +1876,25 @@ fn a_box_is_taken_out_copied_and_moved_and_one_undo_brings_it_back() {
             &[&format!("{a}>{b}"), &format!("{b}>{c}"), &format!("{c}>{end}")],
             &[&format!("{a}>{c}"), &format!("{b}>{end}"), &format!("{c}>{b}")],
         );
+        // On the track, all that plays or comes in goes into the first effect, and then into the one that's first.
+        let into_a = format!(">{a}");
+        let heads: Vec<String> = joins(&before)
+            .iter()
+            .filter_map(|one| one.strip_suffix(&into_a).map(String::from))
+            .collect();
+        assert!(heads.contains(&s), "{heads:?}");
+        let mut gone = vec![format!("{a}>{b}"), format!("{b}>{c}")];
+        let mut new = vec![format!("{a}>{c}"), format!("{b}>{a}")];
+        gone.extend(heads.iter().map(|head| format!("{head}>{a}")));
+        new.extend(heads.iter().map(|head| format!("{head}>{b}")));
+        gone.sort();
+        new.sort();
+        let gone: Vec<&str> = gone.iter().map(String::as_str).collect();
+        let new: Vec<&str> = new.iter().map(String::as_str).collect();
         does(
             json!({"do": "move_node", "id": first, "after": middle}),
-            &[&format!("{a}>{b}"), &format!("{b}>{c}"), &format!("{s}>{a}")],
-            &[&format!("{a}>{c}"), &format!("{b}>{a}"), &format!("{s}>{b}")],
+            &gone,
+            &new,
         );
     }
 
@@ -1888,9 +1903,9 @@ fn a_box_is_taken_out_copied_and_moved_and_one_undo_brings_it_back() {
         (own, "Every track keeps its level"),
         (track, "`id` is a node"),
     ] {
-        let ask = window.asks(json!({"is": "edit", "steps": [{"do": "take_out", "id": id}]}));
+        let ask = window.asks(json!({"is": "edit", "steps": [{"do": "take_out", "id": id.to_string()}]}));
         let answer = window.until(ask).pop().unwrap();
-        assert_eq!(answer["why"]["wrong"], said, "{answer}");
+        assert_eq!(answer["wrong"], said, "{answer}");
         assert!(before == records(&desk));
     }
 }

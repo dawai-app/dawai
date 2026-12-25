@@ -451,9 +451,9 @@ fn take_out(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
 fn copy_node(fields: &mut Fields, doing: &mut Doing) -> Result<Made, No> {
     let node = fields.id("id")?;
     let records = doing.draft.records();
-    let owner = records.get(node).and_then(|record| record.owner());
-    let holder = owner.unwrap_or(node);
-    let is = records.value(node, "is").and_then(Value::text);
+    let record = records.get(node);
+    let holder = record.and_then(|record| record.owner()).unwrap_or(node);
+    let is = record.and_then(|record| record.get("is")?.text());
     let is_effect = is
         .and_then(|is| records.nodes().get(is))
         .is_some_and(|info| info.gives_sound && info.takes_sound());
