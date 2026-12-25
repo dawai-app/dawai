@@ -102,13 +102,10 @@ export interface Goes {
   };
 }
 
-/** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
-export interface Changed { by: Person; what: string }
 export interface Track {
   id: string;
   name: string;
   colour: number;
-  changed?: Changed; // by someone else, until 4 bars have been played since
   rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   free?: boolean; // it has no sound, so it can be given one: nothing on it makes any, and nothing is sent to it
@@ -136,6 +133,7 @@ export interface Track {
   soloed?: boolean;
   soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
+  changed?: Changed; // by someone else, until 4 bars have been played since
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
   nodes: Node[]; // sound goes through them in this order
@@ -178,6 +176,8 @@ export interface WouldKeep { says?: string; jumped?: boolean; moment?: number }
 export type NotKept = void | { place: number; moment?: number } | { refused: string; field?: "bars" | "from" };
 /** Why a ramp didn't start, and which field that's about. */
 export type NotRamped = void | { refused: string; field: "to" | "over" };
+/** Who just changed a track, and the line about it: "Moss: made the filter darker, bar 21". */
+export interface Changed { by: Person; what: string }
 /** For a control's `back`. */
 export const wayBack = (act: Pick<Act, "giveBack">, b: WayBack | undefined) => b && { held: b.held, since: b.since, onBack: () => act.giveBack(b.id) };
 /** The number in a field. Nothing typed isn't 0. */
