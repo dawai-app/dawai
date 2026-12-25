@@ -240,11 +240,11 @@ export interface NotOpened { wrong: string; field?: boolean }
 /** A track that was just added. `group`: what its first name goes with, so one undo takes back both. */
 export interface NewTrack { id: string; group: string }
 export interface TrackActs {
-  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
-   *  nothing was added. */
   /** dawai's search, the best first: what it found and how many others there are, or why it won't search. Nothing if it
    *  doesn't answer. Without it there's no search field. */
   find?: (text: string) => Promise<{ found: readonly Found[]; more: number } | { wrong: string } | undefined>;
+  /** On the track `to`, which has no sound, or without it on a new track at the end, whose id comes back. `wrong`: why
+   *  nothing was added. */
   addSound: (what: Given, to?: string) => Promise<{ id?: string; wrong?: string } | void> | void;
   addTrack: (after?: string) => Promise<NewTrack | void> | void; // without `after`, at the end
   renameTrack: (id: string, name: string, group?: string) => Wrong | Promise<Wrong>;
