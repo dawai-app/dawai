@@ -166,7 +166,8 @@ fn its_loop_ends_where_the_song_goes_back_to_before_the_clip() {
     // Halfway through its loop the song goes back to before the clip.
     t.plays_on(2.6, gives);
     assert!(!is_in_a_loop(&t));
-    assert!((740.0..=750.0).contains(&t.is()), "{}", t.is());
+    // A cutoff slides evenly in pitch: half an octave above 500 Hz.
+    assert_eq!(t.is(), 707.0);
     t.plays_on(3.1, gives);
     assert!(is_in_a_loop(&t));
     assert!((500.0..=530.0).contains(&t.is()), "{}", t.is());
