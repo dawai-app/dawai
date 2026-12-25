@@ -30,7 +30,9 @@ pub fn settings_called(records: &Records, all: &[&str]) -> Vec<Result<Which, Str
     let names = Names::new(records);
     let find = |name: &&str| match setting_called(name, &names) {
         Ok(Some(which)) => Ok(which),
-        Ok(None) => Err(format!("\"{name}\" in set isn't a setting. Say which, such as \"Bass/Filter.cutoff\".")),
+        Ok(None) => Err(format!(
+            "\"{name}\" in set isn't a setting. Say which, such as \"Bass/Filter.cutoff\"."
+        )),
         Err(no) => Err(no.to_string()),
     };
     all.iter().map(find).collect()

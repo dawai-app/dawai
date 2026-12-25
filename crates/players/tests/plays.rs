@@ -527,15 +527,16 @@ fn a_loop_gives_5000_notes_at_most() {
     let (most, more) = (many(5_000), many(5_001));
     let went = run(&runner, clip(&format!("{note} return {most}")));
     assert_eq!(went.expect("it runs").notes.map(|x| x.len()), Some(5_000));
-    // All tracks together, and settings aren't notes.
+    // All tracks together, and the points of settings with them.
     let (half, set) = (many(2_500), "set: {'a/b.c': [{at: 0, value: 1}]}");
-    let both = format!("{note} return {{drums: {half}, chords: {half}, {set}}}");
-    assert!(run(&runner, song(&both)).is_ok());
+    let both = |rest: &str| format!("{note} return {{drums: {half}, chords: {rest}, {set}}}");
+    assert!(run(&runner, song(&both(&many(2_499)))).is_ok());
     let over = format!("{note} return {{drums: {half}, chords: {half}, 'sub bass': [note]}}");
     for ask in [
         clip(&format!("{note} return {more}")),
         clip(&format!("{note} return {{notes: {more}}}")),
         song(&over),
+        song(&both(&half)),
     ] {
         let went = run(&runner, ask);
         assert_eq!(went, Err(Stopped::TooManyNotes(5_001)));

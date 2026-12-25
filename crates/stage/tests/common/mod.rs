@@ -9,12 +9,13 @@ pub mod moments;
 pub mod song_tests;
 pub use song_tests::*;
 
-/// A setting by its node's name and its own, such as `Filter.cutoff`. The tools have their own way, with far more names.
+/// A setting by its node's name or number and its own, such as `Filter.cutoff`. The tools have their own way, with far more names.
 pub fn finds(records: &Records, names: &[&str]) -> Vec<Result<(Id, String), String>> {
     let find = |name: &&str| {
         let (node, setting) = name.split_once('.')?;
         let mut nodes = records.of(Kind::Node);
-        let (node, _) = nodes.find(|(id, _)| records.name(*id).as_deref() == Some(node))?;
+        let is_it = |id: Id| records.name(id) == Some(node) || id.to_string() == node;
+        let (node, _) = nodes.find(|(id, _)| is_it(*id))?;
         Some((node, setting.to_string()))
     };
     let each = names.iter();

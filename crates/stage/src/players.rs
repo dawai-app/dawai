@@ -26,12 +26,12 @@ mod rounds;
 mod settings;
 
 pub(crate) use ahead::Expected;
-pub(crate) use settings::Were;
-pub use settings::{Finds, PlayersSetting, PutRight};
-use settings::{Came, GivenBack, Moved, Names, Which};
 use line::Line;
 use rounds::Round;
 pub use rounds::is_too_short;
+pub(crate) use settings::Were;
+use settings::{Came, GivenBack, Moved, Names, Which};
+pub use settings::{Finds, PlayersSetting, PutRight};
 
 /// A loop only counts as late if it was asked for this long before it began, in seconds.
 const EARLY: f64 = 0.5;
@@ -368,10 +368,9 @@ impl Stage {
         for (player, runs) in &self.players.runs {
             let Some(Now {
                 round,
-                is:
-                    Is::Given {
-                        notes: Some(notes), ..
-                    },
+                is: Is::Given {
+                    notes: Some(notes), ..
+                },
                 ..
             }) = &runs.now
             else {
@@ -434,10 +433,9 @@ impl Stage {
         let each = runs.filter_map(|(player, runs)| match runs.now.as_ref()? {
             Now {
                 round,
-                is:
-                    Is::Given {
-                        notes: Some(notes), ..
-                    },
+                is: Is::Given {
+                    notes: Some(notes), ..
+                },
                 ..
             } => {
                 let (round, notes) = (*round, notes.clone());

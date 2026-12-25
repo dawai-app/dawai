@@ -347,7 +347,12 @@ impl Stage {
     /// a switch as 0 or 1 and a choice as which one. So what takes it over from there begins without a jump.
     pub fn is_at(&self, node: Id, setting: &str) -> Option<f32> {
         let performed = self.performed(Ticks(0));
-        translator::value_before(self.sound(), &performed, (node, setting), self.just_before())
+        translator::value_before(
+            self.sound(),
+            &performed,
+            (node, setting),
+            self.just_before(),
+        )
     }
 
     /// The end of the tick before this one, in the song and by the running clock. Where bars have just come round, or the song has

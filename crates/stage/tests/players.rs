@@ -493,20 +493,6 @@ fn an_error_stops_it_at_once_but_one_in_new_code_only_where_thats_heard() {
     ));
 }
 
-#[test]
-fn one_that_sets_something_fails_until_players_can_do_that() {
-    let mut t = tried();
-    t.stage.play();
-    t.starts(0, When::Now);
-    let id = t.asked()[0].0;
-    t.stage.loop_came(id, Ok(Gave::default()), &finds);
-    let told = t.told();
-    let [Told::PlayerDidntStart { why, .. }] = &told[..] else {
-        panic!("{told:?}");
-    };
-    assert!(why.contains("a player can't move settings yet"), "{why}");
-}
-
 /// The jumps come quicker than any answer, so nothing of these loops can count as late.
 #[test]
 fn quick_jumps_by_hand_dont_stop_it_and_a_held_chord_is_heard_after_them() {

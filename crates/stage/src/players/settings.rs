@@ -3,8 +3,8 @@
 //! What a player gives is kept with its loop, and [`Stage::player_for`] works out who's heard from that. The line in `taken` only
 //! says that a player has the setting, so nothing has to be kept in step.
 use super::{Players, Turned};
-use crate::taken::{Line, Taker, setting};
 use crate::Stage;
+use crate::taken::{Line, Taker, setting};
 use players::{Gave, Moves, Setting as Given, Stopped};
 use song::{Hold, Id, Records, Said, Value, Who};
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,7 +67,9 @@ impl Moved {
         Moved {
             from,
             long,
-            sets: sets.map(|(which, points)| (which.clone(), set(points))).collect(),
+            sets: sets
+                .map(|(which, points)| (which.clone(), set(points)))
+                .collect(),
         }
     }
 
@@ -102,9 +104,13 @@ pub(super) struct GivenBack {
 pub enum PlayersSetting {
     Heard,
     /// Somebody gave it back, so the player leaves it alone until it's started again.
-    GivenBack { by: Who },
+    GivenBack {
+        by: Who,
+    },
     /// A hand or a ramp has it, and whose that is.
-    Held { by: Who },
+    Held {
+        by: Who,
+    },
     /// This player is heard there.
     Other(Id),
     /// The node that sounds has no such setting.
@@ -239,7 +245,12 @@ impl Stage {
                     .read_near(said)
                     .map_err(|may_be| format!("\"{name}\" can't be \"{words}\". {may_be}"))?;
                 // One line for each setting is enough.
-                if is_other && !came.put_right.iter().any(|one| (one.node, &one.setting) == (*node, id)) {
+                if is_other
+                    && !came
+                        .put_right
+                        .iter()
+                        .any(|one| (one.node, &one.setting) == (*node, id))
+                {
                     came.put_right.push(PutRight {
                         node: *node,
                         setting: id.clone(),
@@ -276,7 +287,10 @@ impl Stage {
         if self.log.is_looking {
             return Were::default();
         }
-        let gives = self.players.gives().flat_map(|(_, moved)| moved.sets.keys());
+        let gives = self
+            .players
+            .gives()
+            .flat_map(|(_, moved)| moved.sets.keys());
         let asked = self.players.asked.iter();
         let ready = asked.filter_map(|asked| asked.went.as_ref()?.as_ref().ok());
         let ready = ready.flat_map(|came| came.sets.keys());
@@ -308,7 +322,8 @@ impl Stage {
         let was = were.0.get(which).filter(|(was_in, _)| *was_in == unit);
         was.map(|(_, was)| was.clone()).or_else(|| {
             let now_in = self.unit(which.0, &which.1)?;
-            self.is_stored_at(which.0, &which.1).filter(|_| now_in == unit)
+            self.is_stored_at(which.0, &which.1)
+                .filter(|_| now_in == unit)
         })
     }
 
@@ -338,7 +353,11 @@ impl Stage {
         if self.log.is_looking {
             return;
         }
-        let mut all: BTreeSet<Which> = self.taken.of_players().map(|(which, _)| which.clone()).collect();
+        let mut all: BTreeSet<Which> = self
+            .taken
+            .of_players()
+            .map(|(which, _)| which.clone())
+            .collect();
         for (_, moved) in self.players.gives() {
             all.extend(moved.sets.keys().cloned());
         }

@@ -1,7 +1,5 @@
 //! What happens to players: a loop begins, its notes come, one starts, stops or fails.
-use super::{
-    Asked, Came, EARLY, Ended, Finds, Is, Moved, Now, Round, Runs, Starts, Turned, Were,
-};
+use super::{Asked, Came, EARLY, Ended, Finds, Is, Moved, Now, Round, Runs, Starts, Turned, Were};
 use crate::log::What;
 use crate::stage::Item;
 use crate::{Landed, Place, Stage, Told};

@@ -57,7 +57,9 @@ pub use note_tools::{
 };
 pub use performing::{OnTrack, TrackPlays};
 pub use played::{PlayedSince, Since};
-pub use players::{Ended, Finds, InLoop, LoopPlays, PlayerIs, PlayersSetting, PutRight, is_too_short};
+pub use players::{
+    Ended, Finds, InLoop, LoopPlays, PlayerIs, PlayersSetting, PutRight, is_too_short,
+};
 pub use said::{Act, Ask, Asked, Cancelled, Landed, Long, News, Restart, Told, Turn, Waiting};
 pub use shape::{MOST_SHAPED, NotShaped, Shaped, shape};
 pub use stage::Stage;
