@@ -1,5 +1,5 @@
 //! How long a plan takes for a large song, all of it and after one small edit.
-//! `cargo run --release -p translator --example speed`
+//! `cargo run --release -p translator --example translator_speed`
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use std::time::Instant;
 use time::Ticks;
