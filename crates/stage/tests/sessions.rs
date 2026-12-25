@@ -53,6 +53,9 @@ fn many_sessions_go_right_and_try_everything() {
     // Two edits that each need the other are rare. 573, in `FOUND`, has them.
     let total = run(FOUND.into_iter().chain(seeds(70)));
     for what in [
+        "agents stopped, with edits waiting",
+        "agents stopped, and an edit stayed",
+        "agents stopped, and all the rest landed",
         "a person's brought forward 1",
         "a person's brought forward more",
         "a person's waited for a recording",
@@ -2612,7 +2615,7 @@ impl Session {
         let stopped = stage.stop_agents(By::new(person, 0, 1), false).unwrap();
         let mut count = |what: &str| *counts.entry(what.into()).or_default() += 1;
         if !stopped.stays.is_empty() {
-            count("agents stopped, and an edit stayed for a person's");
+            count("agents stopped, and an edit stayed");
         }
         // A cut of a person's that only waited for one of these lands now.
         let landed = stopped.landed.as_ref();
@@ -2623,18 +2626,15 @@ impl Session {
         }
         let undo = stopped.undo;
         for one in stage.waiting().iter().filter(|w| w.who != *person) {
-            // With a person's edit of the same thing, one can wait together with what undid it.
-            let undone = stage.song().undone_by(one.number);
-            let is_undo = !self.change_of(&stage, one.number).undoes.is_empty();
-            let stays = stopped.stays.contains(&one.number);
-            if !(stays || undone.is_some() || is_undo) {
-                let no = self
-                    .stage
-                    .song()
-                    .clone()
-                    .cancel(one.number, By::new(person, 0, 1));
-                panic!("{one:?} of {stopped:?}: {no:?}");
+            // What keeps the loop going is the stage's own.
+            if one.is_cue {
+                assert_eq!(one.acts, [Act::Loop(Loops::On)], "{one:?}");
+                continue;
             }
+            // With an edit of the same thing since, one can wait together with what undid it.
+            let undone = stage.song().undone_by(one.number);
+            let stays = stopped.stays.contains(&one.number);
+            assert!(stays || undone.is_some(), "{one:?} of {stopped:?}");
         }
         if landed.is_empty() {
             assert_eq!(plain(stage.sound()), plain(self.stage.sound()));
@@ -2684,10 +2684,6 @@ impl Session {
             assert!(stage.sound() == stage.song().records());
             count("agents stopped, and all the rest landed");
         }
-    }
-
-    fn change_of<'a>(&self, stage: &'a Stage, number: u64) -> &'a Change {
-        stage.song().change(number).unwrap()
     }
 
     /// Plays on until nothing is waiting. Then the sound is the song.

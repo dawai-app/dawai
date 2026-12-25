@@ -50,7 +50,7 @@ fn says(stage: &Stage, stopped: &StoppedAgents) -> String {
             "Stopped the song{too}. It was playing with the sound off."
         ));
     }
-    if said.is_empty() {
+    if said.is_empty() && stopped.stays.is_empty() {
         said.push("Agents had nothing running.".into());
     }
     let looping = stage.looping().filter(|looping| looping.is_on);
