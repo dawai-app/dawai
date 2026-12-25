@@ -31,11 +31,20 @@ impl Stage {
         // A turn before this one can still be waiting to land. That's no hold.
         let until_landed = line.is_some_and(|line| line.until_landed);
         let (before, edits) = match line {
-            // What had it before any hand is kept once, whoever's hand comes next.
-            Some(Line {
-                by: Taker::Hand { before, edits, .. },
-                ..
-            }) => (before.clone(), edits.clone()),
+            // What had it before any hand is kept once, whoever's hand comes next. If all turns are undone, that has it now.
+            Some(
+                line @ Line {
+                    by: Taker::Hand { before, edits, .. },
+                    ..
+                },
+            ) => {
+                let has = self.in_force(line);
+                let before = before.as_deref().map(|before| match has == before {
+                    true => self.stopped(&key, before),
+                    false => before.clone(),
+                });
+                (before.map(Box::new), edits.clone())
+            }
             Some(line) => (Some(Box::new(self.stopped(&key, line))), vec![]),
             None => (None, vec![]),
         };
@@ -61,6 +70,7 @@ impl Stage {
         }
         let stored = self.song.records().value(node, &format!("set.{id}"));
         let holds = [self.sound(), self.song.records()].map(|song| has_curve(song, node, id));
+        let has_player = self.player_for(&key).is_some();
         let Some(mut line) = self.taken.0.remove(&key) else {
             return;
         };
@@ -73,7 +83,7 @@ impl Stage {
             return;
         };
         let held = !edits.is_empty() && !line.until_landed;
-        let holds = holds.contains(&true) || before.is_some() || held;
+        let holds = holds.contains(&true) || before.is_some() || has_player || held;
         // As the song keeps it, so that the same value is the same.
         let last = stored.unwrap_or(last);
         let newest = edits.iter().rev().find(|(edit, _)| self.counts(*edit));
@@ -91,6 +101,7 @@ impl Stage {
     /// then.
     pub fn gives_up(&mut self, node: Id, id: &str) {
         let key = (node, id.to_string());
+        let were = self.settings_were();
         let Some(mut line) = self.taken.0.remove(&key) else {
             return;
         };
@@ -107,6 +118,8 @@ impl Stage {
         if let Some(line) = before {
             self.taken.0.insert(key, line);
         }
+        // A player that had it moves it again.
+        self.settings_moved_by_hand(&were);
     }
 
     /// A person's edit has set these. Each is a turn that's over already. It only takes a setting that something else moves or
@@ -137,10 +150,15 @@ impl Stage {
             .is_some_and(|line| self.has_ended(line))
     }
 
-    /// The same line, but a ramp that hasn't arrived stands still where it is now.
+    /// The same line, but a ramp that hasn't arrived stands still where it is now, and so does what a player moves.
     fn stopped(&self, (node, id): &(Id, String), line: &Line) -> Line {
         let mut line = line.clone();
         let now = self.now().running;
+        if let Taker::Player { .. } = line.by
+            && let Some(value) = self.is_stored_at(*node, id)
+        {
+            line.by = Taker::Left { value };
+        }
         if let Taker::Ramp { from, to, .. } = &mut line.by
             && now < to.0
             && let Some(at) = self.is_at(*node, id)

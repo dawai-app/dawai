@@ -151,20 +151,26 @@ jobs:
           whose=unknown
           end=$((SECONDS + 3600))
           while [ $SECONDS -lt $end ]; do
-            if there="$(git ls-remote "$REPO" "$BRANCH")" && [ -z "$there" ]; then
+            if there="$(timeout 30 git ls-remote "$REPO" "$BRANCH")" && [ -z "$there" ]; then
               whose=settled
               break
             fi
             sleep 15
           done
           if [ $whose = settled ]; then
-            # Main moves in the same moment. Then only its list of commits, and none of its files.
-            sleep 30
+            # Main moves in about the same moment, so this looks for two minutes. Only at its list of commits, not its files.
             whose=unknown
             git init -q main
-            if git -C main fetch -q --depth 200 --filter=tree:0 "$REPO" refs/heads/main && git -C main rev-list FETCH_HEAD > commits; then
-              if grep -qx "$BASE" commits; then whose=own; else whose=other; fi
-            fi
+            for _ in 1 2 3 4 5; do
+              sleep 25
+              if timeout 30 git -C main fetch -q --depth 200 --filter=tree:0 "$REPO" refs/heads/main && git -C main rev-list FETCH_HEAD > commits; then
+                whose=other
+                if grep -qx "$BASE" commits; then
+                  whose=own
+                  break
+                fi
+              fi
+            done
           fi
           if [ $whose = other ]; then
             echo "What it was joined with is not in main, so this says nothing about the change itself. GitHub tests it anew."

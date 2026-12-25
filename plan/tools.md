@@ -334,6 +334,7 @@ The first version has `change` and `when`.
 
 - **The song that's opened is open for everyone,** paused, and silent until the person presses Play there, also if they had pressed it in the song before. Every window comes back to the new song by itself.
 - **While the song plays and the person has asked to hear it, `anyway` doesn't help.** The music would stop on them.
+- **The person can do the same in the window,** by the same rules, but for the two that keep an agent from it: they may always.
 - **The song before is saved first.** If it can't be, it stays open, and the reply says why.
 - **If the song changes while it's being copied,** the copy isn't opened. The reply says that it's there and what it's called. Otherwise somebody's last change would seem to vanish.
 - **`open` only takes a name that `list` gives.** Capitals only matter if they tell two songs apart. `list` has the songs folder, and every song that has been open since dawai started, wherever it is, so there's always a way back. The reply says which song was open before.

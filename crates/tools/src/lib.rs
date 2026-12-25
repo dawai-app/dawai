@@ -34,6 +34,7 @@ mod random;
 mod refusal;
 mod seen;
 mod slow;
+mod songs;
 #[cfg(test)]
 mod test_song;
 #[cfg(test)]
@@ -43,7 +44,7 @@ mod words;
 
 pub use agents::{Agents, Someone};
 pub use bell::Bell;
-pub use cue::{cue, news};
+pub use cue::{cue, news, settings_called};
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
@@ -51,10 +52,14 @@ pub use hear::{Find, Listens, Push, Reach, Sound, ToHear, hear, loudness};
 pub use help::{Example, Page, pages};
 pub use key::Key;
 pub use look::look;
-pub use project::{Closing, Listed, Other, OtherSong, Saved, Songs, check_name};
+pub use project::OtherSong;
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use songs::{
+    Asks, Cant, Closing, Listed, No, Other, Saved, Songs, Went, Which, check_name, list_songs,
+    open_another,
+};
 pub use undo::undo;
 
 use serde_json::{Map, Value};
@@ -471,7 +476,7 @@ pub struct Playback {
 /// One call of a tool. It has the song for as long as it takes, so nothing can change between looking and doing. That
 /// also means everyone else waits: what takes long is done elsewhere.
 pub struct Call<'a> {
-    /// The agent that's asking. Its changes are by this.
+    /// The agent that's asking. Its changes are by this. For another song it can be the person too: see [`Asks`].
     pub by: &'a Who,
     pub name: &'a str,
     /// Whether it has only just got its name, so there's nothing it could have seen before.
