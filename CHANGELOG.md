@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- The Sound tab shows a sound that goes back through a Delay, from where to where, and takes that cable away in one press. A loop no longer makes the Delay and the boxes after it vanish from the Sound tab. ([#1250](https://github.com/dawai-app/dawai/pull/1250))
 - "What's happened" lists turning automation back on, and what that ended, for you and for agents. ([#1247](https://github.com/dawai-app/dawai/pull/1247))
 - After Keep, the box and the notice say which settings stay where they are, such as "Bass: Cutoff stays where it is". ([#1243](https://github.com/dawai-app/dawai/pull/1243))
 - In "Where a track goes", the number beside a place runs while automation or a player moves the send, and a plain send has no box in Sound's rows. ([#1232](https://github.com/dawai-app/dawai/pull/1232))
