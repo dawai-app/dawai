@@ -1,5 +1,8 @@
 //! The tempo is moved while the song plays, up to a hundred times a second. The player goes by the course it's handed, and here
 //! a walk over every tick by the same courses says on which sample each note and each step of a curve has to be.
+//!
+//! `checks/deep/engine-random-sessions` runs many more. `ENGINE_SEED` is the first and `ENGINE_SESSIONS` how many, for looking
+//! into one.
 mod common;
 use common::notes::*;
 use common::*;
