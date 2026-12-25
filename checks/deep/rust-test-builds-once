@@ -1,3 +1,0 @@
-#!/bin/sh
-# checks/quick/rust-test with the real cargo: only the tests a change can reach run, and nothing is built twice.
-exec checks/full/the-checks-themselves WithTheRealCargo

@@ -1,0 +1,3 @@
+#!/bin/bash
+. checks/the-rest.sh
+run "song: the 100,000 sessions after it" "song sessions SONG_SEED=96256 SONG_SESSIONS=100000"

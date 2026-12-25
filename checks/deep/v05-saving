@@ -1,0 +1,3 @@
+#!/bin/bash
+. checks/the-rest.sh
+printf '%s\n' 24 25 26 27 | xargs -P 2 -I{} env LIMIT=2400 bash -c 'run "saving: song {}, a crash at every byte" "one song saving in_full SAVING_SEED={} SAVING_SESSIONS=1 SAVING_EVERY=1"' 
