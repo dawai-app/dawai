@@ -166,12 +166,26 @@ pub struct Note<const V: usize> {
     pub since: [f64; V],
 }
 
+/// Sound that comes round to a node that's `late_on_purpose` from after it. It comes too late for this block, so it says where
+/// it belongs: add it to what went in that many samples ago, before you read any of that.
+pub struct Came<const V: usize> {
+    /// The first `count` of these are what came. Each belongs right after the one before it.
+    pub sound: [Stereo<V>; 2 * BLOCK],
+    pub count: usize,
+    /// How many samples before this block's first one the first of them belongs.
+    pub back: usize,
+    /// How many samples back is the nearest that can be read: what belongs nearer hasn't come yet.
+    pub nearest: f32,
+}
+
 /// What comes in and what goes out, for one block.
 pub struct Io<'a, const V: usize> {
     /// The sound that came in, and then what goes out. A node that takes no sound starts with silence.
     pub sound: Sound<V>,
     /// Empty when nothing is connected.
     pub trigger: Option<&'a Sound<V>>,
+    /// What comes round to a node that's `late_on_purpose`. Empty when nothing does.
+    pub came: Option<&'a Came<V>>,
     /// What a control gives, from -1 to 1, at the end of the block.
     pub control: Wide<V>,
     /// The same for a `Control(fast)`: one for every sample.
@@ -258,6 +272,7 @@ impl<const V: usize> Io<'_, V> {
         Io {
             sound: [Stereo::SILENCE; BLOCK],
             trigger: None,
+            came: None,
             control: Wide::ZERO,
             controls: [Wide::ZERO; BLOCK],
             note: Note {

@@ -18,8 +18,17 @@ pub(crate) struct Mover {
     pub wait: usize,
     /// Along the setting's scale.
     pub amount: f32,
+    /// It leaves a Delay and leads back to it, and that Delay has failed, so it's shut.
+    pub leads_back: bool,
+    pub shut: bool,
     /// It gives something for every sample, and the setting takes that.
     pub fast: bool,
+}
+
+impl Mover {
+    pub fn much(&self) -> f32 {
+        if self.shut { 0.0 } else { self.amount }
+    }
 }
 
 /// A setting that's changed again within this many milliseconds is being moved, as by a hand on a knob. Then it slides from
@@ -188,6 +197,18 @@ impl Moving {
         self.fresh = true;
     }
 
+    /// The Delay that gives this has failed, so nothing may lead from it back to it.
+    pub fn shut_round(&mut self, from: usize) {
+        for mover in self
+            .movers
+            .iter_mut()
+            .filter(|m| m.leads_back && m.from == from)
+        {
+            mover.shut = true;
+            self.changed.movers = true;
+        }
+    }
+
     /// Another plan takes over, in which it's like `next`. From this block on it's moved by the cables there. What sets it
     /// changes later, with [`Moving::turn`]. `next` gets what isn't needed any more.
     pub fn go_on_as(&mut self, next: &mut Moving) {
@@ -315,7 +336,7 @@ impl Moving {
         };
         self.settles = self.settles.saturating_sub(1);
         let slow = self.movers.iter().filter(|m| !m.fast);
-        let by = slow.map(|m| m.amount * outs[m.from].end(m.wait).0[0]).sum();
+        let by = slow.map(|m| m.much() * outs[m.from].end(m.wait).0[0]).sum();
         let changed = std::mem::take(&mut self.changed);
         let whole = self.was.0;
         let fresh = std::mem::take(&mut self.fresh).then(|| first_tick(place));
@@ -360,7 +381,7 @@ impl Moving {
         };
         let mut moved = Wide::<BLOCK>(from_fn(|i| part_way(was.1, by, i)));
         for m in self.movers.iter().filter(|m| m.fast) {
-            moved += Wide(outs[m.from].every(m.wait).map(|x| x.0[0])) * m.amount;
+            moved += Wide(outs[m.from].every(m.wait).map(|x| x.0[0])) * m.much();
         }
         if let Some(every) = &mut self.went.every {
             **every = moved.0;
@@ -404,7 +425,7 @@ impl Moving {
         // The node gets what fast cables add as well, so that has to be in here too.
         let fast = self.movers.iter().filter(|m| m.fast);
         let fast: f32 = fast
-            .map(|m| m.amount * outs[m.from].at(m.wait, 0).0[0])
+            .map(|m| m.much() * outs[m.from].at(m.wait, 0).0[0])
             .sum();
         let to = self.moved(self.was.0, self.was.1 + fast);
         self.slide.turn(Which::ALL, sample, to, long);

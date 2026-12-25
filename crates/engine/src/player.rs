@@ -3,7 +3,7 @@ use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
 use crate::place::{Course, Place, Start, Way};
-use crate::ready::{Does, Ready};
+use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Swap, WAITING, Why, connect};
 use crate::round::is_sound;
 use crate::score::Scores;
@@ -183,7 +183,26 @@ impl Player {
         for chokes in chokes.iter_mut() {
             chokes.next(&self.places[chokes.place], time, rate, outs);
         }
+        let mut failed_delay = None;
         for node in nodes.iter_mut() {
+            // What came round a block late, and what came by cables that have just opened a way round and are read at once.
+            let (mut round, mut opened) = ([Stereo::SILENCE; BLOCK], [Stereo::SILENCE; BLOCK]);
+            let came = node.behind.as_mut().map(|behind| {
+                for (i, comes) in node.back.iter().enumerate() {
+                    let (late, at_once) = behind.reads(i);
+                    if late {
+                        let mut sound = [Stereo::SILENCE; BLOCK];
+                        add_up(&mut sound, std::slice::from_ref(comes), outs, gates);
+                        behind.hear(i, &sound);
+                        add(&mut round, &sound);
+                    }
+                    if at_once {
+                        let now = Comes { extra: 0, ..*comes };
+                        add_up(&mut opened, &[now], outs, gates);
+                    }
+                }
+                behind.next()
+            });
             // Whatever it needs has run already, so that's all before it.
             let (given, rest) = outs.split_at_mut(node.out);
             let (out, leaving) = rest.split_at_mut(1);
@@ -203,12 +222,20 @@ impl Player {
                 afresh: before.is_some_and(|swap| swap.afresh.contains(&node.track)),
             };
             let mut io = io(&places[0], node.seed, rate);
+            io.came = came;
             if let Some(newest) = &mut node.newest {
                 newest.next(scores, &places[0], time, rate.0 as f64);
                 newest.tell(&mut io, node.seed);
             }
             add_up(&mut io.sound, &node.sounds, given, gates);
-            node.round.keep(&io.sound, first);
+            let mut through = io.sound;
+            if came.is_some() {
+                add(&mut io.sound, &opened);
+                through = io.sound;
+                add(&mut through, &round);
+            }
+            // While it's off or has failed, that's what it lets through.
+            node.round.keep(&through, first);
             if !node.on {
                 node.round.go(&mut io);
                 out.take(&io, first);
@@ -270,10 +297,14 @@ impl Player {
                 node.on = false;
                 node.round.fade_from(out.last());
                 node.round.go(&mut io);
+                failed_delay = node.time.map(|_| node.out).or(failed_delay);
                 let failed = Failed { node: node.id, why };
                 let _ = self.line.failed.push((node.serial, failed));
             }
             out.take(&io, first);
+        }
+        if let Some(out) = failed_delay {
+            shut_round(nodes, out);
         }
         self.sound = [Stereo::SILENCE; BLOCK];
         add_up(&mut self.sound, heard, outs, gates);
@@ -289,12 +320,28 @@ impl Player {
     }
 }
 
+/// The Delay that gives this has failed and lets everything through, so nothing may lead from it back to it.
+fn shut_round(nodes: &mut [Playing], out: usize) {
+    for node in nodes {
+        let sounds = node.sounds.iter_mut().chain(&mut node.back);
+        let sounds = sounds.chain(&mut node.triggers);
+        sounds.for_each(|comes| comes.shut |= comes.leads_back && comes.from == out);
+        node.settings.iter_mut().for_each(|s| s.shut_round(out));
+    }
+}
+
+pub(crate) fn add<const V: usize>(sound: &mut Sound<V>, more: &Sound<V>) {
+    for (to, from) in sound.iter_mut().zip(more) {
+        *to = *to + *from;
+    }
+}
+
 pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: Gates) {
     let add = |comes: &Comes, sound: &mut Sound<1>| match comes.shift {
-        Some(shift) => gates.shifts[shift].add(&outs[comes.from], sound),
-        None => outs[comes.from].add_to(sound, comes.wait),
+        Some(shift) => gates.shifts[shift].add(&outs[comes.from], sound, comes.extra),
+        None => outs[comes.from].add_to(sound, comes.wait + comes.extra),
     };
-    for comes in from {
+    for comes in from.iter().filter(|comes| !comes.shut) {
         let fade = comes.fade.map(|fade| &gates.fades[fade]);
         let gate = comes.gate.map(|gate| &gates.cables[gate].1);
         let ways = [gate, fade.map(|fade| &fade.gate)];

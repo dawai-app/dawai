@@ -100,7 +100,7 @@ impl Each {
         let (of, went): (&Setting, _) = (shared.moving.of, &shared.moving.went);
         let mut now = Wide::ZERO;
         for m in shared.movers.iter().filter(|m| !m.fast) {
-            now += inside[m.from].end(m.wait) * m.amount;
+            now += inside[m.from].end(m.wait) * m.much();
         }
         // A slow control is taken to have been where it is when the note began.
         let was = if shared.jumps { Which::ALL } else { starts }.pick(now, self.by);
@@ -109,7 +109,7 @@ impl Each {
             let outside = went.every.as_ref().map_or(went.by.0, |every| every[0]);
             let mut by = was + outside;
             for m in shared.movers.iter().filter(|m| m.fast) {
-                by += inside[m.from].at(m.wait, 0) * m.amount;
+                by += inside[m.from].at(m.wait, 0) * m.much();
             }
             let to = of.moved(Wide::all(went.set.0), by);
             self.slide.turn(Which::ALL, sample, to, went.long);
@@ -142,7 +142,7 @@ impl Each {
             };
             let mut by = outside + was + (now - was) * part;
             for m in shared.movers.iter().filter(|m| m.fast) {
-                by += inside[m.from].at(m.wait, i) * m.amount;
+                by += inside[m.from].at(m.wait, i) * m.much();
             }
             *x = of.moved(along(went.set, place), by);
             if let Some(c) = &went.coming {

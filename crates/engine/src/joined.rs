@@ -22,6 +22,14 @@ pub(crate) struct Line {
     pub into: Goes,
     /// How many samples what comes by it has to wait.
     pub wait: usize,
+    /// It goes into a Delay from after it.
+    pub back: bool,
+    /// It leaves a Delay and leads back to it.
+    pub leads_back: bool,
+    pub turned: Turned,
+    /// If it does or did: its number, which it keeps, and how many samples back that is.
+    pub round: u64,
+    pub behind: usize,
     /// It isn't in the plan any more.
     pub old: bool,
     pub fade: Option<Fades>,
@@ -34,6 +42,15 @@ pub(crate) struct Line {
     /// Which of its plan's gates it goes through, if it can be shut. While the next plan is being made, it's the one it had in
     /// the plan before: a line that goes on, or that's left where it was, stays as open as it was.
     pub gate: Option<usize>,
+}
+
+/// Whether what a cable gives was read at once in the plan before and is read a block late now, or the other way round.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Turned {
+    #[default]
+    No,
+    Closes,
+    Opens,
 }
 
 /// It has just come or is about to go.
@@ -63,6 +80,8 @@ pub(crate) struct Described {
     pub lines: Vec<Line>,
     /// How many samples late each node runs.
     pub late: Vec<usize>,
+    /// How far back in each Delay's line something can still be on its way to.
+    pub reach: Vec<usize>,
     pub each: Vec<Known>,
     /// For one in a box, which it is of those in there, in the order they run.
     pub places: Vec<usize>,
@@ -123,23 +142,30 @@ impl Described {
             line.fade = line.fade.filter(|f| !f.opens || !is_over(f.serial));
             line.shift = line.shift.filter(|shift| !is_over(shift.serial));
         }
-        // From the last back to what led to it.
-        loop {
-            let mut heard = vec![false; self.each.len()];
-            for line in &self.lines {
-                heard[self.nodes.outermost(line.from)] |= !self.stays_inside(line);
-            }
-            let each = &self.each;
-            let nodes = &self.nodes;
-            let silent = |i: usize| each[i].leaves && !heard[nodes.outermost(i)];
-            let before = self.lines.len();
-            // What goes to a silent one is no use.
-            self.lines
-                .retain(|line| !silent(line.from) && !line.to.is_some_and(silent));
-            if self.lines.len() == before {
-                break;
+        // What leaves is only kept while it leads to the speakers or to something that stays, also through a setting. Going
+        // back from those finds the ones that do, even if some of the others go round and lead to each other.
+        let nodes = &self.nodes;
+        let mut led_by = vec![vec![]; self.each.len()];
+        let mut left = vec![];
+        for line in self.lines.iter().filter(|line| !self.stays_inside(line)) {
+            let from = nodes.outermost(line.from);
+            match line.to {
+                Some(to) => led_by[nodes.outermost(to)].push(from),
+                None => left.push(from),
             }
         }
+        left.extend((0..self.each.len()).filter(|&i| !self.each[i].leaves));
+        let mut leads = vec![false; self.each.len()];
+        while let Some(node) = left.pop() {
+            if !std::mem::replace(&mut leads[node], true) {
+                left.extend(&led_by[node]);
+            }
+        }
+        let silent = |i: usize| self.each[i].leaves && !leads[nodes.outermost(i)];
+        let useless = |line: &Line| silent(line.from) || line.to.is_some_and(silent);
+        let gone: Vec<bool> = self.lines.iter().map(useless).collect();
+        let mut gone = gone.into_iter();
+        self.lines.retain(|_| gone.next() != Some(true));
     }
 
     fn stays_inside(&self, line: &Line) -> bool {
@@ -344,6 +370,7 @@ impl Described {
                 from,
                 to,
                 old: true,
+                turned: Turned::No,
                 ..*line
             };
             old.shift = line.shift.map(|shift| Shifts {
@@ -370,6 +397,12 @@ impl Described {
                 if let Some(there) = there {
                     taken[there] = true;
                     let now = &mut lines[there];
+                    now.turned = match (line.back || line.turned == Turned::Opens, now.back) {
+                        (_, true) if !line.back => Turned::Closes,
+                        (true, false) => Turned::Opens,
+                        _ => Turned::No,
+                    };
+                    now.round = line.round;
                     now.fade = line.fade;
                     now.gate = line.gate;
                     if line.shift.is_some() || now.wait != line.wait {
