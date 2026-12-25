@@ -90,10 +90,10 @@ pub const SOUNDS: [Sound; 7] = [
     instrument("fm", "FM pair", "Bells to metal", -17.0),
     instrument("pluck", "Pluck", "A plucked string", -3.5),
     drum("kick", "Kick", "Drum", -6.0, 36),
-    drum("metal_noise", "Metal noise", "Hi-hat", 1.8, 42),
+    drum("metal_noise", "Metal noise", "Hi-hat", -1.6, 42),
     Sound {
         of_the_box: A_HISS_HIT,
-        ..drum("noise", "Noise", "Hiss hit", -9.0, 38)
+        ..drum("noise", "Noise", "Hiss hit", -10.3, 38)
     },
 ];
 

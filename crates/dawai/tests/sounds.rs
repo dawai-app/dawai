@@ -296,8 +296,8 @@ fn no_sound_is_loud_at_the_first_press_and_they_are_about_as_loud() {
         ("fm", 60, -13.0, -18.0),
         ("pluck", 60, -13.0, -28.6),
         ("kick", 36, -6.0, -19.2),
-        ("metal_noise", 42, -6.0, -26.3),
-        ("noise", 38, -6.0, -20.1),
+        ("metal_noise", 42, -6.0, -29.7),
+        ("noise", 38, -6.0, -21.4),
     ];
     assert_eq!(all.len(), SOUNDS.len());
     let heard = all.map(|(id, pitch, ..)| hears(id, pitch));
