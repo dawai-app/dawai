@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: Keep now keeps the notes that a player on the song gave. Agents still can't start such a player, so nothing is heard differently yet. ([#1102](https://github.com/dawai-app/dawai/pull/1102))
+- For building dawai: a player can now run on the whole song, for any track and any number at once. Agents still can't start one. ([#1095](https://github.com/dawai-app/dawai/pull/1095))
+- You can add a macro with + Macro and connect it to a knob, without an agent. ([#1101](https://github.com/dawai-app/dawai/pull/1101))
+- Master shows "Clipped" in red once it has gone over 0 dB, until you press it. A level or pan whose automation is off no longer says "moved by automation"; the "A" shows instead. ([#1084](https://github.com/dawai-app/dawai/pull/1084))
 - Agents can add, move and remove a tempo or a signature change in the song. ([#1094](https://github.com/dawai-app/dawai/pull/1094))
 - Keep writes a note hit again at the edge of the kept bars as two notes, so it doesn't run into the next clip. ([#1090](https://github.com/dawai-app/dawai/pull/1090))
 - The song's name in the top bar opens another song or a new one, and Cmd O does the same. The list shows the open song first. ([#1078](https://github.com/dawai-app/dawai/pull/1078))
