@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- For building dawai: the window is told which player gives a track its notes, and which player moves a setting. Nothing shows yet. ([#1104](https://github.com/dawai-app/dawai/pull/1104))
 - For building dawai: Keep now keeps the notes that a player on the song gave. Agents still can't start such a player, so nothing is heard differently yet. ([#1102](https://github.com/dawai-app/dawai/pull/1102))
 - For building dawai: a player can now run on the whole song, for any track and any number at once. Agents still can't start one. ([#1095](https://github.com/dawai-app/dawai/pull/1095))
 - You can add a macro with + Macro and connect it to a knob, without an agent. ([#1101](https://github.com/dawai-app/dawai/pull/1101))
