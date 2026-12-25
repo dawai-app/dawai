@@ -8,7 +8,7 @@ use crate::feeds_back;
 use crate::look::outline::{connections, knob, unused};
 use crate::look::values::Reading;
 use crate::places::plain;
-use song::{Fact, Hold, Id, Kind, NodeInfo, Outcome, Step, Value};
+use song::{Fact, Hold, Id, Kind, NodeInfo, Outcome, Records, Step, Value};
 use std::collections::{BTreeSet, HashSet};
 
 /// The most tracks a reply shows.
@@ -21,6 +21,8 @@ pub struct Before {
     has_sound: HashSet<Id>,
     fed: HashSet<Id>,
     unused: HashSet<Id>,
+    /// What these steps may switch on again.
+    off: HashSet<Id>,
 }
 
 /// The nodes on these tracks, in the order of their ids.
@@ -48,8 +50,23 @@ impl Before {
             fed: fed(reading, &tracks),
             unused: tracks.iter().flat_map(|id| unused(reading, *id)).collect(),
             touched,
+            off: switched(steps)
+                .filter(|id| is_off(reading.song, *id))
+                .collect(),
         }
     }
+}
+
+/// What these steps switch on or off.
+fn switched(steps: &[Step]) -> impl Iterator<Item = Id> {
+    steps.iter().filter_map(|step| match step {
+        Step::Set { id, field, .. } if field == "on" => Some(*id),
+        _ => None,
+    })
+}
+
+fn is_off(song: &Records, id: Id) -> bool {
+    song.value(id, "on") == Some(Value::Switch(false))
 }
 
 /// The nodes that sound from these tracks, or from anything on them, comes into. Whatever sound goes into on a track comes
@@ -243,6 +260,12 @@ fn worth_knowing(
     let new: Vec<Id> = new
         .into_iter()
         .filter(|id| id.kind() == Kind::Cable)
+        .collect();
+    let on = before.off.iter().filter(|id| !is_off(song, **id));
+    let on: BTreeSet<Id> = on.copied().collect();
+    let new: Vec<Id> = new
+        .into_iter()
+        .chain(on.into_iter().flat_map(|id| feeds_back::into(song, id)))
         .collect();
     lines.extend(feeds_back::now(reading, &new));
     let mut said: Vec<Id> = vec![];

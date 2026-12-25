@@ -330,7 +330,7 @@ fn sound_may_go_round_through_the_sound_input_of_a_delay() {
     let refusal = refuses(
         &mut song,
         &["w63 from=n61 to=n60 into=time amount=1.0"],
-        "w63: this would feed back into itself: Drive > Delay.time > Drive. The sound itself has to go into a Delay on the way round, or leave out one of these connections.",
+        "w63: this would feed back into itself: Drive > Delay.time > Drive. The sound itself has to go into a Delay on the way round. Otherwise leave out one of these connections.",
     );
     assert_eq!(refusal.round, Some(Round::OnlyMovesADelay));
     does(&mut song, &["w63 from=n61 to=n60 into=sound"]);

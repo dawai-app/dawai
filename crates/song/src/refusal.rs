@@ -89,7 +89,7 @@ impl Round {
             }
             Round::Controls => "Leave out one of these connections",
             Round::OnlyMovesADelay => {
-                "The sound itself has to go into a Delay on the way round, or leave out one of these connections"
+                "The sound itself has to go into a Delay on the way round. Otherwise leave out one of these connections"
             }
             Round::Without(_) => "Keep it, or take away one of these connections in the same edit",
             Round::Across(_) => "Keep the whole way round inside that Notes box, or outside it",
