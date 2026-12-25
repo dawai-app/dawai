@@ -1,9 +1,10 @@
 // The editor below Clips and Sound, and in Song while it's open: one tab at a time.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Blank, Button, Choices, Edge, trackVars, useFrame } from "../look/index.ts";
 import { clipBars, clipId, type Keeping } from "./kept.ts";
 import { changeBar } from "./bars.ts";
 import { cancelItem } from "./leaving.tsx";
+import { playedOf } from "./notes.ts";
 import { nearest, placedAt, runs, sounding, unheard, whyLeaving, type Clip, type Tall, type Track } from "./model.ts";
 import { Guard, LaneRow } from "./row.tsx";
 import { useKeeps } from "./ruler.tsx";
@@ -46,16 +47,9 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
   const edge = <Edge name="Height of the editor" value={share(high)} start={share(USUAL)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(USUAL) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
   const close = inSong && <Button small onPress={inSong.onClose}>Close</Button>;
-  /** Escape closes it in Song, if nothing in it took it. */
-  const escapes = (e: KeyboardEvent) => {
-    // A menu that's open takes Escape, also in the moment before the keyboard has gone into it.
-    if (!inSong || e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input, textarea, select") || document.querySelector(":popover-open")) return;
-    e.preventDefault();
-    inSong.onClose();
-  };
   if (!track) {
     return (
-      <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }} onKeyDown={escapes}>
+      <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }}>
         {edge}
         {close && <div className="bar"><span className="gap" />{close}</div>}
         <Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank>
@@ -64,7 +58,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   }
   if (track.leaving) {
     return (
-      <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }} onKeyDown={escapes}>
+      <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}>
         {edge}
         <div className="bar"><b className="track-name">{track.name}</b><span className="gap" />{close}</div>
         <Blank title={`${whyLeaving(track)!.slice(0, -1)}, so it can’t be changed.`} action={cancelItem(part.act, track.leaving)} />
@@ -82,13 +76,13 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
       // Where the clip is in the song. One from the grid plays for as long as there's song.
       ? { ...along, clip: shown, id: clipId(track, shown), from: placed?.from ?? 0, until: placed ? placed.from + placed.beats : end, into: placed?.into ?? 0,
         heard: () => !unheard(track) && (!placed || (track.launched === undefined && placedAt(track, now.beat()) === placed)) }
-      : { clip: shown, id: clipId(track, shown), line: whole, at: () => now.clipAt(track, shown) * shown.beats, from: 0, until: shown.beats, into: 0, heard: () => sounding(track, now.beat()) === shown }),
+      : { clip: shown, id: clipId(track, shown), line: whole, at: () => now.clipAt(track, shown) * shown.beats, from: 0, until: shown.beats, into: 0, heard: () => sounding(track, now.beat()) === shown,
+        played: placed && playedOf(placed.into ?? 0, placed.beats, shown.beats) }),
   };
   const name = on.name(track);
   return (
     <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}
       onKeyDown={(e) => {
-        escapes(e);
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !on.ofClip || !shown || (e.target as HTMLElement).matches("input, textarea, select")) return;
         if (zoomKey(e.key, whole)) e.preventDefault();
       }}>

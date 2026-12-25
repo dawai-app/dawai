@@ -206,6 +206,7 @@ const DOES: Record<string, ([press: string] | [field: string, words: string])[]>
   "keep-all": [["Change: "]],
   "keep-newer": [["Change: "]],
   "keep-newest": [["Change: "], ["Use the newest 8 bars"]],
+  "keep-newest-after": [["Change: "]],
   "ramp-range": [["to", "140"], ["Start"]],
   "ramp-there": [["Start"]],
   "ramp-held": [["Start"]],
@@ -227,7 +228,7 @@ async function does(steps: (typeof DOES)[string]) {
 }
 
 /** Its line in What's happened, which has Change. */
-const keptLine = (bars: number): Event => ({ id: "k1", who: you, text: `kept the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars });
+const keptLine = (bars: number, newest = state === "keep-newest-after"): Event => ({ id: "k1", who: you, text: `kept the last ${bars} bars as bars ${23 - bars}–22`, when: "", edit: true, keep: bars, ...(newest && { newest }) });
 
 function make(): Song {
   const song = stated();
@@ -400,8 +401,10 @@ function wouldKeep({ bars, from, newest }: Keep) {
     const clip = state === "keep-newest" ? "“Reply to the reply that came back from…”" : "“Reply”";
     // The song jumped inside the newest bars, so they have no place of their own, also once a bar is given.
     if (newest && state === "keep-newer-jumps") return { says: from === undefined ? "" : `Bars ${from}–${from + bars - 1}. ${there}`, jumped: true };
-    if (newest) return { says: `Bars ${at}–${at + bars - 1}. ${newest.middle} ${there}`, jumped };
-    return { says: `Bars ${at - 3}–${at + bars - 4}. ${there} Starts where ${clip} does, so the newest 3 bars are left out.`, jumped, newest: { starts: `where ${clip} does`, middle: `${clip} starts in the middle of its loop.` } };
+    const its = { starts: `where ${clip} does`, middle: `${clip} starts in the middle of its loop.` };
+    // Opened on the newest, it also says what they're called.
+    if (newest) return { says: `Bars ${at}–${at + bars - 1}. ${its.middle} ${there}`, jumped, ...(newest === true && { newest: its }) };
+    return { says: `Bars ${at - 3}–${at + bars - 4}. ${there} Starts where ${clip} does, so the newest 3 bars are left out.`, jumped, newest: its };
   }
   return { says: `Bars ${at}–${at + bars - 1}. ${there}${more}`, jumped };
 }
@@ -479,7 +482,7 @@ export function Views() {
         const no = what && notKept(what);
         if (no) return no;
         const bars = what?.bars ?? 8;
-        set((o) => ({ ...o, happened: [keptLine(bars), ...o.happened.filter((e) => e.id !== "k1")] }));
+        set((o) => ({ ...o, happened: [keptLine(bars, !!what?.newest), ...o.happened.filter((e) => e.id !== "k1")] }));
         say(kept(bars));
       }, wouldKeep, addTrack() {}, putPoints: async () => {}, takePoints() {}, pastePoints: async () => {}, movePoints: async () => {}, removePoints: async () => {}, putFill: () => Promise.resolve(), changeFill: () => Promise.resolve(), cutFill: () => Promise.resolve(), removeFill: () => Promise.resolve(), setThen: async () => {}, pointValue: () => undefined, readValue: () => ({ wrong: "" }), typeValue: async () => {}, drawLine: async () => {}, heightAt: (_, value) => ({ value, text: percent(value) }), renameTrack() {}, duplicateTrack() {}, moveTrack() {}, removeTrack() {}, lostTrack() {}, lostMacro() {}, setAmount() {}, unlink() {}, removeMacro() {}, addMacro() {}, connectMacro() {}, findSound() {}, addSound() {},
       listen: (box, from, tap) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, nodes: t.nodes.map((x) => (x.id === box && x.hears ? { ...x, hears: { sound: x.hears.sound, from: from === undefined ? [] : [from], ...(o.tracks.some((y) => y.id === from) && { tap: tap ?? x.hears.tap ?? "raw" }) } } : x)) })) })),
