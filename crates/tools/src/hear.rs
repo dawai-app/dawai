@@ -9,6 +9,7 @@
 //! thread of its own.
 use crate::about::{few, in_order, info, inside, plain_spaces, shown_name, time_in, track_of};
 use crate::edit::{self, Tried};
+use crate::feeds_back;
 use crate::look::values::Reading;
 use crate::names::Names;
 use crate::performed::{MOST_NAMES, away, together};
@@ -326,9 +327,15 @@ fn some_bars(
             .map_or_else(Vec::new, |grid| grid.clips.clone()),
     };
     let round = grid.as_ref().map(|grid| too_long_round(grid, &names));
-    let automated = grid
-        .as_ref()
-        .map_or_else(String::new, |_| automated(&names, &known, bars.1));
+    // What the tracks play besides what's in these bars.
+    let besides = match grid {
+        Some(_) => automated(&names, &known, bars.1),
+        None => {
+            let heard: Vec<Id> = known.iter().map(|one| one.id).collect();
+            let starts = stage::time_map(records).seconds(from).0;
+            feeds_back::heard_from_later(records, &heard, starts, bars.0, !only_these)
+        }
+    };
     let aim = aimed.as_ref().map(|aimed| (aimed.limiter, aimed.aim));
     let measured = measured(
         dawai,
@@ -360,7 +367,7 @@ fn some_bars(
             &kick,
             &not_loaded,
             aimed.as_ref(),
-            &automated,
+            &besides,
         ))
     }))
 }
@@ -920,7 +927,7 @@ fn reply(
     kick: &kick::Kick,
     not_loaded: &[String],
     aimed: Option<&Aimed>,
-    automated: &str,
+    besides: &str,
 ) -> String {
     let [together, each @ ..] = &heard.numbers[..] else {
         return first.into();
@@ -954,7 +961,7 @@ fn reply(
     {
         after = format!("\n\n{line}{after}");
     }
-    after += automated;
+    after += besides;
     let after = say::timing(&off_time) + &after;
     let along = along::says(stretches, &heard.along);
     say::reply(first, master, together, &tracks, &clashes, &along, &after)

@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- A cut in a clip that was waiting for a rename is now heard when the rename lands, not later. ([#1137](https://github.com/dawai-app/dawai/pull/1137))
+- Sound can now feed back through a Delay, as long as the loop stays inside one Notes box or outside all of them. Anything else is still refused, with the reason. ([#1127](https://github.com/dawai-app/dawai/pull/1127))
+- In the Clips grid you can rename, duplicate, cut, copy, paste, delete and move a clip by hand, and add and name a row. ([#1134](https://github.com/dawai-app/dawai/pull/1134))
+- A change to a clip that's cut twice is now heard at the right bar, not too early. ([#1132](https://github.com/dawai-app/dawai/pull/1132))
+- In Song, the menu on selected bars (right-click or ⌘↩) has Duplicate, Copy and Delete. ([#1124](https://github.com/dawai-app/dawai/pull/1124))
+- The Keep button works on the real song: one press keeps the last 8 bars, or as many as were played, with Undo and Change. ([#1117](https://github.com/dawai-app/dawai/pull/1117))
+- For building dawai: the deep check of saving now ends, trying one part in 200 of its crashes each run. ([#1113](https://github.com/dawai-app/dawai/pull/1113))
 - While Master is over 0 dB, its tab says "Master clipped" with a Clear button, in every view. Song's level says what is moving it, such as "moved by Energy". ([#1115](https://github.com/dawai-app/dawai/pull/1115))
 - Grains has two new settings: density, how many pieces sound at once, and width, how far left and right they may go. ([#1114](https://github.com/dawai-app/dawai/pull/1114))
 - Agents can now put players on the whole song and on single settings, and players can move settings. ([#1111](https://github.com/dawai-app/dawai/pull/1111))

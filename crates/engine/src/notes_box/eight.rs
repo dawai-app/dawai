@@ -2,18 +2,20 @@
 use super::each::Each;
 use super::told::{Told, tell};
 use super::{Around, Inside, V};
+use crate::behind::Behind;
 use crate::loudness::{Loudness, Shape};
 use crate::newest::luck;
 use crate::out::Out;
 use crate::place::Place;
-use crate::player::add_up;
+use crate::player::{add, add_up};
+use crate::ready::behind;
 use crate::remote::Why;
 use crate::round::{Round, is_sound};
 use crate::spare::Spare;
 use crate::voices::Voice;
 use crate::wiring::Comes;
 use kit::engine::{Runner, mix};
-use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Value, Which, Wide};
+use kit::{BLOCK, Came, Clock, Io, SampleRate, Sound, Stereo, Value, Which, Wide};
 use std::array::from_fn;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -35,6 +37,7 @@ struct Running {
     runner: Box<dyn Runner<V>>,
     on: bool,
     round: Round<V>,
+    behind: Option<Box<Behind<V>>>,
     /// For each setting, where it is in every voice, if something in the box moves it.
     each: Vec<Option<Each>>,
     /// The voices it has said it has finished.
@@ -132,6 +135,7 @@ impl Group {
                 runner: eight(rate),
                 on: node.on,
                 round: Round::new(node.is, rate),
+                behind: behind(&node.back, node.reach, rate),
                 each: node.settings.iter().map(|s| s.each(rate)).collect(),
                 done: Which::NONE,
             })
@@ -163,18 +167,24 @@ impl Group {
     }
 
     /// Takes in what a node said of when it finishes. One that's off, or has failed, has nothing left to play.
-    fn hear_the_end(&mut self, at: usize, node: &Inside, eight: &Eight, io: &Io<V>) {
+    fn hear_the_end(
+        &mut self,
+        at: usize,
+        node: &Inside,
+        eight: &Eight,
+        [finished, will]: [Which<V>; 2],
+    ) {
         if !node.source {
             return;
         }
         let running = &mut self.nodes[at];
         for v in 0..V {
-            let done = (running.done.0[v] && !eight.new.0[v]) || io.finished.0[v] || !running.on;
+            let done = (running.done.0[v] && !eight.new.0[v]) || finished.0[v] || !running.on;
             // Before its first block it hasn't said anything yet.
             let begun = eight.voices[v].blocks >= node.late as i64;
             running.done.0[v] = done && begun;
             self.done[v] += running.done.0[v] as usize;
-            self.stays.0[v] |= begun && !done && !io.will_finish.0[v];
+            self.stays.0[v] |= begun && !done && !will.0[v];
         }
     }
 
@@ -188,9 +198,11 @@ impl Group {
         spare: &mut Spare<V>,
     ) -> Option<Why> {
         let running = &mut self.nodes[at];
+        let (new, starts) = (eight.new, eight.starts(node.late));
+        let behind = running.behind.as_mut();
+        let came = behind.map(|behind| comes_round(behind, &node.back, &self.outs, new));
         let (before, rest) = self.outs.split_at_mut(at);
         let out = &mut rest[0];
-        let (new, starts) = (eight.new, eight.starts(node.late));
         // What it fades from if it fails. A voice that begins now has given nothing yet.
         let last = out.last().each(|_, side| new.pick(0.0, side));
         let mut io = eight.io(
@@ -200,7 +212,15 @@ impl Group {
             around.rate,
         );
         hear(&mut io.sound, &node.sounds, before, around);
-        running.round.keep(&io.sound, new);
+        // What it lets through while it's off or has failed.
+        match &came {
+            None => running.round.keep(&io.sound, new),
+            Some((_, late)) => {
+                let mut through = io.sound;
+                add(&mut through, late);
+                running.round.keep(&through, new);
+            }
+        }
         if !node.on {
             if running.on {
                 // It failed in another group.
@@ -209,9 +229,11 @@ impl Group {
             }
             running.round.go(&mut io);
             out.take(&io, new);
-            self.hear_the_end(at, node, eight, &io);
+            let said = [io.finished, io.will_finish];
+            self.hear_the_end(at, node, eight, said);
             return None;
         }
+        io.came = came.as_ref().map(|(came, _)| *came);
         let mut trigger = [Stereo::SILENCE; BLOCK];
         if node.triggers.iter().any(|from| !from.is_empty()) {
             hear(&mut trigger, &node.triggers, before, around);
@@ -248,7 +270,8 @@ impl Group {
             running.round.go(&mut io);
         }
         out.take(&io, new);
-        self.hear_the_end(at, node, eight, &io);
+        let said = [io.finished, io.will_finish];
+        self.hear_the_end(at, node, eight, said);
         why
     }
 
@@ -299,7 +322,35 @@ fn hear(sound: &mut Sound<V>, from: &[Vec<Comes>; 2], inside: &[Out<V>], around:
             };
         }
     }
-    for comes in own {
+    for comes in own.iter().filter(|comes| !comes.shut) {
         inside[comes.from].add_to(sound, comes.wait);
     }
+}
+
+/// What comes round to a Delay, and all of it added up. It's a block late: what gives it runs after the Delay, and still has
+/// what it gave in the last one. Apart from what every node does, because hardly any has this.
+#[inline(never)]
+fn comes_round<'a>(
+    behind: &'a mut Behind<V>,
+    back: &[Comes],
+    inside: &[Out<V>],
+    new: Which<V>,
+) -> (&'a Came<V>, Sound<V>) {
+    let mut late = [Stereo::SILENCE; BLOCK];
+    if new.any() {
+        behind.begin(new);
+    }
+    for (i, comes) in back.iter().enumerate() {
+        let mut sound = [Stereo::SILENCE; BLOCK];
+        if !comes.shut {
+            inside[comes.from].add_to(&mut sound, comes.wait);
+        }
+        if new.any() {
+            let begins = |x: Stereo<V>| x.each(|_, side| new.pick(0.0, side));
+            sound.iter_mut().for_each(|x| *x = begins(*x));
+        }
+        behind.hear(i, &sound);
+        add(&mut late, &sound);
+    }
+    (behind.next(), late)
 }
