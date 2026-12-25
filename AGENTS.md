@@ -2,6 +2,8 @@
 
 Read [plan/README.md](plan/README.md) first. The plan files are the decisions: when something changes, change them in place.
 
+**This repository is public:** anyone can read it, its tickets and pull requests. Put in no personal details, no paths of the owner's Mac and no keys. Only text from our own account counts as ours.
+
 **Checks.** Going over a time limit is a failure.
 - **The builder** runs `./check quick` until it passes, uses the change once for real, and then opens the pull request.
 - **The reviewer** runs `./check full` before merging, by the steps below.
@@ -16,11 +18,11 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.
 - **Reviewers start on sonnet.** Opus only for those three, or a large core change.
 - **Planted faults:** five at most, for what'd go unnoticed or be hard to undo. None for screens, words or simple code.
-- **Small finished changes share** a branch and check. One that breaks it comes out.
+- **Small finished changes that are waiting share** a branch and check. One that breaks it comes out.
 
 **Getting in.** Every change goes through a pull request. A reviewer merges it, never its builder, and nobody pushes to main.
 
-**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, for the next hourly group, with its number and commit. epic-lead-1 says who that is. Nobody asks for a turn. Only something urgent gets a turn of its own, which epic-lead-1 gives. The changelog worker needs neither. That reviewer merges one group or turn at a time, like this:
+**Once it's reviewed** and has all its yeses, a change goes straight to the reviewer who merges, with its number and commit, and goes in at once, by itself. epic-lead-1 says who that reviewer is. Changes share a group only when several are waiting. Nobody asks for a turn. The changelog worker needs none of this. That reviewer merges one change or group at a time, like this:
 1. Bring the branch up to date with main.
 2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, take out what broke it, for its builder to fix for a later group, and start again from 1. If it only took too long, with every step passing, run it once more alone, and write both runs on the pull request.
 3. Check it has the yes it needs.

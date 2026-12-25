@@ -1,6 +1,7 @@
 [package]
 name = "time"
 edition.workspace = true
+license.workspace = true
 
 [dev-dependencies]
 # Only for the tests to read examples.json.
