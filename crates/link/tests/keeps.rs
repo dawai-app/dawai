@@ -166,7 +166,10 @@ fn a_window_that_comes_back_hears_what_was_kept() {
     // It has to be done before the window goes. What `desk` does gets to the program another way, and can be there first.
     let since = Instant::now();
     while clips(&desk) == before {
-        assert!(since.elapsed() < Duration::from_secs(10), "nothing was kept");
+        assert!(
+            since.elapsed() < Duration::from_secs(10),
+            "nothing was kept"
+        );
         std::thread::sleep(Duration::from_millis(1));
     }
     drop(window);
