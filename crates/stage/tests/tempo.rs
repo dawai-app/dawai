@@ -459,3 +459,118 @@ fn a_moved_song_is_on_the_same_tick_however_its_played() {
 fn a_moved_song_is_on_the_same_tick_however_its_played_in_full() {
     sessions(100);
 }
+
+/// Plays on until this running tick is the next. At 400 beats a minute a tick has 7.5 samples, so 6 for each never go past it.
+fn plays_until(stage: &mut Stage, running: i64) -> Vec<stage::Landed> {
+    let mut landed = vec![];
+    loop {
+        let left = running - stage.now().running.0;
+        if left <= 0 {
+            return landed;
+        }
+        landed.extend(stage.play_to(stage.played() + left * 6));
+    }
+}
+
+/// Something that can wait for a moment, or move the moments of others.
+fn asks(stage: &mut Stage, dice: &mut Dice) {
+    let when = [When::Now, When::Beat, When::Bar, When::FourBars, When::Loop];
+    let when = match dice.one_in(6) {
+        true => When::AtBar(dice.whole(1, 12)),
+        false => dice.pick(when).unwrap(),
+    };
+    let ask = match dice.one_in(3) {
+        true => Ask::person(by("p1")),
+        false => Ask::agent(by("a1")),
+    };
+    let ask = ask.at(when);
+    let at = Ticks(dice.whole(0, 6) * BAR);
+    let set = |stage: &Stage, kind, field, to: song::Value| {
+        let id = stage.song().records().of(kind).next().unwrap().0;
+        vec![Step::set(id, field, to)]
+    };
+    // What's refused is refused in both.
+    let _ = match dice.whole(1, 10) {
+        1..=5 => {
+            let level = stage.song().records().own_node(Id::MAIN, song::Part::Level);
+            let to = -(dice.whole(1, 200) as f64) / 10.0;
+            let steps = vec![Step::set(level.unwrap(), "set.level", to)];
+            stage.edit(steps, ask).map(drop)
+        }
+        6 => {
+            let steps = set(stage, Kind::Signature, "top", dice.whole(2, 7).into());
+            stage.edit(steps, ask).map(drop)
+        }
+        7 => {
+            let bpm = dice.whole(40, 300) as f64;
+            let steps = set(stage, Kind::Tempo, "bpm", bpm.into());
+            stage.edit(steps, ask).map(drop)
+        }
+        8 => {
+            let to = Ticks(at.0 + dice.whole(1, 3) * BAR);
+            let loops = match dice.one_in(3) {
+                true => Loops::Off,
+                false => Loops::These { from: at, to },
+            };
+            stage.cue("loop", vec![Act::Loop(loops)], ask).map(drop)
+        }
+        9 => {
+            let play = Act::Play { from: Some(at) };
+            stage.cue("go", vec![play], ask).map(drop)
+        }
+        _ => {
+            stage.jump(at);
+            Ok(())
+        }
+    };
+}
+
+/// However the tempo is moved, everything that waits lands on the tick it would have landed on, and waits for the same one until
+/// then.
+fn lands_the_same(seed: u64) -> usize {
+    let mut dice = Dice::new(seed.wrapping_mul(0x9e3779b97f4a7c15));
+    let mut moves = Dice::new(seed + 1);
+    let (mut still, mut moved) = (playing(), playing());
+    let mut count = 0;
+    for step in 0..40 {
+        let mut same = dice.clone();
+        asks(&mut still, &mut dice);
+        asks(&mut moved, &mut same);
+        let until = still.now().running.0 + dice.whole(1, 2 * BAR);
+        let mut all = plays_until(&mut still, until);
+        let mut its = vec![];
+        while moved.now().running.0 < until {
+            let to = moves.whole(20, 400) as f64;
+            match moves.whole(1, 6) {
+                1 => drop(moved.gives_the_tempo_back()),
+                2 => drop(moved.ramps_the_tempo(to, Long::Bars(1), &hand())),
+                _ => moved.turns_the_tempo(to, &hand()),
+            }
+            let next = moved.now().running.0 + moves.whole(1, 900);
+            its.extend(plays_until(&mut moved, next.min(until)));
+        }
+        count += all.len();
+        let ticks = |all: &mut Vec<stage::Landed>| -> Vec<_> {
+            let each = all.drain(..);
+            each.map(|one| (one.at.running, one.at.song, one.edits, one.cues))
+                .collect()
+        };
+        assert_eq!(ticks(&mut all), ticks(&mut its), "seed {seed}, {step}");
+        let waits = |stage: &Stage| -> Vec<_> {
+            let all = stage.waiting().into_iter();
+            all.map(|one| (one.number, one.lands.map(|at| (at.running, at.song))))
+                .collect()
+        };
+        assert_eq!(waits(&still), waits(&moved), "seed {seed}, {step}");
+        assert_eq!(still.now().song, moved.now().song, "seed {seed}, {step}");
+    }
+    count
+}
+
+#[test]
+fn a_moved_tempo_changes_no_moment() {
+    let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
+    let (first, count) = (get("STAGE_SEED", 1), get("STAGE_SESSIONS", 30));
+    let landed: usize = (first..first + count).map(lands_the_same).sum();
+    assert!(landed as u64 > 10 * count, "only {landed} landed");
+}
