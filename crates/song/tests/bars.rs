@@ -64,9 +64,9 @@ fn points(records: &Records, curve: Id) -> Points {
     all
 }
 
-fn seen(records: &Records, fills: &[Switched]) -> Seen {
-    let mut seen = Seen::new();
-    // A mark holds until the next. Before the first there's nothing.
+/// Each line along the song with its points, and whether it goes by times. A mark holds until the next, and before the first
+/// there's nothing.
+fn lines(records: &Records) -> BTreeMap<String, (Points, bool)> {
     let marks = |kind, field: &str| {
         let all = records.of(kind).map(|(id, mark)| {
             let value = match kind {
@@ -81,17 +81,45 @@ fn seen(records: &Records, fills: &[Switched]) -> Seen {
         if all.first().is_none_or(|(at, ..)| *at > 0) {
             all.insert(0, (0, NONE.into(), false));
         }
-        goes(&all, false)
+        (all, false)
     };
-    seen.insert("tempo".into(), marks(Kind::Tempo, "bpm"));
-    seen.insert("beats".into(), marks(Kind::Signature, "top"));
-    seen.insert("section".into(), marks(Kind::Section, ""));
+    let mut lines = BTreeMap::from([
+        ("tempo".into(), marks(Kind::Tempo, "bpm")),
+        ("beats".into(), marks(Kind::Signature, "top")),
+        ("section".into(), marks(Kind::Section, "")),
+    ]);
     for (id, curve) in records.of(Kind::Curve) {
         let setting = curve.get("setting").unwrap().text().unwrap();
         let node = curve.get("node").unwrap().id().unwrap();
-        let name = format!("{node} {setting}");
-        seen.insert(name, goes(&points(records, id), setting == "speed"));
+        let line = (points(records, id), setting == "speed");
+        lines.insert(format!("{node} {setting}"), line);
     }
+    lines
+}
+
+/// What each line comes to at this place, before anything that stands there. One that goes there evenly gets there: it isn't
+/// what it was a tick before.
+fn comes_to(records: &Records, at: usize) -> BTreeMap<String, f64> {
+    let all = lines(records)
+        .into_iter()
+        .map(|(name, (points, by_times))| {
+            let along = goes(&points, by_times);
+            let next = points.partition_point(|(from, ..)| *from < at as i64);
+            let on_the_way = next.checked_sub(1).is_some_and(|n| points[n].2);
+            let evenly = match points.get(next) {
+                Some((to, Value::Whole(_), _)) => *to == at as i64,
+                to => to.is_some(),
+            };
+            let gets_there = at == 0 || on_the_way && evenly;
+            (name, along[if gets_there { at } else { at - 1 }])
+        });
+    all.collect()
+}
+
+fn seen(records: &Records, fills: &[Switched]) -> Seen {
+    let all = lines(records).into_iter();
+    let all = all.map(|(name, (points, by_times))| (name, goes(&points, by_times)));
+    let mut seen: Seen = all.collect();
     for fill in fills {
         let mut its = ["hold", "count"].map(|s| seen.remove(&format!("{} {s}", fill.node)));
         let nothing = || vec![0.0; LONG];
@@ -160,15 +188,21 @@ fn cut_at(mut seen: Seen, fills: &[Switched], at: usize) -> (Seen, usize) {
     (seen, cut)
 }
 
-/// What it should be with empty bars, tick by tick.
-fn with_bars(seen: &Seen, fills: &[Switched], at: usize, long: usize) -> Seen {
+/// What it should be with empty bars, tick by tick. `holds` is what each line has in them.
+fn with_bars(
+    seen: &Seen,
+    holds: &BTreeMap<String, f64>,
+    fills: &[Switched],
+    at: usize,
+    long: usize,
+) -> Seen {
     let mut seen = cut_at(seen.clone(), fills, at).0;
     for (name, all) in &mut seen {
         let empty = name.starts_with("held") || name.starts_with("clip");
-        let gap = match at.checked_sub(1) {
+        let gap = match name.as_str() {
             _ if empty => NONE,
-            None if name == "section" => NONE,
-            before => all[before.unwrap_or(0)],
+            "section" if at == 0 => NONE,
+            name => holds[name],
         };
         all.splice(at..at, std::iter::repeat_n(gap, long));
         all.truncate(LONG);
@@ -328,7 +362,8 @@ fn goes_along(songs: u64) {
         let mut dice = Dice::new(seed);
         let (mut desk, fills) = a_song(&mut dice);
         let before = seen(desk.song.records(), &fills);
-        let map = bars(desk.song.records());
+        let was = desk.song.records().clone();
+        let map = bars(&was);
         let at = map.next(Line::Bar, Ticks(dice.whole(0, 20) * 120));
         let place = at.0 as usize;
         // Whole bars of the signature that's there just before.
@@ -346,7 +381,13 @@ fn goes_along(songs: u64) {
         let now = bars(desk.song.records()).bar_beat(after);
         assert_eq!((now.bar, now.beat), (moved.bar + count, 1.0), "seed {seed}");
         let is = seen(desk.song.records(), &fills);
-        let should = with_bars(&before, &fills, place, long.0 as usize);
+        let should = with_bars(
+            &before,
+            &comes_to(&was, place),
+            &fills,
+            place,
+            long.0 as usize,
+        );
         same(&is, &should, &format!("seed {seed}, put in at {place}"));
 
         let (_, outcome) = desk.does(|draft| draft.remove_bars(at, after, &fills));
