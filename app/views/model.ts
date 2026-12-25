@@ -51,7 +51,6 @@ export interface PointActs {
   heightAt: (id: string, height: number) => { value: number; text: string };
 }
 
-export type Curved = "level" | "pan" | "mute";
 /** A point of a line. `value`: 0 to 1, as a knob points. `then`: how it goes on to the next. `waiting`: it hasn't landed yet. */
 export interface Point { id: string; at: number; value: number; text: string; then: "line" | "hold"; waiting?: boolean }
 /** The group of what no track owns: macros and Master. */
@@ -75,7 +74,7 @@ export interface FillActs {
  *  the automation is off. `since`: "Moss turned it", when that was someone else. */
 export interface Hand { who: Person; on: boolean; value: number; text: string; off?: true; since?: string }
 /** Master's own level, which isn't a track. */
-export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack">;
+export type Master = Pick<Track, "level" | "levelText" | "levelAt" | "levelSays" | "levelMover" | "levelBy" | "levelBack"> & { clipped?: boolean }; // it has been over 0 dB, and stays said until it's cleared
 
 export interface Track {
   id: string;
@@ -103,14 +102,12 @@ export interface Track {
   panSays?: Setting["says"];
   panMover?: Setting["mover"];
   panBy?: string;
-  curved?: Curved[]; // which of these a line in the song or in a clip decides
   muted?: boolean;
   soloed?: boolean;
   soloedBy?: Person; // without it, you did
   hushed?: boolean; // silent because another track is soloed
   silent?: boolean; // the song plays with the sound off
   paused?: boolean; // the song doesn't play
-  clipped?: boolean;
   trigger?: string; // the track its compressor listens to
   listens?: number; // which of its nodes that is. Without it, the last
   nodes: Node[]; // sound goes through them in this order
@@ -204,6 +201,7 @@ export interface Now {
   ahead?: () => { into: number; bars: readonly Ahead[] } | undefined; // the next bars as they'll be heard, and how far through the one before them it is. Without them they simply follow
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
   meter?: (track: string) => Meter; // none while dawai can't say how loud it is
+  peaks?: (track: string) => string | undefined; // "peaks at +2.1 dB", for one that has been over 0 dB since the song last started
 }
 
 /** How tall the editor is, in pixels. None: as tall as usual. */
@@ -251,7 +249,7 @@ export interface Act extends ClipActs, NoteActs, TrackActs, PointActs, FillActs 
   mute: (track: string) => void;
   solo: (track: string) => void;
   clearSolo: () => void;
-  seen: (track: string) => void;
+  clearClipped: () => void; // Master's
   macro: (id: string, value: number) => void;
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;

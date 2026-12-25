@@ -51,7 +51,10 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   const coming = useComing(dawai, known, who);
   const loop = useMemo(() => loopOf(known, who), [known.loop, takes, who]);
   const hands = useMemo(() => handsOf(known.moved, who, dawai.hand), [dawai, music, known.moved, who]);
-  const song = useMemo(() => ({ ...songOf(known, coming, refused, who, loop, needed), hands }), [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.solo, playback.playing, hands]);
+  const song = useMemo(() => {
+    const all = { ...songOf(known, coming, refused, who, loop, needed), hands };
+    return all.master ? { ...all, master: { ...all.master, clipped: known.clipped } } : all;
+  }, [music, coming, refused, needed, who, known.happened, known.looped, loop, known.plays, known.solo, playback.playing, hands, known.clipped]);
   const silent = playback.playing && playback.silent ? who.get(playback.by ?? "")?.name ?? "An agent" : undefined;
   const level = useMemo(() => known.nodes.find((n) => n.id === "level")?.settings.find((s) => s.id === "level"), [known.nodes]);
   const newest = useRef(known); // the next bars are told at every bar, and nothing that's drawn from `now` should be drawn again for that
@@ -66,7 +69,8 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     ahead: () => { const { bars, music } = newest.current; return music && aheadOf(bars, music, dawai.beat(), dawai.running()); },
     // Along the same scale as the level's handle.
     meter: level && ((track) => () => { const loud = dawai.loud(track); return loud > 0 ? place(level, 20 * Math.log10(loud)) : 0; }),
-  }), [dawai, playback.playing, playback.would_be_heard, silent, level]);
+    peaks: (track) => known.peaks[track],
+  }), [dawai, playback.playing, playback.would_be_heard, silent, level, known.peaks]);
 
   const names = useCallback((m: Mover) => {
     const { bars, music } = newest.current, by = m.by === undefined ? undefined : who.get(m.by);

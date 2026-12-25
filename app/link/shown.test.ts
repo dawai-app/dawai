@@ -267,15 +267,15 @@ test("a note put in another clip, and a track removed", () => {
 test("a level or a pan says what else moves it, and Master has a level of its own", () => {
   const w = new Writing(), bass = w.track("Bass", 1), main = w.track("Main", 0, "main"), energy = w.node("song", "macro", { name: "Energy" });
   const { now, did } = shown(w.song), track = () => now().tracks[0]!;
-  const by = () => [track().levelBy, track().panBy, track().curved, now().master!.levelBy];
-  assert.deepEqual([track().pan, track().panText, now().master!.levelText, ...by()], [0.5, "Centre", "0 dB", undefined, undefined, undefined, undefined]);
+  const by = () => [track().levelBy, track().panBy, now().master!.levelBy];
+  assert.deepEqual([track().pan, track().panText, now().master!.levelText, ...by()], [0.5, "Centre", "0 dB", undefined, undefined, undefined]);
   did({ set: bass.level, field: "set.pan", now: -20 });
   assert.equal(track().panText, "20 % left");
   const curve = w.add("curve", "v", { node: bass.level, setting: "level" });
   did({ made: w.song.find((x) => x.id === curve)! });
-  assert.deepEqual(by(), ["automation", undefined, ["level"], undefined]);
+  assert.deepEqual(by(), ["automation", undefined, undefined]);
   for (const [to, into] of [[bass.level, "level"], [bass.level, "pan"], [main.level, "level"]] as const) { const wire = w.cable(energy, to, into, { amount: 6 }); did({ made: w.song.find((x) => x.id === wire)! }); }
-  assert.deepEqual(by(), ["2 things", "Energy", ["level"], "Energy"]);
+  assert.deepEqual(by(), ["2 things", "Energy", "Energy"]);
 });
 
 test("every setting a line can move: a box, a send, a macro and Master, with their lines", () => {

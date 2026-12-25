@@ -218,7 +218,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
   noMark?: boolean; // what's round it says it's off, such as a strip in Clips with its button
   meter?: Meter;
   muted?: boolean;
-  clipped?: boolean; // stays until it's pressed
+  clipped?: boolean; // Master has been over 0 dB. It stays until it's pressed
   onSeen?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -238,7 +238,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, menu: items
         <span ref={bubble} className="bubble" aria-hidden>{reads(s)}</span>
       </div>
       {menu}
-      {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`${s.name} clipped. Clear the mark`}>Clip</button>}
+      {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`${s.name} clipped. Clear the mark`}>Clipped</button>}
       {dial.typing && <Type setting={s} close={dial.stopTyping} />}
     </div>
   );

@@ -198,12 +198,6 @@
 .head .launches { display: flex; gap: 3px; }
 .head .launches .button { min-width: 24px; padding: 0 4px; } /* "…", as small as the clips' buttons */
 .head .launches:has(.launch[data-cannot]) .button { background: none; color: var(--dim); } /* it still opens the list, but it looks like the buttons beside it */
-/* "Clip" would cover the handle on a level this short, so it goes above it, at the end of the name's place. */
-.head { anchor-scope: --name; }
-.head .track-name { anchor-name: --name; }
-.head:has(.clipped) .track-name { padding-right: 40px; }
-.head .level { position: static; }
-.head .level .clipped { position-anchor: --name; top: anchor(top); right: anchor(right); }
 .mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
 .head .track-name { touch-action: none; user-select: none; }
 .head .rename { width: 100%; }
@@ -261,6 +255,9 @@
 .clips .strips, .clips .corner.foot { bottom: 0; padding: 6px 0 4px; } /* the 4 are for the ring round a level the keyboard is on */
 .clips .corner.foot { display: grid; justify-items: start; align-content: start; font-size: var(--text-small); line-height: 14px; }
 .clips .corner.foot .level .slot { height: 88px; }
+/* Master's "Clipped" stands where its name is: above the level it would cover "Stop all", and under it the handle. */
+.clips .corner.foot .level .clipped { top: -16px; left: 0; }
+.clips .corner.foot:has(.clipped) > span { visibility: hidden; }
 .clips .corner { left: 0; z-index: 3; }
 .clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
 .clips .rows .button { height: 100%; padding: 0; }
@@ -274,7 +271,6 @@
 .strip .amount { width: 100%; }
 .strip > div > .button.quiet, .strip .turn-back > .button, .strip .by { justify-content: start; padding: 0; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: var(--width-narrow); }
 .strip .by { white-space: normal; } /* “Moved: 3 things” takes two lines, and there's room for them */
-.strip > .level .clipped { top: 0; left: -3px; padding: 0 2px; min-width: 26px; }
 
 /* Sound */
 .sound { flex: 1; }
