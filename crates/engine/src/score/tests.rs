@@ -1,7 +1,7 @@
 use super::*;
 use crate::place::{Course, Place, Start, Times};
 use kit::BLOCK;
-use time::{SignatureChange, TempoChange};
+use time::{SignatureChange, TempoChange, TimeMap};
 
 const RATE: f64 = 48_000.0;
 

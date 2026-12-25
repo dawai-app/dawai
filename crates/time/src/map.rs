@@ -40,7 +40,7 @@ impl Signature {
 }
 
 /// A tempo, and when it starts.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Tempo {
     pub at: f64,
     pub seconds: f64,
