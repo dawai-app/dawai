@@ -4,6 +4,12 @@ What's new in dawai, newest first.
 
 ## 2026-12-25
 
+- In a lane, Shift and drag or ⌘A select automation points, and ⌘C, ⌘X, ⌘V and ⌘D copy, cut, paste and duplicate them. ([#1179](https://github.com/dawai-app/dawai/pull/1179))
+- "To Master" in the Clips strip and under each level in Sound opens a panel that says where a track goes and what comes in, and lets you change its sends. ([#1176](https://github.com/dawai-app/dawai/pull/1176))
+- With the song stopped, a knob, fader or macro is heard at once on whatever still rings, so you can turn down a tail that grows by itself. ([#1173](https://github.com/dawai-app/dawai/pull/1173))
+- For building dawai: builders' and reviewers' folder notes now live in the AGENTS.md files. ([#1172](https://github.com/dawai-app/dawai/pull/1172))
+- For building dawai: the design of Song puts a track's editors in the panel at the bottom. ([#1165](https://github.com/dawai-app/dawai/pull/1165))
+- For building dawai: the engine can play a song whose tempo is moved. Nothing in the app uses it yet. ([#1166](https://github.com/dawai-app/dawai/pull/1166))
 - A section's menu has Select its bars (⌘A), which selects its bars on every track, so Copy, Duplicate, Delete and the other keys work at once. ([#1155](https://github.com/dawai-app/dawai/pull/1155))
 - The Sounds tab has a search field, with a menu for All, Instruments, Effects and Recordings. ([#1153](https://github.com/dawai-app/dawai/pull/1153))
 - Keep also writes the settings that a hand, a ramp or a player moved in the kept bars. ([#1147](https://github.com/dawai-app/dawai/pull/1147))
